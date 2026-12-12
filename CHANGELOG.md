@@ -1,3 +1,35 @@
+## v0.37.146 — The allocation sites a kernel entry can reach are pinned (WS-SX SX53.3 part 3.7.5)
+
+- **A static no-allocation census.** `SeLe4n.Testing.NoAllocationCensus`, a
+  Tier 1 target, walks the compiled IR the C is printed from (after
+  `ExpandResetReuse`, so a reuse is explicit) from every `@[export]` of the
+  kernel image's modules except the boot entries: 11 entries reaching 2,310
+  declarations. Its analysis (`NoAllocationAnalysis`) lists every allocation
+  site by class: fresh constructors, strings and big literals, closures, boxed
+  words, array growth, Nat results that can pass the scalar range (failing and
+  pinned, the owner's card of 2026-12-12) and closure applications, whose code
+  is unknown. Each of these is a row of `NoAllocationPins`, by class and
+  declaration with its count; a new site fails and a removed one must leave
+  the pin. The pin starts at 979 rows: fresh 1,352 sites, closure 25, boxed
+  word 125, array growth 85, bignum 4,921, indirect 214. Sites that allocate
+  only when the value they rewrite is shared (a `reuse`, a constructor on the
+  shared arm of an `isShared` test or a join point only that arm reaches, a
+  copying array write) are reported, 6,194 of them, and do not fail. A callee
+  with no IR body that `leafClass` does not classify fails. Witnesses
+  (`NoAllocationWitnesses`) show each class found where it is and nowhere
+  else, and the pin's reconciliation is tested on planted rows.
+- **What it found.** Paths no QEMU scenario drives still allocate: the signal
+  arm rebuilds a notification record from scratch on 88 paths, and the frame
+  map rebuilds a root's flat mapping table on the heap once 13 pages are
+  mapped into it (`RHTable.resize` under `vspaceMapPerformAt`).
+- **Plan.** The table walk (3.8), which deletes the flat maps, now runs right
+  after this part (the owner's card, 2026-12-12), and the heap scenarios
+  crossing every capacity threshold (each shootdown pool's size, the 16-round
+  collapse, the flat map's resize) move there: each needs 16 or more page
+  rounds in one entry or 13 or more pages in one root. The ledger parts that
+  followed 3.7.5 (formerly 3.7.6 to 3.7.11) are now 3.9.1 to 3.9.6, after the
+  walk.
+
 ## v0.37.145 — the object store is an array indexed by id
 
 WS-SX SX53.3 part 3.7.4.13, the last part of row 3.7.4's object-store work.

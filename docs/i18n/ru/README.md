@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Безопасность" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.145-blue" alt="Версия" />
+  <img src="https://img.shields.io/badge/version-0.37.146-blue" alt="Версия" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Лицензия" /></a>
 </p>
@@ -163,9 +163,9 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
 
 | Атрибут | Значение |
 |---------|----------|
-| **Версия** | `0.37.145` |
+| **Версия** | `0.37.146` |
 | **Тулчейн Lean** | `v4.28.0` |
-| **Продуктовый код (Lean LoC)** | 747 784 строки в 771 файле |
+| **Продуктовый код (Lean LoC)** | 749 225 строк в 775 файлах |
 | **Тестовый код (Lean LoC)** | 97 154 строки в 74 тест-сьютах |
 | **Доказанные декларации** | 28 098 деклараций theorem/lemma (ноль sorry/axiom) |
 | **Крейты Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (обёртки пространства пользователя), `sele4n-hal` (аппаратный слой ядра) и хостовый тест `sele4n-lean-boundary` |

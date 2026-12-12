@@ -13,7 +13,7 @@ The pin of `SeLe4n.Testing.NoAllocationCensus` (WS-SX SX53.3 part 3.7.5): each
 row is a failing allocation class, the compiled IR declaration that holds the
 sites, and how many it holds, sorted by class then declaration.  The census
 requires these rows exactly, so a new site fails and a removed one must leave
-the pin: it only shrinks.  Rows 3.7.6 to 3.7.8 of the SX53.3 plan shrink it.
+the pin: it only shrinks, as later rows of the SX53.3 plan remove sites.
 -/
 
 namespace SeLe4n.Testing.NoAllocationPins
