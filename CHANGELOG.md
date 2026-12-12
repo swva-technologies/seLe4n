@@ -1,3 +1,58 @@
+## v0.37.145 — the object store is an array indexed by id
+
+WS-SX SX53.3 part 3.7.4.13, the last part of row 3.7.4's object-store work.
+The store behind the interface parts 3.7.4.7 to 3.7.4.11 put in front of
+every caller becomes an array with one cell per object id, and the Robin
+Hood table's object-store code is deleted.
+
+- **The store.** `ObjectStore` holds `slots : Array (Option KernelObject)`
+  with its count and capacity. A lookup and a write each touch one cell: no
+  hash, no probe sequence, no load-factor reserve. An insert past the
+  capacity grows the array to `max (2·capacity) (id+1)` cells. `invExt` keeps
+  its name as the store's well-formedness (its count is the number of stored
+  objects), so no theorem naming it changes its statement text.
+- **No deployed insert grows the array.** Every id the object index holds is
+  below `maxObjects` (`SystemState.objectIndexBounded`, a field of
+  `bookkeepingAgrees`). The boot checks its own ids (`bootObjIdsIndexed`, the
+  last conjunct of `objIdRangesPlaced`), and every id a retype draws lies in
+  its pool's range (`idPoolsPlaced.windowObjId_lt`). The simulation bindings
+  boot under `simDeploymentLabeling` (boundary `0xFF00`, an upper witness
+  inside the store); `harnessDeploymentLabeling` is retired, and the harness
+  labeling keeps `0x10_0000` for fixture states.
+- **The carve's heap charge counts the array's growth.** A retype's insert is
+  charged the grown array where it does not fit (`storeInsertGrowHeapBytes`),
+  and a window's check bounds every carve's charge
+  (`storeWindowGrowHeapBytes`, over the pools' id bound `windowIdBound`;
+  `RetypeWindowChecks.idBound`).
+- **Compiled forms.** The in-place update and the no-resize insert compile
+  through unconditional `@[csimp]` equalities (`mapValueAtImpl`,
+  `insertNoResizeImpl`) that match the cell for reset and reuse; the
+  specifications `mapValueAt`, `insertNoResize` and `windowIdBound` are
+  `noncomputable`.
+- **The table's object-store code deleted.** `RHTable.mapValueAt`, `modify`,
+  `modifyInPlace`, `emptyFresh` and their lemmas go, with the modules
+  `RobinHood/Invariant/MapValueAt.lean` and `InPlaceCommute.lean`. The
+  deletion audit (in the PR) decides all 77 theorem names that left: 72 are
+  the table's own lemmas, helpers under the row's rule, one of them a claim
+  restated over the store (`ObjectStore.modifyInPlace_capacity`, which takes
+  its `KernelGuaranteeCensus` line); the two retype heap claims are restated
+  (`storeInsertGrowHeapBytes_objects_eq_zero`, `_le_window`); one lemma moved
+  (`SeLe4n.nodup_length_le`), one helper's uses read the store's lemma, and
+  one equation retired with `harnessDeploymentLabeling`. The Robin Hood table
+  remains only as the per-root mapping maps, which 3.8 retires.
+- **Gates.** The state-hold gate is re-pinned at 4,074 holds by the owner's
+  choice (row 3.7.8 shrinks it below 3,794). The compiled-reach pins, the
+  store-read census (it resolves `namespace ObjectStore` declarations) and the
+  de-threading gate (it reads `unseal … in`) follow the new store.
+- **Tests.** Fixture ids stay small, because the array holds a cell for every
+  id below the largest (the sender's capability-address frame moved to
+  `builderSenderFrameId`). Fixture states still hold ids past `0x10_0000`, so
+  their facts are proved by the store's lemmas, not by evaluation.
+- **Docs.** The README, its 11 translations, GitBook chapters 02, 03, 04 and
+  12, the claim index and the spec describe the object store as the array and
+  the Robin Hood table as the mapping maps' alone; comments that called the
+  object store a hash table now name the array.
+
 ## v0.37.144 — object ids are dense
 
 WS-SX SX53.3 part 3.7.4.12. An object's id becomes its index in the object
