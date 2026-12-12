@@ -41,6 +41,23 @@ polymorphic container is boxed. -/
 @[noinline] def applyWitness (f : Nat → Nat) (w : Nat) : Nat := f w
 
 /-- Builds a closure over `k` and hands it to `applyWitness`. -/
-@[noinline] def closureWitness (k w : Nat) : Nat := applyWitness (fun x => x - k) w
+@[noinline] def closureWitness (k w : Nat) : Nat := applyWitness (fun x => if x == k then x else k) w
+
+/-- A big number the module initialiser computes once, at boot. -/
+@[noinline] def bigConstant : Nat := 2 ^ 100
+
+/-- A subtraction from the boot's big number, which builds a new big number
+though its result is at most an argument. -/
+@[noinline] def bigSubtractWitness (n : Nat) : Nat := bigConstant - n
+
+/-- Compares the halves of the pair it is handed. -/
+@[noinline] def pairConsumer (p : Nat × Nat) : Bool := p.1 == p.2
+
+/-- A predicate that builds a pair. -/
+@[noinline] def allocatingPredicate (n : Nat) : Bool := pairConsumer (n, n)
+
+/-- A library search that applies the allocating predicate, whose closure the
+compiler builds once, at boot. -/
+@[noinline] def cachedPredicateWitness (xs : List Nat) : Bool := xs.any allocatingPredicate
 
 end SeLe4n.Testing.NoAllocationWitnesses

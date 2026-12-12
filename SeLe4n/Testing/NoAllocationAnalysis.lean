@@ -70,20 +70,52 @@ structure Site where
   detail : String
   deriving Inhabited
 
-/-- The callees whose code the IR does not carry, classified: `some none`
-allocates nothing, `some (some c)` can allocate a site of class `c`, `none` is
-not classified (and fails).  A Nat operation whose result is at most an
-argument (`sub`, `div`, `mod`, `land`, `lor`, `shiftRight`) allocates only on a
-big argument, and a big Nat exists only where a `bignum` site made one, so it
-is classified as allocating nothing.  The hardware layer's bindings allocate
-nothing except where their Rust definition builds the object it returns
-(`ffiFpCapture`, `fp_context_to_lean`). -/
-def leafClass (n : Name) : Option (Option SiteClass) :=
-  if n.getPrefix == `SeLe4n.Platform.FFI then
-    if n == `SeLe4n.Platform.FFI.ffiFpCapture then some (some .fresh) else some none
+/-- The hardware layer's bindings the kernel reaches, each classified by what
+its Rust definition does: a binding returning a word or unit allocates nothing;
+`ffiEntryWordBuffer` and `ffiTrapContext` hand back the core's persistent
+objects; `ffiFpCapture` builds the context it returns (`fp_context_to_lean`);
+`ffiFpCaptureInto` rewrites the context it is handed in place and builds a
+fresh one only when that context is shared (`scalar_words_into_lean`).  A
+binding not listed is not classified, so a new one cannot inherit a contract
+by its namespace. -/
+def ffiClass (n : Name) : Option (List SiteClass) :=
+  match n with
+  | `SeLe4n.Platform.FFI.ffiFpCapture => some [.fresh]
+  | `SeLe4n.Platform.FFI.ffiFpCaptureInto => some [.copyIfShared]
+  | `SeLe4n.Platform.FFI.ffiEntryWordBuffer | `SeLe4n.Platform.FFI.ffiTrapContext
+  | `SeLe4n.Platform.FFI.ffiApplyPhysicalWrite | `SeLe4n.Platform.FFI.ffiCaptureUserWords
+  | `SeLe4n.Platform.FFI.ffiCurrentCoreId | `SeLe4n.Platform.FFI.ffiFatalHaltAll
+  | `SeLe4n.Platform.FFI.ffiFpLoadCommit | `SeLe4n.Platform.FFI.ffiFpStageContext
+  | `SeLe4n.Platform.FFI.ffiIcMaintenance | `SeLe4n.Platform.FFI.ffiKernelHeapFreeBytes
+  | `SeLe4n.Platform.FFI.ffiPerCoreIrqCount | `SeLe4n.Platform.FFI.ffiPerCoreSgiCount
+  | `SeLe4n.Platform.FFI.ffiPerCoreSyscallCount | `SeLe4n.Platform.FFI.ffiPerCoreTimerTickCount
+  | `SeLe4n.Platform.FFI.ffiRestoreCommit | `SeLe4n.Platform.FFI.ffiRestoreStageContext
+  | `SeLe4n.Platform.FFI.ffiSendSgi | `SeLe4n.Platform.FFI.ffiShootdownAllocateRoundGeneration
+  | `SeLe4n.Platform.FFI.ffiShootdownOnlineMask | `SeLe4n.Platform.FFI.ffiShootdownPublishBegin
+  | `SeLe4n.Platform.FFI.ffiShootdownPublishCommit | `SeLe4n.Platform.FFI.ffiShootdownPublishSlot
+  | `SeLe4n.Platform.FFI.ffiShootdownRoundLockRelease
+  | `SeLe4n.Platform.FFI.ffiShootdownRoundLockTryAcquire
+  | `SeLe4n.Platform.FFI.ffiShootdownSelfServiceRound | `SeLe4n.Platform.FFI.ffiShootdownWaitAllAcked
+  | `SeLe4n.Platform.FFI.ffiStallIfChanged | `SeLe4n.Platform.FFI.ffiSwitchToThread
+  | `SeLe4n.Platform.FFI.ffiSyscallReturnFrame | `SeLe4n.Platform.FFI.ffiTimerAdvanceTickCount
+  | `SeLe4n.Platform.FFI.ffiTlbiForSharing => some []
+  | _ => none
+
+/-- The callees whose code the IR does not carry, classified by the classes of
+site a call can make: `some []` allocates nothing, `none` is not classified
+(and fails).  Every Nat operation that can return a big number is a `bignum`
+site: one whose result can pass the scalar range, and one whose result is at
+most an argument (`sub`, `div`, `mod`, `land`, `lor`, `shiftRight`), which
+builds a new big number when an argument is one, since a big Nat can come from
+a constant the boot computed as well as from a pinned site.  A library function
+that applies a closure it is handed (a predicate, an equality, an element
+function) is an `indirect` site as well, since the closure's code is not
+known here. -/
+def leafClass (n : Name) : Option (List SiteClass) :=
+  if n.getPrefix == `SeLe4n.Platform.FFI then ffiClass n
   else match n with
   -- comparisons and fixed-width word arithmetic and conversions
-  | `Nat.decEq | `Nat.decLt | `Nat.decLe | `Nat.testBit
+  | `Nat.decEq | `Nat.decLt | `Nat.decLe
   | `UInt8.decEq | `UInt16.decEq | `UInt32.decEq | `UInt64.decEq | `UInt64.decLt
   | `UInt64.decLe | `USize.decEq | `USize.decLt
   | `UInt64.land | `UInt64.lor | `UInt64.mod | `UInt64.sub | `UInt64.shiftLeft
@@ -91,33 +123,34 @@ def leafClass (n : Name) : Option (Option SiteClass) :=
   | `UInt8.ofNat | `UInt8.ofNatLT | `UInt16.ofNat | `UInt32.ofNat | `UInt64.ofNat
   | `UInt64.ofNatLT | `USize.ofNat | `UInt8.toUInt64 | `UInt32.toUInt64
   | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt8.toNat | `UInt32.toNat
-  -- Nat operations whose result is at most an argument
-  | `Nat.sub | `Nat.div | `Nat.mod | `Nat.land | `Nat.lor | `Nat.shiftRight
   -- reads
   | `Array.getInternal | `Array.getInternalBorrowed | `Array.uget | `Array.size
   | `Array.usize | `Array.isEmpty._redArg | `Array.back!._redArg
   | `ByteArray.get! | `ByteArray.size | `String.getUTF8Byte | `String.utf8ByteSize
-  | `List.any._redArg | `List.elem._redArg | `List.isEmpty._redArg
-  | `List.elem._at_.Lean.Meta.Occurrences.contains.spec_0
-  | `List.get?Internal._redArg | `List.lengthTR._redArg | `List.drop._redArg
+  | `List.isEmpty._redArg | `List.get?Internal._redArg | `List.lengthTR._redArg
+  | `List.drop._redArg | `List.elem._at_.Lean.Meta.Occurrences.contains.spec_0
   | `ST.Prim.Ref.get | `ST.Prim.Ref.set | `ST.Prim.Ref.take
-  | `Option.instDecidableEq._redArg | `instDecidableEqFin._boxed
-  | `instBEqOfDecidableEq._redArg._lam_0._boxed | `instInhabitedST._redArg._lam_0._boxed
-  | `panicCore => some none
-  -- results that can pass the scalar range
+  | `instDecidableEqFin._boxed | `instInhabitedST._redArg._lam_0._boxed
+  | `panicCore => some []
+  -- Nat results that can be big numbers
   | `Nat.add | `Nat.mul | `Nat.pow | `Nat.shiftLeft | `UInt64.toNat
-  | `BitVec.ofNat | `BitVec.not | `BitVec.twoPow => some (some .bignum)
+  | `Nat.sub | `Nat.div | `Nat.mod | `Nat.land | `Nat.lor | `Nat.shiftRight | `Nat.testBit
+  | `BitVec.ofNat | `BitVec.not | `BitVec.twoPow => some [.bignum]
+  -- library functions that apply a closure they are handed
+  | `List.any._redArg | `List.elem._redArg | `Option.instDecidableEq._redArg
+  | `instBEqOfDecidableEq._redArg._lam_0._boxed => some [.indirect]
+  | `Array.ofFn._redArg | `List.eraseDupsBy._redArg => some [.fresh, .indirect]
   -- growth in place, or a copy when full
   | `Array.push | `ByteArray.push | `String.append
-  | `List.foldl._at_.Array.appendList.spec_0._redArg => some (some .arrayGrowth)
+  | `List.foldl._at_.Array.appendList.spec_0._redArg => some [.arrayGrowth]
   -- new objects
-  | `Array.mk | `Array.mkEmpty | `Array.replicate | `Array.ofFn._redArg
+  | `Array.mk | `Array.mkEmpty | `Array.replicate
   | `Array.append._redArg | `Array.extract._redArg | `Array.toList
   | `ByteArray.empty | `ByteArray.emptyWithCapacity | `List.range | `List.finRange
-  | `List.reverse._redArg | `List.appendTR._redArg | `List.eraseDupsBy._redArg
-  | `Nat.reprFast | `mkPanicMessageWithDecl => some (some .fresh)
+  | `List.reverse._redArg | `List.appendTR._redArg
+  | `Nat.reprFast | `mkPanicMessageWithDecl => some [.fresh]
   -- a write that copies the array first when it is shared
-  | `Array.set | `Array.uset | `Array.pop | `ByteArray.set! => some (some .copyIfShared)
+  | `Array.set | `Array.uset | `Array.pop | `ByteArray.set! => some [.copyIfShared]
   | _ => none
 
 /-- What one declaration's body contributes: its sites, the declarations it
@@ -198,8 +231,7 @@ partial def scanBody (all : Std.HashMap Name Decl) (fn : Name) (b : FnBody) (ctx
         match all.get? c with
         | some (.fdecl ..) => s
         | _ => match leafClass c with
-          | some none => s
-          | some (some cls) => site cls c.toString s
+          | some cs => cs.foldl (fun s cls => site cls c.toString s) s
           | none => { s with unclassified := s.unclassified.push c }
       | .ap .. => site .indirect "a closure application" s
       | .box t _ => if boxAllocates t then site .boxedWord (toString (format t)) s else s
@@ -209,8 +241,7 @@ partial def scanBody (all : Std.HashMap Name Decl) (fn : Name) (b : FnBody) (ctx
         match all.get? c with
         | some (.fdecl _ ps _ _ _) => if ps.isEmpty then s else { s with calls := s.calls.push c }
         | _ => match leafClass c with
-          | some none => s
-          | some (some cls) => site cls c.toString s
+          | some cs => cs.foldl (fun s cls => site cls c.toString s) s
           | none => { s with unclassified := s.unclassified.push c }
       | _ => s
     scanBody all fn k ctx (match e with | .isShared _ => shared.insert x.idx | _ => shared) s

@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-noalloc",
-      "commit_sha": "f12147271a8f486fa06a2b695050ec14ebd4d221",
-      "tree_sha": "34ee7fe39b82d889495cfd77bb81f7823edbb3f1",
-      "committed_at_utc": "2026-12-12T21:45:46+00:00"
+      "commit_sha": "9acd1dde969afcf87e8f0974fe36ad8b3f3aa050",
+      "tree_sha": "e8fe1c76ad76b9263b4388390119694105d9630b",
+      "committed_at_utc": "2026-12-12T22:53:45+00:00"
     }
   },
   "source_sync": {
@@ -17,17 +17,17 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "aba7ef762d766bc4d645caa02bec058854cced60ca30de6f99c6398112f40034"
+    "source_digest": "4e612425ffc730e61c03a211e6dd48706cc5c1a9b051fc5c815210c8f8143167"
   },
   "summary": {
     "module_count": 849,
-    "declaration_count": 42342
+    "declaration_count": 42348
   },
   "readme_sync": {
     "version": "0.37.146",
     "lean_toolchain": "v4.28.0",
     "production_files": 775,
-    "production_loc": 749225,
+    "production_loc": 749523,
     "test_files": 74,
     "test_loc": 97154,
     "proved_theorem_lemma_decls": 28098,
@@ -615096,7 +615096,7 @@
     {
       "module": "SeLe4n.Testing.NoAllocationAnalysis",
       "path": "SeLe4n/Testing/NoAllocationAnalysis.lean",
-      "declaration_count": 17,
+      "declaration_count": 18,
       "declarations": [
         {
           "kind": "inductive",
@@ -615143,18 +615143,28 @@
         },
         {
           "kind": "def",
-          "name": "leafClass",
-          "full_name": "SeLe4n.Testing.NoAllocationAnalysis.leafClass",
+          "name": "ffiClass",
+          "full_name": "SeLe4n.Testing.NoAllocationAnalysis.ffiClass",
           "line": 81,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.SiteClass"
           ]
         },
         {
+          "kind": "def",
+          "name": "leafClass",
+          "full_name": "SeLe4n.Testing.NoAllocationAnalysis.leafClass",
+          "line": 114,
+          "called": [
+            "SeLe4n.Testing.NoAllocationAnalysis.SiteClass",
+            "SeLe4n.Testing.NoAllocationAnalysis.ffiClass"
+          ]
+        },
+        {
           "kind": "structure",
           "name": "DeclScan",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.DeclScan",
-          "line": 126,
+          "line": 159,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.Site"
           ]
@@ -615163,21 +615173,21 @@
           "kind": "def",
           "name": "joinBodies",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.joinBodies",
-          "line": 132,
+          "line": 165,
           "called": []
         },
         {
           "kind": "def",
           "name": "sharedArm",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.sharedArm",
-          "line": 141,
+          "line": 174,
           "called": []
         },
         {
           "kind": "def",
           "name": "jumps",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.jumps",
-          "line": 147,
+          "line": 180,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.sharedArm"
           ]
@@ -615186,7 +615196,7 @@
           "kind": "def",
           "name": "joinContexts",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.joinContexts",
-          "line": 161,
+          "line": 194,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.jumps"
           ]
@@ -615195,14 +615205,14 @@
           "kind": "def",
           "name": "boxAllocates",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.boxAllocates",
-          "line": 179,
+          "line": 212,
           "called": []
         },
         {
           "kind": "def",
           "name": "scanBody",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.scanBody",
-          "line": 185,
+          "line": 218,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.DeclScan",
             "SeLe4n.Testing.NoAllocationAnalysis.SiteClass",
@@ -615215,7 +615225,7 @@
           "kind": "def",
           "name": "scanDecl",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.scanDecl",
-          "line": 225,
+          "line": 256,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.DeclScan",
             "SeLe4n.Testing.NoAllocationAnalysis.joinBodies",
@@ -615227,7 +615237,7 @@
           "kind": "def",
           "name": "walk",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.walk",
-          "line": 235,
+          "line": 266,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.DeclScan",
             "SeLe4n.Testing.NoAllocationAnalysis.scanDecl"
@@ -615237,7 +615247,7 @@
           "kind": "def",
           "name": "tally",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.tally",
-          "line": 257,
+          "line": 288,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.Site",
             "SeLe4n.Testing.NoAllocationAnalysis.SiteClass.fails",
@@ -615248,7 +615258,7 @@
           "kind": "def",
           "name": "reconcile",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.reconcile",
-          "line": 269,
+          "line": 300,
           "called": []
         }
       ]
@@ -615315,7 +615325,7 @@
     {
       "module": "SeLe4n.Testing.NoAllocationWitnesses",
       "path": "SeLe4n/Testing/NoAllocationWitnesses.lean",
-      "declaration_count": 8,
+      "declaration_count": 13,
       "declarations": [
         {
           "kind": "def",
@@ -615373,6 +615383,47 @@
           "line": 44,
           "called": [
             "SeLe4n.Testing.NoAllocationWitnesses.applyWitness"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "bigConstant",
+          "full_name": "SeLe4n.Testing.NoAllocationWitnesses.bigConstant",
+          "line": 47,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "bigSubtractWitness",
+          "full_name": "SeLe4n.Testing.NoAllocationWitnesses.bigSubtractWitness",
+          "line": 51,
+          "called": [
+            "SeLe4n.Testing.NoAllocationWitnesses.bigConstant"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "pairConsumer",
+          "full_name": "SeLe4n.Testing.NoAllocationWitnesses.pairConsumer",
+          "line": 54,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "allocatingPredicate",
+          "full_name": "SeLe4n.Testing.NoAllocationWitnesses.allocatingPredicate",
+          "line": 57,
+          "called": [
+            "SeLe4n.Testing.NoAllocationWitnesses.pairConsumer"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "cachedPredicateWitness",
+          "full_name": "SeLe4n.Testing.NoAllocationWitnesses.cachedPredicateWitness",
+          "line": 61,
+          "called": [
+            "SeLe4n.Testing.NoAllocationWitnesses.allocatingPredicate"
           ]
         }
       ]

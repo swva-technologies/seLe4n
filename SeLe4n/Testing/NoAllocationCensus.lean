@@ -66,7 +66,8 @@ def witnessClasses : List (Name × List String) :=
   [(w ++ `cleanWitness, []), (w ++ `freshWitness, ["fresh"]), (w ++ `reuseWitness, []),
    (w ++ `boxWitness, ["boxedWord", "fresh"]), (w ++ `pushWitness, ["arrayGrowth"]),
    (w ++ `bignumWitness, ["bignum"]), (w ++ `applyWitness, ["indirect"]),
-   (w ++ `closureWitness, ["closure", "indirect"])]
+   (w ++ `closureWitness, ["closure", "indirect"]),
+   (w ++ `bigSubtractWitness, ["bignum"]), (w ++ `cachedPredicateWitness, ["indirect"])]
 
 run_cmd Command.liftTermElabM do
   let env ← getEnv
