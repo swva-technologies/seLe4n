@@ -1013,6 +1013,7 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.notificationWaitCrossCoreDispatchChecked", 2),
   ("fresh", "SeLe4n.Kernel.notificationWaitOnCoreImpl", 15),
   ("fresh", "SeLe4n.Kernel.overflowRegsFrom", 1),
+  ("fresh", "SeLe4n.Kernel.perCoreTimerTickEntry", 1),
   ("fresh", "SeLe4n.Kernel.performCallDelivered", 1),
   ("fresh", "SeLe4n.Kernel.performCallDeliveredLong", 1),
   ("fresh", "SeLe4n.Kernel.performCallDonatingDelivered", 1),
@@ -1121,6 +1122,7 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Model.Capability.ofFields", 1),
   ("fresh", "SeLe4n.Model.Capability.ofIrqHandler", 2),
   ("fresh", "SeLe4n.Model.Capability.ofObject", 2),
+  ("fresh", "SeLe4n.Model.ObjIdPool.popN", 2),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Kernel.holdDeliveredBody.spec_0.spec_0", 1),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbIpcStateAndMessage.spec_0.spec_0.spec_1.spec_2", 5),
   ("fresh", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Kernel.storeNotificationBlockedCancelled.spec_0.spec_0.spec_1", 1),
@@ -1248,6 +1250,7 @@ def pins : Array (String × String × Nat) := #[
   ("indirect", "SeLe4n.rangeReadsZero", 1),
   ("indirect", "SeLe4n.zeroMemoryRange._lam_0", 2),
   ("indirect", "panic._at_.SeLe4n.Kernel.Concurrency.currentCoreId.spec_0", 1),
-  ("indirect", "panic._at_.SeLe4n.Kernel.haltFailClosed.spec_0", 1)]
+  ("indirect", "panic._at_.SeLe4n.Kernel.haltFailClosed.spec_0", 1)
+]
 
 end SeLe4n.Testing.NoAllocationPins

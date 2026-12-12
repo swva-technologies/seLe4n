@@ -60,4 +60,10 @@ though its result is at most an argument. -/
 compiler builds once, at boot. -/
 @[noinline] def cachedPredicateWitness (xs : List Nat) : Bool := xs.any allocatingPredicate
 
+/-- A list lookup, which builds the `some` around the element it finds. -/
+@[noinline] def listReadWitness (xs : List Nat) (i : Nat) : Option Nat := xs[i]?
+
+/-- An array's last element, whose empty-array panic builds its report. -/
+@[noinline] def lastWitness (xs : Array Nat) : Nat := xs.back!
+
 end SeLe4n.Testing.NoAllocationWitnesses

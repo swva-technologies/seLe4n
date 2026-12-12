@@ -51,7 +51,7 @@ enforcement, and scheduling.
 |-----------|-------|
 | **Package version** | `0.37.146` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 749,523 across 775 Lean files |
+| **Production LoC** | 749,537 across 775 Lean files |
 | **Test LoC** | 97,154 across 74 Lean test suites |
 | **Proved declarations** | 28,098 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
@@ -8242,7 +8242,7 @@ Every kernel object has a decidable well-formedness predicate:
   (library functions) or `ffiClass` (each HAL binding by name) does not
   classify fails; every Nat operation counts as a possible bignum, and a
   library function that runs a function it is given counts as a closure
-  application.  The pin first held 1,229 rows; the QEMU heap gate
+  application.  The pin first held 1,231 rows; the QEMU heap gate
   measures the scenarios it drives, and the census covers every path.
 - **Every refusal is read exactly** (`v0.37.130`, SX53.3 part 3.7.3).  An
   insert at a present key never resizes (`RHTable.resizeDue`), so no admission

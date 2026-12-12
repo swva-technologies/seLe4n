@@ -10,7 +10,7 @@
   pinned, the owner's card of 2026-12-12) and closure applications, whose code
   is unknown. Each of these is a row of `NoAllocationPins`, by class and
   declaration with its count; a new site fails and a removed one must leave
-  the pin. The pin starts at 1,229 rows: fresh 1,352 sites, closure 25, boxed
+  the pin. The pin starts at 1,231 rows: fresh 1,355 sites, closure 25, boxed
   word 125, array growth 85, bignum 9,768, indirect 233. Sites that allocate
   only when the value they rewrite is shared (a `reuse`, a constructor on the
   shared arm of an `isShared` test or a join point only that arm reaches, a
@@ -21,7 +21,9 @@
   Every Nat operation counts as a possible bignum, a shift right or a
   subtraction included, since a big operand (a boot constant) makes even
   those allocate; a library function that runs a function it is given
-  (`List.any`, `Array.ofFn`) counts as a closure application. Witnesses
+  (`List.any`, `Array.ofFn`) counts as a closure application, and a read
+  that builds its answer (a list lookup's `some`, an empty array's `back!`
+  panic report) as a fresh site. Witnesses
   (`NoAllocationWitnesses`) show each class found where it is and nowhere
   else, and the pin's reconciliation is tested on planted rows.
 - **What it found.** Paths no QEMU scenario drives still allocate: the signal

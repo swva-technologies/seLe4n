@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-noalloc",
-      "commit_sha": "9acd1dde969afcf87e8f0974fe36ad8b3f3aa050",
-      "tree_sha": "e8fe1c76ad76b9263b4388390119694105d9630b",
-      "committed_at_utc": "2026-12-12T22:53:45+00:00"
+      "commit_sha": "8ae0c50093e5b602f8965090971e22e7a64251c1",
+      "tree_sha": "dc3bc2f38a8b1c3ca0af41365e37e22c5e5578e8",
+      "committed_at_utc": "2026-12-12T23:06:39+00:00"
     }
   },
   "source_sync": {
@@ -17,17 +17,17 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "4e612425ffc730e61c03a211e6dd48706cc5c1a9b051fc5c815210c8f8143167"
+    "source_digest": "da0752de4109729e136347108f9aa0d8006182bf8c77ecf620be059f8bf50431"
   },
   "summary": {
     "module_count": 849,
-    "declaration_count": 42348
+    "declaration_count": 42350
   },
   "readme_sync": {
     "version": "0.37.146",
     "lean_toolchain": "v4.28.0",
     "production_files": 775,
-    "production_loc": 749523,
+    "production_loc": 749537,
     "test_files": 74,
     "test_loc": 97154,
     "proved_theorem_lemma_decls": 28098,
@@ -615164,7 +615164,7 @@
           "kind": "structure",
           "name": "DeclScan",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.DeclScan",
-          "line": 159,
+          "line": 163,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.Site"
           ]
@@ -615173,21 +615173,21 @@
           "kind": "def",
           "name": "joinBodies",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.joinBodies",
-          "line": 165,
+          "line": 169,
           "called": []
         },
         {
           "kind": "def",
           "name": "sharedArm",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.sharedArm",
-          "line": 174,
+          "line": 178,
           "called": []
         },
         {
           "kind": "def",
           "name": "jumps",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.jumps",
-          "line": 180,
+          "line": 184,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.sharedArm"
           ]
@@ -615196,7 +615196,7 @@
           "kind": "def",
           "name": "joinContexts",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.joinContexts",
-          "line": 194,
+          "line": 198,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.jumps"
           ]
@@ -615205,14 +615205,14 @@
           "kind": "def",
           "name": "boxAllocates",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.boxAllocates",
-          "line": 212,
+          "line": 216,
           "called": []
         },
         {
           "kind": "def",
           "name": "scanBody",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.scanBody",
-          "line": 218,
+          "line": 222,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.DeclScan",
             "SeLe4n.Testing.NoAllocationAnalysis.SiteClass",
@@ -615225,7 +615225,7 @@
           "kind": "def",
           "name": "scanDecl",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.scanDecl",
-          "line": 256,
+          "line": 260,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.DeclScan",
             "SeLe4n.Testing.NoAllocationAnalysis.joinBodies",
@@ -615237,7 +615237,7 @@
           "kind": "def",
           "name": "walk",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.walk",
-          "line": 266,
+          "line": 270,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.DeclScan",
             "SeLe4n.Testing.NoAllocationAnalysis.scanDecl"
@@ -615247,7 +615247,7 @@
           "kind": "def",
           "name": "tally",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.tally",
-          "line": 288,
+          "line": 292,
           "called": [
             "SeLe4n.Testing.NoAllocationAnalysis.Site",
             "SeLe4n.Testing.NoAllocationAnalysis.SiteClass.fails",
@@ -615258,7 +615258,7 @@
           "kind": "def",
           "name": "reconcile",
           "full_name": "SeLe4n.Testing.NoAllocationAnalysis.reconcile",
-          "line": 300,
+          "line": 304,
           "called": []
         }
       ]
@@ -615325,7 +615325,7 @@
     {
       "module": "SeLe4n.Testing.NoAllocationWitnesses",
       "path": "SeLe4n/Testing/NoAllocationWitnesses.lean",
-      "declaration_count": 13,
+      "declaration_count": 15,
       "declarations": [
         {
           "kind": "def",
@@ -615425,6 +615425,20 @@
           "called": [
             "SeLe4n.Testing.NoAllocationWitnesses.allocatingPredicate"
           ]
+        },
+        {
+          "kind": "def",
+          "name": "listReadWitness",
+          "full_name": "SeLe4n.Testing.NoAllocationWitnesses.listReadWitness",
+          "line": 64,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "lastWitness",
+          "full_name": "SeLe4n.Testing.NoAllocationWitnesses.lastWitness",
+          "line": 67,
+          "called": []
         }
       ]
     },

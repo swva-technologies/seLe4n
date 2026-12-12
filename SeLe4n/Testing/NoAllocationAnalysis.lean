@@ -125,9 +125,9 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt8.toNat | `UInt32.toNat
   -- reads
   | `Array.getInternal | `Array.getInternalBorrowed | `Array.uget | `Array.size
-  | `Array.usize | `Array.isEmpty._redArg | `Array.back!._redArg
+  | `Array.usize | `Array.isEmpty._redArg
   | `ByteArray.get! | `ByteArray.size | `String.getUTF8Byte | `String.utf8ByteSize
-  | `List.isEmpty._redArg | `List.get?Internal._redArg | `List.lengthTR._redArg
+  | `List.isEmpty._redArg | `List.lengthTR._redArg
   | `List.drop._redArg | `List.elem._at_.Lean.Meta.Occurrences.contains.spec_0
   | `ST.Prim.Ref.get | `ST.Prim.Ref.set | `ST.Prim.Ref.take
   | `instDecidableEqFin._boxed | `instInhabitedST._redArg._lam_0._boxed
@@ -149,6 +149,10 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `ByteArray.empty | `ByteArray.emptyWithCapacity | `List.range | `List.finRange
   | `List.reverse._redArg | `List.appendTR._redArg
   | `Nat.reprFast | `mkPanicMessageWithDecl => some [.fresh]
+  -- a read that builds its answer: the `some` around a found element, and an
+  -- empty array's `back!`, whose panic report (`lean_array_get_panic`) is a
+  -- fresh string
+  | `List.get?Internal._redArg | `Array.back!._redArg => some [.fresh]
   -- a write that copies the array first when it is shared
   | `Array.set | `Array.uset | `Array.pop | `ByteArray.set! => some [.copyIfShared]
   | _ => none
