@@ -1,0 +1,46 @@
+/-
+seLe4n  - A Lean Microkernel
+Copyright (C) 2026  Adam Hall
+This program comes with ABSOLUTELY NO WARRANTY.
+This is free software, and you are welcome to redistribute it
+under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
+-/
+
+/-!
+# Witnesses for the no-allocation census
+
+Each definition compiles to IR holding exactly the allocation sites its name
+states, so `SeLe4n.Testing.NoAllocationCensus` can see each class of
+`NoAllocationAnalysis.SiteClass` found where it is and nowhere else
+(WS-SX SX53.3 part 3.7.5).  Every one is `@[noinline]`, so each keeps its own
+IR declaration.
+-/
+
+namespace SeLe4n.Testing.NoAllocationWitnesses
+
+/-- Allocates nothing: word arithmetic on unboxed words. -/
+@[noinline] def cleanWitness (a b : UInt64) : UInt64 := a ^^^ b
+
+/-- A fresh pair. -/
+@[noinline] def freshWitness (a b : Nat) : Nat × Nat := (a, b)
+
+/-- The pair it is handed, rewritten in its own cell when unshared. -/
+@[noinline] def reuseWitness (p : Nat × Nat) : Nat × Nat := (p.2, p.1)
+
+/-- A word boxed into an `Option` (the box, and the `some`): a word in a
+polymorphic container is boxed. -/
+@[noinline] def boxWitness (w : UInt64) : Option UInt64 := some w
+
+/-- An array grown by one. -/
+@[noinline] def pushWitness (a : Array Nat) (w : Nat) : Array Nat := a.push w
+
+/-- A Nat sum, which can pass the scalar range. -/
+@[noinline] def bignumWitness (a b : Nat) : Nat := a + b
+
+/-- Applies the closure it is handed. -/
+@[noinline] def applyWitness (f : Nat → Nat) (w : Nat) : Nat := f w
+
+/-- Builds a closure over `k` and hands it to `applyWitness`. -/
+@[noinline] def closureWitness (k w : Nat) : Nat := applyWitness (fun x => x - k) w
+
+end SeLe4n.Testing.NoAllocationWitnesses

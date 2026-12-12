@@ -58,6 +58,14 @@ tier1_targets+=(SeLe4n.Testing.IpcDethreadingEnvironmentCensus)
 # wrongly; a resolved constant has one definition and no spelling.
 tier1_targets+=(SeLe4n.Testing.BootEntryContract)
 
+# WS-SX SX53.3 part 3.7.5: no kernel entry allocates, except at the sites
+# pinned.  The module's `run_cmd` walks the compiled IR from every kernel-image
+# `@[export]` but the boot entries and fails its own elaboration on an
+# allocation site of a failing class (fresh, closure, boxed word, array growth,
+# bignum, indirect application) that `NoAllocationPins` does not list with its
+# count, on a pin row that no longer holds, or on a callee it cannot classify.
+tier1_targets+=(SeLe4n.Testing.NoAllocationCensus)
+
 # WS-RR RR7.13: every `@[export]` that commits kernel state is classified, and
 # the classification is decided by the elaborator rather than by a scanner.
 #
