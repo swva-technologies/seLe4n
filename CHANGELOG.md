@@ -1,3 +1,30 @@
+## v0.37.147 — The signal arm allocates nothing (WS-SX SX53.3, no-allocation fixes)
+
+The first fixes the static no-allocation census (v0.37.146) drives, on the
+owner's card of 2026-12-12 ("Fix signal and IPC sites first").
+
+- **The notification is no longer rebuilt.** The compiled signal
+  (`notificationSignalOnCoreImpl`) carried two fallbacks that rebuilt the
+  notification record from scratch, on 88 paths of the signal arm. Both were
+  dead: a stored signal's store always stays in its slot (the cell holds a
+  notification), so it is always `storeSignalPending`; and a wake not made in
+  place is one whose waiter is reserved or names no TCB, which the
+  specification refuses with `objectNotFound`
+  (`storeTcbSignalWoken_of_not_inPlace`), so the compiled form answers that
+  directly.
+- **No answer pair on the general route.** The checked signal's general arm
+  built the specification's `SystemState × Except KernelError (Option (CoreId
+  × SgiKind))` answer on 63 paths only to keep the state and the error (the
+  SGI is derived at the seam from the reschedule flags).
+  `notificationSignalCheckedArmGeneralRImpl` (`@[csimp]`) runs the bound and
+  unbound signal as refusal-carrying steps with the woken thread's donation
+  as the success continuation (`signalBoundK`, `signalOnCoreK`, each proved
+  equal to the specification's match).
+- **Pin.** The signal arm holds no fresh site (261 to 0). Kernel-wide fresh
+  sites 1,355 to 1,073, bignum 9,768 to 9,655; the arm's label lookups through
+  the labelling context's closures sit on more paths (indirect 233 to 241, the
+  same lookups duplicated by the compiler), and the pin is regenerated.
+
 ## v0.37.146 — The allocation sites a kernel entry can reach are pinned (WS-SX SX53.3 part 3.7.5)
 
 - **A static no-allocation census.** `SeLe4n.Testing.NoAllocationCensus`, a

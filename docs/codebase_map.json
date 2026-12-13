@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "claude/project-thread-9u4ak6-noalloc",
-      "commit_sha": "8ae0c50093e5b602f8965090971e22e7a64251c1",
-      "tree_sha": "dc3bc2f38a8b1c3ca0af41365e37e22c5e5578e8",
-      "committed_at_utc": "2026-12-12T23:06:39+00:00"
+      "branch": "claude/project-thread-9u4ak6-signal",
+      "commit_sha": "3f69bdad378fad757a80d19fed8f1ffb5fe05216",
+      "tree_sha": "7885da992510ca67b7c7b1dca6b033de80ad84bb",
+      "committed_at_utc": "2026-12-13T00:10:44+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "da0752de4109729e136347108f9aa0d8006182bf8c77ecf620be059f8bf50431"
+    "source_digest": "54973b7000253392a95fa7350afee90fc0ca23dc3ab2306a856833424bb94d90"
   },
   "summary": {
     "module_count": 849,
-    "declaration_count": 42350
+    "declaration_count": 42357
   },
   "readme_sync": {
-    "version": "0.37.146",
+    "version": "0.37.147",
     "lean_toolchain": "v4.28.0",
     "production_files": 775,
-    "production_loc": 749537,
+    "production_loc": 749695,
     "test_files": 74,
     "test_loc": 97154,
-    "proved_theorem_lemma_decls": 28098,
+    "proved_theorem_lemma_decls": 28102,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -150755,7 +150755,7 @@
     {
       "module": "SeLe4n.Kernel.IPC.CrossCore.NotificationSignal",
       "path": "SeLe4n/Kernel/IPC/CrossCore/NotificationSignal.lean",
-      "declaration_count": 65,
+      "declaration_count": 66,
       "declarations": [
         {
           "kind": "def",
@@ -150908,29 +150908,54 @@
           ]
         },
         {
+          "kind": "theorem",
+          "name": "storeTcbSignalWoken_of_not_inPlace",
+          "full_name": "SeLe4n.Kernel.storeTcbSignalWoken_of_not_inPlace",
+          "line": 234,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.lookupTcb",
+            "SeLe4n.Kernel.modifyTcb",
+            "SeLe4n.Kernel.signalWakesInPlace",
+            "SeLe4n.Kernel.storeTcbSignalWoken",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.KernelObject.objectType",
+            "SeLe4n.Model.Notification",
+            "SeLe4n.Model.ObjectStore.findsKey",
+            "SeLe4n.Model.ObjectStore.findsKey_of_getElem?",
+            "SeLe4n.Model.ObjectStore.getElem?_insert'",
+            "SeLe4n.Model.ObjectStore.insert",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getNotification?",
+            "SeLe4n.Model.SystemState.getNotification?_eq_some_iff",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.Model.SystemState.getTcb?_eq_some_iff",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.Model.storeKeepsKind",
+            "SeLe4n.Model.storeLeavesIndexAndTypes",
+            "SeLe4n.ObjId",
+            "SeLe4n.ThreadId",
+            "SeLe4n.ThreadId.toObjId"
+          ]
+        },
+        {
           "kind": "def",
           "name": "notificationSignalOnCoreImpl",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCoreImpl",
-          "line": 236,
+          "line": 277,
           "called": [
             "SeLe4n.Badge",
-            "SeLe4n.Badge.bor",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
-            "SeLe4n.Kernel.detachNtfnHead",
             "SeLe4n.Kernel.ntfnSuccessor?",
             "SeLe4n.Kernel.signalWakesInPlace",
             "SeLe4n.Kernel.storeSignalPending",
             "SeLe4n.Kernel.storeSignalWoken",
-            "SeLe4n.Kernel.storeTcbSignalWoken",
             "SeLe4n.Kernel.wakeThread",
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getNotification?",
             "SeLe4n.Model.SystemState.getObject?",
-            "SeLe4n.Model.SystemState.withObjectStored",
-            "SeLe4n.Model.storeLeavesIndexAndTypes",
-            "SeLe4n.Model.storeObject",
             "SeLe4n.ObjId"
           ]
         },
@@ -150938,7 +150963,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_eq_impl",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_eq_impl",
-          "line": 278,
+          "line": 295,
           "called": [
             "SeLe4n.Badge.ofNatMasked_toNat",
             "SeLe4n.Badge.valid_of_word",
@@ -150949,23 +150974,26 @@
             "SeLe4n.Kernel.signalPendingObject",
             "SeLe4n.Kernel.signalWakesInPlace",
             "SeLe4n.Kernel.storeSignalPending",
+            "SeLe4n.Kernel.storeTcbSignalWoken_of_not_inPlace",
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.KernelObject.objectType",
             "SeLe4n.Model.Notification.pendingBadge",
+            "SeLe4n.Model.Notification.withHeadPopped",
             "SeLe4n.Model.ObjectStore.modify_of_getElem?",
             "SeLe4n.Model.SystemState.getNotification?_eq_some_iff",
             "SeLe4n.Model.SystemState.modifyObject",
-            "SeLe4n.Model.SystemState.storeObject_eq_withObjectStored",
+            "SeLe4n.Model.storeKeepsKind",
             "SeLe4n.Model.storeLeavesIndexAndTypes",
             "SeLe4n.Model.storeObjectImpl",
-            "SeLe4n.Model.storeObject_eq_impl"
+            "SeLe4n.Model.storeObject_eq_impl",
+            "SeLe4n.Model.storeObject_eq_of_leaves"
           ]
         },
         {
           "kind": "def",
           "name": "notificationWaitOnCore",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore",
-          "line": 325,
+          "line": 350,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.zero",
@@ -150992,7 +151020,7 @@
           "kind": "def",
           "name": "waitConsumedObject",
           "full_name": "SeLe4n.Kernel.waitConsumedObject",
-          "line": 379,
+          "line": 404,
           "called": [
             "SeLe4n.Badge.zero",
             "SeLe4n.Model.KernelObject"
@@ -151002,7 +151030,7 @@
           "kind": "def",
           "name": "storeWaitConsumed",
           "full_name": "SeLe4n.Kernel.storeWaitConsumed",
-          "line": 389,
+          "line": 414,
           "called": [
             "SeLe4n.Kernel.waitConsumedObject",
             "SeLe4n.Model.SystemState",
@@ -151016,7 +151044,7 @@
           "kind": "def",
           "name": "waitConsumesInPlace",
           "full_name": "SeLe4n.Kernel.waitConsumesInPlace",
-          "line": 399,
+          "line": 424,
           "called": [
             "SeLe4n.Model.ObjectStore.findsKey",
             "SeLe4n.Model.SystemState",
@@ -151031,7 +151059,7 @@
           "kind": "def",
           "name": "waitAppendedObject",
           "full_name": "SeLe4n.Kernel.waitAppendedObject",
-          "line": 409,
+          "line": 434,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.ThreadId"
@@ -151041,7 +151069,7 @@
           "kind": "def",
           "name": "storeWaitBlocked",
           "full_name": "SeLe4n.Kernel.storeWaitBlocked",
-          "line": 418,
+          "line": 443,
           "called": [
             "SeLe4n.Kernel.waitAppendedObject",
             "SeLe4n.Model.SystemState",
@@ -151057,7 +151085,7 @@
           "kind": "def",
           "name": "waitBlocksInPlace",
           "full_name": "SeLe4n.Kernel.waitBlocksInPlace",
-          "line": 437,
+          "line": 462,
           "called": [
             "SeLe4n.Model.ObjectStore.findsKey",
             "SeLe4n.Model.SystemState",
@@ -151072,7 +151100,7 @@
           "kind": "def",
           "name": "notificationWaitOnCoreImpl",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCoreImpl",
-          "line": 458,
+          "line": 483,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.zero",
@@ -151103,7 +151131,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_consume_eq",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_consume_eq",
-          "line": 510,
+          "line": 535,
           "called": [
             "SeLe4n.Badge.zero",
             "SeLe4n.Kernel.lookupTcb",
@@ -151136,7 +151164,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_block_inPlace_eq",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_block_inPlace_eq",
-          "line": 553,
+          "line": 578,
           "called": [
             "SeLe4n.Kernel.linkNtfnWaiter",
             "SeLe4n.Kernel.lookupTcb",
@@ -151185,7 +151213,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_eq_impl",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_eq_impl",
-          "line": 670,
+          "line": 695,
           "called": [
             "SeLe4n.Kernel.notificationWaitOnCore",
             "SeLe4n.Kernel.notificationWaitOnCoreImpl",
@@ -151198,7 +151226,7 @@
           "kind": "def",
           "name": "notificationSignalSpliceNeighbors?",
           "full_name": "SeLe4n.Kernel.notificationSignalSpliceNeighbors?",
-          "line": 735,
+          "line": 760,
           "called": [
             "SeLe4n.Kernel.boundDeliveryTarget?",
             "SeLe4n.Kernel.notificationSignalSuccessor?",
@@ -151213,7 +151241,7 @@
           "kind": "theorem",
           "name": "notificationSignalSpliceNeighbors?_of_no_target",
           "full_name": "SeLe4n.Kernel.notificationSignalSpliceNeighbors?_of_no_target",
-          "line": 748,
+          "line": 773,
           "called": [
             "SeLe4n.Kernel.boundDeliveryTarget?",
             "SeLe4n.Kernel.notificationSignalSpliceNeighbors?",
@@ -151226,7 +151254,7 @@
           "kind": "theorem",
           "name": "notificationSignalSpliceNeighbors?_of_target",
           "full_name": "SeLe4n.Kernel.notificationSignalSpliceNeighbors?_of_target",
-          "line": 757,
+          "line": 782,
           "called": [
             "SeLe4n.Kernel.boundDeliveryTarget?",
             "SeLe4n.Kernel.notificationSignalSpliceNeighbors?",
@@ -151243,7 +151271,7 @@
           "kind": "def",
           "name": "lockSet_notificationSignalOnCore",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignalOnCore",
-          "line": 779,
+          "line": 804,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockSet",
             "SeLe4n.Kernel.Concurrency.lockSet_notificationSignal",
@@ -151259,7 +151287,7 @@
           "kind": "def",
           "name": "lockSet_notificationWaitOnCore",
           "full_name": "SeLe4n.Kernel.lockSet_notificationWaitOnCore",
-          "line": 802,
+          "line": 827,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockSet",
             "SeLe4n.Kernel.Concurrency.lockSet_notificationWait",
@@ -151273,7 +151301,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_replenishQueueOnCore",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_replenishQueueOnCore",
-          "line": 816,
+          "line": 841,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151292,7 +151320,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_replenishQueueOnCore",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_replenishQueueOnCore",
-          "line": 846,
+          "line": 871,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.linkNtfnWaiter_scheduler_eq",
@@ -151313,7 +151341,7 @@
           "kind": "def",
           "name": "notificationSignalWriteSet",
           "full_name": "SeLe4n.Kernel.notificationSignalWriteSet",
-          "line": 913,
+          "line": 938,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.determineTargetCore",
@@ -151326,7 +151354,7 @@
           "kind": "def",
           "name": "schedLockSet_notificationSignalOnCore",
           "full_name": "SeLe4n.Kernel.schedLockSet_notificationSignalOnCore",
-          "line": 937,
+          "line": 962,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockKey",
@@ -151340,7 +151368,7 @@
           "kind": "def",
           "name": "waitDonationCores",
           "full_name": "SeLe4n.Kernel.waitDonationCores",
-          "line": 946,
+          "line": 971,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.notificationPending",
@@ -151354,7 +151382,7 @@
           "kind": "def",
           "name": "waitReturnReplenishCores",
           "full_name": "SeLe4n.Kernel.waitReturnReplenishCores",
-          "line": 956,
+          "line": 981,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.notificationPending",
@@ -151368,7 +151396,7 @@
           "kind": "def",
           "name": "schedLockSet_notificationWaitOnCore",
           "full_name": "SeLe4n.Kernel.schedLockSet_notificationWaitOnCore",
-          "line": 980,
+          "line": 1005,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151385,7 +151413,7 @@
           "kind": "theorem",
           "name": "schedLockSet_notificationWaitOnCore_contains_executing_runQueue_write",
           "full_name": "SeLe4n.Kernel.schedLockSet_notificationWaitOnCore_contains_executing_runQueue_write",
-          "line": 990,
+          "line": 1015,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151401,7 +151429,7 @@
           "kind": "theorem",
           "name": "schedLockSet_notificationWaitOnCore_contains_donation_writes",
           "full_name": "SeLe4n.Kernel.schedLockSet_notificationWaitOnCore_contains_donation_writes",
-          "line": 998,
+          "line": 1023,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151419,7 +151447,7 @@
           "kind": "theorem",
           "name": "schedLockSet_notificationWaitOnCore_contains_return_writes",
           "full_name": "SeLe4n.Kernel.schedLockSet_notificationWaitOnCore_contains_return_writes",
-          "line": 1010,
+          "line": 1035,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151436,7 +151464,7 @@
           "kind": "theorem",
           "name": "schedLockSet_notificationWaitOnCore_no_other_runQueue",
           "full_name": "SeLe4n.Kernel.schedLockSet_notificationWaitOnCore_no_other_runQueue",
-          "line": 1022,
+          "line": 1047,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151453,7 +151481,7 @@
           "kind": "theorem",
           "name": "schedLockSet_notificationWaitOnCore_no_other_replenishQueue",
           "full_name": "SeLe4n.Kernel.schedLockSet_notificationWaitOnCore_no_other_replenishQueue",
-          "line": 1033,
+          "line": 1058,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151471,7 +151499,7 @@
           "kind": "theorem",
           "name": "schedLockSet_notificationSignalOnCore_contains_waiter_runQueue_write",
           "full_name": "SeLe4n.Kernel.schedLockSet_notificationSignalOnCore_contains_waiter_runQueue_write",
-          "line": 1044,
+          "line": 1069,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockKey",
@@ -151491,7 +151519,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_waiter_eq",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_waiter_eq",
-          "line": 1065,
+          "line": 1090,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151515,7 +151543,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_noWaiter_eq",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_noWaiter_eq",
-          "line": 1088,
+          "line": 1113,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.bor",
@@ -151536,7 +151564,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_remote_wake",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_remote_wake",
-          "line": 1117,
+          "line": 1142,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151567,7 +151595,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_no_sgi_if_local_waiter",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_no_sgi_if_local_waiter",
-          "line": 1146,
+          "line": 1171,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151595,7 +151623,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_noWaiter_no_sgi",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_noWaiter_no_sgi",
-          "line": 1171,
+          "line": 1196,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.bor",
@@ -151615,7 +151643,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_lockSet_correct",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_lockSet_correct",
-          "line": 1196,
+          "line": 1221,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSet_consistent_notificationSignal",
             "SeLe4n.Kernel.Concurrency.lockSet_notificationSignal",
@@ -151628,7 +151656,7 @@
           "kind": "theorem",
           "name": "lockSet_notificationSignalOnCore_correct",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignalOnCore_correct",
-          "line": 1211,
+          "line": 1236,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSet_consistent_notificationSignal",
             "SeLe4n.Kernel.Concurrency.permittedKinds",
@@ -151645,7 +151673,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_lockSet_correct",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_lockSet_correct",
-          "line": 1239,
+          "line": 1264,
           "called": [
             "SeLe4n.Kernel.Concurrency.lockSet_consistent_notificationWait",
             "SeLe4n.Kernel.Concurrency.lockSet_notificationWait",
@@ -151658,7 +151686,7 @@
           "kind": "theorem",
           "name": "lockSet_notificationSignal_notification_write_mem",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignal_notification_write_mem",
-          "line": 1258,
+          "line": 1283,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -151675,7 +151703,7 @@
           "kind": "theorem",
           "name": "lockSet_notificationSignal_waiter_tcb_write_mem",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignal_waiter_tcb_write_mem",
-          "line": 1297,
+          "line": 1322,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -151692,7 +151720,7 @@
           "kind": "theorem",
           "name": "lockSet_notificationSignal_bound_tcb_write_mem",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignal_bound_tcb_write_mem",
-          "line": 1319,
+          "line": 1344,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -151709,7 +151737,7 @@
           "kind": "theorem",
           "name": "lockSet_notificationSignal_bound_endpoint_write_mem",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignal_bound_endpoint_write_mem",
-          "line": 1344,
+          "line": 1369,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -151728,7 +151756,7 @@
           "kind": "theorem",
           "name": "lockSet_notificationSignalOnCore_splice_prev_write_mem",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignalOnCore_splice_prev_write_mem",
-          "line": 1372,
+          "line": 1397,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -151753,7 +151781,7 @@
           "kind": "theorem",
           "name": "lockSet_notificationSignalOnCore_splice_next_write_mem",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignalOnCore_splice_next_write_mem",
-          "line": 1395,
+          "line": 1420,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -151776,7 +151804,7 @@
           "kind": "theorem",
           "name": "lockSet_notificationSignalOnCore_successor_write_mem",
           "full_name": "SeLe4n.Kernel.lockSet_notificationSignalOnCore_successor_write_mem",
-          "line": 1415,
+          "line": 1440,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -151797,7 +151825,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_perCore_consistent",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_perCore_consistent",
-          "line": 1442,
+          "line": 1467,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151830,7 +151858,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_atomic_under_lockSet",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_atomic_under_lockSet",
-          "line": 1485,
+          "line": 1510,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.LockState.bracket",
@@ -151847,7 +151875,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_atomic_under_lockSet",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_atomic_under_lockSet",
-          "line": 1499,
+          "line": 1524,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151865,7 +151893,7 @@
           "kind": "theorem",
           "name": "notification_ne_waiter_of_store",
           "full_name": "SeLe4n.Kernel.notification_ne_waiter_of_store",
-          "line": 1524,
+          "line": 1549,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.lookupTcb",
@@ -151883,7 +151911,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_remaining_waiters",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_remaining_waiters",
-          "line": 1547,
+          "line": 1572,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151920,7 +151948,7 @@
           "kind": "theorem",
           "name": "storeObject_determineTargetCore_eq",
           "full_name": "SeLe4n.Kernel.storeObject_determineTargetCore_eq",
-          "line": 1612,
+          "line": 1637,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.determineTargetCore_congr",
@@ -151939,7 +151967,7 @@
           "kind": "theorem",
           "name": "notificationSignalOnCore_remote_wake_preState",
           "full_name": "SeLe4n.Kernel.notificationSignalOnCore_remote_wake_preState",
-          "line": 1637,
+          "line": 1662,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -151971,7 +151999,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_badge_eq",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_badge_eq",
-          "line": 1677,
+          "line": 1702,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.zero",
@@ -151992,7 +152020,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_block_eq",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_block_eq",
-          "line": 1696,
+          "line": 1721,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.linkNtfnWaiter",
@@ -152018,7 +152046,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_perCore_blocking",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_perCore_blocking",
-          "line": 1720,
+          "line": 1745,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.linkNtfnWaiter",
@@ -391447,7 +391475,7 @@
           "kind": "def",
           "name": "declassifySignalStoredPerform",
           "full_name": "SeLe4n.Kernel.declassifySignalStoredPerform",
-          "line": 2817,
+          "line": 2816,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -391464,7 +391492,7 @@
           "kind": "theorem",
           "name": "taintWordsAt_mapTcbInPlace_withMessageSlots",
           "full_name": "SeLe4n.Kernel.taintWordsAt_mapTcbInPlace_withMessageSlots",
-          "line": 2829,
+          "line": 2828,
           "called": [
             "SeLe4n.Model.IpcMessage",
             "SeLe4n.Model.SystemState",
@@ -391483,7 +391511,7 @@
           "kind": "theorem",
           "name": "declassifySignalRecord_mapTcbInPlace",
           "full_name": "SeLe4n.Kernel.declassifySignalRecord_mapTcbInPlace",
-          "line": 2843,
+          "line": 2842,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SecurityDomain",
@@ -391503,7 +391531,7 @@
           "kind": "theorem",
           "name": "declassifySignalRecord_objects",
           "full_name": "SeLe4n.Kernel.declassifySignalRecord_objects",
-          "line": 2857,
+          "line": 2856,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SecurityDomain",
@@ -391518,7 +391546,7 @@
           "kind": "def",
           "name": "hopAuthorizationOf",
           "full_name": "SeLe4n.Kernel.hopAuthorizationOf",
-          "line": 2868,
+          "line": 2867,
           "called": [
             "SeLe4n.Kernel.DeclassifiedHopAuthorization"
           ]
@@ -391527,7 +391555,7 @@
           "kind": "theorem",
           "name": "recordDeclassifiedHops_signalRecord",
           "full_name": "SeLe4n.Kernel.recordDeclassifiedHops_signalRecord",
-          "line": 2874,
+          "line": 2873,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -391551,7 +391579,7 @@
           "kind": "def",
           "name": "declassifySignalWokenWrites",
           "full_name": "SeLe4n.Kernel.declassifySignalWokenWrites",
-          "line": 2892,
+          "line": 2891,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -391570,7 +391598,7 @@
           "kind": "theorem",
           "name": "declassifySignalWoken_eq_writes",
           "full_name": "SeLe4n.Kernel.declassifySignalWoken_eq_writes",
-          "line": 2902,
+          "line": 2901,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -391592,7 +391620,7 @@
           "kind": "def",
           "name": "declassifySignalWokenAdmitted",
           "full_name": "SeLe4n.Kernel.declassifySignalWokenAdmitted",
-          "line": 2919,
+          "line": 2918,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.DeclassificationPolicy",
@@ -391611,7 +391639,7 @@
           "kind": "def",
           "name": "declassifySignalWokenPerform",
           "full_name": "SeLe4n.Kernel.declassifySignalWokenPerform",
-          "line": 2933,
+          "line": 2932,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -391627,7 +391655,7 @@
           "kind": "def",
           "name": "declassifySignalBoundWrites",
           "full_name": "SeLe4n.Kernel.declassifySignalBoundWrites",
-          "line": 2949,
+          "line": 2948,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -391649,7 +391677,7 @@
           "kind": "def",
           "name": "declassifySignalBoundAdmitted",
           "full_name": "SeLe4n.Kernel.declassifySignalBoundAdmitted",
-          "line": 2964,
+          "line": 2963,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.DeclassificationPolicy",
@@ -391669,7 +391697,7 @@
           "kind": "def",
           "name": "declassifySignalBoundPerform",
           "full_name": "SeLe4n.Kernel.declassifySignalBoundPerform",
-          "line": 2978,
+          "line": 2977,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -391687,7 +391715,7 @@
           "kind": "theorem",
           "name": "notificationSignalWaiter?_of_boundDeliveryTarget",
           "full_name": "SeLe4n.Kernel.notificationSignalWaiter?_of_boundDeliveryTarget",
-          "line": 2991,
+          "line": 2990,
           "called": [
             "SeLe4n.Kernel.boundDeliveryTarget?",
             "SeLe4n.Kernel.notificationSignalWaiter?",
@@ -391701,7 +391729,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_bound",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_bound",
-          "line": 3008,
+          "line": 3007,
           "called": [
             "SeLe4n.Kernel.AuditRing.length_toList",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -391752,7 +391780,7 @@
           "kind": "def",
           "name": "declassifySignalHopRefused",
           "full_name": "SeLe4n.Kernel.declassifySignalHopRefused",
-          "line": 3063,
+          "line": 3062,
           "called": [
             "SeLe4n.Kernel.DeclassificationPolicy",
             "SeLe4n.Kernel.LabelingContext",
@@ -391765,7 +391793,7 @@
           "kind": "def",
           "name": "declassifySignalPresentRefused",
           "full_name": "SeLe4n.Kernel.declassifySignalPresentRefused",
-          "line": 3074,
+          "line": 3073,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.declassifySignalHopRefused",
@@ -391779,7 +391807,7 @@
           "kind": "theorem",
           "name": "declassifySignalPresentRefused_true",
           "full_name": "SeLe4n.Kernel.declassifySignalPresentRefused_true",
-          "line": 3080,
+          "line": 3079,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.declassifySignalHopRefused",
@@ -391794,7 +391822,7 @@
           "kind": "def",
           "name": "declassifySignalAbsentRefusal",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusal",
-          "line": 3096,
+          "line": 3095,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getNotification?",
@@ -391806,7 +391834,7 @@
           "kind": "def",
           "name": "declassifySignalAbsentRefusalError",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusalError",
-          "line": 3102,
+          "line": 3101,
           "called": [
             "SeLe4n.Model.KernelError"
           ]
@@ -391815,7 +391843,7 @@
           "kind": "theorem",
           "name": "declassifySignalAbsentRefusal_ne_zero",
           "full_name": "SeLe4n.Kernel.declassifySignalAbsentRefusal_ne_zero",
-          "line": 3105,
+          "line": 3104,
           "called": [
             "SeLe4n.Kernel.declassifySignalAbsentRefusal",
             "SeLe4n.Model.SystemState",
@@ -391827,7 +391855,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_planRefused",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_planRefused",
-          "line": 3114,
+          "line": 3113,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -391855,7 +391883,7 @@
           "kind": "def",
           "name": "declassifySignalGeneralR",
           "full_name": "SeLe4n.Kernel.declassifySignalGeneralR",
-          "line": 3137,
+          "line": 3136,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -391873,7 +391901,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_absent",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_absent",
-          "line": 3149,
+          "line": 3148,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -391895,7 +391923,7 @@
           "kind": "def",
           "name": "declassifySignalTargetArmR",
           "full_name": "SeLe4n.Kernel.declassifySignalTargetArmR",
-          "line": 3167,
+          "line": 3166,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -391924,7 +391952,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_stored",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_stored",
-          "line": 3233,
+          "line": 3232,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.length_toList",
@@ -391971,7 +391999,7 @@
           "kind": "theorem",
           "name": "auditedArmSpec_declassifySignal_woken",
           "full_name": "SeLe4n.Kernel.auditedArmSpec_declassifySignal_woken",
-          "line": 3288,
+          "line": 3287,
           "called": [
             "SeLe4n.Kernel.AuditRing.length_toList",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -392021,7 +392049,7 @@
           "kind": "theorem",
           "name": "declassifySignalTargetArmR_eq",
           "full_name": "SeLe4n.Kernel.declassifySignalTargetArmR_eq",
-          "line": 3349,
+          "line": 3348,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392072,7 +392100,7 @@
           "kind": "def",
           "name": "declassifySignalOperandArmR",
           "full_name": "SeLe4n.Kernel.declassifySignalOperandArmR",
-          "line": 3470,
+          "line": 3469,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392092,7 +392120,7 @@
           "kind": "theorem",
           "name": "resolveDeclassifySignalTarget_ok",
           "full_name": "SeLe4n.Kernel.resolveDeclassifySignalTarget_ok",
-          "line": 3486,
+          "line": 3485,
           "called": [
             "SeLe4n.Kernel.callerExtraCapAddr?",
             "SeLe4n.Kernel.resolveDeclassifySignalTarget",
@@ -392109,7 +392137,7 @@
           "kind": "theorem",
           "name": "declassifySignalOperandArmR_eq",
           "full_name": "SeLe4n.Kernel.declassifySignalOperandArmR_eq",
-          "line": 3506,
+          "line": 3505,
           "called": [
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.MsgRegsAgreeBelow",
             "SeLe4n.Kernel.AuditRing",
@@ -392160,7 +392188,7 @@
           "kind": "def",
           "name": "auditedOperandArmR",
           "full_name": "SeLe4n.Kernel.auditedOperandArmR",
-          "line": 3559,
+          "line": 3558,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -392180,7 +392208,7 @@
           "kind": "def",
           "name": "dispatchAuditedCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchAuditedCheckedR",
-          "line": 3575,
+          "line": 3574,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -392197,7 +392225,7 @@
           "kind": "theorem",
           "name": "dispatchAuditedCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchAuditedCheckedR_eq",
-          "line": 3581,
+          "line": 3580,
           "called": [
             "SeLe4n.Kernel.Architecture.RegisterDecode.routedAudited",
             "SeLe4n.Kernel.Architecture.SyscallArgDecode.MsgRegsAgreeBelow",
@@ -392229,7 +392257,7 @@
     {
       "module": "SeLe4n.Kernel.RefusalCarryingDispatch",
       "path": "SeLe4n/Kernel/RefusalCarryingDispatch.lean",
-      "declaration_count": 63,
+      "declaration_count": 69,
       "declarations": [
         {
           "kind": "def",
@@ -392503,9 +392531,122 @@
         },
         {
           "kind": "def",
+          "name": "signalOnCoreK",
+          "full_name": "SeLe4n.Kernel.signalOnCoreK",
+          "line": 281,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.ntfnSuccessor?",
+            "SeLe4n.Kernel.signalWakesInPlace",
+            "SeLe4n.Kernel.storeSignalPending",
+            "SeLe4n.Kernel.storeSignalWoken",
+            "SeLe4n.Kernel.wakeThread",
+            "SeLe4n.Model.RefusalCarrying",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getNotification?",
+            "SeLe4n.Model.SystemState.getObject?",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "signalOnCoreK_eq",
+          "full_name": "SeLe4n.Kernel.signalOnCoreK_eq",
+          "line": 297,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.notificationSignalOnCore",
+            "SeLe4n.Kernel.notificationSignalOnCoreImpl",
+            "SeLe4n.Kernel.notificationSignalOnCore_eq_impl",
+            "SeLe4n.Kernel.signalOnCoreK",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getNotification?",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "signalBoundK",
+          "full_name": "SeLe4n.Kernel.signalBoundK",
+          "line": 315,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.boundDeliveryTarget?",
+            "SeLe4n.Kernel.endpointQueueRemoveDual",
+            "SeLe4n.Kernel.signalOnCoreK",
+            "SeLe4n.Kernel.storeTcbSignalBoundWoken",
+            "SeLe4n.Kernel.wakeThread",
+            "SeLe4n.Model.RefusalCarrying",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "signalBoundK_eq",
+          "full_name": "SeLe4n.Kernel.signalBoundK_eq",
+          "line": 328,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.notificationSignalBoundOnCore",
+            "SeLe4n.Kernel.signalBoundK",
+            "SeLe4n.Kernel.signalOnCoreK_eq",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "notificationSignalCheckedArmGeneralRImpl",
+          "full_name": "SeLe4n.Kernel.notificationSignalCheckedArmGeneralRImpl",
+          "line": 350,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.boundDeliveryTarget?",
+            "SeLe4n.Kernel.maybeDonateSchedContextFast",
+            "SeLe4n.Kernel.notificationFlowGate",
+            "SeLe4n.Kernel.securityFlowsTo",
+            "SeLe4n.Kernel.signalBoundK",
+            "SeLe4n.Kernel.signalWokenThread?",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.Capability.signalBadge",
+            "SeLe4n.Model.RefusalCarrying",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "notificationSignalCheckedArmGeneralR_eq_impl",
+          "full_name": "SeLe4n.Kernel.notificationSignalCheckedArmGeneralR_eq_impl",
+          "line": 369,
+          "called": [
+            "SeLe4n.Kernel.boundDeliveryTarget?",
+            "SeLe4n.Kernel.maybeDonateSchedContextFast",
+            "SeLe4n.Kernel.notificationFlowGate",
+            "SeLe4n.Kernel.notificationSignalBoundCrossCoreDispatchChecked",
+            "SeLe4n.Kernel.notificationSignalCheckedArmGeneralR",
+            "SeLe4n.Kernel.notificationSignalCheckedArmGeneralRImpl",
+            "SeLe4n.Kernel.securityFlowsTo",
+            "SeLe4n.Kernel.sendSignalOnCore",
+            "SeLe4n.Kernel.sendSignalOnCoreImpl",
+            "SeLe4n.Kernel.sendSignalOnCore_eq_impl",
+            "SeLe4n.Kernel.signalBoundK",
+            "SeLe4n.Kernel.signalBoundK_eq",
+            "SeLe4n.Kernel.signalWokenThread?",
+            "SeLe4n.Model.KernelError",
+            "SeLe4n.Model.SystemState"
+          ]
+        },
+        {
+          "kind": "def",
           "name": "notificationSignalCheckedArmR",
           "full_name": "SeLe4n.Kernel.notificationSignalCheckedArmR",
-          "line": 284,
+          "line": 422,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392529,7 +392670,7 @@
           "kind": "theorem",
           "name": "notificationSignalCheckedArmR_eq_general",
           "full_name": "SeLe4n.Kernel.notificationSignalCheckedArmR_eq_general",
-          "line": 328,
+          "line": 466,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392560,7 +392701,7 @@
           "kind": "theorem",
           "name": "notificationSignalCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.notificationSignalCheckedArmR_eq",
-          "line": 399,
+          "line": 537,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392583,7 +392724,7 @@
           "kind": "def",
           "name": "signalTaintPlanOf",
           "full_name": "SeLe4n.Kernel.signalTaintPlanOf",
-          "line": 425,
+          "line": 563,
           "called": [
             "SeLe4n.Kernel.TaintPlan",
             "SeLe4n.Kernel.signalBypassedNotification",
@@ -392600,7 +392741,7 @@
           "kind": "theorem",
           "name": "syscallTaintPlan_eq_signalTaintPlanOf",
           "full_name": "SeLe4n.Kernel.syscallTaintPlan_eq_signalTaintPlanOf",
-          "line": 438,
+          "line": 576,
           "called": [
             "SeLe4n.Kernel.contentFlowBypassed",
             "SeLe4n.Kernel.contentFlowClass",
@@ -392619,7 +392760,7 @@
           "kind": "def",
           "name": "signalTaintStep",
           "full_name": "SeLe4n.Kernel.signalTaintStep",
-          "line": 454,
+          "line": 592,
           "called": [
             "SeLe4n.Kernel.SignalTaintCase",
             "SeLe4n.Kernel.TaintWords",
@@ -392633,7 +392774,7 @@
           "kind": "theorem",
           "name": "signalTaintStep_eq",
           "full_name": "SeLe4n.Kernel.signalTaintStep_eq",
-          "line": 465,
+          "line": 603,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.decode",
@@ -392663,7 +392804,7 @@
           "kind": "def",
           "name": "signalResolvedArmThenTaintR",
           "full_name": "SeLe4n.Kernel.signalResolvedArmThenTaintR",
-          "line": 499,
+          "line": 637,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392687,7 +392828,7 @@
           "kind": "def",
           "name": "signalOperandArmThenTaintR",
           "full_name": "SeLe4n.Kernel.signalOperandArmThenTaintR",
-          "line": 518,
+          "line": 656,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392704,7 +392845,7 @@
           "kind": "theorem",
           "name": "signalOperandArmThenTaintR_eq",
           "full_name": "SeLe4n.Kernel.signalOperandArmThenTaintR_eq",
-          "line": 528,
+          "line": 666,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -392741,7 +392882,7 @@
           "kind": "theorem",
           "name": "threadId_isEqSome_iff",
           "full_name": "SeLe4n.Kernel.threadId_isEqSome_iff",
-          "line": 567,
+          "line": 705,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -392750,7 +392891,7 @@
           "kind": "theorem",
           "name": "notificationWaitOnCore_error_state",
           "full_name": "SeLe4n.Kernel.notificationWaitOnCore_error_state",
-          "line": 575,
+          "line": 713,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.notificationWaitOnCore",
@@ -392764,7 +392905,7 @@
           "kind": "def",
           "name": "stageBadgeReturn",
           "full_name": "SeLe4n.Kernel.stageBadgeReturn",
-          "line": 590,
+          "line": 728,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Model.SystemState",
@@ -392776,7 +392917,7 @@
           "kind": "theorem",
           "name": "stageBadgeReturn_eq",
           "full_name": "SeLe4n.Kernel.stageBadgeReturn_eq",
-          "line": 595,
+          "line": 733,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Architecture.badgeReturnFrame",
@@ -392794,7 +392935,7 @@
           "kind": "def",
           "name": "notificationWaitArmGeneralR",
           "full_name": "SeLe4n.Kernel.notificationWaitArmGeneralR",
-          "line": 611,
+          "line": 749,
           "called": [
             "SeLe4n.Kernel.Architecture.badgeReturnFrame",
             "SeLe4n.Kernel.Architecture.writeReturnFrameToTcb",
@@ -392811,7 +392952,7 @@
           "kind": "def",
           "name": "notificationWaitGatedR",
           "full_name": "SeLe4n.Kernel.notificationWaitGatedR",
-          "line": 628,
+          "line": 766,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392836,7 +392977,7 @@
           "kind": "def",
           "name": "notificationWaitCheckedArmR",
           "full_name": "SeLe4n.Kernel.notificationWaitCheckedArmR",
-          "line": 659,
+          "line": 797,
           "called": [
             "SeLe4n.Kernel.Architecture.nbRecvFailedTransfer",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -392854,7 +392995,7 @@
           "kind": "theorem",
           "name": "notificationWaitArmGeneralR_eq",
           "full_name": "SeLe4n.Kernel.notificationWaitArmGeneralR_eq",
-          "line": 670,
+          "line": 808,
           "called": [
             "SeLe4n.Kernel.Architecture.badgeReturnFrame",
             "SeLe4n.Kernel.Architecture.writeReturnFrameToTcb",
@@ -392876,7 +393017,7 @@
           "kind": "theorem",
           "name": "notificationWaitGatedR_eq",
           "full_name": "SeLe4n.Kernel.notificationWaitGatedR_eq",
-          "line": 691,
+          "line": 829,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392900,7 +393041,7 @@
           "kind": "theorem",
           "name": "notificationWaitCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.notificationWaitCheckedArmR_eq",
-          "line": 731,
+          "line": 869,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392923,7 +393064,7 @@
           "kind": "def",
           "name": "waitTaintStepOfCap",
           "full_name": "SeLe4n.Kernel.waitTaintStepOfCap",
-          "line": 754,
+          "line": 892,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.clearTaintAt",
@@ -392938,7 +393079,7 @@
           "kind": "theorem",
           "name": "waitTaintStep_eq",
           "full_name": "SeLe4n.Kernel.waitTaintStep_eq",
-          "line": 763,
+          "line": 901,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.decode",
@@ -392968,7 +393109,7 @@
           "kind": "def",
           "name": "waitOperandArmThenTaintR",
           "full_name": "SeLe4n.Kernel.waitOperandArmThenTaintR",
-          "line": 789,
+          "line": 927,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -392990,7 +393131,7 @@
           "kind": "theorem",
           "name": "waitOperandArmThenTaintR_eq",
           "full_name": "SeLe4n.Kernel.waitOperandArmThenTaintR_eq",
-          "line": 806,
+          "line": 944,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -393025,7 +393166,7 @@
           "kind": "def",
           "name": "capHeldNone",
           "full_name": "SeLe4n.Kernel.capHeldNone",
-          "line": 845,
+          "line": 983,
           "called": [
             "SeLe4n.Kernel.capTargetsReservedKernelObject",
             "SeLe4n.Model.Capability"
@@ -393035,7 +393176,7 @@
           "kind": "def",
           "name": "dispatchOperandCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedR",
-          "line": 864,
+          "line": 1002,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -393057,7 +393198,7 @@
           "kind": "def",
           "name": "operandReport",
           "full_name": "SeLe4n.Kernel.operandReport",
-          "line": 887,
+          "line": 1025,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -393077,7 +393218,7 @@
           "kind": "theorem",
           "name": "operandReport_self",
           "full_name": "SeLe4n.Kernel.operandReport_self",
-          "line": 906,
+          "line": 1044,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -393090,7 +393231,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedR_eq_reporting_at",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedR_eq_reporting_at",
-          "line": 925,
+          "line": 1063,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -393144,7 +393285,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedR_eq_at",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedR_eq_at",
-          "line": 1033,
+          "line": 1171,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -393179,7 +393320,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedR_eq",
-          "line": 1058,
+          "line": 1196,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -393212,7 +393353,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedR_arm_cases",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedR_arm_cases",
-          "line": 1081,
+          "line": 1219,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -393232,7 +393373,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedR_agrees_at",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedR_agrees_at",
-          "line": 1112,
+          "line": 1250,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -393267,7 +393408,7 @@
           "kind": "theorem",
           "name": "syscallOperandCap?_of_resolved",
           "full_name": "SeLe4n.Kernel.syscallOperandCap?_of_resolved",
-          "line": 1171,
+          "line": 1309,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -393287,7 +393428,7 @@
           "kind": "def",
           "name": "dispatchSignalCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchSignalCheckedR",
-          "line": 1184,
+          "line": 1322,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -393303,7 +393444,7 @@
           "kind": "theorem",
           "name": "dispatchSignalCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchSignalCheckedR_eq",
-          "line": 1191,
+          "line": 1329,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -393325,7 +393466,7 @@
           "kind": "def",
           "name": "dispatchWaitCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchWaitCheckedR",
-          "line": 1214,
+          "line": 1352,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -393341,7 +393482,7 @@
           "kind": "theorem",
           "name": "dispatchWaitCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchWaitCheckedR_eq",
-          "line": 1219,
+          "line": 1357,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -393362,7 +393503,7 @@
           "kind": "def",
           "name": "scheduleEffectiveOnCoreTotal",
           "full_name": "SeLe4n.Kernel.scheduleEffectiveOnCoreTotal",
-          "line": 1237,
+          "line": 1375,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.scheduleEffectiveOnCore",
@@ -393374,7 +393515,7 @@
           "kind": "theorem",
           "name": "scheduleEffectiveOnCoreTotal_eq",
           "full_name": "SeLe4n.Kernel.scheduleEffectiveOnCoreTotal_eq",
-          "line": 1243,
+          "line": 1381,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.scheduleEffectiveOnCore",
@@ -393387,7 +393528,7 @@
           "kind": "def",
           "name": "scheduleEffectiveOnCoreTotalImpl",
           "full_name": "SeLe4n.Kernel.scheduleEffectiveOnCoreTotalImpl",
-          "line": 1257,
+          "line": 1395,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chooseThreadEffectiveOnCoreCode",
@@ -393407,7 +393548,7 @@
           "kind": "theorem",
           "name": "scheduleEffectiveOnCoreTotal_eq_impl",
           "full_name": "SeLe4n.Kernel.scheduleEffectiveOnCoreTotal_eq_impl",
-          "line": 1274,
+          "line": 1412,
           "called": [
             "SeLe4n.Kernel.chooseThreadEffectiveOnCoreCode",
             "SeLe4n.Kernel.scheduleEffectiveOnCoreImpl",
@@ -393423,7 +393564,7 @@
           "kind": "def",
           "name": "yieldOnCoreR",
           "full_name": "SeLe4n.Kernel.yieldOnCoreR",
-          "line": 1306,
+          "line": 1444,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.markKeyChangeParts",
@@ -393442,7 +393583,7 @@
           "kind": "theorem",
           "name": "yieldOnCoreR_eq",
           "full_name": "SeLe4n.Kernel.yieldOnCoreR_eq",
-          "line": 1325,
+          "line": 1463,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.effectiveSchedParams_eq_parts",
