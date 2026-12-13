@@ -219,4 +219,86 @@ theorem endpointQueuePopHead_replyReadsKept {eid : SeLe4n.ObjId} {isRecv : Bool}
                 · cases hMid
                 · next hLink => exact ((hQ hFinal).trans (hQ hMid)).trans (hV1 _)
 
+/-- A thread store keeps what the reply link reads. -/
+theorem storeTcbIpcStateAndMessage_replyReadsKept {st st' : SystemState} {tid : SeLe4n.ThreadId}
+    {s : ThreadIpcState} {m : Option IpcMessage}
+    (h : storeTcbIpcStateAndMessage st tid s m = .ok st') : replyReadsKept st' st :=
+  modifyTcb_replyReadsKept (f := fun tcb => TCB.setIpcState { tcb with pendingMessage := m } s)
+    (fun _ => rfl) h
+
+/-- **The reply link's refusal is read alike** on two states agreeing on what
+the link reads. -/
+theorem linkCallerReplyRefusal?_of_replyReadsKept {s' s : SystemState} (h : replyReadsKept s' s)
+    (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
+    linkCallerReplyRefusal? caller rid s' = linkCallerReplyRefusal? caller rid s := by
+  have hR : s'.getReply? rid = s.getReply? rid := by
+    have hx := h rid.toObjId
+    unfold SystemState.getReply?
+    cases h1 : s'.objects[rid.toObjId]? with
+    | none => rw [h1] at hx; cases h2 : s.objects[rid.toObjId]? <;> simp_all
+    | some o' =>
+      cases h2 : s.objects[rid.toObjId]? with
+      | none => rw [h1, h2] at hx; cases hx
+      | some o =>
+        rw [h1, h2] at hx
+        simp only [Option.map_some, Option.some.injEq] at hx
+        cases o' <;> cases o <;> first | rfl | (simp only [replyLinkView] at hx; cases hx; done) |
+          (simp only [replyLinkView, Sum.inl.injEq] at hx; cases hx; rfl) |
+          (simp only [replyLinkView] at hx; cases hx; rfl)
+  have hT : (s'.getTcb? caller).map TCB.replyObject = (s.getTcb? caller).map TCB.replyObject := by
+    have hx := h caller.toObjId
+    unfold SystemState.getTcb?
+    cases h1 : s'.objects[caller.toObjId]? with
+    | none => rw [h1] at hx; cases h2 : s.objects[caller.toObjId]? <;> simp_all
+    | some o' =>
+      cases h2 : s.objects[caller.toObjId]? with
+      | none => rw [h1, h2] at hx; cases hx
+      | some o =>
+        rw [h1, h2] at hx
+        simp only [Option.map_some, Option.some.injEq] at hx
+        cases o' <;> cases o <;> first | rfl | (simp only [replyLinkView] at hx; cases hx; done) |
+          (simp only [replyLinkView, Sum.inl.injEq, Sum.inr.injEq] at hx
+           simp only [Option.map_some, hx]) |
+          (simp only [replyLinkView] at hx; cases hx; rfl)
+  unfold linkCallerReplyRefusal?
+  rw [hR]
+  cases s.getReply? rid with
+  | none => rfl
+  | some r =>
+    dsimp only
+    split
+    · cases h1 : s'.getTcb? caller <;> cases h2 : s.getTcb? caller <;> rw [h1, h2] at hT <;>
+        simp only [Option.map_some, Option.map_none, Option.some.injEq, reduceCtorEq] at hT
+      all_goals try rfl
+      next t' t => simp only [hT]
+    · rfl
+
+/-- The reply link keeps every id's kind. -/
+theorem linkCallerReply_kindsAgree {st st' : SystemState} {caller : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} (h : SystemState.linkCallerReply caller rid st = .ok ((), st')) :
+    kindsAgree st' st := by
+  unfold SystemState.linkCallerReply SystemState.linkReply at h
+  cases hR : st.getReply? rid with
+  | none => rw [hR] at h; cases h
+  | some r =>
+    have hO := getReply?_some_objects hR
+    rw [hR] at h
+    dsimp only at h
+    by_cases hF : r.isFree = true
+    · rw [if_pos hF, (storeObject_eq_storedState _ _ _)] at h
+      dsimp only at h
+      have k1 := kindsAgree_storedState (o := .reply { r with callerCode := SeLe4n.ThreadId.optCode (some caller) }) hO rfl
+      cases hT : (storedState rid.toObjId (.reply { r with callerCode := SeLe4n.ThreadId.optCode (some caller) }) st).getTcb? caller with
+      | none => rw [hT] at h; cases h
+      | some t =>
+        rw [hT] at h
+        dsimp only at h
+        by_cases hN : t.replyObject.isNone = true
+        · rw [if_pos hN, (storeObject_eq_storedState _ _ _)] at h
+          cases h
+          have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+          exact (kindsAgree_storedState (o := .tcb { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) (o0 := .tcb t) hTo rfl).trans k1
+        · rw [if_neg hN] at h; cases h
+    · rw [if_neg hF] at h; cases h
+
 end SeLe4n.Kernel
