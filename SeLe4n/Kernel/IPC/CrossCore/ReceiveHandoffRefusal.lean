@@ -366,4 +366,129 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
                       simp_all
         | _ => rfl
 
+/-- Agreement off the run-queue links keeps what the hand-off reads. -/
+theorem handoffReadsKept_of_offRunLinks {s' s : SystemState}
+    (h : SystemState.objectsAgreeOffRunLinks s' s) : handoffReadsKept s' s := by
+  intro x
+  have hx := h x
+  cases h1 : s'.objects[x]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[x]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[x]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx ⊢
+      cases o' <;> cases o <;> first | rfl | (simp only [KernelObject.withoutRunLinks] at hx; cases hx; done) |
+        (simp only [KernelObject.withoutRunLinks] at hx; cases hx; rfl) | skip
+      case tcb.tcb t' t =>
+        simp only [KernelObject.withoutRunLinks, KernelObject.tcb.injEq] at hx
+        have := congrArg (fun t : TCB => (t.ipcState, t.schedContextBinding, t.replyObject)) hx
+        exact congrArg (fun p => Sum.inl (Sum.inl p)) this
+
+/-- **A wake of a thread already ready keeps what the hand-off reads**: it marks
+the thread ready and writes its run-queue links. -/
+theorem wakeThread_handoffReadsKept_of_ready (st : SystemState) (tid : SeLe4n.ThreadId)
+    (c : Concurrency.CoreId) (hR : ∀ t, st.getTcb? tid = some t → t.ipcState = .ready) :
+    handoffReadsKept (wakeThread st tid c).1 st := by
+  rw [wakeThread_state_eq_enqueue]
+  unfold enqueueRunnableOnCore
+  split
+  · next tcb h _ =>
+    split
+    · exact .refl _
+    · intro x
+      have k := handoffReadsKept_of_offRunLinks (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks
+        (st.rewriteObject tid.toObjId (.tcb (tcb.setIpcState .ready))
+          (SystemState.rewriteAdmissible_tcb h _)) (determineTargetCore st tid) tid
+        tcb.boostedPriority) x
+      refine k.trans ?_
+      show ((st.objects.insert tid.toObjId (.tcb (tcb.setIpcState .ready)))[x]?).map _ = _
+      rw [ObjectStore.getElem?_insert']
+      by_cases hE : tid.toObjId = x
+      · subst hE
+        simp only [beq_self_eq_true, ↓reduceIte, Option.map_some,
+          (SystemState.getTcb?_eq_some_iff st tid tcb).mp h]
+        simp [handoffView, hR tcb h]
+      · simp only [beq_iff_eq, hE, ↓reduceIte]
+  · exact .refl _
+
+/-- What the hand-off reads of a thread. -/
+@[inline] def tcbHandoffReads (t : TCB) : ThreadIpcState × SchedContextBinding × Option SeLe4n.ReplyId :=
+  (t.ipcState, t.schedContextBinding, t.replyObject)
+
+namespace handoffReadsKept
+variable {s' s : SystemState}
+
+theorem lookupTcb (h : handoffReadsKept s' s) (t : SeLe4n.ThreadId) :
+    (SeLe4n.Kernel.lookupTcb s' t).map tcbHandoffReads = (SeLe4n.Kernel.lookupTcb s t).map tcbHandoffReads := by
+  have hx := h t.toObjId
+  unfold SeLe4n.Kernel.lookupTcb SystemState.getTcb?
+  cases t.isReserved
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    cases h1 : s'.objects[t.toObjId]? with
+    | none => rw [h1] at hx; cases h2 : s.objects[t.toObjId]? <;> simp_all
+    | some o' =>
+      cases h2 : s.objects[t.toObjId]? with
+      | none => rw [h1, h2] at hx; cases hx
+      | some o =>
+        rw [h1, h2] at hx
+        simp only [Option.map_some, Option.some.injEq] at hx
+        cases o' <;> cases o <;> first | rfl | (simp only [handoffView] at hx; cases hx; done) |
+          (simp only [handoffView, Sum.inl.injEq] at hx
+           simp only [Option.map_some, tcbHandoffReads, hx]) |
+          (simp only [handoffView] at hx; cases hx; rfl)
+  · rfl
+
+theorem getSchedContext? (h : handoffReadsKept s' s) (id : SeLe4n.SchedContextId) :
+    s'.getSchedContext? id = s.getSchedContext? id := by
+  have hx := h id.toObjId
+  unfold SystemState.getSchedContext?
+  cases h1 : s'.objects[id.toObjId]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[id.toObjId]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[id.toObjId]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx
+      cases o' <;> cases o <;> first | rfl | (simp only [handoffView] at hx; cases hx; done) |
+        (simp only [handoffView, Sum.inl.injEq, Sum.inr.injEq] at hx; rw [hx]) |
+        (simp only [handoffView] at hx; cases hx; rfl)
+
+theorem getReply? (h : handoffReadsKept s' s) (id : SeLe4n.ReplyId) :
+    s'.getReply? id = s.getReply? id := by
+  have hx := h id.toObjId
+  unfold SystemState.getReply?
+  cases h1 : s'.objects[id.toObjId]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[id.toObjId]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[id.toObjId]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx
+      cases o' <;> cases o <;> first | rfl | (simp only [handoffView] at hx; cases hx; done) |
+        (simp only [handoffView, Sum.inl.injEq, Sum.inr.injEq] at hx; rw [hx]) |
+        (simp only [handoffView] at hx; cases hx; rfl)
+
+end handoffReadsKept
+
+/-- A donation whose dequeued thread is not blocked on a reply refuses nothing. -/
+theorem receiveRendezvousDonationRefusal?_of_notReply {sF : SystemState}
+    {receiver dq : SeLe4n.ThreadId}
+    (h : ∀ t, lookupTcb sF dq = some t → ∀ e o, t.ipcState ≠ .blockedOnReply e o) :
+    receiveRendezvousDonationRefusal? sF receiver dq = none := by
+  unfold receiveRendezvousDonationRefusal?
+  have : rendezvousDequeuedCall sF dq = false := by
+    unfold rendezvousDequeuedCall
+    cases hT : lookupTcb sF dq with
+    | none => rfl
+    | some t =>
+      dsimp only
+      cases hI : t.ipcState with
+      | blockedOnReply e o => exact absurd hI (h t hT e o)
+      | _ => rfl
+  rw [if_neg (by simp [this])]
+
 end SeLe4n.Kernel
