@@ -479,7 +479,7 @@ noncomputable def boundDeliveryTarget? (st : SystemState) (notificationId : SeLe
     Option (SeLe4n.ThreadId × SeLe4n.ObjId) :=
   match st.getNotification? notificationId with
   | some ntfn =>
-      -- WS-ZA ZA4.4: an empty queue is a zero head code (`waitHeadCode_eq_zero_iff`).
+      -- WS-ZA ZA4.4: an empty queue is a zero head code (`SeLe4n.ThreadId.ofLinkCode_eq_none_iff`).
       if ntfn.waitHeadCode = 0 then
         match ntfn.boundTCB with
         | some t =>

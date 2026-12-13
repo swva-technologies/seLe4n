@@ -5064,7 +5064,7 @@ run_check "INVARIANT" rg -n '^theorem cancelHeadReplyCaller_eq($|[ ({:\[\]])' Se
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem donatedReturnCommits_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationPopInPlace.lean
 run_check "INVARIANT" rg -n '^          \(if replyStackLinkIsHead r\.next then cancelHeadReplyCaller st c t$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^    finaliseThreadSuspend \(finaliseReplyRevert \(cancelHeadReplyCaller st c t\)$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
-run_check "INVARIANT" rg -n '^theorem Notification\.waitHeadCode_beq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n '^theorem Notification\.waitHeadCode_linkIs($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # WS-ZA ZA6.34: a queue with a waiter behind its head is read by its link codes,
 # so a block behind a waiter and a rendezvous with a head that has a successor
 # build no cell: the enqueue's and the pop's code forms are the specification's,

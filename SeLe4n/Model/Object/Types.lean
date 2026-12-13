@@ -2852,10 +2852,6 @@ a written link as the value written and an untouched link as the old view. -/
 @[simp] theorem TCB.ntfnNext_ne_reserved (t : TCB) : t.ntfnNext ≠ some ⟨0⟩ :=
   SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
-@[simp] theorem TCB.linkNorm_ntfnPrev (t : TCB) :
-    SeLe4n.ThreadId.linkNorm t.ntfnPrev = t.ntfnPrev :=
-  SeLe4n.ThreadId.linkNorm_ofLinkCode _
-
 @[simp] theorem TCB.linkNorm_ntfnNext (t : TCB) :
     SeLe4n.ThreadId.linkNorm t.ntfnNext = t.ntfnNext :=
   SeLe4n.ThreadId.linkNorm_ofLinkCode _
@@ -4648,10 +4644,6 @@ private theorem linkCode_ne_zero_iff (o : Option SeLe4n.ThreadId) :
 
 @[simp] theorem Notification.withHeadPopped_boundTCB (n : Notification)
     (next : Option SeLe4n.ThreadId) : (n.withHeadPopped next).boundTCB = n.boundTCB := rfl
-
-theorem Notification.waitHeadCode_eq_zero_iff (n : Notification) :
-    n.waitHeadCode = 0 ↔ n.waitHead = none :=
-  (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).symm
 
 @[simp] theorem Notification.withWaiterAppended_waitHead (n : Notification)
     (waiter : SeLe4n.ThreadId) (hw : waiter ≠ ⟨0⟩) :
