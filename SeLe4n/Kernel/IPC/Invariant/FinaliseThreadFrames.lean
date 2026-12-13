@@ -831,7 +831,7 @@ theorem finaliseReplyCallerCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId}
   split at hA
   · rename_i r hR
     rw [if_pos hA]
-    have hC := beq_iff_eq.mp ((Bool.and_eq_true _ _).mp hA).1
+    have hC := ((Bool.and_eq_true _ _).mp hA).1
     have hG := ((Bool.and_eq_true _ _).mp hA).2
     obtain ⟨r1, t1', -, -, hX1, hG1, -, -, hE⟩ := finaliseCutReplyCaller_eq hInv hR hC hX hG
     rw [hE]

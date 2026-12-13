@@ -1184,8 +1184,8 @@ def replyReferencesReservedIdleSlot (r : Reply) : Bool :=
      -- The id and frame-link cells name the reply's own id (`Reply.idCell_eq`).
      _idCell, _frameLinkCell, _hIdCell, _hFrameLinkCell⟩ =>
     SeLe4n.Kernel.isIdleObjId replyId.toObjId ||
-    (SeLe4n.ThreadId.ofOptCode callerCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofOptCode stasherCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode callerCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode stasherCode).any SeLe4n.Kernel.isIdleThreadId ||
     prev.any (fun p => SeLe4n.Kernel.isIdleObjId p.toObjId) ||
     next.any (fun
       | .frame above => SeLe4n.Kernel.isIdleObjId above.toObjId

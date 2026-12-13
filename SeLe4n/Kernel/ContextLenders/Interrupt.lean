@@ -129,7 +129,7 @@ theorem schedContextBindPerform {ctx : LabelingContext} (st : SystemState)
         simp only [SchedContextBinding.scCode] at hs
         rw [schedContextId_eq_of_succ (a := (⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId)) hs]
         exact hL)
-      (fun _ _ _ _ _ ho => by simp at ho)
+      (fun _ _ _ _ _ ho => by simp [SeLe4n.ThreadId.linkIs] at ho)
   have hThr : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.optCode (some vTid.val) = t.val + 1 →
       ctx.threadLabelOf t = ctx.objectLabelOf (SeLe4n.SchedContextId.ofObjId vScId.val).toObjId := by
     intro t ht

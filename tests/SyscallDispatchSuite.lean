@@ -1358,7 +1358,7 @@ private def bootRefusesUnequalBindingPairs : IO Unit := do
   let pairs : List (String × SeLe4n.Platform.Boot.PlatformConfig) :=
     [ ("thread_bound", cfgOf { witnessTcb upper with scBindingScCode := 4 } sc ntfn),
       ("thread_lent", cfgOf
-          { witnessTcb upper with scBindingScCode := 4, scBindingOwnerCode := lower + 1 } sc ntfn),
+          { witnessTcb upper with scBindingScCode := 4, scBindingOwnerCode := lower } sc ntfn),
       ("context_bound", cfgOf (witnessTcb upper)
           { sc with boundThreadCode := upper + 1 }
           ntfn),
@@ -2162,7 +2162,7 @@ private def notificationDonation_lendsContext : IO Unit := do
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
         notificationCode := nA.val + 1, scReply := head }),
       (rid.toObjId,
-        .reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some lender) }),
+        .reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
       (nA, .notification ntfn)] none
   let bound (st : SystemState) : Bool :=
     (st.getTcb? waiter).any (fun t => decide (t.schedContextBinding = .bound scId)) &&
@@ -2717,7 +2717,7 @@ private def sd052_endpointReplyRecvOnCore : IO Unit := do
       |>.withObject server.toObjId (.tcb ((mkTcb 1).setIpcState .ready))
       |>.withObject clientA.toObjId
           (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply epId (some server))))
-      |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some clientA) })
+      |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA) })
       |>.withRunnable [server]
       |>.build)
   let msg : IpcMessage :=
@@ -2774,7 +2774,7 @@ private def sd052b_replyRecv_donation_switch : IO Unit := do
       -- missing here, which was invisible while the pop read the recorded
       -- server's binding and is what the head-driven trigger reads.
       |>.withObject rid.toObjId
-          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some clientA), next := some (.head scA) })
+          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), next := some (.head scA) })
       |>.withObject scA.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scA with
             boundThreadCode := SeLe4n.ThreadId.optCode (some server), scReply := some rid })
@@ -2844,7 +2844,7 @@ private def sd052c_replyRecv_delegated_returns_recorded_server_donation : IO Uni
       -- binding with no frame is unreachable, and the head-driven pop reads the
       -- frame rather than the binding.
       |>.withObject rid.toObjId
-          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some clientA), next := some (.head scA) })
+          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), next := some (.head scA) })
       |>.withObject scA.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scA with
             boundThreadCode := SeLe4n.ThreadId.optCode (some server), scReply := some rid })

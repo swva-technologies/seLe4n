@@ -1084,11 +1084,12 @@ theorem keepDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
     exact hB tid t0 h0
   · by_cases e : tid.toObjId = holder.toObjId
     · rw [e, hHt'] at hT; cases hT
-      have hBd' : donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)
-          = .bound s := by
-        rw [← hBd]; exact (SchedContextBinding.ofCodes_codes _).symm
+      have hBd' : donationReturnBinding scId
+          (SeLe4n.ThreadId.linkNorm (heldPopOwner? ht.schedContextBinding newOwner?)) = .bound s := by
+        rw [← hBd]; exact (ofCodes_donationReturnBinding _ _).symm
       have hs : s = scId := by
-        revert hBd'; generalize heldPopOwner? ht.schedContextBinding newOwner? = o
+        revert hBd'
+        generalize SeLe4n.ThreadId.linkNorm (heldPopOwner? ht.schedContextBinding newOwner?) = o
         cases o <;> simp [donationReturnBinding] <;> exact fun h => h.symm
       subst hs
       exact ⟨_, hSc', by rw [SeLe4n.ThreadId.toObjId_injective _ _ e]; exact hBt⟩
@@ -1103,9 +1104,10 @@ theorem keepDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
       rw [hBt] at hb'; cases hb'
       refine ⟨_, hHt', ?_⟩
       obtain rfl := SeLe4n.SchedContextId.toObjId_injective _ _ es
-      cases heldPopOwner? ht.schedContextBinding newOwner? with
-      | none => exact Or.inl (SchedContextBinding.ofCodes_codes (.bound _))
-      | some o => exact Or.inr ⟨o, SchedContextBinding.ofCodes_codes (.donated _ o)⟩
+      have hS := ofCodes_donationReturnBinding s (heldPopOwner? ht.schedContextBinding newOwner?)
+      cases hN : SeLe4n.ThreadId.linkNorm (heldPopOwner? ht.schedContextBinding newOwner?) with
+      | none => rw [hN] at hS; exact Or.inl hS
+      | some o => rw [hN] at hS; exact Or.inr ⟨o, hS⟩
     · obtain ⟨t0, h0, hb0⟩ := hC.2 s sc1 (cBwd _ _ es hS1) tid hb
       by_cases e : tid.toObjId = holder.toObjId
       · rw [e, hHt] at h0; cases h0
@@ -1481,7 +1483,7 @@ theorem returnUnheldSchedContext_preserves_schedContextLinkInvariant {st st' : S
         rw [hO'] at hU; cases hU
         rw [hBd] at hb
         have : s0 = scId := by
-          have e2 := donationReturnBinding_scId? scId newOwner?
+          have e2 := donationReturnBinding_scId? scId (SeLe4n.ThreadId.linkNorm newOwner?)
           rw [hb] at e2; exact (Option.some.inj e2)
         subst this
         exact ⟨_, hSc', hPostBt _⟩
@@ -1496,7 +1498,7 @@ theorem returnUnheldSchedContext_preserves_schedContextLinkInvariant {st st' : S
         rw [hSc'] at hS1'; cases hS1'
         rw [hPostBt] at hy; cases hy
         refine ⟨_, hO', ?_⟩
-        rw [hBd]; cases newOwner? with
+        rw [hBd]; cases SeLe4n.ThreadId.linkNorm newOwner? with
         | none => exact Or.inl rfl
         | some o => exact Or.inr ⟨o, rfl⟩
       · have hS0 := cBwd _ _ es hS1'
@@ -1748,7 +1750,7 @@ theorem finaliseFinalObject_closed_linked (P : SystemState → Prop)
     (hSt : FinaliseUnstashStep P) (hYield : FinaliseYieldStep P) (hOrph : FinaliseOrphanStep P)
     (hUnheld : ∀ (s : SystemState) (x : SeLe4n.ObjId) (r : Reply) (c : SeLe4n.ThreadId) (t : TCB),
       P s → s.objects.invExt → schedContextLinkInvariant s →
-      s.getObject? x = some (.reply r) → r.callerCode = c.val + 1 → s.getTcb? c = some t →
+      s.getObject? x = some (.reply r) → SeLe4n.ThreadId.linkIs r.callerCode c = true → s.getTcb? c = some t →
       replyUnheldPopAdmitted s x r c t = true → P (finaliseReplyUnheldPop s r c))
     (hCut : FinaliseCutStep P) (hLink : FinaliseNotificationLinkStep P)
     (target : Nat) (st : SystemState) (h : P st) (hInv : st.objects.invExt)

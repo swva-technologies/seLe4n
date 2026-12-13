@@ -40,12 +40,6 @@ theorem replyViews_some_of_modifyTcb {st st' : SystemState} {t : SeLe4n.ThreadId
   obtain ⟨tcb, hL, -⟩ := modifyTcb_ok_decompose h
   exact ⟨_, replyViews_of_tcb (lookupTcb_some_objects st t tcb hL)⟩
 
-/-- A thread a TCB write succeeds on is not the reserved id `0`. -/
-theorem modifyTcb_ok_link_ne {st st' : SystemState} {t : SeLe4n.ThreadId}
-    {f : TCB → TCB} (h : modifyTcb st t f = .ok st') : t ≠ ⟨0⟩ := by
-  obtain ⟨tcb, hL, -⟩ := modifyTcb_ok_decompose h
-  exact lookupTcb_some_link_ne hL
-
 theorem _root_.SeLe4n.Model.ReplyViews.serverFree_setServer_none (V : ReplyViews) (t : SeLe4n.ThreadId) :
     ReplyViews.serverFree (V.setServer t none) t := by
   intro v hv

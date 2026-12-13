@@ -828,7 +828,7 @@ private def runNotificationCancelChecks : IO Unit := do
 private def stReplyBlocked : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject epId (.endpoint {})
-    |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid) })
+    |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
     |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
         replyObjectCode := SeLe4n.ReplyId.optCode (some rId) } (.blockedOnReply epId (some ownerTid))))
     |>.build)
@@ -841,7 +841,7 @@ fields. -/
 private def stReplyBlockedStaleLinks : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject epId (.endpoint {})
-    |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid) })
+    |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
     |>.withObject bystanderTid.toObjId (.tcb (mkTcb 712 20 none))
     |>.withObject ownerTid.toObjId (.tcb (mkTcb 713 20 none))
     |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
@@ -1398,7 +1398,7 @@ private def stPipDonation : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
-      |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid) })
+      |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 200 (some core1) with
           threadState := .Running,
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId) } (.blockedOnReply epId (some serverTid))))
@@ -1456,7 +1456,7 @@ private def runPipDonationDropChecks : IO Unit := do
       let stBootPip :=
         (BootstrapBuilder.empty
           |>.withObject epId (.endpoint {})
-          |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid) })
+          |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
           |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 200 none with
               threadState := .Running,
               replyObjectCode := SeLe4n.ReplyId.optCode (some rId) } (.blockedOnReply epId (some serverTid))))
@@ -1489,7 +1489,7 @@ private def stLocalDeboost : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
-      |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid) })
+      |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 200 (some core1) with
           threadState := .Ready,
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId) } (.blockedOnReply epId (some serverTid))))
@@ -1508,7 +1508,7 @@ private def stRemoteDeboost : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
-      |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid) })
+      |>.withObject rId.toObjId (.reply { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 200 (some core1) with
           threadState := .Ready,
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId) } (.blockedOnReply epId (some serverTid))))
@@ -2016,7 +2016,7 @@ private def stFrameHeadReclaim : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId),
@@ -2036,7 +2036,7 @@ private def stForeignHeadReclaim : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some serverTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some serverTid), next := some (.head scId) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId),
@@ -2078,7 +2078,7 @@ private def stOrphanHeadReclaim : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId),
           scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
@@ -2243,7 +2243,7 @@ private def stRefusedReclaimRemoteHolder : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId),
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdOther), scBindingOwnerCode := 0 } (.blockedOnReply epId (some serverTid))))
@@ -2384,7 +2384,7 @@ private def stStrandedHolderReclaim : SystemState :=
       |>.withObject epId (.endpoint
           (Endpoint.ofQueues { head := some serverTid, tail := some serverTid } {}))
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId),
@@ -2412,7 +2412,7 @@ private def stReadyHolderReclaim : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject rId.toObjId (.reply
-          { replyId := rId, callerCode := SeLe4n.ThreadId.optCode (some victimTid), next := some (.head scId) })
+          { replyId := rId, callerCode := SeLe4n.ThreadId.linkCode (some victimTid), next := some (.head scId) })
       |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
           threadState := .BlockedReply,
           replyObjectCode := SeLe4n.ReplyId.optCode (some rId),

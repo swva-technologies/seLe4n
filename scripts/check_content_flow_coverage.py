@@ -135,9 +135,6 @@ DECLARED_TAINT_WRITERS = {
     "SeLe4n.Kernel.signalTaintStep",
     "SeLe4n.Kernel.waitTaintStepOfCap",
     "SeLe4n.Kernel.sendTaintStep",
-    # The send's step on the receive queue's head link word (the receiver's
-    # id itself, `0` naming none; `sendTaintStep_eq`).
-    "SeLe4n.Kernel.sendLinkTaintStep",
     "SeLe4n.Kernel.receiveTaintStep",
     "SeLe4n.Kernel.replyRecvTaintStep",
     # WS-ZA ZA5.11: the step as a fold of per-key joins and clears

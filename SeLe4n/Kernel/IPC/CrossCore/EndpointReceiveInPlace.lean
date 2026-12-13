@@ -519,7 +519,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
         (receiveCallTakeState st endpointId s sTcb receiver rid).objects[k]? = some o) ∧
       (∀ rp, st.getReply? rid = some rp →
         (receiveCallTakeState st endpointId s sTcb receiver rid).getReply? rid =
-          some { rp with callerCode := SeLe4n.ThreadId.optCode (some s) }) ∧
+          some { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) }) ∧
       (∃ ct', (receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s = some ct' ∧
         ct'.replyObject = some rid) ∧
       determineTargetCore (receiveCallTakeState st endpointId s sTcb receiver rid) s =
@@ -623,18 +623,18 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   have hRp2 : S2.getReply? rid = some rp := (SystemState.getReply?_eq_some_iff _ _ _).mpr hO2q
   have hS3 : S2.modifyObject rid.toObjId (replyWithCaller s) =
       { S2 with objects := (S2.objects.insert rid.toObjId
-          (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some s) })) } := by
+          (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) })) } := by
     unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? (by exact hO2q)]
     rfl
   have hStR : storeObject rid.toObjId
-      (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some s) }) S2 =
+      (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) }) S2 =
       .ok ((), { S2 with objects := (S2.objects.insert rid.toObjId
-          (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some s) })) }) :=
+          (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) })) }) :=
     storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL2 hLQ)
   rw [hS3]
   generalize hS3' : ({ S2 with objects := (S2.objects.insert rid.toObjId
-      (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some s) })) } : SystemState)
+      (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) })) } : SystemState)
       = S3 at *
   have hO3 : ∀ k, rid.toObjId ≠ k → S3.objects[k]? = S2.objects[k]? := fun k hk => by
     rw [← hS3']; exact ObjectStore.getElem?_insert_ne_of_findsKey k _ hFQ2 hk
@@ -649,7 +649,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
       st.objects[k]? = some o → S3.objects[k]? = some o :=
     fun k o hnt hne hq hk => (hO3 k (Ne.symm hq)).trans (hOk2 k o hnt hne hq hk)
   have hS3q : S3.objects[rid.toObjId]? =
-      some (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some s) }) := by
+      some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) }) := by
     rw [← hS3']; exact ObjectStore.getElem?_insert_self_of_findsKey _ hFQ2
   have hT3s : S3.getTcb? s = some (callCallerTcb endpointId receiver (tcbOffQueue sTcb)) :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr
@@ -726,7 +726,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   have hRq5 : ((S3.updateTcb s
       (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
         receiver (callReceiverTcb msg)).objects[rid.toObjId]? =
-      some (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some s) }) :=
+      some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) }) :=
     (updateTcb_get?_ne_of_findsKey _ hT4r hFR4 hNeRQ).trans
       ((updateTcb_get?_ne_of_findsKey _ hT3s hFS3 hNeSQ).trans hS3q)
   refine ⟨?_, ?_, ?_, ?_, fun k => (linkReplyWaiter_keepsFinds _ s receiver k).trans (hK5 k),

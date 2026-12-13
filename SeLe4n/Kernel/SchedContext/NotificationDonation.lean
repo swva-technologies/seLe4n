@@ -513,10 +513,8 @@ theorem decide_ofCodes_scId?_eq (a b : Nat) (s : SeLe4n.SchedContextId) :
     cases a with
     | zero => simp [SchedContextBinding.ofCodes, SchedContextBinding.scId?]
     | succ k =>
-      cases b <;>
-        simp only [SchedContextBinding.ofCodes, SchedContextBinding.scId?, Option.some.injEq,
-          SeLe4n.SchedContextId.mk.injEq, nat_decide_eq_beq] <;>
-        cases h : (k == v) <;> simp_all
+      rw [SchedContextBinding.scId?_ofCodes_succ]
+      cases h : (k == v) <;> simp_all
 
 /-- **seL4's return guard, as compiled**: the same test read on the codes the
 two links are stored as (`boundThreadCode`, `scBindingScCode`,

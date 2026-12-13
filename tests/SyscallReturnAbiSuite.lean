@@ -354,7 +354,7 @@ private def replyPendingStateOf (cn : SeLe4n.Model.CNode) : SystemState :=
           ipcBuffer := SeLe4n.VAddr.ofNat 8192,
           threadState := .Running })
     |>.withObject replyRid.toObjId (.reply
-        { replyId := replyRid, callerCode := SeLe4n.ThreadId.optCode (some callerTid) })
+        { replyId := replyRid, callerCode := SeLe4n.ThreadId.linkCode (some callerTid) })
     |>.build
   { base with scheduler := base.scheduler.setCurrentOnCore core1 (some peerTid) }
 

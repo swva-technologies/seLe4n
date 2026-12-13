@@ -803,13 +803,14 @@ theorem donateSchedContext_ok_server_donated
   -- (`Donation/Primitives.lean`); neither module imports the other, so the two
   -- names stay, but both are now projections of the single description of the
   -- operation and therefore cannot answer the question differently.
-  obtain ⟨_, _, _, serverTcb, _, _, s1, s2, s3, s4, _, _, _, _, hS1, hS2, _, hS3, _, hS4,
+  obtain ⟨_, _, _, serverTcb, _, _, s1, s2, s3, s4, _, _, hL, _, hS1, hS2, _, hS3, _, hS4,
       hEq⟩ :=
     donateSchedContext_ok_storeChain st st' clientTid serverTid clientScId hOk
   have hInv1 : s1.objects.invExt := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
   have hInv2 : s2.objects.invExt := storeDonationFramePush_preserves_objects_invExt hInv1 hS2
   have hInv3 : s3.objects.invExt := storeObject_preserves_objects_invExt s2 s3 _ _ hInv2 hS3
-  refine ⟨{ serverTcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated clientScId clientTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated clientScId clientTid) }, ?_, rfl⟩
+  refine ⟨{ serverTcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated clientScId clientTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated clientScId clientTid) }, ?_,
+    SchedContextBinding.ofCodes_codes (.donated clientScId clientTid) (lookupTcb_some_link_ne hL)⟩
   rw [hEq]
   show s4.objects[serverTid.toObjId]? = _
   exact storeObject_objects_eq s3 s4 serverTid.toObjId _ hInv3 hS4

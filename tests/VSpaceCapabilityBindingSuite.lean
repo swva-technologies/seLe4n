@@ -3266,7 +3266,7 @@ private def waiterOrphaned (st : SystemState) (oid rid : Nat) : Bool :=
       | .blockedOnReply _ none => true
       | _ => false) && t.replyObjectCode == rid + 1 &&
     t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true &&
-  (replyAt st rid).map (·.callerCode) == some (oid + 1)
+  (replyAt st rid).map (·.callerCode) == some oid
 
 /-- The caller at `960` staged on the reply at `961`, after a call on no
 endpoint the scenario carves. -/
@@ -3290,7 +3290,7 @@ private def runReplyFinaliseChecks : IO Unit := do
       | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
       | some st => do
         assertBool s!"setup: the carved reply's caller is the carved thread (server {repr server?})"
-          ((replyAt st 961).map (·.callerCode) == some 961 &&
+          ((replyAt st 961).map (·.callerCode) == some 960 &&
             (st.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 962)
         match runAll st [decodeDelete 13] with
         | .error e => assertBool s!"deleting the busy reply's last capability succeeds (got {repr e})" false
@@ -3371,7 +3371,7 @@ private def runReplyFinaliseChecks : IO Unit := do
           -- holder; the server holds it on loan from the caller.
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
               { sc with scReply := some ⟨961⟩, boundThreadCode := 963 }).updateTcb ⟨962⟩ fun t =>
-            { t with scBindingScCode := 964, scBindingOwnerCode := 961 }
+            { t with scBindingScCode := 964, scBindingOwnerCode := 960 }
           assertBool "setup: the server holds the context on loan from the caller, and the reply heads its stack"
             ((stL.getSchedContext? ⟨963⟩).map (fun sc => sc.scReply == some ⟨961⟩ && sc.boundThreadCode == 963) == some true &&
               (stL.getTcb? ⟨962⟩).map (·.schedContextBinding) == some (.donated ⟨963⟩ ⟨960⟩))
@@ -3440,7 +3440,7 @@ private def runReplyFinaliseChecks : IO Unit := do
         | .ok ((), stH) => do
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
               { sc with scReply := some ⟨961⟩, boundThreadCode := 963 }).updateTcb ⟨962⟩ fun t =>
-            { t with scBindingScCode := 964, scBindingOwnerCode := 961 }
+            { t with scBindingScCode := 964, scBindingOwnerCode := 960 }
           assertBool "setup: the server holds the caller's context on loan, and the caller's reply heads its stack"
             ((stL.getTcb? ⟨962⟩).map (·.schedContextBinding) == some (.donated ⟨963⟩ ⟨960⟩) &&
               (stL.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 962)
@@ -3500,7 +3500,7 @@ private def runReplyFinaliseChecks : IO Unit := do
           | .error e => assertBool s!"deleting the head reply's last capability succeeds (got {repr e})" false
           | .ok st1 =>
             assertBool "deleting a head reply whose pop would not commit keeps it and its caller"
-              (storedAt st1 961 && (replyAt st1 961).map (·.callerCode) == some 961)
+              (storedAt st1 961 && (replyAt st1 961).map (·.callerCode) == some 960)
   -- A scheduling context heading a reply stack: its delete lets go of the
   -- stack (seL4's `schedContext_unbindReply`: the head's upward link cleared)
   -- and retires the context; the reply and its caller stay.
@@ -3527,7 +3527,7 @@ private def runReplyFinaliseChecks : IO Unit := do
           | .ok st1 =>
             assertBool "deleting a stack-heading context's last capability lets go of the stack and retires the context"
               (!storedAt st1 963 && !recordsChildAt st1 carveUt 963 && storedAt st1 961 &&
-                (replyAt st1 961).map (fun r => r.next.isNone && r.callerCode == 961) == some true)
+                (replyAt st1 961).map (fun r => r.next.isNone && r.callerCode == 960) == some true)
     | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
   -- An endpoint a reply-blocked caller called through: the caller waits on its
   -- reply object, not on the endpoint (seL4's MCS `BlockedOnReply`), so the
@@ -3546,7 +3546,7 @@ private def runReplyFinaliseChecks : IO Unit := do
       | .ok st1 =>
         assertBool "deleting the last capability of an endpoint only a reply-blocked caller names retires it"
           (!storedAt st1 962 && !recordsChildAt st1 carveUt 962 && storedAt st1 961 &&
-            (replyAt st1 961).map (·.callerCode) == some 961)
+            (replyAt st1 961).map (·.callerCode) == some 960)
 
 /-- A server's delete leaves every caller waiting on it blocked on its reply
 with no server recorded, as seL4 MCS's `finaliseCap` leaves it: the server's
@@ -3579,7 +3579,7 @@ private def runReplyWaiterFinaliseChecks : IO Unit := do
         | .ok ((), stH) => do
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
               { sc with scReply := some ⟨961⟩, boundThreadCode := 963 }).updateTcb ⟨962⟩ fun t =>
-            { t with scBindingScCode := 964, scBindingOwnerCode := 961 }
+            { t with scBindingScCode := 964, scBindingOwnerCode := 960 }
           assertBool "setup: the server borrows the lender's context and has two waiters"
             ((stL.getTcb? ⟨962⟩).map (fun t => t.schedContextBinding == .donated ⟨963⟩ ⟨960⟩ &&
               t.replyWaitersCount == 2) == some true)
@@ -3674,7 +3674,7 @@ private def runContextlessStackChecks : IO Unit := do
           assertBool "deleting a contextless stack top's last capability ends its caller"
             (waiterEnded st1 964)
           assertBool "the frame below the removed top links up to nothing and keeps its caller"
-            ((replyAt st1 961).map (fun r => r.next.isNone && r.callerCode == 961) == some true)
+            ((replyAt st1 961).map (fun r => r.next.isNone && r.callerCode == 960) == some true)
           assertBool "deleting a contextless stack top's last capability retires it"
             (!storedAt st1 965 && !recordsChildAt st1 carveUt 965)
 

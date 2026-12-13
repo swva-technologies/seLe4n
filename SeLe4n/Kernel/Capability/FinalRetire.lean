@@ -768,14 +768,15 @@ reachable invariants and the binding pair no object names a retirable thread
           t.runBucketPrevCode == c)) ||
       SeLe4n.ThreadId.linkIs t.replyWaiterNextCode ⟨v⟩ ||
       SeLe4n.ThreadId.linkIs t.replyWaiterPrevCode ⟨v⟩ ||
-      SeLe4n.ThreadId.linkIs t.replyWaitersHeadCode ⟨v⟩ || (t.scBindingScCode != 0 && t.scBindingOwnerCode == c) ||
+      SeLe4n.ThreadId.linkIs t.replyWaitersHeadCode ⟨v⟩ ||
+      (t.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs t.scBindingOwnerCode ⟨v⟩) ||
       t.ipcStateCode == c + 4
   | .endpoint ep =>
     SeLe4n.ThreadId.linkIs ep.sendHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.sendTailCode ⟨v⟩ ||
       SeLe4n.ThreadId.linkIs ep.recvHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.recvTailCode ⟨v⟩
   | .notification n => SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨v⟩ ||
       SeLe4n.ThreadId.linkIs n.waitTailCode ⟨v⟩ || n.boundTCBCode == c
-  | .reply r => r.callerCode == c
+  | .reply r => SeLe4n.ThreadId.linkIs r.callerCode ⟨v⟩
   | .schedContext sc => sc.boundThreadCode == c
   | _ => false
 

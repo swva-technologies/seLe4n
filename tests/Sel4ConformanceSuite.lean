@@ -270,7 +270,7 @@ private def bCheckCallLend : Bool :=
     (caller.toObjId, .tcb { bTcb 3 with
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId),
       replyObjectCode := SeLe4n.ReplyId.optCode (some ⟨63⟩) }),
-    (⟨63⟩, .reply { replyId := ⟨63⟩, callerCode := SeLe4n.ThreadId.optCode (some caller) }),
+    (⟨63⟩, .reply { replyId := ⟨63⟩, callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     (server.toObjId, .tcb (bTcb 4)),
     (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
       boundThreadCode := caller.val + 1, isActive := true })]
@@ -342,7 +342,7 @@ private def bCheckReplyPopHeld : Bool :=
     (server.toObjId, .tcb { bTcb 8 with
       scBindingScCode := lentBinding.scCode, scBindingOwnerCode := lentBinding.ownerCode }),
     (rid.toObjId, .reply { replyId := rid, next := some (.head lent),
-                           callerCode := SeLe4n.ThreadId.optCode (some caller) }),
+                           callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     bScAt 64 (some server) (some rid), bScAt 65 (some caller) none]
   let msg : IpcMessage := { registers := #[SeLe4n.RegValue.ofNat 7], badge := none }
   match SeLe4n.Kernel.endpointReplyCrossCoreDispatch server caller msg bootCoreId st with
@@ -368,7 +368,7 @@ private def bCheckUnbindDonated : Bool :=
     (lender.toObjId, .tcb (TCB.setIpcState { bTcb 6 with
       replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply bEp (some holder)))),
     (rid.toObjId, .reply { replyId := rid, next := some (.head scId),
-                           callerCode := SeLe4n.ThreadId.optCode (some lender) }),
+                           callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
     bScAt 62 (some holder) (some rid)]
   match scId.toObjId.toValid? with
   | some vS =>
@@ -437,7 +437,7 @@ private def bCheckBindLender : Bool :=
     (server.toObjId, .tcb { bTcb 4 with
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
     (rid.toObjId, .reply { replyId := rid, next := some (.head lent),
-                           callerCode := SeLe4n.ThreadId.optCode (some lender) }),
+                           callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
     bScAt 61 (some server) (some rid),
     (⟨67⟩, .schedContext { SeLe4n.Kernel.SchedContext.empty fresh with
       budgetRemaining := ⟨5⟩, isActive := true })]

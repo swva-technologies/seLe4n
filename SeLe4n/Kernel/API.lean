@@ -580,7 +580,7 @@ def recvBusyReplyHolderCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
   | .ok (_, rid) =>
       let h := busyReplyHolderCode st tid rid
       if h = 0 then 0
-      else if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨h - 1⟩) then h
+      else if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨h⟩) then h
       else 0
 
 /-- **WS-SX SX4: a receive's busy-reply cancel** (seL4-MCS `receiveIPC`'s
@@ -592,7 +592,7 @@ def cancelRecvBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (st : SystemState) : SystemState :=
   match recvBusyReplyHolderCode ctx tid gate decoded st with
   | 0 => st
-  | k + 1 => cancelReplyHolder st ⟨k⟩ executingCore
+  | k@(_ + 1) => cancelReplyHolder st ⟨k⟩ executingCore
 
 /-- **The reply object a receive's reply capability names** — the lookup
 `resolveRecvReplyId` and `recvBusyReplyHolderCode` both make, without the
@@ -611,7 +611,7 @@ def recvReplyLookup? (gate : SyscallGate) (decoded : SyscallDecodeResult)
 theorem recvBusyReplyHolderCode_succ {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
     {gate : SyscallGate} {decoded : SyscallDecodeResult} {st : SystemState} {k : Nat}
     (h : recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) :
-    busyReplyHolder? st tid (recvReplyLookup? gate decoded st) = some ⟨k⟩ := by
+    busyReplyHolder? st tid (recvReplyLookup? gate decoded st) = some ⟨k + 1⟩ := by
   unfold recvBusyReplyHolderCode at h
   unfold recvReplyLookup?
   cases hA : receiveReplyAddr? decoded with
@@ -627,7 +627,7 @@ theorem recvBusyReplyHolderCode_succ {ctx : LabelingContext} {tid : SeLe4n.Threa
     split at h
     · simp at h
     · split at h
-      · simp only [busyReplyHolder?, h]
+      · simp [busyReplyHolder?, h, SeLe4n.ThreadId.ofLinkCode]
       · simp at h
 
 /-- **A receive's busy-reply cancel is the identity, or a holder's cancel** —
@@ -642,7 +642,7 @@ theorem cancelRecvBusyReply_cases (ctx : LabelingContext) (tid : SeLe4n.ThreadId
   unfold cancelRecvBusyReply
   cases hC : recvBusyReplyHolderCode ctx tid gate decoded st with
   | zero => exact Or.inl rfl
-  | succ k => exact Or.inr ⟨⟨k⟩, busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hC), rfl⟩
+  | succ k => exact Or.inr ⟨⟨k + 1⟩, busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hC), rfl⟩
 
 /-- A receive whose reply resolved free names no busy holder... -/
 theorem busyReplyHolder?_of_resolveRecvReplyId_ok {gate : SyscallGate}
@@ -672,6 +672,7 @@ theorem busyReplyHolder?_of_resolveRecvReplyId_ok {gate : SyscallGate}
         simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, Bool.not_eq_true'] at hFree
         simp only [busyReplyHolder?, busyReplyHolderCode, hR, hFree.1, hFree.2,
           Bool.false_eq_true, ↓reduceIte]
+        rfl
       · cases h
 
 /-- ...and so cancels none. -/
@@ -1103,13 +1104,15 @@ theorem recvBusyReplyHolderCode_eq_zero_of_replyFlowDenied {ctx : LabelingContex
       | some r =>
         rw [hR] at hA
         have hC : r.caller = some c' := hA
-        have hB : busyReplyHolderCode st tid rid' = if c' = tid then 0 else c'.val + 1 := by
+        have hB : busyReplyHolderCode st tid rid' = if c' = tid then 0 else c'.val := by
           unfold busyReplyHolderCode; rw [hR]; simp only [hC]
         rw [hB]
         by_cases hT : c' = tid
         · simp [hT]
-        · have hE : (⟨c'.val + 1 - 1⟩ : SeLe4n.ThreadId) = c' := by simp
-          simp only [hT, if_false, Nat.add_one_ne_zero, hE, hF, Bool.false_eq_true]
+        · have hNz : c'.val ≠ 0 := fun e => by
+            have h0 : c' = ⟨0⟩ := by cases c'; simp only at e; rw [e]
+            exact SeLe4n.ThreadId.ofLinkCode_ne_reserved r.callerCode (h0 ▸ hC)
+          simp only [hT, if_false, hNz, hF, Bool.false_eq_true]
 /-- A receive whose named reply is busy with no other thread cancels nothing. -/
 theorem cancelRecvBusyReply_eq_self_of_busyReplyHolder?_none {ctx : LabelingContext}
     {tid : SeLe4n.ThreadId} {gate : SyscallGate} {decoded : SyscallDecodeResult}
@@ -8836,9 +8839,9 @@ of the send queue's head), `0` where the endpoint is missing. -/
 
 /-- The reply leg's refusal step, without the plan (`replyRecvRefusalTaint`):
 the server's words `wT` join the caller's where the caller no longer waits. -/
-@[inline] def replyRecvRefusalTaintStep (callerCode : Nat) (prevCaller tid : SeLe4n.ThreadId)
+@[inline] def replyRecvRefusalTaintStep (prevCaller : SeLe4n.ThreadId)
     (wT : TaintWords) (s : SystemState) : SystemState :=
-  if replyRecvCallerAwaitsReply s prevCaller then s else sendTaintStep callerCode tid wT s
+  if replyRecvCallerAwaitsReply s prevCaller then s else joinTaintAt s prevCaller.toObjId wT
 
 /-- Whether the sender a link code names (`SeLe4n.ThreadId.linkCode`) waits to be
 received, `false` for no sender.  Read before the receive runs, as a scalar. -/
@@ -8872,7 +8875,6 @@ the routed reply-receive and the general dispatcher both run it. -/
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
     (replyGrant : Bool) : RefusalCarrying Unit := fun st =>
-  let callerCode := prevCaller.val + 1
   let msg : IpcMessage :=
     { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
   withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
@@ -8881,12 +8883,12 @@ the routed reply-receive and the general dispatcher both run it. -/
         (replyRecvReplyMessageInfo decoded.msgInfo.label msg) msg.registers msg replyGrant
         executingCore st true with
     | .error e =>
-      .error (e, replyRecvRefusalTaintStep callerCode prevCaller tid
+      .error (e, replyRecvRefusalTaintStep prevCaller
         ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
     | .ok ((), st1) =>
       match replyRecvReceiveEndpoint ctx gate tid st1 with
       | .error e =>
-        .error (e, replyRecvRefusalTaintStep callerCode prevCaller tid
+        .error (e, replyRecvRefusalTaintStep prevCaller
           ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1)
       | .ok epId =>
         let sc := boundSignalTaintCode st1 tid
@@ -8896,16 +8898,16 @@ the routed reply-receive and the general dispatcher both run it. -/
         if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok ((), s) =>
-            .ok ((), sendTaintStep callerCode tid ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+            .ok ((), joinTaintAt
               (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-                ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
+                ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
           | .error e =>
-            .error (e, replyRecvRefusalTaintStep callerCode prevCaller tid
+            .error (e, replyRecvRefusalTaintStep prevCaller
               ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1)
         else
-          .ok ((), sendTaintStep callerCode tid ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+          .ok ((), joinTaintAt
             (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ st1))
+              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ st1) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
   else if replyRecvPopAdmits st rid prevCaller then
     let answer := replyRecvCallerFaultAnswer? st prevCaller decoded.msgInfo.label msg
     let recordedServer := (recordedReplyServer? st prevCaller).getD tid
@@ -8913,12 +8915,12 @@ the routed reply-receive and the general dispatcher both run it. -/
         executingCore (if answer.isSome then none else replyCapRequest st tid replyGrant)
         (receiverCapTarget? st prevCaller) st with
     | .error (e, s) =>
-      .error (e, replyRecvRefusalTaintStep callerCode prevCaller tid
+      .error (e, replyRecvRefusalTaintStep prevCaller
         ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ s)
     | .ok (returnedSc?, stA) =>
       match replyRecvReceiveEndpoint ctx gate tid stA with
       | .error e =>
-        .error (e, replyRecvRefusalTaintStep callerCode prevCaller tid
+        .error (e, replyRecvRefusalTaintStep prevCaller
           ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
           (replyRecvNothingReceived recordedServer executingCore returnedSc? stA))
       | .ok epId =>
@@ -8930,16 +8932,16 @@ the routed reply-receive and the general dispatcher both run it. -/
         match replyRecvAnsweringReceiveLegR epId tid rid executingCore recordedServer returnedSc?
             stA with
         | .error (e, s) =>
-          .error (e, replyRecvRefusalTaintStep callerCode prevCaller tid
+          .error (e, replyRecvRefusalTaintStep prevCaller
             ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
             (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
         | .ok (summary, s) =>
-          .ok ((), sendTaintStep callerCode tid ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+          .ok ((), joinTaintAt
             (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
               ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
-              (Architecture.stageDeliveredMessage s tid summary.capInfo)))
+              (Architecture.stageDeliveredMessage s tid summary.capInfo)) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
   else
-    .error (.invalidArgument 0, replyRecvRefusalTaintStep callerCode prevCaller tid
+    .error (.invalidArgument 0, replyRecvRefusalTaintStep prevCaller
       ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
 
 /-- **The reply leg's plan is the compiled step** where its one edge is to
@@ -8950,10 +8952,10 @@ theorem applySyscallTaint_replyLegPlan_of_edges {st : SystemState} {tid prevCall
     (hEdges : replyRecvReplyLegEdges st tid decoded =
       [{ sink := prevCaller.toObjId, source := tid.toObjId }]) (s : SystemState) :
     applySyscallTaint (replyRecvReplyLegPlan st tid decoded) st s =
-      sendTaintStep (prevCaller.val + 1) tid (st.taintWordsAt tid.toObjId) s := by
+      joinTaintAt s prevCaller.toObjId (st.taintWordsAt tid.toObjId) := by
   unfold applySyscallTaint replyRecvReplyLegPlan
   rw [hEdges]
-  simp [sendTaintStep, planOriginationTags, applyOrigination, applyTaintStep,
+  simp [ planOriginationTags, applyOrigination, applyTaintStep,
     joinTaintAt_toWords_of_decode _ _ (decode_taintWordsAt st tid.toObjId)]
 
 /-- **The receive leg's plan is the compiled step**, its words captured on the
@@ -8992,9 +8994,9 @@ captured on the entry state join the caller's. -/
 theorem applySyscallTaint_answeredPlan (st : SystemState) (tid prevCaller : SeLe4n.ThreadId)
     (s : SystemState) :
     applySyscallTaint (replyRecvAnsweredPlan prevCaller tid) st s =
-      sendTaintStep (prevCaller.val + 1) tid (st.taintWordsAt tid.toObjId) s := by
+      joinTaintAt s prevCaller.toObjId (st.taintWordsAt tid.toObjId) := by
   unfold applySyscallTaint replyRecvAnsweredPlan
-  simp [sendTaintStep, planOriginationTags, applyOrigination, applyTaintStep,
+  simp [ planOriginationTags, applyOrigination, applyTaintStep,
     joinTaintAt_toWords_of_decode _ _ (decode_taintWordsAt st tid.toObjId)]
 
 /-- **The reply leg's refusal rule is its compiled step**, the server's words
@@ -9002,7 +9004,7 @@ captured on the entry state. -/
 theorem replyRecvRefusalTaint_eq_step (st : SystemState) (tid prevCaller : SeLe4n.ThreadId)
     (s : SystemState) :
     replyRecvRefusalTaint st tid prevCaller s =
-      replyRecvRefusalTaintStep (prevCaller.val + 1) prevCaller tid
+      replyRecvRefusalTaintStep prevCaller
         (st.taintWordsAt tid.toObjId) s := by
   unfold replyRecvRefusalTaint replyRecvRefusalTaintStep
   rw [applySyscallTaint_answeredPlan]

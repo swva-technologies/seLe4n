@@ -41,7 +41,7 @@ theorem returnDonatedSchedContextInPlace_preserves_donationChainWellFormed (st :
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
       st.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable st holder owner
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode st r)) = true)
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r)) = true)
     (hRecip : donationRecipientAcceptable st owner = true)
     (hORes : owner.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : st.getTcb? owner = some ot) (hHT : st.getTcb? holder = some ht)
@@ -80,7 +80,7 @@ theorem applyReplyDonationOnCore_eq_inPlace (S : SystemState) (rid : SeLe4n.Repl
       storeLeavesIndexAndTypes S b.toObjId .reply = true ∧
       S.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable S holder c
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode S r)) = true)
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode S r)) = true)
     (hRecip : donationRecipientAcceptable S c = true)
     (hORes : c.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : S.getTcb? c = some ot) (hHT : S.getTcb? holder = some ht)
@@ -125,7 +125,7 @@ theorem replyRecvPopDonation_eq_inPlace (S : SystemState) (rid : SeLe4n.ReplyId)
       storeLeavesIndexAndTypes S b.toObjId .reply = true ∧
       S.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable S holder c
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode S r)) = true)
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode S r)) = true)
     (hRecip : donationRecipientAcceptable S c = true)
     (hORes : c.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : S.getTcb? c = some ot) (hHT : S.getTcb? holder = some ht)
@@ -530,12 +530,12 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
       simp only [outerCallerAcceptableCode, Bool.and_eq_true] at hk ⊢
       obtain ⟨⟨h1, h2⟩, h3⟩ := hk
       refine ⟨⟨h1, h2⟩, ?_⟩
-      have hoc : (⟨o⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
+      have hoc : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
         have := SeLe4n.ThreadId.toObjId_injective _ _ e
         rw [← this] at h1; simp at h1
-      have hor : (⟨o⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
+      have hor : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
         unfold outerTestAt at h3
-        rw [(show st.getTcb? ⟨o⟩ = none from by
+        rw [(show st.getTcb? ⟨o + 1⟩ = none from by
           unfold SystemState.getTcb?; rw [e, hRp])] at h3
         cases h3
       rw [outerTestAt_of_view (hView _ hoc hor)]; exact h3
@@ -576,7 +576,7 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
           rw [this]
     · simpa only [bne_iff_ne, ne_eq] using hBC
   have hOuter : outerCallerAcceptable T server c
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode T rp.consumed)) = true := by
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode T rp.consumed)) = true := by
     rw [← outerCallerAcceptableCode_eq]
     unfold popOuterCode
     rw [hPrevC]

@@ -1264,7 +1264,7 @@ theorem replyRecvReplyLegEdges_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     replyRecvReplyLegEdges st tid decoded =
       match replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps with
       | 0 => []
-      | k + 1 => [{ sink := (⟨k⟩ : SeLe4n.ThreadId).toObjId, source := tid.toObjId }] := by
+      | k + 1 => [{ sink := (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId, source := tid.toObjId }] := by
   have hCR : callerCspaceRoot st tid = tcb.spaceCells[0] := by
     unfold callerCspaceRoot; rw [hTcb]
   have hTcb' : st.getTcb? tid = some tcb :=

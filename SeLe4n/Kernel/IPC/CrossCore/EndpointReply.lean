@@ -944,7 +944,7 @@ theorem receiveBlock_replySlotInPlace (st : SystemState) (endpointId : SeLe4n.Ob
 /-- The Reply object with its stasher word set to `receiver`; every other
 object as it is. -/
 @[inline] def replyStasherObject (receiver : SeLe4n.ThreadId) : KernelObject → KernelObject
-  | .reply r => .reply { r with stasherCode := receiver.val + 1 }
+  | .reply r => .reply { r with stasherCode := receiver.val }
   | o => o
 
 /-- **The stasher record written in its slot**: the Reply `replyCode` names

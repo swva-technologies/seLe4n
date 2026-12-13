@@ -1489,8 +1489,8 @@ private def runReplyNextLinkReciprocalChecks : IO Unit := do
           upper.toObjId (.reply u) }
   let check (st : SystemState) : Bool := (replyNextLinkReciprocalChecks ids st).all (·.2)
   -- (1) the reciprocal pair.
-  let lowerR : SeLe4n.Kernel.Reply := { replyId := lower, callerCode := SeLe4n.ThreadId.optCode (some ⟨8⟩), next := some (.frame upper) }
-  let upperR : SeLe4n.Kernel.Reply := { replyId := upper, callerCode := SeLe4n.ThreadId.optCode (some ⟨9⟩), prev := some lower }
+  let lowerR : SeLe4n.Kernel.Reply := { replyId := lower, callerCode := SeLe4n.ThreadId.linkCode (some ⟨8⟩), next := some (.frame upper) }
+  let upperR : SeLe4n.Kernel.Reply := { replyId := upper, callerCode := SeLe4n.ThreadId.linkCode (some ⟨9⟩), prev := some lower }
   let stPair := withReplies lowerR upperR
   expectBool "a reciprocal two-frame stack satisfies the check" (check stPair) true
   -- (2) the counterexample: the upper frame no longer names the lower one.

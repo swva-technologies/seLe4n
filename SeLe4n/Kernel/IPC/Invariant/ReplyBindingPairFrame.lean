@@ -1254,7 +1254,7 @@ theorem cancelRecvBusyReply_boundNotificationCode (ctx : LabelingContext)
   cases hk : recvBusyReplyHolderCode ctx tid gate decoded st with
   | zero => rfl
   | succ k =>
-    exact cancelReplyHolder_tcbReadingKeptExcept boundNotificationCode_cancelBlind st ⟨k⟩ ec hInv
+    exact cancelReplyHolder_tcbReadingKeptExcept boundNotificationCode_cancelBlind st ⟨k + 1⟩ ec hInv
       tid (fun h => busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hk) h.symm)
 
 /-- The syscall word a thread trapped with is a reading the cancel cannot move
@@ -1277,7 +1277,7 @@ theorem cancelRecvBusyReply_callerSyscallWord (ctx : LabelingContext)
     cases hk : recvBusyReplyHolderCode ctx tid gate decoded st with
     | zero => rfl
     | succ k =>
-      exact cancelReplyHolder_tcbReadingKeptExcept syscallWord_cancelBlind st ⟨k⟩ ec hInv
+      exact cancelReplyHolder_tcbReadingKeptExcept syscallWord_cancelBlind st ⟨k + 1⟩ ec hInv
         tid (fun h => busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hk) h.symm)
   unfold callerSyscallWord
   cases h1 : (cancelRecvBusyReply ctx tid gate decoded ec st).getTcb? tid <;>

@@ -617,7 +617,7 @@ theorem projectKernelObject_normalizes_reply_replyId
 theorem projectKernelObject_reply_caller_invariant
     (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply)
     (c : Option SeLe4n.ThreadId) :
-    projectKernelObject ctx observer (.reply { r with callerCode := SeLe4n.ThreadId.optCode c })
+    projectKernelObject ctx observer (.reply { r with callerCode := SeLe4n.ThreadId.linkCode c })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
 

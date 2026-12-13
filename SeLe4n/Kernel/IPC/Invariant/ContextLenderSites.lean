@@ -160,6 +160,12 @@ theorem threadId_eq_of_succ {a b : SeLe4n.ThreadId} (e : a.val + 1 = b.val + 1) 
   have hv : b.val = a.val := by omega
   cases a; cases b; simp only at hv; subst hv; rfl
 
+/-- A link word that names a thread is that thread's id. -/
+theorem threadId_eq_of_linkIs {a b : SeLe4n.ThreadId}
+    (e : SeLe4n.ThreadId.linkIs a.val b = true) : b = a := by
+  simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at e
+  cases a; cases b; simp only at e; obtain ⟨-, rfl⟩ := e; rfl
+
 /-- **A rebinding store's grow**: the thread record at `t0` written with the
 binding a pop hands back (`donationReturnBinding`), every other slot's binding
 words unchanged, given the thread's and the next owner's labels. -/
@@ -180,11 +186,12 @@ theorem bindingViewsGrow_returnBinding {ctx : LabelingContext} {st st' : SystemS
         rw [schedContextId_eq_of_succ hs] <;> exact hT)
     (fun s o hs ho => by
       cases hN : n? with
-      | none => simp only [hN, donationReturnBinding, SchedContextBinding.ownerCode] at ho; omega
+      | none =>
+        simp [hN, donationReturnBinding, SchedContextBinding.ownerCode, SeLe4n.ThreadId.linkIs] at ho
       | some o' =>
         simp only [hN, donationReturnBinding, SchedContextBinding.scCode,
           SchedContextBinding.ownerCode] at hs ho
-        rw [schedContextId_eq_of_succ hs, threadId_eq_of_succ ho]; exact hNew o' hN)
+        rw [schedContextId_eq_of_succ hs, threadId_eq_of_linkIs ho]; exact hNew o' hN)
 
 /-- **A context's thread word written to `t`** at its slot, every other slot's
 binding words unchanged: the grow, given `t`'s label. -/
@@ -417,7 +424,7 @@ theorem returnDonatedSchedContextInPlace_preserves_lendingLabelsEqual {ctx : Lab
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
       st.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable st holder owner
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode st r)) = true)
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r)) = true)
     (hRecip : donationRecipientAcceptable st owner = true)
     (hORes : owner.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : st.getTcb? owner = some ot) (hHT : st.getTcb? holder = some ht)

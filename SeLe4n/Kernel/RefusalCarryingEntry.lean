@@ -387,7 +387,7 @@ private theorem receiveEntryReport_cases (ctx : LabelingContext)
           recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) ∧
         operandReport capAddr tid executingCore (routedExtraCapCount .receive tcb.registerContext)
           (receiveOperandReport ctx tid canReply replyAddr executingCore (syscallRequiredRight .receive))
-          st = cancelReplyHolder st ⟨k⟩ executingCore := by
+          st = cancelReplyHolder st ⟨k + 1⟩ executingCore := by
   obtain ⟨decoded, hDec, hRecv, -, -, hLen, hReplyAddr⟩ :=
     SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReceive
       st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 capAddr canReply replyAddr hRecvRegs
@@ -404,7 +404,7 @@ private theorem receiveEntryReport_cases (ctx : LabelingContext)
           cap? st = st ∨
         ∃ k, receiveArmHolderCode ctx tid canReply replyAddr (callerCspaceRoot st tid) st = k + 1 ∧
           receiveOperandReport ctx tid canReply replyAddr executingCore
-            (syscallRequiredRight .receive) cap? st = cancelReplyHolder st ⟨k⟩ executingCore := by
+            (syscallRequiredRight .receive) cap? st = cancelReplyHolder st ⟨k + 1⟩ executingCore := by
     intro cap?
     unfold receiveOperandReport
     split
@@ -510,7 +510,7 @@ theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.Threa
         operandReport decoded.capAddr tid executingCore xc
           (replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
             decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv)) st =
-          cancelReplyHolder st ⟨k⟩ executingCore) ∨
+          cancelReplyHolder st ⟨k + 1⟩ executingCore) ∨
       (st.scheduler.currentOnCore executingCore = some tid ∧
         ∃ (tcb : TCB) (ref : CSpaceAddr), st.getObject? tid.toObjId = some (.tcb tcb) ∧
           lookupSlot tcb decoded.capAddr st = .ok ref ∧
@@ -525,7 +525,7 @@ theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.Threa
           (∀ gate : SyscallGate, gate.cspaceRootCap = callerCspaceRoot st tid →
             recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) ∧
           receiveArmReport ctx tid true decoded.replyCPtr executingCore cap st =
-            cancelReplyHolder st ⟨k⟩ executingCore := by
+            cancelReplyHolder st ⟨k + 1⟩ executingCore := by
     intro cap hD
     unfold receiveArmReport
     split
@@ -547,7 +547,7 @@ theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.Threa
           (∀ gate : SyscallGate, gate.cspaceRootCap = callerCspaceRoot st tid →
             recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) ∧
           receiveArmReport ctx tid true decoded.replyCPtr executingCore cap st =
-            cancelReplyHolder st ⟨k⟩ executingCore := by
+            cancelReplyHolder st ⟨k + 1⟩ executingCore := by
     intro cap hRef
     by_cases hD : replyRecvSkipsReply decoded tid st = true
     · exact hRecvCase cap hD
@@ -587,7 +587,7 @@ theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.Threa
             recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) ∧
           replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
             decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv) cap? st =
-            cancelReplyHolder st ⟨k⟩ executingCore) ∨
+            cancelReplyHolder st ⟨k + 1⟩ executingCore) ∨
         ReplyRecvAnsweringReported ctx tid executingCore decoded cap? st
           (replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
             decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv) cap? st) := by
@@ -822,7 +822,7 @@ theorem cancelReceiveBusyReply_cases_decoded (ctx : LabelingContext)
         receivesWithoutReply decoded tid st ∧
         (∀ gate : SyscallGate, gate.cspaceRootCap = callerCspaceRoot st tid →
           recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) ∧
-        cancelReceiveBusyReply ctx executingCore st = cancelReplyHolder st ⟨k⟩ executingCore) ∨
+        cancelReceiveBusyReply ctx executingCore st = cancelReplyHolder st ⟨k + 1⟩ executingCore) ∨
       ReplyRecvAnsweringEntry ctx executingCore st (cancelReceiveBusyReply ctx executingCore st) ∨
       ReplyRecvAfterReplyEntry ctx executingCore st (cancelReceiveBusyReply ctx executingCore st) := by
   unfold cancelReceiveBusyReply
@@ -883,7 +883,7 @@ theorem cancelReceiveBusyReply_cases_holder (ctx : LabelingContext)
       { callerId := tid, cspaceRootCap := callerCspaceRoot st tid, capAddr := decoded.capAddr,
         requiredRight := syscallRequiredRight .receive }
     have hC := hK gate rfl
-    exact Or.inr (Or.inl ⟨tid, ⟨k⟩, hCur, busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hC), h⟩)
+    exact Or.inr (Or.inl ⟨tid, ⟨k + 1⟩, hCur, busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hC), h⟩)
   · exact Or.inr (Or.inr h)
 
 /-- **A refused reply leg returns the state handed to it**: every refusal of

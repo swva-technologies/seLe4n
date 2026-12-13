@@ -931,7 +931,7 @@ receives alone (WS-SX SX7.2). -/
     | _ => .error (.invalidCapability 0, st)
 
 /-- The caller a reply-receive's reply leg reaches, read from the pre-state
-before the arm, as its code (`SeLe4n.ThreadId.optCode`): the caller recorded
+before the arm, as its link word (`SeLe4n.ThreadId.linkCode`): the caller recorded
 by the reply object the capability at the reply register (x6, WS-SX SX7.3)
 names (`replyRecvReplyLegEdges`).  The slot is resolved in continuation form, so
 nothing is built. -/
@@ -972,7 +972,7 @@ state as it is where it answers none. -/
   match answered with
   | 0 => s
   | c + 1 =>
-    replyRecvRefusalTaintStep (c + 1) ⟨c⟩ tid wT
+    replyRecvRefusalTaintStep ⟨c⟩ wT
       (receiveLegRefusalTaintStep sourceCode awaited tid wS s)
 
 /-- **The entry route's refusal step, out of line, on words**

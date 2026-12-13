@@ -24,7 +24,7 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- **The thread a reply object is busy with, other than `tid`, as its code**
-(`0` for none, `t + 1` for thread `t`) — seL4-MCS's `reply->replyTCB` when it is
+(`SeLe4n.ThreadId.linkCode`: the thread's id itself, `0` for none) — seL4-MCS's `reply->replyTCB` when it is
 not the receiver: the caller the reply is linked to, or the receiver that
 stashed it and still waits (`Reply.stasherCode`, `replyStashedAt`). -/
 @[inline] def busyReplyHolderCode (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -33,10 +33,10 @@ stashed it and still waits (`Reply.stasherCode`, `replyStashedAt`). -/
   | none => 0
   | some r =>
     match r.caller with
-    | some c => if c = tid then 0 else c.val + 1
+    | some c => if c = tid then 0 else c.val
     | none =>
       if st.replyStashedAt rid r then
-        if r.stasherCode = tid.val + 1 then 0 else r.stasherCode
+        if r.stasherCode = tid.val then 0 else r.stasherCode
       else 0
 
 /-- The thread the reply a receive names is busy with (`busyReplyHolderCode`),
@@ -47,9 +47,7 @@ def busyReplyHolder? (st : SystemState) (tid : SeLe4n.ThreadId)
   match replyId? with
   | none => none
   | some rid =>
-    match busyReplyHolderCode st tid rid with
-    | 0 => none
-    | k + 1 => some ⟨k⟩
+    SeLe4n.ThreadId.ofLinkCode (busyReplyHolderCode st tid rid)
 
 /-- **seL4's `reply->replyTCB` for a stash, as a state reads it**: the
 recorded stasher while the record is live (`SystemState.replyStashedAt`), none
@@ -86,9 +84,9 @@ theorem busyReplyHolderCode_eq_stasherSeen (st : SystemState) (tid : SeLe4n.Thre
       | none => 0
       | some r =>
         match r.caller with
-        | some c => if c = tid then 0 else c.val + 1
+        | some c => if c = tid then 0 else c.val
         | none =>
-          if replyStasherSeen st rid r = tid.val + 1 then 0 else replyStasherSeen st rid r := by
+          if replyStasherSeen st rid r = tid.val then 0 else replyStasherSeen st rid r := by
   unfold busyReplyHolderCode replyStasherSeen
   rcases st.getReply? rid with _ | r
   · rfl
@@ -99,9 +97,11 @@ theorem busyReplyHolderCode_eq_stasherSeen (st : SystemState) (tid : SeLe4n.Thre
       · simp [h]
     · rfl
 
-/-- A reply's busy code never names the receiver that reads it. -/
+/-- A reply's busy code names the receiver that reads it only as `0`, naming
+no thread. -/
 theorem busyReplyHolderCode_ne_self (st : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) : busyReplyHolderCode st tid rid ≠ tid.val + 1 := by
+    (rid : SeLe4n.ReplyId) (h : busyReplyHolderCode st tid rid = tid.val) : tid.val = 0 := by
+  revert h
   unfold busyReplyHolderCode
   split
   · omega
@@ -111,13 +111,11 @@ theorem busyReplyHolderCode_ne_self (st : SystemState) (tid : SeLe4n.ThreadId)
       · omega
       · rename_i hne
         intro h
-        apply hne
-        have e : c.val = tid.val := by omega
-        cases c; cases tid; simp_all
+        exact absurd (by cases c; cases tid; simp_all) hne
     · split
       · split
         · omega
-        · assumption
+        · intro h; exact absurd h (by assumption)
       · omega
 
 /-- The thread a reply is busy with is never the receiver that names it. -/
@@ -130,11 +128,8 @@ theorem busyReplyHolder?_ne {st : SystemState} {tid : SeLe4n.ThreadId}
   cases replyId? with
   | none => cases h
   | some rid =>
-    simp only at h
-    have hN := busyReplyHolderCode_ne_self st holder rid
-    revert h hN
-    cases busyReplyHolderCode st holder rid with
-    | zero => intro h; cases h
-    | succ k => intro h hN; cases h; exact hN rfl
+    simp only [SeLe4n.ThreadId.ofLinkCode_eq_some_iff, SeLe4n.ThreadId.linkIs,
+      Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
+    exact h.1 (h.2.trans (busyReplyHolderCode_ne_self st holder rid h.2))
 
 end SeLe4n.Kernel

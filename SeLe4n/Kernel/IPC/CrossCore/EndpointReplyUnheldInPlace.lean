@@ -264,12 +264,12 @@ theorem unheldPopsInPlace_transport {st T : SystemState} {s : SeLe4n.SchedContex
     simp only [outerCallerAcceptableCode, Bool.and_eq_true] at hOut ⊢
     obtain ⟨⟨h1, h2⟩, h3⟩ := hOut
     refine ⟨⟨h1, h2⟩, ?_⟩
-    have hoc : (⟨o⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
+    have hoc : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
       have := SeLe4n.ThreadId.toObjId_injective _ _ e
       rw [← this] at h1; simp at h1
-    have hor : (⟨o⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
+    have hor : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
       unfold outerTestAt at h3
-      rw [(show st.getTcb? ⟨o⟩ = none from by
+      rw [(show st.getTcb? ⟨o + 1⟩ = none from by
         unfold SystemState.getTcb?; rw [e, hRo])] at h3
       cases h3
     rw [outerTestAt_of_view (hView _ hoc hor)]; exact h3

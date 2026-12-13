@@ -7789,7 +7789,7 @@ private def ipcFootprintState : SystemState :=
         (((((niState.objects.insert ipcReceiverRoot
               (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([])))).insert
               ipcReplyId.toObjId
-              (.reply { replyId := ipcReplyId, callerCode := SeLe4n.ThreadId.optCode (some lowQueued) })).insert
+              (.reply { replyId := ipcReplyId, callerCode := SeLe4n.ThreadId.linkCode (some lowQueued) })).insert
             ipcReceiver.toObjId (.tcb ipcReceiverTcb)).insert
             ipcSender.toObjId (.tcb ipcSenderTcb)).insert
           lowEndpoint
@@ -10688,7 +10688,7 @@ private def replyLegState : SystemState :=
           (successEntryState.objects.insert probeCNode
             (.cnode (probeCNodeValue.insert replyLegSlot replyLegCap))).insert
               replyLegReply.toObjId
-            (.reply { replyId := replyLegReply, callerCode := SeLe4n.ThreadId.optCode (some lowCurrent) }) }
+            (.reply { replyId := replyLegReply, callerCode := SeLe4n.ThreadId.linkCode (some lowCurrent) }) }
     highCurrent.toObjId (DeclassificationTaint.singleton 57)
 
 /-- A hand-built `replyRecv` decode: primary operand = the endpoint cap at
@@ -10720,7 +10720,7 @@ private def replyLegSkipState : SystemState :=
   SeLe4n.Testing.withSenderCapAddrs
     { replyLegState with
         objects := replyLegState.objects.insert replyLegReply.toObjId
-          (.reply { replyId := replyLegReply, callerCode := SeLe4n.ThreadId.optCode none }) }
+          (.reply { replyId := replyLegReply, callerCode := SeLe4n.ThreadId.linkCode none }) }
     highCurrent #[SeLe4n.CPtr.ofNat 0x7FFFFFFF]
 
 /-- `replyLegSkipBusyState` with the recorded caller waiting for the reply

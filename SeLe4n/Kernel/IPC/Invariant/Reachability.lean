@@ -480,7 +480,7 @@ def witnessChainSchedContext : SchedContext :=
 down to the outer one.  Public for the same reason as `witnessChainSchedContext`. -/
 def witnessChainInnerReply : Reply :=
   { replyId := donationChainWitnessInner,
-    callerCode := SeLe4n.ThreadId.optCode (some donationChainWitnessInnerCaller),
+    callerCode := SeLe4n.ThreadId.linkCode (some donationChainWitnessInnerCaller),
     prev := some donationChainWitnessOuter,
     next := some (.head donationChainWitnessContext) }
 
@@ -489,7 +489,7 @@ is the bottom of the stack.  Public for the same reason as
 `witnessChainSchedContext`. -/
 def witnessChainOuterReply : Reply :=
   { replyId := donationChainWitnessOuter,
-    callerCode := SeLe4n.ThreadId.optCode (some donationChainWitnessOuterCaller),
+    callerCode := SeLe4n.ThreadId.linkCode (some donationChainWitnessOuterCaller),
     next := some (.frame donationChainWitnessInner) }
 
 -- The three stores are the pure store (`withObjectStored`, `v0.35.73`): each
@@ -627,9 +627,9 @@ theorem donationChainWitness_wellFormed :
     intro rid r hR
     rw [donationChainWitness_lookup_cases] at hR
     split at hR
-    · cases hR; intro hNone; simp [witnessChainInnerReply] at hNone
+    · cases hR; intro hNone; simp [witnessChainInnerReply, Reply.caller, SeLe4n.ThreadId.ofLinkCode, SeLe4n.ThreadId.linkCode, donationChainWitnessInnerCaller] at hNone
     · split at hR
-      · cases hR; intro hNone; simp [witnessChainOuterReply] at hNone
+      · cases hR; intro hNone; simp [witnessChainOuterReply, Reply.caller, SeLe4n.ThreadId.ofLinkCode, SeLe4n.ThreadId.linkCode, donationChainWitnessOuterCaller] at hNone
       · split at hR
         · cases hR
         · cases hR
@@ -1279,15 +1279,20 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       have hCh := hq.1
       simp only [TCB.replyView, decL e] at hCh
       exact serverOf ((hq.2.2.2 _).mp (ReplyViews.chain_head_mem hCh))
-    have f9 : (u.scBindingScCode != 0 && u.scBindingOwnerCode == x.val + 1) = false := by
-      cases g : (u.scBindingScCode != 0 && u.scBindingOwnerCode == x.val + 1) with
+    have f9 : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.val⟩) =
+        false := by
+      cases g : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.val⟩) with
       | false => rfl
       | true =>
         exfalso
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at g
-        obtain ⟨s0, hs0⟩ := Nat.exists_eq_succ_of_ne_zero g.1
+        simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at g
+        obtain ⟨hScNz, hOwnNz, hOwnEq⟩ := g
+        obtain ⟨s0, hs0⟩ := Nat.exists_eq_succ_of_ne_zero hScNz
         have hb : u.schedContextBinding = .donated ⟨s0⟩ (SeLe4n.ThreadId.ofObjId x) := by
-          unfold TCB.schedContextBinding; rw [hs0, g.2]; rfl
+          unfold TCB.schedContextBinding
+          rw [hs0]
+          simp only [SchedContextBinding.ofCodes, hOwnNz, ↓reduceIte]
+          rw [hOwnEq]; rfl
         obtain ⟨-, ot, hO, -, ep, rt, hBl⟩ := hI.donationOwnerValid _ u _ _ hU hb
         exact notBlocked hO _ (by intro e'; cases e') hBl
     have f10 : (u.ipcStateCode == x.val + 1 + 4) = false := beq_eq_false_iff_ne.mpr fun e => by
@@ -1327,9 +1332,9 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       simp [notificationBindingCodes, KernelObject.bindingCodes, hTx, hBN] at hB'
     simp only [objectNamesThread, g1, g2, g3, Bool.or_false]
   | reply r =>
-    have g : (r.callerCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
+    have g : SeLe4n.ThreadId.linkIs r.callerCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, -, ep, rt, hBl⟩ :=
-        hI.replyCallerLinkage.1.2 (SeLe4n.ReplyId.ofObjId k) r _ hK (dec e)
+        hI.replyCallerLinkage.1.2 (SeLe4n.ReplyId.ofObjId k) r _ hK (decL e)
       exact notBlocked hB _ (by intro e'; cases e') hBl
     simp only [objectNamesThread, g]
   | schedContext sc =>
@@ -1431,12 +1436,13 @@ theorem donationChainWitness_contextLendersLabelsEqual (ctx : LabelingContext)
   rw [replyStackCaller_eq_obj, donationChainWitness_lookup_cases] at hC
   split at hC
   · simp only [objStackCaller, witnessChainInnerReply, SeLe4n.Kernel.Reply.caller_mk] at hC
-    simp [SeLe4n.ThreadId.ofOptCode_optCode] at hC
-    rw [← hC]; exact hInner
+    simp [SeLe4n.ThreadId.ofLinkCode, SeLe4n.ThreadId.linkCode, donationChainWitnessInnerCaller] at hC
+    subst hC; exact hInner
   · split at hC
     · simp only [objStackCaller, witnessChainOuterReply] at hC
-      simp [SeLe4n.ThreadId.ofOptCode_optCode] at hC
-      rw [← hC]; exact hOuter
+      simp [SeLe4n.Kernel.Reply.caller, SeLe4n.ThreadId.ofLinkCode, SeLe4n.ThreadId.linkCode,
+        donationChainWitnessOuterCaller] at hC
+      subst hC; exact hOuter
     · split at hC <;> simp [objStackCaller] at hC
 
 end SeLe4n.Kernel

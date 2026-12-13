@@ -127,7 +127,7 @@ theorem returnDonatedSchedContext_holdersNameTheirContexts {st st' : SystemState
       rw [hOwn t0 ht0] at this
       cases this
     · rw [hC.2.1 hKS rfl]
-      cases newOwner? <;> rfl
+      cases SeLe4n.ThreadId.linkNorm newOwner? <;> rfl
   · rw [returnDonatedSchedContext_getSchedContext?_ne st st' serverTid scId s originalOwner hSS
       hObjInv newOwner? h] at hs
     have hy := hH s sc' y hs hb
@@ -168,8 +168,7 @@ theorem keepDonatedSchedContext_holdersNameTheirContexts {st st' : SystemState}
     rw [hBt] at hb'; cases hb'
     rw [hHt'] at hx'; cases hx'
     exact (congrArg SchedContextBinding.scId?
-      (SchedContextBinding.ofCodes_codes
-        (donationReturnBinding s (heldPopOwner? ht.schedContextBinding newOwner?)))).trans
+      (ofCodes_donationReturnBinding s (heldPopOwner? ht.schedContextBinding newOwner?))).trans
       (donationReturnBinding_scId? s _)
   · rw [keepDonatedSchedContext_getSchedContext?_ne hInv h s es] at hs
     by_cases et : t.toObjId = holder.toObjId

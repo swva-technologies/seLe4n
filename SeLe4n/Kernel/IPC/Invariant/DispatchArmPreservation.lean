@@ -3984,8 +3984,7 @@ theorem TCB.scBindingScCode_of_names {t : TCB} {s : SeLe4n.SchedContextId}
   generalize t.scBindingOwnerCode = o at h
   cases c with
   | zero => cases h
-  | succ c => cases o <;> (simp only [SchedContextBinding.ofCodes, SchedContextBinding.scId?,
-      Option.some.injEq] at h; subst h; rfl)
+  | succ c => rw [SchedContextBinding.scId?_ofCodes_succ] at h; cases h; rfl
 
 /-- ...and a context word names the context the binding read off it names. -/
 theorem TCB.schedContextBinding_scId?_of_code {t : TCB} {n : Nat}

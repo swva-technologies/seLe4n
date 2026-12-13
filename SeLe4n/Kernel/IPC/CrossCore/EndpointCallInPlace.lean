@@ -179,7 +179,7 @@ receiver from a caller holding a SchedContext. -/
 
 /-- The reply object a call links its caller into. -/
 @[inline] def replyWithCaller (caller : SeLe4n.ThreadId) : KernelObject → KernelObject
-  | .reply r => .reply { r with callerCode := SeLe4n.ThreadId.optCode (some caller) }
+  | .reply r => .reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }
   | o => o
 
 /-- The receiver a call wakes: ready, holding the message. -/
@@ -348,7 +348,7 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
         (storeCallRendezvous st endpointId caller r rt.queueNext rid msg core).objects[k]? = some o) ∧
       (∀ rp, st.getReply? rid = some rp →
         (storeCallRendezvous st endpointId caller r rt.queueNext rid msg core).getReply? rid =
-          some { rp with callerCode := SeLe4n.ThreadId.optCode (some caller) }) ∧
+          some { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) ∧
       (∀ ct, st.getTcb? caller = some ct → ∃ ct',
         (storeCallRendezvous st endpointId caller r rt.queueNext rid msg core).getTcb? caller = some ct' ∧
         ct'.schedContextBinding = ct.schedContextBinding ∧ ct'.replyObject = some rid) ∧
@@ -484,24 +484,24 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
   have hFR4 := (hK4 _).trans hFR
   have hS5 : S4.modifyObject rid.toObjId (replyWithCaller caller) =
       { S4 with objects := (S4.objects.insert rid.toObjId
-          (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some caller) })) } := by
+          (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) })) } := by
     unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? (by exact hO4q)]
     rfl
-  have hStR : storeObject rid.toObjId (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some caller) }) S4 =
+  have hStR : storeObject rid.toObjId (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) S4 =
       .ok ((), { S4 with objects := (S4.objects.insert rid.toObjId
-          (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some caller) })) }) :=
+          (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) })) }) :=
     storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL4 hLR)
   rw [hS5]
   generalize hS5' : ({ S4 with objects := (S4.objects.insert rid.toObjId
-      (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some caller) })) } : SystemState) = S5 at *
+      (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) })) } : SystemState) = S5 at *
   have hO5 : ∀ k, rid.toObjId ≠ k → S5.objects[k]? = S4.objects[k]? := fun k hk => by
     rw [← hS5']; exact ObjectStore.getElem?_insert_ne_of_findsKey k _ hFR4 hk
   have hOk5 : ∀ k o, (∀ t, o ≠ .tcb t) → (∀ e, o ≠ .endpoint e) → k ≠ rid.toObjId →
       st.objects[k]? = some o → S5.objects[k]? = some o :=
     fun k o hnt hne hq hk => (hO5 k (Ne.symm hq)).trans (hOk4 k o hnt hne hq hk)
   have hS5q : S5.objects[rid.toObjId]? =
-      some (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some caller) }) := by
+      some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) := by
     rw [← hS5']; exact ObjectStore.getElem?_insert_self_of_findsKey _ hFR4
   have hK5 : ∀ k, S5.objects.findsKey k = st.objects.findsKey k := fun k => by
     rw [← hS5']; exact (ObjectStore.findsKey_insert_of_findsKey k _ hFR4).trans (hK4 k)
@@ -572,7 +572,7 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
         (fun e => by rw [e, hk] at hCo; exact hnt ct (Option.some.inj hCo))).trans
         (hOk5 k o hnt hne hq hk)
     have hRq6 : (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).objects[rid.toObjId]? =
-        some (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some caller) }) :=
+        some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) :=
       (updateTcb_get?_ne_of_findsKey _ hT5c hFC5 hNeCQ).trans hS5q
     generalize hS6 : S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = S6 at *
     have hT7c : (S6.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 })).getTcb? caller
@@ -593,7 +593,7 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
         (fun e => by rw [e, hk] at hT; exact hnt rt (Option.some.inj hT))).trans
         (hOk6 k o hnt hne hq hk)
     have hRq7 : (S6.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 })).objects[rid.toObjId]? =
-        some (.reply { rp with callerCode := SeLe4n.ThreadId.optCode (some caller) }) :=
+        some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) :=
       (updateTcb_get?_ne_of_findsKey _ hT6r hFR6 hNeRQ).trans hRq6
     generalize hS7 : S6.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 }) = S7 at *
     have hA8 := (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks

@@ -95,7 +95,7 @@ theorem linkCallerReply_preserves_dualQueueSystemInvariant
         · have hReplyAt : st.objects[rid.toObjId]? = some (.reply r) :=
             (SystemState.getReply?_eq_some_iff st rid r).mp hGetR
           exact storeObject_reply_preserves_dualQueueSystemInvariant st st1 rid.toObjId
-            { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } hObjInv hLink (Or.inl ⟨r, hReplyAt⟩) hInv
+            { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } hObjInv hLink (Or.inl ⟨r, hReplyAt⟩) hInv
         · simp at hLink
     have hObjInv1 := SystemState.linkReply_preserves_objects_invExt st st1 rid caller hObjInv hLink
     cases hT : st1.getTcb? caller with

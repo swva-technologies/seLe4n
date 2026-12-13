@@ -1632,7 +1632,7 @@ theorem sendTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength
         st.declassificationTaint post =
       (match syscallOperandCap? st tid decoded.capAddr with
-        | some cap => sendLinkTaintStep (sendTaintHeadCode st cap) tid wT post
+        | some cap => sendTaintStep (sendTaintHeadCode st cap) tid wT post
         | none => post) := by
   rcases hSend with hSend | hSend <;>
   simp only [syscallTaintPlan, contentFlowClass, hSend, contentFlowEdges, replyRecvOperandFreeEdges, reduceCtorEq, ↓reduceIte, contentFlowClears,
@@ -1646,16 +1646,16 @@ theorem sendTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       simp only [sendTaintHeadCode, senderTaintEdges]
       cases st.getEndpoint? epId with
       | none =>
-        simp [sendLinkTaintStep, applySyscallTaintAfter, syscallRecordsDeclassification,
+        simp [sendTaintStep, applySyscallTaintAfter, syscallRecordsDeclassification,
           applyOrigination, applyTaintStep]
       | some ep =>
         simp only [Option.bind_some, ← Endpoint.ofLinkCode_recvHeadCode]
         cases ep.recvHeadCode <;>
-          simp [sendLinkTaintStep, SeLe4n.ThreadId.ofLinkCode, applySyscallTaintAfter,
+          simp [sendTaintStep, SeLe4n.ThreadId.ofLinkCode, applySyscallTaintAfter,
             syscallRecordsDeclassification, applyOrigination, applyTaintStep,
             joinTaintAt_toWords_of_decode _ _ hT]
     | _ =>
-      simp [sendTaintHeadCode, sendLinkTaintStep, applySyscallTaintAfter,
+      simp [sendTaintHeadCode, sendTaintStep, applySyscallTaintAfter,
         syscallRecordsDeclassification, applyOrigination, applyTaintStep]
 
 /-- The send's slot check, gate, arm and taint step on the capability its
@@ -1676,7 +1676,7 @@ operand resolved to, every refusal carrying the state it was handed
           withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
           match endpointSendCheckedArmR ctx layout rf len tid executingCore cap st with
           | .error refusal => .error refusal
-          | .ok ((), stPost) => .ok ((), sendLinkTaintStep headCode tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ stPost)
+          | .ok ((), stPost) => .ok ((), sendTaintStep headCode tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ stPost)
         else .error (syscallMissingRightError .send, st)
 
 theorem sendOperandArmThenTaintR_eq (ctx : LabelingContext)
@@ -1997,7 +1997,7 @@ Every refusal carries the state it was handed (`callOperandArmThenTaintR_eq`). -
           withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
           match endpointCallCheckedArmR ctx layout rf len tid executingCore cap st with
           | .error refusal => .error refusal
-          | .ok ((), stPost) => .ok ((), sendLinkTaintStep headCode tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ stPost)
+          | .ok ((), stPost) => .ok ((), sendTaintStep headCode tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ stPost)
         else .error (syscallMissingRightError .call, st)
 
 theorem callOperandArmThenTaintR_eq (ctx : LabelingContext)
@@ -2277,7 +2277,7 @@ Every refusal carries the state it was handed (`callLongOperandArmThenTaintR_eq`
           withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
           match endpointCallLongCheckedArmR ctx layout rf len tid executingCore cap st with
           | .error refusal => .error refusal
-          | .ok ((), stPost) => .ok ((), sendLinkTaintStep headCode tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ stPost)
+          | .ok ((), stPost) => .ok ((), sendTaintStep headCode tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ stPost)
         else .error (syscallMissingRightError .call, st)
 
 theorem callLongOperandArmThenTaintR_eq (ctx : LabelingContext)
@@ -2374,7 +2374,7 @@ theorem replyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength
         st.declassificationTaint post =
       (match syscallOperandCap? st tid decoded.capAddr with
-        | some cap => sendTaintStep (ThreadId.optCode (replyTaintCaller? st cap)) tid wT post
+        | some cap => sendTaintStep (ThreadId.linkCode (replyTaintCaller? st cap)) tid wT post
         | none => post) := by
   simp only [syscallTaintPlan, contentFlowClass, hReply, contentFlowEdges, replyRecvOperandFreeEdges, reduceCtorEq, ↓reduceIte, contentFlowClears,
     contentFlowBypassed]
@@ -2384,10 +2384,16 @@ theorem replyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   · cases target with
     | replyCap rid =>
       simp only [replyTaintCaller?, replyTaintEdges]
-      cases (st.getReply? rid).bind (·.caller) <;>
-        simp [sendTaintStep, ThreadId.optCode, applySyscallTaintAfter, syscallRecordsDeclassification,
-          applyOrigination, applyTaintStep,
-          joinTaintAt_toWords_of_decode _ _ hT]
+      cases st.getReply? rid with
+      | none =>
+        simp [sendTaintStep, ThreadId.linkCode, applySyscallTaintAfter,
+          syscallRecordsDeclassification, applyOrigination, applyTaintStep]
+      | some r =>
+        simp only [Option.bind_some, Reply.caller]
+        cases r.callerCode <;>
+          simp [sendTaintStep, SeLe4n.ThreadId.ofLinkCode, ThreadId.linkCode, applySyscallTaintAfter,
+            syscallRecordsDeclassification, applyOrigination, applyTaintStep,
+            joinTaintAt_toWords_of_decode _ _ hT]
     | _ =>
       simp [replyTaintCaller?, sendTaintStep, applySyscallTaintAfter,
         syscallRecordsDeclassification, applyOrigination, applyTaintStep]
@@ -3198,7 +3204,7 @@ caller (`replyTaintCaller?`).  Every refusal carries the state it was handed
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
         else if !syscallTargetAccepted .reply st cap then .error (.invalidCapability 0, st)
         else if cap.admitsRight requiredRight then
-          let callerCode := ThreadId.optCode (replyTaintCaller? st cap)
+          let callerCode := ThreadId.linkCode (replyTaintCaller? st cap)
           withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
           match endpointReplyCheckedArmR ctx layout rf len extraCaps label tid executingCore cap false
               st with
@@ -3949,7 +3955,7 @@ does (`sendTaintStep`).  Every refusal carries the state it was handed
           match transferringCheckedArmR ctx sid rf len tid executingCore cap st with
           | .error refusal => .error refusal
           | .ok ((), stPost) =>
-              .ok ((), sendLinkTaintStep headCode tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ stPost)
+              .ok ((), sendTaintStep headCode tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ stPost)
         else .error (syscallMissingRightError sid, st)
 
 theorem transferringOperandArmThenTaintR_eq (ctx : LabelingContext)
@@ -4401,7 +4407,7 @@ carries the state it was handed (`replyLongOperandArmThenTaintR_eq`). -/
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
         else if !syscallTargetAccepted .reply st cap then .error (.invalidCapability 0, st)
         else if cap.admitsRight requiredRight then
-          let callerCode := ThreadId.optCode (replyTaintCaller? st cap)
+          let callerCode := ThreadId.linkCode (replyTaintCaller? st cap)
           withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
           match endpointReplyLongCheckedArmR ctx rf len extraCaps label tid executingCore cap false st with
           | .error refusal => .error refusal
@@ -5563,7 +5569,7 @@ write right, a reply capability (`busyReplyHolderCode`). -/
 @[inline] def receiveHolderFlowCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (h : Nat) :
     Nat :=
   if h = 0 then 0
-  else if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨h - 1⟩) then h
+  else if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨h⟩) then h
   else 0
 
 /-- **The thread a receive's busy reply cancels, as its code**, read as the
@@ -5620,7 +5626,7 @@ holder `receiveArmHolderCode` names cancelled in place. -/
     (st : SystemState) : SystemState :=
   match receiveArmHolderCode ctx tid canReply replyAddr root? st with
   | 0 => st
-  | k + 1 => cancelReplyHolder st ⟨k⟩ executingCore
+  | k@(_ + 1) => cancelReplyHolder st ⟨k⟩ executingCore
 
 /-- **The state a receive arm's refusal reports** (WS-SX SX4): its busy reply's
 cancel, once its endpoint and its flow gate pass; the state it was handed

@@ -2275,7 +2275,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   -- the bottom of the stack, so the pop's outer-caller resolution answers `none`
   -- and the reclaim rebinds the victim `.bound scH`.
   let victimReply : SeLe4n.Kernel.Reply := {
-    replyId := rH, callerCode := SeLe4n.ThreadId.optCode (some vTid), next := some (.head scH) }
+    replyId := rH, callerCode := SeLe4n.ThreadId.linkCode (some vTid), next := some (.head scH) }
   let holderSc : SeLe4n.Kernel.SchedContext := {
     scId := scH, budget := ⟨1000⟩, period := ⟨1000⟩, budgetRemaining := ⟨1000⟩,
     boundThreadCode := SeLe4n.ThreadId.optCode (some hTid), scReply := some rH }
@@ -2626,7 +2626,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   -- rather than minting a `.donated` binding the stack does not record.
   let callerReplyId : SeLe4n.ReplyId := ⟨7003⟩
   let callerReply : KernelObject := .reply
-    { SeLe4n.Kernel.Reply.empty callerReplyId with callerCode := SeLe4n.ThreadId.optCode (some callerTid) }
+    { SeLe4n.Kernel.Reply.empty callerReplyId with callerCode := SeLe4n.ThreadId.linkCode (some callerTid) }
   let callerTcb : KernelObject := .tcb (TCB.setIpcState {
     tid := callerTid, priority := ⟨100⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
@@ -2739,7 +2739,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   -- correction to Z7D-001 for the same reason).
   let callerReplyHead : KernelObject := .reply
     { SeLe4n.Kernel.Reply.empty callerReplyId with
-      callerCode := SeLe4n.ThreadId.optCode (some callerTid), next := some (.head scId) }
+      callerCode := SeLe4n.ThreadId.linkCode (some callerTid), next := some (.head scId) }
   let scDonatedHead : SeLe4n.Kernel.SchedContext :=
     { scDonated with scReply := some callerReplyId }
   let stReplyDon := st1.withObjectStored callerTid.toObjId callerDonated
@@ -2810,7 +2810,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let outerReplyId : SeLe4n.ReplyId := ⟨7005⟩
   let outerReply : KernelObject := .reply
     { SeLe4n.Kernel.Reply.empty outerReplyId with
-        callerCode := SeLe4n.ThreadId.optCode (some outerTid), next := some (.head scId) }
+        callerCode := SeLe4n.ThreadId.linkCode (some outerTid), next := some (.head scId) }
   let outerTcb : KernelObject := .tcb (TCB.setIpcState {
     tid := outerTid, priority := ⟨120⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),

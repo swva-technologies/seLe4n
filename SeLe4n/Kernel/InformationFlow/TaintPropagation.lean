@@ -1891,20 +1891,10 @@ naming none, the object `⟨0⟩`, which a step taking that code never reads. -/
 @[inline] def notifObjOfCode (code : Nat) : SeLe4n.ObjId := ⟨code - 1⟩
 
 /-- The send's taint step, without the plan: the sender's words `wT`, captured
-before the arm, join the receiver's taint words (`sendTaintStep_eq`).  It builds
-no edge list and no plan record. -/
+before the arm, join the taint words of the receiver the link word `headCode`
+names (`SeLe4n.ThreadId.linkCode`: the receiver's own id, `0` naming none;
+`sendTaintStep_eq`).  It builds no edge list and no plan record. -/
 @[inline] def sendTaintStep (headCode : Nat) (_tid : SeLe4n.ThreadId)
-    (wT : TaintWords) (post : SystemState) : SystemState :=
-  match headCode with
-  | r + 1 =>
-      let receiver : SeLe4n.ThreadId := ⟨r⟩
-      joinTaintAt post receiver.toObjId wT
-  | 0 => post
-
-/-- The send's taint step on a queue-end link code (`Endpoint.recvHeadCode`:
-the receiver's own id, `0` naming none): `sendTaintStep` for a code that is the
-id itself. -/
-@[inline] def sendLinkTaintStep (headCode : Nat) (_tid : SeLe4n.ThreadId)
     (wT : TaintWords) (post : SystemState) : SystemState :=
   match headCode with
   | 0 => post

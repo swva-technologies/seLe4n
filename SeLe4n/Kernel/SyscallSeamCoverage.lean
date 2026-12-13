@@ -1307,7 +1307,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
             schedLockSet_receiveCancellingHolderOnCore, hRid, hB] at hSched
           exact footprintCoversWrites_of_cores S _ _ st _ (LockSet.ofList?_pairs hSched)
             (fun d hd => absurd (List.mem_append_left _ (Concurrency.mem_allCores d)) hd)
-            (fun d _ => cancelReplyHolder_replenishQueueOnCore st ⟨k⟩ e d)
+            (fun d _ => cancelReplyHolder_replenishQueueOnCore st ⟨k + 1⟩ e d)
         · rename_i hR0
           exact absurd (recvBusyReplyHolderCode_eq_zero_of_resolveRecvReplyId_ok hR0)
             (by rw [hCode]; simp)
@@ -1355,7 +1355,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
       simp only at hC
       subst hC
       have hB := recvBusyReplyHolderCode_succ hCode
-      have hObjC := cancelReplyHolder_objects_invExt st ⟨k⟩ e hObjInv
+      have hObjC := cancelReplyHolder_objects_invExt st ⟨k + 1⟩ e hObjInv
       split at hOps
       · simp only [hB, Option.isSome_some, ↓reduceIte, Option.some.injEq] at hOps
         subst hOps
@@ -1428,7 +1428,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
             (receiveReturnSchedContext_queueHeadBlockedConsistent _ st tid hObjInv hHeads)
             hS0 hLeg hHand)
     | succ k =>
-      -- the holder `⟨k⟩` is cancelled first; the operands name its reply
+      -- the holder `⟨k + 1⟩` is cancelled first; the operands name its reply
       rw [hCode] at hC
       simp only at hC
       subst hC
@@ -1441,14 +1441,14 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
         simp only [hB, Option.isSome_some, ↓reduceIte, Option.some.injEq] at hOps
         subst hOps
         have hReply := resolveRecvReplyId_eq_of_getCNode?
-          (cancelReplyHolder_getCNode? st ⟨k⟩ e hObjInv) hRid hR
+          (cancelReplyHolder_getCNode? st ⟨k + 1⟩ e hObjInv) hRid hR
         subst hReply
         rw [hRid] at hB
         simp only [schedLockSetForSyscall, Option.bind_some,
           schedLockSet_receiveCancellingHolderOnCore, hRid, hB] at hSched
         exact footprintCoversWrites_of_cores_append S _ _ _ _ st stDon
           (LockSet.ofList?_pairs hSched) fun S0 hS0 =>
-            schedLockSet_receiveCancellingHolder_coversWrites epId tid (some rid) e ⟨k⟩ st
+            schedLockSet_receiveCancellingHolder_coversWrites epId tid (some rid) e ⟨k + 1⟩ st
               st₁ stDon dequeued summary sgi S0 hObjInv (LockSet.ofList?_pairs hS0) hLeg hHand
       · rename_i hR0
         exact absurd (recvBusyReplyHolderCode_eq_zero_of_resolveRecvReplyId_ok hR0)
@@ -2387,14 +2387,14 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
     exact hCode' gate (by rw [hGateEq]; simp only [callerCspaceRoot, hTcbRegs])
   have hB := recvBusyReplyHolderCode_succ hCodeF
   obtain ⟨epId, hOpsEq⟩ :=
-    abiEntryLockOperands_receive_busy decoded tid stSpilled ops _ gate ⟨k⟩ hRecvF hGate hB hOps
+    abiEntryLockOperands_receive_busy decoded tid stSpilled ops _ gate ⟨k + 1⟩ hRecvF hGate hB hOps
   refine unifiedLockSetForSyscall_coversWrites _ _ _ _ S U _ _ hSched hU ?_
   subst hOpsEq
   rw [(abiEntryFootprintId_eq_receive_iff decoded tid stSpilled).mpr hRecvF] at hSched
   simp only [schedLockSetForSyscall, Option.bind_some,
     schedLockSet_receiveCancellingHolderOnCore, hB] at hSched
   exact footprintCoversWrites_of_allCores S _ stRegs _ (LockSet.ofList?_pairs hSched)
-    (fun d _ => cancelReplyHolder_replenishQueueOnCore stRegs ⟨k⟩ e d)
+    (fun d _ => cancelReplyHolder_replenishQueueOnCore stRegs ⟨k + 1⟩ e d)
 
 /-- **The live ABI syscall step is covered by the unified footprint it declares.**
 

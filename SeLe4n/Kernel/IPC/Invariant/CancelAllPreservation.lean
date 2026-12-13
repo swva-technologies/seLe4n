@@ -452,7 +452,7 @@ theorem finaliseReply_armPremises {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
   have hRecAll : ∀ rid, t.replyObject = some rid →
       Lifecycle.Suspend.replyRecordsCaller s rid c = true := fun _ e =>
     Lifecycle.Suspend.replyRecordsCaller_of_linkage hFull.replyCallerLinkage.1 hTo e
-  have hCc : r.callerCode = c.val + 1 :=
+  have hCc : SeLe4n.ThreadId.linkIs r.callerCode c = true :=
     Lifecycle.Suspend.callerCode_of_replyRecordsCaller hX (hRecAll _ hRO)
   have hDonEq : Lifecycle.Suspend.cancelledCallerDonation? s c t =
       replyFrameHeadHolder? s ⟨x.val⟩ := by

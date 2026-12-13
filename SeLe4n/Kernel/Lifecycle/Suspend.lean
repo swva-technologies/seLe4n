@@ -767,7 +767,7 @@ A word compare on the stored record, so the test builds nothing. -/
 @[inline] def replyRecordsCaller (st : SystemState) (rid : SeLe4n.ReplyId)
     (tid : SeLe4n.ThreadId) : Bool :=
   match st.getReply? rid with
-  | some r => r.callerCode == tid.val + 1
+  | some r => SeLe4n.ThreadId.linkIs r.callerCode tid
   | none => false
 
 /-- What a `true` answer asserts: the reply is stored and names `tid` as its
@@ -779,7 +779,7 @@ theorem replyRecordsCaller_eq_true_iff (st : SystemState) (rid : SeLe4n.ReplyId)
   unfold replyRecordsCaller
   cases st.getReply? rid with
   | none => simp
-  | some r => simp [Reply.caller]
+  | some r => simp [Reply.caller, SeLe4n.ThreadId.ofLinkCode_eq_some_iff]
 
 /-- The recorded-caller test is a function of the reply it reads. -/
 theorem replyRecordsCaller_congr {s1 s2 : SystemState} (rid : SeLe4n.ReplyId)
@@ -912,7 +912,7 @@ theorem replyRecordsCaller_of_linkage {st : SystemState} (hLink : replyCallerLin
 word. -/
 theorem callerCode_of_replyRecordsCaller {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} (hX : st.getObject? x = some (.reply r))
-    (h : replyRecordsCaller st ⟨x.val⟩ c = true) : r.callerCode = c.val + 1 := by
+    (h : replyRecordsCaller st ⟨x.val⟩ c = true) : SeLe4n.ThreadId.linkIs r.callerCode c = true := by
   obtain ⟨r', hR', hC⟩ := (replyRecordsCaller_eq_true_iff st _ c).mp h
   have hGR : st.getReply? ⟨x.val⟩ = some r := by
     unfold SystemState.getReply?
@@ -920,7 +920,7 @@ theorem callerCode_of_replyRecordsCaller {st : SystemState} {x : SeLe4n.ObjId} {
       hX]
   rw [hGR] at hR'
   cases hR'
-  exact (SeLe4n.ThreadId.ofOptCode_eq_some_iff _ _).mp hC
+  exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hC
 
 /-- **WS-SX SX14.1 (D41, "Match seL4"): the guarded cancel agrees with the
 unguarded frame read on every state the reply linkage holds of**, for the

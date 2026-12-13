@@ -70,9 +70,12 @@ which it is the specification's). -/
 names `scId`, `heldPopOwner?` at the caller `k` is the caller `heldPopOwnerCode`
 reads. -/
 theorem heldPopOwner?_ofCodes (scId : SeLe4n.SchedContextId) (own k : Nat) :
-    heldPopOwner? (SchedContextBinding.ofCodes (scId.val + 1) own) (SeLe4n.ThreadId.ofOptCode k) =
-      SeLe4n.ThreadId.ofOptCode (heldPopOwnerCode own k) := by
-  cases own <;> rfl
+    heldPopOwner? (SchedContextBinding.ofCodes (scId.val + 1) own) (SeLe4n.ThreadId.ofLinkCode k) =
+      SeLe4n.ThreadId.ofLinkCode (heldPopOwnerCode own k) := by
+  unfold heldPopOwner? heldPopOwnerCode
+  show (if (if own = 0 then SchedContextBinding.bound ⟨scId.val⟩ else .donated ⟨scId.val⟩ ⟨own⟩).isDonated
+      then _ else _) = _
+  by_cases h : own = 0 <;> simp [h]
 
 /-- **The held pop, in place**: on a state whose checks all pass — the context
 held by `holder` and heading a stack at `hr`, the frame below (if any) linked up
@@ -91,7 +94,7 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
       st.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable st holder holder
-      (heldPopOuter? st holder (SeLe4n.ThreadId.ofOptCode (popOuterCode st r))) = true)
+      (heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r))) = true)
     (hHRes : holder.isReserved = false) (hHT : st.getTcb? holder = some ht)
     (hHB : ht.scBindingScCode = scId.val + 1)
     (hLsc : storeLeavesIndexAndTypes st scId.toObjId .schedContext = true)
@@ -129,7 +132,7 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   simp only [hBNe, hOuter, hD, hHead, hR, hHT, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, Option.bind_some]
   generalize hk : popOuterCode st r = k at *
-  obtain ⟨hC1, hC2⟩ := donationReturnBinding_ofOptCode_codes scId
+  obtain ⟨hC1, hC2⟩ := donationReturnBinding_ofLinkCode_codes scId
     (heldPopOwnerCode ht.scBindingOwnerCode k)
   unfold donationSeverSchedContext
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLsc),
@@ -388,7 +391,7 @@ theorem keptPopsInPlace_pop (st : SystemState) (holder : SeLe4n.ThreadId)
   obtain ⟨sc, rid, rp, ht, hScg, hB, hHd, hRg, hN, hBelow, hOuterC, hHRes, hTg, hHB, hLsc, hFsc,
     hLR, hFR, hLH⟩ := keptPopsInPlace_spec st holder scId hG
   have hOuter : outerCallerAcceptable st holder holder
-      (heldPopOuter? st holder (SeLe4n.ThreadId.ofOptCode (popOuterCode st rp))) = true := by
+      (heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode st rp))) = true := by
     have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes (scId.val + 1)
         ht.scBindingOwnerCode := by
       unfold TCB.schedContextBinding; rw [hHB]

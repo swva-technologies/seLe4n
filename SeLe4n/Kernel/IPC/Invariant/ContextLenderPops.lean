@@ -159,6 +159,10 @@ theorem returnDonatedSchedContext_bindingGrow {ctx : LabelingContext} {st st' : 
   have hThEq : ∀ a b : SeLe4n.ThreadId, a.val + 1 = b.val + 1 → b = a := by
     intro a b e; have hv : b.val = a.val := by omega
     cases a; cases b; simp only at hv; subst hv; rfl
+  have hLinkEq : ∀ a b : SeLe4n.ThreadId, SeLe4n.ThreadId.linkIs a.val b = true → b = a := by
+    intro a b e
+    simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at e
+    cases a; cases b; simp only at e; obtain ⟨-, rfl⟩ := e; rfl
   have g1 : bindingViewsGrow ctx st s1 :=
     bindingViewsGrow_of_schedContextSlot
       (fun x hx => by rw [storeObject_objects_ne st s1 _ x _ hx hObjInv hS1])
@@ -174,11 +178,11 @@ theorem returnDonatedSchedContext_bindingGrow {ctx : LabelingContext} {st st' : 
           rw [hScEq s hs] <;> exact hOwner)
       (fun s o hs ho => by
         cases hN : newOwner? with
-        | none => simp only [hN, donationReturnBinding, SchedContextBinding.ownerCode] at ho; omega
+        | none => simp [hN, donationReturnBinding, SchedContextBinding.ownerCode, SeLe4n.ThreadId.linkIs] at ho
         | some o' =>
           simp only [hN, donationReturnBinding, SchedContextBinding.scCode,
             SchedContextBinding.ownerCode] at hs ho
-          rw [hScEq s hs, hThEq _ _ ho]; exact hNew o' hN)
+          rw [hScEq s hs, hLinkEq _ _ ho]; exact hNew o' hN)
   exact ((g1.trans (.of_shrink (storeDonationHeadPop_linksShrink hI1 hS2).binding)).trans g3).trans
     (.of_shrink ((contextStackLinksShrink_storeObject_other hI3 hS4 (fun _ e => by cases e)
       (fun _ e => by cases e) (.of_free rfl)).trans
@@ -383,6 +387,10 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
   have hThEq : ∀ a b : SeLe4n.ThreadId, a.val + 1 = b.val + 1 → b = a := by
     intro a b e; have hv : b.val = a.val := by omega
     cases a; cases b; simp only at hv; subst hv; rfl
+  have hLinkEq : ∀ a b : SeLe4n.ThreadId, SeLe4n.ThreadId.linkIs a.val b = true → b = a := by
+    intro a b e
+    simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at e
+    cases a; cases b; simp only at e; obtain ⟨-, rfl⟩ := e; rfl
   have g2 : bindingViewsGrow ctx st s2 := by
     refine bindingViewsGrow_of_schedContextSlot (s0 := clientScId)
       (sc' := { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid })
@@ -406,7 +414,7 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
         rw [hScEq s hs]; exact hServer)
       (fun s o hs ho => by
         simp only [SchedContextBinding.scCode, SchedContextBinding.ownerCode] at hs ho
-        rw [hScEq s hs, hThEq _ _ ho]; exact hClient)
+        rw [hScEq s hs, hLinkEq _ _ ho]; exact hClient)
   have L34 := (contextStackLinksShrink_of_objects_eq (st := s4) (st' := st') (by rw [hEq]))
   refine ⟨contextLendersLabelsEqual_of_shrink hFlow2 ?_, bindingLabelsEqual_of_grow hInv.2 ?_⟩
   · exact ((contextStacksShrink_storeObject_other hI2 hS3 (fun _ e => by cases e)

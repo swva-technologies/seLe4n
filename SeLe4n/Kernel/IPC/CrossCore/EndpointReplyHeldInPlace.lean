@@ -197,7 +197,7 @@ theorem applyReplyDonationOnCore_eq_held (S : SystemState) (rid : SeLe4n.ReplyId
       storeLeavesIndexAndTypes S b.toObjId .reply = true ∧
       S.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable S holder holder
-      (heldPopOuter? S holder (SeLe4n.ThreadId.ofOptCode (popOuterCode S r))) = true)
+      (heldPopOuter? S holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode S r))) = true)
     (hRecip : donationRecipientAcceptable S c = false)
     (hHRes : holder.isReserved = false) (hHT : S.getTcb? holder = some ht)
     (hHB : ht.scBindingScCode = scId.val + 1)
@@ -238,7 +238,7 @@ theorem replyRecvPopDonation_eq_held (S : SystemState) (rid : SeLe4n.ReplyId)
       storeLeavesIndexAndTypes S b.toObjId .reply = true ∧
       S.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable S holder holder
-      (heldPopOuter? S holder (SeLe4n.ThreadId.ofOptCode (popOuterCode S r))) = true)
+      (heldPopOuter? S holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode S r))) = true)
     (hRecip : donationRecipientAcceptable S c = false)
     (hHRes : holder.isReserved = false) (hHT : S.getTcb? holder = some ht)
     (hHB : ht.scBindingScCode = scId.val + 1)
@@ -293,7 +293,7 @@ Every read is a code, so the test builds nothing. -/
            | some h => h.val == rid.val
            | none => false)
         | none => false) &&
-       popOuterCode st rp != c.val + 1 &&
+       popOuterCode st rp != c.val &&
        keptPopsInPlace st server scId
      | _ => false
    | none => false)
@@ -449,7 +449,7 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
   have hOwnT : htT.scBindingOwnerCode = ht.scBindingOwnerCode := by
     have h := congrArg TCB.scBindingOwnerCode ehT; exact h
   have hOuter : outerCallerAcceptable T server server
-      (heldPopOuter? T server (SeLe4n.ThreadId.ofOptCode (popOuterCode T rp.consumed))) = true := by
+      (heldPopOuter? T server (SeLe4n.ThreadId.ofLinkCode (popOuterCode T rp.consumed))) = true := by
     have hBindT : htT.schedContextBinding =
         SchedContextBinding.ofCodes (scId.val + 1) htT.scBindingOwnerCode := by
       unfold TCB.schedContextBinding; rw [hHBT]
@@ -457,10 +457,12 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
       hPopT, hOwnT]
     -- The pop records the stack's answer only on a holder on loan; a holder that
     -- owns the context checks the bottom answer, which passes.
-    have hOutNe' : (heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode st rp) != c.val + 1)
+    have hOutNe' : (heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode st rp) != c.val)
         = true := by
       unfold heldPopOwnerCode; split
-      · simp
+      · have hc0 : c.val ≠ 0 := fun h => by
+          simp [SeLe4n.ThreadId.isReserved, h] at hCRes
+        exact bne_iff_ne.mpr (Ne.symm hc0)
       · exact hOutNe
     generalize heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode st rp) = k at hOuterC hOutNe' ⊢
     have hk := hOuterC
@@ -471,12 +473,12 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
       simp only [outerCallerAcceptableCode, Bool.and_eq_true] at hk ⊢
       obtain ⟨⟨h1, h2⟩, h3⟩ := hk
       refine ⟨⟨h1, h2⟩, ?_⟩
-      have hoc : (⟨o⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
+      have hoc : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
         have := SeLe4n.ThreadId.toObjId_injective _ _ e
         rw [← this] at hkc; simp at hkc
-      have hor : (⟨o⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
+      have hor : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
         unfold outerTestAt at h3
-        rw [(show st.getTcb? ⟨o⟩ = none from by
+        rw [(show st.getTcb? ⟨o + 1⟩ = none from by
           unfold SystemState.getTcb?; rw [e, hRp])] at h3
         cases h3
       rw [outerTestAt_of_view (hView _ hoc hor)]; exact h3

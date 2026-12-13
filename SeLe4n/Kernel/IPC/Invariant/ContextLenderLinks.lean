@@ -506,7 +506,7 @@ theorem modifyObject_replyWithCaller_linksShrinkOff (st : SystemState) (rid : Se
       unfold SystemState.modifyObject
       rw [ObjectStore.modify_of_getElem? hO]
       refine contextStackLinksShrinkOff_of_replyCaller (r' := { rep with
-        callerCode := SeLe4n.ThreadId.optCode (some caller) }) hO ?_ (fun x hx => ?_) rfl
+        callerCode := SeLe4n.ThreadId.linkCode (some caller) }) hO ?_ (fun x hx => ?_) rfl
       · show (st.objects.insert _ _)[_]? = _
         exact ObjectStore.getElem?_insert_self _ _ _ hInv
       · show (st.objects.insert _ _)[x]? = _

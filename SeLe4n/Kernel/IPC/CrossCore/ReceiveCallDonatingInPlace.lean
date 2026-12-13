@@ -164,10 +164,12 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     rw [hBT]; rfl
   have hC' : lookupTcb T s = some ct' := by
     unfold lookupTcb; simp only [hSRes, Bool.false_eq_true, ↓reduceIte, hTc']
-  have hCaller : ({ rp with callerCode := SeLe4n.ThreadId.optCode (some s) } : Reply).caller
+  have hCaller : ({ rp with callerCode := SeLe4n.ThreadId.linkCode (some s) } : Reply).caller
       ≠ none := by
-    show SeLe4n.ThreadId.ofOptCode (SeLe4n.ThreadId.optCode (some s)) ≠ none
-    rw [SeLe4n.ThreadId.ofOptCode_optCode]; exact Option.some_ne_none _
+    show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some s)) ≠ none
+    rw [SeLe4n.ThreadId.ofLinkCode_linkCode _
+      (fun e => lookupTcb_some_link_ne hC' (Option.some.inj e))]
+    exact Option.some_ne_none _
   have hNe : sc.scReply ≠ some rid := by
     revert hOldM
     cases sc.scReply with

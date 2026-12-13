@@ -64,7 +64,7 @@ private def mkEmptyNotification : Notification :=
 donation push records the donation on the donor's own reply object, so a donating
 caller must carry one. -/
 private def mkLinkedReply (rid : Nat) (caller : ThreadId) : Kernel.Reply :=
-  { Kernel.Reply.empty (ReplyId.ofNat rid) with callerCode := SeLe4n.ThreadId.optCode (some caller) }
+  { Kernel.Reply.empty (ReplyId.ofNat rid) with callerCode := SeLe4n.ThreadId.linkCode (some caller) }
 
 /-- Helper: construct a minimal test SchedContext. -/
 private def mkEmptySchedContext (id : Nat := 200) : Kernel.SchedContext :=
@@ -709,7 +709,7 @@ def an10_e_applyReplyDonation_wires_h6 : IO Bool := do
   let ownerTcb : TCB := { mkTcb 20 with replyObjectCode := SeLe4n.ReplyId.optCode (some ownerReplyId) }
   let ownerReply : Kernel.Reply :=
     { Kernel.Reply.empty ownerReplyId with
-        callerCode := SeLe4n.ThreadId.optCode (some originalOwnerTid), next := some (.head scId) }
+        callerCode := SeLe4n.ThreadId.linkCode (some originalOwnerTid), next := some (.head scId) }
   let st : SystemState := { (default : SystemState) with
     objects := ((default : SystemState).objects
       |>.insert scId.toObjId (.schedContext sc)

@@ -180,9 +180,6 @@ field stored as a code and read through `ofOptCode` has exactly the values the
 
 theorem optCode_some (t : ThreadId) : optCode (some t) = t.val + 1 := rfl
 
-@[simp] theorem ofOptCode_eq_none_iff (n : Nat) : ofOptCode n = none ↔ n = 0 := by
-  cases n <;> simp [ofOptCode]
-
 @[simp] theorem ofOptCode_eq_some_iff (n : Nat) (t : ThreadId) :
     ofOptCode n = some t ↔ n = t.val + 1 := by
   cases n with

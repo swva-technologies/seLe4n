@@ -930,13 +930,10 @@ theorem schedContextBinding_ownerCleared_of_donated {t : TCB}
     {scId : SeLe4n.SchedContextId} {owner : SeLe4n.ThreadId}
     (h : t.schedContextBinding = .donated scId owner) :
     ({ t with scBindingOwnerCode := 0 } : TCB).schedContextBinding = .bound scId := by
-  unfold TCB.schedContextBinding SchedContextBinding.ofCodes at h ⊢
-  cases hc : t.scBindingScCode with
-  | zero => simp [hc] at h
-  | succ n =>
-    cases ho : t.scBindingOwnerCode with
-    | zero => simp [hc, ho] at h
-    | succ o => simp only [hc, ho, SchedContextBinding.donated.injEq] at h; simp [h.1]
+  unfold TCB.schedContextBinding at h ⊢
+  obtain ⟨hc, -⟩ := SchedContextBinding.ofCodes_eq_donated h
+  show SchedContextBinding.ofCodes t.scBindingScCode 0 = _
+  rw [hc]; rfl
 
 /-- **WS-SX SX8: the donated arm across cores is seL4's `schedContext_unbindTCB`.**
 

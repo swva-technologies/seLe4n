@@ -41,14 +41,15 @@ namespace SeLe4n.Kernel
 /-- WS-SM SM6.D: first-class Reply kernel object.  See the module docstring. -/
 structure Reply where
   replyId   : SeLe4n.ReplyId
-  /-- WS-ZA ZA4.7: the blocked caller, as a scalar code
-  (`SeLe4n.ThreadId.optCode`); read through the derived view `Reply.caller`, so
-  linking a caller builds no cell. -/
+  /-- WS-ZA ZA4.7: the blocked caller, as a scalar link word
+  (`SeLe4n.ThreadId.linkCode`: the thread's id itself, `0` for none, seL4's
+  `replyTCB`); read through the derived view `Reply.caller`, so linking a caller
+  builds no cell. -/
   callerCode : Nat                          := 0
   prev      : Option SeLe4n.ReplyId        := none
   next      : Option ReplyStackLink         := none
   /-- **The receiver that stashed this reply last**, as a scalar code
-  (`SeLe4n.ThreadId.optCode`: `k + 1` for the thread `⟨k⟩`, `0` for none) —
+  (`SeLe4n.ThreadId.linkCode`: the thread's id itself, `0` for none) —
   seL4-MCS's `reply->replyTCB` while a receiver is `BlockedOnReceive` with this
   reply named (`receiveIPC`).  Every stash writes it; a stash cleared on the
   receiver's side leaves it as it is, so it is cleared lazily, and every reader
@@ -78,15 +79,15 @@ namespace Reply
 
 /-- The blocked caller this reply answers, read from its code.  Reducible, so a
 record update that leaves the code alone reads the old caller by `rfl`.
-Written as `callerCode := SeLe4n.ThreadId.optCode c`. -/
+Written as `callerCode := SeLe4n.ThreadId.linkCode c`. -/
 @[reducible, inline] def caller (r : Reply) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode r.callerCode
+  SeLe4n.ThreadId.ofLinkCode r.callerCode
 
 @[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c : Nat) (p : Option SeLe4n.ReplyId)
     (n : Option ReplyStackLink) (s : Nat) (t : SeLe4n.Model.CapTarget) (ht : t = .replyCap rid)
     (ic : Option SeLe4n.ReplyId) (fc : Option ReplyStackLink) (hic : ic = some rid)
     (hfc : fc = some (.frame rid)) :
-    (Reply.mk rid c p n s t ht ic fc hic hfc).caller = SeLe4n.ThreadId.ofOptCode c :=
+    (Reply.mk rid c p n s t ht ic fc hic hfc).caller = SeLe4n.ThreadId.ofLinkCode c :=
   rfl
 
 /-- Default Reply: the given id, no caller, no stack links, lock unheld.  Used by
@@ -235,7 +236,7 @@ WS-ZA ZA4.7. -/
 
 theorem consumedIsFree_eq (r : Reply) : r.consumedIsFree = r.consumed.isFree := by
   unfold consumedIsFree consumed isFree
-  split <;> simp_all [caller, SeLe4n.ThreadId.ofOptCode]
+  split <;> simp_all [caller, SeLe4n.ThreadId.ofLinkCode]
 
 /-- A head keeps its links across consumption — the pop that follows clears them. -/
 theorem consumed_of_head (r : Reply) (sc : SeLe4n.SchedContextId)

@@ -787,7 +787,7 @@ def frozenLinkCallerReply (st : FrozenSystemState) (caller : SeLe4n.ThreadId)
       -- docstring records the last time this tree paid for it.
       if r.isFree then
         match frozenWithObjectStored st rid.toObjId
-            (.reply { r with callerCode := SeLe4n.ThreadId.optCode (some caller) }) with
+            (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) with
         | .error e => .error e
         | .ok st1 =>
             match frozenLookupTcb st1 caller with

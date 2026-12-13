@@ -413,7 +413,7 @@ private def stLinked : SystemState :=
     |>.withObject clientRemoteTid.toObjId
         (.tcb (mkTcb 603 30 (some core1) (.blockedOnReply epId (some serverTid))))
     |>.withObject replyId707.toObjId
-        (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid) })
+        (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
     |>.withRunnable [serverTid]
     |>.build)
 
@@ -468,10 +468,10 @@ private def stLinkedWithFrameAbove : SystemState :=
     |>.withObject clientRemoteTid.toObjId
         (.tcb (mkTcb 603 30 (some core1) (.blockedOnReply epId (some serverTid))))
     |>.withObject replyId707.toObjId
-        (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid),
+        (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
                   next := some (.frame replyId708) })
     |>.withObject replyId708.toObjId
-        (.reply { replyId := replyId708, callerCode := SeLe4n.ThreadId.optCode (some clientRemoteTid),
+        (.reply { replyId := replyId708, callerCode := SeLe4n.ThreadId.linkCode (some clientRemoteTid),
                   prev := some replyId707 })
     |>.withRunnable [serverTid]
     |>.build)
@@ -536,7 +536,7 @@ private def stReplyRecv : SystemState :=
         (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
                   replyObjectCode := SeLe4n.ReplyId.optCode (some replyId709) })
     |>.withObject replyId709.toObjId
-        (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid) })
+        (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
     |>.withRunnable [serverTid]
     |>.build)
 
@@ -589,7 +589,7 @@ private def stReplyRecvCrossLinked : SystemState :=
         (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
                   replyObjectCode := SeLe4n.ReplyId.optCode (some replyId708) })
     |>.withObject replyId709.toObjId
-        (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid) })
+        (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
     |>.withRunnable [serverTid]
     |>.build)
 
@@ -668,7 +668,7 @@ private def runDonationChecks : IO Unit := do
           (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
                     replyObjectCode := SeLe4n.ReplyId.optCode (some replyId707) })
       |>.withObject replyId707.toObjId
-          (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid),
+          (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
                     next := some (.head scId) })
       |>.withObject scId.toObjId
           (.schedContext { SchedContext.empty scId with
@@ -730,7 +730,7 @@ private def runDonationChecks : IO Unit := do
           (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
                     replyObjectCode := SeLe4n.ReplyId.optCode (some replyId709) })
       |>.withObject replyId709.toObjId
-          (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid),
+          (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
                     next := some (.head scId) })
       |>.withObject scId.toObjId
           (.schedContext { SchedContext.empty scId with
@@ -796,7 +796,7 @@ private def runDonationChecks : IO Unit := do
             (.tcb { mkTcb 602 30 none (.blockedOnReply epId (some serverTid)) with
                       replyObjectCode := SeLe4n.ReplyId.optCode (some replyId707) })
         |>.withObject replyId707.toObjId
-            (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid),
+            (.reply { replyId := replyId707, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
                       next := some (.head scId) })
         |>.withObject scId.toObjId
             (.schedContext { SchedContext.empty scId with
@@ -862,7 +862,7 @@ private def stUnheldOrphan : SystemState :=
         (.tcb { mkTcb 602 30 none (.blockedOnReply epId none) with
                   replyObjectCode := SeLe4n.ReplyId.optCode (some replyId709) })
     |>.withObject replyId709.toObjId
-        (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid),
+        (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
                   next := some (.head scId) })
     |>.withObject scId.toObjId
         (.schedContext { SchedContext.empty scId with scReply := some replyId709 })
@@ -908,7 +908,7 @@ private def stUnheldOrphanHoldsOwn : SystemState :=
                   scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode
                     (.bound ownScId) })
     |>.withObject replyId709.toObjId
-        (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.optCode (some clientLocalTid),
+        (.reply { replyId := replyId709, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid),
                   next := some (.head scId) })
     |>.withObject scId.toObjId
         (.schedContext { SchedContext.empty scId with scReply := some replyId709 })

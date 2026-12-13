@@ -440,10 +440,12 @@ theorem callDispatch_donating_inPlace (st : SystemState)
     rw [hBT]; rfl
   have hC' : lookupTcb st' caller = some ct' := by
     unfold lookupTcb; simp only [hCRes, Bool.false_eq_true, ↓reduceIte, hTc']
-  have hCaller : ({ rp with callerCode := SeLe4n.ThreadId.optCode (some caller) } : Reply).caller
+  have hCaller : ({ rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) } : Reply).caller
       ≠ none := by
-    show SeLe4n.ThreadId.ofOptCode (SeLe4n.ThreadId.optCode (some caller)) ≠ none
-    rw [SeLe4n.ThreadId.ofOptCode_optCode]; exact Option.some_ne_none _
+    show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some caller)) ≠ none
+    rw [SeLe4n.ThreadId.ofLinkCode_linkCode _
+      (fun e => lookupTcb_some_link_ne hC' (Option.some.inj e))]
+    exact Option.some_ne_none _
   have hNe : sc.scReply ≠ some rid := by
     revert hOldM
     cases sc.scReply with

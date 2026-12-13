@@ -5157,7 +5157,7 @@ def linkReply (rid : SeLe4n.ReplyId) (caller : SeLe4n.ThreadId) : Kernel Unit :=
     match st.getReply? rid with
     | some r =>
         if r.isFree then
-          storeObject rid.toObjId (.reply { r with callerCode := SeLe4n.ThreadId.optCode (some caller) }) st
+          storeObject rid.toObjId (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) st
         else .error .replyCapInvalid
     | none => .error .replyCapInvalid
 
@@ -5209,7 +5209,7 @@ theorem linkReply_getReply?_caller_some (st : SystemState) (rid : SeLe4n.ReplyId
     (hObjInv : st.objects.invExt)
     (hGet : st.getReply? rid = some r) :
     ∀ result, linkReply rid caller st = .ok ((), result) →
-      result.getReply? rid = some { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } := by
+      result.getReply? rid = some { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } := by
   intro result hRun
   unfold linkReply at hRun
   rw [hGet] at hRun
@@ -5226,7 +5226,7 @@ theorem linkReply_getReply?_caller_some (st : SystemState) (rid : SeLe4n.ReplyId
     | false => rw [if_neg (by simp [hc])] at hRun; cases hRun
   rw [if_pos hIsFree] at hRun
   have hStore := storeObject_inserted_object_lookup st rid.toObjId
-    (.reply { r with callerCode := SeLe4n.ThreadId.optCode (some caller) }) hObjInv result hRun
+    (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) hObjInv result hRun
   rw [getReply?_eq_some_iff]
   exact hStore
 
@@ -5342,12 +5342,25 @@ reply as its stash.  One field read and one TCB read, re-checked because the
 record is cleared lazily; under `pendingReceiveReplyWellFormed`'s record clause
 it is exactly `replyIsStashed` (`replyStashedAt_eq_replyIsStashed`). -/
 @[inline] def replyStashedAt (st : SystemState) (rid : SeLe4n.ReplyId) (r : SeLe4n.Kernel.Reply) : Bool :=
-  match r.stasherCode with
-  | 0 => false
-  | k + 1 =>
-    match st.getTcb? ⟨k⟩ with
+  if r.stasherCode = 0 then false
+  else
+    match st.getTcb? ⟨r.stasherCode⟩ with
     | some t => t.ipcStateCode == 1 && t.pendingReceiveReplyCode == rid.val + 1
     | none => false
+
+/-- A reply whose stasher word names a thread is stashed exactly when that
+thread still stashes it. -/
+theorem replyStashedAt_of_linkIs (st : SystemState) (rid : SeLe4n.ReplyId)
+    (r : SeLe4n.Kernel.Reply) {tid : SeLe4n.ThreadId}
+    (h : SeLe4n.ThreadId.linkIs r.stasherCode tid = true) :
+    st.replyStashedAt rid r =
+      match st.getTcb? tid with
+      | some t => t.ipcStateCode == 1 && t.pendingReceiveReplyCode == rid.val + 1
+      | none => false := by
+  simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
+  obtain ⟨hNz, hEq⟩ := h
+  unfold replyStashedAt
+  rw [if_neg hNz, show (⟨r.stasherCode⟩ : SeLe4n.ThreadId) = tid by cases tid; simp_all]
 
 /-- **The reply at `rid` records `receiver` as its stasher** — the write a stash
 makes beside the receiver's own (`receiveIPC`'s `reply->replyTCB = thread`); the
@@ -5361,7 +5374,7 @@ noncomputable def recordReplyStasher (st : SystemState) (replyCode : Nat) (recei
     match st.getReply? ⟨k⟩ with
     | some r =>
       match storeObject (⟨k⟩ : SeLe4n.ReplyId).toObjId
-          (.reply { r with stasherCode := receiver.val + 1 }) st with
+          (.reply { r with stasherCode := receiver.val }) st with
       | .ok ((), st') => st'
       | .error _ => st
     | none => st
@@ -5372,7 +5385,7 @@ theorem recordReplyStasher_eq_or (st : SystemState) (code : Nat) (recv : SeLe4n.
     st.recordReplyStasher code recv = st ∨
     ∃ (rid : SeLe4n.ReplyId) (r : SeLe4n.Kernel.Reply), code = rid.val + 1 ∧
       st.objects[rid.toObjId]? = some (.reply r) ∧
-      storeObject rid.toObjId (.reply { r with stasherCode := recv.val + 1 }) st =
+      storeObject rid.toObjId (.reply { r with stasherCode := recv.val }) st =
         .ok ((), st.recordReplyStasher code recv) := by
   unfold recordReplyStasher
   rcases code with _ | k
@@ -5382,7 +5395,7 @@ theorem recordReplyStasher_eq_or (st : SystemState) (code : Nat) (recv : SeLe4n.
     · next r hR =>
       refine Or.inr ⟨⟨k⟩, r, rfl, (getReply?_eq_some_iff _ _ _).mp hR, ?_⟩
       cases h : storeObject (⟨k⟩ : SeLe4n.ReplyId).toObjId
-          (.reply { r with stasherCode := recv.val + 1 }) st with
+          (.reply { r with stasherCode := recv.val }) st with
       | error e => unfold storeObject at h; cases h
       | ok p => obtain ⟨⟨⟩, st'⟩ := p; rfl
     · exact Or.inl rfl
@@ -5391,13 +5404,13 @@ theorem recordReplyStasher_eq_or (st : SystemState) (code : Nat) (recv : SeLe4n.
 theorem recordReplyStasher_of_reply (st : SystemState) (rid : SeLe4n.ReplyId)
     (recv : SeLe4n.ThreadId) {r : SeLe4n.Kernel.Reply}
     (hR : st.objects[rid.toObjId]? = some (.reply r)) :
-    storeObject rid.toObjId (.reply { r with stasherCode := recv.val + 1 }) st =
+    storeObject rid.toObjId (.reply { r with stasherCode := recv.val }) st =
       .ok ((), st.recordReplyStasher (rid.val + 1) recv) := by
   unfold recordReplyStasher
   dsimp only
   rw [show (⟨rid.val⟩ : SeLe4n.ReplyId) = rid from rfl, (getReply?_eq_some_iff _ _ _).mpr hR]
   dsimp only
-  cases h : storeObject rid.toObjId (.reply { r with stasherCode := recv.val + 1 }) st with
+  cases h : storeObject rid.toObjId (.reply { r with stasherCode := recv.val }) st with
   | error e => unfold storeObject at h; cases h
   | ok p => obtain ⟨⟨⟩, st'⟩ := p; rfl
 
@@ -5406,7 +5419,7 @@ theorem recordReplyStasher_recorded (st : SystemState) (rid : SeLe4n.ReplyId)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {r : SeLe4n.Kernel.Reply}
     (hR : st.objects[rid.toObjId]? = some (.reply r)) :
     (st.recordReplyStasher (rid.val + 1) recv).objects[rid.toObjId]? =
-      some (.reply { r with stasherCode := recv.val + 1 }) :=
+      some (.reply { r with stasherCode := recv.val }) :=
   storeObject_objects_eq st _ _ _ hObjInv (recordReplyStasher_of_reply st rid recv hR)
 
 /-- The record writes no TCB: every thread reads the same. -/
@@ -5712,7 +5725,7 @@ theorem linkCallerReply_getReply?_caller_some (st : SystemState) (caller : SeLe4
     (rid : SeLe4n.ReplyId) (r : SeLe4n.Kernel.Reply) (hObjInv : st.objects.invExt)
     (hGet : st.getReply? rid = some r) :
     ∀ result, linkCallerReply caller rid st = .ok ((), result) →
-      result.getReply? rid = some { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } := by
+      result.getReply? rid = some { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } := by
   intro result hRun
   unfold linkCallerReply at hRun
   cases hLink : linkReply rid caller st with
@@ -5720,7 +5733,7 @@ theorem linkCallerReply_getReply?_caller_some (st : SystemState) (caller : SeLe4
   | ok p1 =>
     obtain ⟨_, st1⟩ := p1
     simp only [hLink] at hRun
-    have hR1 : st1.getReply? rid = some { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } :=
+    have hR1 : st1.getReply? rid = some { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } :=
       linkReply_getReply?_caller_some st rid caller r hObjInv hGet st1 hLink
     cases hT : st1.getTcb? caller with
     | none => simp [hT] at hRun
@@ -5730,7 +5743,7 @@ theorem linkCallerReply_getReply?_caller_some (st : SystemState) (caller : SeLe4
       · have hInv1 : st1.objects.invExt :=
           linkReply_preserves_objects_invExt st st1 rid caller hObjInv hLink
         have hNe : caller.toObjId ≠ rid.toObjId :=
-          getTcb?_getReply?_slot_ne st1 caller rid tcb { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } hT hR1
+          getTcb?_getReply?_slot_ne st1 caller rid tcb { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } hT hR1
         have hFrame : result.objects[rid.toObjId]? = st1.objects[rid.toObjId]? :=
           storeObject_objects_ne st1 result caller.toObjId rid.toObjId _ hNe.symm hInv1 hRun
         rw [getReply?_eq_some_iff] at hR1 ⊢
@@ -8219,7 +8232,7 @@ by `storeReplyWith`, so a stash builds no Reply record. -/
   | 0 => st
   | k + 1 =>
     st.storeReplyWith (⟨k⟩ : SeLe4n.ReplyId).toObjId
-      (fun (r : SeLe4n.Kernel.Reply) => { r with stasherCode := receiver.val + 1 })
+      (fun (r : SeLe4n.Kernel.Reply) => { r with stasherCode := receiver.val })
 
 @[csimp] theorem recordReplyStasher_eq_impl : @recordReplyStasher = @recordReplyStasherImpl := by
   funext st replyCode receiver
@@ -8237,7 +8250,7 @@ by `storeReplyWith`, so a stash builds no Reply record. -/
       | reply r =>
         rw [(getReply?_eq_some_iff _ _ _).mpr h]
         dsimp only
-        rw [storeObject_reply_eq_storeReplyWith h (fun (r : SeLe4n.Kernel.Reply) => { r with stasherCode := receiver.val + 1 })]
+        rw [storeObject_reply_eq_storeReplyWith h (fun (r : SeLe4n.Kernel.Reply) => { r with stasherCode := receiver.val })]
       | _ =>
         have hN : st.getReply? ⟨k⟩ = none := by unfold getReply?; rw [h]
         rw [hN]; unfold storeReplyWith; rw [h]

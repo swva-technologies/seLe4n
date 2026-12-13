@@ -1929,7 +1929,7 @@ chains by the splice's, the consume's (on a frame heading no context, which no
 `prev` names once spliced), the run-link frame's and the walk's. -/
 theorem reply {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.ThreadId} {t : TCB}
     (h : finaliseStepInvariant s) (hX : s.getObject? x = some (.reply r))
-    (hC : r.callerCode = c.val + 1) (hT : s.getTcb? c = some t)
+    (hC : SeLe4n.ThreadId.linkIs r.callerCode c = true) (hT : s.getTcb? c = some t)
     (hF : replyCallerFinalisable s x r c t = true) :
     finaliseStepInvariant
         (finaliseReplyRevert (cancelIpcBlockingReclaimed c t s) t.blockingServer?) ∧

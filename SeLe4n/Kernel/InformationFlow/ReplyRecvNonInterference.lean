@@ -498,7 +498,7 @@ structure ReplyRecvArmHidden (ctx : LabelingContext) (observer : IfObserver)
     (decoded : SyscallDecodeResult) (gate : SyscallGate) (tid : SeLe4n.ThreadId)
     (epId : SeLe4n.ObjId) (ec : CoreId) (st : SystemState) : Prop where
   busyReply : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k + 1 →
-    st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb
+    st.getTcb? ⟨k + 1⟩ = some tcb → replyHeadContextHidden ctx observer st tcb
   cancelledIndex : objectIndexSetComplete (cancelRecvBusyReply ctx tid gate decoded ec st)
   receiveLeg : receiveLegHidden ctx observer
     (receiveReturnSchedContext

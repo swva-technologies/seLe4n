@@ -2556,7 +2556,7 @@ run_check "INVARIANT" rg -n '^theorem bindingLabelsEqual_of_shrink($|[ ({:\[\]])
 run_check "INVARIANT" rg -n '^def threadOwnerView($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 # WS-SX SX10.2 (D37): the owner clause is a conjunct of the predicate itself,
 # bounded to the definition's indented continuations; the slot toolkit.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def bindingLabelsEqual [^\n]*( *\n +[^\n]*)*tcb\.scBindingOwnerCode = o\.val \+ 1 → ctx\.threadLabelOf o = ctx\.objectLabelOf s\.toObjId" SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def bindingLabelsEqual [^\n]*( *\n +[^\n]*)*SeLe4n\.ThreadId\.linkIs tcb\.scBindingOwnerCode o = true → ctx\.threadLabelOf o = ctx\.objectLabelOf s\.toObjId" SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean'
 run_check "INVARIANT" rg -n '^def objBindingWords($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^structure objBindingShrink($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^theorem bindingViewsShrink_of_objects($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
@@ -4898,7 +4898,7 @@ run_check "INVARIANT" rg -n '^theorem endpointReplyRecvAnsweringBodyThenR_eq($|[
 # carries the receive-leg step inside the reply-leg step.
 run_check "INVARIANT" rg -n '^theorem replyRecvAfterReplyRunR_eq($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvAfterReplyRefusalTaint_induct($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U '^        \| \.error \(e, s\) =>\n          \.error \(e, replyRecvRefusalTaintStep callerCode prevCaller tid\n            ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩\n            \(receiveLegRefusalTaintStep so aw tid ' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n -U '^        \| \.error \(e, s\) =>\n          \.error \(e, replyRecvRefusalTaintStep prevCaller\n            ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩\n            \(receiveLegRefusalTaintStep so aw tid ' SeLe4n/Kernel/API.lean
 # WS-SX SX36: the entry-resolved route's refusal carries the same rule, its
 # answered caller and sender read before the arm, the step out of line on the
 # captured words and definitionally the step on their records.
@@ -5438,7 +5438,7 @@ run_check "INVARIANT" rg -n '^theorem finaliseSchedContextDeschedule_closed($|[ 
 # A stashed reply is unlinked from its receiver in the receiver's slot
 # (reply_unlink), the stash re-checked before the write: the receiver is still
 # blocked on receive holding this reply (replyStashedAt).
-run_check "INVARIANT" rg -n -U 'def finaliseReplyUnstash [^\n]*\n  match r\.stasherCode with\n  \| 0 => st\n  \| k \+ 1 =>\n    match st\.getTcb\? ⟨k⟩ with\n    \| some t =>\n      if t\.ipcStateCode == 1 && t\.pendingReceiveReplyCode == x\.val \+ 1 then\n        st\.updateTcb ⟨k⟩ TCB\.stashCleared' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U 'def finaliseReplyUnstash [^\n]*\n  if r\.stasherCode = 0 then st\n  else\n    match st\.getTcb\? ⟨r\.stasherCode⟩ with\n    \| some t =>\n      if t\.ipcStateCode == 1 && t\.pendingReceiveReplyCode == x\.val \+ 1 then\n        st\.updateTcb ⟨r\.stasherCode⟩ TCB\.stashCleared' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # The lazily cleared stasher record is read only through replyStashedAt, so
 # every reader sees seL4's eagerly cleared replyTCB.
 run_check "INVARIANT" rg -n -U 'def replyStasherSeen [^\n]*\n  if st\.replyStashedAt rid r then r\.stasherCode else 0' SeLe4n/Kernel/IPC/BusyReplyHolder.lean
@@ -16477,7 +16477,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^def cancelledCallerDonation\
 # must record it as its caller -- and `_independent_of_victim` is retired.  The
 # test is a word compare of the stored reply's caller code; the guard agrees with
 # the unguarded read wherever the reply linkage holds.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def replyRecordsCaller[^\n]*(\n([ \t][^\n]*)?)*\| some r => r\.callerCode == tid\.val \+ 1" SeLe4n/Kernel/Lifecycle/Suspend.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def replyRecordsCaller[^\n]*(\n([ \t][^\n]*)?)*\| some r => SeLe4n\.ThreadId\.linkIs r\.callerCode tid" SeLe4n/Kernel/Lifecycle/Suspend.lean'
 run_negative_check "INVARIANT" rg -n '^theorem cancelledCallerDonation\?_independent_of_victim' SeLe4n/Kernel/Lifecycle/Suspend.lean
 run_check "INVARIANT" rg -n '^theorem cancelledCallerDonation\?_eq_some($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
 run_check "INVARIANT" rg -n '^theorem cancelledCallerDonation\?_eq_unguarded_of_linkage($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean

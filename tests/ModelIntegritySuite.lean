@@ -641,7 +641,7 @@ def reply_inUse_retype_rejected : IO Unit := do
   let st : SystemState := default
   let target : SeLe4n.ObjId := ⟨505⟩
   let newObj : KernelObject := .reply { replyId := ⟨999⟩ }
-  let inUseReply : KernelObject := .reply { replyId := ⟨505⟩, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+  let inUseReply : KernelObject := .reply { replyId := ⟨505⟩, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   match SeLe4n.Kernel.lifecyclePreRetypeCleanup st target inUseReply newObj with
   | .error e => expect "in-use Reply retype → revocationRequired" (e == .revocationRequired)
   | .ok _ => throw <| IO.userError "in-use Reply retype must be rejected"
@@ -660,10 +660,10 @@ def reply_inUse_retype_rejected : IO Unit := do
       pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some ⟨505⟩) } (.blockedOnReceive ⟨700⟩))
   let stStashed : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb stashTcb) |>.build)
-  -- The Reply records its stasher (`stasherCode`, the receiver's id + 1), as
+  -- The Reply records its stasher (`stasherCode`, the receiver's id itself), as
   -- the receive that stashed it wrote; the retype reads that record and
   -- re-checks the named thread.
-  let stashedReply : KernelObject := .reply { replyId := ⟨505⟩, stasherCode := 601 }
+  let stashedReply : KernelObject := .reply { replyId := ⟨505⟩, stasherCode := 600 }
   match SeLe4n.Kernel.lifecyclePreRetypeCleanup stStashed target stashedReply newObj with
   | .error e => expect "stashed Reply retype → revocationRequired" (e == .revocationRequired)
   | .ok _ => throw <| IO.userError "stashed (pendingReceiveReply) Reply retype must be rejected"
@@ -678,7 +678,7 @@ def reply_inUse_retype_rejected : IO Unit := do
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨603⟩ (.tcb wokenStashTcb) |>.build)
   -- The Reply still records the woken server (the record is cleared lazily);
   -- the re-check of the named thread finds it no longer receiving.
-  let staleRecordReply : KernelObject := .reply { replyId := ⟨505⟩, stasherCode := 604 }
+  let staleRecordReply : KernelObject := .reply { replyId := ⟨505⟩, stasherCode := 603 }
   match SeLe4n.Kernel.lifecyclePreRetypeCleanup stWokenStash target staleRecordReply newObj with
   | .ok _ => expect "woken (.ready) server with stale stash → Reply free, retype allowed" true
   | .error _ => throw <| IO.userError "a woken server's stale stash must not keep the Reply in use"
@@ -710,7 +710,7 @@ def reply_stashed_survives_final_retire : IO Unit := do
     (TCB.setIpcState
     { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
       pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReceive ⟨700⟩))
-  let reply : KernelObject := .reply { replyId := rid, stasherCode := 601 }
+  let reply : KernelObject := .reply { replyId := rid, stasherCode := 600 }
   let stStashed : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb stasher)
       |>.withObject rid.toObjId reply |>.build)

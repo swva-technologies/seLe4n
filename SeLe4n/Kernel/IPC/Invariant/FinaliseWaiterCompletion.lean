@@ -103,7 +103,7 @@ structure WaiterFrame (st st' : SystemState) (E : SeLe4n.ThreadId → Prop) : Pr
   bwd : ∀ (v : SeLe4n.ThreadId) (t' : TCB), ¬ E v → st'.getTcb? v = some t' →
     ∃ t, st.getTcb? v = some t ∧ TCB.waiterKeyEq t' t
   reply : ∀ (k : SeLe4n.ObjId) (r : Reply), st.getObject? k = some (.reply r) → r.next = none →
-    (∀ e, E e → r.callerCode ≠ e.val + 1) → st'.getObject? k = some (.reply r)
+    (∀ e, E e → SeLe4n.ThreadId.linkIs r.callerCode e = false) → st'.getObject? k = some (.reply r)
 
 namespace WaiterFrame
 
@@ -336,7 +336,7 @@ reply**: it writes `w`'s reply and `w`. -/
 theorem consumeReplyLink (st : SystemState) (w : SeLe4n.ThreadId) (t tw : TCB)
     (hInv : st.objects.invExt) (rid : SeLe4n.ReplyId) (r : Reply)
     (hRO : t.replyObject = some rid) (hR : st.objects[rid.toObjId]? = some (.reply r))
-    (hC : r.callerCode = w.val + 1) (hW : st.getTcb? w = some tw) :
+    (hC : SeLe4n.ThreadId.linkIs r.callerCode w = true) (hW : st.getTcb? w = some tw) :
     WaiterFrame st (Lifecycle.Suspend.consumeReplyLink st w t) (· = w) := by
   rw [Lifecycle.Suspend.consumeReplyLink_some st w t rid hRO]
   have hStep := SystemState.consumeCallerReply_eq_link st w rid
@@ -360,7 +360,7 @@ theorem consumeReplyLink (st : SystemState) (w : SeLe4n.ThreadId) (t tw : TCB)
     exact ht0
   · unfold SystemState.getObject? at hk ⊢
     have hkR : k ≠ rid.toObjId := fun e => by
-      rw [e, hR] at hk; cases hk; exact hc w rfl hC
+      rw [e, hR] at hk; cases hk; rw [hc w rfl] at hC; cases hC
     have hkW : k ≠ w.toObjId := fun e => by rw [e, hWo] at hk; cases hk
     rw [consumeCallerReply_objects_frame st _ w rid hInv hStep k hkR hkW]; exact hk
 

@@ -141,7 +141,8 @@ theorem keepDonatedSchedContext_establishes_ipcInvariantFull_of_except
   have hAgree := keepDonatedSchedContext_donationReadAgreement hObjInv h
   have hBd := donationReturnBinding_stored pTcb scId newOwner?
   have split : ∀ (X : SeLe4n.ThreadId) (t : TCB), st'.objects[X.toObjId]? = some (.tcb t) →
-      (X = holder ∧ t.schedContextBinding = donationReturnBinding scId newOwner?) ∨
+      (X = holder ∧ t.schedContextBinding =
+        donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∨
         (X ≠ holder ∧ st.objects[X.toObjId]? = some (.tcb t)) := by
     intro X t hX
     by_cases e : X.toObjId = holder.toObjId
@@ -155,13 +156,13 @@ theorem keepDonatedSchedContext_establishes_ipcInvariantFull_of_except
     intro tid tcb s o hT hBdT
     rcases split tid tcb hT with ⟨rfl, hb⟩ | ⟨hNe, hT0⟩
     · rw [hb] at hBdT
-      cases hN : newOwner? with
+      cases hN : SeLe4n.ThreadId.linkNorm newOwner? with
       | none => rw [hN] at hBdT; cases hBdT
       | some outer =>
         rw [hN] at hBdT
         simp only [donationReturnBinding_some, SchedContextBinding.donated.injEq] at hBdT
         obtain ⟨rfl, rfl⟩ := hBdT
-        rw [hN] at hOut
+        rw [SeLe4n.ThreadId.of_linkNorm_eq_some hN] at hOut
         unfold outerCallerAcceptable at hOut
         simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hOut
         obtain ⟨⟨hNeO, -⟩, hM⟩ := hOut
@@ -206,22 +207,22 @@ theorem keepDonatedSchedContext_establishes_ipcInvariantFull_of_except
       rcases split t2 tcb2 h2 with ⟨e2, hb2⟩ | ⟨hN2, hPre2⟩
     · exact e2.symm
     · rw [hb1] at hB1
-      cases hN : newOwner? with
+      cases hN : SeLe4n.ThreadId.linkNorm newOwner? with
       | none => rw [hN] at hB1; cases hB1
       | some outer =>
         rw [hN] at hB1
         simp only [donationReturnBinding_some, SchedContextBinding.donated.injEq] at hB1
         obtain ⟨-, rfl⟩ := hB1
-        exact absurd hB2 (hOuterFree outer hN t2 tcb2 s2 hPre2)
+        exact absurd hB2 (hOuterFree outer (SeLe4n.ThreadId.of_linkNorm_eq_some hN) t2 tcb2 s2 hPre2)
     · subst e2
       rw [hb2] at hB2
-      cases hN : newOwner? with
+      cases hN : SeLe4n.ThreadId.linkNorm newOwner? with
       | none => rw [hN] at hB2; cases hB2
       | some outer =>
         rw [hN] at hB2
         simp only [donationReturnBinding_some, SchedContextBinding.donated.injEq] at hB2
         obtain ⟨-, rfl⟩ := hB2
-        exact absurd hB1 (hOuterFree outer hN t1 tcb1 s1 hPre1)
+        exact absurd hB1 (hOuterFree outer (SeLe4n.ThreadId.of_linkNorm_eq_some hN) t1 tcb1 s1 hPre1)
     · exact hInv.donationOwnerUnique t1 t2 tcb1 tcb2 s1 s2 o hPre1 hPre2 hB1 hB2
   have hDBT : donationBudgetTransfer st' := by
     intro t1 t2 tcb1 tcb2 s h1 h2 hNe hS1 hS2
@@ -230,12 +231,12 @@ theorem keepDonatedSchedContext_establishes_ipcInvariantFull_of_except
       rcases split t2 tcb2 h2 with ⟨e2, hb2⟩ | ⟨hN2, hPre2⟩
     · exact hNe e2.symm
     · rw [hb1] at hS1
-      have : s = scId := by cases newOwner? <;> simpa [SchedContextBinding.scId?] using hS1.symm
+      have : s = scId := donationReturnBinding_scId?_eq hS1
       subst this
       exact hInv.donationBudgetTransfer t1 t2 pTcb tcb2 s hPObj hPre2 hNe hPS hS2
     · subst e2
       rw [hb2] at hS2
-      have : s = scId := by cases newOwner? <;> simpa [SchedContextBinding.scId?] using hS2.symm
+      have : s = scId := donationReturnBinding_scId?_eq hS2
       subst this
       exact hInv.donationBudgetTransfer t1 t2 tcb1 pTcb s hPre1 hPObj hNe hS1 hPS
     · exact hInv.donationBudgetTransfer t1 t2 tcb1 tcb2 s hPre1 hPre2 hNe hS1 hS2

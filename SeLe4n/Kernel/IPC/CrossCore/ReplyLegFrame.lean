@@ -215,9 +215,9 @@ thread a Reply records. -/
 theorem replyStashedAt_eq_stasherTestAt (s : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) :
     s.replyStashedAt rid r = (match r.stasherCode with
       | 0 => false
-      | k + 1 => stasherTestAt s (⟨k⟩ : SeLe4n.ThreadId) (rid.val + 1)) := by
+      | k + 1 => stasherTestAt s (⟨k + 1⟩ : SeLe4n.ThreadId) (rid.val + 1)) := by
   unfold SystemState.replyStashedAt stasherTestAt
-  rfl
+  cases r.stasherCode <;> rfl
 
 /-- Objects that agree off their run-queue links agree on the stasher test: it
 reads a thread's state and stash codes, which no run-queue link holds. -/
