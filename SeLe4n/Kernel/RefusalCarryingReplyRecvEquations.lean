@@ -1394,7 +1394,7 @@ theorem replyRecvAnsweringCallerCode_eq (ctx : LabelingContext) (tid : SeLe4n.Th
       | some _ => 0
       | none =>
         match resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
-        | .ok (some (_, c, _, _)) => if replyRecvReplyAnswers ctx st tid c then c.val + 1 else 0
+        | .ok (some (_, c, _, _)) => if replyRecvReplyAnswers ctx st tid c then c.val else 0
         | _ => 0 := by
   unfold replyRecvAnsweringCallerCode
   rw [callerExtraCapsFailK_eq]
@@ -1402,7 +1402,7 @@ theorem replyRecvAnsweringCallerCode_eq (ctx : LabelingContext) (tid : SeLe4n.Th
   | some _ => rfl
   | none =>
     dsimp only
-    rw [resolveReplyRecvK_eq_of st tid _ _ _ _ _ (fun _ c _ _ => c.val + 1)
+    rw [resolveReplyRecvK_eq_of st tid _ _ _ _ _ (fun _ c _ _ => c.val)
       (fun _ _ _ _ _ _ => rfl)]
     cases resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
     | error e => rfl
@@ -1429,7 +1429,7 @@ theorem replyRecvEntryRefusalTaint_eq_step (ctx : LabelingContext) (tid : SeLe4n
   | some _ => rfl
   | none =>
     dsimp only
-    cases resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
+    cases hR : resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
     | error e => rfl
     | ok r =>
       cases r with
@@ -1441,7 +1441,7 @@ theorem replyRecvEntryRefusalTaint_eq_step (ctx : LabelingContext) (tid : SeLe4n
         | false => rfl
         | true =>
           simp -iota only [↓reduceIte]
-          rw [replyRecvRefusalTaint_eq_step]
+          rw [if_neg (resolveReplyRecvReplyR_caller_ne hR), replyRecvRefusalTaint_eq_step]
           cases c with
           | mk cv =>
           congr 1
