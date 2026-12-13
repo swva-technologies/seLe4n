@@ -673,4 +673,272 @@ theorem applyReceiveRendezvousDonation_refusal (st : SystemState) (receiver dequ
       | some r => exact applyCallDonationOnCore_refusal _ _ _ _ _
   · rfl
 
+/-! ## What the donation pops leave for the receive
+
+The receive reads, after its pre-receive cleanup, only endpoints, each
+thread's IPC state and queue links, and which kind of object stands at each id.
+The cleanup writes scheduling contexts, reply objects, threads' bindings and the
+scheduler, so every one of those reads is the pre-state's
+(`receiveReadsKept`). -/
+
+/-- The part of an object the receive reads after its cleanup: an endpoint
+whole, a thread off its scheduling-context binding, anything else by kind. -/
+def receiveView : KernelObject → KernelObject ⊕ KernelObjectType
+  | .tcb t => .inl (.tcb { t with scBindingScCode := 0, scBindingOwnerCode := 0 })
+  | .endpoint e => .inl (.endpoint e)
+  | o => .inr o.objectType
+
+/-- Two states agree on every object the receive reads after its cleanup. -/
+abbrev receiveReadsKept (s' s : SystemState) : Prop :=
+  ∀ x : SeLe4n.ObjId, (s'.objects[x]?).map receiveView = (s.objects[x]?).map receiveView
+
+theorem receiveReadsKept.refl (s : SystemState) : receiveReadsKept s s := fun _ => rfl
+
+theorem receiveReadsKept.trans {a b c : SystemState} (h₂ : receiveReadsKept c b)
+    (h₁ : receiveReadsKept b a) : receiveReadsKept c a := fun x => (h₂ x).trans (h₁ x)
+
+theorem receiveReadsKept_storedState {st : SystemState} {k : SeLe4n.ObjId} {o o0 : KernelObject}
+    (h0 : st.objects[k]? = some o0) (hV : receiveView o = receiveView o0) :
+    receiveReadsKept (storedState k o st) st := by
+  intro x
+  rw [storedState_objects]
+  by_cases hE : k = x
+  · subst hE; simp only [beq_self_eq_true, ↓reduceIte, h0, Option.map_some, hV]
+  · simp only [beq_iff_eq, hE, ↓reduceIte]
+
+theorem receiveReadsKept_of_objects_eq {s' s : SystemState} (h : s'.objects = s.objects) :
+    receiveReadsKept s' s := fun x => by rw [h]
+
+theorem receiveReadsKept_of_offReleaseLinks {s' s : SystemState}
+    (h : s'.objectsAgreeOffReleaseLinks s) : receiveReadsKept s' s := by
+  intro x
+  have hx := h x
+  cases h1 : s'.objects[x]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[x]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[x]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx ⊢
+      cases o' <;> cases o <;> first | rfl | (cases hx; done) | (cases hx; rfl) | (simp only [KernelObject.withoutRelease] at hx; cases hx) | (simp only [KernelObject.withoutRelease] at hx; cases hx; rfl)
+
+theorem receiveReadsKept.kinds {s' s : SystemState} (h : receiveReadsKept s' s) : kindsAgree s' s := by
+  intro x
+  have hx := h x
+  cases h1 : s'.objects[x]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[x]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[x]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx ⊢
+      cases o' <;> cases o <;> first | rfl | (simp only [receiveView] at hx; cases hx)
+
+theorem receiveReadsKept.getEndpoint? {s' s : SystemState} (h : receiveReadsKept s' s)
+    (id : SeLe4n.ObjId) : s'.getEndpoint? id = s.getEndpoint? id := by
+  have hx := h id
+  unfold SystemState.getEndpoint?
+  cases h1 : s'.objects[id]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[id]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[id]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx
+      cases o' <;> cases o <;> first | rfl | (simp only [receiveView] at hx; cases hx; done) |
+        (simp only [receiveView, Sum.inl.injEq, KernelObject.endpoint.injEq] at hx; rw [hx]) |
+        (simp only [receiveView] at hx; cases hx; rfl)
+
+/-- A thread off its scheduling-context binding. -/
+def tcbOffBinding (t : TCB) : TCB := { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
+
+theorem receiveReadsKept.lookupTcb_off {s' s : SystemState} (h : receiveReadsKept s' s)
+    (tid : SeLe4n.ThreadId) :
+    (lookupTcb s' tid).map tcbOffBinding = (lookupTcb s tid).map tcbOffBinding := by
+  have hx := h tid.toObjId
+  unfold lookupTcb SystemState.getTcb?
+  cases tid.isReserved
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    cases h1 : s'.objects[tid.toObjId]? with
+    | none => rw [h1] at hx; cases h2 : s.objects[tid.toObjId]? <;> simp_all
+    | some o' =>
+      cases h2 : s.objects[tid.toObjId]? with
+      | none => rw [h1, h2] at hx; cases hx
+      | some o =>
+        rw [h1, h2] at hx
+        simp only [Option.map_some, Option.some.injEq] at hx
+        cases o' <;> cases o <;> first | rfl | (simp only [receiveView] at hx; cases hx; done) |
+          (simp only [receiveView, Sum.inl.injEq, KernelObject.tcb.injEq] at hx
+           simp only [Option.map_some, tcbOffBinding]; rw [hx]) |
+          (simp only [receiveView] at hx; cases hx; rfl)
+  · rfl
+
+/-- **The enqueue's refusal is read alike** on two states agreeing on what
+the receive reads. -/
+theorem enqueueRefusal?_of_receiveReadsKept {s' s : SystemState} (h : receiveReadsKept s' s)
+    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) :
+    enqueueRefusal? endpointId isReceiveQ tid s' = enqueueRefusal? endpointId isReceiveQ tid s := by
+  have hE := h.getEndpoint? endpointId
+  have hK := h.kinds endpointId
+  have hT := h.lookupTcb_off tid
+  unfold enqueueRefusal?
+  have hO : ∀ st : SystemState, st.getObject? endpointId = st.objects[endpointId]? := fun _ => rfl
+  rw [hO, hO]
+  unfold SystemState.getEndpoint? at hE
+  cases h1 : s'.objects[endpointId]? with
+  | none => rw [h1] at hK; cases h2 : s.objects[endpointId]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[endpointId]? with
+    | none => rw [h1, h2] at hK; cases hK
+    | some o =>
+      rw [h1, h2] at hE hK
+      cases o' <;> cases o <;> simp only [Option.map_some, Option.some.injEq,
+        KernelObject.objectType, reduceCtorEq] at hK hE ⊢
+      · subst hE
+        cases hs' : lookupTcb s' tid <;> cases hs : lookupTcb s tid <;> rw [hs', hs] at hT <;>
+          simp only [Option.map_some, Option.map_none, Option.some.injEq, reduceCtorEq] at hT
+        all_goals try rfl
+        next t' t =>
+          have e1 : t'.ipcState = t.ipcState := (congrArg TCB.ipcState hT : (tcbOffBinding t').ipcState = (tcbOffBinding t).ipcState)
+          have e2 : t'.queuePPrev = t.queuePPrev := (congrArg TCB.queuePPrev hT : (tcbOffBinding t').queuePPrev = (tcbOffBinding t).queuePPrev)
+          have e3 : t'.queuePrev = t.queuePrev := (congrArg TCB.queuePrev hT : (tcbOffBinding t').queuePrev = (tcbOffBinding t).queuePrev)
+          have e4 : t'.queueNext = t.queueNext := (congrArg TCB.queueNext hT : (tcbOffBinding t').queueNext = (tcbOffBinding t).queueNext)
+          have hAll : ∀ tl, (lookupTcb s' tl).isSome = (lookupTcb s tl).isSome := h.kinds.lookupTcb
+          simp only [e1, e2, e3, e4, hAll]
+
+theorem receiveReadsKept_markKeyChangeFrom (pre st : SystemState) (tid : SeLe4n.ThreadId) :
+    receiveReadsKept (markKeyChangeFrom pre st tid) st :=
+  receiveReadsKept_of_objects_eq (markKeyChangeFrom_objects pre st tid)
+
+/-- A head pop writes only reply objects. -/
+theorem storeDonationHeadPop_receiveReadsKept {scId : SeLe4n.SchedContextId}
+    {head? : Option (SeLe4n.ReplyId × Reply)} {st st' : SystemState}
+    (h : storeDonationHeadPop scId head? st = .ok st') : receiveReadsKept st' st := by
+  cases head? with
+  | none => cases h; exact .refl _
+  | some hd =>
+    obtain ⟨rid, r⟩ := hd
+    simp only [storeDonationHeadPop_some, storeDonationHeadClear_some] at h
+    cases hR1 : st.getReply? rid with
+    | none => rw [hR1] at h; cases h
+    | some r1 =>
+      rw [hR1] at h; dsimp only at h; rw [storeObject_eq_ok] at h; dsimp only at h
+      have k1 := receiveReadsKept_storedState (o := .reply { r1 with prev := none, next := none })
+        (getReply?_some_objects hR1) rfl
+      cases hP : r.prev with
+      | none => rw [hP] at h; cases h; exact k1
+      | some p =>
+        rw [hP] at h
+        simp only [storeReplyReHead_some] at h
+        split at h
+        · next r2 hR2 =>
+          rw [storeObject_eq_ok] at h; cases h
+          exact (receiveReadsKept_storedState (o := .reply { r2 with next := some (.head scId) })
+            (getReply?_some_objects hR2) rfl).trans k1
+        · cases h
+
+/-- A donation return writes the context, reply objects, two threads'
+bindings and the scheduler. -/
+theorem returnDonatedSchedContext_receiveReadsKept {st st' : SystemState}
+    {serverTid : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId} {originalOwner : SeLe4n.ThreadId}
+    {newOwner? : Option SeLe4n.ThreadId}
+    (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st') :
+    receiveReadsKept st' st := by
+  unfold returnDonatedSchedContext at h
+  cases hSc : st.getSchedContext? scId with
+  | none => rw [hSc] at h; cases h
+  | some sc =>
+    rw [hSc] at h; dsimp only at h
+    have hO : st.objects[scId.toObjId]? = some (.schedContext sc) := by
+      unfold SystemState.getSchedContext? at hSc; split at hSc <;> simp_all
+    split at h; · cases h
+    split at h; · cases h
+    split at h; · cases h
+    cases hH : donationHeadOf? st scId sc with
+    | error e => rw [hH] at h; cases h
+    | ok head? =>
+      rw [hH] at h; dsimp only at h
+      rw [storeObject_eq_ok] at h; dsimp only at h
+      have k1 := receiveReadsKept_storedState (o := .schedContext
+        (donationReturnSchedContext sc originalOwner (head?.bind fun p => p.2.prev))) hO rfl
+      split at h
+      · cases h
+      next st2 hP =>
+      have k2 := (storeDonationHeadPop_receiveReadsKept hP).trans k1
+      split at h
+      · cases h
+      next ct hL =>
+      rw [storeObject_eq_ok] at h; dsimp only at h
+      have k3 := (receiveReadsKept_storedState (o := .tcb { ct with
+          scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
+          scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) })
+        (lookupTcb_some_objects _ _ _ hL) rfl).trans k2
+      split at h
+      · cases h
+      next stcb hS =>
+      rw [storeObject_eq_ok] at h; cases h
+      exact (receiveReadsKept_markKeyChangeFrom _ _ _).trans <|
+        (receiveReadsKept_markKeyChangeFrom _ _ _).trans <|
+        (receiveReadsKept_storedState (o := .tcb { stcb with scBindingScCode := 0, scBindingOwnerCode := 0 })
+          (lookupTcb_some_objects _ _ _ hS) rfl).trans k3
+
+/-- A held pop writes the context, reply objects and the holder's binding. -/
+theorem keepDonatedSchedContext_receiveReadsKept {st st' : SystemState}
+    {holder : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId} {newOwner? : Option SeLe4n.ThreadId}
+    (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') :
+    receiveReadsKept st' st := by
+  unfold keepDonatedSchedContext at h
+  cases hSc : st.getSchedContext? scId with
+  | none => rw [hSc] at h; cases h
+  | some sc =>
+    rw [hSc] at h; dsimp only at h
+    have hO : st.objects[scId.toObjId]? = some (.schedContext sc) := by
+      unfold SystemState.getSchedContext? at hSc; split at hSc <;> simp_all
+    split at h; · cases h
+    split at h; · cases h
+    cases hH : donationHeadOf? st scId sc with
+    | error e => rw [hH] at h; cases h
+    | ok head? =>
+      rw [hH] at h; dsimp only at h
+      rw [storeObject_eq_ok] at h; dsimp only at h
+      have k1 := receiveReadsKept_storedState (o := .schedContext
+        (donationSeverSchedContext sc (head?.bind fun p => p.2.prev))) hO rfl
+      split at h
+      · cases h
+      next st2 hP =>
+      have k2 := (storeDonationHeadPop_receiveReadsKept hP).trans k1
+      split at h
+      · cases h
+      next ht hL =>
+      split at h
+      · cases h
+      rw [storeObject_eq_ok] at h; cases h
+      exact (receiveReadsKept_storedState (o := .tcb { ht with
+          scBindingScCode := SchedContextBinding.scCode
+            (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)),
+          scBindingOwnerCode := SchedContextBinding.ownerCode
+            (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)) })
+        (lookupTcb_some_objects _ _ _ hL) rfl).trans k2
+
+/-- **The pre-receive cleanup keeps what the receive reads.** -/
+theorem cleanupPreReceiveDonationChecked_receiveReadsKept {st st' : SystemState}
+    {receiver : SeLe4n.ThreadId}
+    (h : cleanupPreReceiveDonationChecked st receiver = .ok st') : receiveReadsKept st' st := by
+  unfold cleanupPreReceiveDonationChecked at h
+  split at h
+  · cases h; exact .refl _
+  · split at h
+    · unfold popHeldReplyHead returnDonatedSchedContextResolved keepDonatedSchedContextResolved at h
+      split at h
+      · split at h
+        · cases h
+        · exact returnDonatedSchedContext_receiveReadsKept h
+      · split at h
+        · cases h
+        · exact keepDonatedSchedContext_receiveReadsKept h
+    · cases h; exact .refl _
+
 end SeLe4n.Kernel
