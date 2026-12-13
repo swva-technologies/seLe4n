@@ -217,4 +217,59 @@ theorem endpointQueueEnqueue_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
             rfl
     | _ => rfl
 
+/-- A TCB read after storing a non-thread object over a non-thread object is
+the read before. -/
+theorem getTcb?_storedState_nonTcb {st : SystemState} {id : SeLe4n.ObjId}
+    {o o0 : KernelObject} (hO : ∀ t, o ≠ .tcb t) (hO0 : ∀ t, o0 ≠ .tcb t)
+    (h0 : st.objects[id]? = some o0) (n : SeLe4n.ThreadId) :
+    (storedState id o st).getTcb? n = st.getTcb? n := by
+  unfold SystemState.getTcb? storedState storeObject
+  simp only [ObjectStore.getElem?_insert']
+  by_cases hE : id = n.toObjId
+  · subst hE
+    simp only [beq_self_eq_true, ↓reduceIte, h0]
+    cases o <;> cases o0 <;> first | rfl | exact absurd rfl (hO _) | exact absurd rfl (hO0 _)
+  · simp only [beq_iff_eq, hE, ↓reduceIte]
+
+/-- **The refusal `linkCallerReply` answers**, read off the state it is
+handed: a reply object that is absent or not free, a caller that is no
+thread, or a caller already holding a reply object; `none` when the link
+succeeds. -/
+def linkCallerReplyRefusal? (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (st : SystemState) : Option KernelError :=
+  match st.getReply? rid with
+  | some r =>
+      if r.isFree then
+        match st.getTcb? caller with
+        | none => some .objectNotFound
+        | some tcb => if tcb.replyObject.isNone then none else some .replyCapInvalid
+      else some .replyCapInvalid
+  | none => some .replyCapInvalid
+
+/-- **The link refuses exactly as `linkCallerReplyRefusal?` reads**, on any state. -/
+theorem linkCallerReply_refusal (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (st : SystemState) :
+    (match SystemState.linkCallerReply caller rid st with
+     | .error e => some e
+     | .ok _ => none) = linkCallerReplyRefusal? caller rid st := by
+  unfold SystemState.linkCallerReply SystemState.linkReply linkCallerReplyRefusal?
+  cases hR : st.getReply? rid with
+  | none => rfl
+  | some r =>
+    have hO : st.objects[rid.toObjId]? = some (.reply r) := by
+      unfold SystemState.getReply? at hR; split at hR <;> simp_all
+    dsimp only
+    by_cases hF : r.isFree = true
+    · rw [if_pos hF, if_pos hF, storeObject_eq_ok]
+      dsimp only
+      rw [getTcb?_storedState_nonTcb (fun _ h => by cases h) (fun _ h => by cases h) hO]
+      cases st.getTcb? caller with
+      | none => rfl
+      | some tcb =>
+        dsimp only
+        by_cases hN : tcb.replyObject.isNone = true
+        · rw [if_pos hN, if_pos hN, storeObject_eq_ok]
+        · rw [if_neg hN, if_neg hN]
+    · rw [if_neg hF, if_neg hF]
+
 end SeLe4n.Kernel

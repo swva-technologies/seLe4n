@@ -1,0 +1,274 @@
+/-
+Copyright (C) 2026 seLe4n contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+-/
+import SeLe4n.Kernel.IPC.DualQueue.Refusal
+
+/-!
+# A donation return's refusal, read before it writes
+
+WS-SX SX53.3 (checks-first): the refusal the donation pops answer
+(`returnDonatedSchedContext`, `keepDonatedSchedContext`, `popHeldReplyHead`),
+read off the state each is handed, before any write.  Every read a pop makes
+after one of its own writes asks only whether an object of a kind still stands
+at an id, and each write stores an object of the kind already there, so the
+answer is the pre-state's (`storedState_kind`).
+-/
+
+namespace SeLe4n.Kernel
+
+open SeLe4n.Model
+
+theorem storedState_objects (st : SystemState) (k : SeLe4n.ObjId) (o : KernelObject)
+    (id : SeLe4n.ObjId) :
+    (storedState k o st).objects[id]? = if k == id then some o else st.objects[id]? := by
+  unfold storedState storeObject; exact ObjectStore.getElem?_insert' _ _ _ _
+
+/-- A store of an object of the kind already at its id keeps every id's kind. -/
+theorem storedState_kind {st : SystemState} {k : SeLe4n.ObjId} {o o0 : KernelObject}
+    (h0 : st.objects[k]? = some o0) (hK : o.objectType = o0.objectType) (id : SeLe4n.ObjId) :
+    ((storedState k o st).objects[id]?).map KernelObject.objectType =
+      (st.objects[id]?).map KernelObject.objectType := by
+  unfold storedState storeObject
+  simp only [ObjectStore.getElem?_insert']
+  by_cases hE : k = id
+  · subst hE; simp only [beq_self_eq_true, ↓reduceIte, h0, Option.map_some, hK]
+  · simp only [beq_iff_eq, hE, ↓reduceIte]
+
+theorem getTcb?_isSome_iff_kind (st : SystemState) (n : SeLe4n.ThreadId) :
+    (st.getTcb? n).isSome = ((st.objects[n.toObjId]?).map KernelObject.objectType == some .tcb) := by
+  unfold SystemState.getTcb?
+  cases st.objects[n.toObjId]? with
+  | none => rfl
+  | some o => cases o <;> rfl
+
+theorem getReply?_isSome_iff_kind (st : SystemState) (r : SeLe4n.ReplyId) :
+    (st.getReply? r).isSome = ((st.objects[r.toObjId]?).map KernelObject.objectType == some .reply) := by
+  unfold SystemState.getReply?
+  cases st.objects[r.toObjId]? with
+  | none => rfl
+  | some o => cases o <;> rfl
+
+theorem lookupTcb_isSome_iff_kind (st : SystemState) (n : SeLe4n.ThreadId) :
+    (lookupTcb st n).isSome = (!n.isReserved && (st.getTcb? n).isSome) := by
+  unfold lookupTcb; cases n.isReserved <;> rfl
+
+/-- Two states hold an object of the same kind at every id. -/
+abbrev kindsAgree (s' s : SystemState) : Prop :=
+  ∀ id : SeLe4n.ObjId, (s'.objects[id]?).map KernelObject.objectType = (s.objects[id]?).map KernelObject.objectType
+
+theorem kindsAgree.trans {a b c : SystemState} (h₂ : kindsAgree c b) (h₁ : kindsAgree b a) :
+    kindsAgree c a := fun id => (h₂ id).trans (h₁ id)
+
+theorem kindsAgree_storedState {st : SystemState} {k : SeLe4n.ObjId} {o o0 : KernelObject}
+    (h0 : st.objects[k]? = some o0) (hK : o.objectType = o0.objectType) :
+    kindsAgree (storedState k o st) st := storedState_kind h0 hK
+
+theorem kindsAgree.lookupTcb {s' s : SystemState} (h : kindsAgree s' s) (n : SeLe4n.ThreadId) :
+    (lookupTcb s' n).isSome = (lookupTcb s n).isSome := by
+  rw [lookupTcb_isSome_iff_kind, lookupTcb_isSome_iff_kind, getTcb?_isSome_iff_kind,
+    getTcb?_isSome_iff_kind, h n.toObjId]
+
+theorem kindsAgree.getReply? {s' s : SystemState} (h : kindsAgree s' s) (r : SeLe4n.ReplyId) :
+    (s'.getReply? r).isSome = (s.getReply? r).isSome := by
+  rw [getReply?_isSome_iff_kind, getReply?_isSome_iff_kind, h r.toObjId]
+
+/-- A kind-preserving store keeps whether each thread looks up. -/
+theorem lookupTcb_isSome_storedState {st : SystemState} {k : SeLe4n.ObjId} {o o0 : KernelObject}
+    (h0 : st.objects[k]? = some o0) (hK : o.objectType = o0.objectType) (n : SeLe4n.ThreadId) :
+    (lookupTcb (storedState k o st) n).isSome = (lookupTcb st n).isSome :=
+  (kindsAgree_storedState h0 hK).lookupTcb n
+
+/-- A reply read after storing a non-reply object over a non-reply object is
+the read before. -/
+theorem getReply?_storedState_nonReply {st : SystemState} {k : SeLe4n.ObjId}
+    {o o0 : KernelObject} (hO : ∀ r, o ≠ .reply r) (hO0 : ∀ r, o0 ≠ .reply r)
+    (h0 : st.objects[k]? = some o0) (n : SeLe4n.ReplyId) :
+    (storedState k o st).getReply? n = st.getReply? n := by
+  unfold SystemState.getReply? storedState storeObject
+  simp only [ObjectStore.getElem?_insert']
+  by_cases hE : k = n.toObjId
+  · subst hE
+    simp only [beq_self_eq_true, ↓reduceIte, h0]
+    cases o <;> cases o0 <;> first | rfl | exact absurd rfl (hO _) | exact absurd rfl (hO0 _)
+  · simp only [beq_iff_eq, hE, ↓reduceIte]
+
+theorem getReply?_some_objects {s : SystemState} {p : SeLe4n.ReplyId} {r : Reply}
+    (h : s.getReply? p = some r) : s.objects[p.toObjId]? = some (.reply r) := by
+  unfold SystemState.getReply? at h
+  split at h
+  · cases h; assumption
+  · cases h
+
+/-- The refusal an `Except` result carries. -/
+@[inline] def refusalOf {ε α : Type} : Except ε α → Option ε
+  | .error e => some e
+  | .ok _ => none
+
+/-- **The refusal `returnDonatedSchedContext` answers**, read off the state it
+is handed: every guard it reads before its first write, then whether the
+popped head's predecessor is a reply object, the original owner a thread and
+the server a thread (each asked after a write that keeps every id's kind, so
+asked of the pre-state). -/
+def returnDonatedRefusal? (st : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
+    (newOwner? : Option SeLe4n.ThreadId) : Option KernelError :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if sc.boundThread != some serverTid then some (.invalidArgument 0)
+    else if !outerCallerAcceptable st serverTid originalOwner newOwner? then
+      some (.invalidArgument 0)
+    else if !donationRecipientAcceptable st originalOwner then some (.invalidArgument 0)
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => some e
+    | .ok head? =>
+      if (match head? with
+          | some (_, r) => (match r.prev with
+                            | some p => (st.getReply? p).isSome
+                            | none => true)
+          | none => true) = false then some .objectNotFound
+      else if (lookupTcb st originalOwner).isNone then some .objectNotFound
+      else if (lookupTcb st serverTid).isNone then some .objectNotFound
+      else none
+  | none => some .objectNotFound
+
+theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
+    (newOwner? : Option SeLe4n.ThreadId) :
+    refusalOf (returnDonatedSchedContext st serverTid scId originalOwner newOwner?) =
+      returnDonatedRefusal? st serverTid scId originalOwner newOwner? := by
+  unfold returnDonatedSchedContext returnDonatedRefusal?
+  cases hSc : st.getSchedContext? scId with
+  | none => rfl
+  | some sc =>
+    have hO : st.objects[scId.toObjId]? = some (.schedContext sc) := by
+      unfold SystemState.getSchedContext? at hSc; split at hSc <;> simp_all
+    dsimp only
+    by_cases h1 : (sc.boundThread != some serverTid) = true
+    · rw [if_pos h1, if_pos h1]; rfl
+    rw [if_neg h1, if_neg h1]
+    by_cases h2 : (!outerCallerAcceptable st serverTid originalOwner newOwner?) = true
+    · rw [if_pos h2, if_pos h2]; rfl
+    rw [if_neg h2, if_neg h2]
+    by_cases h3 : (!donationRecipientAcceptable st originalOwner) = true
+    · rw [if_pos h3, if_pos h3]; rfl
+    rw [if_neg h3, if_neg h3]
+    cases hH : donationHeadOf? st scId sc with
+    | error e => rfl
+    | ok head? =>
+      dsimp only
+      rw [storeObject_eq_ok]
+      dsimp only
+      -- the context's store keeps every kind
+      have k1 := lookupTcb_isSome_storedState (o := .schedContext
+        (donationReturnSchedContext sc originalOwner (head?.bind fun p => p.2.prev))) hO rfl
+      cases head? with
+      | none =>
+        simp only [storeDonationHeadPop_none, if_neg (by simp : ¬ (true = false))]
+        split
+        · next hL => 
+          have := k1 originalOwner; rw [hL] at this
+          rw [if_pos (by simpa using this.symm)]; rfl
+        next ct hL =>
+        have e1 := k1 originalOwner; rw [hL] at e1
+        rw [if_neg (by cases hq : lookupTcb st originalOwner <;> simp_all)]
+        rw [storeObject_eq_ok]; dsimp only
+        have k2 := lookupTcb_isSome_storedState (o := .tcb { ct with
+            scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
+            scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) })
+          (lookupTcb_some_objects _ _ _ hL) rfl
+        split
+        · next hS =>
+          have := (k2 serverTid).trans (k1 serverTid); rw [hS] at this
+          rw [if_pos (by simpa using this.symm)]; rfl
+        next stcb hS =>
+        have := (k2 serverTid).trans (k1 serverTid); rw [hS] at this
+        rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+      | some hd =>
+        obtain ⟨rid, r⟩ := hd
+        have hR : st.getReply? rid = some r := by
+          unfold donationHeadOf? at hH
+          split at hH
+          · cases hH
+          · split at hH
+            · split at hH
+              · cases hH
+              · cases hH; assumption
+            · cases hH
+        have hRO : st.objects[rid.toObjId]? = some (.reply r) := by
+          unfold SystemState.getReply? at hR; split at hR <;> simp_all
+        simp only [storeDonationHeadPop_some, storeDonationHeadClear_some]
+        rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
+        dsimp only
+        rw [storeObject_eq_ok]; dsimp only
+        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none }) (o0 := .reply r)
+          (by
+            rw [storedState_objects, if_neg]; exact hRO
+            intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
+          (kindsAgree_storedState (o := .schedContext (donationReturnSchedContext sc originalOwner
+            ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
+        cases hP : r.prev with
+        | none =>
+          simp only [storeReplyReHead_none]
+          rw [if_neg (by simp)]
+          have kX := kA
+          split
+          · next hL =>
+            have := kX.lookupTcb originalOwner; rw [hL] at this
+            rw [if_pos (by cases hq : lookupTcb st originalOwner <;> simp_all)]; rfl
+          next ct hL =>
+          have e1 := kX.lookupTcb originalOwner; rw [hL] at e1
+          rw [if_neg (by cases hq : lookupTcb st originalOwner <;> simp_all)]
+          rw [storeObject_eq_ok]; dsimp only
+          have k2 := (kindsAgree_storedState (o := .tcb { ct with
+              scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
+              scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) })
+            (lookupTcb_some_objects _ _ _ hL) rfl).trans kX
+          split
+          · next hS =>
+            have := k2.lookupTcb serverTid; rw [hS] at this
+            rw [if_pos (by cases hq : lookupTcb st serverTid <;> simp_all)]; rfl
+          next stcb hS =>
+          have := k2.lookupTcb serverTid; rw [hS] at this
+          rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+        | some p =>
+          simp only [storeReplyReHead_some]
+          split
+          · next e hE =>
+            split at hE
+            · rw [storeObject_eq_ok] at hE; cases hE
+            next hPn =>
+            cases hE
+            have := kA.getReply? p; rw [hPn] at this
+            rw [if_pos (by cases hq : st.getReply? p <;> simp_all)]; rfl
+          next st2 hE =>
+          split at hE
+          · next rp hPs =>
+            rw [storeObject_eq_ok] at hE; cases hE
+            have hp := kA.getReply? p; rw [hPs] at hp
+            rw [if_neg (by cases hq : st.getReply? p <;> simp_all)]
+            have kX := (kindsAgree_storedState (o := .reply { rp with next := some (.head scId) }) (o0 := .reply rp)
+              (getReply?_some_objects hPs) rfl).trans kA
+            split
+            · next hL =>
+              have := kX.lookupTcb originalOwner; rw [hL] at this
+              rw [if_pos (by cases hq : lookupTcb st originalOwner <;> simp_all)]; rfl
+            next ct hL =>
+            have e1 := kX.lookupTcb originalOwner; rw [hL] at e1
+            rw [if_neg (by cases hq : lookupTcb st originalOwner <;> simp_all)]
+            rw [storeObject_eq_ok]; dsimp only
+            have k2 := (kindsAgree_storedState (o := .tcb { ct with
+                scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
+                scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) })
+              (lookupTcb_some_objects _ _ _ hL) rfl).trans kX
+            split
+            · next hS =>
+              have := k2.lookupTcb serverTid; rw [hS] at this
+              rw [if_pos (by cases hq : lookupTcb st serverTid <;> simp_all)]; rfl
+            next stcb hS =>
+            have := k2.lookupTcb serverTid; rw [hS] at this
+            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+          · cases hE
+  
+end SeLe4n.Kernel
