@@ -49,9 +49,9 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.145` (`lakefile.toml`) |
+| **Package version** | `0.37.146` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 747,784 across 771 Lean files |
+| **Production LoC** | 749,537 across 775 Lean files |
 | **Test LoC** | 97,154 across 74 Lean test suites |
 | **Proved declarations** | 28,098 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
@@ -8109,7 +8109,7 @@ Every kernel object has a decidable well-formedness predicate:
   own pool (`routeCells`, `routeOpsCells`) and no pool is pushed past its
   size (`pushCellCapped_length_le`).  The growth path (`roomFor`,
   `growZeros`) stays in `pushWords` until every arm's write bound is proved
-  (part 3.7.9) and `pushWords` takes a room proof (part 3.7.10).
+  (part 3.9.4) and `pushWords` takes a room proof (part 3.9.5).
 - **Refusals answered without the specification** (`v0.37.128`, SX53.3 part
   3.7.2).  No compiled kernel entry runs a specification dispatcher
   (`dispatchInvocationBy`, `dispatchCopyBy`, `dispatchMintBy`): each routed
@@ -8227,6 +8227,23 @@ Every kernel object has a decidable well-formedness predicate:
   `invExt` keeps its name as the store's well-formedness (its count is the
   number of stored objects).  The Robin Hood table remains only as the per-root
   mapping maps, which 3.8 retires.
+- **The allocation sites a kernel entry can reach are pinned** (`v0.37.146`,
+  SX53.3 part 3.7.5).  `SeLe4n.Testing.NoAllocationCensus`, built by Tier 1,
+  walks the compiled IR the C is printed from, from every `@[export]` of the
+  kernel image's modules except the boot entries, and lists each allocation
+  site the reached code holds: a fresh constructor, string or big literal, a
+  closure, a boxed word, an array's growth, a Nat result that can pass the
+  scalar range, and an application of a closure (whose code is unknown).  Each
+  of these fails unless `NoAllocationPins` lists its class and declaration
+  with its count, and every pin row must still hold, so the pin only shrinks.
+  A site that allocates only when the value it rewrites is shared (a reuse, a
+  constructor on the shared arm of an `isShared` test, a copying array write)
+  is reported and does not fail.  A callee with no IR body that `leafClass`
+  (library functions) or `ffiClass` (each HAL binding by name) does not
+  classify fails; every Nat operation counts as a possible bignum, and a
+  library function that runs a function it is given counts as a closure
+  application.  The pin first held 1,231 rows; the QEMU heap gate
+  measures the scenarios it drives, and the census covers every path.
 - **Every refusal is read exactly** (`v0.37.130`, SX53.3 part 3.7.3).  An
   insert at a present key never resizes (`RHTable.resizeDue`), so no admission
   asks that a table be found in place: the load conditions `findsInPlace` and
