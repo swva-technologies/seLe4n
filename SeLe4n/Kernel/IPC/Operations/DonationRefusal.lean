@@ -159,7 +159,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
     | error e => rfl
     | ok head? =>
       dsimp only
-      rw [storeObject_eq_ok]
+      rw [(storeObject_eq_storedState _ _ _)]
       dsimp only
       -- the context's store keeps every kind
       have k1 := lookupTcb_isSome_storedState (o := .schedContext
@@ -174,7 +174,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
         next ct hL =>
         have e1 := k1 originalOwner; rw [hL] at e1
         rw [if_neg (by cases hq : lookupTcb st originalOwner <;> simp_all)]
-        rw [storeObject_eq_ok]; dsimp only
+        rw [(storeObject_eq_storedState _ _ _)]; dsimp only
         have k2 := lookupTcb_isSome_storedState (o := .tcb { ct with
             scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
             scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) })
@@ -185,7 +185,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
           rw [if_pos (by simpa using this.symm)]; rfl
         next stcb hS =>
         have := (k2 serverTid).trans (k1 serverTid); rw [hS] at this
-        rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+        rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), (storeObject_eq_storedState _ _ _)]; rfl
       | some hd =>
         obtain ⟨rid, r⟩ := hd
         have hR : st.getReply? rid = some r := by
@@ -202,7 +202,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
         simp only [storeDonationHeadPop_some, storeDonationHeadClear_some]
         rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
         dsimp only
-        rw [storeObject_eq_ok]; dsimp only
+        rw [(storeObject_eq_storedState _ _ _)]; dsimp only
         have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none }) (o0 := .reply r)
           (by
             rw [storedState_objects, if_neg]; exact hRO
@@ -221,7 +221,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
           next ct hL =>
           have e1 := kX.lookupTcb originalOwner; rw [hL] at e1
           rw [if_neg (by cases hq : lookupTcb st originalOwner <;> simp_all)]
-          rw [storeObject_eq_ok]; dsimp only
+          rw [(storeObject_eq_storedState _ _ _)]; dsimp only
           have k2 := (kindsAgree_storedState (o := .tcb { ct with
               scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
               scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) })
@@ -232,13 +232,13 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
             rw [if_pos (by cases hq : lookupTcb st serverTid <;> simp_all)]; rfl
           next stcb hS =>
           have := k2.lookupTcb serverTid; rw [hS] at this
-          rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+          rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), (storeObject_eq_storedState _ _ _)]; rfl
         | some p =>
           simp only [storeReplyReHead_some]
           split
           · next e hE =>
             split at hE
-            · rw [storeObject_eq_ok] at hE; cases hE
+            · rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             next hPn =>
             cases hE
             have := kA.getReply? p; rw [hPn] at this
@@ -246,7 +246,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
           next st2 hE =>
           split at hE
           · next rp hPs =>
-            rw [storeObject_eq_ok] at hE; cases hE
+            rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             have hp := kA.getReply? p; rw [hPs] at hp
             rw [if_neg (by cases hq : st.getReply? p <;> simp_all)]
             have kX := (kindsAgree_storedState (o := .reply { rp with next := some (.head scId) }) (o0 := .reply rp)
@@ -258,7 +258,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
             next ct hL =>
             have e1 := kX.lookupTcb originalOwner; rw [hL] at e1
             rw [if_neg (by cases hq : lookupTcb st originalOwner <;> simp_all)]
-            rw [storeObject_eq_ok]; dsimp only
+            rw [(storeObject_eq_storedState _ _ _)]; dsimp only
             have k2 := (kindsAgree_storedState (o := .tcb { ct with
                 scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
                 scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) })
@@ -269,7 +269,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
               rw [if_pos (by cases hq : lookupTcb st serverTid <;> simp_all)]; rfl
             next stcb hS =>
             have := k2.lookupTcb serverTid; rw [hS] at this
-            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), (storeObject_eq_storedState _ _ _)]; rfl
           · cases hE
   
 /-- A thread lookup after storing a non-thread object over a non-thread object. -/
@@ -277,7 +277,7 @@ theorem lookupTcb_storedState_nonTcb {st : SystemState} {k : SeLe4n.ObjId}
     {o o0 : KernelObject} (hO : ∀ t, o ≠ .tcb t) (hO0 : ∀ t, o0 ≠ .tcb t)
     (h0 : st.objects[k]? = some o0) (n : SeLe4n.ThreadId) :
     lookupTcb (storedState k o st) n = lookupTcb st n :=
-  lookupTcb_storeObject_nonTcb hO hO0 h0 storeObject_eq_ok n
+  lookupTcb_storeObject_nonTcb hO hO0 h0 (storeObject_eq_storedState _ _ _) n
 
 /-- **The refusal `keepDonatedSchedContext` answers**, read off the state it
 is handed: its guards before its first write, then whether the popped head's
@@ -327,7 +327,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
     | error e => rfl
     | ok head? =>
       dsimp only
-      rw [storeObject_eq_ok]
+      rw [(storeObject_eq_storedState _ _ _)]
       dsimp only
       have l1 := lookupTcb_storedState_nonTcb (o := .schedContext
         (donationSeverSchedContext sc (head?.bind fun p => p.2.prev)))
@@ -342,7 +342,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
           dsimp only
           by_cases h3 : (ht.schedContextBinding.scId? != some scId) = true
           · rw [if_pos h3, if_pos h3]; rfl
-          rw [if_neg h3, if_neg h3, storeObject_eq_ok]; rfl
+          rw [if_neg h3, if_neg h3, (storeObject_eq_storedState _ _ _)]; rfl
       | some hd =>
         obtain ⟨rid, r⟩ := hd
         have hR : st.getReply? rid = some r := by
@@ -358,7 +358,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
         simp only [storeDonationHeadPop_some, storeDonationHeadClear_some]
         rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
         dsimp only
-        rw [storeObject_eq_ok]; dsimp only
+        rw [(storeObject_eq_storedState _ _ _)]; dsimp only
         have hRO' : (storedState scId.toObjId (.schedContext
             (donationSeverSchedContext sc ((some (rid, r)).bind fun p => p.snd.prev))) st).objects[rid.toObjId]?
             = some (.reply r) := by
@@ -379,13 +379,13 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
             dsimp only
             by_cases h3 : (ht.schedContextBinding.scId? != some scId) = true
             · rw [if_pos h3, if_pos h3]; rfl
-            rw [if_neg h3, if_neg h3, storeObject_eq_ok]; rfl
+            rw [if_neg h3, if_neg h3, (storeObject_eq_storedState _ _ _)]; rfl
         | some p =>
           simp only [storeReplyReHead_some]
           split
           · next e hE =>
             split at hE
-            · rw [storeObject_eq_ok] at hE; cases hE
+            · rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             next hPn =>
             cases hE
             have := kA.getReply? p; rw [hPn] at this
@@ -393,7 +393,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
           next st2 hE =>
           split at hE
           · next rp hPs =>
-            rw [storeObject_eq_ok] at hE; cases hE
+            rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             have hp := kA.getReply? p; rw [hPs] at hp
             rw [if_neg (by cases hq : st.getReply? p <;> simp_all)]
             rw [lookupTcb_storedState_nonTcb (fun _ h => by cases h) (fun _ h => by cases h)
@@ -404,7 +404,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
               dsimp only
               by_cases h3 : (ht.schedContextBinding.scId? != some scId) = true
               · rw [if_pos h3, if_pos h3]; rfl
-              rw [if_neg h3, if_neg h3, storeObject_eq_ok]; rfl
+              rw [if_neg h3, if_neg h3, (storeObject_eq_storedState _ _ _)]; rfl
           · cases hE
 
 /-- **The refusal `popHeldReplyHead` answers**: the reply stack's outer
@@ -523,11 +523,11 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
         | some e => rfl
         | none =>
           dsimp only
-          rw [storeObject_eq_ok]; dsimp only
+          rw [(storeObject_eq_storedState _ _ _)]; dsimp only
           unfold storeDonationFramePush
           by_cases h2 : (sc.scReply == some pushRid) = true
           · rw [if_pos h2, if_pos h2]; rfl
-          rw [if_neg h2, if_neg h2, storeObject_eq_ok]; dsimp only
+          rw [if_neg h2, if_neg h2, (storeObject_eq_storedState _ _ _)]; dsimp only
           have hPO' : (storedState clientScId.toObjId (.schedContext
               { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
                         scReply := some pushRid }) st).objects[pushRid.toObjId]?
@@ -550,7 +550,7 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
             · next hL =>
               have := kX.lookupTcb clientTid; rw [hL, hD] at this; cases this
             next ct hL =>
-            rw [storeObject_eq_ok]; dsimp only
+            rw [(storeObject_eq_storedState _ _ _)]; dsimp only
             have k2 := (kindsAgree_storedState (o := .tcb { ct with scBindingScCode := 0, scBindingOwnerCode := 0 })
               (lookupTcb_some_objects _ _ _ hL) rfl).trans kX
             split
@@ -559,7 +559,7 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
               rw [if_pos (by cases hq : lookupTcb st serverTid <;> simp_all)]; rfl
             next stcb hS =>
             have := k2.lookupTcb serverTid; rw [hS] at this
-            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), (storeObject_eq_storedState _ _ _)]; rfl
           | some old =>
             dsimp only
             rw [hS] at kA
@@ -570,12 +570,12 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
                 cases hE
                 have := kA.getReply? old; rw [hOn] at this
                 rw [if_pos (by cases hq : st.getReply? old <;> simp_all)]; rfl
-              rw [storeObject_eq_ok] at hE; cases hE
+              rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             next st2 hE =>
             split at hE
             · cases hE
             next oldR hOs =>
-            rw [storeObject_eq_ok] at hE; cases hE
+            rw [(storeObject_eq_storedState _ _ _)] at hE; cases hE
             have := kA.getReply? old; rw [hOs] at this
             rw [if_neg (by cases hq : st.getReply? old <;> simp_all)]
             have kX := (kindsAgree_storedState (o := .reply { oldR with next := some (.frame pushRid) })
@@ -584,7 +584,7 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
             · next hL =>
               have := kX.lookupTcb clientTid; rw [hL, hD] at this; cases this
             next ct hL =>
-            rw [storeObject_eq_ok]; dsimp only
+            rw [(storeObject_eq_storedState _ _ _)]; dsimp only
             have k2 := (kindsAgree_storedState (o := .tcb { ct with scBindingScCode := 0, scBindingOwnerCode := 0 })
               (lookupTcb_some_objects _ _ _ hL) rfl).trans kX
             split
@@ -593,7 +593,7 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
               rw [if_pos (by cases hq : lookupTcb st serverTid <;> simp_all)]; rfl
             next stcb hS =>
             have := k2.lookupTcb serverTid; rw [hS] at this
-            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), (storeObject_eq_storedState _ _ _)]; rfl
 
 /-- **The refusal a call donation answers** (`applyCallDonation`, and its
 cross-core form, whose replenishment migration never refuses): only the
@@ -825,7 +825,7 @@ theorem storeDonationHeadPop_receiveReadsKept {scId : SeLe4n.SchedContextId}
     cases hR1 : st.getReply? rid with
     | none => rw [hR1] at h; cases h
     | some r1 =>
-      rw [hR1] at h; dsimp only at h; rw [storeObject_eq_ok] at h; dsimp only at h
+      rw [hR1] at h; dsimp only at h; rw [(storeObject_eq_storedState _ _ _)] at h; dsimp only at h
       have k1 := receiveReadsKept_storedState (o := .reply { r1 with prev := none, next := none })
         (getReply?_some_objects hR1) rfl
       cases hP : r.prev with
@@ -835,7 +835,7 @@ theorem storeDonationHeadPop_receiveReadsKept {scId : SeLe4n.SchedContextId}
         simp only [storeReplyReHead_some] at h
         split at h
         · next r2 hR2 =>
-          rw [storeObject_eq_ok] at h; cases h
+          rw [(storeObject_eq_storedState _ _ _)] at h; cases h
           exact (receiveReadsKept_storedState (o := .reply { r2 with next := some (.head scId) })
             (getReply?_some_objects hR2) rfl).trans k1
         · cases h
@@ -861,7 +861,7 @@ theorem returnDonatedSchedContext_receiveReadsKept {st st' : SystemState}
     | error e => rw [hH] at h; cases h
     | ok head? =>
       rw [hH] at h; dsimp only at h
-      rw [storeObject_eq_ok] at h; dsimp only at h
+      rw [(storeObject_eq_storedState _ _ _)] at h; dsimp only at h
       have k1 := receiveReadsKept_storedState (o := .schedContext
         (donationReturnSchedContext sc originalOwner (head?.bind fun p => p.2.prev))) hO rfl
       split at h
@@ -871,7 +871,7 @@ theorem returnDonatedSchedContext_receiveReadsKept {st st' : SystemState}
       split at h
       · cases h
       next ct hL =>
-      rw [storeObject_eq_ok] at h; dsimp only at h
+      rw [(storeObject_eq_storedState _ _ _)] at h; dsimp only at h
       have k3 := (receiveReadsKept_storedState (o := .tcb { ct with
           scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
           scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) })
@@ -879,7 +879,7 @@ theorem returnDonatedSchedContext_receiveReadsKept {st st' : SystemState}
       split at h
       · cases h
       next stcb hS =>
-      rw [storeObject_eq_ok] at h; cases h
+      rw [(storeObject_eq_storedState _ _ _)] at h; cases h
       exact (receiveReadsKept_markKeyChangeFrom _ _ _).trans <|
         (receiveReadsKept_markKeyChangeFrom _ _ _).trans <|
         (receiveReadsKept_storedState (o := .tcb { stcb with scBindingScCode := 0, scBindingOwnerCode := 0 })
@@ -903,7 +903,7 @@ theorem keepDonatedSchedContext_receiveReadsKept {st st' : SystemState}
     | error e => rw [hH] at h; cases h
     | ok head? =>
       rw [hH] at h; dsimp only at h
-      rw [storeObject_eq_ok] at h; dsimp only at h
+      rw [(storeObject_eq_storedState _ _ _)] at h; dsimp only at h
       have k1 := receiveReadsKept_storedState (o := .schedContext
         (donationSeverSchedContext sc (head?.bind fun p => p.2.prev))) hO rfl
       split at h
@@ -915,7 +915,7 @@ theorem keepDonatedSchedContext_receiveReadsKept {st st' : SystemState}
       next ht hL =>
       split at h
       · cases h
-      rw [storeObject_eq_ok] at h; cases h
+      rw [(storeObject_eq_storedState _ _ _)] at h; cases h
       exact (receiveReadsKept_storedState (o := .tcb { ht with
           scBindingScCode := SchedContextBinding.scCode
             (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)),

@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.Lifecycle.Operations.CleanupPreservation
 import SeLe4n.Model.Object.Unshare
+import SeLe4n.Model.StoredState
 
 /-!
 AN4-G.5 (LIF-M05) child module extracted from
@@ -264,16 +265,6 @@ theorem _root_.SeLe4n.Model.UntypedObject.allocate_eq_allocated (ut : UntypedObj
     ut.allocate idx childId size = some (ut.allocated idx childId size, idx) := by
   unfold UntypedObject.allocate UntypedObject.allocated
   rw [if_pos h]
-
-/-- WS-ZA ZA5.4: the state a store leaves — `storeObject` never refuses. -/
-@[inline] def storedState (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState) :
-    SystemState :=
-  match storeObject id obj st with
-  | .ok ((), st') => st'
-  | .error _ => st
-
-theorem storeObject_eq_storedState (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState) :
-    storeObject id obj st = .ok ((), storedState id obj st) := rfl
 
 /-- WS-ZA ZA5.4: `storedState` as compiled: `storeObjectImpl`'s branches read as
 states, so the store's result is never built. -/

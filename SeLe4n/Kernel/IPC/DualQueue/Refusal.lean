@@ -3,6 +3,7 @@ Copyright (C) 2026 seLe4n contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -/
 import SeLe4n.Kernel.IPC.DualQueue.Core
+import SeLe4n.Model.StoredState
 
 /-!
 # An endpoint queue operation's refusal, read before it writes
@@ -53,20 +54,11 @@ theorem lookupTcb_storeObject_nonTcb {st st' : SystemState} {id : SeLe4n.ObjId}
     cases o <;> cases o0 <;> first | rfl | exact absurd rfl (hO _) | exact absurd rfl (hO0 _)
   · simp only [beq_iff_eq, hE, ↓reduceIte]
 
-/-- The state a store leaves: `storeObject` never refuses. -/
-def storedState (id : SeLe4n.ObjId) (o : KernelObject) (st : SystemState) : SystemState :=
-  match storeObject id o st with
-  | .ok ((), s) => s
-  | .error _ => st
-
-theorem storeObject_eq_ok {id : SeLe4n.ObjId} {o : KernelObject} {st : SystemState} :
-    storeObject id o st = .ok ((), storedState id o st) := rfl
-
 /-- A thread lookup after storing an endpoint over an endpoint is the lookup before. -/
 theorem lookupTcb_storedState_endpoint {st : SystemState} {id : SeLe4n.ObjId} {e0 : Endpoint}
     (h0 : st.objects[id]? = some (.endpoint e0)) (e : Endpoint) (n : SeLe4n.ThreadId) :
     lookupTcb (storedState id (.endpoint e) st) n = lookupTcb st n :=
-  lookupTcb_storeObject_nonTcb (fun _ h => by cases h) (fun _ h => by cases h) h0 storeObject_eq_ok n
+  lookupTcb_storeObject_nonTcb (fun _ h => by cases h) (fun _ h => by cases h) h0 (storeObject_eq_storedState _ _ _) n
 
 /-- A TCB write on a thread is the store of the written TCB. -/
 theorem modifyTcb_eq_stored {s : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
@@ -110,7 +102,7 @@ theorem endpointQueuePopHead_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
           dsimp only
           have hEp : st.objects[endpointId]? = some (.endpoint ep) := by
             unfold SystemState.getObject? at hO; exact hO
-          rw [storeObject_eq_ok]
+          rw [(storeObject_eq_storedState _ _ _)]
           dsimp only
           cases hN : headTcb.queueNext with
           | none =>
@@ -193,7 +185,7 @@ theorem endpointQueueEnqueue_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
         cases (if isReceiveQ then ep.receiveQ else ep.sendQ).tail with
         | none =>
           dsimp only
-          rw [storeObject_eq_ok]
+          rw [(storeObject_eq_storedState _ _ _)]
           dsimp only
           unfold storeTcbQueueLinks
           rw [modifyTcb_eq_stored _ (by rw [lookupTcb_storedState_endpoint hEp]; exact hT)]
@@ -203,7 +195,7 @@ theorem endpointQueueEnqueue_refusal (endpointId : SeLe4n.ObjId) (isReceiveQ : B
           | none => rfl
           | some tailTcb =>
             dsimp only
-            rw [storeObject_eq_ok]
+            rw [(storeObject_eq_storedState _ _ _)]
             dsimp only
             unfold storeTcbQueueLinks
             rw [modifyTcb_eq_stored _ (by rw [lookupTcb_storedState_endpoint hEp]; exact hTT)]
@@ -260,7 +252,7 @@ theorem linkCallerReply_refusal (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId
       unfold SystemState.getReply? at hR; split at hR <;> simp_all
     dsimp only
     by_cases hF : r.isFree = true
-    · rw [if_pos hF, if_pos hF, storeObject_eq_ok]
+    · rw [if_pos hF, if_pos hF, (storeObject_eq_storedState _ _ _)]
       dsimp only
       rw [getTcb?_storedState_nonTcb (fun _ h => by cases h) (fun _ h => by cases h) hO]
       cases st.getTcb? caller with
@@ -268,7 +260,7 @@ theorem linkCallerReply_refusal (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId
       | some tcb =>
         dsimp only
         by_cases hN : tcb.replyObject.isNone = true
-        · rw [if_pos hN, if_pos hN, storeObject_eq_ok]
+        · rw [if_pos hN, if_pos hN, (storeObject_eq_storedState _ _ _)]
         · rw [if_neg hN, if_neg hN]
     · rw [if_neg hF, if_neg hF]
 
