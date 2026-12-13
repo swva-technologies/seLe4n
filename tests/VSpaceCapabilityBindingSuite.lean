@@ -3407,7 +3407,7 @@ private def runReplyFinaliseChecks : IO Unit := do
         assertBool s!"setup: the carved caller is blocked on the carved reply and holds its link (server {repr server?})"
           ((st.getTcb? ⟨960⟩).map (fun t => t.replyObjectCode == 962 && decide (4 ≤ t.ipcStateCode)) ==
             some true &&
-            (server?.isNone || (st.getTcb? ⟨962⟩).map (·.replyWaitersHeadCode) == some 961))
+            (server?.isNone || (st.getTcb? ⟨962⟩).map (·.replyWaitersHeadCode) == some 960))
         match runAll st [decodeDelete 12] with
         | .error e => assertBool s!"deleting the reply-blocked caller's last capability succeeds (got {repr e})" false
         | .ok st1 =>
