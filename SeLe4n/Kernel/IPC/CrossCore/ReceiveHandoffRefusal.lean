@@ -255,13 +255,13 @@ and the reply object below the context's head.  The link the receive just made
 is the frame the donation pushes, free and on no stack, so the push itself
 never refuses. -/
 def linkedDonationRefusal? (st : SystemState) (sender receiver : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) : Option KernelError :=
+    (rid : SeLe4n.ReplyId) (unbound : Bool := false) : Option KernelError :=
   match sender.toValid?, receiver.toValid? with
   | some _, some _ =>
     match lookupTcb st receiver with
     | none => none
     | some rT =>
-      match rT.schedContextBinding with
+      match cond unbound .unbound rT.schedContextBinding with
       | .unbound =>
         match lookupTcb st sender with
         | none => none
@@ -323,7 +323,7 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
         rw [h0]
       | some rT =>
         obtain ⟨rT', hRF, hB⟩ := hR rT hRst
-        rw [hRF]; dsimp only; rw [hB]
+        rw [hRF]; dsimp only [cond]; rw [hB]
         cases rT.schedContextBinding with
         | unbound =>
           dsimp only; rw [hS, hSc]; dsimp only; rw [hSB]
@@ -496,7 +496,8 @@ rendezvous that links a granting caller other than the receiver to the receive's
 reply object donates (`linkedDonationRefusal?`); every other receive leaves the
 dequeued thread off a reply, and the hand-off refuses nothing. -/
 def handoffRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyId : Option SeLe4n.ReplyId) (st : SystemState) : Option KernelError :=
+    (replyId : Option SeLe4n.ReplyId) (st : SystemState) (unbound : Bool := false) :
+    Option KernelError :=
   match st.getEndpoint? endpointId with
   | some ep =>
       match ep.sendQ.head with
@@ -507,7 +508,7 @@ def handoffRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
                   (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome &&
                   sender != receiver then
                 match replyId with
-                | some rid => linkedDonationRefusal? st sender receiver rid
+                | some rid => linkedDonationRefusal? st sender receiver rid unbound
                 | none => none
               else none
           | none => none

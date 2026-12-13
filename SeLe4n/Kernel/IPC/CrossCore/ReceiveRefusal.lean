@@ -379,9 +379,12 @@ is handed.  The rendezvous: the pop's refusal, then (a granting caller and a
 supplied reply) the reply link's, then whether the receiver is a thread.  The
 block path: the cleanup's refusal, the enqueue's, then the reply stash's.  Each
 read after a write asks what that write kept (`replyReadsKept`, `kindsAgree`,
-`receiveReadsKept`). -/
+`receiveReadsKept`).  With `unbound` the receiver is read as holding no
+context, as it is after seL4's return (`maybeReturnSchedContext`), so its
+cleanup refuses nothing. -/
 def dualReceiveRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
-    (replyId : Option SeLe4n.ReplyId) (st : SystemState) : Option KernelError :=
+    (replyId : Option SeLe4n.ReplyId) (st : SystemState) (unbound : Bool := false) :
+    Option KernelError :=
   match st.getEndpoint? endpointId with
   | some ep =>
       match ep.sendQ.head with
@@ -404,7 +407,7 @@ def dualReceiveRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
                     | none => receiverR
                   else receiverR
       | none =>
-          match cleanupPreReceiveRefusal? st receiver with
+          match cond unbound none (cleanupPreReceiveRefusal? st receiver) with
           | some e => some e
           | none =>
               match enqueueRefusal? endpointId true receiver st with
@@ -508,7 +511,7 @@ theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
           | ok s4 => rw [hX] at hk; exact hk
           | error e => rw [hX] at hk; exact hk
     | none =>
-      dsimp only
+      dsimp only [cond]
       have hC := cleanupPreReceiveDonationMigrated_refusal st receiver
       cases hCl : cleanupPreReceiveDonationMigrated st receiver with
       | error e => rw [hCl] at hC; rw [← hC]; rfl
