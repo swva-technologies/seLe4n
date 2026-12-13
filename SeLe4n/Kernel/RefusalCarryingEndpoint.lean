@@ -4679,9 +4679,9 @@ caller the receive links to no reply -- its cap grants neither `Grant` nor
 `performReceiveCallNoLinkDelivered`, `receiveCallNoLinkTake_delivered`).  Any
 other rendezvous goes through the specification
 (`endpointReceiveTakeR_eq`). -/
-@[inline] def endpointReceiveTakeR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
-  fun st =>
+@[inline] def endpointReceiveTakeG {β : Type} (done : SystemState → β) (fallback : SystemState → β)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (executingCore : Concurrency.CoreId) (st : SystemState) : β :=
     match st.getEndpoint? epId with
     | some ep =>
       match ep.sendQ.head with
@@ -4692,26 +4692,26 @@ other rendezvous goes through the specification
             match SeLe4n.ReplyId.ofOptCode replyCode with
             | some rid =>
               if receiveCallTakesInPlace st epId tid s sTcb rid then
-                .ok ((), performFaultReceiveDelivered st epId s sTcb.queueNextCode tid rid
+                done (performFaultReceiveDelivered st epId s sTcb.queueNextCode tid rid
                   executingCore (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind
                   sTcb.faultFlag sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp
                   sTcb.faultSp sTcb.faultLr sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2
                   sTcb.faultX3 sTcb.faultX4 sTcb.faultX5 sTcb.faultX6 sTcb.faultX7)
               else if receiveCallNoLinkTakesInPlace st epId tid s sTcb true then
-                .ok ((), performFaultReceiveNoLinkDelivered st epId s sTcb.queueNextCode tid
+                done (performFaultReceiveNoLinkDelivered st epId s sTcb.queueNextCode tid
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind
                   sTcb.faultFlag sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp
                   sTcb.faultSp sTcb.faultLr sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2
                   sTcb.faultX3 sTcb.faultX4 sTcb.faultX5 sTcb.faultX6 sTcb.faultX7)
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
+              else fallback st
             | none =>
               if receiveCallNoLinkTakesInPlace st epId tid s sTcb false then
-                .ok ((), performFaultReceiveNoLinkDelivered st epId s sTcb.queueNextCode tid
+                done (performFaultReceiveNoLinkDelivered st epId s sTcb.queueNextCode tid
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind
                   sTcb.faultFlag sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp
                   sTcb.faultSp sTcb.faultLr sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2
                   sTcb.faultX3 sTcb.faultX4 sTcb.faultX5 sTcb.faultX6 sTcb.faultX7)
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
+              else fallback st
           else
           match Architecture.RegisterDecode.registerRoutedSyscallOf
               (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
@@ -4720,74 +4720,74 @@ other rendezvous goes through the specification
             if !sTcb.ipcFaultSend && receiveTakesInPlace st epId tid s sTcb then
               let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
                 mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-              .ok ((), performReceiveDelivered st epId s sTcb.queueNextCode tid executingCore
+              done (performReceiveDelivered st epId s sTcb.queueNextCode tid executingCore
                 f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
-            else endpointReceiveRendezvousR epId tid replyCode executingCore st
+            else fallback st
           | .sendLong _ mi =>
             if !sTcb.ipcFaultSend && receiveTakesInPlace st epId tid s sTcb &&
                 overflowWordsRead st s then
               let rf := sTcb.registerContext
-              .ok ((), performReceiveDeliveredLong st epId s sTcb.queueNextCode tid executingCore
+              done (performReceiveDeliveredLong st epId s sTcb.queueNextCode tid executingCore
                 mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                 (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 0)
                 (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 1)
                 (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 2)
                 (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 3))
-            else endpointReceiveRendezvousR epId tid replyCode executingCore st
+            else fallback st
           | .callLong _ mi =>
             match SeLe4n.ReplyId.ofOptCode replyCode with
             | some rid =>
               if !sTcb.ipcFaultSend && overflowWordsRead st s then
                 if receiveCallTakesInPlace st epId tid s sTcb rid then
-                  .ok ((), performReceiveCallDeliveredLong st epId s sTcb.queueNextCode tid rid
+                  done (performReceiveCallDeliveredLong st epId s sTcb.queueNextCode tid rid
                     executingCore sTcb.registerContext mi.length
                     (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
                 else if receiveCallNoLinkTakesInPlace st epId tid s sTcb true then
                   let rf := sTcb.registerContext
-                  .ok ((), performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
+                  done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
                     mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                     (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 0)
                     (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 1)
                     (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 2)
                     (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 3))
-                else endpointReceiveRendezvousR epId tid replyCode executingCore st
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
+                else fallback st
+              else fallback st
             | none =>
               if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb false &&
                   overflowWordsRead st s then
                 let rf := sTcb.registerContext
-                .ok ((), performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
+                done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
                   mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                   (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 0)
                   (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 1)
                   (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 2)
                   (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 3))
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
+              else fallback st
           | .call _ mi =>
             match SeLe4n.ReplyId.ofOptCode replyCode with
             | some rid =>
               if !sTcb.ipcFaultSend && receiveCallTakesInPlace st epId tid s sTcb rid then
-                .ok ((), performReceiveCallDelivered st epId s sTcb.queueNextCode tid rid
+                done (performReceiveCallDelivered st epId s sTcb.queueNextCode tid rid
                   executingCore sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
                   sTcb.ipcBadged)
               else if !sTcb.ipcFaultSend && receiveCallDonatesInPlace st epId tid s sTcb rid then
-                .ok ((), performReceiveCallDonatingDelivered st epId s sTcb.queueNextCode tid rid
+                done (performReceiveCallDonatingDelivered st epId s sTcb.queueNextCode tid rid
                   ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
                   (determineTargetCore st tid) executingCore sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
               else if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb true then
                 let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
                   mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-                .ok ((), performReceiveCallNoLinkDelivered st epId s sTcb.queueNextCode tid
+                done (performReceiveCallNoLinkDelivered st epId s sTcb.queueNextCode tid
                   f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
+              else fallback st
             | none =>
               if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb false then
                 let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
                   mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-                .ok ((), performReceiveCallNoLinkDelivered st epId s sTcb.queueNextCode tid
+                done (performReceiveCallNoLinkDelivered st epId s sTcb.queueNextCode tid
                   f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
+              else fallback st
           | .transferring .send _ _ =>
             let len := routedLength sTcb.registerContext
             if !sTcb.ipcFaultSend && receiveTakesInPlace st epId tid s sTcb then
@@ -4796,13 +4796,13 @@ other rendezvous goes through the specification
                   let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout
                     sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge)
                     sTcb.ipcBadged
-                  .ok ((), performReceiveDelivered st epId s sTcb.queueNextCode tid executingCore
+                  done (performReceiveDelivered st epId s sTcb.queueNextCode tid executingCore
                     f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
                 else
                   match st.getTcb? tid with
                   | some rt =>
                     let rf := sTcb.registerContext
-                    .ok ((), performTakeCapsDelivered st epId s sTcb.queueNextCode tid executingCore
+                    done (performTakeCapsDelivered st epId s sTcb.queueNextCode tid executingCore
                       SeLe4n.arm64DefaultLayout len
                       (Architecture.badgeWordIf (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
                       (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
@@ -4812,12 +4812,12 @@ other rendezvous goes through the specification
                       sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
-                  | none => endpointReceiveRendezvousR epId tid replyCode executingCore st
+                  | none => fallback st
               else if overflowWordsRead st s then
                 match st.getTcb? tid with
                 | some rt =>
                   let rf := sTcb.registerContext
-                  .ok ((), performTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid
+                  done (performTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid
                     executingCore len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                     (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
                     (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
@@ -4826,9 +4826,9 @@ other rendezvous goes through the specification
                     sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
                     (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                     rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
-                | none => endpointReceiveRendezvousR epId tid replyCode executingCore st
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
-            else endpointReceiveRendezvousR epId tid replyCode executingCore st
+                | none => fallback st
+              else fallback st
+            else fallback st
           | .transferring .call _ _ =>
             let len := routedLength sTcb.registerContext
             match SeLe4n.ReplyId.ofOptCode replyCode with
@@ -4837,27 +4837,27 @@ other rendezvous goes through the specification
                 match st.getTcb? tid with
                 | some rt =>
                   if decide (len ≤ 4) then
-                    .ok ((), performCallTakeCapsDelivered st epId s sTcb.queueNextCode tid rid
+                    done (performCallTakeCapsDelivered st epId s sTcb.queueNextCode tid rid
                       executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext len
                       (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
                       sTcb.ipcBuffer sTcb.spaceCells[0]
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
                   else if overflowWordsRead st s then
-                    .ok ((), performCallTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid rid
+                    done (performCallTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid rid
                       executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext len
                       (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
                       sTcb.ipcBuffer sTcb.spaceCells[0]
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
-                  else endpointReceiveRendezvousR epId tid replyCode executingCore st
-                | none => endpointReceiveRendezvousR epId tid replyCode executingCore st
+                  else fallback st
+                | none => fallback st
               else if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb true then
                 match st.getTcb? tid with
                 | some rt =>
                   if decide (len ≤ 4) then
                     let rf := sTcb.registerContext
-                    .ok ((), performCallNoLinkTakeCapsDelivered st epId s sTcb.queueNextCode tid
+                    done (performCallNoLinkTakeCapsDelivered st epId s sTcb.queueNextCode tid
                       SeLe4n.arm64DefaultLayout len
                       (Architecture.badgeWordIf (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
                       (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
@@ -4869,7 +4869,7 @@ other rendezvous goes through the specification
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
                   else if overflowWordsRead st s then
                     let rf := sTcb.registerContext
-                    .ok ((), performCallNoLinkTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid
+                    done (performCallNoLinkTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid
                       len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                       (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
                       (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
@@ -4878,16 +4878,16 @@ other rendezvous goes through the specification
                       sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
-                  else endpointReceiveRendezvousR epId tid replyCode executingCore st
-                | none => endpointReceiveRendezvousR epId tid replyCode executingCore st
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
+                  else fallback st
+                | none => fallback st
+              else fallback st
             | none =>
               if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb false then
                 match st.getTcb? tid with
                 | some rt =>
                   if decide (len ≤ 4) then
                     let rf := sTcb.registerContext
-                    .ok ((), performCallNoLinkTakeCapsDelivered st epId s sTcb.queueNextCode tid
+                    done (performCallNoLinkTakeCapsDelivered st epId s sTcb.queueNextCode tid
                       SeLe4n.arm64DefaultLayout len
                       (Architecture.badgeWordIf (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
                       (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
@@ -4899,7 +4899,7 @@ other rendezvous goes through the specification
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
                   else if overflowWordsRead st s then
                     let rf := sTcb.registerContext
-                    .ok ((), performCallNoLinkTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid
+                    done (performCallNoLinkTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid
                       len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                       (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
                       (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
@@ -4908,20 +4908,44 @@ other rendezvous goes through the specification
                       sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
-                  else endpointReceiveRendezvousR epId tid replyCode executingCore st
-                | none => endpointReceiveRendezvousR epId tid replyCode executingCore st
-              else endpointReceiveRendezvousR epId tid replyCode executingCore st
-          | _ => endpointReceiveRendezvousR epId tid replyCode executingCore st
-        | none => endpointReceiveRendezvousR epId tid replyCode executingCore st
-      | none => endpointReceiveRendezvousR epId tid replyCode executingCore st
-    | none => endpointReceiveRendezvousR epId tid replyCode executingCore st
+                  else fallback st
+                | none => fallback st
+              else fallback st
+          | _ => fallback st
+        | none => fallback st
+      | none => fallback st
+    | none => fallback st
+
+/-- Any relation the in-place results and the fallbacks keep, the take keeps:
+each arm of `endpointReceiveTakeG` is `done` of a written state or `fallback`
+of the state it was handed. -/
+theorem endpointReceiveTakeG_rel {β₁ β₂ : Type} (R : β₁ → β₂ → Prop)
+    (d₁ f₁ : SystemState → β₁) (d₂ f₂ : SystemState → β₂)
+    (hd : ∀ s, R (d₁ s) (d₂ s)) (hf : ∀ s, R (f₁ s) (f₂ s))
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (executingCore : Concurrency.CoreId) (st : SystemState) :
+    R (endpointReceiveTakeG d₁ f₁ epId tid replyCode executingCore st)
+      (endpointReceiveTakeG d₂ f₂ epId tid replyCode executingCore st) := by
+  unfold endpointReceiveTakeG
+  dsimp only
+  repeat' (first | split | dsimp only)
+  all_goals first | exact hd _ | exact hf _
+
+/-- The take as a refusal-carrying step: the in-place arms answer their written
+state, every other rendezvous goes through `endpointReceiveRendezvousR`. -/
+@[inline] def endpointReceiveTakeR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+  fun st => endpointReceiveTakeG (fun s => .ok ((), s))
+    (fun s => endpointReceiveRendezvousR epId tid replyCode executingCore s)
+    epId tid replyCode executingCore st
 
 theorem endpointReceiveTakeR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (replyCode : Nat) (executingCore : Concurrency.CoreId) :
     endpointReceiveTakeR epId tid replyCode executingCore =
       endpointReceiveRendezvousR epId tid replyCode executingCore := by
   funext st
-  unfold endpointReceiveTakeR
+  unfold endpointReceiveTakeR endpointReceiveTakeG
+  dsimp (config := { zeta := false }) only
   simp only [← Architecture.RegisterDecode.registerRoutedSyscall_default]
   split
   · next ep hEp =>
@@ -5377,6 +5401,135 @@ theorem endpointReceiveLegR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     · simp only
       cases applyReceiveRendezvousHandoff st' tid dq executingCore <;> rfl
 
+/-- **The rendezvous through the specification, written**: run only once the
+leg's refusal reads `none` (`endpointReceiveLegR_checked`), so it answers the
+state alone and a refusal arm, which the check rules out, answers the state the
+step left rather than the one it was handed: nothing holds the entry state.
+Out of line: every fallback arm of the take calls it with words. -/
+@[noinline] def endpointReceiveRendezvousW (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) : SystemState :=
+  match endpointReceiveDualWithCapsOnCore epId tid (SeLe4n.ReplyId.ofOptCode replyCode)
+      executingCore st with
+  | (st', .ok (dequeued, summary, _sgi)) =>
+      match applyReceiveRendezvousHandoff st' tid dequeued executingCore with
+      | .error _ => st'
+      | .ok stDon => Architecture.stageDeliveredMessage stDon tid summary.capInfo
+  | (st', .error _) => st'
+
+/-- **The take, written**: `endpointReceiveTakeG` answering written states, its
+fallback `endpointReceiveRendezvousW`.  Out of line, so the whole take is
+compiled once for every receive arm and the returned leg. -/
+@[noinline] def endpointReceiveTakePerform (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) : SystemState :=
+  endpointReceiveTakeG (fun s => s)
+    (fun s => endpointReceiveRendezvousW epId tid replyCode executingCore s)
+    epId tid replyCode executingCore st
+
+/-- **The leg, written**: the block in place where it may be, else the take. -/
+@[inline] def endpointReceiveLegW (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) : SystemState :=
+  if receiveBlocksFast st epId tid replyCode then
+    removeRunnableOnCore
+      (storeReceiveBlock st epId tid (receiveQueueTailCode st epId) replyCode) tid executingCore
+  else endpointReceiveTakePerform epId tid replyCode executingCore st
+
+theorem endpointReceiveRendezvousR_ok_state (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    ∀ u s, endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, s) →
+      s = endpointReceiveRendezvousW epId tid replyCode executingCore st := by
+  intro u s h
+  unfold endpointReceiveRendezvousR at h
+  unfold endpointReceiveRendezvousW
+  dsimp only at h
+  generalize endpointReceiveDualWithCapsOnCore epId tid (SeLe4n.ReplyId.ofOptCode replyCode)
+    executingCore st = r at h ⊢
+  rcases r with ⟨st', _ | ⟨dq, summary, sgi⟩⟩
+  · cases h
+  · dsimp only at h ⊢
+    generalize applyReceiveRendezvousHandoff st' tid dq executingCore = a at h ⊢
+    cases a with
+    | error e => cases h
+    | ok stDon => cases h; rfl
+
+/-- Where the leg succeeds, the state it answers is the written leg's. -/
+theorem endpointReceiveLegR_ok_state (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    ∀ u s, endpointReceiveLegR epId tid replyCode executingCore st = .ok (u, s) →
+      s = endpointReceiveLegW epId tid replyCode executingCore st := by
+  unfold endpointReceiveLegR endpointReceiveLegW
+  split
+  · intro u s h; cases h; rfl
+  · unfold endpointReceiveTakeR endpointReceiveTakePerform
+    exact endpointReceiveTakeG_rel
+      (fun (r : Except (KernelError × SystemState) (Unit × SystemState)) (w : SystemState) =>
+        ∀ u s, r = Except.ok (u, s) → s = w)
+      (fun s => Except.ok ((), s))
+      (fun s => endpointReceiveRendezvousR epId tid replyCode executingCore s)
+      (fun s => s)
+      (fun s => endpointReceiveRendezvousW epId tid replyCode executingCore s)
+      (fun s u s' h => by cases h; rfl)
+      (fun s => endpointReceiveRendezvousR_ok_state epId tid replyCode executingCore s)
+      epId tid replyCode executingCore st
+
+/-- **The leg, checks first**: it refuses as `receiveLegRefusal?` reads on the
+state it is handed, carrying that state, and otherwise answers the written leg,
+on any state. -/
+theorem endpointReceiveLegR_checked (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    endpointReceiveLegR epId tid replyCode executingCore st =
+      match receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofOptCode replyCode) st with
+      | none => .ok ((), endpointReceiveLegW epId tid replyCode executingCore st)
+      | some e => .error (e, st) := by
+  have hS := endpointReceiveLegR_ok_state epId tid replyCode executingCore st
+  have hRef := receiveLeg_refusal epId tid (SeLe4n.ReplyId.ofOptCode replyCode) executingCore st
+  have hL := endpointReceiveLegR_eq epId tid (SeLe4n.ReplyId.ofOptCode replyCode) executingCore st
+  rw [SeLe4n.ReplyId.optCode_ofOptCode] at hL
+  rw [hL] at hS ⊢
+  rw [← hRef]
+  dsimp only [RefusalCarrying.ofKernel] at hS ⊢
+  generalize endpointReceiveDualWithCapsOnCore epId tid (SeLe4n.ReplyId.ofOptCode replyCode)
+    executingCore st = r at hS ⊢
+  rcases r with ⟨st', e | ⟨dq, summary, sgi⟩⟩
+  · rfl
+  · dsimp only at hS ⊢
+    generalize applyReceiveRendezvousHandoff st' tid dq executingCore = a at hS ⊢
+    cases a with
+    | error e => rfl
+    | ok stDon => exact congrArg (fun s => Except.ok ((), s)) (hS () _ rfl)
+
+/-- The leg's refusal, read on the state it is handed, the reply object given
+as its code.  Out of line with words: a query. -/
+@[noinline] def receiveLegRefusalCode? (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (st : SystemState) : Option KernelError :=
+  receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofOptCode replyCode) st
+
+/-- **The compiled leg, checks first**: the block written in place where it may
+be (it never refuses); otherwise the leg's refusal read first
+(`receiveLegRefusalCode?`), then the take written, which answers the state alone
+(`endpointReceiveTakePerform`), so no arm holds the state it was handed across
+the write (`endpointReceiveLegC_eq`). -/
+@[inline] def endpointReceiveLegC (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+  fun st =>
+    if receiveBlocksFast st epId tid replyCode then
+      .ok ((), removeRunnableOnCore
+        (storeReceiveBlock st epId tid (receiveQueueTailCode st epId) replyCode) tid executingCore)
+    else
+      match receiveLegRefusalCode? epId tid replyCode st with
+      | none => .ok ((), endpointReceiveTakePerform epId tid replyCode executingCore st)
+      | some e => .error (e, st)
+
+theorem endpointReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (executingCore : Concurrency.CoreId) (st : SystemState) :
+    endpointReceiveLegC epId tid replyCode executingCore st =
+      endpointReceiveLegR epId tid replyCode executingCore st := by
+  by_cases hF : receiveBlocksFast st epId tid replyCode = true
+  · unfold endpointReceiveLegC endpointReceiveLegR
+    rw [if_pos hF, if_pos hF]
+  · rw [endpointReceiveLegR_checked]
+    unfold endpointReceiveLegC endpointReceiveLegW receiveLegRefusalCode?
+    simp only [hF, Bool.false_eq_true, ↓reduceIte]
+
 /-- **A receive that blocks in place still does after the return**: seL4-MCS's
 `maybeReturnSchedContext` writes the receiver's binding and its context, which
 the in-place block reads neither of, and keeps the endpoint, so the guard and
@@ -5439,10 +5592,8 @@ inlines the receive arm.  It takes words and the state and returns the state. -/
 @[noinline] def endpointReceiveReturnedRendezvousPerform (blocks : Bool) (epId : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
     (st : SystemState) : SystemState :=
-  match endpointReceiveLegR epId tid replyCode executingCore
-      (receiveReturnSchedContextFast blocks st tid.val) with
-  | .ok ((), s) => s
-  | .error (_, s) => s
+  endpointReceiveLegW epId tid replyCode executingCore
+    (receiveReturnSchedContextFast blocks st tid.val)
 
 /-- The receive leg on the returned state, checks first: the refusal read on
 the state the arm is handed (`receiveReturnedLegRefusal?`), then the return and
@@ -5466,22 +5617,12 @@ theorem endpointReceiveReturnedRendezvousR_eq (blocks : Bool) (epId : SeLe4n.Obj
           (receiveReturnSchedContextFast blocks st tid.val) with
       | .error (e, _) => .error (e, st)
       | r => r := by
-  have hRef := receiveLeg_refusal epId tid (SeLe4n.ReplyId.ofOptCode replyCode) executingCore
-    (receiveReturnSchedContext blocks st tid)
-  rw [receiveLegRefusal?_returned] at hRef
-  have hL := endpointReceiveLegR_eq epId tid (SeLe4n.ReplyId.ofOptCode replyCode) executingCore
-    (receiveReturnSchedContext blocks st tid)
-  rw [SeLe4n.ReplyId.optCode_ofOptCode] at hL
+  rw [endpointReceiveLegR_checked, receiveReturnSchedContextFast_eq, receiveLegRefusal?_returned]
   unfold endpointReceiveReturnedRendezvousR receiveReturnedLegRefusal?
     endpointReceiveReturnedRendezvousPerform
-  rw [receiveReturnSchedContextFast_eq, hL]
-  dsimp only [RefusalCarrying.ofKernel]
-  rw [← hRef]
-  rcases endpointReceiveDualWithCapsOnCore epId tid (SeLe4n.ReplyId.ofOptCode replyCode)
-    executingCore (receiveReturnSchedContext blocks st tid) with ⟨st', _ | ⟨dq, summary, sgi⟩⟩
-  · rfl
-  · dsimp only
-    cases applyReceiveRendezvousHandoff st' tid dq executingCore <;> rfl
+  rw [receiveReturnSchedContextFast_eq]
+  cases receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofOptCode replyCode) st
+    (receiveReturnFires blocks st tid) <;> rfl
 
 /-- **The receive leg after seL4's return**: when the receive blocks in place
 (read on the state the arm is handed, `receiveReturnSchedContext_receiveBlocksFast`)
@@ -5539,7 +5680,7 @@ Inlined, so its result is matched by the caller rather than built. -/
     if receiveReturnFires (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid then
       endpointReceiveReturnedLegR (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) epId tid
         replyCode executingCore st
-    else endpointReceiveLegR epId tid replyCode executingCore st
+    else endpointReceiveLegC epId tid replyCode executingCore st
 
 /-- The checked receive arm once its gate has passed and its busy reply is
 cancelled (`receiveResolvedArm`): the reply object resolved at the CSpace root
@@ -5588,6 +5729,7 @@ theorem endpointReceiveReplyResolvedR_eq (ctx : LabelingContext) (decoded : Sysc
         <;> rfl
   simp only [Bool.not_eq_true] at hRF
   simp only [hRF, Bool.false_eq_true, ↓reduceIte, receiveReturnSchedContext_of_fires_false hRF]
+  rw [endpointReceiveLegC_eq]
   exact endpointReceiveLegR_eq epId tid rid executingCore st
 
 /-- The busy holder of the reply capability in slot `cnode`/`slot`, as
