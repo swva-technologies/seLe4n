@@ -581,10 +581,10 @@ theorem unlinkNtfnNeighbours (s : SystemState) (prev next : Option SeLe4n.Thread
   unfold SeLe4n.Kernel.unlinkNtfnNeighbours
   cases prev with
   | some p =>
-    have k1 := updateTcb s p (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.optCode next }) hInv
+    have k1 := updateTcb s p (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
       (hP p rfl)
     have i1 := SystemState.updateTcb_preserves_objects_invExt s p
-      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.optCode next }) hInv
+      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
     cases next with
     | some n => exact k1.trans (updateTcb _ n _ i1 (hN n rfl))
     | none => exact k1
@@ -598,15 +598,15 @@ end quiescentKeptOff
 /-- The notification-queue predecessor a thread's link names is named by it. -/
 theorem threadNamedAt.of_ntfnPrev {s : SystemState} {t p : SeLe4n.ThreadId} {tcb : TCB}
     (hT : s.getTcb? t = some tcb) (h : tcb.ntfnPrev = some p) : threadNamedAt s p := by
-  have e : SeLe4n.ThreadId.ofOptCode tcb.ntfnPrevCode = some p := h
-  rw [SeLe4n.ThreadId.ofOptCode_eq_some_iff] at e
+  have e : SeLe4n.ThreadId.ofLinkCode tcb.ntfnPrevCode = some p := h
+  rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at e
   exact .of_tcb hT (by simp [objectNamesThread, e])
 
 /-- The notification-queue successor a thread's link names is named by it. -/
 theorem threadNamedAt.of_ntfnNext {s : SystemState} {t n : SeLe4n.ThreadId} {tcb : TCB}
     (hT : s.getTcb? t = some tcb) (h : tcb.ntfnNext = some n) : threadNamedAt s n := by
-  have e : SeLe4n.ThreadId.ofOptCode tcb.ntfnNextCode = some n := h
-  rw [SeLe4n.ThreadId.ofOptCode_eq_some_iff] at e
+  have e : SeLe4n.ThreadId.ofLinkCode tcb.ntfnNextCode = some n := h
+  rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at e
   exact .of_tcb hT (by simp [objectNamesThread, e])
 
 /-- **The notification-queue removal keeps every thread but the one it removes

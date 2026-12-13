@@ -4369,8 +4369,8 @@ private def waitingNotificationState : SystemState :=
   enqueueAllOnCore { rendezvousState with
       objects := rendezvousState.objects.insert highNotification
         (.notification { state := .waiting
-                         waitHeadCode := SeLe4n.ThreadId.optCode (some crossCoreWaiter)
-                         waitTailCode := SeLe4n.ThreadId.optCode (some crossCoreWaiter)
+                         waitHeadCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
+                         waitTailCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
                          hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
                          boundTCBCode := 0 })
       -- The victim must genuinely occupy core 2's run queue, or the composed

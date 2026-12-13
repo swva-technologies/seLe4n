@@ -937,8 +937,8 @@ def notificationReferencesReservedIdleSlot (notif : Notification) : Bool :=
       -- The taint words name no object.
       _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated,
       _schedContextCode⟩ =>
-    (SeLe4n.ThreadId.ofOptCode waitHeadCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofOptCode waitTailCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode waitHeadCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode waitTailCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofOptCode boundTCBCode).any SeLe4n.Kernel.isIdleThreadId
 
 /-- PR #889 review round 8: a boot **CNode**'s capabilities, by their targets
@@ -1023,8 +1023,8 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
     (SeLe4n.ReplyId.ofOptCode replyObjectCode).any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
     (SeLe4n.ReplyId.ofOptCode pendingReceiveReplyCode).any
       (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
-    (SeLe4n.ThreadId.ofOptCode ntfnNextCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofOptCode ntfnPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode ntfnNextCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode ntfnPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofOptCode replyWaiterNextCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofOptCode replyWaiterPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofOptCode replyWaitersHeadCode).any SeLe4n.Kernel.isIdleThreadId

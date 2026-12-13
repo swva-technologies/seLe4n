@@ -156,7 +156,7 @@ wake builds no `some` cell for it. -/
 
 /-- The code-taking pop is the pop. -/
 theorem signalPoppedObject_eq_code (next : Option SeLe4n.ThreadId) :
-    signalPoppedObject next = signalPoppedObjectCode (SeLe4n.ThreadId.optCode next) := by
+    signalPoppedObject next = signalPoppedObjectCode (SeLe4n.ThreadId.linkCode next) := by
   funext o
   cases o <;> simp only [signalPoppedObject, signalPoppedObjectCode,
     Notification.withHeadPopped_eq_code]
@@ -447,11 +447,11 @@ function so each update is specialised in rather than carried as a closure. -/
     pendingMessage := none } (.blockedOnNotification notificationId)))
   let st3 := st2.updateTcb waiter (fun t => { t with
     ntfnPrevCode := tailCode,
-    ntfnNextCode := SeLe4n.ThreadId.optCode none })
+    ntfnNextCode := SeLe4n.ThreadId.linkCode none })
   match tailCode with
   | 0 => st3
-  | k + 1 => st3.updateTcb ⟨k⟩ (fun x => { x with
-      ntfnNextCode := SeLe4n.ThreadId.optCode (some waiter) })
+  | k@(_ + 1) => st3.updateTcb ⟨k⟩ (fun x => { x with
+      ntfnNextCode := SeLe4n.ThreadId.linkCode (some waiter) })
 
 /-- WS-ZA ZA4.4: **the blocking path writes only its objects' slots.**  The
 notification and the waiter are rewritten where they stand
@@ -468,7 +468,7 @@ TCB other than the waiter, and every store changes only `objects`
   st.objects.findsKey waiter.toObjId &&
   (match tailCode with
    | 0 => true
-   | k + 1 => let t : SeLe4n.ThreadId := ⟨k⟩
+   | k@(_ + 1) => let t : SeLe4n.ThreadId := ⟨k⟩
        !t.isReserved && t != waiter &&
        storeLeavesIndexAndTypes st t.toObjId .tcb && (st.getTcb? t).isSome)
 
@@ -591,7 +591,7 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
               | .error _ => none
               | .ok st'' => some st'')
       = some (storeWaitBlocked st notificationId waiter ntfn.waitTailCode) := by
-  rw [← Notification.optCode_waitTail] at hG ⊢
+  rw [← Notification.linkCode_waitTail] at hG ⊢
   have hNo := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
   simp only [waitBlocksInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
   obtain ⟨⟨⟨⟨⟨hRes, hLeaveN⟩, hInN⟩, hLeaveW⟩, hInW⟩, hTail⟩ := hG
@@ -617,8 +617,8 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
     rw [ObjectStore.findsKey_insert_of_findsKey _ _ hInW1]
     exact hInW1
   let W3 : TCB :=
-    { W with ntfnPrevCode := SeLe4n.ThreadId.optCode ntfn.waitTail,
-             ntfnNextCode := SeLe4n.ThreadId.optCode none }
+    { W with ntfnPrevCode := SeLe4n.ThreadId.linkCode ntfn.waitTail,
+             ntfnNextCode := SeLe4n.ThreadId.linkCode none }
   let O3 := O2.insert waiter.toObjId (.tcb W3)
   have hO3 : ∀ k, waiter.toObjId ≠ k → O3[k]? = O2[k]? := fun k hk =>
     ObjectStore.getElem?_insert_ne_of_findsKey k _ hInW2 hk
@@ -655,8 +655,8 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
       = { st with objects := O2 } :=
     SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1) _
   have hR3 : ({ st with objects := O2 } : SystemState).updateTcb waiter (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.optCode ntfn.waitTail,
-      ntfnNextCode := SeLe4n.ThreadId.optCode none })
+      ntfnPrevCode := SeLe4n.ThreadId.linkCode ntfn.waitTail,
+      ntfnNextCode := SeLe4n.ThreadId.linkCode none })
       = { st with objects := O3 } :=
     SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hW2) _
   unfold storeWaitBlocked
@@ -668,8 +668,12 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
   | none => intro _; rfl
   | some t =>
     intro hTail
-    dsimp only [SeLe4n.ThreadId.optCode] at hTail ⊢
-    have hEta : (⟨t.val⟩ : SeLe4n.ThreadId) = t := rfl
+    have hT0 : t.val ≠ 0 := fun e => Notification.waitTail_ne_reserved ntfn (by
+      rw [hTl]; cases t; simp_all)
+    dsimp only [SeLe4n.ThreadId.linkCode] at hTail ⊢
+    obtain ⟨k, hk⟩ : ∃ k, t.val = k + 1 := ⟨t.val - 1, by omega⟩
+    rw [hk] at hTail ⊢
+    have hEta : (⟨k + 1⟩ : SeLe4n.ThreadId) = t := by cases t; simp_all
     simp only [hEta] at hTail ⊢
     simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hTail
     obtain ⟨⟨⟨hResT, hTW⟩, hLeaveT⟩, hTcbT⟩ := hTail
@@ -1609,7 +1613,7 @@ theorem notificationSignalOnCore_remaining_waiters
     rw [storeTcbSignalWoken_preserves_objects_ne st' st'' waiter _ notificationId
           hNe hInv' hMsg]
     exact hNtfn'
-  · rw [Notification.withHeadPopped_waitHead]
+  · rw [Notification.withHeadPopped_waitHead, linkNorm_ntfnSuccessor?]
     intro hSucc
     obtain ⟨htcb, hHT, hB⟩ := (hNWC.1 notificationId ntfn hObj).2.1 waiter hWaiters
     unfold ntfnSuccessor? at hSucc

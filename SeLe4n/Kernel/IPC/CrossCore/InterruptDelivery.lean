@@ -89,7 +89,7 @@ signal's own state; every other signal runs the specification. -/
     match st.getNotification? ntfn with
     | some n =>
         match n.waitHeadCode with
-        | k + 1 =>
+        | k@(_ + 1) =>
             if signalWakesInPlace st ntfn ⟨k⟩ then
               maybeDonateSchedContextFast
                 (performSignalWoken st ntfn ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩) badge c) ntfn.val k
@@ -131,19 +131,19 @@ signal's own state; every other signal runs the specification. -/
       · next k hK =>
         split
         · next hW =>
-          have hHead : n.waitHead = some ⟨k⟩ := by
-            rw [← Notification.ofOptCode_waitHeadCode, hK]; rfl
-          have hWk : signalWokenThread? st ntfn = some ⟨k⟩ := by
+          have hHead : n.waitHead = some ⟨k + 1⟩ := by
+            rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
+          have hWk : signalWokenThread? st ntfn = some ⟨k + 1⟩ := by
             simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
           simp only [interruptSignal, sendSignalOnCore, notificationSignalBoundOnCore, hBound,
             notificationSignalOnCore_eq_impl, notificationSignalOnCoreImpl, hN, hHead, hW,
             ↓reduceIte, donateToSignalled, hWk]
-          rw [← optCode_ntfnSuccessor?, ← signalWoken_eq_perform,
+          rw [← linkCode_ntfnSuccessor?, ← signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _),
             maybeDonateSchedContextFast_eq]
         · exact hG
       · next hK =>
         have hHead : n.waitHead = none := by
-          rw [← Notification.ofOptCode_waitHeadCode, hK]; rfl
+          rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
         have hWk : signalWokenThread? st ntfn = none := by
           simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
         unfold interruptSignal sendSignalOnCore

@@ -1188,16 +1188,16 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       simp only [TCB.queuePPrev, e, QueuePPrev.ofOptCode] at hAg
       exact prevX hAg
     have hNW := h.notificationWaiterConsistent
-    have f4 : (u.ntfnNextCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
+    have f4 : SeLe4n.ThreadId.linkIs u.ntfnNextCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
       by_cases hb : ∃ oid, u.ipcState = .blockedOnNotification oid
       · obtain ⟨oid, hb⟩ := hb
         obtain ⟨_, -, -, -, hNx⟩ := hNW.2.1 _ u oid hU hb
-        obtain ⟨-, tb, hB, hBl, -⟩ := hNx _ (dec e)
+        obtain ⟨-, tb, hB, hBl, -⟩ := hNx _ (decL e)
         exact notBlocked hB _ (by intro e'; cases e') hBl
       · have := (hNW.2.2.2.2 _ u hU (fun oid e' => hb ⟨oid, e'⟩)).2
-        unfold TCB.ntfnNext at this; rw [dec e] at this; cases this
-    have f5 : (u.ntfnPrevCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
-      have hp : u.ntfnPrev = some (SeLe4n.ThreadId.ofObjId x) := dec e
+        unfold TCB.ntfnNext at this; rw [decL e] at this; cases this
+    have f5 : SeLe4n.ThreadId.linkIs u.ntfnPrevCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+      have hp : u.ntfnPrev = some (SeLe4n.ThreadId.ofObjId x) := decL e
       by_cases hb : ∃ oid, u.ipcState = .blockedOnNotification oid
       · obtain ⟨oid, hb⟩ := hb
         obtain ⟨ntfn, hN, hHd, -⟩ := hNW.2.1 _ u oid hU hb
@@ -1311,11 +1311,11 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
     simp only [objectNamesThread, g1, g2, g3, g4, Bool.or_false]
   | notification n =>
     obtain ⟨-, hHd, hTl⟩ := h.notificationWaiterConsistent.1 k n hK
-    have g1 : (n.waitHeadCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
-      obtain ⟨tb, hB, hBl⟩ := hHd _ (dec e)
+    have g1 : SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+      obtain ⟨tb, hB, hBl⟩ := hHd _ (decL e)
       exact notBlocked hB _ (by intro e'; cases e') hBl
-    have g2 : (n.waitTailCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
-      obtain ⟨tb, hB, hBl, -⟩ := hTl _ (dec e)
+    have g2 : SeLe4n.ThreadId.linkIs n.waitTailCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+      obtain ⟨tb, hB, hBl, -⟩ := hTl _ (decL e)
       exact notBlocked hB _ (by intro e'; cases e') hBl
     have g3 : (n.boundTCBCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
       have hB := (hI.notificationBindingReciprocal k).2 x.val (by

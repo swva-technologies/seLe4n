@@ -2820,31 +2820,45 @@ a written link as the value written and an untouched link as the old view. -/
 
 /-- The notification-queue predecessor, read from its scalar code. -/
 @[inline] def TCB.ntfnPrev (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode t.ntfnPrevCode
+  SeLe4n.ThreadId.ofLinkCode t.ntfnPrevCode
 
 /-- The notification-queue successor, read from its scalar code. -/
 @[inline] def TCB.ntfnNext (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode t.ntfnNextCode
+  SeLe4n.ThreadId.ofLinkCode t.ntfnNextCode
 
 @[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ntfnPrev = SeLe4n.ThreadId.ofOptCode f44 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
 
 @[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ntfnNext = SeLe4n.ThreadId.ofOptCode f45 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
-@[simp] theorem TCB.ofOptCode_ntfnPrevCode (t : TCB) :
-    SeLe4n.ThreadId.ofOptCode t.ntfnPrevCode = t.ntfnPrev := rfl
+@[simp] theorem TCB.ofLinkCode_ntfnPrevCode (t : TCB) :
+    SeLe4n.ThreadId.ofLinkCode t.ntfnPrevCode = t.ntfnPrev := rfl
 
-@[simp] theorem TCB.ofOptCode_ntfnNextCode (t : TCB) :
-    SeLe4n.ThreadId.ofOptCode t.ntfnNextCode = t.ntfnNext := rfl
+@[simp] theorem TCB.ofLinkCode_ntfnNextCode (t : TCB) :
+    SeLe4n.ThreadId.ofLinkCode t.ntfnNextCode = t.ntfnNext := rfl
 
-@[simp] theorem TCB.optCode_ntfnPrev (t : TCB) :
-    SeLe4n.ThreadId.optCode t.ntfnPrev = t.ntfnPrevCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem TCB.linkCode_ntfnPrev (t : TCB) :
+    SeLe4n.ThreadId.linkCode t.ntfnPrev = t.ntfnPrevCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
 
-@[simp] theorem TCB.optCode_ntfnNext (t : TCB) :
-    SeLe4n.ThreadId.optCode t.ntfnNext = t.ntfnNextCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem TCB.linkCode_ntfnNext (t : TCB) :
+    SeLe4n.ThreadId.linkCode t.ntfnNext = t.ntfnNextCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
+
+@[simp] theorem TCB.ntfnPrev_ne_reserved (t : TCB) : t.ntfnPrev ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem TCB.ntfnNext_ne_reserved (t : TCB) : t.ntfnNext ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem TCB.linkNorm_ntfnPrev (t : TCB) :
+    SeLe4n.ThreadId.linkNorm t.ntfnPrev = t.ntfnPrev :=
+  SeLe4n.ThreadId.linkNorm_ofLinkCode _
+
+@[simp] theorem TCB.linkNorm_ntfnNext (t : TCB) :
+    SeLe4n.ThreadId.linkNorm t.ntfnNext = t.ntfnNext :=
+  SeLe4n.ThreadId.linkNorm_ofLinkCode _
 
 /-- WS-ZA ZA4.6: the reply-waiter-queue predecessor, read from its code. -/
 @[inline] def TCB.replyWaiterPrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -3561,9 +3575,9 @@ theorem TCB.ext {a b : TCB}
     (hYield : a.yieldToCode = b.yieldToCode) :
     a = b := by
   have hNPrevC : a.ntfnPrevCode = b.ntfnPrevCode := by
-    rw [← TCB.optCode_ntfnPrev a, ← TCB.optCode_ntfnPrev b, hNPrev]
+    rw [← TCB.linkCode_ntfnPrev a, ← TCB.linkCode_ntfnPrev b, hNPrev]
   have hNNextC : a.ntfnNextCode = b.ntfnNextCode := by
-    rw [← TCB.optCode_ntfnNext a, ← TCB.optCode_ntfnNext b, hNNext]
+    rw [← TCB.linkCode_ntfnNext a, ← TCB.linkCode_ntfnNext b, hNNext]
   clear hNPrev hNNext
   have hQPrevC : a.queuePrevCode = b.queuePrevCode := by
     rw [TCB.queuePrevCode_eq a, TCB.queuePrevCode_eq b, hQPrev]
@@ -4524,31 +4538,37 @@ update that leaves the code alone reads the old value by `rfl`.  Written as
 
 /-- The first waiter, read from its scalar code. -/
 @[inline] def Notification.waitHead (n : Notification) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode n.waitHeadCode
+  SeLe4n.ThreadId.ofLinkCode n.waitHeadCode
 
 /-- The last waiter, read from its scalar code. -/
 @[inline] def Notification.waitTail (n : Notification) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode n.waitTailCode
+  SeLe4n.ThreadId.ofLinkCode n.waitTailCode
 
 @[simp] theorem Notification.waitHead_mk (s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).waitHead = SeLe4n.ThreadId.ofOptCode hd := rfl
+    (Notification.mk s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).waitHead = SeLe4n.ThreadId.ofLinkCode hd := rfl
 
 @[simp] theorem Notification.waitTail_mk (s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).waitTail = SeLe4n.ThreadId.ofOptCode tl := rfl
+    (Notification.mk s hd tl h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).waitTail = SeLe4n.ThreadId.ofLinkCode tl := rfl
 
-@[simp] theorem Notification.ofOptCode_waitHeadCode (n : Notification) :
-    SeLe4n.ThreadId.ofOptCode n.waitHeadCode = n.waitHead := rfl
+@[simp] theorem Notification.ofLinkCode_waitHeadCode (n : Notification) :
+    SeLe4n.ThreadId.ofLinkCode n.waitHeadCode = n.waitHead := rfl
 
-@[simp] theorem Notification.ofOptCode_waitTailCode (n : Notification) :
-    SeLe4n.ThreadId.ofOptCode n.waitTailCode = n.waitTail := rfl
+@[simp] theorem Notification.ofLinkCode_waitTailCode (n : Notification) :
+    SeLe4n.ThreadId.ofLinkCode n.waitTailCode = n.waitTail := rfl
 
-@[simp] theorem Notification.optCode_waitHead (n : Notification) :
-    SeLe4n.ThreadId.optCode n.waitHead = n.waitHeadCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem Notification.linkCode_waitHead (n : Notification) :
+    SeLe4n.ThreadId.linkCode n.waitHead = n.waitHeadCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
 
-@[simp] theorem Notification.optCode_waitTail (n : Notification) :
-    SeLe4n.ThreadId.optCode n.waitTail = n.waitTailCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem Notification.linkCode_waitTail (n : Notification) :
+    SeLe4n.ThreadId.linkCode n.waitTail = n.waitTailCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
+
+@[simp] theorem Notification.waitHead_ne_reserved (n : Notification) : n.waitHead ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem Notification.waitTail_ne_reserved (n : Notification) : n.waitTail ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
 /-- WS-ZA ZA4.4: the threads a notification names itself — the two ends of its
 wait queue.  The waiters between them are reached through those threads' own
@@ -4567,14 +4587,14 @@ none the queue is empty and the notification idle.  No badge is pending — a
 notification with waiters holds none — and the binding is carried. -/
 @[inline] def Notification.withHeadPopped (n : Notification)
     (next : Option SeLe4n.ThreadId) : Notification :=
-  { state := if next.isSome then .waiting else .idle
-    waitHeadCode := SeLe4n.ThreadId.optCode next
-    waitTailCode := if next.isSome then n.waitTailCode else 0
+  { state := if SeLe4n.ThreadId.linkCode next != 0 then .waiting else .idle
+    waitHeadCode := SeLe4n.ThreadId.linkCode next
+    waitTailCode := if SeLe4n.ThreadId.linkCode next != 0 then n.waitTailCode else 0
     hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
     boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
 
 /-- `Notification.withHeadPopped` with the successor given as its code
-(`ThreadId.optCode`): the compiled wake reads the successor off the woken
+(`ThreadId.linkCode`): the compiled wake reads the successor off the woken
 head's `ntfnNextCode`, and taking the code keeps the `some` cell an
 `Option ThreadId` argument would need from ever being built. -/
 @[inline] def Notification.withHeadPoppedCode (n : Notification)
@@ -4588,34 +4608,40 @@ head's `ntfnNextCode`, and taking the code keeps the `some` cell an
 /-- The code-taking pop is the pop. -/
 theorem Notification.withHeadPopped_eq_code (n : Notification)
     (next : Option SeLe4n.ThreadId) :
-    n.withHeadPopped next = n.withHeadPoppedCode (SeLe4n.ThreadId.optCode next) := by
-  cases next <;> rfl
+    n.withHeadPopped next = n.withHeadPoppedCode (SeLe4n.ThreadId.linkCode next) := rfl
 
 /-- WS-ZA ZA4.4: the notification once `waiter` joins the back of its queue: the
 waiter is the new tail, and the head too when the queue was empty. -/
 @[inline] def Notification.withWaiterAppended (n : Notification)
     (waiter : SeLe4n.ThreadId) : Notification :=
   { state := .waiting
-    waitHeadCode := if n.waitHeadCode = 0 then SeLe4n.ThreadId.optCode (some waiter)
-      else n.waitHeadCode
-    waitTailCode := SeLe4n.ThreadId.optCode (some waiter)
+    waitHeadCode := if n.waitHeadCode = 0 then waiter.val else n.waitHeadCode
+    waitTailCode := waiter.val
     hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
     boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
 
 @[simp] theorem Notification.withHeadPopped_waitHead (n : Notification)
-    (next : Option SeLe4n.ThreadId) : (n.withHeadPopped next).waitHead = next := by
-  simp [Notification.withHeadPopped, Notification.waitHead]
+    (next : Option SeLe4n.ThreadId) :
+    (n.withHeadPopped next).waitHead = SeLe4n.ThreadId.linkNorm next := rfl
+
+/-- A stored link is present exactly when its word is nonzero. -/
+private theorem linkCode_ne_zero_iff (o : Option SeLe4n.ThreadId) :
+    (SeLe4n.ThreadId.linkCode o != 0) = (SeLe4n.ThreadId.linkNorm o).isSome := by
+  rcases o with _ | ⟨_ | k⟩ <;> rfl
 
 @[simp] theorem Notification.withHeadPopped_waitTail (n : Notification)
     (next : Option SeLe4n.ThreadId) :
-    (n.withHeadPopped next).waitTail = if next.isSome then n.waitTail else none := by
-  cases next <;> simp only [Notification.withHeadPopped, Notification.waitTail_mk,
-    Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte,
-    SeLe4n.ThreadId.ofOptCode_zero, Notification.ofOptCode_waitTailCode]
+    (n.withHeadPopped next).waitTail =
+      if (SeLe4n.ThreadId.linkNorm next).isSome then n.waitTail else none := by
+  unfold Notification.withHeadPopped
+  rw [Notification.waitTail_mk, linkCode_ne_zero_iff]
+  split <;> rfl
 
 @[simp] theorem Notification.withHeadPopped_state (n : Notification)
     (next : Option SeLe4n.ThreadId) :
-    (n.withHeadPopped next).state = if next.isSome then .waiting else .idle := rfl
+    (n.withHeadPopped next).state =
+      if (SeLe4n.ThreadId.linkNorm next).isSome then .waiting else .idle := by
+  unfold Notification.withHeadPopped; rw [linkCode_ne_zero_iff]
 
 @[simp] theorem Notification.withHeadPopped_pendingBadge (n : Notification)
     (next : Option SeLe4n.ThreadId) : (n.withHeadPopped next).pendingBadge = none := rfl
@@ -4624,26 +4650,25 @@ waiter is the new tail, and the head too when the queue was empty. -/
     (next : Option SeLe4n.ThreadId) : (n.withHeadPopped next).boundTCB = n.boundTCB := rfl
 
 theorem Notification.waitHeadCode_eq_zero_iff (n : Notification) :
-    n.waitHeadCode = 0 ↔ n.waitHead = none := by
-  rw [← Notification.optCode_waitHead]
-  cases n.waitHead <;> simp [SeLe4n.ThreadId.optCode]
+    n.waitHeadCode = 0 ↔ n.waitHead = none :=
+  (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).symm
 
 @[simp] theorem Notification.withWaiterAppended_waitHead (n : Notification)
-    (waiter : SeLe4n.ThreadId) :
+    (waiter : SeLe4n.ThreadId) (hw : waiter ≠ ⟨0⟩) :
     (n.withWaiterAppended waiter).waitHead = some (n.waitHead.getD waiter) := by
   unfold Notification.withWaiterAppended Notification.waitHead
+  rcases waiter with ⟨w⟩
+  have hw0 : w ≠ 0 := fun e => hw (by rw [e])
   by_cases h : n.waitHeadCode = 0
-  · simp [h]
-  · simp only [h, ↓reduceIte]
-    have h' := mt (Notification.waitHeadCode_eq_zero_iff n).mpr h
-    unfold Notification.waitHead at h'
-    cases hc : SeLe4n.ThreadId.ofOptCode n.waitHeadCode with
-    | none => exact absurd hc h'
-    | some t => rfl
+  · simp [h, SeLe4n.ThreadId.ofLinkCode, hw0]
+  · simp [h, SeLe4n.ThreadId.ofLinkCode]
 
 @[simp] theorem Notification.withWaiterAppended_waitTail (n : Notification)
-    (waiter : SeLe4n.ThreadId) : (n.withWaiterAppended waiter).waitTail = some waiter := by
-  simp [Notification.withWaiterAppended, Notification.waitTail]
+    (waiter : SeLe4n.ThreadId) (hw : waiter ≠ ⟨0⟩) :
+    (n.withWaiterAppended waiter).waitTail = some waiter := by
+  rcases waiter with ⟨w⟩
+  have hw0 : w ≠ 0 := fun e => hw (by rw [e])
+  simp [Notification.withWaiterAppended, Notification.waitTail, SeLe4n.ThreadId.ofLinkCode, hw0]
 
 @[simp] theorem Notification.withWaiterAppended_state (n : Notification)
     (waiter : SeLe4n.ThreadId) : (n.withWaiterAppended waiter).state = .waiting := rfl

@@ -277,7 +277,7 @@ theorem notificationWaitPark_preserves_ipcInvariant
                 storeObject_preserves_objects_invExt' st notificationId _ pair hObjInv hStore
               have hInv1 := storeObject_notification_preserves_ipcInvariant st pair.2 notificationId
                 _ hInv hObjInv hStore
-                (notificationWait_result_wellFormed_wait ntfn waiter)
+                (notificationWait_result_wellFormed_wait ntfn waiter (lookupTcb_some_link_ne hLk))
               cases hTcb : storeTcbIpcStateAndMessage pair.2 waiter (.blockedOnNotification notificationId) none with
               | error e => simp
               | ok st'' =>

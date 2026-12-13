@@ -579,8 +579,8 @@ def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) :
               let tail' := if next.isSome then notif.waitTail
                 else if isHead then none else prev
               let notif' : Notification := { notif with
-                waitHeadCode := SeLe4n.ThreadId.optCode head'
-                waitTailCode := SeLe4n.ThreadId.optCode tail'
+                waitHeadCode := SeLe4n.ThreadId.linkCode head'
+                waitTailCode := SeLe4n.ThreadId.linkCode tail'
                 state := if notif.state = .waiting ∧ head'.isNone then .idle else notif.state }
               let st1 := st.rewriteObject oid (.notification notif')
                 (SystemState.rewriteAdmissible_notification hN notif')

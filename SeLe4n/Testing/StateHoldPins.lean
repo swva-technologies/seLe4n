@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 2360 holds in 840 entries. -/
+/-- 2354 holds in 838 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.append._redArg",
       callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 2 }
@@ -530,10 +530,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.notificationFlowGate", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.receiveSlotEndpointRefused",
       callee := "SeLe4n.Kernel.endpointFlowGate", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.removeFromNotificationWaitQueue",
-      callee := "SeLe4n.Kernel.unlinkNtfnNeighbours", count := 4 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.removeFromNotificationWaitQueue",
-      callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.clearNtfnLinks.spec_0", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.replyDonatedAdmits",
       callee := "«a closure»", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.replyDonatedFaultAdmits",

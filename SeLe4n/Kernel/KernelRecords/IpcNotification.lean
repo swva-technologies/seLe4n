@@ -190,13 +190,13 @@ theorem linkNtfnWaiter {st st' : SystemState} {w : SeLe4n.ThreadId} {tail : Opti
   · cases h
   · rename_i st3 h3
     have F1 := modifyTcb (f := fun tcb => { tcb with
-      ntfnPrevCode := SeLe4n.ThreadId.optCode tail, ntfnNextCode := SeLe4n.ThreadId.optCode none })
+      ntfnPrevCode := SeLe4n.ThreadId.linkCode tail, ntfnNextCode := SeLe4n.ThreadId.linkCode none })
       hInv (fun _ => rfl) h3
     unfold relinkNtfnNext modifyTcbOpt at h
     split at h
     · cases h; exact F1
     · exact F1.trans (modifyTcb (f := fun tcb => { tcb with
-        ntfnNextCode := SeLe4n.ThreadId.optCode (some w) }) F1.invExt (fun _ => rfl) h)
+        ntfnNextCode := SeLe4n.ThreadId.linkCode (some w) }) F1.invExt (fun _ => rfl) h)
 
 /-- A notification stored over a notification. -/
 theorem storeNotificationAt {st st' : SystemState} {nid : SeLe4n.ObjId} {n n' : Notification}

@@ -3396,14 +3396,14 @@ private def frozenSuspendOfQueuedSenderLeavesQueue : IO Unit := do
 private def cancelTwoWaiters : IntermediateState :=
   let ntfn : Notification :=
     { state := .waiting, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      waitHeadCode := SeLe4n.ThreadId.optCode (some diffA),
-      waitTailCode := SeLe4n.ThreadId.optCode (some diffB) }
+      waitHeadCode := SeLe4n.ThreadId.linkCode (some diffA),
+      waitTailCode := SeLe4n.ThreadId.linkCode (some diffB) }
   let a := TCB.setIpcState { diffTcb 62 with
     threadState := .BlockedNotif
-    ntfnNextCode := SeLe4n.ThreadId.optCode (some diffB) } (.blockedOnNotification diffNotifId)
+    ntfnNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnNotification diffNotifId)
   let b := TCB.setIpcState { diffTcb 63 with
     threadState := .BlockedNotif
-    ntfnPrevCode := SeLe4n.ThreadId.optCode (some diffA) } (.blockedOnNotification diffNotifId)
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode (some diffA) } (.blockedOnNotification diffNotifId)
   diffAddTcb (diffAddTcb (diffAddTcb
     (Builder.createObject (mkEmptyIntermediateState ()) diffNotifId (.notification ntfn)
       (fun _ h => nomatch h) (fun _ h => nomatch h)) a) b)

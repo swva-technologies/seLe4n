@@ -67,7 +67,7 @@ theorem NtfnLabelsKept.storeHeadPopped {st st1 : SystemState} {nid : SeLe4n.ObjI
   refine notificationLabelsAgree.storeObject hInv hS H
     (notificationLabelsAgree.ntfn_entry (fun u hu => hB u (by simpa using hu)) (fun u hu => ?_)
       (fun u hu => ?_))
-  · simp only [Notification.withHeadPopped_waitHead] at hu
+  · simp only [Notification.withHeadPopped_waitHead, linkNorm_ntfnSuccessor?] at hu
     unfold ntfnSuccessor? at hu
     split at hu
     · rename_i tcb hL
@@ -270,12 +270,16 @@ theorem notificationWaitOnCore {nid : SeLe4n.ObjId} {waiter : SeLe4n.ThreadId} {
                       (fun u hu => by
                         simp only [Notification.waitHead, Notification.withWaiterAppended] at hu
                         split at hu
-                        · simp only [SeLe4n.ThreadId.ofOptCode_optCode, Option.some.injEq] at hu
+                        · have hv : waiter.val ≠ 0 := fun e =>
+                            lookupTcb_some_link_ne hL (by cases waiter; simp_all)
+                          simp only [SeLe4n.ThreadId.ofLinkCode, hv, if_false, Option.some.injEq] at hu
                           subst hu; exact hGate
                         · exact hHd u hu)
                       (fun u hu => by
+                        have hv : waiter.val ≠ 0 := fun e =>
+                          lookupTcb_some_link_ne hL (by cases waiter; simp_all)
                         simp only [Notification.waitTail, Notification.withWaiterAppended,
-                          SeLe4n.ThreadId.ofOptCode_optCode, Option.some.injEq] at hu
+                          SeLe4n.ThreadId.ofLinkCode, hv, if_false, Option.some.injEq] at hu
                         subst hu; exact hGate))
                     have H2 : notificationLabelsAgree ctx s := notificationLabelsAgree.storeObject F1.invExt hSt H1
                       ⟨fun n hn => by

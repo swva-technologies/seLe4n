@@ -549,10 +549,10 @@ successor arrives as its code, so no `Option` is built. -/
 /-- WS-ZA ZA4.7: **the out-of-line signal wake is the specification's.** -/
 theorem signalWoken_eq_perform (st : SystemState) (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (badge : SeLe4n.Badge)
-    (core : CoreId) :
+    (core : CoreId) (hNext : next ≠ some ⟨0⟩) :
     (wakeThread (storeSignalWoken st notificationId waiter next badge) waiter core).1 =
-      performSignalWoken st notificationId waiter (ThreadId.optCode next) badge core := by
+      performSignalWoken st notificationId waiter (ThreadId.linkCode next) badge core := by
   unfold performSignalWoken
-  rw [storeSignalWoken, detachNtfnHead_eq_code, signalPoppedObject_eq_code]
+  rw [storeSignalWoken, detachNtfnHead_eq_code _ _ _ hNext, signalPoppedObject_eq_code]
 
 end SeLe4n.Kernel

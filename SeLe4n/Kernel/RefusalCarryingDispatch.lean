@@ -430,7 +430,7 @@ other signal takes the general arm. -/
           match st.getNotification? notifId with
           | some ntfn =>
               match ntfn.waitHeadCode with
-              | k + 1 =>
+              | k@(_ + 1) =>
                   if signalWakesInPlace st notifId ⟨k⟩ then
                     .ok ((), maybeDonateSchedContextFast (performSignalWoken st notifId ⟨k⟩
                       (ntfnSuccessorCode st ⟨k⟩) cap.signalBadge executingCore) notifId.val k)
@@ -483,15 +483,15 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
           · next k hK =>
             split
             · next hW =>
-              have hHead : ntfn.waitHead = some ⟨k⟩ := by
-                rw [← Notification.ofOptCode_waitHeadCode, hK]; rfl
-              have hWk : signalWokenThread? st notifId = some ⟨k⟩ := by
+              have hHead : ntfn.waitHead = some ⟨k + 1⟩ := by
+                rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
+              have hWk : signalWokenThread? st notifId = some ⟨k + 1⟩ := by
                 simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
               simp only [notificationSignalBoundCrossCoreDispatchChecked, hFlow,
                 ↓reduceIte, hBound, sendSignalOnCore, notificationSignalBoundOnCore,
                 notificationSignalOnCore_eq_impl, notificationSignalOnCoreImpl, hN, hHead, hW,
                 donateToSignalled, hWk]
-              rw [← optCode_ntfnSuccessor?, ← signalWoken_eq_perform,
+              rw [← linkCode_ntfnSuccessor?, ← signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _),
                 maybeDonateSchedContextFast_eq]
             · rfl
           · rfl

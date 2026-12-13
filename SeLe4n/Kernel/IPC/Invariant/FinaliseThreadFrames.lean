@@ -1020,8 +1020,8 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     | some sc =>
       have := (hTB x t sc hTo hb).2
       rw [hR] at this; exact this.elim
-  exact ⟨(SeLe4n.ThreadId.ofOptCode_eq_none_iff _).mp hN.2,
-    (SeLe4n.ThreadId.ofOptCode_eq_none_iff _).mp hN.1, hPN.2, hPN.1, hHd, hRO, hPR, hT⟩
+  exact ⟨(SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.2,
+    (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.1, hPN.2, hPN.1, hHd, hRO, hPR, hT⟩
 
 -- ============================================================================
 -- The context unbind clears the binding

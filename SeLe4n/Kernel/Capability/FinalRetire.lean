@@ -762,7 +762,7 @@ reachable invariants and the binding pair no object names a retirable thread
   | .tcb t =>
     SeLe4n.ThreadId.linkIs t.queueNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.queuePrevCode ⟨v⟩ ||
       t.queuePPrevCode == c + 1 ||
-      t.ntfnNextCode == c || t.ntfnPrevCode == c ||
+      SeLe4n.ThreadId.linkIs t.ntfnNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.ntfnPrevCode ⟨v⟩ ||
       (t.runCoreCode != 0 && t.runCoreCode ≤ Concurrency.numCores &&
         (t.runNextCode == c || t.runPrevCode == c || t.runBucketNextCode == c ||
           t.runBucketPrevCode == c)) ||
@@ -772,7 +772,8 @@ reachable invariants and the binding pair no object names a retirable thread
   | .endpoint ep =>
     SeLe4n.ThreadId.linkIs ep.sendHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.sendTailCode ⟨v⟩ ||
       SeLe4n.ThreadId.linkIs ep.recvHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.recvTailCode ⟨v⟩
-  | .notification n => n.waitHeadCode == c || n.waitTailCode == c || n.boundTCBCode == c
+  | .notification n => SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨v⟩ ||
+      SeLe4n.ThreadId.linkIs n.waitTailCode ⟨v⟩ || n.boundTCBCode == c
   | .reply r => r.callerCode == c
   | .schedContext sc => sc.boundThreadCode == c
   | _ => false

@@ -2421,7 +2421,9 @@ theorem notificationSignal_result_wellFormed_wake
     (ntfn : Notification) (next : Option SeLe4n.ThreadId) :
     notificationQueueWellFormed (ntfn.withHeadPopped next) := by
   unfold notificationQueueWellFormed
-  cases next <;> simp
+  simp only [Notification.withHeadPopped_state, Notification.withHeadPopped_waitHead]
+  generalize SeLe4n.ThreadId.linkNorm next = o
+  cases o <;> simp
 
 theorem notificationSignal_result_wellFormed_merge
     (mergedBadge : SeLe4n.Badge) (b : Nat) (n : Notification) :
@@ -2442,9 +2444,9 @@ theorem notificationWait_result_wellFormed_badge (b : Nat) (n : Notification) :
 /-- WS-G7/F-P11, WS-ZA ZA4.4: notificationWait result notification is
     well-formed (wait path): waiting state, nonempty queue, no badge. -/
 theorem notificationWait_result_wellFormed_wait
-    (ntfn : Notification) (waiter : SeLe4n.ThreadId) :
+    (ntfn : Notification) (waiter : SeLe4n.ThreadId) (hw : waiter ≠ ⟨0⟩) :
     notificationQueueWellFormed (ntfn.withWaiterAppended waiter) := by
-  unfold notificationQueueWellFormed; simp
+  unfold notificationQueueWellFormed; simp [hw]
 
 -- ============================================================================
 -- WS-L3/L3-C: ipcState-queue consistency invariant

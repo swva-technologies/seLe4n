@@ -1057,12 +1057,12 @@ theorem unlinkNtfnNeighbours_hidden (ctx : LabelingContext) (observer : IfObserv
     | some b => exact hStep s b _ hInv (hN b rfl)
   | some p =>
     obtain ⟨h1, i1⟩ := hStep s p (fun t => { t with
-      ntfnNextCode := SeLe4n.ThreadId.optCode next }) hInv (hP p rfl)
+      ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv (hP p rfl)
     cases next with
     | none => exact ⟨h1, i1⟩
     | some b =>
       obtain ⟨h2, i2⟩ := hStep _ b (fun t => { t with
-        ntfnPrevCode := SeLe4n.ThreadId.optCode (some p) }) i1 (hN b rfl)
+        ntfnPrevCode := SeLe4n.ThreadId.linkCode (some p) }) i1 (hN b rfl)
       exact ⟨h1.trans h2, i2⟩
 
 /-- **A notification waiter's in-place cancel is invisible** when the

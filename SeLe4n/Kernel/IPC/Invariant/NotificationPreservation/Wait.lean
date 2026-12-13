@@ -515,7 +515,7 @@ theorem notificationWait_preserves_notificationWaiterConsistent
     have hNW : notificationId ≠ waiter.toObjId := by intro e; rw [e, hW0] at hN; cases hN
     have hNT : ∀ t, ntfn.waitTail = some t → notificationId ≠ t.toObjId := by
       intro t ht e; obtain ⟨tt, hTt, _⟩ := hTailC t ht; rw [← e, hN] at hTt; cases hTt
-    refine notificationWaiterConsistent_of_append hConsist hN hW0 hWNB ?_ ?_ ?_ ?_
+    refine notificationWaiterConsistent_of_append hConsist hN hW0 (lookupTcb_some_link_ne hLk) hWNB ?_ ?_ ?_ ?_
     · rw [hO _ hNW hNT]; exact hPN
     · exact ⟨_, hTwF, TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTwE, by simp, by simp⟩
     · intro t ttcb ht hTt
@@ -526,7 +526,7 @@ theorem notificationWait_preserves_notificationWaiterConsistent
       obtain ⟨tt', hTtP', hTtE⟩ := KernelObject.map_withoutRunLinks_tcb (hPO _ htn htw) hTt
       rw [hTtP'] at hTtP; cases hTtP
       exact ⟨_, hTtF, TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hTtE,
-        TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnPrev hTtE, by simp⟩
+        TCB.proj_eq_of_withoutRunLinks_eq TCB.ntfnPrev hTtE, by simp [lookupTcb_some_link_ne hLk]⟩
     · intro x hxn hxw hxt
       rw [hO x hxw hxt, hPO x hxn hxw]
 

@@ -355,8 +355,8 @@ rewritten where it stands. -/
   | .notification n =>
     let head' := if isHead then next else n.waitHead
     .notification { n with
-      waitHeadCode := SeLe4n.ThreadId.optCode head'
-      waitTailCode := SeLe4n.ThreadId.optCode
+      waitHeadCode := SeLe4n.ThreadId.linkCode head'
+      waitTailCode := SeLe4n.ThreadId.linkCode
         (if next.isSome then n.waitTail else if isHead then none else prev)
       state := if n.state = .waiting ∧ head'.isNone then .idle else n.state }
   | o => o
@@ -865,21 +865,10 @@ noncomputable def finaliseThreadCancel (st : SystemState) (tid : SeLe4n.ThreadId
     | _ => st
   | none => st
 
-/-- Whether a notification's queue is headed by `t`, read off its head code. -/
-theorem Notification.waitHeadCode_beq (ntfn : Notification) (t : SeLe4n.ThreadId) :
-    (ntfn.waitHeadCode == t.val + 1) = (ntfn.waitHead == some t) := by
-  unfold Notification.waitHead
-  cases hw : ntfn.waitHeadCode with
-  | zero => simp [SeLe4n.ThreadId.ofOptCode]
-  | succ w =>
-    simp only [SeLe4n.ThreadId.ofOptCode]
-    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
-    constructor
-    · intro h
-      have hv : w = t.val := by omega
-      rw [hv]
-    · intro h
-      rw [← Option.some.inj h]
+/-- Whether a notification's queue is headed by `t`, read off its head word. -/
+theorem Notification.waitHeadCode_linkIs (ntfn : Notification) (t : SeLe4n.ThreadId) :
+    SeLe4n.ThreadId.linkIs ntfn.waitHeadCode t = (ntfn.waitHead == some t) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, ← SeLe4n.ThreadId.ofLinkCode_eq_some_iff]; rfl
 
 /-- **`finaliseThreadCancel` as compiled**: the notification cancel is its
 in-place writes (`storeNotificationBlockedCancelled`,
@@ -895,7 +884,7 @@ def finaliseThreadCancelImpl (st : SystemState) (tid : SeLe4n.ThreadId) : System
       match st.getNotification? n with
       | some ntfn =>
         if notificationWaiterCancellable st n tid t then
-          storeNotificationBlockedCancelled st n tid (ntfn.waitHeadCode == tid.val + 1) t.ntfnPrev
+          storeNotificationBlockedCancelled st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid) t.ntfnPrev
             t.ntfnNext
         else st
       | none => st
@@ -917,7 +906,7 @@ def finaliseThreadCancelImpl (st : SystemState) (tid : SeLe4n.ThreadId) : System
       split
       · rename_i ntfn hN
         split
-        · rw [Notification.waitHeadCode_beq]; exact cancelIpcBlocking_notification_inPlace hN hT hB
+        · rw [Notification.waitHeadCode_linkIs]; exact cancelIpcBlocking_notification_inPlace hN hT hB
         · rfl
       · rfl
     all_goals rfl
