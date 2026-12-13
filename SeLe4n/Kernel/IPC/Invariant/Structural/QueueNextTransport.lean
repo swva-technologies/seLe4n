@@ -499,8 +499,7 @@ theorem storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
     (hObjInv : st.objects.invExt)
     (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
     (h : queuePPrevAgreesWithPrev st)
-    (hPrev : prev ≠ some ⟨0⟩ := by first | (simp; done) | assumption |
-      (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hPrev : prev ≠ some ⟨0⟩) :
     queuePPrevAgreesWithPrev st' := by
   unfold storeTcbQueueLinks modifyTcb at hStep
   cases hLk : lookupTcb st tid with
@@ -1955,7 +1954,7 @@ theorem endpointQueuePopHead_preserves_dualQueueSystemInvariant
                   storeTcbQueueLinks_clearing_preserves_tcbQueueChainAcyclic
                   pair.2 st3 headTid none none hObjInvEp hSt2 hAcycEp,
                   storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
-                  pair.2 st3 headTid none none none (by simp) hObjInvEp hSt2 hPPEp,
+                  pair.2 st3 headTid none none none (by simp) hObjInvEp hSt2 hPPEp (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)),
                   hHDSt3⟩
                 intro epId' ep' hObj'
                 have hObj1 := storeTcbQueueLinks_endpoint_backward pair.2 st3 headTid none none none
@@ -2131,9 +2130,9 @@ theorem endpointQueuePopHead_preserves_dualQueueSystemInvariant
                       st pairB.2 endpointId _ (fun _ h => by cases h) hObjInv hStoreEpB hPP
                     have hPPSt2 := storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
                       pairB.2 st2 nextTid none (some QueuePPrev.endpointHead) nextTcb.queueNext
-                      (by simp) hObjInvB hStN hPPEpB
+                      (by simp) hObjInvB hStN hPPEpB (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                     have hPPSt3 := storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
-                      st2 st3 headTid none none none (by simp) hObjInvSt2B hClH hPPSt2
+                      st2 st3 headTid none none none (by simp) hObjInvSt2B hClH hPPSt2 (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                     -- **PR #897 review (`v0.35.106`)**: the fifth conjunct.  Only
                     -- `endpointId`'s record changed, and its new head is `nextTid`,
                     -- which heads no pre-state queue because it has a predecessor
@@ -2411,7 +2410,7 @@ theorem endpointQueueEnqueue_preserves_dualQueueSystemInvariant
                     pairA.2 stA enqueueTid none (some QueuePPrev.endpointHead) none
                     (by simp) hObjInvA hSt2
                     (storeObject_nonTcb_preserves_queuePPrevAgreesWithPrev st pairA.2
-                      endpointId _ (fun _ h => by cases h) hObjInv hStoreEp hPP)
+                      endpointId _ (fun _ h => by cases h) hObjInv hStoreEp hPP) (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                   have hEpBackA : ∀ (k : SeLe4n.ObjId) (e : Endpoint), k ≠ endpointId →
                       stA.objects[k]? = some (.endpoint e) → st.objects[k]? = some (.endpoint e) := by
                     intro k e hNe hE
@@ -2611,10 +2610,10 @@ theorem endpointQueueEnqueue_preserves_dualQueueSystemInvariant
                         -- the measure of how narrow the change is and the
                         -- reason the copy had to go.
                         (queueLinkPairAgrees_of_tcb (hPPEpB2 tailTid tailTcb hTailInPB))
-                        hObjInvB hSt2B hPPEpB2
+                        hObjInvB hSt2B hPPEpB2 (by simp)
                       have hPPB := storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
                         st2B st3B enqueueTid (some tailTid) (some (QueuePPrev.tcbNext tailTid)) none
-                        (by simp) hObjInv2B hSt3B hPPTail
+                        (by simp) hObjInv2B hSt3B hPPTail (by simpa using hTailNe0)
                       -- **PR #897 review (`v0.35.106`)**: the fifth conjunct.  An
                       -- enqueue onto a NON-empty queue moves only the `tail`, so no
                       -- head changes at all and the disjointness is a transport.

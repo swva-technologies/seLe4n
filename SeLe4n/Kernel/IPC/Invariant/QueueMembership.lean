@@ -1453,8 +1453,7 @@ theorem storeTcbQueueLinks_stored_queueNext
     (next : Option SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
     (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
-    (hLink : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption |
-      (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hLink : next ≠ some ⟨0⟩) :
     ∃ tcb', st'.objects[tid.toObjId]? = some (.tcb tcb') ∧ tcb'.queueNext = next := by
   unfold storeTcbQueueLinks modifyTcb at hStep
   cases hLookup : lookupTcb st tid with
@@ -1501,8 +1500,7 @@ theorem storeTcbQueueLinks_stored_queuePrev
     (next : Option SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
     (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
-    (hLink : prev ≠ some ⟨0⟩ := by first | (simp; done) | assumption |
-      (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hLink : prev ≠ some ⟨0⟩) :
     ∃ tcb', st'.objects[tid.toObjId]? = some (.tcb tcb') ∧ tcb'.queuePrev = prev := by
   unfold storeTcbQueueLinks modifyTcb at hStep
   cases hLookup : lookupTcb st tid with
@@ -1936,7 +1934,7 @@ theorem endpointQueueEnqueue_thread_reachable
                   have hInv2 := storeTcbQueueLinks_preserves_objects_invExt pair.2 st2 tailTid _ _ _ hInv1 hLink1
                   -- tailTid's queueNext = some tid in st2 (after link1)
                   obtain ⟨tailTcb', hTailPost1, hTailQN⟩ :=
-                    storeTcbQueueLinks_stored_queueNext pair.2 st2 tailTid _ _ (some tid) hInv1 hLink1
+                    storeTcbQueueLinks_stored_queueNext pair.2 st2 tailTid _ _ (some tid) hInv1 hLink1 (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                   -- tailTid's TCB survives link2 (link2 modifies tid, not tailTid)
                   -- Derive tailTid ≠ tid from hNotTail
                   have hNeTailTid : tailTid.toObjId ≠ tid.toObjId := by
@@ -2048,7 +2046,7 @@ theorem endpointQueuePopHead_preserves_non_head_queueNext
                         exact hPrev1
                       -- storeTcbQueueLinks preserved queueNext = nextTcb.queueNext = prevTcb.queueNext
                       obtain ⟨tcb', hTcb', hQN'⟩ :=
-                        storeTcbQueueLinks_stored_queueNext pair.2 st2 nextTid _ _ nextTcb.queueNext hInv1 hLink
+                        storeTcbQueueLinks_stored_queueNext pair.2 st2 nextTid _ _ nextTcb.queueNext hInv1 hLink (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                       rw [← hPrevNext] at hTcb'
                       have hTcb'3 : st3.objects[prev.toObjId]? = some (.tcb tcb') := by
                         rw [storeTcbQueueLinks_preserves_objects_ne st2 st3 headTid _ _ _ prev.toObjId

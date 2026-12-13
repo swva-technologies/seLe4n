@@ -2166,8 +2166,7 @@ theorem storeTcbQueueLinks_tcb_queueNext_backward
     (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
     (y : SeLe4n.ThreadId) (tcb' : TCB)
     (hTcb' : st'.objects[y.toObjId]? = some (.tcb tcb'))
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption |
-      (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     ∃ tcb, st.objects[y.toObjId]? = some (.tcb tcb) ∧
       (tcb.queueNext = tcb'.queueNext ∨ tcb'.queueNext = next) := by
   by_cases hEq : y.toObjId = tid.toObjId
@@ -2176,7 +2175,7 @@ theorem storeTcbQueueLinks_tcb_queueNext_backward
       | none => exfalso; unfold storeTcbQueueLinks modifyTcb at hStep; rw [hL] at hStep; simp at hStep
       | some t => exact ⟨t, lookupTcb_some_objects st tid t hL⟩
     obtain ⟨tcbS, hTcbS, hQNS⟩ :=
-      storeTcbQueueLinks_stored_queueNext st st' tid prev pprev next hObjInv hStep
+      storeTcbQueueLinks_stored_queueNext st st' tid prev pprev next hObjInv hStep hNext
     rw [hEq] at hTcb'
     rw [hTcbS] at hTcb'
     obtain rfl : tcbS = tcb' := by simpa using hTcb'
@@ -2249,7 +2248,7 @@ theorem endpointQueueEnqueue_tcb_queueNext_backward_ne
                     rw [storeTcbQueueLinks_preserves_objects_ne st2 st' enqueueTid (some tailTid)
                       (some (.tcbNext tailTid)) none anyTid.toObjId hNe hInv2 hStep] at hTcb'
                     obtain ⟨tcb2, hTcb2, hDisj⟩ := storeTcbQueueLinks_tcb_queueNext_backward pair.2 st2
-                      tailTid tailTcb.queuePrev tailTcb.queuePPrev (some enqueueTid) hInv1 hLink1 anyTid tcb' hTcb'
+                      tailTid tailTcb.queuePrev tailTcb.queuePPrev (some enqueueTid) hInv1 hLink1 anyTid tcb' hTcb' (by simp only [ne_eq, Option.some.injEq]; exact hEnqNe0)
                     by_cases hEqEp : anyTid.toObjId = endpointId
                     · rw [hEqEp] at hTcb2
                       rw [storeObject_objects_eq' st endpointId _ pair hObjInv hStore] at hTcb2; cases hTcb2

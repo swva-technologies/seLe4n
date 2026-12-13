@@ -1300,6 +1300,42 @@ structure Report where
 
 def callCount (c : Calls) : Nat := c.fold (fun a _ v => a + v.size) 0
 
+/-- The type the compiler's mono phase gives a value whose type it erased. -/
+def isAnyType (t : Lean.Expr) : Bool := t.isConstOf ``lcAny
+
+/-- A value of type `t` is never a runtime array: `t` is an inductive the
+runtime does not represent as an array, whose values are its own constructor
+objects or scalars, or a trivial structure (one the compiler represents by its
+one relevant field) whose field cannot be one either. Anything this cannot
+decide (a type variable, a function type, a field depending on another) is
+reported as possibly an array. -/
+partial def cannotBeArray (t : Lean.Expr) (fuel : Nat := 8) : CoreM Bool := do
+  if fuel == 0 then return false
+  let t ← unfoldHead t
+  let .const c _ := t.getAppFn | return false
+  if c == ``Array || c == ``Vector then return false
+  let some (.inductInfo _) := (← getEnv).find? c | return false
+  let some info ← Lean.Compiler.LCNF.hasTrivialStructure? c | return true
+  let some (.ctorInfo ci) := (← getEnv).find? info.ctorName | return false
+  let args := t.getAppArgs
+  if args.size != info.numParams then return false
+  let mut ty := ci.type
+  for a in args do
+    let .forallE _ _ b _ := ty | return false
+    ty := b.instantiate1 a
+  for _ in [0:info.fieldIdx] do
+    let .forallE _ _ b _ := ty | return false
+    ty := b
+  let .forallE _ d _ _ := ty | return false
+  if d.hasLooseBVars then return false
+  cannotBeArray d (fuel - 1)
+
+/-- The runtime's array element reads: each returns one element of the array it
+is handed (its second IR argument, after the erased element type), so the
+element types of that array's type are the result's types. -/
+def arrayElementReaders : List Name :=
+  [``Array.getInternalBorrowed, ``Array.getInternal, ``Array.get!Internal, ``Array.uget]
+
 /-- The hold analysis over a closed set of IR declarations (bodies and externs).
 `mono` gives each declaration's mono-phase body, which decides its closure
 applications by type; the rest are resolved by flow or reported unresolved. -/
@@ -1509,6 +1545,30 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
       while grew do
         grew := false
         for (x, df) in info.defs.toList do
+          -- an element read of an array (`Array.getInternalBorrowed`, the
+          -- read `Vector.get` and `a[i]` compile to, and its kin) is one of the
+          -- array's elements: its types are the element types of the array's.
+          -- The extern's signature is parametric in the element type, so only
+          -- the array's own type (from its projection path) can say it
+          if let .expr (.fap c ys) := df then
+            if arrayElementReaders.contains c && (tys.getD x #[]).all isAnyType then
+              if let some (IR.Arg.var a) := ys[1]? then
+                if let some ats := tys.get? a.idx then
+                  let mut ets : Option (Array Lean.Expr) := some #[]
+                  for t in ats do
+                    let t ← unfoldHead t
+                    match t.getAppFn, t.getAppArgs with
+                    | .const ``Array _, #[e] => ets := ets.map (·.push e)
+                    | .const ``Vector _, #[e, _] => ets := ets.map (·.push e)
+                    | _, _ =>
+                      -- the array's types come from a projection path over
+                      -- every constructor with that field, so a candidate the
+                      -- array cannot be is dropped; any other fails closed
+                      if !(← cannotBeArray t) then ets := none
+                  if let some es := ets then
+                    if !es.isEmpty && !es.all isAnyType then
+                      tys := tys.insert x es
+                      grew := true
           if tys.contains x then continue
           if let .join args := df then
             let vs := args.filterMap argVar

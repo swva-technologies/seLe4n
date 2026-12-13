@@ -293,7 +293,7 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     (sender : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) (stcb rt : TCB) (count : Nat)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     (match receiveTransferCaps (frameCapRequestOf st stcb count) (some endpointId)
         (capTargetOf st rt)
         (wakeThread (storeSendRendezvous st endpointId r next
@@ -389,7 +389,7 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
     (count : Nat) (hNe : caller ≠ r)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
         (storeCallRendezvous st endpointId caller r next rid
@@ -410,7 +410,7 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     (fun i Y => finishCallCapsLong i Y r core layout rf len caller badgeWord badged)
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
-    storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe]
+    storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
   generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core = X
     at hA
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
@@ -453,7 +453,7 @@ theorem callNoReplyCaps_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
     (hReady : ∃ t, (storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next)
       core).getTcb? r = some t ∧ t.ipcState = .ready)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
         (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r next
@@ -476,7 +476,7 @@ theorem callNoReplyCaps_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n
       (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
       (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3))
   simp only at hK
-  rw [hK, hA.frameCapRequestOf, hA.capTargetOf, storeCallNoReply_eq_hold _ _ _ _ _ _ _ _]
+  rw [hK, hA.frameCapRequestOf, hA.capTargetOf, storeCallNoReply_eq_hold _ _ _ _ _ _ _ _ hNext]
   generalize storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next) core = X
     at hA hReady
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]

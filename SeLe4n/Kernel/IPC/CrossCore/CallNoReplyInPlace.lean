@@ -100,7 +100,7 @@ core, the caller descheduled and `Inactive`, at its restart PC when `rewind`. -/
 none, the message written in afterwards. -/
 theorem storeSendRendezvous_eq_hold (st : SystemState) (endpointId : SeLe4n.ObjId)
     (r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (msg : IpcMessage)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     storeSendRendezvous st endpointId r next msg =
       (storeSendRendezvousReady st endpointId r (ThreadId.linkCode next)).mapTcbInPlace r
         (holdMessage msg) := by
@@ -115,13 +115,13 @@ the message written in afterwards. -/
 theorem storeCallNoReply_eq_hold (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (rewind : Bool) (next : Option SeLe4n.ThreadId)
     (msg : IpcMessage) (core : CoreId)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     descheduleInactive (wakeThread (storeSendRendezvous st endpointId r next msg) r core).1
         caller rewind core =
       (storeCallNoReplyReady st endpointId caller r rewind (ThreadId.linkCode next) core).mapTcbInPlace r
         (holdMessage msg) := by
   unfold storeCallNoReplyReady descheduleInactive
-  rw [storeSendRendezvous_eq_hold _ _ _ _ _, wakeThread_msg _ _ _ _ _ _ _]
+  rw [storeSendRendezvous_eq_hold _ _ _ _ _ hNext, wakeThread_msg _ _ _ _ _ _ _]
   dsimp only
   rw [removeRunnableOnCore_msg, updateTcb_msg r id (fun _ => some msg) id _ caller (TCB.inactiveAfterCall rewind)
     (fun _ _ => rfl)]
@@ -231,7 +231,7 @@ theorem stageWokenDelivery_callNoReply (st : SystemState) (endpointId : SeLe4n.O
     (hSz : Architecture.regMessageLength layout len ≤ 4)
     (hReady : ∃ t, (storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next)
       core).getTcb? r = some t ∧ t.ipcState = .ready)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r next
           { registers := Architecture.regMessageBody layout rf len,
@@ -242,7 +242,7 @@ theorem stageWokenDelivery_callNoReply (st : SystemState) (endpointId : SeLe4n.O
         f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 := by
   obtain ⟨t, hT, hR⟩ := hReady
   unfold performCallNoReplyDelivered
-  rw [storeCallNoReply_eq_hold _ _ _ _ _ _ _ _,
+  rw [storeCallNoReply_eq_hold _ _ _ _ _ _ _ _ hNext,
     Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),

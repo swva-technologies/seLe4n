@@ -290,7 +290,7 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
     (count : Nat) (hNe : caller ≠ r)
     (hSz : Architecture.regMessageLength layout len ≤ 4)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
         (storeCallRendezvous st endpointId caller r next rid
@@ -311,7 +311,7 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     endpointId ctcb count rt (fun i Y => finishCallCaps i Y r core layout rf len badgeWord badged)
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
-    storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe]
+    storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]
   generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core = X
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
@@ -424,7 +424,7 @@ theorem callNoReplyCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.Obj
     (hSz : Architecture.regMessageLength layout len ≤ 4)
     (hReady : ∃ t, (storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next)
       core).getTcb? r = some t ∧ t.ipcState = .ready)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
         (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r next
@@ -446,7 +446,7 @@ theorem callNoReplyCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.Obj
       (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
       (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3))
   simp only at hK
-  rw [hK, hA.frameCapRequestOf, hA.capTargetOf, storeCallNoReply_eq_hold _ _ _ _ _ _ _ _]
+  rw [hK, hA.frameCapRequestOf, hA.capTargetOf, storeCallNoReply_eq_hold _ _ _ _ _ _ _ _ hNext]
   generalize storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next) core = X
     at hReady
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]

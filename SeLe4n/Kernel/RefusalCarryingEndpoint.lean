@@ -396,7 +396,7 @@ theorem callDispatchChecked_inPlace_inert (ctx : LabelingContext) (st : SystemSt
     core hM hE hH hT hRid hGr hG
   obtain ⟨s, hC, hW⟩ := endpointCallWithCapsOnCore_inert endpointId caller r payload core st
     _ _ hEq (by simp only [hEp, Option.bind_some, hH]) hInert
-    (getCNode?_storeCallRendezvous st endpointId caller r rt.queueNext rid msg core
+    (getCNode?_storeCallRendezvous (hNext := TCB.queueNext_ne_reserved _) st endpointId caller r rt.queueNext rid msg core
       (callTakesReplyInPlace_ne ((callWakesInPlace_takesReply hG).1)))
   obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff caller).mpr hCRes)
   obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff r).mpr hRRes)
@@ -1312,7 +1312,7 @@ theorem sendRendezvous_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjI
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (hSz : Architecture.regMessageLength layout len ≤ 4)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (clearWokenReceiverStashPure (some r)
           (wakeThread (storeSendRendezvous st endpointId r next
@@ -1348,7 +1348,7 @@ theorem sendRendezvous_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n.
     (sender : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (clearWokenReceiverStashPure (some r)
           (wakeThread (storeSendRendezvous st endpointId r next
@@ -1534,7 +1534,7 @@ theorem endpointSendCheckedArmR_eq_general (ctx : LabelingContext)
                   (hMsg _ _ _ hS) (hReq _ _ _ _) hE hH hT hS hW hFlow]
                 simp only
                 rw [← TCB.linkCode_queueNext,
-                  ← sendRendezvous_eq_delivered _ _ _ _ _ _ _ _ _ _ hSz]
+                  ← sendRendezvous_eq_delivered (hNext := TCB.queueNext_ne_reserved _) _ _ _ _ _ _ _ _ _ _ hSz]
                 rfl
               · have hGt := (decodeSyscallArgsFromState_of_routedSendLong st tid _ rf 32 capAddr
                   mi hR).1
@@ -1549,7 +1549,7 @@ theorem endpointSendCheckedArmR_eq_general (ctx : LabelingContext)
                   (hMsg _ _ _ hS) (hReq _ _ _ _) hE hH hT hS hW hFlow]
                 simp only
                 rw [← TCB.linkCode_queueNext,
-                  ← sendRendezvous_eq_delivered _ _ _ _ _ _ _ _ _ _ hSz]
+                  ← sendRendezvous_eq_delivered (hNext := TCB.queueNext_ne_reserved _) _ _ _ _ _ _ _ _ _ _ hSz]
                 rfl
             · next hLong =>
               rcases hR with hR | ⟨hR, hRead⟩ | ⟨mi0, -, hMi, -⟩
@@ -1560,7 +1560,7 @@ theorem endpointSendCheckedArmR_eq_general (ctx : LabelingContext)
                   (hMsg _ _ _ hS) (hReq _ _ _ _) hE hH hT hS hW hFlow]
                 simp only
                 rw [← TCB.linkCode_queueNext,
-                  ← sendRendezvous_eq_deliveredLong _ _ _ _ _ _ _ _ _ _ _ rfl (by omega)]
+                  ← sendRendezvous_eq_deliveredLong (hNext := TCB.queueNext_ne_reserved _) _ _ _ _ _ _ _ _ _ _ _ rfl (by omega)]
                 rfl
               · subst hMi; exact absurd (Nat.le_refl 4) hLong
           · rfl
@@ -1898,7 +1898,7 @@ theorem endpointCallCheckedArmR_eq_general (ctx : LabelingContext)
                 ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
                 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hW
               rw [← TCB.linkCode_queueNext] at hRdy ⊢
-              rw [← stageWokenDelivery_callNoReply _ _ _ _ _ _ _ _ _ _ _ hSz hRdy]
+              rw [← stageWokenDelivery_callNoReply (hNext := TCB.queueNext_ne_reserved _) _ _ _ _ _ _ _ _ _ _ _ hSz hRdy]
               rfl
             · rfl
           split
@@ -2182,7 +2182,7 @@ theorem endpointCallLongCheckedArmR_eq_general (ctx : LabelingContext)
                 ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
                 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hW
               rw [← TCB.linkCode_queueNext] at hRdy ⊢
-              rw [← stageWokenDelivery_callNoReply_long st epId tid r rt.queueNext
+              rw [← stageWokenDelivery_callNoReply_long (hNext := TCB.queueNext_ne_reserved _) st epId tid r rt.queueNext
                 SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore hSz (by omega) hRdy]
               rfl
             · rfl
@@ -2199,7 +2199,7 @@ theorem endpointCallLongCheckedArmR_eq_general (ctx : LabelingContext)
                 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRid hGr hW hFlow
               simp only [endpointCallCheckedArmGeneralR, hTgt, hE, Option.bind_some, hH, hD]
               rw [← TCB.linkCode_queueNext]
-              rw [← stageWokenDelivery_performCallRendezvous_long st epId tid r rt.queueNext rid
+              rw [← stageWokenDelivery_performCallRendezvous_long (hNext := TCB.queueNext_ne_reserved _) st epId tid r rt.queueNext rid
                 SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore
                 (callTakesReplyInPlace_ne ((callWakesInPlace_takesReply hW).1)) hSz (by omega)]
               rfl
@@ -3445,7 +3445,7 @@ theorem endpointSendCapsCheckedArmR_eq_general (ctx : LabelingContext)
                     (by simp only [hE, Option.bind_some, hH]) hS (hFrame stcb hS) hR hGt
                     (hRead hGt),
                   receiverCapTarget?_eq_capTargetOf hT, hb]
-                have hEq := sendRendezvousCaps_eq_deliveredLong st epId r rt.queueNext
+                have hEq := sendRendezvousCaps_eq_deliveredLong (hNext := TCB.queueNext_ne_reserved _) st epId r rt.queueNext
                   SeLe4n.arm64DefaultLayout rf mi.length tid cap.badgeWord cap.badged executingCore
                   stcb rt (if cap.rights.mem .grant then routedExtraCaps rf else 0) rfl
                   (by omega)
@@ -3477,7 +3477,7 @@ theorem endpointSendCapsCheckedArmR_eq_general (ctx : LabelingContext)
               rw [hD]
               simp only [hC]
               rw [← TCB.linkCode_queueNext,
-                ← sendRendezvous_eq_delivered _ _ _ _ _ _ _ _ _ _ hSz]
+                ← sendRendezvous_eq_delivered (hNext := TCB.queueNext_ne_reserved _) _ _ _ _ _ _ _ _ _ _ hSz]
               rfl
             · split
               · next stcb hS =>
@@ -3491,7 +3491,7 @@ theorem endpointSendCapsCheckedArmR_eq_general (ctx : LabelingContext)
                   TransferringFrameRouted.sendCapRequest (epId := epId) (r := r) _ _ _
                     (by simp only [hE, Option.bind_some, hH]) hS (hFrame stcb hS) hTr hShort,
                   receiverCapTarget?_eq_capTargetOf hT, hb]
-                have hEq := sendRendezvousCaps_eq_delivered st epId r rt.queueNext
+                have hEq := sendRendezvousCaps_eq_delivered (hNext := TCB.queueNext_ne_reserved _) st epId r rt.queueNext
                   SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore
                   stcb rt (if cap.rights.mem .grant then routedExtraCaps rf else 0) hSz
                 rw [TCB.linkCode_queueNext] at hEq
@@ -3704,7 +3704,7 @@ theorem endpointCallCapsCheckedArmR_eq_general (ctx : LabelingContext)
                     ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
                     ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hW
                   rw [← TCB.linkCode_queueNext] at hRdy
-                  have hEq := callNoReplyCaps_eq_delivered st epId tid r rt.queueNext
+                  have hEq := callNoReplyCaps_eq_delivered (hNext := TCB.queueNext_ne_reserved _) st epId tid r rt.queueNext
                     SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore
                     ctcb rt (if cap.rights.mem .grant then routedExtraCaps rf else 0) hSz hRdy
                   rw [TCB.linkCode_queueNext] at hEq
@@ -3741,7 +3741,7 @@ theorem endpointCallCapsCheckedArmR_eq_general (ctx : LabelingContext)
                     ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
                     ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hW
                   rw [← TCB.linkCode_queueNext] at hRdy
-                  have hEq := callNoReplyCaps_eq_deliveredLong st epId tid r rt.queueNext
+                  have hEq := callNoReplyCaps_eq_deliveredLong (hNext := TCB.queueNext_ne_reserved _) st epId tid r rt.queueNext
                     SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore
                     ctcb rt (if cap.rights.mem .grant then routedExtraCaps rf else 0) rfl
                     (by omega) hRdy
@@ -3787,7 +3787,7 @@ theorem endpointCallCapsCheckedArmR_eq_general (ctx : LabelingContext)
                       (by simp only [hE, Option.bind_some, hH]) hS (hFrame ctcb hS) hR hGt
                       (hRead hGt),
                     receiverCapTarget?_eq_capTargetOf hT, hb]
-                  have hEq := callRendezvousCaps_eq_deliveredLong st epId tid r rt.queueNext rid
+                  have hEq := callRendezvousCaps_eq_deliveredLong (hNext := TCB.queueNext_ne_reserved _) st epId tid r rt.queueNext rid
                     SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore
                     ctcb rt (if cap.rights.mem .grant then routedExtraCaps rf else 0)
                     (callTakesReplyInPlace_ne ((callWakesInPlace_takesReply hW).1)) rfl (by omega)
@@ -3835,7 +3835,7 @@ theorem endpointCallCapsCheckedArmR_eq_general (ctx : LabelingContext)
                   rw [hD, TransferringFrameRouted.sendCapRequest (epId := epId) (r := r) _ _ _
                       (by simp only [hE, Option.bind_some, hH]) hS (hFrame ctcb hS) hTr hShort,
                     receiverCapTarget?_eq_capTargetOf hT, hb]
-                  have hEq := callRendezvousCaps_eq_delivered st epId tid r rt.queueNext rid
+                  have hEq := callRendezvousCaps_eq_delivered (hNext := TCB.queueNext_ne_reserved _) st epId tid r rt.queueNext rid
                     SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore
                     ctcb rt (if cap.rights.mem .grant then routedExtraCaps rf else 0)
                     (callTakesReplyInPlace_ne ((callWakesInPlace_takesReply hW).1)) hSz

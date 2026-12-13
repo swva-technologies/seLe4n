@@ -322,7 +322,7 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) (hNe : caller ≠ r)
     (hSz : Architecture.regMessageLength layout len ≤ 4)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome
           { registers := Architecture.regMessageBody layout rf len,
@@ -331,7 +331,7 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
       performCallDonatingDelivered st endpointId caller r (ThreadId.linkCode next) rid scId
         donorHome doneeHome layout rf len badgeWord badged core := by
   unfold performCallDonating performCallDonatingDelivered
-  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe,
+  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
     migrateSchedContextReplenishment_mapTcbInPlace,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
@@ -359,7 +359,7 @@ theorem callRendezvousDonatingDelivered_eq (st : SystemState) (endpointId : SeLe
   · next hSz =>
     rw [← TCB.linkCode_queueNext]
     exact (stageWokenDelivery_performCallDonating _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-       (callTakesReplyInPlace_ne hG.1) hSz).symm
+       (callTakesReplyInPlace_ne hG.1) hSz (TCB.queueNext_ne_reserved _)).symm
   · unfold callDonatingStaged
     rw [TCB.ofLinkCode_queueNextCode]
 

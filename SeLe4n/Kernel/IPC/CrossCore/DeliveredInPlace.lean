@@ -131,7 +131,7 @@ theorem storeCallRendezvous_eq_hold (st : SystemState) (endpointId : SeLe4n.ObjI
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId)
     (hNe : caller ≠ r)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     storeCallRendezvous st endpointId caller r next rid msg core =
       (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid
         core).mapTcbInPlace r (holdMessage msg) := by
@@ -187,7 +187,7 @@ theorem stageWokenDelivery_performCallRendezvous (st : SystemState) (endpointId 
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) (hNe : caller ≠ r)
     (hSz : Architecture.regMessageLength layout len ≤ 4)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (performCallRendezvous st endpointId caller r next rid
           { registers := Architecture.regMessageBody layout rf len,
@@ -196,7 +196,7 @@ theorem stageWokenDelivery_performCallRendezvous (st : SystemState) (endpointId 
       performCallDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core := by
   unfold performCallRendezvous performCallDelivered
-  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe,
+  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz),
@@ -404,7 +404,7 @@ theorem callRendezvousDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId
   · next hSz =>
     rw [← TCB.linkCode_queueNext]
     exact (stageWokenDelivery_performCallRendezvous _ _ _ _ _ _ _ _ _ _ _ _
-       (callTakesReplyInPlace_ne hG) hSz).symm
+       (callTakesReplyInPlace_ne hG) hSz (TCB.queueNext_ne_reserved _)).symm
   · unfold callRendezvousStaged; rfl
 
 /-- The rendezvous of a reply longer than four words, its message read from the

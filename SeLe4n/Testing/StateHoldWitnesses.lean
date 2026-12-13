@@ -513,6 +513,25 @@ and shares nothing with the state, though a root's parameters may share. -/
 def joinTyped : Decl := fd `joinTyped #[p 1, p 2]
   (.jdecl ⟨9⟩ #[p 3] (.vdecl (v 4) .object (fap `consume #[1]) (keep 3 4)) (.jmp ⟨9⟩ #[.var (v 2)]))
 
+/-- `elementKeeper s a i` reads `a[i]` (`Array.getInternalBorrowed`) and keeps it
+live while it writes the state; a root's parameters may share, and the read's
+result may be global storage, so the element is a hold unless its type, the
+element type of the array's, cannot hold the state. -/
+def elementKeeper : Decl := fd `elementKeeper #[p 1, p 2, p 3]
+  (.vdecl (v 4) .object (.fap ``Array.getInternalBorrowed #[.erased, .var (v 2), .var (v 3), .erased]) <|
+   .vdecl (v 5) .object (fap `consume #[1]) (keep 4 5))
+
+/-- `elementJoin s b i x y` reads an element of a join parameter that one jump
+passes `x` and another `y`, and keeps it live while it writes the state: the
+array's types are the union of the two arguments'. -/
+def elementJoin : Decl := fd `elementJoin #[p 1, p 2, p 3, p 4, p 5]
+  (.jdecl ⟨9⟩ #[p 6]
+    (.vdecl (v 7) .object (.fap ``Array.getInternalBorrowed #[.erased, .var (v 6), .var (v 3), .erased]) <|
+     .vdecl (v 8) .object (fap `consume #[1]) (keep 7 8))
+    (.case ``Bool (v 2) .uint8
+      #[.ctor { name := ``Bool.false, cidx := 0, size := 0, usize := 0, ssize := 0 } (.jmp ⟨9⟩ #[.var (v 4)]),
+        .ctor { name := ``Bool.true, cidx := 1, size := 0, usize := 0, ssize := 0 } (.jmp ⟨9⟩ #[.var (v 5)])]))
+
 /-- `exportedCaller s` hands `exportedApplier` (an `applier`, exported but no
 root) a closure of `identity`: code the gate does not see may call an export
 with any closure, so its application is not decided by its one known caller;
@@ -713,6 +732,23 @@ def runWitnesses : CoreM (Array String × Array String) := do
   let jt := W ++ `joinTyped
   let r ← run #[consume, joinTyped] [jt] [(jt, typedMono jt #[stateTy, .const ``Nat []])]
   out := expect out "a join parameter's type is its arguments'" r.holds.isEmpty
+  match findEnvDecl (← getEnv) ``Array.getInternalBorrowed with
+  | some rd@(.extern ..) =>
+    let nat : Lean.Expr := .const ``Nat []
+    let arr (e : Lean.Expr) : Lean.Expr := .app (.const ``Array [.zero]) e
+    let ek := W ++ `elementKeeper
+    let r ← run #[consume, rd, elementKeeper] [ek] [(ek, typedMono ek #[stateTy, arr nat, nat])]
+    out := expect out "an element of an array whose elements cannot hold the state is no hold" r.holds.isEmpty
+    let r ← run #[consume, rd, elementKeeper] [ek] [(ek, typedMono ek #[stateTy, arr stateTy, nat])]
+    out := expect out "an element of an array whose elements may hold the state is a hold" (!r.holds.isEmpty)
+    let ej := W ++ `elementJoin
+    let fin3 : Lean.Expr := .app (.const ``Fin []) (.lit (.natVal 3))
+    let r ← run #[consume, rd, elementJoin] [ej] [(ej, typedMono ej #[stateTy, .const ``Bool [], nat, fin3, arr nat])]
+    out := expect out "an array candidate the read cannot be is dropped" r.holds.isEmpty
+    let sub : Lean.Expr := mkApp2 (.const ``Subtype [.succ .zero]) (arr nat) (.lam `x (arr nat) (.const ``True []) .default)
+    let r ← run #[consume, rd, elementJoin] [ej] [(ej, typedMono ej #[stateTy, .const ``Bool [], nat, sub, arr nat])]
+    out := expect out "an array candidate a trivial structure over an array may be fails closed" (!r.holds.isEmpty)
+  | _ => out := expect out "an element of an array whose elements cannot hold the state is no hold" false
   -- one witness per construct (`constructRows`)
   let k (n : Name) : String := toString (W ++ n)
   let one (kind : String) (f g : Name) : List (String × String × String × Nat) := [(kind, k f, k g, 1)]
@@ -949,6 +985,10 @@ def constructRows : Array ConstructRow := #[
   ⟨"Expr.lit.num", "a fresh atom holding no state (removal)", "a literal is fresh and holds no state"⟩,
   ⟨"Expr.lit.str", "a fresh atom holding no state (removal)", "a literal is fresh and holds no state"⟩,
   ⟨"Expr.isShared", "a write of the value it tests", "a uniqueness test is a write"⟩,
+  ⟨"Rule.arrayElement", "an element read of an array (`Array.getInternalBorrowed` and its kin) has the element types of the array's types; a candidate the array cannot be (an inductive other than an array, or a trivial structure over one) is dropped, and any other leaves the element's type unknown", "an element of an array whose elements cannot hold the state is no hold"⟩,
+  ⟨"Rule.arrayElementHold", "an element of an array whose element type may hold the state keeps its atoms", "an element of an array whose elements may hold the state is a hold"⟩,
+  ⟨"Rule.arrayCandidateDropped", "a projection path's candidate types the array cannot be are dropped", "an array candidate the read cannot be is dropped"⟩,
+  ⟨"Rule.arrayCandidateUnknown", "a candidate that may be an array at run time (a trivial structure over one, a type variable, a function) leaves the element's type unknown", "an array candidate a trivial structure over an array may be fails closed"⟩,
   ⟨"Rule.joinType", "a join parameter's types are its arguments' (removal)", "a join parameter's type is its arguments'"⟩,
   ⟨"Rule.disjointParams", "parameters every caller passes disjoint values are distinct atoms (removal)", "parameters every caller passes disjoint are distinct"⟩,
   ⟨"Rule.sharedParams", "parameters some caller passes sharing values are one class", "parameters a caller passes sharing values are one class"⟩,

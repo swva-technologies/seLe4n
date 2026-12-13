@@ -142,10 +142,10 @@ theorem getCNode?_storeCallRendezvous (st : SystemState) (endpointId : SeLe4n.Ob
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId)
     (hNe : caller ≠ r) (id : SeLe4n.ObjId)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     (storeCallRendezvous st endpointId caller r next rid msg core).getCNode? id =
       st.getCNode? id := by
-  rw [storeCallRendezvous_eq_hold st endpointId caller r next rid msg core hNe]
+  rw [storeCallRendezvous_eq_hold st endpointId caller r next rid msg core hNe hNext]
   have a1 := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core

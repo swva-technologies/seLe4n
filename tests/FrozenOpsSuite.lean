@@ -2346,13 +2346,6 @@ private def rawFrozenNeighbourRead (st : FrozenSystemState) (t : SeLe4n.ThreadId
     : Option TCB :=
   st.getTcb? t
 
-/-- `.objectNotFound`, matched rather than compared, for the reason
-`refusesIllegalState` above is. -/
-private def refusesObjectNotFound {α : Type} (r : Except KernelError α) : Bool :=
-  match r with
-  | .error .objectNotFound => true
-  | _ => false
-
 /-- The queue links a TCB carries, as a triple the two surfaces can be compared
 on.  `IntrusiveQueue` membership is what these halves are about, and reading the
 three fields is what says *which* of them moved. -/
@@ -2368,6 +2361,11 @@ private def liveLinksOf (st : SystemState) (t : SeLe4n.ThreadId)
 primitives resolve and write their NEIGHBOURS as the live ones do.**
 
 Four halves, and the fourth is the one no review reported.
+
+Since the sentinel-codes row (WS-SX SX53.3) the first three halves' states
+cannot be written: a queue end or link stores the neighbour's id, `0` naming
+none, so a neighbour at the reserved id is stored as no neighbour.  Those halves
+now pin that the encoding drops it and that both surfaces still agree there.
 
 `frozenQueuePushTail` and `frozenQueueRemove` resolve the thread they are *about*
 through `frozenLookupTcb`, which refuses a reserved id exactly as the live
@@ -2438,41 +2436,42 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   expect "FO-049 control: ...and BOTH guarded readers refuse it"
     ((frozenLookupTcb (freeze aIst) sentinelTid).isNone
       && (SeLe4n.Kernel.lookupTcb aIst.state sentinelTid).isNone)
-  expect "FO-049: the live enqueue refuses a sentinel TAIL"
-    (refusesObjectNotFound
-      (SeLe4n.Kernel.endpointQueueEnqueue epId false mover aIst.state))
-  expect "FO-049: ...and so does the frozen enqueue, which ACCEPTED it"
-    (refusesObjectNotFound (frozenQueuePushTail epId false mover (freeze aIst)))
+  -- Since the sentinel-codes row a queue end and a queue link store the
+  -- thread's id itself, `0` naming none (`ThreadId.linkCode`), so a neighbour
+  -- at the reserved id cannot be written: it is stored, and read back, as no
+  -- neighbour.  The class these three halves caught (a mirror that accepts a
+  -- reserved neighbour the kernel refuses) is gone by construction; what is
+  -- left to pin is that the encoding drops it and that both surfaces read the
+  -- same queue from the same store.
+  expect "FO-049: an endpoint queue end at the reserved thread is stored as none"
+    (let q := (Endpoint.ofQueues { head := some sentinelTid, tail := some sentinelTid } {}).sendQ
+     q.head.isNone && q.tail.isNone)
+  expect "FO-049: ...and so is a thread link to it"
+    (let t := parked mover (some sentinelTid) (some (.tcbNext sentinelTid)) (some sentinelTid)
+     t.queuePrev.isNone && t.queueNext.isNone)
+  expect "FO-049: the live and frozen enqueue agree on the queue that store reads as empty"
+    ((SeLe4n.Kernel.endpointQueueEnqueue epId false mover aIst.state).toOption.isSome
+      == (frozenQueuePushTail epId false mover (freeze aIst)).toOption.isSome)
 
-  -- ── (2) the REMOVAL's predecessor ──
+  -- ── (2), (3) the REMOVAL's neighbours ──
   let bEp : Endpoint :=
     (Endpoint.ofQueues { head := some sentinelTid, tail := some mover } {})
   let bMover : TCB := parked mover (some sentinelTid) (some (.tcbNext sentinelTid)) none
   let bIst := diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) epId bEp)
     (parked sentinelTid none (some .endpointHead) (some mover))) bMover
-  expect "FO-049 control: the removal's enabling condition ADMITS the predecessor shape"
-    (SeLe4n.Model.dualQueueRemovalEnabled bEp.sendQ mover bMover (.tcbNext sentinelTid))
-  expect "FO-049: the live removal refuses a sentinel PREDECESSOR"
-    (refusesObjectNotFound
-      (SeLe4n.Kernel.endpointQueueRemoveDual epId false mover bIst.state))
-  expect "FO-049: ...and so does the frozen removal, which ACCEPTED that predecessor"
-    (refusesObjectNotFound (frozenQueueRemove epId false mover (freeze bIst)))
-
-  -- ── (3) the REMOVAL's successor ──
+  expect "FO-049: the live and frozen removal agree when the predecessor link names the reserved id"
+    ((SeLe4n.Kernel.endpointQueueRemoveDual epId false mover bIst.state).toOption.isSome
+      == (frozenQueueRemove epId false mover (freeze bIst)).toOption.isSome)
   let cEp : Endpoint :=
     (Endpoint.ofQueues { head := some mover, tail := some sentinelTid } {})
   let cMover : TCB := parked mover none (some .endpointHead) (some sentinelTid)
   let cIst := diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) epId cEp) cMover)
     (parked sentinelTid (some mover) (some (.tcbNext mover)) none)
-  expect "FO-049 control: ...and the successor shape too, so neither is a guard refusal"
-    (SeLe4n.Model.dualQueueRemovalEnabled cEp.sendQ mover cMover .endpointHead)
-  expect "FO-049: the live removal refuses a sentinel SUCCESSOR"
-    (refusesObjectNotFound
-      (SeLe4n.Kernel.endpointQueueRemoveDual epId false mover cIst.state))
-  expect "FO-049: ...and so does the frozen removal, which ACCEPTED that successor"
-    (refusesObjectNotFound (frozenQueueRemove epId false mover (freeze cIst)))
+  expect "FO-049: ...and when the successor link names it"
+    ((SeLe4n.Kernel.endpointQueueRemoveDual epId false mover cIst.state).toOption.isSome
+      == (frozenQueueRemove epId false mover (freeze cIst)).toOption.isSome)
 
   -- ── (4) the POP promotes its successor ──
   --

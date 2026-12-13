@@ -240,7 +240,7 @@ theorem stageWokenDelivery_performCallRendezvous_long (st : SystemState)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (hNe : caller ≠ r)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (performCallRendezvous st endpointId caller r next rid
           (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged)) core)
@@ -248,7 +248,7 @@ theorem stageWokenDelivery_performCallRendezvous_long (st : SystemState)
       performCallDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core := by
   unfold performCallRendezvous performCallDeliveredLong
-  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe,
+  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
     deliverLongSendFrame_eq _ st r caller layout rf len badgeWord badged 0
       (ipcBufferReadsAgree_callWoken st endpointId caller r _ rid core).words hSize hLen]
@@ -290,7 +290,7 @@ theorem stageWokenDelivery_callNoReply_long (st : SystemState)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
     (hReady : ∃ t, (storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next)
       core).getTcb? r = some t ∧ t.ipcState = .ready)
-    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r next
           (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged))) r
@@ -302,7 +302,7 @@ theorem stageWokenDelivery_callNoReply_long (st : SystemState)
         (Architecture.regMessageWord layout rf len 3) := by
   obtain ⟨t, hT, hR⟩ := hReady
   unfold performCallNoReplyDeliveredLong
-  rw [storeCallNoReply_eq_hold _ _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
+  rw [storeCallNoReply_eq_hold _ _ _ _ _ _ _ _ hNext, Architecture.stageWokenDelivery_some,
     deliverLongSendFrameWords_eq _ r layout rf len caller badgeWord badged 0 t hT hR,
     deliverLongSendFrame_eq _ st r caller layout rf len badgeWord badged 0
       (ipcBufferReadsAgree_storeCallNoReplyReady st endpointId caller r true _ core).words

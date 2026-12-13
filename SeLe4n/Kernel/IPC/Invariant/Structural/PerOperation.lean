@@ -828,7 +828,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                           storeTcbQueueLinks_clearing_preserves_tcbQueueChainAcyclic
                           pair3.2 st4 tid none none hObjInv3 hClear hAcycEp3,
                           storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
-                          pair3.2 st4 tid none none none (by simp) hObjInv3 hClear hPPEp3,
+                          pair3.2 st4 tid none none none (by simp) hObjInv3 hClear hPPEp3 (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)),
                           hHDSt4⟩
                         intro epId' ep' hObj'
                         have hObj1 := storeTcbQueueLinks_endpoint_backward pair3.2 st4 tid none none none
@@ -1050,11 +1050,11 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                             have hPPSt2 := storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
                               pair1.2 st2 nextTid _ _ nextTcb.queueNext
                               (by rw [hPrevNone]; exact queueLinkPairAgrees_endpointHead)
-                              hObjInv1 hStN hPPEp1
+                              hObjInv1 hStN hPPEp1 (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                             have hPPEp3 := storeObject_nonTcb_preserves_queuePPrevAgreesWithPrev
                               st2 pair3.2 endpointId _ (fun _ h => by cases h) hObjInvSt2 hStoreEp2 hPPSt2
                             have hPPSt4 := storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
-                              pair3.2 st4 tid none none none (by simp) hObjInv3 hClear hPPEp3
+                              pair3.2 st4 tid none none none (by simp) hObjInv3 hClear hPPEp3 (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                             -- **PR #897 review (`v0.35.106`)**: the fifth conjunct.  The
                             -- promoted successor has a predecessor in the pre-state, so it
                             -- headed no queue there.
@@ -1419,11 +1419,11 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                 st stPrev prevTid prevTcb.queuePrev prevTcb.queuePPrev none
                                 (queueLinkPairAgrees_of_tcb (hPP prevTid prevTcb
                                   (lookupTcb_some_objects st prevTid prevTcb hLookupP)))
-                                hObjInv hLinkPNone hPP
+                                hObjInv hLinkPNone hPP (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                               have hPPEp3 := storeObject_nonTcb_preserves_queuePPrevAgreesWithPrev
                                 stPrev pair3.2 endpointId _ (fun _ h => by cases h) hObjInv1 hStoreEpC hPPSt1
                               have hPPSt4 := storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
-                                pair3.2 st4 tid none none none (by simp) hObjInv3 hClearC hPPEp3
+                                pair3.2 st4 tid none none none (by simp) hObjInv3 hClearC hPPEp3 (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                               -- **PR #897 review (`v0.35.106`)**: the fifth conjunct.  A
                               -- mid-queue removal moves no head, so the rewritten queue's
                               -- head is the one it already had.
@@ -1889,15 +1889,15 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                     st stPrev prevTid _ _ _
                                     (queueLinkPairAgrees_of_tcb (hPP prevTid prevTcb
                                       (lookupTcb_some_objects st prevTid prevTcb hLookupP)))
-                                    hObjInv hLinkP hPP
+                                    hObjInv hLinkP hPP (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                                   have hPPSN := storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
                                     stPrev stNext nextTid _ _ nextTcb.queueNext
                                     (by rw [hPrevSome]; exact queueLinkPairAgrees_tcbNext prevTid)
-                                    hObjInv1 hStN hPPSPrev
+                                    hObjInv1 hStN hPPSPrev (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                                   have hPPEp4 := storeObject_nonTcb_preserves_queuePPrevAgreesWithPrev
                                     stNext pair4.2 endpointId _ (fun _ h => by cases h) hObjInvSN hStoreEpD hPPSN
                                   have hPPSF := storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
-                                    pair4.2 stF tid none none none (by simp) hObjInv4 hClearD hPPEp4
+                                    pair4.2 stF tid none none none (by simp) hObjInv4 hClearD hPPEp4 (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                                   -- **PR #897 review (`v0.35.106`)**: the fifth conjunct.  A
                                   -- mid-queue removal moves no head.
                                   have hEpBackD : ∀ (k : SeLe4n.ObjId) (e : Endpoint), k ≠ endpointId →
