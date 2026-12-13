@@ -55,8 +55,8 @@ theorem ipcBufferReadsAgree_storePopHead (st : SystemState) (endpointId : SeLe4n
   unfold storePopHead
   dsimp only
   have a1 := ipcBufferReadsAgree_modifyObject st endpointId
-    (popEndpoint isReceiveQ (ThreadId.optCode next)) (ipcBufferViewOf_popEndpoint _ _)
-  generalize st.modifyObject endpointId (popEndpoint isReceiveQ (ThreadId.optCode next)) = s1 at a1
+    (popEndpoint isReceiveQ (ThreadId.linkCode next)) (ipcBufferViewOf_popEndpoint _ _)
+  generalize st.modifyObject endpointId (popEndpoint isReceiveQ (ThreadId.linkCode next)) = s1 at a1
   cases next with
   | none =>
     exact (ipcBufferReadsAgree_updateTcb s1 head tcbOffQueue (fun _ => ⟨rfl, rfl⟩)).trans a1
@@ -180,8 +180,8 @@ theorem ipcBufferReadsAgree_storeCallRendezvousReady (st : SystemState)
     ipcBufferReadsAgree (storeCallRendezvousReady st endpointId caller r nextCode rid core) st := by
   unfold storeCallRendezvousReady
   dsimp only
-  have a1 := ipcBufferReadsAgree_storePopHead st endpointId true r (ThreadId.ofOptCode nextCode)
-  generalize storePopHead st endpointId true r (ThreadId.ofOptCode nextCode) = s1 at a1
+  have a1 := ipcBufferReadsAgree_storePopHead st endpointId true r (ThreadId.ofLinkCode nextCode)
+  generalize storePopHead st endpointId true r (ThreadId.ofLinkCode nextCode) = s1 at a1
   have a2 := ipcBufferReadsAgree_updateTcb s1 r receiverReady (fun _ => ⟨rfl, rfl⟩)
   generalize s1.updateTcb r receiverReady = s2 at a2
   have a3 := ipcBufferReadsAgree_enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
@@ -239,12 +239,13 @@ theorem stageWokenDelivery_performCallRendezvous_long (st : SystemState)
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (hNe : caller ≠ r)
-    (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len) :
+    (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
+    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
     Architecture.stageWokenDelivery
         (performCallRendezvous st endpointId caller r next rid
           (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged)) core)
         (some r) 0 =
-      performCallDeliveredLong st endpointId caller r (ThreadId.optCode next) rid layout rf len
+      performCallDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core := by
   unfold performCallRendezvous performCallDeliveredLong
   rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe,
@@ -287,14 +288,15 @@ theorem stageWokenDelivery_callNoReply_long (st : SystemState)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
-    (hReady : ∃ t, (storeCallNoReplyReady st endpointId caller r true (ThreadId.optCode next)
-      core).getTcb? r = some t ∧ t.ipcState = .ready) :
+    (hReady : ∃ t, (storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next)
+      core).getTcb? r = some t ∧ t.ipcState = .ready)
+    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
     Architecture.stageWokenDelivery
         (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r next
           (longSendMessage layout rf st caller len (SeLe4n.Badge.opt badgeWord badged))) r
           core).1 caller true core)
         (some r) 0 =
-      performCallNoReplyDeliveredLong st endpointId caller r (ThreadId.optCode next) len
+      performCallNoReplyDeliveredLong st endpointId caller r (ThreadId.linkCode next) len
         badgeWord badged core (Architecture.regMessageWord layout rf len 0)
         (Architecture.regMessageWord layout rf len 1) (Architecture.regMessageWord layout rf len 2)
         (Architecture.regMessageWord layout rf len 3) := by

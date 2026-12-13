@@ -323,8 +323,8 @@ theorem ipcBufferReadsAgree_storeSendRendezvousWith (st : SystemState)
   unfold storeSendRendezvousWith
   dsimp only
   have a1 := ipcBufferReadsAgree_modifyObject st endpointId
-    (popEndpoint true (ThreadId.optCode next)) (ipcBufferViewOf_popEndpoint _ _)
-  generalize st.modifyObject endpointId (popEndpoint true (ThreadId.optCode next)) = s1 at a1
+    (popEndpoint true (ThreadId.linkCode next)) (ipcBufferViewOf_popEndpoint _ _)
+  generalize st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode next)) = s1 at a1
   cases next with
   | none =>
     dsimp only

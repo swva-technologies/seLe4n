@@ -846,8 +846,8 @@ private def stReplyBlockedStaleLinks : SystemState :=
     |>.withObject ownerTid.toObjId (.tcb (mkTcb 713 20 none))
     |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
         replyObjectCode := SeLe4n.ReplyId.optCode (some rId),
-        queuePrevCode := SeLe4n.ThreadId.optCode (some bystanderTid),
-        queueNextCode := SeLe4n.ThreadId.optCode (some ownerTid) } (.blockedOnReply epId (some ownerTid))))
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some bystanderTid),
+        queueNextCode := SeLe4n.ThreadId.linkCode (some ownerTid) } (.blockedOnReply epId (some ownerTid))))
     |>.build)
 
 private def runReplyCancelChecks : IO Unit := do

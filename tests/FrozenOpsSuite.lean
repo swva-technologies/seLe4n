@@ -2212,7 +2212,7 @@ private def differentialRemovalGuardRefusalsAgree : IO Unit := do
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let tcbB : TCB :=
     (TCB.setIpcState { diffTcb 63 with
-        queuePrevCode := SeLe4n.ThreadId.optCode (some diffA),
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA),
         queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)),
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let ep : Endpoint :=
@@ -2272,9 +2272,9 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
   -- ── (1) populated boundaries: an EMPTY queue, `pprev = .tcbNext` ──
   let tcbEmptyQ : TCB :=
     (TCB.setIpcState { diffTcb 62 with
-        queuePrevCode := SeLe4n.ThreadId.optCode (some diffB),
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffB),
         queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffB)),
-        queueNextCode := SeLe4n.ThreadId.optCode (some diffB) } (.blockedOnSend diffEpId))
+        queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnSend diffEpId))
   let epEmpty : Endpoint := (Endpoint.ofQueues {} {})
   let istEmpty := diffAddEndpoint (diffAddTcb (mkEmptyIntermediateState ()) tcbEmptyQ) diffEpId epEmpty
   expect "FO-046 control: the guard itself ADMITS an empty queue with a .tcbNext back-pointer"
@@ -2300,7 +2300,7 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let tailNamingIt : TCB :=
     (TCB.setIpcState { diffTcb 63 with
-        queuePrevCode := SeLe4n.ThreadId.optCode (some diffA),
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA),
         queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)),
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let epOneSided : Endpoint :=
@@ -2414,7 +2414,7 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   let parked (t : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId)
       (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId) : TCB :=
     (TCB.setIpcState { SeLe4n.Testing.tcbWithSenderFrame (diffTcb t.toNat) msg with
-        queuePrevCode := SeLe4n.ThreadId.optCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.optCode next } (.blockedOnSend epId))
+        queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.linkCode next } (.blockedOnSend epId))
   -- One `IntermediateState` per half, through the **ordinary builder**, so each
   -- is the live state and its own freeze rather than two stores built side by
   -- side.  `Builder.createObject` accepts a reserved `ObjId` — measured rather
@@ -2481,10 +2481,10 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   -- in the store; this one needs only a receive queue two deep.
   let recvHead : TCB :=
     (TCB.setIpcState { diffTcb 62 with
-        queuePrevCode := 0, queuePPrevCode := 1, queueNextCode := SeLe4n.ThreadId.optCode (some diffB) } (.blockedOnReceive diffEpId))
+        queuePrevCode := 0, queuePPrevCode := 1, queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnReceive diffEpId))
   let recvNext : TCB :=
     (TCB.setIpcState { diffTcb 63 with
-        queuePrevCode := SeLe4n.ThreadId.optCode (some diffA), queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)), queueNextCode := 0 } (.blockedOnReceive diffEpId))
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA), queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)), queueNextCode := 0 } (.blockedOnReceive diffEpId))
   let twoDeep : Endpoint :=
     (Endpoint.ofQueues {} { head := some diffA, tail := some diffB })
   let ist := diffAddTcb (diffAddTcb (diffAddTcb
@@ -3278,9 +3278,9 @@ private def cancelQueuedSender (n : Nat) (prev next : Option SeLe4n.ThreadId)
   let msg : IpcMessage := { registers := #[⟨word⟩], badge := none }
   TCB.setIpcState (SeLe4n.Testing.tcbWithSenderFrame { diffTcb n with
     threadState := .BlockedSend
-    queuePrevCode := SeLe4n.ThreadId.optCode prev,
+    queuePrevCode := SeLe4n.ThreadId.linkCode prev,
     queuePPrevCode := QueuePPrev.optCode pprev,
-    queueNextCode := SeLe4n.ThreadId.optCode next } msg) (.blockedOnSend diffEpId)
+    queueNextCode := SeLe4n.ThreadId.linkCode next } msg) (.blockedOnSend diffEpId)
 
 private def cancelSenderC : SeLe4n.ThreadId := ⟨66⟩
 private def cancelReceiver : SeLe4n.ThreadId := ⟨67⟩

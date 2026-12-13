@@ -1473,7 +1473,7 @@ theorem sweptAndRestored_no_next_to_victim
     rw [sweptAndRestored_tcb_value st b restart tcbV hInv hLookup a t0 hav h0] at hA
     have hx : tcbA = _ := (KernelObject.tcb.inj (Option.some.inj hA)).symm
     rw [hx] at hNext
-    simp only [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofOptCode, TCB.ofOptCode_queueNextCode] at hNext
+    simp only [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofLinkCode, TCB.ofLinkCode_queueNextCode] at hNext
     by_cases hp : tcbV.queuePrev = some a
     · rw [if_pos hp] at hNext
       exact hAcyc b (.single b b tcbV hVObj hNext)
@@ -1670,7 +1670,7 @@ theorem sweptAndRestored_membership_witness
           exact hAcyc v (.single v v tcbV hVObj hPNext)
         refine ⟨p, _,
           sweptAndRestored_tcb_value st v restart tcbV hInv hLookup p pTcb hpv2 hP, ?_⟩
-        rw [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofOptCode, TCB.ofOptCode_queueNextCode]
+        rw [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofLinkCode, TCB.ofLinkCode_queueNextCode]
         rw [if_pos hq]
         exact hPN
     · right
@@ -1683,7 +1683,7 @@ theorem sweptAndRestored_membership_witness
         exact hidv (Option.some.inj hAN)
       · refine ⟨prev, _,
           sweptAndRestored_tcb_value st v restart tcbV hInv hLookup prev prevTcb hpv hPrev, ?_⟩
-        rw [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofOptCode, TCB.ofOptCode_queueNextCode]
+        rw [TCB.queueNext_mk, apply_ite SeLe4n.ThreadId.ofLinkCode, TCB.ofLinkCode_queueNextCode]
         rw [if_neg hpp]
         exact hPN
 

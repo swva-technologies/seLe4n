@@ -66,7 +66,7 @@ its link code, so no `some` cell is built for a sender with a successor
     @receiveTakesInPlace = @receiveTakesInPlaceImpl := by
   funext st endpointId receiver s sTcb
   unfold receiveTakesInPlace receiveTakesInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- **The receive's take, in place**: under `receiveTakesInPlace` the
@@ -268,7 +268,7 @@ written into the receiver's saved registers.  No message is built. -/
 @[noinline] def performReceiveDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (core : CoreId)
     (w0 w1 w2 w3 w4 w5 : UInt64) : SystemState :=
-  let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofOptCode nextCode)).updateTcb
+  let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady) s core).1
   (X.updateTcb receiver receiverReady).mapTcbInPlace
     receiver (withFrameWords w0 w1 w2 w3 w4 w5)
@@ -373,7 +373,7 @@ theorem receiveTake_delivered_of_message (st : SystemState) (endpointId : SeLe4n
     unfold writeDeliveredFrameIfReady performReceiveDelivered
     rw [hZr]
     simp only [receiverReady, TCB.ipcState_setIpcState, ↓reduceIte]
-    rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode]
+    rw [TCB.ofLinkCode_queueNextCode]
 
 /-- The take of a sender blocked by a routed capability-free send, not
 delivering a fault: as `receiveTake_delivered_of_message`, the WithCaps receive
@@ -474,7 +474,7 @@ asked of its link code (`receiveCallTakesReplyInPlace_eq_impl`). -/
     @receiveCallTakesReplyInPlace = @receiveCallTakesReplyInPlaceImpl := by
   funext st endpointId receiver s sTcb rid
   unfold receiveCallTakesReplyInPlace receiveCallTakesReplyInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- The specification's state after a receive takes a queued caller: the
@@ -822,7 +822,7 @@ asked of its link code, so no `some` cell is built for a caller with a successor
     @receiveCallNoLinkTakesInPlace = @receiveCallNoLinkTakesInPlaceImpl := by
   funext st endpointId receiver s sTcb suppliesReply
   unfold receiveCallNoLinkTakesInPlace receiveCallNoLinkTakesInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- The state a no-link take commits: the caller popped, stored `.ready` and
@@ -1034,13 +1034,13 @@ assumption; the compiler runs it in the specification's place. -/
           rw [receiveTake_inPlace st endpointId ep receiver replyId executingCore s sTcb
             ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
             ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hG,
-            storePopHeadCode_eq, TCB.ofOptCode_queueNextCode]
+            storePopHeadCode_eq, TCB.ofLinkCode_queueNextCode]
         · split
           · rename_i hN
             rw [receiveCallNoLinkTake_inPlace st endpointId ep receiver replyId executingCore s
               sTcb ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
               ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hN,
-              storePopHeadCode_eq, TCB.ofOptCode_queueNextCode]
+              storePopHeadCode_eq, TCB.ofLinkCode_queueNextCode]
             rfl
           · split
             · rename_i rid _
@@ -1049,7 +1049,7 @@ assumption; the compiler runs it in the specification's place. -/
                 rw [(receiveCallTake_inPlace st endpointId ep receiver rid executingCore s sTcb
                   ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
                   ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hC).1,
-                  storePopHeadCode_eq, TCB.ofOptCode_queueNextCode]
+                  storePopHeadCode_eq, TCB.ofLinkCode_queueNextCode]
                 rfl
               · rfl
             · rfl
@@ -1061,7 +1061,7 @@ assumption; the compiler runs it in the specification's place. -/
         have hR := (SystemState.getTcb?_eq_some_iff _ _ _).mp hRt
         split
         · rename_i hAE
-          rw [Bool.and_eq_true, enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hAE
+          rw [Bool.and_eq_true, enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hAE
           rw [replyStashValidCode_eq, SeLe4n.ReplyId.ofOptCode_optCode]
           split
           · rename_i hV

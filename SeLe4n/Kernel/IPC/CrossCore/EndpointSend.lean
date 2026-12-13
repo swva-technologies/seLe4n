@@ -126,7 +126,7 @@ each update is specialised in. -/
 @[noinline] def storeSendRendezvous (st : SystemState) (endpointId : SeLe4n.ObjId)
     (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (msg : IpcMessage) :
     SystemState :=
-  let s1 := st.modifyObject endpointId (popEndpoint true (ThreadId.optCode next))
+  let s1 := st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode next))
   let s2 := match next with
     | none => s1
     | some n => s1.updateTcb n tcbAsQueueHead
@@ -141,14 +141,14 @@ match so no `some` cell is built for a receiver with a successor
   let s1 := st.modifyObject endpointId (popEndpoint true nextCode)
   let s2 := match nextCode with
     | 0 => s1
-    | c + 1 => s1.updateTcb ⟨c⟩ tcbAsQueueHead
+    | c => s1.updateTcb ⟨c⟩ tcbAsQueueHead
   (s2.updateTcb head tcbOffQueue).updateTcb head
     (receiveCompleteTcb msg)
 
 theorem storeSendRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (head : SeLe4n.ThreadId) (nextCode : Nat) (msg : IpcMessage) :
     storeSendRendezvousCode st endpointId head nextCode msg =
-      storeSendRendezvous st endpointId head (SeLe4n.ThreadId.ofOptCode nextCode) msg := by
+      storeSendRendezvous st endpointId head (SeLe4n.ThreadId.ofLinkCode nextCode) msg := by
   unfold storeSendRendezvousCode storeSendRendezvous
   rcases nextCode with _ | c <;> rfl
 
@@ -177,14 +177,14 @@ theorem sendRendezvous_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
   -- the endpoint store, as one state both sides name
   obtain ⟨S1, hS1⟩ : ∃ S1 : SystemState, S1 = { st with objects :=
       (st.objects.insert endpointId
-        (popEndpoint true (ThreadId.optCode ht.queueNext) (.endpoint ep))) } :=
+        (popEndpoint true (ThreadId.linkCode ht.queueNext) (.endpoint ep))) } :=
     ⟨_, rfl⟩
-  have hMo : st.modifyObject endpointId (popEndpoint true (ThreadId.optCode ht.queueNext)) =
+  have hMo : st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode ht.queueNext)) =
       S1 := by
     rw [hS1]; unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? hE]
   have hNotV : ∀ o, st.objects[endpointId]? = some o → o.objectType =
-      (popEndpoint true (ThreadId.optCode ht.queueNext) (.endpoint ep)).objectType := by
+      (popEndpoint true (ThreadId.linkCode ht.queueNext) (.endpoint ep)).objectType := by
     intro o ho; rw [hE] at ho; cases ho; simp only [popEndpoint]; split <;> rfl
   have hF1 : ∀ k, S1.objects.findsKey k = st.objects.findsKey k := fun k => by
     rw [hS1]; exact ObjectStore.findsKey_insert_of_findsKey k _ hFE
@@ -229,7 +229,10 @@ theorem sendRendezvous_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     have hSt : storeObject endpointId
         (.endpoint (ep.withReceiveQ { head := some n, tail := ep.receiveQ.tail })) st =
         .ok ((), S1) := by
-      rw [Endpoint.withReceiveQ_head, storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLE), hS1, hN]; rfl
+      rw [Endpoint.withReceiveQ_head, storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLE), hS1, hN]
+      rcases n with ⟨_ | k⟩
+      · exact absurd hN (by simp)
+      · rfl
     simp only [hSt]
     have hTn1 : S1.getTcb? n = some nt :=
       (SystemState.getTcb?_eq_some_iff _ _ _).mpr
@@ -333,7 +336,7 @@ def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender : SeLe4n.Thre
     @endpointSendDualOnCore = @endpointSendDualOnCoreImpl := by
   funext endpointId sender payload executingCore st
   unfold endpointSendDualOnCore endpointSendDualOnCoreImpl
-  simp only [sendWakesInPlaceCode_eq, storeSendRendezvousCode_eq, TCB.ofOptCode_queueNextCode]
+  simp only [sendWakesInPlaceCode_eq, storeSendRendezvousCode_eq, TCB.ofLinkCode_queueNextCode]
   cases hEp : st.getEndpoint? endpointId with
   | none => rfl
   | some ep =>
@@ -400,7 +403,7 @@ theorem sendBlock_inPlace_eq (endpointId : SeLe4n.ObjId) (sender : SeLe4n.Thread
     exact hG.1.1.1.1.1
   unfold endpointSendDualOnCore storeSendBlock
   rw [storeEndpointEnqueueCode_eq]
-  rw [show SeLe4n.ThreadId.ofOptCode ep.sendTailCode = ep.sendQ.tail from rfl]
+  rw [show SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail from rfl]
   simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hH, hEnq]
   generalize storeEndpointEnqueue st endpointId false sender ep.sendQ.tail = S at hT hF hL ⊢
   have h1 : storeTcbIpcStateAndMessage S sender (.blockedOnSend endpointId) none =

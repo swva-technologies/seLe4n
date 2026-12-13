@@ -295,7 +295,7 @@ specification does, out of line. -/
     (badge : Option SeLe4n.Badge)
     (core : Concurrency.CoreId) : SystemState :=
   Architecture.stageWokenDelivery
-    (performCallDonating st endpointId caller r (ThreadId.ofOptCode nextCode) rid scId donorHome
+    (performCallDonating st endpointId caller r (ThreadId.ofLinkCode nextCode) rid scId donorHome
       doneeHome { registers := Architecture.regMessageBody layout rf len, badge := badge } core)
     (some r) 0
 
@@ -321,13 +321,14 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) (hNe : caller ≠ r)
-    (hSz : Architecture.regMessageLength layout len ≤ 4) :
+    (hSz : Architecture.regMessageLength layout len ≤ 4)
+    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
     Architecture.stageWokenDelivery
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome
           { registers := Architecture.regMessageBody layout rf len,
             badge := SeLe4n.Badge.opt badgeWord badged } core)
         (some r) 0 =
-      performCallDonatingDelivered st endpointId caller r (ThreadId.optCode next) rid scId
+      performCallDonatingDelivered st endpointId caller r (ThreadId.linkCode next) rid scId
         donorHome doneeHome layout rf len badgeWord badged core := by
   unfold performCallDonating performCallDonatingDelivered
   rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe,
@@ -356,11 +357,11 @@ theorem callRendezvousDonatingDelivered_eq (st : SystemState) (endpointId : SeLe
   unfold callRendezvousDonatingDelivered
   split
   · next hSz =>
-    rw [← TCB.optCode_queueNext]
+    rw [← TCB.linkCode_queueNext]
     exact (stageWokenDelivery_performCallDonating _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
        (callTakesReplyInPlace_ne hG.1) hSz).symm
   · unfold callDonatingStaged
-    rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode]
+    rw [TCB.ofLinkCode_queueNextCode]
 
 /-- **The donating call dispatch, in place**: under
 `callDonatesInPlace`, a call that finds a passive server and transfers no

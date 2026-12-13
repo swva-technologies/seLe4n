@@ -1009,8 +1009,8 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[0]) ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[1]) ||
     (SeLe4n.ObjId.ofOptCode boundNotificationCode).any SeLe4n.Kernel.isIdleObjId ||
-    (SeLe4n.ThreadId.ofOptCode queueNextCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofOptCode queuePrevCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode queueNextCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode queuePrevCode).any SeLe4n.Kernel.isIdleThreadId ||
     (match QueuePPrev.ofOptCode queuePPrevCode with
      | some (.tcbNext prev) => SeLe4n.Kernel.isIdleThreadId prev
      | _ => false) ||

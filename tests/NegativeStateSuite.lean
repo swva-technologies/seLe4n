@@ -171,7 +171,7 @@ private def corruptThreadQueueLinks
       .ok {
         st with
         objects := st.objects.insert tid.toObjId
-          (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.optCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.optCode next })
+          (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.linkCode next })
       }
   | _ => .error .objectNotFound
 

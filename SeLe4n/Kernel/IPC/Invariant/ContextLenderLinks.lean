@@ -328,11 +328,11 @@ theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (isRecv : Bool) (h : 
     (n : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     chainObjectsKept st (SeLe4n.Kernel.storePopHead st e isRecv h n) := by
   unfold SeLe4n.Kernel.storePopHead; dsimp only
-  have h1 : chainObjectsKept st (st.modifyObject e (popEndpoint isRecv (SeLe4n.ThreadId.optCode n))) :=
+  have h1 : chainObjectsKept st (st.modifyObject e (popEndpoint isRecv (SeLe4n.ThreadId.linkCode n))) :=
     modifyObject hInv (fun o _ => by
       cases o <;> simp only [popEndpoint] <;> (try split) <;> simp [objBindingWords])
   have hI1 := modifyObject_preserves_objects_invExt (k := e)
-    (f := popEndpoint isRecv (SeLe4n.ThreadId.optCode n)) hInv
+    (f := popEndpoint isRecv (SeLe4n.ThreadId.linkCode n)) hInv
   cases n with
   | none => exact h1.trans (updateTcb _ _ _ hI1)
   | some m =>
@@ -523,7 +523,7 @@ theorem storePopHead_preserves_objects_invExt' (st : SystemState) (e : SeLe4n.Ob
     (storePopHead st e isRecv h n).objects.invExt := by
   unfold storePopHead; dsimp only
   have hI1 := modifyObject_preserves_objects_invExt (k := e)
-    (f := popEndpoint isRecv (SeLe4n.ThreadId.optCode n)) hInv
+    (f := popEndpoint isRecv (SeLe4n.ThreadId.linkCode n)) hInv
   cases n with
   | none => exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hI1
   | some m =>
@@ -594,9 +594,9 @@ theorem storeCallRendezvousReady_preserves_lendingLabelsEqual {ctx : LabelingCon
     lendingLabelsEqual ctx (storeCallRendezvousReady st endpointId caller r nextCode rid core) := by
   unfold storeCallRendezvousReady; dsimp only
   have hI0 := storePopHead_preserves_objects_invExt' st endpointId true r
-    (ThreadId.ofOptCode nextCode) hInv
-  have hK0 := chainObjectsKept.storePopHead st endpointId true r (ThreadId.ofOptCode nextCode) hInv
-  generalize storePopHead st endpointId true r (ThreadId.ofOptCode nextCode) = s0 at hI0 hK0
+    (ThreadId.ofLinkCode nextCode) hInv
+  have hK0 := chainObjectsKept.storePopHead st endpointId true r (ThreadId.ofLinkCode nextCode) hInv
+  generalize storePopHead st endpointId true r (ThreadId.ofLinkCode nextCode) = s0 at hI0 hK0
   have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 r receiverReady hI0)
   have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 r receiverReady hI0
   generalize s0.updateTcb r receiverReady = s1 at hI1 hK1
@@ -628,9 +628,9 @@ theorem storeReceiveCallReady_preserves_lendingLabelsEqual {ctx : LabelingContex
     lendingLabelsEqual ctx (storeReceiveCallReady st endpointId s nextCode receiver rid) := by
   unfold storeReceiveCallReady; dsimp only
   have hI0 := storePopHead_preserves_objects_invExt' st endpointId false s
-    (ThreadId.ofOptCode nextCode) hInv
-  have hK0 := chainObjectsKept.storePopHead st endpointId false s (ThreadId.ofOptCode nextCode) hInv
-  generalize storePopHead st endpointId false s (ThreadId.ofOptCode nextCode) = s0 at hI0 hK0
+    (ThreadId.ofLinkCode nextCode) hInv
+  have hK0 := chainObjectsKept.storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode) hInv
+  generalize storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode) = s0 at hI0 hK0
   have hK1 := hK0.trans (chainObjectsKept.updateTcb s0 s (callCallerTcb endpointId receiver) hI0)
   have hI1 := SystemState.updateTcb_preserves_objects_invExt s0 s (callCallerTcb endpointId receiver) hI0
   generalize s0.updateTcb s (callCallerTcb endpointId receiver) = s1 at hI1 hK1

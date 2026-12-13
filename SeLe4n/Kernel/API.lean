@@ -8840,12 +8840,12 @@ the server's words `wT` join the caller's where the caller no longer waits. -/
     (wT : TaintWords) (s : SystemState) : SystemState :=
   if replyRecvCallerAwaitsReply s prevCaller then s else sendTaintStep callerCode tid wT s
 
-/-- Whether the sender a code names (`SeLe4n.ThreadId.optCode`) waits to be
+/-- Whether the sender a link code names (`SeLe4n.ThreadId.linkCode`) waits to be
 received, `false` for no sender.  Read before the receive runs, as a scalar. -/
 @[inline] def senderAwaitsReceiveOfCode (sA : SystemState) (sourceCode : Nat) : Bool :=
   match sourceCode with
   | 0 => false
-  | k + 1 => replyRecvSenderAwaitsReceive sA ⟨k⟩
+  | k => replyRecvSenderAwaitsReceive sA ⟨k⟩
 
 /-- The receive leg's refusal step, without the plan
 (`replyRecvReceiveLegRefusalTaint`): the sender's words `wS` join the
@@ -8855,7 +8855,7 @@ receiver's where the sender the code names waited before the receive
     (tid : SeLe4n.ThreadId) (wS : TaintWords) (s : SystemState) : SystemState :=
   match sourceCode with
   | 0 => s
-  | k + 1 =>
+  | k =>
     if awaited && !replyRecvSenderAwaitsReceive s ⟨k⟩ then joinTaintAt s tid.toObjId wS
     else s
 
@@ -8979,10 +8979,10 @@ theorem applySyscallTaint_receiveLegPlan (sA : SystemState) (tid : SeLe4n.Thread
         joinTaintAt_toWords_of_decode _ _ hn]
   | some ep =>
     generalize sA.taintWordsAt (threadObjOfCode ep.sendHeadCode) = wS
-    simp only [Option.bind_some, ← Endpoint.ofOptCode_sendHeadCode]
+    simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
     cases sc <;> cases ep.sendHeadCode <;> intro hn h <;>
       simp only [threadObjOfCode, notifObjOfCode, Nat.add_sub_cancel] at h hn <;>
-      simp [receiveTaintStep, SeLe4n.ThreadId.ofOptCode, planOriginationTags, applyOrigination,
+      simp [receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags, applyOrigination,
         applyTaintStep, joinTaintAt_toWords_of_decode _ _ h, joinTaintAt_toWords_of_decode _ _ hn]
 
 
@@ -9022,13 +9022,14 @@ theorem replyRecvReceiveLegRefusalTaint_eq_step (sA : SystemState) (tid : SeLe4n
     have hS := decode_taintWordsAt sA (threadObjOfCode ep.sendHeadCode)
     revert hS
     generalize sA.taintWordsAt (threadObjOfCode ep.sendHeadCode) = wS
-    simp only [Option.bind_some, ← Endpoint.ofOptCode_sendHeadCode]
+    simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
     cases ep.sendHeadCode with
     | zero => intro _; rfl
     | succ k =>
       intro h
-      simp only [threadObjOfCode, Nat.add_sub_cancel] at h
-      simp only [SeLe4n.ThreadId.ofOptCode, receiveLegRefusalTaintStep, senderAwaitsReceiveOfCode]
+      simp only [threadObjOfCode] at h
+      simp only [SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, ↓reduceIte,
+        receiveLegRefusalTaintStep, senderAwaitsReceiveOfCode]
       split
       · simp [applySyscallTaint, replyRecvReceivedSenderPlan, planOriginationTags,
           applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ h]

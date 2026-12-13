@@ -202,8 +202,8 @@ head, `0` for none). -/
 @[inline] def endpointWaitHeadCode (ep : Endpoint) (isReceiveQ : Bool) : Nat :=
   if isReceiveQ then ep.recvHeadCode else ep.sendHeadCode
 
-theorem ofOptCode_endpointWaitHeadCode (ep : Endpoint) (isReceiveQ : Bool) :
-    SeLe4n.ThreadId.ofOptCode (endpointWaitHeadCode ep isReceiveQ) =
+theorem ofLinkCode_endpointWaitHeadCode (ep : Endpoint) (isReceiveQ : Bool) :
+    SeLe4n.ThreadId.ofLinkCode (endpointWaitHeadCode ep isReceiveQ) =
       (endpointWaitQueue ep isReceiveQ).head := by
   unfold endpointWaitHeadCode endpointWaitQueue
   cases isReceiveQ <;> rfl
@@ -232,7 +232,7 @@ theorem storeEndpointWaiterCancelledCode_eq (st : SystemState) (endpointId : SeL
     (isReceiveQ : Bool) (t : SeLe4n.ThreadId) (nextCode : Nat) (faulted : Bool) :
     storeEndpointWaiterCancelledCode st endpointId isReceiveQ t nextCode faulted =
       storeEndpointWaiterCancelled st endpointId isReceiveQ t
-        (SeLe4n.ThreadId.ofOptCode nextCode) faulted := by
+        (SeLe4n.ThreadId.ofLinkCode nextCode) faulted := by
   unfold storeEndpointWaiterCancelledCode storeEndpointWaiterCancelled
     storeEndpointWaiterRestartedCode storeEndpointWaiterRestarted
     storeEndpointWaiterFaultedCode storeEndpointWaiterFaulted
@@ -251,7 +251,7 @@ theorem endpointWaiterCancellableCode_eq (st : SystemState) (endpointId : SeLe4n
     endpointWaiterCancellableCode st endpointId t tcb =
       endpointWaiterCancellable st endpointId t tcb := by
   unfold endpointWaiterCancellableCode endpointWaiterCancellable
-  rw [sendWakesInPlaceCode_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, TCB.ofLinkCode_queueNextCode]
 
 /-- `cancelEndpointQueue` as it is compiled: the queue's head and each waiter's
 successor read as codes, so a queue of more than one waiter builds no cell
@@ -264,7 +264,7 @@ def cancelEndpointQueueImpl (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) :
     | some ep =>
       match endpointWaitHeadCode ep isReceiveQ with
       | 0 => st
-      | k + 1 =>
+      | k =>
         match st.getTcb? ⟨k⟩ with
         | some tcb =>
           if endpointWaiterCancellableCode st endpointId ⟨k⟩ tcb then
@@ -287,17 +287,17 @@ def cancelEndpointQueueImpl (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) :
     | none => rfl
     | some ep =>
       dsimp only
-      rw [← ofOptCode_endpointWaitHeadCode]
+      rw [← ofLinkCode_endpointWaitHeadCode]
       cases endpointWaitHeadCode ep isReceiveQ with
       | zero => rfl
       | succ k =>
-        dsimp only [SeLe4n.ThreadId.ofOptCode]
-        cases st.getTcb? ⟨k⟩ with
+        simp only [SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, ↓reduceIte]
+        cases st.getTcb? ⟨k + 1⟩ with
         | none => rfl
         | some tcb =>
           dsimp only
           rw [endpointWaiterCancellableCode_eq, ← TCB.pendingFault_isSome,
-            storeEndpointWaiterCancelledCode_eq, TCB.ofOptCode_queueNextCode, ih]
+            storeEndpointWaiterCancelledCode_eq, TCB.ofLinkCode_queueNextCode, ih]
 
 /-- **seL4's `cancelAllIPC`**: every sender, then every receiver. -/
 def cancelAllIpc (endpointId : SeLe4n.ObjId) (st : SystemState) : SystemState :=

@@ -698,6 +698,10 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
           -- `split` -- and `cases pprev` has to precede it, because unfolding the
           -- guard puts its own `match pprev` inside the `if` condition.
           generalize hQ : (if isReceiveQ then ep.receiveQ else ep.sendQ) = q at hStep
+          have hQh0 : q.head ≠ some ⟨0⟩ := by rw [← hQ]; cases isReceiveQ <;> simp
+          have hQt0 : q.tail ≠ some ⟨0⟩ := by rw [← hQ]; cases isReceiveQ <;> simp
+          have hTN0 := TCB.queueNext_ne_reserved tcb
+          have hTP0 := TCB.queuePrev_ne_reserved tcb
           cases pprev with
             | endpointHead =>
               simp only at hStep
@@ -869,6 +873,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                   st pair1.2 endpointId _ hObjInv hStoreEp1 hPreEp _ hWfPre.2))
                               (hClearOk _ (hOtherEpNe epId' ep' hNe hObjSt).2) (fun _ _ _ => rfl)⟩
                   | some nextTid =>
+                    have hNextTid0 : nextTid ≠ ⟨0⟩ := fun h => hTN0 (by rw [hNext, h])
                     -- PATH B: head removal with successor (endpointHead, queueNext=some nextTid)
                     simp only [hNext] at hStep
                     -- st2Result: lookupTcb pair1.2 nextTid → storeTcbQueueLinks
@@ -950,7 +955,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                               intro a tA hA hN
                               by_cases haN : a.toObjId = nextTid.toObjId
                               · have hNS3' := hNS3; rw [haN] at hA; rw [hNS3'] at hA; cases hA
-                                simp [tcbWithQueueLinks] at hN
+                                replace hN := tcbWithQueueLinks_queueNext_eq_some hN; try simp at hN
                                 obtain ⟨_, hB, hP⟩ := hLink.1 nextTid nextTcb hNextTcbSt tid hN
                                 rw [hTcbObj] at hB; cases hB; rw [hPrevNone] at hP; exact absurd hP (by simp)
                               · have hA' := hTransport3 a tA hA haN
@@ -960,7 +965,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                 pair3.2.objects[b.toObjId]? = some (.tcb tcbB) → tcbB.queuePrev ≠ some tid := by
                               intro b tB hB hP
                               by_cases hbN : b.toObjId = nextTid.toObjId
-                              · rw [hbN] at hB; rw [hNS3] at hB; cases hB; simp [tcbWithQueueLinks] at hP
+                              · rw [hbN] at hB; rw [hNS3] at hB; cases hB; replace hP := tcbWithQueueLinks_queuePrev_eq_some hP; try simp at hP
                               · have hB' := hTransport3 b tB hB hbN
                                 obtain ⟨_, hA, hN⟩ := hLink.2 b tB hB' tid hP
                                 rw [hTcbObj] at hA; cases hA; rw [hNext] at hN
@@ -1083,7 +1088,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                 have hEq : hd = nextTid := by
                                   revert h
                                   cases isReceiveQ <;>
-                                    simp [queueRemoveBoundary_headMore hTailPair hQHeadTid hNext] <;>
+                                    simp [queueRemoveBoundary_headMore hTailPair hQHeadTid hNext, hNextTid0] <;>
                                     (intro hh; first | exact hh | exact hh.symm)
                                 rw [hEq]
                                 exact hNextNoHead k e r' hE
@@ -1115,10 +1120,10 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                       · exact ⟨tOrig, hFwdOther tl tOrig htT htN hTOrig, hTNextOrig⟩
                                 rw [queueRemoveBoundary_headMore hTailPair hQHeadTid hNext]
                                 cases hRQ : isReceiveQ
-                                · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ] at hWfNew ⊢
+                                · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ, ne_eq, Option.some.injEq, hNextTid0, hQt0, not_false_eq_true] at hWfNew ⊢
                                   exact ⟨hWfNew, hIqwfTransport ep.receiveQ hEpWf.2
                                     (by simpa [hRQ] using hOtherKindNe)⟩
-                                · simp only [↓reduceIte, Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ] at hWfNew ⊢
+                                · simp only [↓reduceIte, Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ, ne_eq, Option.some.injEq, hNextTid0, hQt0, not_false_eq_true] at hWfNew ⊢
                                   exact ⟨hIqwfTransport ep.sendQ hEpWf.1
                                     (by simpa [hRQ] using hOtherKindNe), hWfNew⟩
                               · have hObj4St2 : st2.objects[epId']? = some (.endpoint ep') := by
@@ -1137,10 +1142,10 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                             · constructor
                               · intro a tcbA hA b hNxt
                                 by_cases haT : a.toObjId = tid.toObjId
-                                · rw [haT] at hA; rw [hTidSt4] at hA; cases hA; simp [tcbWithQueueLinks] at hNxt
+                                · rw [haT] at hA; rw [hTidSt4] at hA; cases hA; replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt
                                 · by_cases haN : a.toObjId = nextTid.toObjId
                                   · rw [haN] at hA; rw [hNextSt4] at hA; cases hA
-                                    simp [tcbWithQueueLinks] at hNxt
+                                    replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt
                                     obtain ⟨tcbB, hB, hP⟩ := hLink.1 nextTid nextTcb hNextTcbSt b hNxt
                                     have hbT : b.toObjId ≠ tid.toObjId := by
                                       intro hh; have := (@ThreadId.toObjId_injective _ _) hh; subst this
@@ -1162,10 +1167,10 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                     exact ⟨tcbB, hFwdOther b tcbB hbT hbN hB, hP⟩
                               · intro b tcbB hB a hPrv
                                 by_cases hbT : b.toObjId = tid.toObjId
-                                · rw [hbT] at hB; rw [hTidSt4] at hB; cases hB; simp [tcbWithQueueLinks] at hPrv
+                                · rw [hbT] at hB; rw [hTidSt4] at hB; cases hB; replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                                 · by_cases hbN : b.toObjId = nextTid.toObjId
                                   · rw [hbN] at hB; rw [hNextSt4] at hB; cases hB
-                                    simp [tcbWithQueueLinks] at hPrv
+                                    replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                                   · have hB' := hBackOther b tcbB hbT hbN hB
                                     obtain ⟨tcbA, hA, hNxt⟩ := hLink.2 b tcbB hB' a hPrv
                                     by_cases haT : a.toObjId = tid.toObjId
@@ -1231,6 +1236,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                       | ok stPrev =>
                         simp [hLinkP] at heqAp; subst heqAp
                         have hPrevTcbObj := lookupTcb_some_objects st prevTid prevTcb hLookupP
+                        have hPrevTid0 := lookupTcb_some_link_ne hLookupP
                         have hPrevNextTid : prevTcb.queueNext = some tid := by
                           rename_i hGuard _ _; revert hGuard; simp_all
                         have hNeEpPrev : endpointId ≠ prevTid.toObjId :=
@@ -1336,10 +1342,10 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                 constructor
                                 · intro a tcbA hA b hNxt
                                   by_cases haT : a.toObjId = tid.toObjId
-                                  · rw [haT] at hA; rw [hTidSt4] at hA; cases hA; simp [tcbWithQueueLinks] at hNxt
+                                  · rw [haT] at hA; rw [hTidSt4] at hA; cases hA; replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt
                                   · by_cases haP : a.toObjId = prevTid.toObjId
                                     · rw [haP] at hA; rw [hPrevSt4] at hA; cases hA
-                                      simp [tcbWithQueueLinks] at hNxt -- prevTid.next = none
+                                      replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt -- prevTid.next = none
                                     · have hA' := hBackTransportC a tcbA haT haP hA
                                       obtain ⟨tcbB, hB, hP⟩ := hLink.1 a tcbA hA' b hNxt
                                       by_cases hbT : b.toObjId = tid.toObjId
@@ -1362,14 +1368,14 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                         · exact ⟨tcbB, hTransportC b tcbB hbT hbPP hB, hP⟩
                                 · intro b tcbB hB a hPrv
                                   by_cases hbT : b.toObjId = tid.toObjId
-                                  · rw [hbT] at hB; rw [hTidSt4] at hB; cases hB; simp [tcbWithQueueLinks] at hPrv
+                                  · rw [hbT] at hB; rw [hTidSt4] at hB; cases hB; replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                                   · by_cases hbP : b.toObjId = prevTid.toObjId
                                     · -- b is prevTid: extract tcbB = tcbWithQueueLinks prevTcb ... via transport
                                       have hB2 : st4.objects[prevTid.toObjId]? = some (.tcb tcbB) := by rw [← hbP]; exact hB
                                       rw [hPrevSt4] at hB2
                                       have hTcbBEq : tcbB = tcbWithQueueLinks prevTcb prevTcb.queuePrev prevTcb.queuePPrev none :=
                                         (KernelObject.tcb.inj (Option.some.inj hB2)).symm
-                                      rw [hTcbBEq] at hPrv; simp [tcbWithQueueLinks] at hPrv
+                                      rw [hTcbBEq] at hPrv; replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                                       -- hPrv : prevTcb.queuePrev = some a
                                       obtain ⟨tcbA, hA, hNxt⟩ := hLink.2 prevTid prevTcb hPrevTcbObj a hPrv
                                       have haT : a.toObjId ≠ tid.toObjId := by
@@ -1445,7 +1451,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                   rw [hQ]
                                   revert h
                                   cases isReceiveQ <;>
-                                    simp [queueRemoveBoundary_midLast hTailPair hQHeadNeTid hNext]
+                                    simp [queueRemoveBoundary_midLast hTailPair hQHeadNeTid hNext, hQh0]
                               -- SPLIT
                               refine ⟨?_, hLinkSt4, hAcycSt4, hPPSt4, hHDSt4⟩
                               -- PART 1: Endpoint well-formedness
@@ -1475,9 +1481,9 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                     exact ⟨_, hPrevSt4, by simp [tcbWithQueueLinks]⟩
                                 rw [queueRemoveBoundary_midLast hTailPair hQHeadNeTid hNext, hPrevSome]
                                 cases hRQ : isReceiveQ
-                                · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ]
+                                · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ, ne_eq, Option.some.injEq, hPrevTid0, hQh0, not_false_eq_true]
                                   exact ⟨hWfNew, hIqwfTransportC ep.receiveQ hEpWf.2⟩
-                                · simp only [↓reduceIte, Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ]
+                                · simp only [↓reduceIte, Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ, ne_eq, Option.some.injEq, hPrevTid0, hQh0, not_false_eq_true]
                                   exact ⟨hIqwfTransportC ep.sendQ hEpWf.1, hWfNew⟩
                               · have hObj4St1 : stPrev.objects[epId']? = some (.endpoint ep') := by
                                   rwa [storeObject_objects_ne stPrev pair3.2 endpointId epId' _ hNe hObjInv1 hStoreEpC] at hObj4
@@ -1487,6 +1493,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                 unfold dualQueueEndpointWellFormed at hWfPre; rw [hObjStOrig] at hWfPre
                                 exact ⟨hIqwfTransportC ep'.sendQ hWfPre.1, hIqwfTransportC ep'.receiveQ hWfPre.2⟩
                         | some nextTid =>
+                          have hNextTid0 : nextTid ≠ ⟨0⟩ := fun h => hTN0 (by rw [hNext, h])
                           -- PATH D: mid-queue removal (tcbNext, queueNext=some nextTid)
                           simp only [hNext] at hStep
                           -- st2Result: lookupTcb stPrev nextTid → storeTcbQueueLinks
@@ -1575,7 +1582,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                           obtain ⟨origP, hOLkP, hPSP⟩ := hPR
                                           rw [hLookupP] at hOLkP; cases hOLkP
                                           rw [hxP] at hObjX; rw [hPSP] at hObjX; cases hObjX
-                                          simp [tcbWithQueueLinks] at hNxtX
+                                          replace hNxtX := tcbWithQueueLinks_queueNext_eq_some hNxtX; try simp at hNxtX
                                           -- hNxtX : tcb.queueNext = some y, hNext: tcb.queueNext = some nextTid
                                           have : some nextTid = some y := hNext ▸ hNxtX
                                           cases this -- y = nextTid
@@ -1592,7 +1599,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                           obtain ⟨origP, hOLkP, hPSP⟩ := hPR
                                           rw [hLookupP] at hOLkP; cases hOLkP
                                           rw [hxP] at hObjX; rw [hPSP] at hObjX; cases hObjX
-                                          simp [tcbWithQueueLinks] at hNxtX
+                                          replace hNxtX := tcbWithQueueLinks_queueNext_eq_some hNxtX; try simp at hNxtX
                                           -- hNxtX : tcb.queueNext = some y, hNext: tcb.queueNext = some nextTid
                                           have : some nextTid = some y := hNext ▸ hNxtX
                                           cases this -- y = nextTid
@@ -1676,21 +1683,21 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                       by_cases haT : a.toObjId = tid.toObjId
                                       · -- a = tid: cleared, queueNext = none → contradiction
                                         rw [haT] at hA; rw [hTidStF] at hA; cases hA
-                                        simp [tcbWithQueueLinks] at hNxt
+                                        replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt
                                       · by_cases haP : a.toObjId = prevTid.toObjId
                                         · -- a = prevTid: queueNext = tcb.queueNext = some nextTid
                                           rw [haP] at hA; rw [hPrevStF] at hA; cases hA
-                                          simp [tcbWithQueueLinks] at hNxt
+                                          replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt
                                           -- hNxt : tcb.queueNext = some b
                                           rw [hNext] at hNxt; cases hNxt
                                           -- b = nextTid, need stF[nextTid] with queuePrev = some prevTid
                                           refine ⟨_, hNextStF, ?_⟩
-                                          simp [tcbWithQueueLinks]
+                                          simp [tcbWithQueueLinks, hPrevTid0]
                                           exact ((@ThreadId.toObjId_injective _ _) haP.symm)
                                         · by_cases haN : a.toObjId = nextTid.toObjId
                                           · -- a = nextTid: queueNext = nextTcb.queueNext (unchanged)
                                             rw [haN] at hA; rw [hNextStF] at hA; cases hA
-                                            simp [tcbWithQueueLinks] at hNxt
+                                            replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt
                                             -- hNxt : nextTcb.queueNext = some b
                                             obtain ⟨tcbB, hB, hP⟩ := hLink.1 nextTid nextTcb hNextTcbSt b hNxt
                                             by_cases hbT : b.toObjId = tid.toObjId
@@ -1745,11 +1752,11 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                       by_cases hbT : b.toObjId = tid.toObjId
                                       · -- b = tid: cleared, queuePrev = none → contradiction
                                         rw [hbT] at hB; rw [hTidStF] at hB; cases hB
-                                        simp [tcbWithQueueLinks] at hPrv
+                                        replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                                       · by_cases hbP : b.toObjId = prevTid.toObjId
                                         · -- b = prevTid: queuePrev = prevTcb.queuePrev (unchanged)
                                           rw [hbP] at hB; rw [hPrevStF] at hB; cases hB
-                                          simp [tcbWithQueueLinks] at hPrv
+                                          replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                                           -- hPrv : prevTcb.queuePrev = some a
                                           obtain ⟨tcbA, hA, hNxt⟩ := hLink.2 prevTid prevTcb hPrevTcbObj a hPrv
                                           by_cases haT : a.toObjId = tid.toObjId
@@ -1778,7 +1785,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                             have hBN : stF.objects[nextTid.toObjId]? = some (.tcb tcbB) := hbN ▸ hB
                                             rw [hNextStF] at hBN
                                             have hTcbBEq := (KernelObject.tcb.inj (Option.some.inj hBN)).symm
-                                            rw [hTcbBEq] at hPrv; simp [tcbWithQueueLinks] at hPrv
+                                            rw [hTcbBEq] at hPrv; replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                                             -- hPrv : prevTid = a
                                             subst hPrv
                                             -- need stF[prevTid].queueNext = some nextTid
@@ -1856,11 +1863,11 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                       · -- isReceiveQ = false: sendQ modified (to q'), receiveQ unchanged
                                         simp only [Bool.false_eq_true, ↓reduceIte]
                                         refine ⟨hIqwfD _ ?_, hIqwfD ep.receiveQ hEpWf.2⟩
-                                        rw [← hQ]; simp only [hRQ, Bool.false_eq_true, ↓reduceIte, Endpoint.sendQ_withSendQ]; exact hEpWf.1
+                                        rw [← hQ]; simp only [hRQ, Bool.false_eq_true, ↓reduceIte, Endpoint.withSendQ_sendQ]; exact hEpWf.1
                                       · -- isReceiveQ = true: receiveQ modified (to q'), sendQ unchanged
                                         simp only [↓reduceIte]
                                         refine ⟨hIqwfD ep.sendQ hEpWf.1, hIqwfD _ ?_⟩
-                                        rw [← hQ]; simp only [hRQ, ↓reduceIte, Endpoint.receiveQ_withReceiveQ]; exact hEpWf.2
+                                        rw [← hQ]; simp only [hRQ, ↓reduceIte, Endpoint.withReceiveQ_receiveQ]; exact hEpWf.2
                                     · -- Other endpoint: back-transport to original state
                                       have hObjSN : stNext.objects[epId']? = some (.endpoint ep') := by
                                         rwa [storeObject_objects_ne stNext pair4.2 endpointId epId' _ hNe hObjInvSN hStoreEpD] at hObjP4
@@ -1917,7 +1924,7 @@ theorem endpointQueueRemoveDual_preserves_dualQueueSystemInvariant
                                       refine Or.inl ?_
                                       rw [hQ]
                                       revert h
-                                      cases isReceiveQ <;> simp
+                                      cases isReceiveQ <;> simp [hQh0]
                                   exact ⟨hEpWfD, hLinkStF, hAcycSF, hPPSF, hHDStF⟩
 
 -- ============================================================================

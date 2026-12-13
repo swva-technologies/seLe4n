@@ -685,7 +685,7 @@ theorem unbindSchedContextNotification (st : SystemState) (s : SeLe4n.SchedConte
 theorem storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     SchedLinkFrame st (SeLe4n.Kernel.storePopHead st endpointId isReceiveQ head next) := by
-  have h1 := modifyObject_endpoint st endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next))
+  have h1 := modifyObject_endpoint st endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next))
     hInv (fun e => by simp only [popEndpoint]; split <;> exact ⟨_, rfl⟩)
     (fun o h => by cases o <;> first | rfl | exact absurd rfl (h _))
   have i1 := (FinaliseFrame.storePopHead st endpointId isReceiveQ head next hInv)
@@ -702,7 +702,7 @@ theorem storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ 
   | some n =>
     simp only [SeLe4n.Kernel.storePopHead]
     have j1 := FinaliseFrame.modifyObject st endpointId
-      (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode (some n))) hInv (fun o => by
+      (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode (some n))) hInv (fun o => by
         cases o with
         | endpoint e =>
           right; simp only [popEndpoint]

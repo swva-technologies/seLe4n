@@ -816,8 +816,8 @@ theorem of_links {x y : TCB} (hP : y.queuePrevCode = x.queuePrevCode)
 /-- A write that clears both endpoint-queue links. -/
 theorem of_cleared {x y : TCB} (hP : y.queuePrevCode = 0) (hN : y.queueNextCode = 0) :
     TcbEndpointLinksKept x y := fun _ _ _ =>
-  ⟨fun u hu => by simp [TCB.queuePrev, hP, SeLe4n.ThreadId.ofOptCode] at hu,
-   fun u hu => by simp [TCB.queueNext, hN, SeLe4n.ThreadId.ofOptCode] at hu⟩
+  ⟨fun u hu => by simp [TCB.queuePrev, hP, SeLe4n.ThreadId.ofLinkCode] at hu,
+   fun u hu => by simp [TCB.queueNext, hN, SeLe4n.ThreadId.ofLinkCode] at hu⟩
 
 end TcbEndpointLinksKept
 

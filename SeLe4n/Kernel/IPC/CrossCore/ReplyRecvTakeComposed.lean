@@ -481,7 +481,7 @@ transfer's report (read from the server's saved registers `rf`). -/
     (c tid s : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (nextCode : Nat) (core : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) : SystemState :=
-  let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofOptCode nextCode)).updateTcb s
+  let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     receiverReady) s core).1
   let Z := (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
     receiverReady) tid) tid core).1
@@ -583,7 +583,7 @@ theorem ReplyRecvArm.takeFrame_staged (arm : ReplyRecvArm) (Y : SystemState) (c 
   rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hCT] at hW3r
   unfold writeTakerFrame ReplyRecvArm.takeLegs
   dsimp only
-  rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode]
+  rw [TCB.ofLinkCode_queueNextCode]
   generalize (wakeThread ((storePopHead Y epId false s sTcb.queueNext).updateTcb s receiverReady) s
     core).1 = W at hW3r ⊢
   rw [updateTcb_msg c _ _ _ _ tid (callReceiverTcb msgS) (fun h => absurd h hNe),
@@ -888,7 +888,7 @@ overflow words copied into its buffer (`deliverLongReplyRecvFrame`). -/
 @[inline] def ReplyRecvArm.takeLegsLong (arm : ReplyRecvArm) (capInfo : Nat) (Y : SystemState)
     (c tid s : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (nextCode : Nat) (core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) : SystemState :=
-  let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofOptCode nextCode)).updateTcb s
+  let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     receiverReady) s core).1
   let Z := (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
     receiverReady) tid) tid core).1
@@ -983,7 +983,7 @@ theorem ReplyRecvArm.takeFrame_stagedLong (arm : ReplyRecvArm) (st0 Y : SystemSt
   rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hCT] at hW3r
   unfold writeTakerFrame ReplyRecvArm.takeLegsLong
   dsimp only
-  rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode]
+  rw [TCB.ofLinkCode_queueNextCode]
   have hAW : ipcWordReadsAgree (wakeThread ((storePopHead Y epId false s sTcb.queueNext).updateTcb
       s receiverReady) s core).1 st0 :=
     ((ipcBufferReadsAgree_wakeThread _ s core).trans
@@ -1292,7 +1292,7 @@ so nothing of it is left here. -/
 @[inline] def ReplyRecvArm.faultTakeLegs (arm : ReplyRecvArm) (Y : SystemState)
     (tid s : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (nextCode : Nat) (core : CoreId) :
     SystemState :=
-  let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofOptCode nextCode)).updateTcb s
+  let W := (wakeThread ((storePopHead Y epId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     receiverReady) s core).1
   (PriorityInheritance.propagatePipChainCrossCore (arm.desched (W.updateTcb tid
     receiverReady) tid) tid core).1
@@ -1364,7 +1364,7 @@ theorem ReplyRecvArm.faultTakeFrame_staged (arm : ReplyRecvArm) (Q : SystemState
     at hMsg
   unfold writeTakerFrame ReplyRecvArm.faultTakeLegs
   dsimp only
-  rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode]
+  rw [TCB.ofLinkCode_queueNextCode]
   generalize (wakeThread ((storePopHead Q epId false s sTcb.queueNext).updateTcb s receiverReady) s
     core).1 = W at hW3r ⊢
   rw [SystemState.updateTcb_eq_mapTcbInPlace W _ _, ← holdMessage_receiverReady,

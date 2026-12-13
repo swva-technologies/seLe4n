@@ -209,7 +209,8 @@ theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     (r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (stcb rt : TCB) (count : Nat)
-    (hSz : Architecture.regMessageLength layout len ≤ 4) :
+    (hSz : Architecture.regMessageLength layout len ≤ 4)
+    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
     (match receiveTransferCaps (frameCapRequestOf st stcb count) (some endpointId)
         (capTargetOf st rt)
         (wakeThread (storeSendRendezvous st endpointId r next
@@ -219,19 +220,19 @@ theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
         Architecture.stageWokenDelivery (clearWokenReceiverStashPure (some r) st'') (some r)
           s.capInfo
       | .error _ => st) =
-      performSendCapsDelivered st endpointId r (ThreadId.optCode next) layout rf len badgeWord badged
+      performSendCapsDelivered st endpointId r (ThreadId.linkCode next) layout rf len badgeWord badged
         core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] count rt.spaceCells[2] rt.ipcBuffer
         rt.spaceCells[0] := by
-  have hA := ipcBufferReadsAgree_sendWoken st endpointId r (ThreadId.optCode next) core
+  have hA := ipcBufferReadsAgree_sendWoken st endpointId r (ThreadId.linkCode next) core
   unfold performSendCapsDelivered
   have hK := capTransferK_eq
-    (wakeThread (storeSendRendezvousReady st endpointId r (ThreadId.optCode next)) r core).1
+    (wakeThread (storeSendRendezvousReady st endpointId r (ThreadId.linkCode next)) r core).1
     endpointId stcb count rt
     (fun i Y => deliverCapsFrame i Y r layout rf len badgeWord badged)
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf]
   unfold storeSendRendezvousReady
-  rw [SeLe4n.ThreadId.ofOptCode_optCode]
+  rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext]
   rw [storeSendRendezvous_eq_with, receiveCompleteTcb_eq_slots, receiveReadyTcb_eq_slots,
     storeSendRendezvousWith_comp _ _ _ _ _ _, storeSendRendezvousWith_comp _ _ _ _ _ _]
   simp only [receiveCompleteSlots, clearMessageSlots]

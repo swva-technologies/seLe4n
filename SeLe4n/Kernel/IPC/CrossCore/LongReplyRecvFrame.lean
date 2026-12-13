@@ -95,12 +95,12 @@ theorem ipcBufferReadsAgree_storeEndpointEnqueue (st : SystemState) (epId : SeLe
     ipcBufferReadsAgree (storeEndpointEnqueue st epId isReceiveQ tid tail?) st := by
   unfold storeEndpointEnqueue
   have a1 := ipcBufferReadsAgree_modifyObject st epId
-    (enqueueEndpoint isReceiveQ tid (ThreadId.optCode tail?))
+    (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?))
     (fun o => by
       cases o with
       | endpoint e => simp only [enqueueEndpoint]; split <;> rfl
       | _ => rfl)
-  generalize st.modifyObject epId (enqueueEndpoint isReceiveQ tid (ThreadId.optCode tail?)) = s1
+  generalize st.modifyObject epId (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?)) = s1
     at a1
   have hL : ∀ t, (enqueueLinks tail? t).spaceCells[2] = t.spaceCells[2] ∧
       (enqueueLinks tail? t).ipcBuffer = t.ipcBuffer := fun t => by
@@ -122,8 +122,8 @@ theorem ipcBufferReadsAgree_storeReceiveBlock (st : SystemState) (epId : SeLe4n.
   unfold storeReceiveBlock
   rw [storeEndpointEnqueueCode_eq]
   have a1 := ipcBufferReadsAgree_storeEndpointEnqueue st epId true tid
-    (ThreadId.ofOptCode tc)
-  generalize storeEndpointEnqueue st epId true tid (ThreadId.ofOptCode tc) = s1 at a1
+    (ThreadId.ofLinkCode tc)
+  generalize storeEndpointEnqueue st epId true tid (ThreadId.ofLinkCode tc) = s1 at a1
   have a2 := ipcBufferReadsAgree_updateTcb s1 tid
     (fun t => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive epId)))
     (fun _ => ⟨rfl, rfl⟩)

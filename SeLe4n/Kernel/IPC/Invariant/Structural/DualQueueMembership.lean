@@ -2165,7 +2165,9 @@ theorem storeTcbQueueLinks_tcb_queueNext_backward
     (hObjInv : st.objects.invExt)
     (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
     (y : SeLe4n.ThreadId) (tcb' : TCB)
-    (hTcb' : st'.objects[y.toObjId]? = some (.tcb tcb')) :
+    (hTcb' : st'.objects[y.toObjId]? = some (.tcb tcb'))
+    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption |
+      (simp only [ne_eq, Option.some.injEq]; assumption)) :
     ∃ tcb, st.objects[y.toObjId]? = some (.tcb tcb) ∧
       (tcb.queueNext = tcb'.queueNext ∨ tcb'.queueNext = next) := by
   by_cases hEq : y.toObjId = tid.toObjId
@@ -2209,6 +2211,7 @@ theorem endpointQueueEnqueue_tcb_queueNext_backward_ne
       | none => simp [hLookup] at hStep
       | some tcbE =>
         simp only [hLookup] at hStep
+        have hEnqNe0 := lookupTcb_some_link_ne hLookup
         split at hStep
         · simp at hStep
         · split at hStep

@@ -319,7 +319,7 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, (Reply.consumedIsFree_eq rp).symm.trans hFree,
     hStash, hRecR, ?_⟩
   · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
 theorem replyRecvReplyInertW_spec {st : SystemState} {tid c : SeLe4n.ThreadId} {grant : Bool}
@@ -388,7 +388,7 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR, ?_⟩
   · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
 theorem replyRecvUnlinkedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
@@ -449,7 +449,7 @@ theorem replyRecvUnlinkedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR, ?_⟩
   · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
 /-- **A nonzero arm code admits its arm**, the context the pop returns or
@@ -1365,12 +1365,12 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ hT,
             joinTaintAt_toWords_of_decode _ _ hn]
       | some ep =>
-        simp -iota only [Option.bind_some, ← Endpoint.ofOptCode_sendHeadCode]
+        simp -iota only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
         dsimp only
         cases sc <;> cases ep.sendHeadCode <;> cases k <;> intro h hn <;>
           (try dsimp only at h hn ⊢) <;>
           simp only [threadObjOfCode, notifObjOfCode, Nat.add_sub_cancel] at h hn <;>
-          simp [receiveTaintStep, sendTaintStep, SeLe4n.ThreadId.ofOptCode,
+          simp [receiveTaintStep, sendTaintStep, SeLe4n.ThreadId.ofLinkCode,
             applySyscallTaintAfter, syscallRecordsDeclassification, applyOrigination,
             applyTaintStep,
             joinTaintAt_toWords_of_decode _ _ hT, joinTaintAt_toWords_of_decode _ _ h,

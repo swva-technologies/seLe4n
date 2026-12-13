@@ -498,7 +498,10 @@ theorem storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
     (hAgree : queueLinkPairAgrees prev pprev)
     (hObjInv : st.objects.invExt)
     (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
-    (h : queuePPrevAgreesWithPrev st) : queuePPrevAgreesWithPrev st' := by
+    (h : queuePPrevAgreesWithPrev st)
+    (hPrev : prev ≠ some ⟨0⟩ := by first | (simp; done) | assumption |
+      (simp only [ne_eq, Option.some.injEq]; assumption)) :
+    queuePPrevAgreesWithPrev st' := by
   unfold storeTcbQueueLinks modifyTcb at hStep
   cases hLk : lookupTcb st tid with
   | none => rw [hLk] at hStep; cases hStep
@@ -515,7 +518,7 @@ theorem storeTcbQueueLinks_preserves_queuePPrevAgreesWithPrev
               simp only [hStore] at hStep
               injection hStep with hEq; subst hEq
               exact storeObject_tcb_preserves_queuePPrevAgreesWithPrev st s
-                tid.toObjId _ (tcbWithQueueLinks_queuePPrevAgreesWithPrev hAgree)
+                tid.toObjId _ (tcbWithQueueLinks_queuePPrevAgreesWithPrev hAgree hPrev)
                 hObjInv hStore h
 
 -- ---- Frame lemmas: ensureRunnable / removeRunnable ----
@@ -1440,14 +1443,14 @@ theorem storeTcbQueueLinks_preserves_iqwf
   · intro hd hHd; obtain ⟨t, hT, hP, hPP⟩ := hHead hd hHd
     by_cases hEq : hd.toObjId = tid.toObjId
     · exact ⟨tcbWithQueueLinks origTcb prev pprev next, hEq ▸ hTcb',
-        by simp only [tcbWithQueueLinks, TCB.queuePrev_mk, SeLe4n.ThreadId.ofOptCode_optCode]; exact (hHeadOk hd hHd hEq).1,
+        by rw [tcbWithQueueLinks_queuePrev_norm, (hHeadOk hd hHd hEq).1]; rfl,
         by simp only [tcbWithQueueLinks, TCB.queuePPrev_mk, QueuePPrev.ofOptCode_optCode]; exact (hHeadOk hd hHd hEq).2⟩
     · exact ⟨t, by rw [storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev next
         hd.toObjId hEq hObjInv hStep]; exact hT, hP, hPP⟩
   · intro tl hTl; obtain ⟨t, hT, hN⟩ := hTail tl hTl
     by_cases hEq : tl.toObjId = tid.toObjId
     · exact ⟨tcbWithQueueLinks origTcb prev pprev next, hEq ▸ hTcb',
-        by simp only [tcbWithQueueLinks, TCB.queueNext_mk, SeLe4n.ThreadId.ofOptCode_optCode]; exact hTailOk tl hTl hEq⟩
+        by rw [tcbWithQueueLinks_queueNext_norm, hTailOk tl hTl hEq]; rfl⟩
     · exact ⟨t, by rw [storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev next
         tl.toObjId hEq hObjInv hStep]; exact hT, hN⟩
 
@@ -1467,7 +1470,7 @@ theorem storeTcbQueueLinks_clearing_preserves_linkInteg
   constructor
   · intro a tA hA b hN
     by_cases hEqA : a.toObjId = tid.toObjId
-    · rw [hEqA] at hA; rw [hTcb'] at hA; cases hA; simp [tcbWithQueueLinks] at hN
+    · rw [hEqA] at hA; rw [hTcb'] at hA; cases hA; replace hN := tcbWithQueueLinks_queueNext_eq_some hN; try simp at hN
     · have hA' : st.objects[a.toObjId]? = some (.tcb tA) := by
         rwa [storeTcbQueueLinks_preserves_objects_ne st st' tid none none none a.toObjId hEqA hObjInv hStep] at hA
       obtain ⟨tB, hB, hP⟩ := hLink.1 a tA hA' b hN
@@ -1477,7 +1480,7 @@ theorem storeTcbQueueLinks_clearing_preserves_linkInteg
         b.toObjId hNeB hObjInv hStep]; exact hB, hP⟩
   · intro b tB hB a hP
     by_cases hEqB : b.toObjId = tid.toObjId
-    · rw [hEqB] at hB; rw [hTcb'] at hB; cases hB; simp [tcbWithQueueLinks] at hP
+    · rw [hEqB] at hB; rw [hTcb'] at hB; cases hB; replace hP := tcbWithQueueLinks_queuePrev_eq_some hP; try simp at hP
     · have hB' : st.objects[b.toObjId]? = some (.tcb tB) := by
         rwa [storeTcbQueueLinks_preserves_objects_ne st st' tid none none none b.toObjId hEqB hObjInv hStep] at hB
       obtain ⟨tA, hA, hN⟩ := hLink.2 b tB hB' a hP
@@ -1505,7 +1508,7 @@ theorem storeTcbQueueLinks_noprevnext_preserves_linkInteg
   constructor
   · intro a tA hA b hN
     by_cases hEqA : a.toObjId = tid.toObjId
-    · rw [hEqA] at hA; rw [hTcb'] at hA; cases hA; simp [tcbWithQueueLinks] at hN
+    · rw [hEqA] at hA; rw [hTcb'] at hA; cases hA; replace hN := tcbWithQueueLinks_queueNext_eq_some hN; try simp at hN
     · have hA' : st.objects[a.toObjId]? = some (.tcb tA) := by
         rwa [storeTcbQueueLinks_preserves_objects_ne st st' tid none pprev none a.toObjId hEqA hObjInv hStep] at hA
       obtain ⟨tB, hB, hP⟩ := hLink.1 a tA hA' b hN
@@ -1515,7 +1518,7 @@ theorem storeTcbQueueLinks_noprevnext_preserves_linkInteg
         b.toObjId hNeB hObjInv hStep]; exact hB, hP⟩
   · intro b tB hB a hP
     by_cases hEqB : b.toObjId = tid.toObjId
-    · rw [hEqB] at hB; rw [hTcb'] at hB; cases hB; simp [tcbWithQueueLinks] at hP
+    · rw [hEqB] at hB; rw [hTcb'] at hB; cases hB; replace hP := tcbWithQueueLinks_queuePrev_eq_some hP; try simp at hP
     · have hB' : st.objects[b.toObjId]? = some (.tcb tB) := by
         rwa [storeTcbQueueLinks_preserves_objects_ne st st' tid none pprev none b.toObjId hEqB hObjInv hStep] at hB
       obtain ⟨tA, hA, hN⟩ := hLink.2 b tB hB' a hP
@@ -1549,6 +1552,8 @@ theorem storeTcbQueueLinks_append_tail_preserves_linkInteg
     storeTcbQueueLinks_preserves_objects_invExt st1 st2 tailTid prevT pprevT (some newTid) hObjInv hStep1
   obtain ⟨origNew, hLookupNew2, hNewStF⟩ := storeTcbQueueLinks_result_tcb
     st2 stF newTid (some tailTid) pprevN none hObjInv2 hStep2
+  have hTailNe := lookupTcb_some_link_ne hLookupTail
+  have hNewNe := lookupTcb_some_link_ne hLookupNew2
   -- tailTid's TCB in stF is preserved from st2 (step 2 only modifies newTid)
   have hTailStF : stF.objects[tailTid.toObjId]? =
       some (.tcb (tcbWithQueueLinks origTail prevT pprevT (some newTid))) := by
@@ -1575,16 +1580,16 @@ theorem storeTcbQueueLinks_append_tail_preserves_linkInteg
     by_cases haT : a.toObjId = tailTid.toObjId
     · -- a is tailTid: tA has next = some newTid (from tcbWithQueueLinks)
       rw [haT] at hA; rw [hTailStF] at hA; cases hA
-      simp only [tcbWithQueueLinks, TCB.queueNext_mk, SeLe4n.ThreadId.ofOptCode_optCode] at hN
+      rw [tcbWithQueueLinks_queueNext_norm] at hN; replace hN := SeLe4n.ThreadId.of_linkNorm_eq_some hN
       -- hN : some newTid = some b, so newTid = b
       simp only [Option.some.injEq] at hN
       rw [← hN, (@ThreadId.toObjId_injective _ _) haT]
       exact ⟨tcbWithQueueLinks origNew (some tailTid) pprevN none, hNewStF,
-        by simp [tcbWithQueueLinks]⟩
+        by rw [tcbWithQueueLinks_queuePrev_norm, SeLe4n.ThreadId.linkNorm_some _ hTailNe]⟩
     · by_cases haN : a.toObjId = newTid.toObjId
       · -- a is newTid: tA has next = none (from tcbWithQueueLinks)
         rw [haN] at hA; rw [hNewStF] at hA; cases hA
-        simp [tcbWithQueueLinks] at hN
+        simp at hN
       · -- a is neither: tA unchanged from st1
         have hA1 : st1.objects[a.toObjId]? = some (.tcb tA) := by
           rwa [hOther a.toObjId haT haN] at hA
@@ -1598,23 +1603,24 @@ theorem storeTcbQueueLinks_append_tail_preserves_linkInteg
           -- hP : origTail.queuePrev = some a
           have hbEq := (@ThreadId.toObjId_injective _ _) hbT; rw [hbEq] at ⊢
           exact ⟨tcbWithQueueLinks origTail prevT pprevT (some newTid), hTailStF,
-            by simp [tcbWithQueueLinks]; exact hPM ▸ hP⟩
+            by rw [tcbWithQueueLinks_queuePrev_norm, hPM, TCB.linkNorm_queuePrev]; exact hP⟩
         · exact ⟨tB, by rw [hOther b.toObjId hbT hbNeN]; exact hB1, hP⟩
   -- Reverse direction: b.prev = some a → a.next = some b
   · intro b tB hB a hP
     by_cases hbN : b.toObjId = newTid.toObjId
     · -- b is newTid: tB has prev = some tailTid
       rw [hbN] at hB; rw [hNewStF] at hB; cases hB
-      simp only [tcbWithQueueLinks, TCB.queuePrev_mk, SeLe4n.ThreadId.ofOptCode_optCode, Option.some.injEq] at hP
+      rw [tcbWithQueueLinks_queuePrev_norm] at hP
+      replace hP := SeLe4n.ThreadId.of_linkNorm_eq_some hP; simp only [Option.some.injEq] at hP
       -- hP : tailTid = a
       rw [← hP]
       refine ⟨tcbWithQueueLinks origTail prevT pprevT (some newTid), hTailStF, ?_⟩
-      simp [tcbWithQueueLinks]
-      exact ((@ThreadId.toObjId_injective _ _) hbN).symm
+      rw [tcbWithQueueLinks_queueNext_norm, SeLe4n.ThreadId.linkNorm_some _ hNewNe]
+      exact congrArg some ((@ThreadId.toObjId_injective _ _) hbN).symm
     · by_cases hbT : b.toObjId = tailTid.toObjId
       · -- b is tailTid: prev = prevT = origTail.queuePrev
         rw [hbT] at hB; rw [hTailStF] at hB; cases hB
-        simp only [tcbWithQueueLinks, TCB.queuePrev_mk, SeLe4n.ThreadId.ofOptCode_optCode] at hP
+        rw [tcbWithQueueLinks_queuePrev_norm] at hP; replace hP := SeLe4n.ThreadId.of_linkNorm_eq_some hP
         rw [hPM] at hP
         obtain ⟨tA, hA1, hNxt⟩ := hLink.2 tailTid origTail hTailOrig a hP
         have haNeT : a.toObjId ≠ tailTid.toObjId := by
@@ -1656,11 +1662,11 @@ theorem storeTcbQueueLinks_clearing_preserves_tcbQueueChainAcyclic
     induction hp with
     | single x y tcbX hObj hNext =>
       by_cases hx : x.toObjId = tid.toObjId
-      · rw [hx, hTcb'] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
+      · rw [hx, hTcb'] at hObj; cases hObj; replace hNext := tcbWithQueueLinks_queueNext_eq_some hNext; try simp at hNext
       · exact .single x y tcbX (by rwa [storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev none x.toObjId hx hObjInv hStep] at hObj) hNext
     | cons x y z tcbX hObj hNext _ ih =>
       by_cases hx : x.toObjId = tid.toObjId
-      · rw [hx, hTcb'] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
+      · rw [hx, hTcb'] at hObj; cases hObj; replace hNext := tcbWithQueueLinks_queueNext_eq_some hNext; try simp at hNext
       · exact .cons x y z tcbX (by rwa [storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev none x.toObjId hx hObjInv hStep] at hObj) hNext ih
   intro t hp; exact hAcyclic t (hTransfer t t hp)
 
@@ -1678,7 +1684,7 @@ theorem storeTcbQueueLinks_preserveNext_preserves_tcbQueueChainAcyclic
   obtain ⟨origTcb, hLookup, hTcb'⟩ := storeTcbQueueLinks_result_tcb st st' tid prev pprev next hObjInv hStep
   have hOrigObj := lookupTcb_some_objects st tid origTcb hLookup
   have hNextEq : (tcbWithQueueLinks origTcb prev pprev next).queueNext = origTcb.queueNext := by
-    simp [tcbWithQueueLinks]; exact (hNextPreserved origTcb hLookup).symm
+    rw [tcbWithQueueLinks_queueNext_norm, ← hNextPreserved origTcb hLookup, TCB.linkNorm_queueNext]
   -- storeTcbQueueLinks preserving queueNext: same edges, same acyclicity.
   -- Every QueueNextPath in st' transfers to st via the preserved queueNext at tid
   -- and unchanged objects at all other ObjIds.
@@ -1687,14 +1693,12 @@ theorem storeTcbQueueLinks_preserveNext_preserves_tcbQueueChainAcyclic
     induction hp with
     | single x y tcbX hObj hNext =>
       by_cases hx : x.toObjId = tid.toObjId
-      · rw [hx, hTcb'] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
-        rw [← hNextPreserved origTcb hLookup] at hNext
+      · rw [hx, hTcb'] at hObj; cases hObj; rw [hNextEq] at hNext
         exact .single x y origTcb (hx ▸ hOrigObj) hNext
       · exact .single x y tcbX (by rwa [storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev next x.toObjId hx hObjInv hStep] at hObj) hNext
     | cons x y z tcbX hObj hNext _ ih =>
       by_cases hx : x.toObjId = tid.toObjId
-      · rw [hx, hTcb'] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
-        rw [← hNextPreserved origTcb hLookup] at hNext
+      · rw [hx, hTcb'] at hObj; cases hObj; rw [hNextEq] at hNext
         exact .cons x y z origTcb (hx ▸ hOrigObj) hNext ih
       · exact .cons x y z tcbX (by rwa [storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev next x.toObjId hx hObjInv hStep] at hObj) hNext ih
   intro t hp; exact hAcyclic t (hTransfer t t hp)
@@ -1773,9 +1777,9 @@ theorem storeTcbQueueLinks_append_preserves_tcbQueueChainAcyclic
     intro a b hp
     cases hp with
     | single x y tcbX hObj hNext =>
-      intro hx; rw [hx, hNewStF] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
+      intro hx; rw [hx, hNewStF] at hObj; cases hObj; replace hNext := tcbWithQueueLinks_queueNext_eq_some hNext; try simp at hNext
     | cons x y z tcbX hObj hNext _ =>
-      intro hx; rw [hx, hNewStF] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
+      intro hx; rw [hx, hNewStF] at hObj; cases hObj; replace hNext := tcbWithQueueLinks_queueNext_eq_some hNext; try simp at hNext
   -- Transfer: QueueNextPath stF a b where a ≠ newTid and (a = tailTid → b = newTid)
   -- translates to st1 edges (except the impossible tail single-step case which
   -- only arises when b = newTid, handled by caller)
@@ -1785,16 +1789,16 @@ theorem storeTcbQueueLinks_append_preserves_tcbQueueChainAcyclic
   cases hp with
   | single _ _ tcbX hObj hNext =>
     by_cases hxN : t.toObjId = newTid.toObjId
-    · rw [hxN, hNewStF] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
+    · rw [hxN, hNewStF] at hObj; cases hObj; replace hNext := tcbWithQueueLinks_queueNext_eq_some hNext; try simp at hNext
     · by_cases hxT : t.toObjId = tailTid.toObjId
-      · rw [hxT, hTailStF] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
+      · rw [hxT, hTailStF] at hObj; cases hObj; replace hNext := tcbWithQueueLinks_queueNext_eq_some hNext; try simp at hNext
         exact absurd (hxT ▸ congrArg ThreadId.toObjId hNext : newTid.toObjId = tailTid.toObjId) (Ne.symm hNe)
       · exact hAcyclic t (.single t t tcbX (by rwa [hOther t.toObjId hxT hxN] at hObj) hNext)
   | cons _ y _ tcbX hObj hNext hTail =>
     by_cases hxN : t.toObjId = newTid.toObjId
-    · rw [hxN, hNewStF] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext
+    · rw [hxN, hNewStF] at hObj; cases hObj; replace hNext := tcbWithQueueLinks_queueNext_eq_some hNext; try simp at hNext
     · by_cases hxT : t.toObjId = tailTid.toObjId
-      · rw [hxT, hTailStF] at hObj; cases hObj; simp [tcbWithQueueLinks] at hNext; subst hNext
+      · rw [hxT, hTailStF] at hObj; cases hObj; replace hNext := tcbWithQueueLinks_queueNext_eq_some hNext; try simp at hNext; subst hNext
         exact absurd rfl (hNoPathFromNew newTid t hTail)
       · have hObjSt1 : st1.objects[t.toObjId]? = some (.tcb tcbX) := by
           rwa [hOther t.toObjId hxT hxN] at hObj
@@ -1807,16 +1811,16 @@ theorem storeTcbQueueLinks_append_preserves_tcbQueueChainAcyclic
           induction hpab with
           | single x' y' tcbX' hObj' hNext' =>
             by_cases hxN' : x'.toObjId = newTid.toObjId
-            · rw [hxN', hNewStF] at hObj'; cases hObj'; simp [tcbWithQueueLinks] at hNext'
+            · rw [hxN', hNewStF] at hObj'; cases hObj'; replace hNext' := tcbWithQueueLinks_queueNext_eq_some hNext'; try simp at hNext'
             · by_cases hxT' : x'.toObjId = tailTid.toObjId
-              · rw [hxT', hTailStF] at hObj'; cases hObj'; simp [tcbWithQueueLinks] at hNext'
+              · rw [hxT', hTailStF] at hObj'; cases hObj'; replace hNext' := tcbWithQueueLinks_queueNext_eq_some hNext'; try simp at hNext'
                 subst hNext'; exact absurd rfl hbN
               · exact .single x' y' tcbX' (by rwa [hOther x'.toObjId hxT' hxN'] at hObj') hNext'
           | cons x' y' z' tcbX' hObj' hNext' _ ih =>
             by_cases hxN' : x'.toObjId = newTid.toObjId
-            · rw [hxN', hNewStF] at hObj'; cases hObj'; simp [tcbWithQueueLinks] at hNext'
+            · rw [hxN', hNewStF] at hObj'; cases hObj'; replace hNext' := tcbWithQueueLinks_queueNext_eq_some hNext'; try simp at hNext'
             · by_cases hxT' : x'.toObjId = tailTid.toObjId
-              · rw [hxT', hTailStF] at hObj'; cases hObj'; simp [tcbWithQueueLinks] at hNext'
+              · rw [hxT', hTailStF] at hObj'; cases hObj'; replace hNext' := tcbWithQueueLinks_queueNext_eq_some hNext'; try simp at hNext'
                 subst hNext'
                 exact absurd rfl (hNoPathFromNew newTid z' (by assumption))
               · exact .cons x' y' z' tcbX' (by rwa [hOther x'.toObjId hxT' hxN'] at hObj') hNext' (ih hbN)
@@ -1999,6 +2003,7 @@ theorem endpointQueuePopHead_preserves_dualQueueSystemInvariant
               cases hLkN : lookupTcb pairB.2 nextTid with
               | none => simp [hStoreEpB, hLkN] at hStep
               | some nextTcb =>
+                have hNextNe0 := lookupTcb_some_link_ne hLkN
                 cases hStN : storeTcbQueueLinks pairB.2 nextTid none
                     (some QueuePPrev.endpointHead) nextTcb.queueNext with
                 | error e => simp [hStoreEpB, hLkN, hStN] at hStep
@@ -2181,7 +2186,7 @@ theorem endpointQueuePopHead_preserves_dualQueueSystemInvariant
                           · -- sendQ = ⟨some nextTid, q.tail⟩ (new queue)
                             simp only [Bool.false_eq_true, ↓reduceIte]
                             exact storeTcbQueueLinks_preserves_iqwf st2 st3 headTid _ _ _ hObjInvSt2B hClH
-                              _ (by simpa only [Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ, Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ] using hWfQNewSt2) (hClearOk _ (by simp [hNextNeHeadTid])) (fun _ _ _ => rfl)
+                              _ (by simpa [hNextNe0] using hWfQNewSt2) (hClearOk _ (by simp [hNextNeHeadTid, hNextNe0])) (fun _ _ _ => rfl)
                           · -- receiveQ unchanged
                             simp only [Bool.false_eq_true, ↓reduceIte]
                             exact storeTcbQueueLinks_preserves_iqwf st2 st3 headTid _ _ _ hObjInvSt2B hClH
@@ -2204,7 +2209,7 @@ theorem endpointQueuePopHead_preserves_dualQueueSystemInvariant
                           · -- receiveQ = ⟨some nextTid, q.tail⟩ (new queue)
                             simp only [↓reduceIte]
                             exact storeTcbQueueLinks_preserves_iqwf st2 st3 headTid _ _ _ hObjInvSt2B hClH
-                              _ (by simpa only [Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ, Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ] using hWfQNewSt2) (hClearOk _ (by simp [hNextNeHeadTid])) (fun _ _ _ => rfl)
+                              _ (by simpa [hNextNe0] using hWfQNewSt2) (hClearOk _ (by simp [hNextNeHeadTid, hNextNe0])) (fun _ _ _ => rfl)
                       · have hObjSt' : st.objects[epId']? = some (.endpoint ep') := by
                           rw [storeObject_objects_ne st pairB.2 endpointId epId' _ hNe hObjInv hStoreEpB] at hObjPB
                           exact hObjPB
@@ -2228,10 +2233,10 @@ theorem endpointQueuePopHead_preserves_dualQueueSystemInvariant
                       · intro a tcbA hA b hNxt
                         by_cases haH : a.toObjId = headTid.toObjId
                         · rw [haH] at hA; rw [hHeadSt3B] at hA; cases hA
-                          simp [tcbWithQueueLinks] at hNxt
+                          replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt
                         · by_cases haN : a.toObjId = nextTid.toObjId
                           · rw [haN] at hA; rw [hNextSt3] at hA; cases hA
-                            simp [tcbWithQueueLinks] at hNxt
+                            replace hNxt := tcbWithQueueLinks_queueNext_eq_some hNxt; try simp at hNxt
                             have ha := (@ThreadId.toObjId_injective _ _) haN
                             obtain ⟨tcbB, hB, hP⟩ := hLink.1 nextTid nextTcb hNextTcbSt b hNxt
                             have hbH : b.toObjId ≠ headTid.toObjId := by
@@ -2258,10 +2263,10 @@ theorem endpointQueuePopHead_preserves_dualQueueSystemInvariant
                       · intro b tcbB hB a hPrv
                         by_cases hbH : b.toObjId = headTid.toObjId
                         · rw [hbH] at hB; rw [hHeadSt3B] at hB; cases hB
-                          simp [tcbWithQueueLinks] at hPrv
+                          replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                         · by_cases hbN : b.toObjId = nextTid.toObjId
                           · rw [hbN] at hB; rw [hNextSt3] at hB; cases hB
-                            simp [tcbWithQueueLinks] at hPrv
+                            replace hPrv := tcbWithQueueLinks_queuePrev_eq_some hPrv; try simp at hPrv
                           · have hB' := hBackOther b tcbB hbH hbN hB
                             obtain ⟨tcbA, hA, hNxt⟩ := hLink.2 b tcbB hB' a hPrv
                             by_cases haH : a.toObjId = headTid.toObjId
@@ -2312,6 +2317,7 @@ theorem endpointQueueEnqueue_preserves_dualQueueSystemInvariant
       | some tcb =>
         simp only [hLookup] at hStep
         have hTcbObj := lookupTcb_some_objects st enqueueTid tcb hLookup
+        have hEnqNe0 := lookupTcb_some_link_ne hLookup
         have hNeEpTid : endpointId ≠ enqueueTid.toObjId :=
           fun h => by rw [h] at hObj; rw [hTcbObj] at hObj; cases hObj
         -- Guard: ipcState and queue link checks
@@ -2441,13 +2447,16 @@ theorem endpointQueueEnqueue_preserves_dualQueueSystemInvariant
                     have hSing : intrusiveQueueWellFormed
                         { head := some enqueueTid, tail := some enqueueTid } stA :=
                       ⟨Iff.rfl,
-                       fun hd hhd => by simp at hhd; subst hhd; exact ⟨_, hTcbFinal, by simp [tcbWithQueueLinks]⟩,
-                       fun tl htl => by simp at htl; subst htl; exact ⟨_, hTcbFinal, by simp [tcbWithQueueLinks]⟩⟩
+                       fun hd hhd => by simp at hhd; subst hhd; exact ⟨_, hTcbFinal, by simp⟩,
+                       fun tl htl => by simp at htl; subst htl; exact ⟨_, hTcbFinal, by simp⟩⟩
+                    have hEnqL : some enqueueTid ≠ some ⟨0⟩ := by simpa using hEnqNe0
                     cases isReceiveQ
-                    · exact ⟨hSing, hQT _ (storeObject_endpoint_preserves_intrusiveQueueWellFormed
+                    · exact ⟨by simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.sendQ_withSendQ ep ⟨some enqueueTid, some enqueueTid⟩ hEnqL hEnqL]; exact hSing,
+                        hQT _ (storeObject_endpoint_preserves_intrusiveQueueWellFormed
                         st pairA.2 endpointId _ hObjInv hStoreEp hPreEp _ hEpWf.2)⟩
                     · exact ⟨hQT _ (storeObject_endpoint_preserves_intrusiveQueueWellFormed
-                        st pairA.2 endpointId _ hObjInv hStoreEp hPreEp _ hEpWf.1), hSing⟩
+                        st pairA.2 endpointId _ hObjInv hStoreEp hPreEp _ hEpWf.1),
+                        by simp only [↓reduceIte, Endpoint.receiveQ_withReceiveQ ep ⟨some enqueueTid, some enqueueTid⟩ hEnqL hEnqL]; exact hSing⟩
                   · rw [storeObject_objects_ne st pairA.2 endpointId epId' _ hNeA hObjInv hStoreEp] at hObj1A
                     have hWfOrig := hEpInv epId' ep'A hObj1A
                     unfold dualQueueEndpointWellFormed at hWfOrig; rw [hObj1A] at hWfOrig
@@ -2489,6 +2498,7 @@ theorem endpointQueueEnqueue_preserves_dualQueueSystemInvariant
                       rw [← hEqStB]
                       -- ====== Case B proof: Non-empty queue ======
                       have hTailTcbObj := lookupTcb_some_objects st tailTid tailTcb hLookupTail
+                      have hTailNe0 := lookupTcb_some_link_ne hLookupTail
                       have hPreEp : ∀ t : TCB, st.objects[endpointId]? ≠ some (.tcb t) :=
                         fun t h => by rw [hObj] at h; cases h
                       have hNeTailEp : tailTid.toObjId ≠ endpointId := fun h => by
@@ -2681,14 +2691,14 @@ theorem endpointQueueEnqueue_preserves_dualQueueSystemInvariant
                         have hFH := hFreshTid endpointId ep hObj
                         cases isReceiveQ
                         · simp only [] at hModWf hTFH ⊢
-                          exact ⟨by simpa only [Bool.false_eq_true, ↓reduceIte, Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ, Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ] using hModWf, hUnmodWfSt3B ep.receiveQ hEpWf.2
+                          exact ⟨by simpa [hEnqNe0] using hModWf, hUnmodWfSt3B ep.receiveQ hEpWf.2
                             (fun tl hTl hOid => by rw [(@ThreadId.toObjId_injective _ _) hOid] at hTl; exact absurd hTl hTFH)
                             (fun hd hHd hOid => by rw [(@ThreadId.toObjId_injective _ _) hOid] at hHd; exact absurd hHd hFH.2.2.1)⟩
                         · simp only [] at hModWf hTFH ⊢
                           exact ⟨hUnmodWfSt3B ep.sendQ hEpWf.1
                             (fun tl hTl hOid => by rw [(@ThreadId.toObjId_injective _ _) hOid] at hTl; exact absurd hTl hTFH)
                             (fun hd hHd hOid => by rw [(@ThreadId.toObjId_injective _ _) hOid] at hHd; exact absurd hHd hFH.1),
-                            by simpa only [Bool.false_eq_true, ↓reduceIte, Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ, Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ] using hModWf⟩
+                            by simpa [hEnqNe0] using hModWf⟩
                       · -- Different endpoint
                         have hObjSt : st.objects[epId']? = some (.endpoint ep'F) := by
                           rwa [storeObject_objects_ne st pairB.2 endpointId epId' _ hNeEp hObjInv hStoreEpB] at hObj'1

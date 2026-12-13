@@ -522,7 +522,7 @@ theorem replyRecvDonatedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR⟩
   · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
 
 /-- **The donation pop carries the receive's guard**: on the state a donated
 reply leg and its pop leave, the endpoint is as it was, the server (unbound by
@@ -873,7 +873,7 @@ theorem replyRecvHeldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
   · simp only [Bool.or_eq_true, beq_iff_eq, replyIsStackBottom, hR,
       Option.isNone_iff_eq_none] at hOwn
     exact hOwn
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
 
 /-- **The held pop carries the receive's guard**: on the state a held reply
 leg and its pop leave, the endpoint is as it was, the server (still `.bound` to

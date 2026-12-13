@@ -3040,8 +3040,8 @@ private def sd053g_bound_notification_wake_clears_stash : IO Unit := do
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint
-          { recvHeadCode := SeLe4n.ThreadId.optCode (some server)
-            recvTailCode := SeLe4n.ThreadId.optCode (some server) })
+          { recvHeadCode := SeLe4n.ThreadId.linkCode (some server)
+            recvTailCode := SeLe4n.ThreadId.linkCode (some server) })
       |>.withObject nId (.notification
           { state := .idle, boundTCBCode := SeLe4n.ThreadId.optCode (some server) })
       |>.withObject server.toObjId

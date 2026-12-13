@@ -233,7 +233,7 @@ is built for a receiver with a successor (`callWakesInPlace_eq_impl`). -/
 @[csimp] theorem callWakesInPlace_eq_impl : @callWakesInPlace = @callWakesInPlaceImpl := by
   funext st endpointId caller r rt rid
   unfold callWakesInPlace callWakesInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- The call rendezvous's writes up to the priority walk, each in its slot: the
@@ -298,7 +298,7 @@ of its link code, so no `some` cell is built for it
     @callTakesReplyInPlace = @callTakesReplyInPlaceImpl := by
   funext st endpointId caller r rt rid
   unfold callTakesReplyInPlace callTakesReplyInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- A rendezvous that donates nothing takes its slots in place. -/

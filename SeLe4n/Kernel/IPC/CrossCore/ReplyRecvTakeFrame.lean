@@ -336,12 +336,12 @@ theorem storePopHead_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeL
     (next : Option SeLe4n.ThreadId) :
     storePopHead (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) epId isReceiveQ head next =
       (storePopHead st epId isReceiveQ head next).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
-  have hF : ∀ o, popEndpoint isReceiveQ (ThreadId.optCode next)
+  have hF : ∀ o, popEndpoint isReceiveQ (ThreadId.linkCode next)
       (KernelObject.mapTcb (TCB.withMessageSlots ρ μ π) o) =
       KernelObject.mapTcb (TCB.withMessageSlots ρ μ π)
-        (popEndpoint isReceiveQ (ThreadId.optCode next) o) := fun o => by
+        (popEndpoint isReceiveQ (ThreadId.linkCode next) o) := fun o => by
     cases o <;> try rfl
-    generalize ThreadId.optCode next = k
+    generalize ThreadId.linkCode next = k
     cases isReceiveQ <;> cases k <;> rfl
   unfold storePopHead
   cases next with

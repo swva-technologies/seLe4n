@@ -1533,9 +1533,9 @@ def frozenQueuePushTailObjects (st : FrozenSystemState)
           let ep' : Endpoint := if isReceiveQ
             then (ep.withReceiveQ q')
             else (ep.withSendQ q')
-          let tailTcb' := { tailTcb with queueNextCode := SeLe4n.ThreadId.optCode (some tid) }
+          let tailTcb' := { tailTcb with queueNextCode := SeLe4n.ThreadId.linkCode (some tid) }
           let tcb' := { tcb with
-            queuePrevCode := SeLe4n.ThreadId.optCode (some tailTid)
+            queuePrevCode := SeLe4n.ThreadId.linkCode (some tailTid)
             queuePPrevCode := QueuePPrev.optCode (some (.tcbNext tailTid))
             queueNextCode := 0 }
           -- All three writes are guaranteed by Phase 1.

@@ -614,6 +614,14 @@ theorem lookupTcb_some_not_reserved
   rw [if_pos hRes] at h
   cases h
 
+/-- A thread `lookupTcb` resolves is never the reserved id, so a link written to
+it reads back as written (`ThreadId.linkNorm_of_ne`). -/
+theorem lookupTcb_some_link_ne
+    {st : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
+    (h : lookupTcb st tid = some tcb) : tid ≠ ⟨0⟩ := by
+  intro he; cases he
+  exact lookupTcb_some_not_reserved st _ tcb h rfl
+
 /-- WS-RR RR3.12: the converse of `lookupTcb_some_objects` — a TCB in the object
 store at a non-reserved tid resolves through `lookupTcb`. -/
 theorem lookupTcb_of_objects_of_not_reserved

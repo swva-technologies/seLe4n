@@ -428,11 +428,11 @@ theorem storeReceiveBlock_msg (st : SystemState) (epId : SeLe4n.ObjId)
   dsimp only
   rw [modifyObject_msg _ _ _ _ _ _ (fun o => by
     cases o <;> try rfl
-    generalize ThreadId.optCode (ThreadId.ofOptCode tc) = k
+    generalize ThreadId.linkCode (ThreadId.ofLinkCode tc) = k
     cases k <;> rfl)]
   generalize st.modifyObject epId
-    (enqueueEndpoint true tid (ThreadId.optCode (ThreadId.ofOptCode tc))) = s1
-  generalize ThreadId.ofOptCode tc = tail?
+    (enqueueEndpoint true tid (ThreadId.linkCode (ThreadId.ofLinkCode tc))) = s1
+  generalize ThreadId.ofLinkCode tc = tail?
   have key : ∀ s2 : SystemState,
       (storeReplyStasher (((s2.mapTcbInPlace r (TCB.withMessageSlots id (fun _ => some msg) id)).updateTcb tid
         (enqueueLinks tail?)).updateTcb tid

@@ -205,7 +205,7 @@ one-to-one only off the reserved id (`ofLinkCode_linkCode`). -/
 @[inline] def ofLinkCode (n : Nat) : Option ThreadId :=
   if n = 0 then none else some ⟨n⟩
 
-theorem ofLinkCode_linkCode (o : Option ThreadId) (h : o ≠ some ⟨0⟩) :
+@[simp] theorem ofLinkCode_linkCode (o : Option ThreadId) (h : o ≠ some ⟨0⟩) :
     ofLinkCode (linkCode o) = o := by
   rcases o with _ | ⟨_ | k⟩
   · rfl
@@ -239,6 +239,12 @@ theorem of_linkNorm_eq_some {o : Option ThreadId} {t : ThreadId} (h : linkNorm o
 theorem linkNorm_of_ne (o : Option ThreadId) (h : o ≠ some ⟨0⟩) : linkNorm o = o :=
   ofLinkCode_linkCode o h
 
+@[simp] theorem linkNorm_some (t : ThreadId) (h : t ≠ ⟨0⟩) : linkNorm (some t) = some t :=
+  linkNorm_of_ne _ (by intro e; cases e; exact h rfl)
+
+@[simp] theorem linkNorm_ofLinkCode (n : Nat) : linkNorm (ofLinkCode n) = ofLinkCode n := by
+  simp [linkNorm]
+
 /-- Whether link word `n` names thread `t`: present and equal to its id,
 compared with no arithmetic. -/
 @[inline] def linkIs (n : Nat) (t : ThreadId) : Bool := n != 0 && n == t.val
@@ -255,7 +261,7 @@ theorem ofLinkCode_eq_some_iff (n : Nat) (t : ThreadId) :
     exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
 
 /-- No link names the reserved id. -/
-theorem ofLinkCode_ne_reserved (n : Nat) : ofLinkCode n ≠ some ⟨0⟩ := by
+@[simp] theorem ofLinkCode_ne_reserved (n : Nat) : ofLinkCode n ≠ some ⟨0⟩ := by
   unfold ofLinkCode; split
   · simp
   · intro h; cases h; simp_all

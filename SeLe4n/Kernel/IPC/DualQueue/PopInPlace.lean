@@ -49,7 +49,7 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood
 
 /-- WS-ZA ZA4.7: the endpoint a pop leaves: its receive queue
 (`isReceiveQ`) or its send queue starts at the popped head's successor, given
-as its code (`SeLe4n.ThreadId.optCode`), so a caller holding the successor's
+as its link word (`SeLe4n.ThreadId.linkCode`), so a caller holding the successor's
 link code passes it without building an `Option`. -/
 @[inline] def popEndpoint (isReceiveQ : Bool) (nextCode : Nat) :
     KernelObject → KernelObject
@@ -58,9 +58,9 @@ link code passes it without building an `Option`. -/
       -- (`Endpoint.withReceiveQ_head`, `Endpoint.withSendQ_head`)
       match isReceiveQ, nextCode with
       | true, 0 => .endpoint { e with recvHeadCode := 0, recvTailCode := 0 }
-      | true, c + 1 => .endpoint { e with recvHeadCode := c + 1 }
+      | true, c => .endpoint { e with recvHeadCode := c }
       | false, 0 => .endpoint { e with sendHeadCode := 0, sendTailCode := 0 }
-      | false, c + 1 => .endpoint { e with sendHeadCode := c + 1 }
+      | false, c => .endpoint { e with sendHeadCode := c }
   | o => o
 
 /-- WS-ZA ZA4.7: a thread taken off an endpoint queue: its three link codes
@@ -75,7 +75,7 @@ queue head, as codes (`tcbAsQueueHead_eq`). -/
 
 theorem tcbAsQueueHead_eq (t : TCB) :
     tcbAsQueueHead t = tcbWithQueueLinks t none (some .endpointHead) t.queueNext := by
-  simp only [tcbAsQueueHead, tcbWithQueueLinks, TCB.optCode_queueNext]
+  simp only [tcbAsQueueHead, tcbWithQueueLinks, TCB.linkCode_queueNext]
   rfl
 
 /-- WS-ZA ZA4.7: **the send rendezvous writes only its slots** — the endpoint,
@@ -109,7 +109,7 @@ has a successor (`sendWakesInPlaceCode_eq`). -/
   st.objects.findsKey head.toObjId &&
   (match nextCode with
    | 0 => true
-   | c + 1 =>
+   | c =>
        let n : SeLe4n.ThreadId := ⟨c⟩
        !n.isReserved && n != head &&
        storeLeavesIndexAndTypes st n.toObjId .tcb &&
@@ -119,7 +119,7 @@ has a successor (`sendWakesInPlaceCode_eq`). -/
 theorem sendWakesInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (head : SeLe4n.ThreadId) (nextCode : Nat) :
     sendWakesInPlaceCode st endpointId head nextCode =
-      sendWakesInPlace st endpointId head (SeLe4n.ThreadId.ofOptCode nextCode) := by
+      sendWakesInPlace st endpointId head (SeLe4n.ThreadId.ofLinkCode nextCode) := by
   unfold sendWakesInPlaceCode
   rcases nextCode with _ | c <;> rfl
 
@@ -128,11 +128,11 @@ successor's link **code** (`queueSuccessorDiffers_eq`). -/
 @[inline] def queueSuccessorDiffers (t : SeLe4n.ThreadId) (nextCode : Nat) : Bool :=
   match nextCode with
   | 0 => true
-  | c + 1 => t != (⟨c⟩ : SeLe4n.ThreadId)
+  | c => t != (⟨c⟩ : SeLe4n.ThreadId)
 
 theorem queueSuccessorDiffers_eq (t : SeLe4n.ThreadId) (nextCode : Nat) :
     queueSuccessorDiffers t nextCode =
-      (match SeLe4n.ThreadId.ofOptCode nextCode with
+      (match SeLe4n.ThreadId.ofLinkCode nextCode with
        | none => true
        | some n => t != n) := by
   rcases nextCode with _ | c <;> rfl
@@ -143,7 +143,7 @@ queue starts at the head's successor, the successor becomes the head, the head
 is unlinked. -/
 @[inline] def storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) : SystemState :=
-  let s1 := st.modifyObject endpointId (popEndpoint isReceiveQ (ThreadId.optCode next))
+  let s1 := st.modifyObject endpointId (popEndpoint isReceiveQ (ThreadId.linkCode next))
   let s2 := match next with
     | none => s1
     | some n => s1.updateTcb n tcbAsQueueHead
@@ -157,13 +157,13 @@ no `some` cell is built for a head that has a successor
   let s1 := st.modifyObject endpointId (popEndpoint isReceiveQ nextCode)
   let s2 := match nextCode with
     | 0 => s1
-    | c + 1 => s1.updateTcb ⟨c⟩ tcbAsQueueHead
+    | c => s1.updateTcb ⟨c⟩ tcbAsQueueHead
   s2.updateTcb head tcbOffQueue
 
 theorem storePopHeadCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (isReceiveQ : Bool) (head : SeLe4n.ThreadId) (nextCode : Nat) :
     storePopHeadCode st endpointId isReceiveQ head nextCode =
-      storePopHead st endpointId isReceiveQ head (SeLe4n.ThreadId.ofOptCode nextCode) := by
+      storePopHead st endpointId isReceiveQ head (SeLe4n.ThreadId.ofLinkCode nextCode) := by
   rcases nextCode with _ | c <;> rfl
 
 /-- What a pop written in place leaves: the head unlinked, every key found where
@@ -200,14 +200,14 @@ theorem popHead_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiv
     exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   obtain ⟨S1, hS1⟩ : ∃ S1 : SystemState, S1 = { st with objects :=
       (st.objects.insert endpointId
-        (popEndpoint isReceiveQ (ThreadId.optCode ht.queueNext) (.endpoint ep))) } :=
+        (popEndpoint isReceiveQ (ThreadId.linkCode ht.queueNext) (.endpoint ep))) } :=
     ⟨_, rfl⟩
   have hMo : st.modifyObject endpointId
-      (popEndpoint isReceiveQ (ThreadId.optCode ht.queueNext)) = S1 := by
+      (popEndpoint isReceiveQ (ThreadId.linkCode ht.queueNext)) = S1 := by
     rw [hS1]; unfold SystemState.modifyObject
     rw [ObjectStore.modify_of_getElem? hE]
   have hNotV : ∀ o, st.objects[endpointId]? = some o → o.objectType =
-      (popEndpoint isReceiveQ (ThreadId.optCode ht.queueNext) (.endpoint ep)).objectType := by
+      (popEndpoint isReceiveQ (ThreadId.linkCode ht.queueNext) (.endpoint ep)).objectType := by
     intro o ho; rw [hE] at ho; cases ho; simp only [popEndpoint]; split <;> rfl
   have hLE' : ∀ e : Endpoint, storeLeavesIndexAndTypes st endpointId
       (KernelObject.endpoint e).objectType = true := fun _ => by
@@ -257,8 +257,10 @@ theorem popHead_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiv
         st = .ok ((), S1) := by
       rw [storeObject_eq_of_leaves (hLE' _), hS1, hN]
       cases isReceiveQ
-      · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.withSendQ_head]; rfl
-      · simp only [↓reduceIte, Endpoint.withReceiveQ_head]; rfl
+      · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.withSendQ_head]
+        rcases n with ⟨_ | _⟩ <;> first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRn
+      · simp only [↓reduceIte, Endpoint.withReceiveQ_head]
+        rcases n with ⟨_ | _⟩ <;> first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRn
     simp only [hSt]
     have hTn1 : S1.getTcb? n = some nt :=
       (SystemState.getTcb?_eq_some_iff _ _ _).mpr

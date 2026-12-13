@@ -298,12 +298,12 @@ theorem storePopHead_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st : Sy
       (storePopHead st endpointId isReceiveQ head next).objects.invExt := by
   unfold storePopHead
   have k1 := savedRegsKeptExcept.modifyEndpoint (W := W) st endpointId
-    (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next)) hInv
+    (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) hInv
     (fun ep => by simp only [popEndpoint]; split <;> exact ⟨_, rfl⟩)
     (fun o ho => by cases o <;> first | rfl | exact absurd rfl (ho _))
   have i1 := modifyObject_preserves_objects_invExt
-    (f := popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next)) (k := endpointId) hInv
-  generalize st.modifyObject endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next)) = s1
+    (f := popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) (k := endpointId) hInv
+  generalize st.modifyObject endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) = s1
     at k1 i1
   have k2 : savedRegsKeptExcept W s1 (match next with | none => s1 | some n => s1.updateTcb n tcbAsQueueHead) ∧
       (match next with | none => s1 | some n => s1.updateTcb n tcbAsQueueHead).objects.invExt := by
@@ -355,21 +355,21 @@ theorem storeQueueRemove_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop} (st 
       (fun o ho => by cases o <;> first | rfl | exact absurd rfl (ho _))
   have hEnds : ∀ s : SystemState, s.objects.invExt →
       savedRegsKeptExcept W s (s.modifyObject endpointId (endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))) ∧
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))) ∧
       (s.modifyObject endpointId (endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))).objects.invExt :=
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).objects.invExt :=
     fun s hI => hEp s _ hI (fun ep => by simp only [endsSetEndpoint]; exact ⟨_, rfl⟩)
       (fun o ho => by cases o <;> first | rfl | exact absurd rfl (ho _))
   have hFin : ∀ s : SystemState, savedRegsKeptExcept W st s → s.objects.invExt →
       savedRegsKeptExcept W st ((s.modifyObject endpointId (endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))).updateTcb
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
           tid tcbOffQueue) ∧
       ((s.modifyObject endpointId (endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))).updateTcb
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
           tid tcbOffQueue).objects.invExt := fun s k hI =>
     let E := hEnds s hI
     let T := hTcb _ tid tcbOffQueue E.2 (fun _ => rfl)

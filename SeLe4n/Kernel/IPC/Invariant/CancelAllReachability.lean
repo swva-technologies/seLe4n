@@ -210,8 +210,8 @@ theorem storePopHead_preserves_notificationWaiterConsistent (st : SystemState)
     (hC : notificationWaiterConsistent st) (hE : st.objects[endpointId]? = some (.endpoint ep)) :
     notificationWaiterConsistent (storePopHead st endpointId isReceiveQ head next) := by
   have hf : ∀ o, (∀ t, o ≠ .tcb t) → (∀ n, o ≠ .notification n) →
-      (∀ t, popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next) o ≠ .tcb t) ∧
-        ∀ n, popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next) o ≠ .notification n := by
+      (∀ t, popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next) o ≠ .tcb t) ∧
+        ∀ n, popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next) o ≠ .notification n := by
     intro o hT hN
     cases o with
     | endpoint e =>
@@ -223,9 +223,9 @@ theorem storePopHead_preserves_notificationWaiterConsistent (st : SystemState)
   have h1 := notificationWaiterConsistent_modifyObject_inert hInv hC hf
     (fun t h => by rw [hE] at h; cases h) (fun n h => by rw [hE] at h; cases h)
   have hI1 := modifyObject_preserves_objects_invExt
-    (f := popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next)) (k := endpointId) hInv
+    (f := popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) (k := endpointId) hInv
   unfold storePopHead
-  generalize st.modifyObject endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next)) = s1
+  generalize st.modifyObject endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) = s1
     at h1 hI1
   have hKeep : ∀ (g : TCB → TCB), (∀ x, (g x).ipcState = x.ipcState ∧ (g x).ntfnPrev = x.ntfnPrev ∧
       (g x).ntfnNext = x.ntfnNext) → ∀ (s : SystemState) (u : SeLe4n.ThreadId), s.objects.invExt →

@@ -46,7 +46,7 @@ def _root_.SeLe4n.Model.TCB.quiescentView (t : TCB) : Bool × SeLe4n.ThreadId :=
 /-- **Some object of `s` names the thread `y`** (`objectNamesThread`). -/
 def threadNamedAt (s : SystemState) (y : SeLe4n.ThreadId) : Prop :=
   ∃ (k : SeLe4n.ObjId) (o : KernelObject), s.objects[k]? = some o ∧
-    objectNamesThread o (y.val + 1) = true
+    objectNamesThread o y.val = true
 
 /-- **Every thread off `E` keeps what quiescence reads**, and holds a TCB exactly
 where it did. -/
@@ -427,7 +427,7 @@ theorem threadHoldsShrink.suspendStep (s : SystemState) (t : SeLe4n.ThreadId) :
 
 /-- A thread a TCB of `s` names is named. -/
 theorem threadNamedAt.of_tcb {s : SystemState} {t y : SeLe4n.ThreadId} {tcb : TCB}
-    (hT : s.getTcb? t = some tcb) (h : objectNamesThread (.tcb tcb) (y.val + 1) = true) :
+    (hT : s.getTcb? t = some tcb) (h : objectNamesThread (.tcb tcb) y.val = true) :
     threadNamedAt s y :=
   ⟨t.toObjId, .tcb tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hT, h⟩
 
@@ -449,8 +449,8 @@ theorem threadNamedAt.of_queuePPrev {s : SystemState} {t p : SeLe4n.ThreadId} {t
 /-- The successor a thread's endpoint-queue link names is named by it. -/
 theorem threadNamedAt.of_queueNext {s : SystemState} {t n : SeLe4n.ThreadId} {tcb : TCB}
     (hT : s.getTcb? t = some tcb) (h : tcb.queueNext = some n) : threadNamedAt s n := by
-  have e : SeLe4n.ThreadId.ofOptCode tcb.queueNextCode = some n := h
-  rw [SeLe4n.ThreadId.ofOptCode_eq_some_iff] at e
+  have e : SeLe4n.ThreadId.linkIs tcb.queueNextCode ⟨n.val⟩ = true :=
+    (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp h
   exact .of_tcb hT (by simp [objectNamesThread, e])
 
 /-- **The endpoint-queue removal keeps every thread but the one it removes and
@@ -709,7 +709,7 @@ end quiescentKeptOff
 field `objectNamesThread` reads. -/
 theorem threadNamedAt.of_code {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {k : Nat}
     (hT : s.getTcb? t = some tcb) (hk : k ≠ 0)
-    (h : ∀ y : SeLe4n.ThreadId, y.val + 1 = k → objectNamesThread (.tcb tcb) (y.val + 1) = true) :
+    (h : ∀ y : SeLe4n.ThreadId, y.val + 1 = k → objectNamesThread (.tcb tcb) y.val = true) :
     threadNamedAt s (LinkedQueue.decode k) :=
   .of_tcb hT (h _ (by simp only [LinkedQueue.decode]; omega))
 

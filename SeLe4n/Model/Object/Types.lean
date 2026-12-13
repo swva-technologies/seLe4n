@@ -2795,7 +2795,7 @@ theorem TCB.ipcState_ext {a b : TCB} (h : a.ipcState = b.ipcState) :
 
 /-- The predecessor link, read from its scalar code (`TCB.queuePrevCode`). -/
 @[inline] def TCB.queuePrev (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode t.queuePrevCode
+  SeLe4n.ThreadId.ofLinkCode t.queuePrevCode
 
 /-- The back-pointer, read from its scalar code (`TCB.queuePPrevCode`). -/
 @[inline] def TCB.queuePPrev (t : TCB) : Option QueuePPrev :=
@@ -2803,20 +2803,20 @@ theorem TCB.ipcState_ext {a b : TCB} (h : a.ipcState = b.ipcState) :
 
 /-- The successor link, read from its scalar code (`TCB.queueNextCode`). -/
 @[inline] def TCB.queueNext (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode t.queueNextCode
+  SeLe4n.ThreadId.ofLinkCode t.queueNextCode
 
 /-! The views through a record built field by field, and the fold back to a
 view when a code is copied from another record: together they let `simp` read
 a written link as the value written and an untouched link as the old view. -/
 
 @[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queuePrev = SeLe4n.ThreadId.ofOptCode f11 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
 
 @[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
     (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queuePPrev = QueuePPrev.ofOptCode f12 := rfl
 
 @[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queueNext = SeLe4n.ThreadId.ofOptCode f13 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
 
 /-- The notification-queue predecessor, read from its scalar code. -/
 @[inline] def TCB.ntfnPrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -2879,38 +2879,52 @@ a written link as the value written and an untouched link as the old view. -/
     SeLe4n.ThreadId.optCode t.replyWaitersHead = t.replyWaitersHeadCode :=
   SeLe4n.ThreadId.optCode_ofOptCode _
 
-@[simp] theorem TCB.ofOptCode_queuePrevCode (t : TCB) :
-    SeLe4n.ThreadId.ofOptCode t.queuePrevCode = t.queuePrev := rfl
+@[simp] theorem TCB.ofLinkCode_queuePrevCode (t : TCB) :
+    SeLe4n.ThreadId.ofLinkCode t.queuePrevCode = t.queuePrev := rfl
 
 @[simp] theorem TCB.ofOptCode_queuePPrevCode (t : TCB) :
     QueuePPrev.ofOptCode t.queuePPrevCode = t.queuePPrev := rfl
 
-@[simp] theorem TCB.ofOptCode_queueNextCode (t : TCB) :
-    SeLe4n.ThreadId.ofOptCode t.queueNextCode = t.queueNext := rfl
+@[simp] theorem TCB.ofLinkCode_queueNextCode (t : TCB) :
+    SeLe4n.ThreadId.ofLinkCode t.queueNextCode = t.queueNext := rfl
 
-@[simp] theorem TCB.optCode_queuePrev (t : TCB) :
-    SeLe4n.ThreadId.optCode t.queuePrev = t.queuePrevCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem TCB.linkCode_queuePrev (t : TCB) :
+    SeLe4n.ThreadId.linkCode t.queuePrev = t.queuePrevCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
 
 @[simp] theorem TCB.optCode_queuePPrev (t : TCB) :
     QueuePPrev.optCode t.queuePPrev = t.queuePPrevCode :=
   QueuePPrev.optCode_ofOptCode _
 
-@[simp] theorem TCB.optCode_queueNext (t : TCB) :
-    SeLe4n.ThreadId.optCode t.queueNext = t.queueNextCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem TCB.linkCode_queueNext (t : TCB) :
+    SeLe4n.ThreadId.linkCode t.queueNext = t.queueNextCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
+
+@[simp] theorem TCB.queuePrev_ne_reserved (t : TCB) : t.queuePrev ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem TCB.queueNext_ne_reserved (t : TCB) : t.queueNext ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem TCB.linkNorm_queuePrev (t : TCB) :
+    SeLe4n.ThreadId.linkNorm t.queuePrev = t.queuePrev :=
+  SeLe4n.ThreadId.linkNorm_ofLinkCode _
+
+@[simp] theorem TCB.linkNorm_queueNext (t : TCB) :
+    SeLe4n.ThreadId.linkNorm t.queueNext = t.queueNext :=
+  SeLe4n.ThreadId.linkNorm_ofLinkCode _
 
 theorem TCB.queuePrevCode_eq (t : TCB) :
-    t.queuePrevCode = SeLe4n.ThreadId.optCode t.queuePrev :=
-  (SeLe4n.ThreadId.optCode_ofOptCode _).symm
+    t.queuePrevCode = SeLe4n.ThreadId.linkCode t.queuePrev :=
+  (SeLe4n.ThreadId.linkCode_ofLinkCode _).symm
 
 theorem TCB.queuePPrevCode_eq (t : TCB) :
     t.queuePPrevCode = QueuePPrev.optCode t.queuePPrev :=
   (QueuePPrev.optCode_ofOptCode _).symm
 
 theorem TCB.queueNextCode_eq (t : TCB) :
-    t.queueNextCode = SeLe4n.ThreadId.optCode t.queueNext :=
-  (SeLe4n.ThreadId.optCode_ofOptCode _).symm
+    t.queueNextCode = SeLe4n.ThreadId.linkCode t.queueNext :=
+  (SeLe4n.ThreadId.linkCode_ofLinkCode _).symm
 
 /-- **WS-OD OD3.9**: the link update a removal writes to the **predecessor** of
 the node it unlinks — the predecessor's `queueNext` skips over `removed`.
@@ -3605,6 +3619,11 @@ structure IntrusiveQueue where
   tail : Option SeLe4n.ThreadId := none
   deriving Repr, DecidableEq
 
+/-- A queue's ends as they read back once stored as link words
+(`SeLe4n.ThreadId.linkNorm`): the reserved id reads as none. -/
+@[inline] def IntrusiveQueue.linkNorm (q : IntrusiveQueue) : IntrusiveQueue :=
+  { head := SeLe4n.ThreadId.linkNorm q.head, tail := SeLe4n.ThreadId.linkNorm q.tail }
+
 /-- **WS-RR RR8.4**: the queue boundaries a removal writes — the third and last
 piece of "what does unlinking `removed` write", beside `queueUnlinkPredecessor`
 and `queueUnlinkSuccessor` above.
@@ -3647,6 +3666,18 @@ def queueRemoveBoundary (q : IntrusiveQueue) (tid : SeLe4n.ThreadId) (removed : 
     IntrusiveQueue :=
   { head := if q.head = some tid then removed.queueNext else q.head,
     tail := if q.tail = some tid then removed.queuePrev else q.tail }
+
+/-- A removal's boundaries name the reserved id only if the queue's did: each
+is the queue's own end or a link read from the removed thread. -/
+@[simp] theorem queueRemoveBoundary_head_ne_reserved
+    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} (h : q.head ≠ some ⟨0⟩) :
+    (queueRemoveBoundary q tid removed).head ≠ some ⟨0⟩ := by
+  unfold queueRemoveBoundary; dsimp only; split <;> simp_all
+
+@[simp] theorem queueRemoveBoundary_tail_ne_reserved
+    {q : IntrusiveQueue} {tid : SeLe4n.ThreadId} {removed : TCB} (h : q.tail ≠ some ⟨0⟩) :
+    (queueRemoveBoundary q tid removed).tail ≠ some ⟨0⟩ := by
+  unfold queueRemoveBoundary; dsimp only; split <;> simp_all
 
 /-- The head moves only when it named the removed thread. -/
 @[simp] theorem queueRemoveBoundary_head_of_head
@@ -3704,21 +3735,45 @@ def tcbWithQueueLinks
     (prev : Option SeLe4n.ThreadId)
     (pprev : Option QueuePPrev)
     (next : Option SeLe4n.ThreadId) : TCB :=
-  { tcb with queuePrevCode := SeLe4n.ThreadId.optCode prev,
+  { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev,
              queuePPrevCode := QueuePPrev.optCode pprev,
-             queueNextCode := SeLe4n.ThreadId.optCode next }
+             queueNextCode := SeLe4n.ThreadId.linkCode next }
 
-@[simp] theorem tcbWithQueueLinks_queuePrev (tcb : TCB) (prev pprev next) :
+/-- A written predecessor reads back as written off the reserved id. -/
+@[simp] theorem tcbWithQueueLinks_queuePrev (tcb : TCB) (prev pprev next)
+    (h : prev ≠ some ⟨0⟩) :
     (tcbWithQueueLinks tcb prev pprev next).queuePrev = prev := by
-  simp [tcbWithQueueLinks]
+  simp [tcbWithQueueLinks, SeLe4n.ThreadId.ofLinkCode_linkCode _ h]
+
+/-- A written predecessor as it reads back: the reserved id reads as none. -/
+theorem tcbWithQueueLinks_queuePrev_norm (tcb : TCB) (prev pprev next) :
+    (tcbWithQueueLinks tcb prev pprev next).queuePrev = SeLe4n.ThreadId.linkNorm prev := rfl
 
 @[simp] theorem tcbWithQueueLinks_queuePPrev (tcb : TCB) (prev pprev next) :
     (tcbWithQueueLinks tcb prev pprev next).queuePPrev = pprev := by
   simp [tcbWithQueueLinks]
 
-@[simp] theorem tcbWithQueueLinks_queueNext (tcb : TCB) (prev pprev next) :
+/-- A written successor reads back as written off the reserved id. -/
+@[simp] theorem tcbWithQueueLinks_queueNext (tcb : TCB) (prev pprev next)
+    (h : next ≠ some ⟨0⟩) :
     (tcbWithQueueLinks tcb prev pprev next).queueNext = next := by
-  simp [tcbWithQueueLinks]
+  simp [tcbWithQueueLinks, SeLe4n.ThreadId.ofLinkCode_linkCode _ h]
+
+/-- A written successor as it reads back: the reserved id reads as none. -/
+theorem tcbWithQueueLinks_queueNext_norm (tcb : TCB) (prev pprev next) :
+    (tcbWithQueueLinks tcb prev pprev next).queueNext = SeLe4n.ThreadId.linkNorm next := rfl
+
+/-- A successor read back from a link write names a thread only if the write did. -/
+theorem tcbWithQueueLinks_queueNext_eq_some {tcb : TCB} {prev pprev next}
+    {b : SeLe4n.ThreadId} (h : (tcbWithQueueLinks tcb prev pprev next).queueNext = some b) :
+    next = some b :=
+  SeLe4n.ThreadId.of_linkNorm_eq_some h
+
+/-- A predecessor read back from a link write names a thread only if the write did. -/
+theorem tcbWithQueueLinks_queuePrev_eq_some {tcb : TCB} {prev pprev next}
+    {b : SeLe4n.ThreadId} (h : (tcbWithQueueLinks tcb prev pprev next).queuePrev = some b) :
+    prev = some b :=
+  SeLe4n.ThreadId.of_linkNorm_eq_some h
 
 /-- **WS-RR RR8.3**: the pairing condition on the *values* a link store writes.
 
@@ -3786,11 +3841,12 @@ theorem queueLinkPairAgrees_of_tcb {tcb : TCB}
 /-- The written record satisfies the pairing exactly when the written values do. -/
 theorem tcbWithQueueLinks_queuePPrevAgreesWithPrev
     {tcb : TCB} {prev : Option SeLe4n.ThreadId} {pprev : Option QueuePPrev}
-    {next : Option SeLe4n.ThreadId} (h : queueLinkPairAgrees prev pprev) :
+    {next : Option SeLe4n.ThreadId} (h : queueLinkPairAgrees prev pprev)
+    (hPrev : prev ≠ some ⟨0⟩) :
     (tcbWithQueueLinks tcb prev pprev next).queuePPrevAgreesWithPrev := by
   unfold TCB.queuePPrevAgreesWithPrev tcbWithQueueLinks
   simp only [TCB.queuePPrev_mk, TCB.queuePrev_mk, QueuePPrev.ofOptCode_optCode,
-    SeLe4n.ThreadId.ofOptCode_optCode]
+    SeLe4n.ThreadId.ofLinkCode_linkCode _ hPrev]
   unfold queueLinkPairAgrees at h
   cases pprev with
   | none => exact h
@@ -4109,30 +4165,30 @@ the four ends as scalar fields of its own (WS-ZA ZA4.7), so a write of one
 queue's ends rewrites the endpoint in place and builds no `some` cell and no
 queue record. -/
 @[inline] def Endpoint.sendQ (e : Endpoint) : IntrusiveQueue :=
-  { head := SeLe4n.ThreadId.ofOptCode e.sendHeadCode,
-    tail := SeLe4n.ThreadId.ofOptCode e.sendTailCode }
+  { head := SeLe4n.ThreadId.ofLinkCode e.sendHeadCode,
+    tail := SeLe4n.ThreadId.ofLinkCode e.sendTailCode }
 
 /-- The receive queue's boundaries, read from their codes. -/
 @[inline] def Endpoint.receiveQ (e : Endpoint) : IntrusiveQueue :=
-  { head := SeLe4n.ThreadId.ofOptCode e.recvHeadCode,
-    tail := SeLe4n.ThreadId.ofOptCode e.recvTailCode }
+  { head := SeLe4n.ThreadId.ofLinkCode e.recvHeadCode,
+    tail := SeLe4n.ThreadId.ofLinkCode e.recvTailCode }
 
 /-- The endpoint with its send queue's ends replaced. -/
 @[inline] def Endpoint.withSendQ (e : Endpoint) (q : IntrusiveQueue) : Endpoint :=
-  { e with sendHeadCode := SeLe4n.ThreadId.optCode q.head,
-           sendTailCode := SeLe4n.ThreadId.optCode q.tail }
+  { e with sendHeadCode := SeLe4n.ThreadId.linkCode q.head,
+           sendTailCode := SeLe4n.ThreadId.linkCode q.tail }
 
 /-- The endpoint with its receive queue's ends replaced. -/
 @[inline] def Endpoint.withReceiveQ (e : Endpoint) (q : IntrusiveQueue) : Endpoint :=
-  { e with recvHeadCode := SeLe4n.ThreadId.optCode q.head,
-           recvTailCode := SeLe4n.ThreadId.optCode q.tail }
+  { e with recvHeadCode := SeLe4n.ThreadId.linkCode q.head,
+           recvTailCode := SeLe4n.ThreadId.linkCode q.tail }
 
 /-- The endpoint whose queues are `s` and `r`. -/
 @[inline] def Endpoint.ofQueues (s r : IntrusiveQueue) : Endpoint :=
-  { sendHeadCode := SeLe4n.ThreadId.optCode s.head,
-    sendTailCode := SeLe4n.ThreadId.optCode s.tail,
-    recvHeadCode := SeLe4n.ThreadId.optCode r.head,
-    recvTailCode := SeLe4n.ThreadId.optCode r.tail }
+  { sendHeadCode := SeLe4n.ThreadId.linkCode s.head,
+    sendTailCode := SeLe4n.ThreadId.linkCode s.tail,
+    recvHeadCode := SeLe4n.ThreadId.linkCode r.head,
+    recvTailCode := SeLe4n.ThreadId.linkCode r.tail }
 
 /-- **The endpoint's service record** (WS-ZA ZA5.8), read from its fields. -/
 @[inline] def Endpoint.service (e : Endpoint) : EndpointService :=
@@ -4176,9 +4232,39 @@ namespace Endpoint
 @[simp] theorem withService_withService (e : Endpoint) (a b : EndpointService) :
     (e.withService a).withService b = e.withService b := rfl
 
-@[simp] theorem sendQ_withSendQ (e : Endpoint) (q : IntrusiveQueue) :
+@[simp] theorem sendQ_withSendQ (e : Endpoint) (q : IntrusiveQueue)
+    (hh : q.head ≠ some ⟨0⟩) (ht : q.tail ≠ some ⟨0⟩) :
     (e.withSendQ q).sendQ = q := by
-  simp only [sendQ, withSendQ, SeLe4n.ThreadId.ofOptCode_optCode]
+  simp only [sendQ, withSendQ, SeLe4n.ThreadId.ofLinkCode_linkCode _ hh,
+    SeLe4n.ThreadId.ofLinkCode_linkCode _ ht]
+
+/-- One written end reads back as written off the reserved id; the other end
+need not be. -/
+@[simp] theorem sendQ_head_withSendQ (e : Endpoint) (q : IntrusiveQueue)
+    (h : q.head ≠ some ⟨0⟩) : (e.withSendQ q).sendQ.head = q.head :=
+  SeLe4n.ThreadId.ofLinkCode_linkCode _ h
+
+/-- One written end reads back as written off the reserved id; the other end
+need not be. -/
+@[simp] theorem sendQ_tail_withSendQ (e : Endpoint) (q : IntrusiveQueue)
+    (h : q.tail ≠ some ⟨0⟩) : (e.withSendQ q).sendQ.tail = q.tail :=
+  SeLe4n.ThreadId.ofLinkCode_linkCode _ h
+
+/-- One written end reads back as written off the reserved id; the other end
+need not be. -/
+@[simp] theorem receiveQ_head_withReceiveQ (e : Endpoint) (q : IntrusiveQueue)
+    (h : q.head ≠ some ⟨0⟩) : (e.withReceiveQ q).receiveQ.head = q.head :=
+  SeLe4n.ThreadId.ofLinkCode_linkCode _ h
+
+/-- One written end reads back as written off the reserved id; the other end
+need not be. -/
+@[simp] theorem receiveQ_tail_withReceiveQ (e : Endpoint) (q : IntrusiveQueue)
+    (h : q.tail ≠ some ⟨0⟩) : (e.withReceiveQ q).receiveQ.tail = q.tail :=
+  SeLe4n.ThreadId.ofLinkCode_linkCode _ h
+
+/-- A written send queue as it reads back: the reserved id reads as none. -/
+theorem sendQ_withSendQ_norm (e : Endpoint) (q : IntrusiveQueue) :
+    (e.withSendQ q).sendQ = q.linkNorm := rfl
 
 @[simp] theorem receiveQ_withSendQ (e : Endpoint) (q : IntrusiveQueue) :
     (e.withSendQ q).receiveQ = e.receiveQ := rfl
@@ -4186,51 +4272,81 @@ namespace Endpoint
 @[simp] theorem sendQ_withReceiveQ (e : Endpoint) (q : IntrusiveQueue) :
     (e.withReceiveQ q).sendQ = e.sendQ := rfl
 
-@[simp] theorem receiveQ_withReceiveQ (e : Endpoint) (q : IntrusiveQueue) :
+@[simp] theorem receiveQ_withReceiveQ (e : Endpoint) (q : IntrusiveQueue)
+    (hh : q.head ≠ some ⟨0⟩) (ht : q.tail ≠ some ⟨0⟩) :
     (e.withReceiveQ q).receiveQ = q := by
-  simp only [receiveQ, withReceiveQ, SeLe4n.ThreadId.ofOptCode_optCode]
+  simp only [receiveQ, withReceiveQ, SeLe4n.ThreadId.ofLinkCode_linkCode _ hh,
+    SeLe4n.ThreadId.ofLinkCode_linkCode _ ht]
 
-@[simp] theorem sendQ_ofQueues (s r : IntrusiveQueue) : (ofQueues s r).sendQ = s := by
-  simp only [sendQ, ofQueues, SeLe4n.ThreadId.ofOptCode_optCode]
+/-- A written receive queue as it reads back: the reserved id reads as none. -/
+theorem receiveQ_withReceiveQ_norm (e : Endpoint) (q : IntrusiveQueue) :
+    (e.withReceiveQ q).receiveQ = q.linkNorm := rfl
 
-@[simp] theorem receiveQ_ofQueues (s r : IntrusiveQueue) : (ofQueues s r).receiveQ = r := by
-  simp only [receiveQ, ofQueues, SeLe4n.ThreadId.ofOptCode_optCode]
+@[simp] theorem sendQ_ofQueues (s r : IntrusiveQueue)
+    (hh : s.head ≠ some ⟨0⟩) (ht : s.tail ≠ some ⟨0⟩) : (ofQueues s r).sendQ = s := by
+  simp only [sendQ, ofQueues, SeLe4n.ThreadId.ofLinkCode_linkCode _ hh,
+    SeLe4n.ThreadId.ofLinkCode_linkCode _ ht]
+
+@[simp] theorem receiveQ_ofQueues (s r : IntrusiveQueue)
+    (hh : r.head ≠ some ⟨0⟩) (ht : r.tail ≠ some ⟨0⟩) : (ofQueues s r).receiveQ = r := by
+  simp only [receiveQ, ofQueues, SeLe4n.ThreadId.ofLinkCode_linkCode _ hh,
+    SeLe4n.ThreadId.ofLinkCode_linkCode _ ht]
+
+@[simp] theorem sendQ_head_ne_reserved (e : Endpoint) : e.sendQ.head ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem sendQ_tail_ne_reserved (e : Endpoint) : e.sendQ.tail ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem receiveQ_head_ne_reserved (e : Endpoint) : e.receiveQ.head ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem receiveQ_tail_ne_reserved (e : Endpoint) : e.receiveQ.tail ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
+
+@[simp] theorem ite_queue_head_ne_reserved (b : Bool) (e : Endpoint) :
+    (if b then e.receiveQ else e.sendQ).head ≠ some ⟨0⟩ := by
+  cases b <;> simp
+
+@[simp] theorem ite_queue_tail_ne_reserved (b : Bool) (e : Endpoint) :
+    (if b then e.receiveQ else e.sendQ).tail ≠ some ⟨0⟩ := by
+  cases b <;> simp
 
 /-- The send queue's head read from its code is the view's head. -/
-theorem ofOptCode_sendHeadCode (e : Endpoint) :
-    SeLe4n.ThreadId.ofOptCode e.sendHeadCode = e.sendQ.head := rfl
+theorem ofLinkCode_sendHeadCode (e : Endpoint) :
+    SeLe4n.ThreadId.ofLinkCode e.sendHeadCode = e.sendQ.head := rfl
 
 /-- The receive queue's head read from its code is the view's head. -/
-theorem ofOptCode_recvHeadCode (e : Endpoint) :
-    SeLe4n.ThreadId.ofOptCode e.recvHeadCode = e.receiveQ.head := rfl
+theorem ofLinkCode_recvHeadCode (e : Endpoint) :
+    SeLe4n.ThreadId.ofLinkCode e.recvHeadCode = e.receiveQ.head := rfl
 
 /-- The receive queue's tail read from its code is the view's tail. -/
-theorem ofOptCode_recvTailCode (e : Endpoint) :
-    SeLe4n.ThreadId.ofOptCode e.recvTailCode = e.receiveQ.tail := rfl
+theorem ofLinkCode_recvTailCode (e : Endpoint) :
+    SeLe4n.ThreadId.ofLinkCode e.recvTailCode = e.receiveQ.tail := rfl
 
 /-- A write of the receive queue's head alone is a write of its code. -/
 theorem withReceiveQ_head (e : Endpoint) (h : Option SeLe4n.ThreadId) :
     e.withReceiveQ { head := h, tail := e.receiveQ.tail } =
-      { e with recvHeadCode := SeLe4n.ThreadId.optCode h } := by
-  simp only [withReceiveQ, receiveQ, SeLe4n.ThreadId.optCode_ofOptCode]
+      { e with recvHeadCode := SeLe4n.ThreadId.linkCode h } := by
+  simp only [withReceiveQ, receiveQ, SeLe4n.ThreadId.linkCode_ofLinkCode]
 
 /-- A write of the receive queue's tail alone is a write of its code. -/
 theorem withReceiveQ_tail (e : Endpoint) (t : Option SeLe4n.ThreadId) :
     e.withReceiveQ { head := e.receiveQ.head, tail := t } =
-      { e with recvTailCode := SeLe4n.ThreadId.optCode t } := by
-  simp only [withReceiveQ, receiveQ, SeLe4n.ThreadId.optCode_ofOptCode]
+      { e with recvTailCode := SeLe4n.ThreadId.linkCode t } := by
+  simp only [withReceiveQ, receiveQ, SeLe4n.ThreadId.linkCode_ofLinkCode]
 
 /-- A write of the send queue's head alone is a write of its code. -/
 theorem withSendQ_head (e : Endpoint) (h : Option SeLe4n.ThreadId) :
     e.withSendQ { head := h, tail := e.sendQ.tail } =
-      { e with sendHeadCode := SeLe4n.ThreadId.optCode h } := by
-  simp only [withSendQ, sendQ, SeLe4n.ThreadId.optCode_ofOptCode]
+      { e with sendHeadCode := SeLe4n.ThreadId.linkCode h } := by
+  simp only [withSendQ, sendQ, SeLe4n.ThreadId.linkCode_ofLinkCode]
 
 /-- A write of the send queue's tail alone is a write of its code. -/
 theorem withSendQ_tail (e : Endpoint) (t : Option SeLe4n.ThreadId) :
     e.withSendQ { head := e.sendQ.head, tail := t } =
-      { e with sendTailCode := SeLe4n.ThreadId.optCode t } := by
-  simp only [withSendQ, sendQ, SeLe4n.ThreadId.optCode_ofOptCode]
+      { e with sendTailCode := SeLe4n.ThreadId.linkCode t } := by
+  simp only [withSendQ, sendQ, SeLe4n.ThreadId.linkCode_ofLinkCode]
 
 @[simp] theorem sendQ_default : (({} : Endpoint)).sendQ = {} := rfl
 
@@ -4246,9 +4362,9 @@ theorem ext_queues {a b : Endpoint} (hs : a.sendQ = b.sendQ) (hr : a.receiveQ = 
     at hs hr hc
   obtain ⟨c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16, c17, c18⟩ := hc
   subst c5 c6 c7 c8 c9 c10 c11 c12 c13 c14 c15 c16 c17 c18
-  have inj : ∀ {x y : Nat}, SeLe4n.ThreadId.ofOptCode x = SeLe4n.ThreadId.ofOptCode y → x = y :=
+  have inj : ∀ {x y : Nat}, SeLe4n.ThreadId.ofLinkCode x = SeLe4n.ThreadId.ofLinkCode y → x = y :=
     fun {x y} h => by
-      rw [← SeLe4n.ThreadId.optCode_ofOptCode x, h, SeLe4n.ThreadId.optCode_ofOptCode]
+      rw [← SeLe4n.ThreadId.linkCode_ofLinkCode x, h, SeLe4n.ThreadId.linkCode_ofLinkCode]
   rw [inj hs.1, inj hs.2, inj hr.1, inj hr.2]
 
 theorem ext_queues_iff {a b : Endpoint} :

@@ -183,7 +183,7 @@ of its link code. -/
     @receiveCallDonatesPastPop = @receiveCallDonatesPastPopImpl := by
   funext st endpointId receiver s sTcb rid popCode
   unfold receiveCallDonatesPastPop receiveCallDonatesPastPopImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- The send rendezvous's in-place guard carries over to a state with every key
@@ -590,7 +590,7 @@ of its link code. -/
     @receiveCallTakesPastPop = @receiveCallTakesPastPopImpl := by
   funext st endpointId receiver s sTcb
   unfold receiveCallTakesPastPop receiveCallTakesPastPopImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- A call donates nothing to a receiver bound to a context: seL4-MCS's
@@ -650,7 +650,7 @@ asked of its link code. -/
     @receiveCallDonatesPastReply = @receiveCallDonatesPastReplyImpl := by
   funext st endpointId receiver s sTcb rid
   unfold receiveCallDonatesPastReply receiveCallDonatesPastReplyImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- **The reply leg carries the receive leg's donating take**: on the state the

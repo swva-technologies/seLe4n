@@ -295,8 +295,8 @@ theorem replyCallerFinalisable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : 
   have hRO' : t.replyObject = some ⟨x.val⟩ := by
     unfold TCB.replyObject; rw [hRO]; rfl
   refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
-  · simp [TCB.queueNext, hQN, SeLe4n.ThreadId.ofOptCode]
-  · simp [TCB.queuePrev, hQP, SeLe4n.ThreadId.ofOptCode]
+  · simp [TCB.queueNext, hQN]
+  · simp [TCB.queuePrev, hQP]
 
 /-- **What the thread-side cut's check admits**, read off its codes: a head
 reply is named back by its context, and the caller is as
@@ -318,8 +318,8 @@ theorem replyCallerCuttable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Rep
   have hRO' : t.replyObject = some ⟨x.val⟩ := by
     unfold TCB.replyObject; rw [hRO]; rfl
   refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
-  · simp [TCB.queueNext, hQN, SeLe4n.ThreadId.ofOptCode]
-  · simp [TCB.queuePrev, hQP, SeLe4n.ThreadId.ofOptCode]
+  · simp [TCB.queueNext, hQN]
+  · simp [TCB.queuePrev, hQP]
 
 /-- **The thread-side cut is the reply's finalisation check with the head
 named back in place of the pop's commit**: every other conjunct is shared. -/
@@ -1920,7 +1920,7 @@ theorem wakeCancelledWaiter (st : SystemState) (t : SeLe4n.ThreadId)
 theorem storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     FinaliseFrame st (SeLe4n.Kernel.storePopHead st endpointId isReceiveQ head next) := by
-  have h1 := modifyObject st endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next))
+  have h1 := modifyObject st endpointId (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next))
     hInv (fun o => by
       cases o with
       | endpoint e =>
@@ -2436,19 +2436,19 @@ theorem wakeCancelledWaiter (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.
 theorem storePopHead (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (head : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     bindingWordsKeptOrCleared st (SeLe4n.Kernel.storePopHead st endpointId isReceiveQ head next) := by
-  have hP : ∀ o, objBindingWords (some (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next) o)) =
+  have hP : ∀ o, objBindingWords (some (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next) o)) =
       objBindingWords (some o) := fun o => by
     cases o with
     | endpoint e => simp only [popEndpoint]; split <;> rfl
     | _ => rfl
   have h1 := modifyObject st endpointId _ hInv (fun o => .inl (hP o))
   have hI1 : (st.modifyObject endpointId
-      (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next))).objects.invExt := by
+      (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next))).objects.invExt := by
     unfold SystemState.modifyObject
     cases hG : st.objects[endpointId]? with
     | none =>
       have e : st.objects.modify endpointId
-          (popEndpoint isReceiveQ (SeLe4n.ThreadId.optCode next)) = st.objects := by
+          (popEndpoint isReceiveQ (SeLe4n.ThreadId.linkCode next)) = st.objects := by
         exact ObjectStore.modify_of_getElem?_none hG _
       rw [e]; exact hInv
     | some o => rw [ObjectStore.modify_of_getElem? hG]; exact ObjectStore.invExt_insert _ _ _ hInv
@@ -3057,8 +3057,8 @@ theorem notificationWaiterCancellable_parts {st : SystemState} {n : SeLe4n.ObjId
     Bool.not_eq_true', beq_iff_eq] at h
   obtain ⟨⟨⟨⟨hR, hB⟩, hP⟩, hN⟩, hW⟩ := h
   refine ⟨by simp [hR], hB, ?_, ?_, hW⟩
-  · simp [TCB.queuePrev, hP, SeLe4n.ThreadId.ofOptCode]
-  · simp [TCB.queueNext, hN, SeLe4n.ThreadId.ofOptCode]
+  · simp [TCB.queuePrev, hP]
+  · simp [TCB.queueNext, hN]
 
 theorem notificationWaiterCancellable_blocked {st : SystemState} {n : SeLe4n.ObjId}
     {t : SeLe4n.ThreadId} {tcb : TCB} (h : notificationWaiterCancellable st n t tcb = true) :

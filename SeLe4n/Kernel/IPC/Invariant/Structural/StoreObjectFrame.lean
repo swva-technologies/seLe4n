@@ -1024,7 +1024,7 @@ theorem storeTcbQueueLinks_preserves_contextMatchesCurrent
   | some tcb =>
     simp only [hLookup] at hStep
     simp only [tcbWithQueueLinks] at hStep
-    cases hStore : storeObject tid.toObjId (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.optCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.optCode next }) st with
+    cases hStore : storeObject tid.toObjId (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.linkCode next }) st with
     | error e => simp [hStore] at hStep
     | ok pair =>
       simp only [hStore, Except.ok.injEq] at hStep; subst hStep
@@ -1032,7 +1032,7 @@ theorem storeTcbQueueLinks_preserves_contextMatchesCurrent
         (fun tid' tcb' hCur hEq hObj => by
           have hTcbObj := lookupTcb_some_objects st tid tcb hLookup
           rw [hTcbObj] at hObj; cases hObj
-          exact ⟨{ tcb with queuePrevCode := SeLe4n.ThreadId.optCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.optCode next }, rfl, rfl⟩)
+          exact ⟨{ tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.linkCode next }, rfl, rfl⟩)
 
 /-- WS-ZA ZA4.5: a step writing only run-queue links, keeping the boot core's
 current thread and the machine registers, keeps the saved context matching. -/

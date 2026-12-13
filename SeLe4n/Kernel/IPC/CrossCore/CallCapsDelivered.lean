@@ -289,7 +289,8 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
     (count : Nat) (hNe : caller ≠ r)
-    (hSz : Architecture.regMessageLength layout len ≤ 4) :
+    (hSz : Architecture.regMessageLength layout len ≤ 4)
+    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
         (storeCallRendezvous st endpointId caller r next rid
@@ -299,19 +300,19 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
         Architecture.stageWokenDelivery
           (PriorityInheritance.propagatePipChainCrossCore st'' r core).1 (some r) s.capInfo
       | .error _ => st) =
-      performCallCapsDelivered st endpointId caller r (ThreadId.optCode next) rid layout rf len
+      performCallCapsDelivered st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count rt.spaceCells[2]
         rt.ipcBuffer rt.spaceCells[0] := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
-    (ThreadId.optCode next) rid core
+    (ThreadId.linkCode next) rid core
   unfold performCallCapsDelivered
   have hK := capTransferK_eq
-    (storeCallRendezvousReady st endpointId caller r (ThreadId.optCode next) rid core)
+    (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
     endpointId ctcb count rt (fun i Y => finishCallCaps i Y r core layout rf len badgeWord badged)
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe]
-  generalize storeCallRendezvousReady st endpointId caller r (ThreadId.optCode next) rid core = X
+  generalize storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core = X
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
     (some endpointId) (capTargetOf st rt) X
@@ -421,8 +422,9 @@ theorem callNoReplyCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.Obj
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
     (count : Nat)
     (hSz : Architecture.regMessageLength layout len ≤ 4)
-    (hReady : ∃ t, (storeCallNoReplyReady st endpointId caller r true (ThreadId.optCode next)
-      core).getTcb? r = some t ∧ t.ipcState = .ready) :
+    (hReady : ∃ t, (storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next)
+      core).getTcb? r = some t ∧ t.ipcState = .ready)
+    (hNext : next ≠ some ⟨0⟩ := by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption)) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
         (capTargetOf st rt)
         (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r next
@@ -430,22 +432,22 @@ theorem callNoReplyCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.Obj
             badge := SeLe4n.Badge.opt badgeWord badged }) r core).1 caller true core) with
       | .ok (s, st'') => Architecture.stageWokenDelivery st'' (some r) s.capInfo
       | .error _ => st) =
-      performCallNoReplyCapsDelivered st endpointId caller r (ThreadId.optCode next) layout len
+      performCallNoReplyCapsDelivered st endpointId caller r (ThreadId.linkCode next) layout len
         badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count
         rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0]
         (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
         (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3) := by
   have hA := ipcBufferReadsAgree_storeCallNoReplyReady st endpointId caller r true
-    (ThreadId.optCode next) core
+    (ThreadId.linkCode next) core
   unfold performCallNoReplyCapsDelivered
   have hK := capTransferK_eq
-    (storeCallNoReplyReady st endpointId caller r true (ThreadId.optCode next) core)
+    (storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next) core)
     endpointId ctcb count rt (fun i Y => deliverCapsFrameWords i Y r layout len badgeWord badged
       (Architecture.regMessageWord layout rf len 0) (Architecture.regMessageWord layout rf len 1)
       (Architecture.regMessageWord layout rf len 2) (Architecture.regMessageWord layout rf len 3))
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf, storeCallNoReply_eq_hold _ _ _ _ _ _ _ _]
-  generalize storeCallNoReplyReady st endpointId caller r true (ThreadId.optCode next) core = X
+  generalize storeCallNoReplyReady st endpointId caller r true (ThreadId.linkCode next) core = X
     at hReady
   rw [receiveTransferCaps_mapTcbInPlace (LinkBlindWrite.withMessageSlots _ _ _) r _ _ _ X]
   obtain ⟨s, Y1, hT⟩ := receiveTransferCaps_ok (frameCapRequestOf st ctcb count)
@@ -530,7 +532,7 @@ transfer reads of them (`capTransferK`), read before the take. -/
     (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (w0 w2 w3 w4 w5 : UInt64)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
-  let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofOptCode nextCode)).updateTcb
+  let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady) s core).1.updateTcb receiver receiverReady
   capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
     finishTakeCaps (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
