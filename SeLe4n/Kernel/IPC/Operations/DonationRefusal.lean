@@ -271,4 +271,187 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
             rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
           · cases hE
   
+/-- A thread lookup after storing a non-thread object over a non-thread object. -/
+theorem lookupTcb_storedState_nonTcb {st : SystemState} {k : SeLe4n.ObjId}
+    {o o0 : KernelObject} (hO : ∀ t, o ≠ .tcb t) (hO0 : ∀ t, o0 ≠ .tcb t)
+    (h0 : st.objects[k]? = some o0) (n : SeLe4n.ThreadId) :
+    lookupTcb (storedState k o st) n = lookupTcb st n :=
+  lookupTcb_storeObject_nonTcb hO hO0 h0 storeObject_eq_ok n
+
+/-- **The refusal `keepDonatedSchedContext` answers**, read off the state it
+is handed: its guards before its first write, then whether the popped head's
+predecessor is a reply object and the holder a thread naming the context (the
+writes before those reads store only the context and reply objects, so the
+pre-state answers them). -/
+def keepDonatedRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (newOwner? : Option SeLe4n.ThreadId) : Option KernelError :=
+  match st.getSchedContext? scId with
+  | some sc =>
+    if sc.boundThread != some holder then some (.invalidArgument 0)
+    else if !outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?) then
+      some (.invalidArgument 0)
+    else
+    match donationHeadOf? st scId sc with
+    | .error e => some e
+    | .ok head? =>
+      if (match head? with
+          | some (_, r) => (match r.prev with
+                            | some p => (st.getReply? p).isSome
+                            | none => true)
+          | none => true) = false then some .objectNotFound
+      else
+      match lookupTcb st holder with
+      | none => some .objectNotFound
+      | some ht => if ht.schedContextBinding.scId? != some scId then some (.invalidArgument 0) else none
+  | none => some .objectNotFound
+
+theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (newOwner? : Option SeLe4n.ThreadId) :
+    refusalOf (keepDonatedSchedContext st holder scId newOwner?) =
+      keepDonatedRefusal? st holder scId newOwner? := by
+  unfold keepDonatedSchedContext keepDonatedRefusal?
+  cases hSc : st.getSchedContext? scId with
+  | none => rfl
+  | some sc =>
+    have hO : st.objects[scId.toObjId]? = some (.schedContext sc) := by
+      unfold SystemState.getSchedContext? at hSc; split at hSc <;> simp_all
+    dsimp only
+    by_cases h1 : (sc.boundThread != some holder) = true
+    · rw [if_pos h1, if_pos h1]; rfl
+    rw [if_neg h1, if_neg h1]
+    by_cases h2 : (!outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?)) = true
+    · rw [if_pos h2, if_pos h2]; rfl
+    rw [if_neg h2, if_neg h2]
+    cases hH : donationHeadOf? st scId sc with
+    | error e => rfl
+    | ok head? =>
+      dsimp only
+      rw [storeObject_eq_ok]
+      dsimp only
+      have l1 := lookupTcb_storedState_nonTcb (o := .schedContext
+        (donationSeverSchedContext sc (head?.bind fun p => p.2.prev)))
+        (fun _ h => by cases h) (fun _ h => by cases h) hO holder
+      cases head? with
+      | none =>
+        simp only [storeDonationHeadPop_none, if_neg (by simp : ¬ (true = false))]
+        rw [l1]
+        cases lookupTcb st holder with
+        | none => rfl
+        | some ht =>
+          dsimp only
+          by_cases h3 : (ht.schedContextBinding.scId? != some scId) = true
+          · rw [if_pos h3, if_pos h3]; rfl
+          rw [if_neg h3, if_neg h3, storeObject_eq_ok]; rfl
+      | some hd =>
+        obtain ⟨rid, r⟩ := hd
+        have hR : st.getReply? rid = some r := by
+          unfold donationHeadOf? at hH
+          split at hH
+          · cases hH
+          · split at hH
+            · split at hH
+              · cases hH
+              · cases hH; assumption
+            · cases hH
+        have hRO : st.objects[rid.toObjId]? = some (.reply r) := getReply?_some_objects hR
+        simp only [storeDonationHeadPop_some, storeDonationHeadClear_some]
+        rw [getReply?_storedState_nonReply (fun _ h => by cases h) (fun _ h => by cases h) hO, hR]
+        dsimp only
+        rw [storeObject_eq_ok]; dsimp only
+        have hRO' : (storedState scId.toObjId (.schedContext
+            (donationSeverSchedContext sc ((some (rid, r)).bind fun p => p.snd.prev))) st).objects[rid.toObjId]?
+            = some (.reply r) := by
+          rw [storedState_objects, if_neg]; exact hRO
+          intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO
+        have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none })
+          (o0 := .reply r) hRO' rfl).trans (kindsAgree_storedState (o := .schedContext
+            (donationSeverSchedContext sc ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
+        have l2 := (lookupTcb_storedState_nonTcb (o := .reply { r with prev := none, next := none })
+          (fun _ h => by cases h) (fun _ h => by cases h) hRO' holder).trans l1
+        cases hP : r.prev with
+        | none =>
+          simp only [storeReplyReHead_none]
+          rw [if_neg (by simp), l2]
+          cases lookupTcb st holder with
+          | none => rfl
+          | some ht =>
+            dsimp only
+            by_cases h3 : (ht.schedContextBinding.scId? != some scId) = true
+            · rw [if_pos h3, if_pos h3]; rfl
+            rw [if_neg h3, if_neg h3, storeObject_eq_ok]; rfl
+        | some p =>
+          simp only [storeReplyReHead_some]
+          split
+          · next e hE =>
+            split at hE
+            · rw [storeObject_eq_ok] at hE; cases hE
+            next hPn =>
+            cases hE
+            have := kA.getReply? p; rw [hPn] at this
+            rw [if_pos (by cases hq : st.getReply? p <;> simp_all)]; rfl
+          next st2 hE =>
+          split at hE
+          · next rp hPs =>
+            rw [storeObject_eq_ok] at hE; cases hE
+            have hp := kA.getReply? p; rw [hPs] at hp
+            rw [if_neg (by cases hq : st.getReply? p <;> simp_all)]
+            rw [lookupTcb_storedState_nonTcb (fun _ h => by cases h) (fun _ h => by cases h)
+              (getReply?_some_objects hPs), l2]
+            cases lookupTcb st holder with
+            | none => rfl
+            | some ht =>
+              dsimp only
+              by_cases h3 : (ht.schedContextBinding.scId? != some scId) = true
+              · rw [if_pos h3, if_pos h3]; rfl
+              rw [if_neg h3, if_neg h3, storeObject_eq_ok]; rfl
+          · cases hE
+
+/-- **The refusal `popHeldReplyHead` answers**: the reply stack's outer
+caller resolved, then the donation return's or the held pop's refusal. -/
+def popHeldReplyHeadRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (recipient : SeLe4n.ThreadId) : Option KernelError :=
+  match replyStackOuterCaller? st scId with
+  | .error e => some e
+  | .ok n =>
+    if donationRecipientAcceptable st recipient then returnDonatedRefusal? st holder scId recipient n
+    else keepDonatedRefusal? st holder scId n
+
+theorem popHeldReplyHead_refusal (st : SystemState) (holder : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (recipient : SeLe4n.ThreadId) :
+    refusalOf (popHeldReplyHead st holder scId recipient) =
+      popHeldReplyHeadRefusal? st holder scId recipient := by
+  unfold popHeldReplyHead popHeldReplyHeadRefusal? returnDonatedSchedContextResolved
+    keepDonatedSchedContextResolved
+  cases replyStackOuterCaller? st scId with
+  | error e => split <;> rfl
+  | ok n =>
+    dsimp only
+    split
+    · exact returnDonatedSchedContext_refusal st holder scId recipient n
+    · exact keepDonatedSchedContext_refusal st holder scId n
+
+/-- **The refusal the pre-receive cleanup answers** (`cleanupPreReceiveDonationChecked`):
+a receiver holding a loaned context pops its held head; anything else is
+untouched. -/
+def cleanupPreReceiveRefusal? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+    Option KernelError :=
+  match lookupTcb st receiver with
+  | none => none
+  | some t =>
+    match t.schedContextBinding with
+    | .donated scId owner => popHeldReplyHeadRefusal? st receiver scId owner
+    | _ => none
+
+theorem cleanupPreReceiveDonationChecked_refusal (st : SystemState) (receiver : SeLe4n.ThreadId) :
+    refusalOf (cleanupPreReceiveDonationChecked st receiver) =
+      cleanupPreReceiveRefusal? st receiver := by
+  unfold cleanupPreReceiveDonationChecked cleanupPreReceiveRefusal?
+  cases lookupTcb st receiver with
+  | none => rfl
+  | some t =>
+    dsimp only
+    cases hB : t.schedContextBinding with
+    | donated scId owner => exact popHeldReplyHead_refusal _ _ _ _
+    | _ => rfl
+
 end SeLe4n.Kernel
