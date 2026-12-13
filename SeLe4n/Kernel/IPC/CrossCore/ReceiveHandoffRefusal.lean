@@ -249,4 +249,121 @@ theorem endpointQueuePopHead_handoffReadsKept {eid : SeLe4n.ObjId} {isRecv : Boo
                 · cases hMid
                 · exact ((hQ hFinal).trans (hQ hMid)).trans (hV1 _)
 
+/-- **The hand-off donation's refusal after a granting caller's link**, read
+off the receive's entry state: the receiver's binding, the caller's context,
+and the reply object below the context's head.  The link the receive just made
+is the frame the donation pushes, free and on no stack, so the push itself
+never refuses. -/
+def linkedDonationRefusal? (st : SystemState) (sender receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) : Option KernelError :=
+  match sender.toValid?, receiver.toValid? with
+  | some _, some _ =>
+    match lookupTcb st receiver with
+    | none => none
+    | some rT =>
+      match rT.schedContextBinding with
+      | .unbound =>
+        match lookupTcb st sender with
+        | none => none
+        | some cT =>
+          match cT.schedContextBinding.scId? with
+          | some scId =>
+            match st.getSchedContext? scId with
+            | some sc =>
+              if sc.boundThread != some sender then some (.invalidArgument 0)
+              else
+                match sc.scReply with
+                | some old =>
+                  if old == rid then some (.invalidArgument 0)
+                  else if (st.getReply? old).isNone then some .objectNotFound
+                  else none
+                | none => none
+            | none => some .objectNotFound
+          | none => none
+      | _ => none
+  | _, _ => some (.invalidArgument 0)
+
+/-- **The donation refuses as `linkedDonationRefusal?` reads**, on any state
+whose reads are the entry state's, the caller blocked on its reply and linked
+to the free reply object `rid`. -/
+theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
+    {sender receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {tS cT : TCB} {r : Reply}
+    (hS : lookupTcb sF sender = some tS) (hSc : lookupTcb st sender = some cT)
+    (hSI : ∃ e t, tS.ipcState = .blockedOnReply e t)
+    (hSB : tS.schedContextBinding = cT.schedContextBinding) (hSR : tS.replyObject = some rid)
+    (hR : ∀ rT, lookupTcb st receiver = some rT →
+      ∃ rT', lookupTcb sF receiver = some rT' ∧ rT'.schedContextBinding = rT.schedContextBinding)
+    (hSC : ∀ id, sF.getSchedContext? id = st.getSchedContext? id)
+    (hRid : sF.getReply? rid = some r) (hRf : r.prev = none ∧ r.next = none ∧ r.caller.isSome)
+    (hRk : ∀ x, (sF.getReply? x).isSome = (st.getReply? x).isSome)
+    (hTk : ∀ t, (lookupTcb sF t).isSome = (lookupTcb st t).isSome) :
+    receiveRendezvousDonationRefusal? sF receiver sender =
+      linkedDonationRefusal? st sender receiver rid := by
+  obtain ⟨e, t, hI⟩ := hSI
+  unfold receiveRendezvousDonationRefusal? linkedDonationRefusal?
+  have hCall : rendezvousDequeuedCall sF sender = true := by
+    unfold rendezvousDequeuedCall; rw [hS]; dsimp only; rw [hI]
+  rw [if_pos hCall]
+  cases hSV : sender.toValid? with
+  | none => rfl
+  | some sV =>
+    cases hRV : receiver.toValid? with
+    | none => rfl
+    | some rV =>
+      dsimp only
+      have e1 := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hSV
+      have e2 := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hRV
+      unfold callDonationRefusal?
+      rw [e1, e2]
+      cases hRst : lookupTcb st receiver with
+      | none =>
+        have h0 : lookupTcb sF receiver = none := by
+          have := hTk receiver; rw [hRst] at this
+          cases h : lookupTcb sF receiver <;> simp_all
+        rw [h0]
+      | some rT =>
+        obtain ⟨rT', hRF, hB⟩ := hR rT hRst
+        rw [hRF]; dsimp only; rw [hB]
+        cases rT.schedContextBinding with
+        | unbound =>
+          dsimp only; rw [hS, hSc]; dsimp only; rw [hSB]
+          cases cT.schedContextBinding.scId? with
+          | none => rfl
+          | some scId =>
+            dsimp only
+            unfold donateRefusal?
+            rw [hSC scId]
+            cases st.getSchedContext? scId with
+            | none => rfl
+            | some sc =>
+              dsimp only
+              by_cases hb : (sc.boundThread != some sender) = true
+              · rw [if_pos hb, if_pos hb]
+              · rw [if_neg hb, if_neg hb, hS]
+                dsimp only
+                have hPF : donationPushFrame? sF tS = .ok (rid, r) := by
+                  obtain ⟨hp, hn, hc⟩ := hRf
+                  unfold donationPushFrame?
+                  rw [hSR]; dsimp only; rw [hRid]; dsimp only
+                  rw [hp, hn]
+                  have hc' : r.caller.isNone = false := by
+                    cases h : r.caller <;> simp_all
+                  simp [hc']
+                rw [hPF]
+                dsimp only
+                unfold donationPushRefusal?
+                have hRecvSome : (lookupTcb sF receiver).isNone = false := by rw [hRF]; rfl
+                cases sc.scReply with
+                | none => simp [hRecvSome]
+                | some old =>
+                  dsimp only
+                  by_cases ho : (old == rid) = true
+                  · rw [if_pos ho, if_pos ho]
+                  · rw [if_neg ho, if_neg ho]
+                    have hk := hRk old
+                    have hne : (some old == some rid) = false := by simpa using ho
+                    cases h1 : st.getReply? old <;> cases h2 : sF.getReply? old <;>
+                      simp_all
+        | _ => rfl
+
 end SeLe4n.Kernel
