@@ -23,7 +23,7 @@ open SeLe4n.Model
 
 /-- The part of an object the hand-off reads: a thread's IPC state, binding and
 reply link, a scheduling context or reply whole, anything else by kind. -/
-def handoffView : KernelObject →
+noncomputable def handoffView : KernelObject →
     ((ThreadIpcState × SchedContextBinding × Option SeLe4n.ReplyId) ⊕ SchedContext ⊕ Reply) ⊕
       KernelObjectType
   | .tcb t => .inl (.inl (t.ipcState, t.schedContextBinding, t.replyObject))
@@ -621,7 +621,7 @@ theorem agreeUnder_storedState {α : Type} {f : KernelObject → α} {st : Syste
 
 /-- What a scheduling-context read sees of an object: a context whole, anything
 else by kind. -/
-def scView : KernelObject → SchedContext ⊕ KernelObjectType
+noncomputable def scView : KernelObject → SchedContext ⊕ KernelObjectType
   | .schedContext sc => .inl sc
   | o => .inr o.objectType
 

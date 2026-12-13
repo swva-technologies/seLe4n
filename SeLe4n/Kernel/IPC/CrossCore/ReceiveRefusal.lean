@@ -123,7 +123,7 @@ the caller's IPC state and message, so both reads are the pre-state's
 
 /-- The part of an object the reply link reads: a reply whole, a thread's reply
 link, anything else by kind. -/
-def replyLinkView : KernelObject → (Reply ⊕ Option SeLe4n.ReplyId) ⊕ KernelObjectType
+noncomputable def replyLinkView : KernelObject → (Reply ⊕ Option SeLe4n.ReplyId) ⊕ KernelObjectType
   | .reply r => .inl (.inl r)
   | .tcb t => .inl (.inr t.replyObject)
   | o => .inr o.objectType

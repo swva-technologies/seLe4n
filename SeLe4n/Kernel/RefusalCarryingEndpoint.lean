@@ -28,6 +28,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyCapsLongDelivered
 import SeLe4n.Kernel.IPC.CrossCore.LongFaultAnswerInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallDonatingInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReplyLegFrame
+import SeLe4n.Kernel.IPC.CrossCore.ReceiveReturnRefusal
 
 /-!
 # The endpoint syscalls, refusing in the state they were refused in
@@ -5422,18 +5423,65 @@ handed to the return alone. -/
     (executingCore : Concurrency.CoreId) : SystemState :=
   removeRunnableOnCore (storeReceiveBlock st epId tid tailCode replyCode) tid executingCore
 
-/-- The receive leg on the returned state, a refusal there carrying the state
-the arm was handed.  Out of line: the leg it runs (`endpointReceiveLegR`, the
-whole rendezvous of `endpointReceiveTakeR`) is otherwise compiled a second time
-at every site that inlines the receive arm, beside the copy the arm runs when no
-return fires.  It takes words and the state. -/
-@[noinline] def endpointReceiveReturnedRendezvousR (blocks : Bool) (epId : SeLe4n.ObjId)
+/-- **The receive leg's refusal after seL4's return, read before it**: the
+leg's refusal on the state the return leaves is the one read off the state the
+arm is handed, the receiver read as holding no context where the return fires
+(`receiveLegRefusal?_returned`).  Out of line: it reads, and writes nothing. -/
+@[noinline] def receiveReturnedLegRefusal? (blocks : Bool) (epId : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) (replyCode : Nat) (st : SystemState) : Option KernelError :=
+  receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofOptCode replyCode) st (receiveReturnFires blocks st tid)
+
+/-- **The return and the receive leg, written**: run only once the leg's
+refusal reads `none`, so the state is handed to the return alone.  Out of line:
+the leg it runs (`endpointReceiveLegR`, the whole rendezvous of
+`endpointReceiveTakeR`) is otherwise compiled a second time at every site that
+inlines the receive arm.  It takes words and the state and returns the state. -/
+@[noinline] def endpointReceiveReturnedRendezvousPerform (blocks : Bool) (epId : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
-    (st : SystemState) : Except (KernelError × SystemState) (Unit × SystemState) :=
+    (st : SystemState) : SystemState :=
   match endpointReceiveLegR epId tid replyCode executingCore
       (receiveReturnSchedContextFast blocks st tid.val) with
-  | .error (e, _) => .error (e, st)
-  | r => r
+  | .ok ((), s) => s
+  | .error (_, s) => s
+
+/-- The receive leg on the returned state, checks first: the refusal read on
+the state the arm is handed (`receiveReturnedLegRefusal?`), then the return and
+the leg written (`endpointReceiveReturnedRendezvousPerform`); a refusal carries
+the state the arm was handed, so the return is not committed
+(`endpointReceiveReturnedRendezvousR_eq`). -/
+@[inline] def endpointReceiveReturnedRendezvousR (blocks : Bool) (epId : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
+    (st : SystemState) : Except (KernelError × SystemState) (Unit × SystemState) :=
+  match receiveReturnedLegRefusal? blocks epId tid replyCode st with
+  | none => .ok ((), endpointReceiveReturnedRendezvousPerform blocks epId tid replyCode executingCore st)
+  | some e => .error (e, st)
+
+/-- **The checked returned leg is the leg on the returned state**, a refusal
+carrying the state the arm was handed, on any state. -/
+theorem endpointReceiveReturnedRendezvousR_eq (blocks : Bool) (epId : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
+    (st : SystemState) :
+    endpointReceiveReturnedRendezvousR blocks epId tid replyCode executingCore st =
+      match endpointReceiveLegR epId tid replyCode executingCore
+          (receiveReturnSchedContextFast blocks st tid.val) with
+      | .error (e, _) => .error (e, st)
+      | r => r := by
+  have hRef := receiveLeg_refusal epId tid (SeLe4n.ReplyId.ofOptCode replyCode) executingCore
+    (receiveReturnSchedContext blocks st tid)
+  rw [receiveLegRefusal?_returned] at hRef
+  have hL := endpointReceiveLegR_eq epId tid (SeLe4n.ReplyId.ofOptCode replyCode) executingCore
+    (receiveReturnSchedContext blocks st tid)
+  rw [SeLe4n.ReplyId.optCode_ofOptCode] at hL
+  unfold endpointReceiveReturnedRendezvousR receiveReturnedLegRefusal?
+    endpointReceiveReturnedRendezvousPerform
+  rw [receiveReturnSchedContextFast_eq, hL]
+  dsimp only [RefusalCarrying.ofKernel]
+  rw [← hRef]
+  rcases endpointReceiveDualWithCapsOnCore epId tid (SeLe4n.ReplyId.ofOptCode replyCode)
+    executingCore (receiveReturnSchedContext blocks st tid) with ⟨st', _ | ⟨dq, summary, sgi⟩⟩
+  · rfl
+  · dsimp only
+    cases applyReceiveRendezvousHandoff st' tid dq executingCore <;> rfl
 
 /-- **The receive leg after seL4's return**: when the receive blocks in place
 (read on the state the arm is handed, `receiveReturnSchedContext_receiveBlocksFast`)
@@ -5466,7 +5514,7 @@ theorem endpointReceiveReturnedLegR_eq (blocks : Bool) (epId : SeLe4n.ObjId)
     unfold endpointReceiveLegR receiveBlockAfterReturn
     rw [if_pos hF', hT]
   · rw [if_neg hF]
-    rfl
+    exact endpointReceiveReturnedRendezvousR_eq blocks epId tid replyCode executingCore st
 
 /-- The checked receive arm once its reply object is resolved, given as its
 code: the blocking receive written in place when it may be

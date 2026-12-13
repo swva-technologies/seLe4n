@@ -459,7 +459,7 @@ theorem cleanupPreReceiveDonationChecked_refusal (st : SystemState) (receiver : 
 handed: its guards before its first write, then the push's own guard, whether
 the context's old head is a reply object, and whether the server is a thread
 (asked after writes that keep every id's kind, so of the pre-state). -/
-def donateRefusal? (st : SystemState) (clientTid serverTid : SeLe4n.ThreadId)
+noncomputable def donateRefusal? (st : SystemState) (clientTid serverTid : SeLe4n.ThreadId)
     (clientScId : SeLe4n.SchedContextId) : Option KernelError :=
   match st.getSchedContext? clientScId with
   | some sc =>
@@ -598,7 +598,7 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
 /-- **The refusal a call donation answers** (`applyCallDonation`, and its
 cross-core form, whose replenishment migration never refuses): only the
 donation itself, where an unbound receiver meets a caller holding a context. -/
-def callDonationRefusal? (st : SystemState) (callerVtid receiverVtid : SeLe4n.ValidThreadId) :
+noncomputable def callDonationRefusal? (st : SystemState) (callerVtid receiverVtid : SeLe4n.ValidThreadId) :
     Option KernelError :=
   match lookupTcb st receiverVtid.val with
   | none => none
@@ -651,7 +651,7 @@ theorem applyCallDonationOnCore_refusal (st : SystemState)
 /-- **The refusal the receive rendezvous's donation answers**
 (`applyReceiveRendezvousDonation`): on a dequeued caller, the call donation's,
 with both ids required valid. -/
-def receiveRendezvousDonationRefusal? (st : SystemState) (receiver dequeued : SeLe4n.ThreadId) :
+noncomputable def receiveRendezvousDonationRefusal? (st : SystemState) (receiver dequeued : SeLe4n.ThreadId) :
     Option KernelError :=
   if rendezvousDequeuedCall st dequeued then
     match dequeued.toValid?, receiver.toValid? with
@@ -683,7 +683,7 @@ scheduler, so every one of those reads is the pre-state's
 
 /-- The part of an object the receive reads after its cleanup: an endpoint
 whole, a thread off its scheduling-context binding, anything else by kind. -/
-def receiveView : KernelObject → KernelObject ⊕ KernelObjectType
+noncomputable def receiveView : KernelObject → KernelObject ⊕ KernelObjectType
   | .tcb t => .inl (.tcb { t with scBindingScCode := 0, scBindingOwnerCode := 0 })
   | .endpoint e => .inl (.endpoint e)
   | o => .inr o.objectType
@@ -753,7 +753,7 @@ theorem receiveReadsKept.getEndpoint? {s' s : SystemState} (h : receiveReadsKept
         (simp only [receiveView] at hx; cases hx; rfl)
 
 /-- A thread off its scheduling-context binding. -/
-def tcbOffBinding (t : TCB) : TCB := { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
+noncomputable def tcbOffBinding (t : TCB) : TCB := { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
 
 theorem receiveReadsKept.lookupTcb_off {s' s : SystemState} (h : receiveReadsKept s' s)
     (tid : SeLe4n.ThreadId) :
