@@ -3,6 +3,7 @@ Copyright (C) 2026 seLe4n contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -/
 import SeLe4n.Kernel.IPC.DualQueue.Refusal
+import SeLe4n.Kernel.IPC.Operations.Donation
 
 /-!
 # A donation return's refusal, read before it writes
@@ -453,5 +454,223 @@ theorem cleanupPreReceiveDonationChecked_refusal (st : SystemState) (receiver : 
     cases hB : t.schedContextBinding with
     | donated scId owner => exact popHeldReplyHead_refusal _ _ _ _
     | _ => rfl
+
+/-- **The refusal `donateSchedContext` answers**, read off the state it is
+handed: its guards before its first write, then the push's own guard, whether
+the context's old head is a reply object, and whether the server is a thread
+(asked after writes that keep every id's kind, so of the pre-state). -/
+def donateRefusal? (st : SystemState) (clientTid serverTid : SeLe4n.ThreadId)
+    (clientScId : SeLe4n.SchedContextId) : Option KernelError :=
+  match st.getSchedContext? clientScId with
+  | some sc =>
+    if sc.boundThread != some clientTid then some (.invalidArgument 0)
+    else
+    match lookupTcb st clientTid with
+    | none => some .objectNotFound
+    | some donorTcb =>
+      match donationPushFrame? st donorTcb with
+      | .error e => some e
+      | .ok (pushRid, _) =>
+        match donationPushRefusal? st serverTid sc.scReply pushRid with
+        | some e => some e
+        | none =>
+          if sc.scReply == some pushRid then some (.invalidArgument 0)
+          else if (match sc.scReply with
+                   | some old => (st.getReply? old).isSome
+                   | none => true) = false then some .objectNotFound
+          else if (lookupTcb st serverTid).isNone then some .objectNotFound
+          else none
+  | none => some .objectNotFound
+
+theorem donationPushFrame?_reply {st : SystemState} {t : TCB} {rid : SeLe4n.ReplyId} {r : Reply}
+    (h : donationPushFrame? st t = .ok (rid, r)) : st.getReply? rid = some r := by
+  unfold donationPushFrame? at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · split at h
+        · cases h
+        · cases h; assumption
+
+theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeLe4n.ThreadId)
+    (clientScId : SeLe4n.SchedContextId) :
+    refusalOf (donateSchedContext st clientTid serverTid clientScId) =
+      donateRefusal? st clientTid serverTid clientScId := by
+  unfold donateSchedContext donateRefusal?
+  cases hSc : st.getSchedContext? clientScId with
+  | none => rfl
+  | some sc =>
+    have hO : st.objects[clientScId.toObjId]? = some (.schedContext sc) := by
+      unfold SystemState.getSchedContext? at hSc; split at hSc <;> simp_all
+    dsimp only
+    by_cases h1 : (sc.boundThread != some clientTid) = true
+    · rw [if_pos h1, if_pos h1]; rfl
+    rw [if_neg h1, if_neg h1]
+    cases hD : lookupTcb st clientTid with
+    | none => rfl
+    | some donorTcb =>
+      dsimp only
+      cases hF : donationPushFrame? st donorTcb with
+      | error e => rfl
+      | ok pr =>
+        obtain ⟨pushRid, pushReply⟩ := pr
+        have hPR := donationPushFrame?_reply hF
+        dsimp only
+        cases donationPushRefusal? st serverTid sc.scReply pushRid with
+        | some e => rfl
+        | none =>
+          dsimp only
+          rw [storeObject_eq_ok]; dsimp only
+          unfold storeDonationFramePush
+          by_cases h2 : (sc.scReply == some pushRid) = true
+          · rw [if_pos h2, if_pos h2]; rfl
+          rw [if_neg h2, if_neg h2, storeObject_eq_ok]; dsimp only
+          have hPO' : (storedState clientScId.toObjId (.schedContext
+              { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+                        scReply := some pushRid }) st).objects[pushRid.toObjId]?
+              = some (.reply pushReply) := by
+            rw [storedState_objects, if_neg]; exact getReply?_some_objects hPR
+            intro hE; have := eq_of_beq hE
+            have h3 := getReply?_some_objects hPR; rw [← this, hO] at h3; cases h3
+          have kA : kindsAgree _ st := (kindsAgree_storedState
+            (o := .reply { pushReply with prev := sc.scReply, next := some (.head clientScId) })
+            (o0 := .reply pushReply) hPO' rfl).trans (kindsAgree_storedState (o := .schedContext
+              { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+                        scReply := some pushRid }) hO rfl)
+          cases hS : sc.scReply with
+          | none =>
+            rw [if_neg (by simp)]
+            dsimp only
+            rw [hS] at kA
+            have kX := kA
+            split
+            · next hL =>
+              have := kX.lookupTcb clientTid; rw [hL, hD] at this; cases this
+            next ct hL =>
+            rw [storeObject_eq_ok]; dsimp only
+            have k2 := (kindsAgree_storedState (o := .tcb { ct with scBindingScCode := 0, scBindingOwnerCode := 0 })
+              (lookupTcb_some_objects _ _ _ hL) rfl).trans kX
+            split
+            · next hS =>
+              have := k2.lookupTcb serverTid; rw [hS] at this
+              rw [if_pos (by cases hq : lookupTcb st serverTid <;> simp_all)]; rfl
+            next stcb hS =>
+            have := k2.lookupTcb serverTid; rw [hS] at this
+            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+          | some old =>
+            dsimp only
+            rw [hS] at kA
+            split
+            · next e hE =>
+              split at hE
+              · next hOn =>
+                cases hE
+                have := kA.getReply? old; rw [hOn] at this
+                rw [if_pos (by cases hq : st.getReply? old <;> simp_all)]; rfl
+              rw [storeObject_eq_ok] at hE; cases hE
+            next st2 hE =>
+            split at hE
+            · cases hE
+            next oldR hOs =>
+            rw [storeObject_eq_ok] at hE; cases hE
+            have := kA.getReply? old; rw [hOs] at this
+            rw [if_neg (by cases hq : st.getReply? old <;> simp_all)]
+            have kX := (kindsAgree_storedState (o := .reply { oldR with next := some (.frame pushRid) })
+              (o0 := .reply oldR) (getReply?_some_objects hOs) rfl).trans kA
+            split
+            · next hL =>
+              have := kX.lookupTcb clientTid; rw [hL, hD] at this; cases this
+            next ct hL =>
+            rw [storeObject_eq_ok]; dsimp only
+            have k2 := (kindsAgree_storedState (o := .tcb { ct with scBindingScCode := 0, scBindingOwnerCode := 0 })
+              (lookupTcb_some_objects _ _ _ hL) rfl).trans kX
+            split
+            · next hS =>
+              have := k2.lookupTcb serverTid; rw [hS] at this
+              rw [if_pos (by cases hq : lookupTcb st serverTid <;> simp_all)]; rfl
+            next stcb hS =>
+            have := k2.lookupTcb serverTid; rw [hS] at this
+            rw [if_neg (by cases hq : lookupTcb st serverTid <;> simp_all), storeObject_eq_ok]; rfl
+
+/-- **The refusal a call donation answers** (`applyCallDonation`, and its
+cross-core form, whose replenishment migration never refuses): only the
+donation itself, where an unbound receiver meets a caller holding a context. -/
+def callDonationRefusal? (st : SystemState) (callerVtid receiverVtid : SeLe4n.ValidThreadId) :
+    Option KernelError :=
+  match lookupTcb st receiverVtid.val with
+  | none => none
+  | some receiverTcb =>
+    match receiverTcb.schedContextBinding with
+    | .unbound =>
+      match lookupTcb st callerVtid.val with
+      | none => none
+      | some callerTcb =>
+        match callerTcb.schedContextBinding.scId? with
+        | some clientScId => donateRefusal? st callerVtid.val receiverVtid.val clientScId
+        | none => none
+    | _ => none
+
+theorem applyCallDonation_refusal (st : SystemState) (callerVtid receiverVtid : SeLe4n.ValidThreadId) :
+    refusalOf (applyCallDonation st callerVtid receiverVtid) =
+      callDonationRefusal? st callerVtid receiverVtid := by
+  unfold applyCallDonation callDonationRefusal?
+  dsimp only
+  cases lookupTcb st receiverVtid.val with
+  | none => rfl
+  | some rt =>
+    dsimp only
+    cases rt.schedContextBinding with
+    | unbound =>
+      dsimp only
+      cases lookupTcb st callerVtid.val with
+      | none => rfl
+      | some ct =>
+        dsimp only
+        cases ct.schedContextBinding.scId? with
+        | none => rfl
+        | some sc =>
+          dsimp only
+          rw [← donateSchedContext_refusal]
+          unfold donateSchedContextValid
+          cases donateSchedContext st callerVtid.val receiverVtid.val sc <;> rfl
+    | _ => rfl
+
+theorem applyCallDonationOnCore_refusal (st : SystemState)
+    (callerVtid receiverVtid : SeLe4n.ValidThreadId) (donorHome doneeHome : Concurrency.CoreId) :
+    refusalOf (applyCallDonationOnCore st callerVtid receiverVtid donorHome doneeHome) =
+      callDonationRefusal? st callerVtid receiverVtid := by
+  rw [← applyCallDonation_refusal]
+  unfold applyCallDonationOnCore
+  cases applyCallDonation st callerVtid receiverVtid with
+  | error e => rfl
+  | ok st' => dsimp only; split <;> rfl
+
+/-- **The refusal the receive rendezvous's donation answers**
+(`applyReceiveRendezvousDonation`): on a dequeued caller, the call donation's,
+with both ids required valid. -/
+def receiveRendezvousDonationRefusal? (st : SystemState) (receiver dequeued : SeLe4n.ThreadId) :
+    Option KernelError :=
+  if rendezvousDequeuedCall st dequeued then
+    match dequeued.toValid?, receiver.toValid? with
+    | some donorV, some receiverV => callDonationRefusal? st donorV receiverV
+    | _, _ => some (.invalidArgument 0)
+  else none
+
+theorem applyReceiveRendezvousDonation_refusal (st : SystemState) (receiver dequeued : SeLe4n.ThreadId) :
+    refusalOf (applyReceiveRendezvousDonation st receiver dequeued) =
+      receiveRendezvousDonationRefusal? st receiver dequeued := by
+  unfold applyReceiveRendezvousDonation receiveRendezvousDonationRefusal?
+  split
+  · unfold applyRendezvousCallDonation
+    cases dequeued.toValid? with
+    | none => rfl
+    | some d =>
+      cases receiver.toValid? with
+      | none => rfl
+      | some r => exact applyCallDonationOnCore_refusal _ _ _ _ _
+  · rfl
 
 end SeLe4n.Kernel
