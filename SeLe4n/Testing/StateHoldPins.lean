@@ -206,8 +206,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.notificationSignalDeclassifiedCrossCoreDispatch", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.declassifySignalStoredPerform",
       callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalBoundWoken.spec_0", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.declassifySignalStoredPerform",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalWoken.spec_0", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.deliverReplyRecvCapsFrameW",
       callee := "Array.push", count := 6 }
   , { kind := "alias", caller := "SeLe4n.Kernel.descheduleUnboundHolder",
@@ -369,8 +367,6 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.handleInterruptOnCore",
       callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalBoundWoken.spec_0", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.handleInterruptOnCore",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalWoken.spec_0", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.handleInterruptOnCore",
       callee := "SeLe4n.Kernel.performSignalBoundDelivered._redArg", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.handleInterruptOnCore",
       callee := "SeLe4n.Kernel.performSignalWoken._redArg", count := 1 }
@@ -378,8 +374,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.storeSignalPending", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.handleInterruptOnCore",
       callee := "SeLe4n.Kernel.storeSignalWoken", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.handleInterruptOnCore",
-      callee := "SeLe4n.Model.SystemState.withObjectStored", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.handleRescheduleSgiOnCore",
       callee := "SeLe4n.Kernel.dropCurrentOnCore", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.handleRescheduleSgiOnCore",
@@ -398,8 +392,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.interruptEntryStep", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.interruptSignalGeneral",
       callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalBoundWoken.spec_0", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.interruptSignalGeneral",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalWoken.spec_0", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.invocationRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.invocationRoutedArm",
@@ -569,13 +561,9 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
       callee := "SeLe4n.Kernel.declassifiedSignalPlan", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
-      callee := "SeLe4n.Kernel.detachNtfnHead", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
-      callee := "SeLe4n.Kernel.enqueueRunnableOnCoreImpl", count := 20 }
+      callee := "SeLe4n.Kernel.enqueueRunnableOnCoreImpl", count := 13 }
   , { kind := "alias", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
       callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalBoundWoken.spec_0", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalWoken.spec_0", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
       callee := "SeLe4n.Kernel.recordDeclassifiedHops", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.notificationWaitArmGeneralR",
@@ -975,15 +963,11 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.serviceEndpointWriteAdmitted",
       callee := "«a closure»", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Kernel.detachNtfnHead", count := 66 }
+      callee := "SeLe4n.Kernel.enqueueRunnableOnCoreImpl", count := 88 }
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Kernel.enqueueRunnableOnCoreImpl", count := 550 }
+      callee := "SeLe4n.Kernel.maybeDonateSchedContextFast", count := 35 }
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Kernel.maybeDonateSchedContextFast", count := 24 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalBoundWoken.spec_0", count := 66 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalWoken.spec_0", count := 66 }
+      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbSignalBoundWoken.spec_0", count := 22 }
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
       callee := "SeLe4n.Kernel.notificationFlowGate", count := 11 }
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
@@ -991,13 +975,11 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
       callee := "SeLe4n.Kernel.performSignalWoken._redArg", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Kernel.storeSignalPending", count := 44 }
+      callee := "SeLe4n.Kernel.storeSignalPending", count := 22 }
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Kernel.storeSignalWoken", count := 44 }
+      callee := "SeLe4n.Kernel.storeSignalWoken", count := 22 }
   , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
       callee := "SeLe4n.Model.SystemState.joinTaintScalarsAt", count := 4 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Model.SystemState.withObjectStored", count := 44 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
@@ -1457,7 +1439,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "field", caller := "SeLe4n.Kernel.signalRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "field", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "«a closure»", count := 6 }
+      callee := "«a closure»", count := 14 }
   , { kind := "field", caller := "SeLe4n.Kernel.tickClockedState",
       callee := "SeLe4n.tick", count := 1 }
   , { kind := "field", caller := "SeLe4n.Kernel.transferringRoutedArm",
@@ -1540,8 +1522,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.notificationSignalDeclassifiedCrossCoreDispatch", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.declassifySignalStoredPerform",
       callee := "SeLe4n.Kernel.endpointQueueRemoveDual", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.declassifySignalStoredPerform",
-      callee := "SeLe4n.Model.storeObjectImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.donateSchedContext",
       callee := "SeLe4n.Model.storeObjectImpl", count := 5 }
   , { kind := "state", caller := "SeLe4n.Kernel.endpointCallCheckedArmGeneralR",
@@ -1628,8 +1608,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "ST.Prim.Ref.take", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.handleInterruptOnCore",
       callee := "SeLe4n.Kernel.endpointQueueRemoveDual", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.handleInterruptOnCore",
-      callee := "SeLe4n.Model.storeObjectImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.handleRescheduleSgiOnCore",
       callee := "SeLe4n.Kernel.chooseThreadEffectiveOnCore", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.handleRescheduleSgiOnCore",
@@ -1640,8 +1618,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "ST.Prim.Ref.take", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.interruptSignalGeneral",
       callee := "SeLe4n.Kernel.endpointQueueRemoveDual", count := 2 }
-  , { kind := "state", caller := "SeLe4n.Kernel.interruptSignalGeneral",
-      callee := "SeLe4n.Model.storeObjectImpl", count := 2 }
   , { kind := "state", caller := "SeLe4n.Kernel.invocationRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 3 }
   , { kind := "state", caller := "SeLe4n.Kernel.invocationRoutedArm",
@@ -1688,10 +1664,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.storeSignalPending", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
       callee := "SeLe4n.Kernel.storeSignalWoken", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
-      callee := "SeLe4n.Model.SystemState.withObjectStored", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
-      callee := "SeLe4n.Model.storeObjectImpl", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.notificationWaitOnCoreImpl",
       callee := "SeLe4n.Model.storeObjectImpl", count := 2 }
   , { kind := "state", caller := "SeLe4n.Kernel.overflowOneRoutedArm",
@@ -2023,13 +1995,11 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.shortArgsRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Kernel.endpointQueueRemoveDual", count := 44 }
+      callee := "SeLe4n.Kernel.endpointQueueRemoveDual", count := 22 }
   , { kind := "state", caller := "SeLe4n.Kernel.signalRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.signalRoutedArm",
       callee := "SeLe4n.Kernel.notificationFlowGate", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.signalRoutedArm",
-      callee := "SeLe4n.Model.storeObjectImpl", count := 44 }
   , { kind := "state", caller := "SeLe4n.Kernel.startInitialThreadOnCore",
       callee := "SeLe4n.Model.SystemState.updateTcbImpl._at_.SeLe4n.Kernel.startInitialThreadOnCore.spec_0", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",

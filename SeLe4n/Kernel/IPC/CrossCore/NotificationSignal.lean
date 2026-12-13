@@ -226,13 +226,54 @@ theorem notificationSignalOnCore_wake_inPlace_eq (notificationId : SeLe4n.ObjId)
   rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT1)]
   rfl
 
+/-- **A wake not made in place is refused**: the notification's own store
+always stays in its slot (the cell holds a notification), so a wake that
+`signalWakesInPlace` refuses is one whose waiter is reserved or names no TCB,
+and the waiter's write answers `objectNotFound`.  The compiled signal answers
+that refusal directly instead of compiling the specification's writes. -/
+theorem storeTcbSignalWoken_of_not_inPlace {st : SystemState} {notificationId : SeLe4n.ObjId}
+    {ntfn : Notification} (waiter : SeLe4n.ThreadId) (obj : KernelObject) (badge : SeLe4n.Badge)
+    (hN : st.getNotification? notificationId = some ntfn)
+    (hObj : obj.objectType = .notification)
+    (hG : signalWakesInPlace st notificationId waiter = false) :
+    storeTcbSignalWoken { st with objects := st.objects.insert notificationId obj } waiter badge
+      = .error .objectNotFound := by
+  have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
+  have hLn : storeLeavesIndexAndTypes st notificationId .notification = true := by
+    simp only [storeLeavesIndexAndTypes, storeKeepsKind, hO, KernelObject.objectType]; decide
+  have hIn : st.objects.findsKey notificationId = true := ObjectStore.findsKey_of_getElem? hO
+  have hLook : lookupTcb { st with objects := st.objects.insert notificationId obj } waiter
+      = none := by
+    unfold lookupTcb
+    split
+    · rfl
+    · next hRes =>
+      unfold SystemState.getTcb?
+      simp only [ObjectStore.getElem?_insert']
+      split
+      · next h =>
+        exfalso
+        have hT : st.objects[waiter.toObjId]? = some (.tcb ‹TCB›) := by
+          split at h
+          · cases h; simp only [KernelObject.objectType] at hObj; cases hObj
+          · exact h
+        have hLt : storeLeavesIndexAndTypes st waiter.toObjId .tcb = true := by
+          simp only [storeLeavesIndexAndTypes, storeKeepsKind, hT, KernelObject.objectType]; decide
+        have hSome : (st.getTcb? waiter).isSome = true := by
+          rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hT]; rfl
+        simp only [signalWakesInPlace, hRes, hLn, hIn, hLt, hSome] at hG
+        exact absurd hG (by decide)
+      · rfl
+  simp only [storeTcbSignalWoken, modifyTcb, hLook]
+
 /-- WS-ZA ZA1.1: the compiled `notificationSignalOnCore`.  A signal with no
-waiter stores the badge through the pure store `withObjectStored`, which cannot
-fail, so the pre-state is not held across the write for a refusal that cannot
-happen (WS-ZA D1).  A signal that wakes the head
+waiter ORs the badge into the notification's cell in place
+(`storeSignalPending`): the cell holds a notification, so the store always
+stays in its slot and no second, rebuilding branch is compiled.  A signal that wakes the head
 waiter makes its writes in place when they stay in their slots
 (`signalWakesInPlace`, `notificationSignalOnCore_wake_inPlace_eq`); otherwise
-the waiter path is the specification's. -/
+its waiter is reserved or names no TCB, and the signal answers the
+specification's refusal (`storeTcbSignalWoken_of_not_inPlace`). -/
 @[inline] def notificationSignalOnCoreImpl (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
@@ -245,32 +286,8 @@ the waiter path is the specification's. -/
             let st'' := storeSignalWoken st notificationId waiter next badge
             ((wakeThread st'' waiter executingCore).1,
              .ok (wakeThread st'' waiter executingCore).2)
-          else
-          match storeObject notificationId (.notification (ntfn.withHeadPopped next)) st with
-          | .error e => (st, .error e)
-          | .ok ((), st') =>
-              match storeTcbSignalWoken st' waiter badge with
-              | .error e => (st, .error e)
-              | .ok st'' =>
-                  let st3 := detachNtfnHead st'' waiter next
-                  ((wakeThread st3 waiter executingCore).1,
-                   .ok (wakeThread st3 waiter executingCore).2)
-      | none =>
-          if storeLeavesIndexAndTypes st notificationId .notification then
-            (storeSignalPending st notificationId badge,
-             .ok none)
-          else
-          -- The badge itself, the word `ofNatMasked badge.toNat` is
-          -- (`Badge.ofNatMasked_toNat`): no round trip through a `Nat`, which
-          -- a badge at or above `2^63` would make a heap number.
-          let mergedBadge : SeLe4n.Badge :=
-            match ntfn.pendingBadge with
-            | some existing => SeLe4n.Badge.bor existing badge
-            | none => badge
-          (st.withObjectStored notificationId (.notification {
-              state := .active
-              hasPendingBadge := true, pendingWord := mergedBadge
-              boundTCBCode := ntfn.boundTCBCode, taintTag0 := ntfn.taintTag0, taintTag1 := ntfn.taintTag1, taintTag2 := ntfn.taintTag2, taintTag3 := ntfn.taintTag3, taintTag4 := ntfn.taintTag4, taintTag5 := ntfn.taintTag5, taintTag6 := ntfn.taintTag6, taintTag7 := ntfn.taintTag7, taintCount := ntfn.taintCount, taintSaturated := ntfn.taintSaturated, schedContextCode := ntfn.schedContextCode }), .ok none)
+          else (st, .error .objectNotFound)
+      | none => (storeSignalPending st notificationId badge, .ok none)
   | none =>
       if (st.getObject? notificationId).isSome then (st, .error (.invalidCapability 0))
       else (st, .error .objectNotFound)
@@ -298,16 +315,24 @@ the waiter path is the specification's. -/
             intro h
             rw [← Option.some.inj h]
       · rw [if_neg hG]
-    · by_cases hL : storeLeavesIndexAndTypes st notificationId .notification = true
-      · rw [if_pos hL, storeSignalPending, SystemState.modifyObject,
-          ObjectStore.modify_of_getElem? ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN)]
-        simp only [storeObject_eq_impl, storeObjectImpl, KernelObject.objectType, hL, ↓reduceIte]
-        cases hp : ntfn.hasPendingBadge <;>
-          simp only [signalPendingObject, Notification.pendingBadge, hp, ↓reduceIte,
-            Bool.false_eq_true, SeLe4n.Badge.ofNatMasked_toNat badge (SeLe4n.Badge.valid_of_word badge)]
-      · rw [if_neg hL]
-        simp only [SystemState.storeObject_eq_withObjectStored,
-          SeLe4n.Badge.ofNatMasked_toNat badge (SeLe4n.Badge.valid_of_word badge)]
+        have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
+        have hLn : storeLeavesIndexAndTypes st notificationId
+            (KernelObject.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))).objectType
+            = true := by
+          simp only [storeLeavesIndexAndTypes, storeKeepsKind, hO, KernelObject.objectType]; decide
+        rw [storeObject_eq_of_leaves hLn]
+        simp only [storeTcbSignalWoken_of_not_inPlace waiter
+          (.notification (ntfn.withHeadPopped (ntfnSuccessor? st waiter))) badge hN rfl
+          (by simpa only [Bool.not_eq_true] using hG)]
+    · have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN
+      have hL : storeLeavesIndexAndTypes st notificationId .notification = true := by
+        simp only [storeLeavesIndexAndTypes, storeKeepsKind, hO, KernelObject.objectType]
+        decide
+      rw [storeSignalPending, SystemState.modifyObject, ObjectStore.modify_of_getElem? hO]
+      simp only [storeObject_eq_impl, storeObjectImpl, KernelObject.objectType, hL, ↓reduceIte]
+      cases hp : ntfn.hasPendingBadge <;>
+        simp only [signalPendingObject, Notification.pendingBadge, hp, ↓reduceIte,
+          Bool.false_eq_true, SeLe4n.Badge.ofNatMasked_toNat badge (SeLe4n.Badge.valid_of_word badge)]
   · rfl
 
 /-- WS-SM SM6.B.1 (plan §3.1): notification wait across cores.

@@ -2806,7 +2806,6 @@ theorem notificationSignalBoundOnCore_stored_ok (nid : SeLe4n.ObjId) (badge : Se
   rw [hBound, notificationSignalOnCore_eq_impl]
   unfold notificationSignalOnCoreImpl
   simp only [hN, hHead]
-  split <;> rfl
 
 /-- **An admitted stored `.declassifySignal`'s writes**: the signal stores the
 badge (`notificationSignalBoundOnCore`, which refuses nothing here,
