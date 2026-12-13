@@ -219,8 +219,6 @@ one-to-one only off the reserved id (`ofLinkCode_linkCode`). -/
 
 @[simp] theorem linkCode_none : linkCode none = 0 := rfl
 
-theorem linkCode_some (t : ThreadId) : linkCode (some t) = t.val := rfl
-
 @[simp] theorem ofLinkCode_eq_none_iff (n : Nat) : ofLinkCode n = none ↔ n = 0 := by
   unfold ofLinkCode; split <;> simp_all
 

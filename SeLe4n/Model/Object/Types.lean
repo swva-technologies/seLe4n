@@ -4304,14 +4304,6 @@ theorem receiveQ_withReceiveQ_norm (e : Endpoint) (q : IntrusiveQueue) :
 @[simp] theorem receiveQ_tail_ne_reserved (e : Endpoint) : e.receiveQ.tail ≠ some ⟨0⟩ :=
   SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
-@[simp] theorem ite_queue_head_ne_reserved (b : Bool) (e : Endpoint) :
-    (if b then e.receiveQ else e.sendQ).head ≠ some ⟨0⟩ := by
-  cases b <;> simp
-
-@[simp] theorem ite_queue_tail_ne_reserved (b : Bool) (e : Endpoint) :
-    (if b then e.receiveQ else e.sendQ).tail ≠ some ⟨0⟩ := by
-  cases b <;> simp
-
 /-- The send queue's head read from its code is the view's head. -/
 theorem ofLinkCode_sendHeadCode (e : Endpoint) :
     SeLe4n.ThreadId.ofLinkCode e.sendHeadCode = e.sendQ.head := rfl

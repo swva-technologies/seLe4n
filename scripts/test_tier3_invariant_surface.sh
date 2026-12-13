@@ -19111,7 +19111,10 @@ run_negative_check "INVARIANT" rg -U -n 'def frozenQueueRemove[^\n]*(\n([ \t][^\
 # since that mutation DELETES the store rather than respelling a read.
 run_check "INVARIANT" rg -U -n 'match frozenLookupTcb st1 nextTid with[^\n]*(\n([ \t][^\n]*)?)*queuePPrevCode := 1' SeLe4n/Kernel/FrozenOps/Operations.lean
 run_negative_check "INVARIANT" rg -U -n 'private def frozenQueuePopHead[^\n]*(\n([ \t][^\n]*)?)*getTcb\?' SeLe4n/Kernel/FrozenOps/Operations.lean
-# ...and FO-049's four halves, each mutation-verified against the fix it is about.
+# ...and FO-049's four halves.  Since queue links store the thread id itself (0 =
+# none, seL4's NULL), a link naming the reserved id is unrepresentable: the first
+# three halves pin that such a store reads as none on both surfaces, and that
+# the live and frozen edits agree on it; the fourth is the pop's promotion.
 # EVERY half runs through the ordinary builder: `Builder.createObject` accepts a
 # reserved `ObjId` -- measured, and the opposite of this scenario's first draft,
 # which asserted it would not and built two stores by hand.  So each half is one
@@ -19122,9 +19125,9 @@ run_check "INVARIANT" rg -F -n 'private def rawFrozenNeighbourRead (st : FrozenS
 # by side have two schedulers that do not correspond, which is what makes a
 # comparison over them a comparison of fixtures.
 run_negative_check "INVARIANT" rg -F -n 'sentinelViews' tests/FrozenOpsSuite.lean
-run_check "INVARIANT" rg -F -n 'FO-049: ...and so does the frozen enqueue, which ACCEPTED it' tests/FrozenOpsSuite.lean
-run_check "INVARIANT" rg -F -n 'FO-049: ...and so does the frozen removal, which ACCEPTED that predecessor' tests/FrozenOpsSuite.lean
-run_check "INVARIANT" rg -F -n 'FO-049: ...and so does the frozen removal, which ACCEPTED that successor' tests/FrozenOpsSuite.lean
+run_check "INVARIANT" rg -F -n 'FO-049: an endpoint queue end at the reserved thread is stored as none' tests/FrozenOpsSuite.lean
+run_check "INVARIANT" rg -F -n 'FO-049: the live and frozen enqueue agree on the queue that store reads as empty' tests/FrozenOpsSuite.lean
+run_check "INVARIANT" rg -F -n 'FO-049: the live and frozen removal agree when the predecessor link names the reserved id' tests/FrozenOpsSuite.lean
 run_check "INVARIANT" rg -F -n 'FO-049: ...and so does the frozen pop, which promoted NOTHING' tests/FrozenOpsSuite.lean
 run_check "INVARIANT" rg -F -n 'FO-049 PAYOFF: a later removal of the promoted head succeeds on both surfaces' tests/FrozenOpsSuite.lean
 run_check "INVARIANT" rg -F -n '  differentialQueueNeighbourResolutionAgrees' tests/FrozenOpsSuite.lean
