@@ -273,6 +273,144 @@ message array. -/
         | (st', .error e) => .error (e, st')
     | _ => .error (.invalidCapability 0, st)
 
+/-- **The compiled unbound signal, as a refusal-carrying step**: the
+specification's `notificationSignalOnCore` with each success handed to `k`
+and its answer word (the SGI the wake would name, which the seam derives from
+the reschedule flags instead) never built.  Built as the result pair, the
+answer was carried across every join of the arm only to be dropped. -/
+@[inline] def signalOnCoreK (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
+    (badge : SeLe4n.Badge) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+  fun st =>
+    match st.getNotification? notificationId with
+    | some ntfn =>
+        match ntfn.waitHead with
+        | some waiter =>
+            if signalWakesInPlace st notificationId waiter then
+              .ok ((), k (wakeThread (storeSignalWoken st notificationId waiter
+                (ntfnSuccessor? st waiter) badge) waiter executingCore).1)
+            else .error (.objectNotFound, st)
+        | none => .ok ((), k (storeSignalPending st notificationId badge))
+    | none =>
+        if (st.getObject? notificationId).isSome then .error (.invalidCapability 0, st)
+        else .error (.objectNotFound, st)
+
+theorem signalOnCoreK_eq (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
+    (badge : SeLe4n.Badge) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    signalOnCoreK k notificationId badge executingCore st =
+      match notificationSignalOnCore notificationId badge executingCore st with
+      | (st', .ok _) => .ok ((), k st')
+      | (st', .error e) => .error (e, st') := by
+  rw [notificationSignalOnCore_eq_impl]
+  unfold signalOnCoreK notificationSignalOnCoreImpl
+  cases st.getNotification? notificationId with
+  | none => dsimp only; split <;> rfl
+  | some ntfn =>
+      dsimp only
+      cases ntfn.waitHead with
+      | none => rfl
+      | some waiter => dsimp only; split <;> rfl
+
+/-- **The compiled bound signal, as a refusal-carrying step** (see
+`signalOnCoreK`). -/
+@[inline] def signalBoundK (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
+    (badge : SeLe4n.Badge) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+  fun st =>
+    match boundDeliveryTarget? st notificationId with
+    | some (t, epId) =>
+        match endpointQueueRemoveDual epId true t st with
+        | .error e => .error (e, st)
+        | .ok ((), st1) =>
+            match storeTcbSignalBoundWoken st1 t badge with
+            | .error e => .error (e, st)
+            | .ok st2 => .ok ((), k (wakeThread st2 t executingCore).1)
+    | none => signalOnCoreK k notificationId badge executingCore st
+
+theorem signalBoundK_eq (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
+    (badge : SeLe4n.Badge) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    signalBoundK k notificationId badge executingCore st =
+      match notificationSignalBoundOnCore notificationId badge executingCore st with
+      | (st', .ok _) => .ok ((), k st')
+      | (st', .error e) => .error (e, st') := by
+  unfold signalBoundK notificationSignalBoundOnCore
+  cases boundDeliveryTarget? st notificationId with
+  | none => exact signalOnCoreK_eq k notificationId badge executingCore st
+  | some p =>
+      obtain ⟨t, epId⟩ := p
+      dsimp only
+      cases endpointQueueRemoveDual epId true t st with
+      | error e => rfl
+      | ok r =>
+          obtain ⟨⟨⟩, st1⟩ := r
+          dsimp only
+          cases storeTcbSignalBoundWoken st1 t badge <;> rfl
+
+/-- **The compiled checked signal's general arm**: the flow gates, then the
+bound or unbound signal with the woken thread's donation handed in as the
+success continuation (`signalBoundK`), so no answer pair is built. -/
+@[inline] def notificationSignalCheckedArmGeneralRImpl (ctx : LabelingContext)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
+    RefusalCarrying Unit :=
+  fun st =>
+    match cap.target with
+    | .object notifId =>
+        if securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf notifId) then
+          if (match boundDeliveryTarget? st notifId with
+              | some (receiver, _) => notificationFlowGate ctx notifId receiver
+              | none => true) then
+            match signalWokenThread? st notifId with
+            | none => signalBoundK id notifId cap.signalBadge executingCore st
+            | some t =>
+                signalBoundK (fun st' => maybeDonateSchedContextFast st' notifId.val t.val)
+                  notifId cap.signalBadge executingCore st
+          else .error (.flowDenied, st)
+        else .error (.flowDenied, st)
+    | _ => .error (.invalidCapability 0, st)
+
+@[csimp] theorem notificationSignalCheckedArmGeneralR_eq_impl :
+    @notificationSignalCheckedArmGeneralR = @notificationSignalCheckedArmGeneralRImpl := by
+  funext ctx tid executingCore cap st
+  unfold notificationSignalCheckedArmGeneralR notificationSignalCheckedArmGeneralRImpl
+  generalize cap.target = tgt
+  cases tgt with
+  | object notifId =>
+      dsimp only
+      unfold notificationSignalBoundCrossCoreDispatchChecked
+      have hSend : ∀ st0 : SystemState,
+          (match sendSignalOnCore notifId cap.signalBadge executingCore st0 with
+            | (st', .ok _) => (Except.ok ((), st') : Except (KernelError × SystemState) _)
+            | (st', .error e) => .error (e, st')) =
+          (match signalWokenThread? st0 notifId with
+            | none => signalBoundK id notifId cap.signalBadge executingCore st0
+            | some t =>
+                signalBoundK (fun st' => maybeDonateSchedContextFast st' notifId.val t.val)
+                  notifId cap.signalBadge executingCore st0) := by
+        intro st0
+        rw [sendSignalOnCore_eq_impl]
+        unfold sendSignalOnCoreImpl
+        cases signalWokenThread? st0 notifId with
+        | none =>
+            dsimp only; rw [signalBoundK_eq]
+            rcases notificationSignalBoundOnCore notifId cap.signalBadge executingCore st0
+              with ⟨s, r⟩
+            cases r <;> rfl
+        | some t =>
+            dsimp only; rw [signalBoundK_eq]
+            rcases notificationSignalBoundOnCore notifId cap.signalBadge executingCore st0
+              with ⟨s, r⟩
+            cases r <;> rfl
+      by_cases hF : securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf notifId) = true
+      · rw [if_pos hF, if_pos hF]
+        cases hB : boundDeliveryTarget? st notifId with
+        | none => dsimp only; rw [if_pos rfl]; exact hSend st
+        | some p =>
+            obtain ⟨receiver, epId⟩ := p
+            dsimp only
+            by_cases hG : notificationFlowGate ctx notifId receiver = true
+            · rw [if_pos hG, if_pos hG]; exact hSend st
+            · rw [if_neg hG, if_neg hG]
+      · rw [if_neg hF, if_neg hF]
+  | _ => rfl
+
 /-- WS-ZA ZA4.7: the checked signal arm.  A signal that wakes its
 notification's head waiter, with the flow gate passed, no bound receiver and
 every write in its slot (`signalWakesInPlace`), makes the wake's writes in place
