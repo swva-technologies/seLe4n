@@ -2856,38 +2856,45 @@ a written link as the value written and an untouched link as the old view. -/
     SeLe4n.ThreadId.linkNorm t.ntfnNext = t.ntfnNext :=
   SeLe4n.ThreadId.linkNorm_ofLinkCode _
 
-/-- WS-ZA ZA4.6: the reply-waiter-queue predecessor, read from its code. -/
+/-- WS-ZA ZA4.6: the reply-waiter-queue predecessor, read from its code
+(the thread id itself; `0` is none). -/
 @[inline] def TCB.replyWaiterPrev (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode t.replyWaiterPrevCode
+  SeLe4n.ThreadId.ofLinkCode t.replyWaiterPrevCode
 
 /-- The reply-waiter-queue successor, read from its code. -/
 @[inline] def TCB.replyWaiterNext (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode t.replyWaiterNextCode
+  SeLe4n.ThreadId.ofLinkCode t.replyWaiterNextCode
 
 /-- The first thread reply-blocked on this one, read from its code. -/
 @[inline] def TCB.replyWaitersHead (t : TCB) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode t.replyWaitersHeadCode
+  SeLe4n.ThreadId.ofLinkCode t.replyWaitersHeadCode
 
-@[simp] theorem TCB.ofOptCode_replyWaiterPrevCode (t : TCB) :
-    SeLe4n.ThreadId.ofOptCode t.replyWaiterPrevCode = t.replyWaiterPrev := rfl
+@[simp] theorem TCB.ofLinkCode_replyWaiterPrevCode (t : TCB) :
+    SeLe4n.ThreadId.ofLinkCode t.replyWaiterPrevCode = t.replyWaiterPrev := rfl
 
-@[simp] theorem TCB.ofOptCode_replyWaiterNextCode (t : TCB) :
-    SeLe4n.ThreadId.ofOptCode t.replyWaiterNextCode = t.replyWaiterNext := rfl
+@[simp] theorem TCB.linkCode_replyWaiterPrev (t : TCB) :
+    SeLe4n.ThreadId.linkCode t.replyWaiterPrev = t.replyWaiterPrevCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
 
-@[simp] theorem TCB.ofOptCode_replyWaitersHeadCode (t : TCB) :
-    SeLe4n.ThreadId.ofOptCode t.replyWaitersHeadCode = t.replyWaitersHead := rfl
+@[simp] theorem TCB.ofLinkCode_replyWaiterNextCode (t : TCB) :
+    SeLe4n.ThreadId.ofLinkCode t.replyWaiterNextCode = t.replyWaiterNext := rfl
 
-@[simp] theorem TCB.optCode_replyWaiterPrev (t : TCB) :
-    SeLe4n.ThreadId.optCode t.replyWaiterPrev = t.replyWaiterPrevCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem TCB.linkCode_replyWaiterNext (t : TCB) :
+    SeLe4n.ThreadId.linkCode t.replyWaiterNext = t.replyWaiterNextCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
 
-@[simp] theorem TCB.optCode_replyWaiterNext (t : TCB) :
-    SeLe4n.ThreadId.optCode t.replyWaiterNext = t.replyWaiterNextCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem TCB.replyWaiterNext_ne_reserved (t : TCB) : t.replyWaiterNext ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
-@[simp] theorem TCB.optCode_replyWaitersHead (t : TCB) :
-    SeLe4n.ThreadId.optCode t.replyWaitersHead = t.replyWaitersHeadCode :=
-  SeLe4n.ThreadId.optCode_ofOptCode _
+@[simp] theorem TCB.ofLinkCode_replyWaitersHeadCode (t : TCB) :
+    SeLe4n.ThreadId.ofLinkCode t.replyWaitersHeadCode = t.replyWaitersHead := rfl
+
+@[simp] theorem TCB.linkCode_replyWaitersHead (t : TCB) :
+    SeLe4n.ThreadId.linkCode t.replyWaitersHead = t.replyWaitersHeadCode :=
+  SeLe4n.ThreadId.linkCode_ofLinkCode _
+
+@[simp] theorem TCB.replyWaitersHead_ne_reserved (t : TCB) : t.replyWaitersHead ≠ some ⟨0⟩ :=
+  SeLe4n.ThreadId.ofLinkCode_ne_reserved _
 
 @[simp] theorem TCB.ofLinkCode_queuePrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.queuePrevCode = t.queuePrev := rfl

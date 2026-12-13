@@ -766,8 +766,9 @@ reachable invariants and the binding pair no object names a retirable thread
       (t.runCoreCode != 0 && t.runCoreCode ≤ Concurrency.numCores &&
         (t.runNextCode == c || t.runPrevCode == c || t.runBucketNextCode == c ||
           t.runBucketPrevCode == c)) ||
-      t.replyWaiterNextCode == c || t.replyWaiterPrevCode == c ||
-      t.replyWaitersHeadCode == c || (t.scBindingScCode != 0 && t.scBindingOwnerCode == c) ||
+      SeLe4n.ThreadId.linkIs t.replyWaiterNextCode ⟨v⟩ ||
+      SeLe4n.ThreadId.linkIs t.replyWaiterPrevCode ⟨v⟩ ||
+      SeLe4n.ThreadId.linkIs t.replyWaitersHeadCode ⟨v⟩ || (t.scBindingScCode != 0 && t.scBindingOwnerCode == c) ||
       t.ipcStateCode == c + 4
   | .endpoint ep =>
     SeLe4n.ThreadId.linkIs ep.sendHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.sendTailCode ⟨v⟩ ||

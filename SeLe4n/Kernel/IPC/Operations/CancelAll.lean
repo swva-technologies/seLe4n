@@ -970,7 +970,7 @@ def orphanReplyWaiters (x : SeLe4n.ThreadId) : Nat → SystemState → SystemSta
     | some tx =>
       match tx.replyWaitersHeadCode with
       | 0 => st
-      | k + 1 =>
+      | k@(_ + 1) =>
         match st.getTcb? ⟨k⟩ with
         | some t =>
           if k != x.val && replyCallerServerCode t == x.val + 1 then

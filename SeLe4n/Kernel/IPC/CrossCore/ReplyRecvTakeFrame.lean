@@ -133,7 +133,7 @@ theorem runEnqueueAdmitted_keepsSendCaps (st : SystemState) (c : CoreId) (t : Se
 
 theorem unlinkReplyWaiter_keepsSendCaps (st : SystemState) (w s : SeLe4n.ThreadId) :
     objectsKeepSendCaps (st.unlinkReplyWaiter w s) st := by
-  unfold unlinkReplyWaiter; dsimp only
+  unfold unlinkReplyWaiter; dsimp only; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
   exact .trans (mapTcbInPlace_keepsSendCaps _ _ (fun _ => rfl))
     (.trans (mapTcbInPlace_keepsSendCaps _ _ (fun _ => rfl))
       (.trans (updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl))

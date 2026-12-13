@@ -475,25 +475,32 @@ theorem updateTcbAtCode_fields (st : SystemState) (k : Nat) {g : TCB → TCB}
     RecordsStep st (st.updateTcbAtCode k g) :=
   updateTcbAtCode st k hInv fun x => TcbStaysParked.of_fields (hf x).1 (hf x).2.1 (hf x).2.2
 
+/-- A sentinel-link thread write keeping its fault record, thread state and IPC
+state. -/
+theorem updateTcbAtLink_fields (st : SystemState) (k : Nat) {g : TCB → TCB}
+    (hInv : st.objects.invExt)
+    (hf : ∀ x, (g x).pendingFault = x.pendingFault ∧ (g x).threadState = x.threadState ∧
+      (g x).ipcState = x.ipcState) :
+    RecordsStep st (st.updateTcbAtLink k g) := by
+  rw [SystemState.updateTcbAtLink_eq_code]; exact updateTcbAtCode_fields st _ hInv hf
+
 /-- **The reply-waiter link writes keep every thread's fault record and state.** -/
 theorem linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     RecordsStep st (st.linkReplyWaiter w s) := by
   unfold SystemState.linkReplyWaiter
-  dsimp only
   have S1 := mapTcbInPlace_fields st w hInv (g := fun x => { x with
     replyWaiterPrevCode := 0, replyWaiterNextCode := st.replyHeadCode s })
-  have S2 := S1.trans (updateTcbAtCode_fields _ (st.replyHeadCode s) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := SeLe4n.Kernel.LinkedQueue.code w }))
+  have S2 := S1.trans (updateTcbAtLink_fields _ (st.replyHeadCode s) S1.invExt
+    (g := fun x => { x with replyWaiterPrevCode := w.val }) (fun _ => ⟨rfl, rfl, rfl⟩))
   exact S2.trans (mapTcbInPlace_fields _ s S2.invExt)
 
 theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     RecordsStep st (st.unlinkReplyWaiter w s) := by
   unfold SystemState.unlinkReplyWaiter
-  dsimp only
-  have S1 := updateTcbAtCode_fields st (st.replyPrevCode w) hInv
-    (g := fun x => { x with replyWaiterNextCode := st.replyNextCode w })
-  have S2 := S1.trans (updateTcbAtCode_fields _ (st.replyNextCode w) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := st.replyPrevCode w }))
+  have S1 := updateTcbAtLink_fields st (st.replyPrevCode w) hInv
+    (g := fun x => { x with replyWaiterNextCode := st.replyNextCode w }) (fun _ => ⟨rfl, rfl, rfl⟩)
+  have S2 := S1.trans (updateTcbAtLink_fields _ (st.replyNextCode w) S1.invExt
+    (g := fun x => { x with replyWaiterPrevCode := st.replyPrevCode w }) (fun _ => ⟨rfl, rfl, rfl⟩))
   have S3 := S2.trans (mapTcbInPlace_fields _ s S2.invExt (g := fun x => { x with
     replyWaitersHeadCode := if st.replyPrevCode w = 0 then st.replyNextCode w
       else x.replyWaitersHeadCode,

@@ -36,7 +36,7 @@ def mapAt (V : ReplyViews) (t : ThreadId) (f : ReplyView → ReplyView) : ReplyV
 
 /-- The views with the thread a link code names rewritten; none for the code `0`. -/
 def mapAtCode (V : ReplyViews) (c : Nat) (f : ReplyView → ReplyView) : ReplyViews :=
-  match ThreadId.ofOptCode c with
+  match ThreadId.ofLinkCode c with
   | some x => V.mapAt x f
   | none => V
 
@@ -66,8 +66,8 @@ def nextCodeOf (V : ReplyViews) (w : ThreadId) : Nat :=
 def link (V : ReplyViews) (w s : ThreadId) : ReplyViews :=
   let h := V.headCodeOf s
   (((V.mapAt w fun v => { v with prevCode := 0, nextCode := h }).mapAtCode h
-      fun v => { v with prevCode := ThreadId.optCode (some w) }).mapAt s
-    fun v => { v with headCode := ThreadId.optCode (some w), count := v.count + 1 })
+      fun v => { v with prevCode := ThreadId.linkCode (some w) }).mapAt s
+    fun v => { v with headCode := ThreadId.linkCode (some w), count := v.count + 1 })
 
 /-- `w` out of `s`'s queue, on views. -/
 def unlink (V : ReplyViews) (w s : ThreadId) : ReplyViews :=
@@ -85,11 +85,11 @@ theorem mapAt_ne (V : ReplyViews) {t y : ThreadId} (f : ReplyView → ReplyView)
     V.mapAt t f y.toObjId = V y.toObjId :=
   if_neg fun e => h (ThreadId.toObjId_injective _ _ e).symm
 
-theorem mapAtCode_some (V : ReplyViews) {c : Nat} {x : ThreadId} (h : ThreadId.ofOptCode c = some x)
+theorem mapAtCode_some (V : ReplyViews) {c : Nat} {x : ThreadId} (h : ThreadId.ofLinkCode c = some x)
     (f : ReplyView → ReplyView) : V.mapAtCode c f = V.mapAt x f := by
   unfold mapAtCode; rw [h]
 
-theorem mapAtCode_none (V : ReplyViews) {c : Nat} (h : ThreadId.ofOptCode c = none)
+theorem mapAtCode_none (V : ReplyViews) {c : Nat} (h : ThreadId.ofLinkCode c = none)
     (f : ReplyView → ReplyView) : V.mapAtCode c f = V := by
   unfold mapAtCode; rw [h]
 
@@ -127,17 +127,17 @@ open SeLe4n.Kernel.LinkedQueue
 /-- `s`'s reply-waiter head: the thread `linkReplyWaiter _ s` relinks, which a
 lock footprint that links onto `s`'s queue declares. -/
 def replyWaitersHead? (st : SystemState) (s : ThreadId) : Option ThreadId :=
-  ThreadId.ofOptCode (st.replyHeadCode s)
+  ThreadId.ofLinkCode (st.replyHeadCode s)
 
 /-- `w`'s reply-waiter predecessor: one of the two threads
 `unlinkReplyWaiter w _` relinks. -/
 def replyWaiterPrev? (st : SystemState) (w : ThreadId) : Option ThreadId :=
-  ThreadId.ofOptCode (st.replyPrevCode w)
+  ThreadId.ofLinkCode (st.replyPrevCode w)
 
 /-- `w`'s reply-waiter successor: the other thread `unlinkReplyWaiter w _`
 relinks. -/
 def replyWaiterNext? (st : SystemState) (w : ThreadId) : Option ThreadId :=
-  ThreadId.ofOptCode (st.replyNextCode w)
+  ThreadId.ofLinkCode (st.replyNextCode w)
 
 /-- WS-ZA ZA4.6: **`w` joins the front of server `s`'s reply-waiter queue**:
 `w` links forward to the old head, the old head links back to `w`, and `s`'s
@@ -147,9 +147,9 @@ noncomputable def linkReplyWaiter (st : SystemState) (w s : ThreadId) : SystemSt
   let h := st.replyHeadCode s
   let st1 := st.mapTcbInPlace w fun x => { x with
     replyWaiterPrevCode := 0, replyWaiterNextCode := h }
-  let st2 := st1.updateTcbAtCode h fun x => { x with replyWaiterPrevCode := code w }
+  let st2 := st1.updateTcbAtLink h fun x => { x with replyWaiterPrevCode := w.val }
   st2.mapTcbInPlace s fun x => { x with
-    replyWaitersHeadCode := code w, replyWaitersCount := x.replyWaitersCount + 1 }
+    replyWaitersHeadCode := w.val, replyWaitersCount := x.replyWaitersCount + 1 }
 
 /-- WS-ZA ZA4.6: **`w` leaves server `s`'s reply-waiter queue** (seL4's
 `tcbEPDequeue` shape): its predecessor and successor link past it, `s`'s head
@@ -158,8 +158,8 @@ links.  The caller writes the end of `w`'s reply block beside it. -/
 noncomputable def unlinkReplyWaiter (st : SystemState) (w s : ThreadId) : SystemState :=
   let pv := st.replyPrevCode w
   let nx := st.replyNextCode w
-  let st1 := st.updateTcbAtCode pv fun x => { x with replyWaiterNextCode := nx }
-  let st2 := st1.updateTcbAtCode nx fun x => { x with replyWaiterPrevCode := pv }
+  let st1 := st.updateTcbAtLink pv fun x => { x with replyWaiterNextCode := nx }
+  let st2 := st1.updateTcbAtLink nx fun x => { x with replyWaiterPrevCode := pv }
   let st3 := st2.mapTcbInPlace s fun x => { x with
     replyWaitersHeadCode := if pv = 0 then nx else x.replyWaitersHeadCode,
     replyWaitersCount := x.replyWaitersCount - 1 }
@@ -172,21 +172,21 @@ def linkReplyObjects (o : SeLe4n.Model.ObjectStore) (w s : ThreadId) (h : Nat) :
   let o1 := o.mapValueAt w.toObjId (KernelObject.mapTcb fun x => { x with
     replyWaiterPrevCode := 0, replyWaiterNextCode := h })
   let o2 := if h = 0 then o1 else
-    o1.mapValueAt (decode h).toObjId (KernelObject.mapTcb fun x => { x with replyWaiterPrevCode := code w })
+    o1.mapValueAt (ThreadId.mk h).toObjId (KernelObject.mapTcb fun x => { x with replyWaiterPrevCode := w.val })
   o2.mapValueAt s.toObjId (KernelObject.mapTcb fun x => { x with
-    replyWaitersHeadCode := code w, replyWaitersCount := x.replyWaitersCount + 1 })
+    replyWaitersHeadCode := w.val, replyWaitersCount := x.replyWaitersCount + 1 })
 
 /-- WS-ZA ZA4.7: the compiled `linkReplyWaiter`.  The head code is read first;
 the state record is then rebuilt once around the table writes, with no branch
 between taking it apart and rebuilding it, so an exclusive state is rewritten
-in place (the branch in `updateTcbAtCode` had made every call copy the record). -/
+in place (the branch in `updateTcbAtLink` had made every call copy the record). -/
 def linkReplyWaiterImpl (st : SystemState) (w s : ThreadId) : SystemState :=
   let h := st.replyHeadCode s
   { st with objects := linkReplyObjects st.objects w s h }
 
 @[csimp] theorem linkReplyWaiter_eq_impl : @linkReplyWaiter = @linkReplyWaiterImpl := by
   funext st w s
-  unfold linkReplyWaiter linkReplyWaiterImpl linkReplyObjects updateTcbAtCode mapTcbInPlace
+  unfold linkReplyWaiter linkReplyWaiterImpl linkReplyObjects updateTcbAtLink mapTcbInPlace
   dsimp only
   split <;> rfl
 
@@ -195,9 +195,9 @@ def linkReplyWaiterImpl (st : SystemState) (w s : ThreadId) : SystemState :=
 def unlinkReplyObjects (o : SeLe4n.Model.ObjectStore) (w s : ThreadId) (pv nx : Nat) :
     SeLe4n.Model.ObjectStore :=
   let o1 := if pv = 0 then o else
-    o.mapValueAt (decode pv).toObjId (KernelObject.mapTcb fun x => { x with replyWaiterNextCode := nx })
+    o.mapValueAt (ThreadId.mk pv).toObjId (KernelObject.mapTcb fun x => { x with replyWaiterNextCode := nx })
   let o2 := if nx = 0 then o1 else
-    o1.mapValueAt (decode nx).toObjId (KernelObject.mapTcb fun x => { x with replyWaiterPrevCode := pv })
+    o1.mapValueAt (ThreadId.mk nx).toObjId (KernelObject.mapTcb fun x => { x with replyWaiterPrevCode := pv })
   let o3 := o2.mapValueAt s.toObjId (KernelObject.mapTcb fun x => { x with
     replyWaitersHeadCode := if pv = 0 then nx else x.replyWaitersHeadCode,
     replyWaitersCount := x.replyWaitersCount - 1 })
@@ -213,7 +213,7 @@ def unlinkReplyWaiterImpl (st : SystemState) (w s : ThreadId) : SystemState :=
 
 @[csimp] theorem unlinkReplyWaiter_eq_impl : @unlinkReplyWaiter = @unlinkReplyWaiterImpl := by
   funext st w s
-  unfold unlinkReplyWaiter unlinkReplyWaiterImpl unlinkReplyObjects updateTcbAtCode mapTcbInPlace
+  unfold unlinkReplyWaiter unlinkReplyWaiterImpl unlinkReplyObjects updateTcbAtLink mapTcbInPlace
   dsimp only
   split <;> split <;> rfl
 
@@ -235,27 +235,14 @@ theorem replyViews_mapTcbInPlace (st : SystemState) (t : ThreadId) {g : TCB → 
   · rw [if_pos (by simpa using h), if_pos h, objReplyView_map_mapTcb hg]
   · rw [if_neg (by simpa using h), if_neg h]
 
-theorem decode_of_ofOptCode {c : Nat} {x : ThreadId} (h : ThreadId.ofOptCode c = some x) :
-    decode c = x := by
-  cases c with
-  | zero => cases h
-  | succ k => cases h; rfl
-
-theorem replyViews_updateTcbAtCode (st : SystemState) (c : Nat) {g : TCB → TCB}
+theorem replyViews_updateTcbAtLink (st : SystemState) (c : Nat) {g : TCB → TCB}
     {gv : ReplyView → ReplyView} (hg : ∀ x, (g x).replyView = gv x.replyView) :
-    (st.updateTcbAtCode c g).replyViews = ReplyViews.mapAtCode st.replyViews c gv := by
-  unfold updateTcbAtCode
-  cases hc : ThreadId.ofOptCode c with
-  | none =>
-    rw [ReplyViews.mapAtCode_none _ hc]
-    cases c with
-    | zero => rfl
-    | succ k => cases hc
-  | some x =>
-    rw [ReplyViews.mapAtCode_some _ hc]
-    have hc0 : c ≠ 0 := fun e => by subst e; cases hc
-    rw [if_neg hc0, decode_of_ofOptCode hc]
-    exact replyViews_mapTcbInPlace st x hg
+    (st.updateTcbAtLink c g).replyViews = ReplyViews.mapAtCode st.replyViews c gv := by
+  unfold updateTcbAtLink ReplyViews.mapAtCode ThreadId.ofLinkCode
+  by_cases hc : c = 0
+  · simp only [hc, if_true]
+  · simp only [hc, if_false]
+    exact replyViews_mapTcbInPlace st _ hg
 
 theorem replyHeadCode_eq (st : SystemState) (s : ThreadId) :
     st.replyHeadCode s = ReplyViews.headCodeOf st.replyViews s := by
@@ -288,9 +275,9 @@ theorem replyViews_linkReplyWaiter (st : SystemState) (w s : ThreadId) :
   simp only []
   rw [replyHeadCode_eq,
     replyViews_mapTcbInPlace _ s (gv := fun v => { v with
-      headCode := ThreadId.optCode (some w), count := v.count + 1 }) (fun _ => rfl),
-    replyViews_updateTcbAtCode _ _ (gv := fun v => { v with
-      prevCode := ThreadId.optCode (some w) }) (fun _ => rfl),
+      headCode := ThreadId.linkCode (some w), count := v.count + 1 }) (fun _ => rfl),
+    replyViews_updateTcbAtLink _ _ (gv := fun v => { v with
+      prevCode := ThreadId.linkCode (some w) }) (fun _ => rfl),
     replyViews_mapTcbInPlace _ w (gv := fun v => { v with
       prevCode := 0, nextCode := ReplyViews.headCodeOf st.replyViews s }) (fun _ => rfl)]
 
@@ -305,9 +292,9 @@ theorem replyViews_unlinkReplyWaiter (st : SystemState) (w s : ThreadId) :
     replyViews_mapTcbInPlace _ s (gv := fun v => { v with
       headCode := if ReplyViews.prevCodeOf st.replyViews w = 0 then ReplyViews.nextCodeOf st.replyViews w
         else v.headCode, count := v.count - 1 }) (fun _ => rfl),
-    replyViews_updateTcbAtCode _ _ (gv := fun v => { v with
+    replyViews_updateTcbAtLink _ _ (gv := fun v => { v with
       prevCode := ReplyViews.prevCodeOf st.replyViews w }) (fun _ => rfl),
-    replyViews_updateTcbAtCode _ _ (gv := fun v => { v with
+    replyViews_updateTcbAtLink _ _ (gv := fun v => { v with
       nextCode := ReplyViews.nextCodeOf st.replyViews w }) (fun _ => rfl)]
 
 end SeLe4n.Model.SystemState
@@ -316,14 +303,14 @@ namespace SeLe4n.Model.ReplyViews
 
 open SeLe4n
 
-theorem mapAtCode_self (V : ReplyViews) {c : Nat} {x : ThreadId} (h : ThreadId.ofOptCode c = some x)
+theorem mapAtCode_self (V : ReplyViews) {c : Nat} {x : ThreadId} (h : ThreadId.ofLinkCode c = some x)
     (f : ReplyView → ReplyView) : V.mapAtCode c f x.toObjId = (V x.toObjId).map f := by
   rw [mapAtCode_some _ h, mapAt_self]
 
 theorem mapAtCode_ne (V : ReplyViews) {c : Nat} {y : ThreadId}
-    (h : ∀ x, ThreadId.ofOptCode c = some x → x ≠ y)
+    (h : ∀ x, ThreadId.ofLinkCode c = some x → x ≠ y)
     (f : ReplyView → ReplyView) : V.mapAtCode c f y.toObjId = V y.toObjId := by
-  cases hc : ThreadId.ofOptCode c with
+  cases hc : ThreadId.ofLinkCode c with
   | none => rw [mapAtCode_none _ hc]
   | some x => rw [mapAtCode_some _ hc, mapAt_ne _ _ (fun e => h x hc e.symm)]
 
@@ -331,14 +318,15 @@ theorem mapAtCode_ne (V : ReplyViews) {c : Nat} {y : ThreadId}
 `w` was blocked on no server and `s` is live and blocked on none. -/
 theorem linkStep_of_link {V0 : ReplyViews} {w s : ThreadId} {vw0 vs0 : ReplyView}
     (hc : V0.consistent) (hW0 : V0 w.toObjId = some vw0) (hWn : vw0.server = none)
-    (hS0 : V0 s.toObjId = some vs0) (hSn : vs0.server = none) (hne : w ≠ s) :
+    (hS0 : V0 s.toObjId = some vs0) (hSn : vs0.server = none) (hne : w ≠ s)
+    (hw0 : w ≠ ⟨0⟩) :
     LinkStep V0 ((V0.setServer w (some s)).link w s) w s vw0 vs0 := by
   have hV1s : (V0.setServer w (some s)) s.toObjId = some vs0 := by
     unfold setServer; rw [mapAt_ne _ _ (Ne.symm hne), hS0]
   have hH : (V0.setServer w (some s)).headCodeOf s = vs0.headCode := by
     unfold headCodeOf; rw [hV1s]
   -- The old head waits on `s`, so it is neither `w` nor `s`.
-  have hHd : ∀ x, ThreadId.ofOptCode vs0.headCode = some x →
+  have hHd : ∀ x, ThreadId.ofLinkCode vs0.headCode = some x →
       V0.waiterOf x s ∧ x ≠ w ∧ x ≠ s := by
     intro x hx
     obtain ⟨l, hQ⟩ := hc.1 s vs0 hS0
@@ -346,7 +334,7 @@ theorem linkStep_of_link {V0 : ReplyViews} {w s : ThreadId} {vw0 vs0 : ReplyView
     refine ⟨hwx, fun e => ?_, UnlinkStep.waiter_ne_s hc hwx⟩
     subst e; obtain ⟨v, hv, hb⟩ := hwx; rw [hW0] at hv; cases hv; rw [hWn] at hb; cases hb
   unfold link; simp only []; rw [hH]
-  refine ⟨hW0, hWn, hS0, hSn, hne, ?_, ?_, ?_, ?_⟩
+  refine ⟨hW0, hWn, hS0, hSn, hne, hw0, ?_, ?_, ?_, ?_⟩
   · rw [mapAt_ne _ _ hne, mapAtCode_ne _ (fun x hx => (hHd x hx).2.1), mapAt_self]
     unfold setServer; rw [mapAt_self, hW0]; rfl
   · rw [mapAt_self, mapAtCode_ne _ (fun x hx => (hHd x hx).2.2), mapAt_ne _ _ (Ne.symm hne), hV1s]
@@ -379,8 +367,8 @@ theorem unlinkStep_of_unlink {V0 : ReplyViews} {w s : ThreadId} {vw0 vs0 : Reply
   obtain ⟨l, hQ⟩ := hc.1 s vs0 hS0
   have hwl : w ∈ l := (hQ.2.2.2 w).mpr ⟨vw0, hW0, hWSrv⟩
   obtain ⟨hNw, hPw, hPN⟩ := chain_neighbours hQ.1 hQ.2.2.1 (fun _ e => by cases e) hwl hW0
-  have hNb : ∀ z, (ThreadId.ofOptCode vw0.prevCode = some z ∨
-      ThreadId.ofOptCode vw0.nextCode = some z) → V0.waiterOf z s ∧ z ≠ w ∧ z ≠ s := by
+  have hNb : ∀ z, (ThreadId.ofLinkCode vw0.prevCode = some z ∨
+      ThreadId.ofLinkCode vw0.nextCode = some z) → V0.waiterOf z s ∧ z ≠ w ∧ z ≠ s := by
     intro z hz
     have hzw := UnlinkStep.nb_waiter hc hW0 hWSrv hS0 hz
     refine ⟨hzw, fun e => ?_, UnlinkStep.waiter_ne_s hc hzw⟩
@@ -476,14 +464,14 @@ erasure clears them), and each writes the object store and nothing else. -/
 
 theorem linkReplyWaiter_objectsAgreeOffRunLinks (st : SystemState) (w s : ThreadId) :
     objectsAgreeOffRunLinks (st.linkReplyWaiter w s) st := by
-  unfold linkReplyWaiter; dsimp only
+  unfold linkReplyWaiter; dsimp only; simp only [updateTcbAtLink_eq_code]
   exact .trans (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
     (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
       (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl)))
 
 theorem unlinkReplyWaiter_objectsAgreeOffRunLinks (st : SystemState) (w s : ThreadId) :
     objectsAgreeOffRunLinks (st.unlinkReplyWaiter w s) st := by
-  unfold unlinkReplyWaiter; dsimp only
+  unfold unlinkReplyWaiter; dsimp only; simp only [updateTcbAtLink_eq_code]
   exact .trans (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
     (.trans (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
       (.trans (updateTcbAtCode_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
@@ -493,13 +481,13 @@ theorem unlinkReplyWaiter_objectsAgreeOffRunLinks (st : SystemState) (w s : Thre
 and nothing but the objects. -/
 theorem linkReplyWaiter_onlyObjectsSchedulerDiffer (st : SystemState) (w s : ThreadId) :
     onlyObjectsSchedulerDiffer (st.linkReplyWaiter w s) st := by
-  unfold linkReplyWaiter; dsimp only
+  unfold linkReplyWaiter; dsimp only; simp only [updateTcbAtLink_eq_code]
   exact .trans (.mapTcbInPlace _ _ _) (.trans (.updateTcbAtCode _ _ _) (.mapTcbInPlace _ _ _))
 
 /-- WS-SX SX53.2 part 8: leaving one, likewise. -/
 theorem unlinkReplyWaiter_onlyObjectsSchedulerDiffer (st : SystemState) (w s : ThreadId) :
     onlyObjectsSchedulerDiffer (st.unlinkReplyWaiter w s) st := by
-  unfold unlinkReplyWaiter; dsimp only
+  unfold unlinkReplyWaiter; dsimp only; simp only [updateTcbAtLink_eq_code]
   exact .trans (.mapTcbInPlace _ _ _) (.trans (.mapTcbInPlace _ _ _)
     (.trans (.updateTcbAtCode _ _ _) (.updateTcbAtCode _ _ _)))
 
@@ -521,60 +509,59 @@ theorem replyNextCode_eq_getTcb? (st : SystemState) (w : ThreadId) :
   | none => rfl
   | some e => cases e <;> simp
 
-/-- A code-addressed write leaves every key but the one its code names. -/
-theorem updateTcbAtCode_objects_ne (st : SystemState) (c : Nat) (g : TCB → TCB)
-    (x : SeLe4n.ObjId) (hx : ∀ t, ThreadId.ofOptCode c = some t → x ≠ t.toObjId) :
-    (st.updateTcbAtCode c g).objects[x]? = st.objects[x]? := by
-  unfold updateTcbAtCode
+/-- A link-addressed write leaves every key but the one its link names. -/
+theorem updateTcbAtLink_objects_ne (st : SystemState) (c : Nat) (g : TCB → TCB)
+    (x : SeLe4n.ObjId) (hx : ∀ t, ThreadId.ofLinkCode c = some t → x ≠ t.toObjId) :
+    (st.updateTcbAtLink c g).objects[x]? = st.objects[x]? := by
+  unfold updateTcbAtLink
   split
   · rfl
   · rename_i hc
-    obtain ⟨k, rfl⟩ : ∃ k, c = k + 1 := ⟨c - 1, by omega⟩
     rw [objects_mapTcbInPlace, if_neg]
     intro e
-    exact hx ⟨k⟩ rfl (by simpa [SeLe4n.Kernel.LinkedQueue.decode] using (beq_iff_eq.mp e).symm)
+    exact hx ⟨c⟩ (by simp [ThreadId.ofLinkCode, hc]) (beq_iff_eq.mp e).symm
 
 /-- **The unlink's footprint**: it writes the waiter, its server and the two
 neighbours the waiter's own links name, and no other key. -/
 theorem unlinkReplyWaiter_objects_ne (st : SystemState) (w s : ThreadId) (x : SeLe4n.ObjId)
     (hw : x ≠ w.toObjId) (hs : x ≠ s.toObjId)
-    (hp : ∀ t, ThreadId.ofOptCode (st.replyPrevCode w) = some t → x ≠ t.toObjId)
-    (hn : ∀ t, ThreadId.ofOptCode (st.replyNextCode w) = some t → x ≠ t.toObjId) :
+    (hp : ∀ t, ThreadId.ofLinkCode (st.replyPrevCode w) = some t → x ≠ t.toObjId)
+    (hn : ∀ t, ThreadId.ofLinkCode (st.replyNextCode w) = some t → x ≠ t.toObjId) :
     (st.unlinkReplyWaiter w s).objects[x]? = st.objects[x]? := by
   unfold unlinkReplyWaiter; dsimp only
   rw [objects_mapTcbInPlace, if_neg (fun e => hw (beq_iff_eq.mp e).symm),
     objects_mapTcbInPlace, if_neg (fun e => hs (beq_iff_eq.mp e).symm),
-    updateTcbAtCode_objects_ne _ _ _ _ hn, updateTcbAtCode_objects_ne _ _ _ _ hp]
+    updateTcbAtLink_objects_ne _ _ _ _ hn, updateTcbAtLink_objects_ne _ _ _ _ hp]
 
 /-- The link writes the object store alone. -/
 theorem linkReplyWaiter_eq_objects (st : SystemState) (w s : ThreadId) :
     st.linkReplyWaiter w s = { st with objects := (st.linkReplyWaiter w s).objects } := by
-  unfold linkReplyWaiter updateTcbAtCode mapTcbInPlace; dsimp only; split <;> rfl
+  unfold linkReplyWaiter updateTcbAtLink mapTcbInPlace; dsimp only; split <;> rfl
 
 /-- The unlink writes the object store alone. -/
 theorem unlinkReplyWaiter_eq_objects (st : SystemState) (w s : ThreadId) :
     st.unlinkReplyWaiter w s = { st with objects := (st.unlinkReplyWaiter w s).objects } := by
-  unfold unlinkReplyWaiter updateTcbAtCode mapTcbInPlace; dsimp only; split <;> split <;> rfl
+  unfold unlinkReplyWaiter updateTcbAtLink mapTcbInPlace; dsimp only; split <;> split <;> rfl
 
 /-- WS-UC UC3: the link keeps the store's capacity. -/
 @[simp] theorem linkReplyWaiter_objects_capacity (st : SystemState) (w s : ThreadId) :
     (st.linkReplyWaiter w s).objects.capacity = st.objects.capacity := by
-  simp [linkReplyWaiter]
+  simp [linkReplyWaiter, updateTcbAtLink_eq_code]
 
 /-- WS-UC UC3: the unlink keeps the store's capacity. -/
 @[simp] theorem unlinkReplyWaiter_objects_capacity (st : SystemState) (w s : ThreadId) :
     (st.unlinkReplyWaiter w s).objects.capacity = st.objects.capacity := by
-  simp [unlinkReplyWaiter]
+  simp [unlinkReplyWaiter, updateTcbAtLink_eq_code]
 
 theorem linkReplyWaiter_objects_invExt (st : SystemState) (w s : ThreadId)
     (h : st.objects.invExt) : (st.linkReplyWaiter w s).objects.invExt := by
-  unfold linkReplyWaiter; dsimp only
+  unfold linkReplyWaiter; dsimp only; simp only [updateTcbAtLink_eq_code]
   exact mapTcbInPlace_objects_invExt _ _ _
     (updateTcbAtCode_objects_invExt _ _ _ (mapTcbInPlace_objects_invExt _ _ _ h))
 
 theorem unlinkReplyWaiter_objects_invExt (st : SystemState) (w s : ThreadId)
     (h : st.objects.invExt) : (st.unlinkReplyWaiter w s).objects.invExt := by
-  unfold unlinkReplyWaiter; dsimp only
+  unfold unlinkReplyWaiter; dsimp only; simp only [updateTcbAtLink_eq_code]
   exact mapTcbInPlace_objects_invExt _ _ _ (mapTcbInPlace_objects_invExt _ _ _
     (updateTcbAtCode_objects_invExt _ _ _ (updateTcbAtCode_objects_invExt _ _ _ h)))
 
@@ -639,10 +626,10 @@ theorem mapTcbInPlace_runQueueRefined_of_runLinks (st : SystemState) (t : Thread
       try (split <;> rfl))
     rfl rfl h
 
-theorem updateTcbAtCode_runQueueRefined_of_runLinks (st : SystemState) (k : Nat)
+theorem updateTcbAtLink_runQueueRefined_of_runLinks (st : SystemState) (k : Nat)
     {g : TCB → TCB} (hg : ∀ x c, (g x).runLinkOn c = x.runLinkOn c)
-    (h : st.runQueueRefined) : (st.updateTcbAtCode k g).runQueueRefined := by
-  unfold updateTcbAtCode; split
+    (h : st.runQueueRefined) : (st.updateTcbAtLink k g).runQueueRefined := by
+  unfold updateTcbAtLink; split
   · exact h
   · exact mapTcbInPlace_runQueueRefined_of_runLinks _ _ hg h
 
@@ -650,7 +637,7 @@ theorem linkReplyWaiter_runQueueRefined (st : SystemState) (w s : ThreadId)
     (h : st.runQueueRefined) : (st.linkReplyWaiter w s).runQueueRefined := by
   unfold linkReplyWaiter; dsimp only
   exact mapTcbInPlace_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl)
-    (updateTcbAtCode_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl)
+    (updateTcbAtLink_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl)
       (mapTcbInPlace_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl) h))
 
 theorem unlinkReplyWaiter_runQueueRefined (st : SystemState) (w s : ThreadId)
@@ -658,8 +645,8 @@ theorem unlinkReplyWaiter_runQueueRefined (st : SystemState) (w s : ThreadId)
   unfold unlinkReplyWaiter; dsimp only
   exact mapTcbInPlace_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl)
     (mapTcbInPlace_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl)
-      (updateTcbAtCode_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl)
-        (updateTcbAtCode_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl) h)))
+      (updateTcbAtLink_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl)
+        (updateTcbAtLink_runQueueRefined_of_runLinks _ _ (fun _ _ => rfl) h)))
 
 end SeLe4n.Model.SystemState
 
@@ -861,10 +848,10 @@ theorem mapTcbInPlace_objectsAgreeOffReplyLinks (st : SystemState) (tid : Thread
     | some o => cases o <;> simp [KernelObject.mapTcb, KernelObject.withoutReplyLinks, hg _]
   · rfl
 
-theorem updateTcbAtCode_objectsAgreeOffReplyLinks (st : SystemState) (k : Nat)
+theorem updateTcbAtLink_objectsAgreeOffReplyLinks (st : SystemState) (k : Nat)
     {g : TCB → TCB} (hg : ∀ x, (g x).withoutReplyLinks = x.withoutReplyLinks) :
-    objectsAgreeOffReplyLinks (st.updateTcbAtCode k g) st := by
-  unfold updateTcbAtCode; split
+    objectsAgreeOffReplyLinks (st.updateTcbAtLink k g) st := by
+  unfold updateTcbAtLink; split
   · exact .refl _
   · exact mapTcbInPlace_objectsAgreeOffReplyLinks _ _ hg
 
@@ -872,7 +859,7 @@ theorem linkReplyWaiter_objectsAgreeOffReplyLinks (st : SystemState) (w s : Thre
     objectsAgreeOffReplyLinks (st.linkReplyWaiter w s) st := by
   unfold linkReplyWaiter; dsimp only
   exact .trans (mapTcbInPlace_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))
-    (.trans (updateTcbAtCode_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))
+    (.trans (updateTcbAtLink_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))
       (mapTcbInPlace_objectsAgreeOffReplyLinks _ _ (fun _ => rfl)))
 
 theorem unlinkReplyWaiter_objectsAgreeOffReplyLinks (st : SystemState) (w s : ThreadId) :
@@ -880,8 +867,8 @@ theorem unlinkReplyWaiter_objectsAgreeOffReplyLinks (st : SystemState) (w s : Th
   unfold unlinkReplyWaiter; dsimp only
   exact .trans (mapTcbInPlace_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))
     (.trans (mapTcbInPlace_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))
-      (.trans (updateTcbAtCode_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))
-        (updateTcbAtCode_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))))
+      (.trans (updateTcbAtLink_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))
+        (updateTcbAtLink_objectsAgreeOffReplyLinks _ _ (fun _ => rfl))))
 
 theorem unlinkReplyWaiterOpt_objectsAgreeOffReplyLinks (st : SystemState) (w : ThreadId)
     (s? : Option ThreadId) : objectsAgreeOffReplyLinks (st.unlinkReplyWaiterOpt w s?) st := by

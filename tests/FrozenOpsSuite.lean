@@ -3448,7 +3448,7 @@ private def cancelReplyBlockedCaller : IntermediateState :=
     (.blockedOnReply diffEpId (some diffB))
   let server := { diffTcb 63 with
     threadState := .Ready
-    replyWaitersHeadCode := SeLe4n.ThreadId.optCode (some diffA), replyWaitersCount := 1 }
+    replyWaitersHeadCode := SeLe4n.ThreadId.linkCode (some diffA), replyWaitersCount := 1 }
   let reply : SeLe4n.Kernel.Reply :=
     { replyId := cancelReplyId, callerCode := SeLe4n.ThreadId.optCode (some diffA) }
   diffAddTcb (diffAddTcb
@@ -3496,7 +3496,7 @@ private def cancelDonatingCaller : IntermediateState :=
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode donated
     scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode donated
     pipBoostCode := SeLe4n.Priority.optCode (some ⟨50⟩)
-    replyWaitersHeadCode := SeLe4n.ThreadId.optCode (some diffA), replyWaitersCount := 1 }
+    replyWaitersHeadCode := SeLe4n.ThreadId.linkCode (some diffA), replyWaitersCount := 1 }
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := cancelDonatedScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
       boundThreadCode := SeLe4n.ThreadId.optCode (some diffB), scReply := some cancelReplyId }

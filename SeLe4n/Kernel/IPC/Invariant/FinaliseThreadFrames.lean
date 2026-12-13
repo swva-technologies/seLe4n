@@ -998,7 +998,7 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     | nil => rfl
     | cons w _ => exact absurd ((hMem w).mp (List.mem_cons_self ..)) (hW w)
   subst hl
-  have hHd : t.replyWaitersHeadCode = 0 := (SeLe4n.ThreadId.ofOptCode_eq_none_iff _).mp hCh
+  have hHd : t.replyWaitersHeadCode = 0 := (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hCh
   have hRO : t.replyObjectCode = 0 := by
     cases hc : t.replyObjectCode with
     | zero => rfl

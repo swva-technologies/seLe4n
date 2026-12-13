@@ -1025,9 +1025,9 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
       (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
     (SeLe4n.ThreadId.ofLinkCode ntfnNextCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode ntfnPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofOptCode replyWaiterNextCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofOptCode replyWaiterPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofOptCode replyWaitersHeadCode).any SeLe4n.Kernel.isIdleThreadId
+    (SeLe4n.ThreadId.ofLinkCode replyWaiterNextCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode replyWaiterPrevCode).any SeLe4n.Kernel.isIdleThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode replyWaitersHeadCode).any SeLe4n.Kernel.isIdleThreadId
 
 /-- PR #889 review round 8: the TCB reference check in projection form —
     the same Boolean, read off the fields rather than the constructor.  Proved

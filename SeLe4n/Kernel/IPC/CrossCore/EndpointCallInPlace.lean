@@ -131,6 +131,7 @@ theorem removeRunnableOnCore_keepsFinds (st : SystemState) (tid : SeLe4n.ThreadI
 theorem linkReplyWaiter_keepsFinds (st : SystemState) (w s : SeLe4n.ThreadId) :
     (st.linkReplyWaiter w s).objectsKeepFinds st := by
   unfold SystemState.linkReplyWaiter
+  simp only [SystemState.updateTcbAtLink_eq_code]
   exact (SystemState.mapTcbInPlace_keepsFinds _ _ _).trans
     ((SystemState.updateTcbAtCode_keepsFinds _ _ _).trans
     (SystemState.mapTcbInPlace_keepsFinds _ _ _))

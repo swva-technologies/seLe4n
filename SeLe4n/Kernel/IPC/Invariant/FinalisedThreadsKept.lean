@@ -695,23 +695,23 @@ namespace quiescentKeptOff
 
 variable {E : SeLe4n.ThreadId → Prop}
 
-/-- A write by code of a thread in `E` keeps every other thread. -/
-theorem updateTcbAtCode_of (s : SystemState) (k : Nat) (f : TCB → TCB)
-    (hk : k ≠ 0 → E (LinkedQueue.decode k)) : quiescentKeptOff E s (s.updateTcbAtCode k f) := by
-  unfold SystemState.updateTcbAtCode
+/-- A write by link of a thread in `E` keeps every other thread. -/
+theorem updateTcbAtLink_of (s : SystemState) (k : Nat) (f : TCB → TCB)
+    (hk : k ≠ 0 → E ⟨k⟩) : quiescentKeptOff E s (s.updateTcbAtLink k f) := by
+  unfold SystemState.updateTcbAtLink
   split
   · exact refl s
   · rename_i h; exact mapTcbInPlace s _ f (hk h)
 
 end quiescentKeptOff
 
-/-- The thread a nonzero code names is named by any TCB holding the code in a
+/-- The thread a nonzero link names is named by any TCB holding the link in a
 field `objectNamesThread` reads. -/
-theorem threadNamedAt.of_code {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {k : Nat}
-    (hT : s.getTcb? t = some tcb) (hk : k ≠ 0)
-    (h : ∀ y : SeLe4n.ThreadId, y.val + 1 = k → objectNamesThread (.tcb tcb) y.val = true) :
-    threadNamedAt s (LinkedQueue.decode k) :=
-  .of_tcb hT (h _ (by simp only [LinkedQueue.decode]; omega))
+theorem threadNamedAt.of_link {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {k : Nat}
+    (hT : s.getTcb? t = some tcb)
+    (h : ∀ y : SeLe4n.ThreadId, y.val = k → objectNamesThread (.tcb tcb) y.val = true) :
+    threadNamedAt s ⟨k⟩ :=
+  .of_tcb hT (h _ rfl)
 
 /-- **The orphan step keeps every quiescent thread**: it writes the caller it
 orphans, which is reply-blocked, its reply-waiter neighbours and its server,
@@ -730,14 +730,16 @@ theorem quiescentThreadsKept.orphanStep (s : SystemState) (w x : SeLe4n.ThreadId
     dsimp only
     rw [SystemState.replyPrevCode_eq_getTcb?, SystemState.replyNextCode_eq_getTcb?, hT1]
     simp only [Option.map_some, Option.getD_some]
-    refine k1.trans ((quiescentKeptOff.updateTcbAtCode_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
-      ((quiescentKeptOff.updateTcbAtCode_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
+    refine k1.trans ((quiescentKeptOff.updateTcbAtLink_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
+      ((quiescentKeptOff.updateTcbAtLink_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
       ((quiescentKeptOff.mapTcbInPlace (E := E) _ x _ (Or.inr ?_)).trans
       (quiescentKeptOff.mapTcbInPlace (E := E) _ w _ (Or.inl rfl)))))
-    · exact threadNamedAt.of_code hT hk (fun y hy => by
-        simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [hy])
-    · exact threadNamedAt.of_code hT hk (fun y hy => by
-        simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [hy])
+    · exact threadNamedAt.of_link hT (fun y hy => by
+        simp only [TCB.serverForgotten] at hk
+        simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [SeLe4n.ThreadId.linkIs, hy, hk])
+    · exact threadNamedAt.of_link hT (fun y hy => by
+        simp only [TCB.serverForgotten] at hk
+        simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [SeLe4n.ThreadId.linkIs, hy, hk])
     · exact .of_tcb hT (by simp [objectNamesThread, hCode])
   · rw [hT] at hu; cases hu
     exact threadLinksQuiescent_false_of_ipcStateCode (by rw [hCode]; omega)
@@ -1007,12 +1009,12 @@ theorem quiescentKeptOff.cancelReplyArm (s : SystemState) (c : SeLe4n.ThreadId) 
       simp only [Option.map_map] at this
       rw [show (TCB.replyWaiterNextCode) = Prod.snd ∘ P from rfl, this]; rfl
     rw [ePv, eNx]
-    refine (quiescentKeptOff.updateTcbAtCode_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
-      ((quiescentKeptOff.updateTcbAtCode_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
+    refine (quiescentKeptOff.updateTcbAtLink_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
+      ((quiescentKeptOff.updateTcbAtLink_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
       ((quiescentKeptOff.mapTcbInPlace (E := E) _ x _ (Or.inr ?_)).trans
       (quiescentKeptOff.mapTcbInPlace (E := E) _ c _ (Or.inl rfl))))
-    · exact threadNamedAt.of_code hT hk (fun y hy => by simp [objectNamesThread, hy])
-    · exact threadNamedAt.of_code hT hk (fun y hy => by simp [objectNamesThread, hy])
+    · exact threadNamedAt.of_link hT (fun y hy => by simp [objectNamesThread, SeLe4n.ThreadId.linkIs, hy, hk])
+    · exact threadNamedAt.of_link hT (fun y hy => by simp [objectNamesThread, SeLe4n.ThreadId.linkIs, hy, hk])
     · exact .of_tcb hT (by simp [objectNamesThread, hCode])
 
 /-- **What quiescence reads off the run links and the boost**: a record agreeing

@@ -1241,24 +1241,26 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       obtain ⟨vs, hvs⟩ := V.2.1 _ u.replyView s hVK (by simpa [TCB.replyView])
       obtain ⟨l, hq⟩ := V.1 s _ hvs
       exact ⟨vs, l, hq, (hq.2.2.2 _).mpr ⟨_, hVK, by simpa [TCB.replyView]⟩⟩
-    have f6 : (u.replyWaiterNextCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
+    have f6 : SeLe4n.ThreadId.linkIs u.replyWaiterNextCode ⟨x.val⟩ = false :=
+        Bool.eq_false_iff.mpr fun e => by
       cases hs : u.blockingServer? with
       | none =>
         have := (V.2.2.1 _ u.replyView hVK (by simpa [TCB.replyView])).2
-        simp only [TCB.replyView] at this; omega
+        simp only [TCB.replyView] at this; simp [SeLe4n.ThreadId.linkIs, this] at e
       | some s =>
         obtain ⟨_, l, hq, hKl⟩ := waiterNe hs
         have hXl := ReplyViews.chain_next_mem hq.1 hKl hVK (n := SeLe4n.ThreadId.ofObjId x)
-          (by simp only [TCB.replyView]; exact dec e)
+          (by simp only [TCB.replyView]; exact decL e)
         exact serverOf ((hq.2.2.2 _).mp hXl)
-    have f7 : (u.replyWaiterPrevCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
+    have f7 : SeLe4n.ThreadId.linkIs u.replyWaiterPrevCode ⟨x.val⟩ = false :=
+        Bool.eq_false_iff.mpr fun e => by
       cases hs : u.blockingServer? with
       | none =>
         have := (V.2.2.1 _ u.replyView hVK (by simpa [TCB.replyView])).1
-        simp only [TCB.replyView] at this; omega
+        simp only [TCB.replyView] at this; simp [SeLe4n.ThreadId.linkIs, this] at e
       | some s =>
         obtain ⟨vs, l, hq, hKl⟩ := waiterNe hs
-        by_cases hh : SeLe4n.ThreadId.ofOptCode vs.headCode = some (SeLe4n.ThreadId.ofObjId k)
+        by_cases hh : SeLe4n.ThreadId.ofLinkCode vs.headCode = some (SeLe4n.ThreadId.ofObjId k)
         · have hCh := hq.1
           rw [hh] at hCh
           cases l with
@@ -1267,14 +1269,15 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
             obtain ⟨hw, v, hv, hp, -⟩ := hCh
             cases hw
             rw [hVK] at hv; cases hv
-            simp only [TCB.replyView, dec e] at hp; cases hp
+            simp only [TCB.replyView, decL e] at hp; cases hp
         · obtain ⟨z, hz, hzP⟩ := ReplyViews.chain_prev_mem hq.1 hKl hVK hh
-          simp only [TCB.replyView, dec e] at hzP; cases hzP
+          simp only [TCB.replyView, decL e] at hzP; cases hzP
           exact serverOf ((hq.2.2.2 _).mp hz)
-    have f8 : (u.replyWaitersHeadCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
+    have f8 : SeLe4n.ThreadId.linkIs u.replyWaitersHeadCode ⟨x.val⟩ = false :=
+        Bool.eq_false_iff.mpr fun e => by
       obtain ⟨l, hq⟩ := V.1 _ u.replyView hVK
       have hCh := hq.1
-      simp only [TCB.replyView, dec e] at hCh
+      simp only [TCB.replyView, decL e] at hCh
       exact serverOf ((hq.2.2.2 _).mp (ReplyViews.chain_head_mem hCh))
     have f9 : (u.scBindingScCode != 0 && u.scBindingOwnerCode == x.val + 1) = false := by
       cases g : (u.scBindingScCode != 0 && u.scBindingOwnerCode == x.val + 1) with

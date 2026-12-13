@@ -528,6 +528,19 @@ code `0`, which names no thread. -/
 @[inline] def updateTcbAtCode (st : SystemState) (k : Nat) (g : TCB → TCB) : SystemState :=
   if k = 0 then st else st.mapTcbInPlace (decode k) g
 
+/-- Rewrite the TCB a sentinel link names: the code is the thread id itself, and
+`0` names no thread, so nothing is written for it. -/
+@[inline] def updateTcbAtLink (st : SystemState) (k : Nat) (g : TCB → TCB) : SystemState :=
+  if k = 0 then st else st.mapTcbInPlace ⟨k⟩ g
+
+/-- A sentinel-link write is the offset-code write of the same thread. -/
+theorem updateTcbAtLink_eq_code (st : SystemState) (k : Nat) (g : TCB → TCB) :
+    st.updateTcbAtLink k g = st.updateTcbAtCode (if k = 0 then 0 else k + 1) g := by
+  unfold updateTcbAtLink updateTcbAtCode
+  by_cases hk : k = 0
+  · simp [hk]
+  · simp [hk, decode]
+
 /-- WS-UC UC3: a thread write by code keeps the store's capacity. -/
 @[simp] theorem updateTcbAtCode_objects_capacity (st : SystemState) (k : Nat) (g : TCB → TCB) :
     (st.updateTcbAtCode k g).objects.capacity = st.objects.capacity := by

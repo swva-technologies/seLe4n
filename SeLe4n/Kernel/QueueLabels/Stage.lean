@@ -1017,29 +1017,34 @@ theorem updateTcbAtCode (st : SystemState) (k : Nat) {g : TCB → TCB} (hInv : s
   · exact refl hInv
   · exact mapTcbInPlace st _ hInv hS (fun x _ => hN x) fun x _ => hQ x
 
+/-- A sentinel-link thread write that keeps every thread's waits. -/
+theorem updateTcbAtLink (st : SystemState) (k : Nat) {g : TCB → TCB} (hInv : st.objects.invExt)
+    (hS : ∀ x, TcbWaitsKept x (g x)) (hN : ∀ x, TcbNtfnKept x (g x))
+    (hQ : ∀ x, TcbEndpointLinksKept x (g x)) :
+    QueueLabelsFrame st (st.updateTcbAtLink k g) := by
+  rw [SystemState.updateTcbAtLink_eq_code]; exact updateTcbAtCode st _ hInv hS hN hQ
+
 /-- **The reply-waiter link writes keep every thread's IPC state.** -/
 theorem linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (st.linkReplyWaiter w s) := by
   unfold SystemState.linkReplyWaiter
-  dsimp only
   have S1 := mapTcbInPlace st w hInv (g := fun x => { x with
     replyWaiterPrevCode := 0, replyWaiterNextCode := st.replyHeadCode s })
     fun _ => TcbWaitsKept.of_ipc rfl
-  have S2 := S1.trans (updateTcbAtCode _ (st.replyHeadCode s) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := SeLe4n.Kernel.LinkedQueue.code w })
-    fun _ => TcbWaitsKept.of_ipc rfl)
+  have S2 := S1.trans (updateTcbAtLink _ (st.replyHeadCode s) S1.invExt
+    (g := fun x => { x with replyWaiterPrevCode := w.val })
+    (fun _ => TcbWaitsKept.of_ipc rfl) (by tcb_ntfn_kept) (by tcb_endpoint_links_kept))
   exact S2.trans (mapTcbInPlace _ s S2.invExt fun _ => TcbWaitsKept.of_ipc rfl)
 
 theorem unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (st.unlinkReplyWaiter w s) := by
   unfold SystemState.unlinkReplyWaiter
-  dsimp only
-  have S1 := updateTcbAtCode st (st.replyPrevCode w) hInv
+  have S1 := updateTcbAtLink st (st.replyPrevCode w) hInv
     (g := fun x => { x with replyWaiterNextCode := st.replyNextCode w })
-    fun _ => TcbWaitsKept.of_ipc rfl
-  have S2 := S1.trans (updateTcbAtCode _ (st.replyNextCode w) S1.invExt
+    (fun _ => TcbWaitsKept.of_ipc rfl) (by tcb_ntfn_kept) (by tcb_endpoint_links_kept)
+  have S2 := S1.trans (updateTcbAtLink _ (st.replyNextCode w) S1.invExt
     (g := fun x => { x with replyWaiterPrevCode := st.replyPrevCode w })
-    fun _ => TcbWaitsKept.of_ipc rfl)
+    (fun _ => TcbWaitsKept.of_ipc rfl) (by tcb_ntfn_kept) (by tcb_endpoint_links_kept))
   have S3 := S2.trans (mapTcbInPlace _ s S2.invExt (g := fun x => { x with
     replyWaitersHeadCode := if st.replyPrevCode w = 0 then st.replyNextCode w
       else x.replyWaitersHeadCode,

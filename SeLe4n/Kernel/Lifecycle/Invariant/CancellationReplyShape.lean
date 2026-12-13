@@ -550,8 +550,8 @@ moves a reply-waiter link (`cancelReplyPrefix_linkFrame`) — and no other key. 
 theorem cancelReplyUnlink_objects_ne (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
     (hInv : st.objects.invExt) (k : SeLe4n.ObjId) (hNe : k ≠ v.toObjId)
     (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkPrev : ∀ p, SeLe4n.ThreadId.ofOptCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkNext : ∀ n, SeLe4n.ThreadId.ofOptCode (st.replyNextCode v) = some n → k ≠ n.toObjId) :
+    (hkPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
+    (hkNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId) :
     ((Lifecycle.Suspend.consumeReplyLink
         (Lifecycle.Suspend.restoreToReadyCancelled
           (cutThreadReplyFrameOut
@@ -603,8 +603,8 @@ theorem cancelIpcBlocking_replyArm_noDonation_tcb_frame (st : SystemState)
     (hNoDonation : Lifecycle.Suspend.cancelledCallerDonation? st v tcbV = none)
     (k : SeLe4n.ObjId) (t0 : TCB) (hNe : k ≠ v.toObjId)
     (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkPrev : ∀ p, SeLe4n.ThreadId.ofOptCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkNext : ∀ n, SeLe4n.ThreadId.ofOptCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
+    (hkPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
+    (hkNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).objects[k]? = some (.tcb t0) := by
   have hArm : Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
@@ -701,8 +701,8 @@ theorem cancelIpcBlocking_replyArm_tcb_frame (st : SystemState)
     (k : SeLe4n.ObjId) (t0 : TCB)
     (hkV : k ≠ v.toObjId) (hkHolder : k ≠ holder.toObjId)
     (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkReplyPrev : ∀ p, SeLe4n.ThreadId.ofOptCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkReplyNext : ∀ n, SeLe4n.ThreadId.ofOptCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
+    (hkReplyPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
+    (hkReplyNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).objects[k]? = some (.tcb t0) := by
   have hArm : Lifecycle.Suspend.cancelIpcBlocking st v tcbV =

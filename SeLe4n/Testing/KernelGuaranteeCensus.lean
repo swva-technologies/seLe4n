@@ -1831,7 +1831,7 @@ def schedulerGuarantees : List Name := [
   ``SeLe4n.Model.SystemState.unlinkReplyWaiter_asidPools,
   ``SeLe4n.Model.SystemState.unlinkReplyWaiter_objectIndexSet,
   ``SeLe4n.Model.SystemState.unlinkReplyWaiter_runQueueRefined,
-  ``SeLe4n.Model.SystemState.updateTcbAtCode_runQueueRefined_of_runLinks,
+  ``SeLe4n.Model.SystemState.updateTcbAtLink_runQueueRefined_of_runLinks,
   ``SeLe4n.Model.SystemState.waiterOf_iff,
   ``SeLe4n.Model.TCB.eq_withRunAndSpaceLinks_of_eq,
   ``SeLe4n.Model.TCB.withConsumedMsg_false,

@@ -39,10 +39,10 @@ theorem ipcBufferReadsAgree_mapTcbInPlace_of (X : SystemState) (r : SeLe4n.Threa
     ipcBufferReadsAgree (X.mapTcbInPlace r g) X :=
   ipcBufferReadsAgree_mapTcbInPlace X r g hg
 
-theorem ipcBufferReadsAgree_updateTcbAtCode (X : SystemState) (k : Nat) (g : TCB → TCB)
+theorem ipcBufferReadsAgree_updateTcbAtLink (X : SystemState) (k : Nat) (g : TCB → TCB)
     (hg : ∀ t, (g t).spaceCells[2] = t.spaceCells[2] ∧ (g t).ipcBuffer = t.ipcBuffer) :
-    ipcBufferReadsAgree (X.updateTcbAtCode k g) X := by
-  unfold SystemState.updateTcbAtCode
+    ipcBufferReadsAgree (X.updateTcbAtLink k g) X := by
+  unfold SystemState.updateTcbAtLink
   split
   · exact .refl _
   · exact ipcBufferReadsAgree_mapTcbInPlace X _ g hg
@@ -88,11 +88,11 @@ theorem ipcBufferReadsAgree_linkReplyWaiter (st : SystemState) (w s : SeLe4n.Thr
     (fun x => { x with replyWaiterPrevCode := 0, replyWaiterNextCode := h }) (fun _ => ⟨rfl, rfl⟩)
   generalize st.mapTcbInPlace w
     (fun x => { x with replyWaiterPrevCode := 0, replyWaiterNextCode := h }) = s1 at a1
-  have a2 := ipcBufferReadsAgree_updateTcbAtCode s1 h
-    (fun x => { x with replyWaiterPrevCode := LinkedQueue.code w }) (fun _ => ⟨rfl, rfl⟩)
-  generalize s1.updateTcbAtCode h (fun x => { x with replyWaiterPrevCode := LinkedQueue.code w }) = s2 at a2
+  have a2 := ipcBufferReadsAgree_updateTcbAtLink s1 h
+    (fun x => { x with replyWaiterPrevCode := w.val }) (fun _ => ⟨rfl, rfl⟩)
+  generalize s1.updateTcbAtLink h (fun x => { x with replyWaiterPrevCode := w.val }) = s2 at a2
   exact (ipcBufferReadsAgree_mapTcbInPlace s2 s (fun x => { x with
-    replyWaitersHeadCode := LinkedQueue.code w,
+    replyWaitersHeadCode := w.val,
     replyWaitersCount := x.replyWaitersCount + 1 }) (fun _ => ⟨rfl, rfl⟩)).trans (a2.trans a1)
 
 /-- A requeue keeps every read: it writes run-queue links and the scheduler. -/

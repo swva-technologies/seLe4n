@@ -348,8 +348,7 @@ theorem replyViews_answer (st : SystemState) :
 theorem linkReplyWaiter_answer (st : SystemState) (w s : SeLe4n.ThreadId) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).linkReplyWaiter w s =
       (st.linkReplyWaiter w s).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
-  unfold SystemState.linkReplyWaiter
-  dsimp only
+  unfold SystemState.linkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
   rw [SystemState.replyHeadCode_eq, SystemState.replyHeadCode_eq, replyViews_answer]
   rw [SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_, SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,
     SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_]
@@ -358,8 +357,7 @@ theorem linkReplyWaiter_answer (st : SystemState) (w s : SeLe4n.ThreadId) :
 theorem unlinkReplyWaiter_answer (st : SystemState) (w s : SeLe4n.ThreadId) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).unlinkReplyWaiter w s =
       (st.unlinkReplyWaiter w s).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
-  unfold SystemState.unlinkReplyWaiter
-  dsimp only
+  unfold SystemState.unlinkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
   rw [SystemState.replyPrevCode_eq, SystemState.replyPrevCode_eq, SystemState.replyNextCode_eq,
     SystemState.replyNextCode_eq, replyViews_answer]
   rw [SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_, SystemState.updateTcbAtCode_swap _ _ (TCB.withAnswerSlots ρ μ π κ) _ ?_,

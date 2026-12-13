@@ -30,7 +30,7 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood
 /-- Leaving a reply-waiter queue maps four slots' values, so it moves no key. -/
 theorem unlinkReplyWaiter_keepsFinds (st : SystemState) (w s : SeLe4n.ThreadId) :
     (st.unlinkReplyWaiter w s).objectsKeepFinds st := by
-  unfold SystemState.unlinkReplyWaiter
+  unfold SystemState.unlinkReplyWaiter; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
   exact (SystemState.mapTcbInPlace_keepsFinds _ _ _).trans
     ((SystemState.mapTcbInPlace_keepsFinds _ _ _).trans
     ((SystemState.updateTcbAtCode_keepsFinds _ _ _).trans

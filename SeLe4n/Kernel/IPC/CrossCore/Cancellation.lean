@@ -768,8 +768,8 @@ def cancelArmSpliceNeighbors? (tcb : TCB) :
   if (cancelBlockedEndpoint? tcb).isSome then queueSpliceNeighbors? tcb
   else if (cancelBlockedNotification? tcb).isSome then (tcb.ntfnPrev, tcb.ntfnNext)
   else if tcb.blockingServer?.isSome then
-    (SeLe4n.ThreadId.ofOptCode tcb.replyWaiterPrevCode,
-      SeLe4n.ThreadId.ofOptCode tcb.replyWaiterNextCode)
+    (SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterPrevCode,
+      SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterNextCode)
   else (none, none)
 
 /-- WS-OD OD3.5: on the arm that splices, the narrowed resolver **is** the
@@ -801,8 +801,8 @@ two reply-waiter links -- the TCBs `unlinkReplyWaiter` links past the victim. -/
 @[simp] theorem cancelArmSpliceNeighbors?_of_blockingServer (tcb : TCB)
     (server : SeLe4n.ThreadId) (h : tcb.blockingServer? = some server) :
     cancelArmSpliceNeighbors? tcb
-      = (SeLe4n.ThreadId.ofOptCode tcb.replyWaiterPrevCode,
-          SeLe4n.ThreadId.ofOptCode tcb.replyWaiterNextCode) := by
+      = (SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterPrevCode,
+          SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterNextCode) := by
   have hE : cancelBlockedEndpoint? tcb = none := by
     unfold TCB.blockingServer? at h; unfold cancelBlockedEndpoint?
     split at h <;> simp_all
@@ -1367,9 +1367,9 @@ theorem lockSet_cancelIpcBlockingOnCore_replyArm_eq (st : SystemState)
             (cancelReclaimHead? st victimTid tcb)
             (cancelSplicedFrameAbove? st tcb)
             (cancelCutFrameBelow? st tcb))
-          (rt.bind fun _ => (SeLe4n.ThreadId.ofOptCode tcb.replyWaiterPrevCode).map
+          (rt.bind fun _ => (SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterPrevCode).map
             fun p => (tcbLock p, AccessMode.write)))
-          (rt.bind fun _ => (SeLe4n.ThreadId.ofOptCode tcb.replyWaiterNextCode).map
+          (rt.bind fun _ => (SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterNextCode).map
             fun n => (tcbLock n, AccessMode.write)))
           (rt.map fun s => (tcbLock s, AccessMode.write)) := by
   have hE : cancelBlockedEndpoint? tcb = none := by
@@ -1468,7 +1468,7 @@ theorem lockSet_cancelIpcBlockingOnCore_replyArm_covers_prev (st : SystemState)
     (victimTid : SeLe4n.ThreadId) (tcb : TCB) (server p : SeLe4n.ThreadId)
     (hT : st.getTcb? victimTid = some tcb)
     (hR : tcb.blockingServer? = some server)
-    (hPrev : SeLe4n.ThreadId.ofOptCode tcb.replyWaiterPrevCode = some p) :
+    (hPrev : SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterPrevCode = some p) :
     (tcbLock p, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
@@ -1482,7 +1482,7 @@ theorem lockSet_cancelIpcBlockingOnCore_replyArm_covers_next (st : SystemState)
     (victimTid : SeLe4n.ThreadId) (tcb : TCB) (server x : SeLe4n.ThreadId)
     (hT : st.getTcb? victimTid = some tcb)
     (hR : tcb.blockingServer? = some server)
-    (hNext : SeLe4n.ThreadId.ofOptCode tcb.replyWaiterNextCode = some x) :
+    (hNext : SeLe4n.ThreadId.ofLinkCode tcb.replyWaiterNextCode = some x) :
     (tcbLock x, AccessMode.write) ∈ (lockSet_cancelIpcBlockingOnCore st victimTid).pairs := by
   unfold lockSet_cancelIpcBlockingOnCore
   rw [hT]
