@@ -20,7 +20,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-theorem storedState_objects (st : SystemState) (k : SeLe4n.ObjId) (o : KernelObject)
+theorem storedState_getElem? (st : SystemState) (k : SeLe4n.ObjId) (o : KernelObject)
     (id : SeLe4n.ObjId) :
     (storedState k o st).objects[id]? = if k == id then some o else st.objects[id]? := by
   unfold storedState storeObject; exact ObjectStore.getElem?_insert' _ _ _ _
@@ -205,7 +205,7 @@ theorem returnDonatedSchedContext_refusal (st : SystemState) (serverTid : SeLe4n
         rw [(storeObject_eq_storedState _ _ _)]; dsimp only
         have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none }) (o0 := .reply r)
           (by
-            rw [storedState_objects, if_neg]; exact hRO
+            rw [storedState_getElem?, if_neg]; exact hRO
             intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO) rfl).trans
           (kindsAgree_storedState (o := .schedContext (donationReturnSchedContext sc originalOwner
             ((some (rid, r)).bind fun p => p.snd.prev))) hO rfl)
@@ -362,7 +362,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
         have hRO' : (storedState scId.toObjId (.schedContext
             (donationSeverSchedContext sc ((some (rid, r)).bind fun p => p.snd.prev))) st).objects[rid.toObjId]?
             = some (.reply r) := by
-          rw [storedState_objects, if_neg]; exact hRO
+          rw [storedState_getElem?, if_neg]; exact hRO
           intro hE; have := eq_of_beq hE; rw [this] at hO; rw [hO] at hRO; cases hRO
         have kA : kindsAgree _ st := (kindsAgree_storedState (o := .reply { r with prev := none, next := none })
           (o0 := .reply r) hRO' rfl).trans (kindsAgree_storedState (o := .schedContext
@@ -532,7 +532,7 @@ theorem donateSchedContext_refusal (st : SystemState) (clientTid serverTid : SeL
               { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
                         scReply := some pushRid }) st).objects[pushRid.toObjId]?
               = some (.reply pushReply) := by
-            rw [storedState_objects, if_neg]; exact getReply?_some_objects hPR
+            rw [storedState_getElem?, if_neg]; exact getReply?_some_objects hPR
             intro hE; have := eq_of_beq hE
             have h3 := getReply?_some_objects hPR; rw [← this, hO] at h3; cases h3
           have kA : kindsAgree _ st := (kindsAgree_storedState
@@ -701,7 +701,7 @@ theorem receiveReadsKept_storedState {st : SystemState} {k : SeLe4n.ObjId} {o o0
     (h0 : st.objects[k]? = some o0) (hV : receiveView o = receiveView o0) :
     receiveReadsKept (storedState k o st) st := by
   intro x
-  rw [storedState_objects]
+  rw [storedState_getElem?]
   by_cases hE : k = x
   · subst hE; simp only [beq_self_eq_true, ↓reduceIte, h0, Option.map_some, hV]
   · simp only [beq_iff_eq, hE, ↓reduceIte]
