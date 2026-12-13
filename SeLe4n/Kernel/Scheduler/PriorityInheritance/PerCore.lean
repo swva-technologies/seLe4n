@@ -1713,7 +1713,7 @@ off codes and the thread's own TCB, so it builds nothing. -/
 def pokeReleasedResident (st : SystemState) (c : CoreId) (oldCode newCode : Nat) : SystemState :=
   if oldCode = 0 ∨ oldCode = newCode then st
   else
-    match st.getTcb? ⟨oldCode - 1⟩ with
+    match st.getTcb? ⟨oldCode⟩ with
     | some tcb =>
       if h : 0 < tcb.runCoreCode ∧ tcb.runCoreCode - 1 < Concurrency.numCores ∧
           tcb.runCoreCode - 1 ≠ c.val then
@@ -1768,16 +1768,15 @@ theorem pokeReleasedResident_flag_mono (st : SystemState) (c d : CoreId) (o n : 
 (the old code names it, the new one does not) whose run-queue links name a core
 `q` other than `c` has `q`'s reschedule flag raised. -/
 theorem pokeReleasedResident_raises (st : SystemState) (c q : CoreId) (t : SeLe4n.ThreadId)
-    (n : Nat) (tcb : TCB) (hN : n ≠ t.val + 1) (hT : st.getTcb? t = some tcb)
+    (n : Nat) (tcb : TCB) (hN : n ≠ t.val) (ht : t.val ≠ 0) (hT : st.getTcb? t = some tcb)
     (hq : tcb.runCoreCode = q.val + 1) (hqc : q ≠ c) :
-    (pokeReleasedResident st c (t.val + 1) n).scheduler.reschedulePendingOnCore q = true := by
+    (pokeReleasedResident st c t.val n).scheduler.reschedulePendingOnCore q = true := by
   have hlt : tcb.runCoreCode - 1 < Concurrency.numCores := by rw [hq]; simp
   have hne : tcb.runCoreCode - 1 ≠ c.val := by
     rw [hq]; simp only [Nat.add_sub_cancel]; exact fun h => hqc (Fin.ext h)
   have hQ : (⟨tcb.runCoreCode - 1, hlt⟩ : CoreId) = q := Fin.ext (by simp [hq])
   unfold pokeReleasedResident
   rw [if_neg (by omega)]
-  simp only [Nat.add_sub_cancel]
   rw [show (⟨t.val⟩ : SeLe4n.ThreadId) = t from rfl, hT]
   simp only
   rw [dif_pos ⟨by omega, hlt, hne⟩, hQ]
@@ -1815,13 +1814,13 @@ noncomputable def settleResidencyOnCore (st : SystemState) (c : CoreId) : System
     | .user .. => st2.scheduler.currentOnCore c
     | _ => none
   pokeReleasedResident { st2 with machine := st2.machine.setResidentOnCore c resident } c
-    (st2.machine.residentCode.get c) (SeLe4n.ThreadId.optCode resident)
+    (st2.machine.residentCode.get c) (SeLe4n.ThreadId.linkCode resident)
 
 /-- The code of the thread `settleResidencyOnCore` records as core `c`'s
 resident: read in a call of its own, so the settled state is not held while
 the record is written (WS-ZA ZA4.7). -/
 @[noinline] def settledResidentCode (st2 : SystemState) (c : CoreId) : Nat :=
-  SeLe4n.ThreadId.optCode (match Architecture.restoreTargetOnCore st2 c with
+  SeLe4n.ThreadId.linkCode (match Architecture.restoreTargetOnCore st2 c with
     | .user .. => st2.scheduler.currentOnCore c
     | _ => none)
 
@@ -1857,11 +1856,12 @@ def settleResidencyAt (st : SystemState) (coreId : UInt64) : SystemState :=
 thread is its current thread exactly when the core resumes a thread at EL0. -/
 theorem settleResidencyOnCore_resident (st : SystemState) (c : CoreId) :
     (settleResidencyOnCore st c).machine.residentOnCore c =
-      match Architecture.restoreTargetOnCore
+      SeLe4n.ThreadId.linkNorm (match Architecture.restoreTargetOnCore
           (deferResidentElsewhere (dispatchVacatedCore st c) c) c with
       | .user .. => (deferResidentElsewhere (dispatchVacatedCore st c) c).scheduler.currentOnCore c
-      | _ => none := by
-  simp [settleResidencyOnCore]
+      | _ => none) := by
+  simp only [settleResidencyOnCore, pokeReleasedResident_machine,
+    MachineState.residentOnCore_setResidentOnCore_self_norm]
 
 /-- The settle writes no current slot: its scheduler is the deferral's, with at
 most one flag raised (`pokeReleasedResident`). -/
@@ -1891,14 +1891,14 @@ theorem settleResidencyOnCore_pokes (st : SystemState) (c q : CoreId) (t : SeLe4
     (hq : tcb.runCoreCode = q.val + 1) (hqc : q ≠ c) :
     (settleResidencyOnCore st c).scheduler.reschedulePendingOnCore q = true := by
   simp only [settleResidencyOnCore] at hNew ⊢
-  rw [pokeReleasedResident_machine, MachineState.residentOnCore_setResidentOnCore_self] at hNew
-  have hCode : (deferResidentElsewhere (dispatchVacatedCore st c) c).machine.residentCode.get c =
-      t.val + 1 := by
-    have := congrArg SeLe4n.ThreadId.optCode hR
-    simpa [MachineState.residentOnCore, SeLe4n.ThreadId.optCode_some] using this
+  rw [pokeReleasedResident_machine, MachineState.residentOnCore_setResidentOnCore_self_norm] at hNew
+  have hL := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ t).mp hR
+  simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hL
+  obtain ⟨h0, hCode⟩ := hL
   rw [hCode]
-  exact pokeReleasedResident_raises _ c q t _ tcb
-    (fun h => hNew (SeLe4n.ThreadId.optCode_injective (by rw [h]; rfl))) hT hq hqc
+  refine pokeReleasedResident_raises _ c q t _ tcb (fun h => hNew ?_) (hCode ▸ h0) hT hq hqc
+  rw [SeLe4n.ThreadId.linkNorm, h, ← hCode]
+  exact hR
 
 /-- The settle's record and poke write the machine's residency slot and one
 reschedule flag: the store, the run queues, the current slots and the release

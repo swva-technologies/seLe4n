@@ -354,7 +354,8 @@ thread the core runs — the property that keeps one thread's FP state out of
 another's reach — and that thread is now the core's owner. -/
 theorem fpAccessOnCore_load_eq_own_context (st : SystemState) (c : CoreId)
     (live : Option FpContext) (ctx : FpContext) (st' : SystemState)
-    (h : fpAccessOnCore st c live = (.load ctx, st')) :
+    (h : fpAccessOnCore st c live = (.load ctx, st'))
+    (hNR : st.scheduler.currentOnCore c ≠ some ⟨0⟩) :
     ∃ tid, st.scheduler.currentOnCore c = some tid ∧
       SeLe4n.Kernel.isIdleThreadId tid = false ∧
       ctx = ((st'.getTcb? tid).map (·.fpContext)).getD default ∧
@@ -374,7 +375,8 @@ theorem fpAccessOnCore_load_eq_own_context (st : SystemState) (c : CoreId)
           obtain ⟨hCtx, hSt⟩ := h
           subst hSt
           refine ⟨tid, hCur, by simpa using hIdle, hCtx.symm, ?_⟩
-          simp [fpOwnerOf, setFpOwner]
+          have hT : some tid ≠ some (⟨0⟩ : SeLe4n.ThreadId) := hCur ▸ hNR
+          simp [fpOwnerOf, setFpOwner, hT]
 
 /-- **WS-BP BP7.9: a thread whose live values are on another core is never
 loaded from its stale saved copy** — the access retries until that core has

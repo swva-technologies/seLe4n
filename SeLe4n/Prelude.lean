@@ -192,6 +192,74 @@ theorem optCode_some (t : ThreadId) : optCode (some t) = t.val + 1 := rfl
 theorem optCode_injective {a b : Option ThreadId} (h : optCode a = optCode b) : a = b := by
   rw [← ofOptCode_optCode a, h, ofOptCode_optCode]
 
+/-- A link to a thread as one word, as seL4 stores a pointer: `0` for none (the
+reserved id, `isReserved`, never names a thread), the id itself otherwise.  The
+link is read and written with no arithmetic, so a compiled read of a stored link
+makes no `Nat` operation that could build a big number.  Unlike `optCode` it is
+one-to-one only off the reserved id (`ofLinkCode_linkCode`). -/
+@[inline] def linkCode : Option ThreadId → Nat
+  | none => 0
+  | some t => t.val
+
+/-- The link a word stands for: none at `0`, the thread with that id otherwise. -/
+@[inline] def ofLinkCode (n : Nat) : Option ThreadId :=
+  if n = 0 then none else some ⟨n⟩
+
+theorem ofLinkCode_linkCode (o : Option ThreadId) (h : o ≠ some ⟨0⟩) :
+    ofLinkCode (linkCode o) = o := by
+  rcases o with _ | ⟨_ | k⟩
+  · rfl
+  · exact absurd rfl h
+  · rfl
+
+@[simp] theorem linkCode_ofLinkCode (n : Nat) : linkCode (ofLinkCode n) = n := by
+  unfold ofLinkCode; split <;> simp_all [linkCode]
+
+@[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
+
+@[simp] theorem linkCode_none : linkCode none = 0 := rfl
+
+theorem linkCode_some (t : ThreadId) : linkCode (some t) = t.val := rfl
+
+@[simp] theorem ofLinkCode_eq_none_iff (n : Nat) : ofLinkCode n = none ↔ n = 0 := by
+  unfold ofLinkCode; split <;> simp_all
+
+/-- A link as it reads back once stored: the reserved id reads as none. -/
+@[inline] def linkNorm (o : Option ThreadId) : Option ThreadId := ofLinkCode (linkCode o)
+
+theorem linkNorm_eq_some_iff (o : Option ThreadId) (t : ThreadId) :
+    linkNorm o = some t ↔ o = some t ∧ t.val ≠ 0 := by
+  rcases o with _ | ⟨_ | k⟩ <;> rcases t with ⟨_ | j⟩ <;> simp [linkNorm, linkCode, ofLinkCode]
+
+@[simp] theorem linkNorm_none : linkNorm none = none := rfl
+
+theorem of_linkNorm_eq_some {o : Option ThreadId} {t : ThreadId} (h : linkNorm o = some t) :
+    o = some t := ((linkNorm_eq_some_iff o t).mp h).1
+
+theorem linkNorm_of_ne (o : Option ThreadId) (h : o ≠ some ⟨0⟩) : linkNorm o = o :=
+  ofLinkCode_linkCode o h
+
+/-- Whether link word `n` names thread `t`: present and equal to its id,
+compared with no arithmetic. -/
+@[inline] def linkIs (n : Nat) (t : ThreadId) : Bool := n != 0 && n == t.val
+
+theorem ofLinkCode_eq_some_iff (n : Nat) (t : ThreadId) :
+    ofLinkCode n = some t ↔ linkIs n t = true := by
+  rcases t with ⟨k⟩
+  unfold ofLinkCode linkIs
+  by_cases h : n = 0
+  · subst h; simp
+  · rw [if_neg h]
+    simp only [Option.some.injEq, ThreadId.mk.injEq, Bool.and_eq_true, bne_iff_ne, ne_eq,
+      beq_iff_eq]
+    exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
+
+/-- No link names the reserved id. -/
+theorem ofLinkCode_ne_reserved (n : Nat) : ofLinkCode n ≠ some ⟨0⟩ := by
+  unfold ofLinkCode; split
+  · simp
+  · intro h; cases h; simp_all
+
 /-- L-04/WS-E6: Explicit conversion used at object-store boundaries.
 
 **Design note (deferred validation):** This conversion is unchecked — it does

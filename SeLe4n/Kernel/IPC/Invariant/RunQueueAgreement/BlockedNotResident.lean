@@ -239,7 +239,7 @@ theorem settleThenActivateOnCore_residentCurrent (st : SystemState) (c : CoreId)
   rw [activateThreadOnCore_residentOnCore, PriorityInheritance.settleResidencyOnCore_resident] at h
   rw [activateThreadOnCore_scheduler, PriorityInheritance.settleResidencyOnCore_currentOnCore]
   split at h
-  · exact h
+  · exact ThreadId.of_linkNorm_eq_some h
   · cases h
 
 /-- WS-ZA ZA6.18: **the settle and the activation on core `e` keep a thread

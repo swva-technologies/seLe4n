@@ -154,6 +154,7 @@ theorem settleThenActivateOnCore_currentNotResidentElsewhere {e : CoreId} {pre M
     rw [PriorityInheritance.settleResidencyOnCore_resident] at hR
     split at hR
     · rename_i hT
+      replace hR := ThreadId.of_linkNorm_eq_some hR
       refine ⟨hR, ?_⟩
       cases hI : isIdleThreadId tid
       · rfl
