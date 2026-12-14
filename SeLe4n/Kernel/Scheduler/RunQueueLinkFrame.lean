@@ -815,7 +815,7 @@ def runRemoveEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQue
   let L := st.runLinkOn c t
   if L.queued then
     (st.scheduler.runQueueEndsOnCore c).unlink L.prev L.next L.bucketPrev L.bucketNext L.prio
-      (fun n h => RunQueue.maxPrioCodeWalkBy
+      (fun n h => RunQueue.maxPrioWalkBy
         ((st.runUnlinkLinks t L.prev L.next L.bucketPrev L.bucketNext).runLinkOn c) n h 0)
   else st.scheduler.runQueueEndsOnCore c
 

@@ -4280,7 +4280,7 @@ private def runQueueAgreeOn (st st' : SystemState) (c : CoreId) : Bool :=
   decide (st'.runMaxBucketWalk c = st.runMaxBucketWalk c) &&
   decide (e'.head = e.head) &&
   decide (e'.tail = e.tail) &&
-  decide (e'.maxCode = e.maxCode) &&
+  decide (e'.maxPrio = e.maxPrio) &&
   (w ++ w').all (fun t => decide (st'.runLinkOn c t = st.runLinkOn c t)) &&
   decide (e'.buckets.toList = e.buckets.toList)
 
@@ -4692,8 +4692,8 @@ transition had genuinely written — exactly the remote PIP-chain writes the liv
 private def runRunQueueComparisonChecks : IO Unit := do
   IO.println "--- §5.3b the run-queue comparison ---"
   -- Read through the run-queue links (`runQueueWalk` is the queue's order,
-  -- `queuedPriorityOn` a thread's recorded priority, the kept `maxCode` the
-  -- highest occupied bucket — `maxPriority` is `maxCode - 1`).
+  -- `queuedPriorityOn` a thread's recorded priority, the kept `maxPrio` the
+  -- highest occupied bucket — `maxPriority` is `maxPrio` while the queue holds a thread).
   let w  := oneQueuedOnCore2.runQueueWalk c2
   let w' := reBucketedOnCore2.runQueueWalk c2
   let e  := oneQueuedOnCore2.scheduler.runQueueEndsOnCore c2
@@ -4706,7 +4706,7 @@ private def runRunQueueComparisonChecks : IO Unit := do
   assertBool "NEGATIVE: a `toList` comparison reports these two queues equal"
     (decide (w' = w))
   assertBool "…but the priority bucket really moved"
-    (decide (e'.maxCode ≠ e.maxCode))
+    (decide (e'.maxPrio ≠ e.maxPrio))
   assertBool "…and the per-thread priority with it"
     (decide (reBucketedOnCore2.queuedPriorityOn c2 remoteHomedThread
       ≠ oneQueuedOnCore2.queuedPriorityOn c2 remoteHomedThread))

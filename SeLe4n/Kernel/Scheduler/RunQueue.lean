@@ -119,40 +119,42 @@ theorem endsOf_setEnds (buckets : BucketTable)
 @[inline] def nextOf (links : Links) (t : ThreadId) : Nat :=
   (linkOf links t).next
 
-/-- The highest priority among `l`'s threads as a code (`p + 1`, `0` for none). -/
-def maxPrioCode (lk : ThreadId → RunQueueLink) (l : List ThreadId) : Nat :=
-  l.foldr (fun t m => max ((lk t).prio.val + 1) m) 0
+/-- The highest priority among `l`'s threads, and `0` for an empty list: the
+word is read only where the queue is known to hold a thread (`maxPriority`
+tests the size), so priority 0 needs no offset to tell it from none. -/
+noncomputable def maxPrioOf (lk : ThreadId → RunQueueLink) (l : List ThreadId) : Nat :=
+  l.foldr (fun t m => max (lk t).prio.val m) 0
 
-/-- WS-ZA ZA4.5: the highest priority code along the queue links, read one entry
+/-- WS-ZA ZA4.5: the highest priority along the queue links, read one entry
 at a time from code `c` for at most `n` steps, joined with `acc` — the scan
 `remove` runs when the last thread at the highest priority leaves, with no list
-built (`maxPrioCodeWalkBy_eq`); `lk` is any read of the entries, the ghost
+built (`maxPrioWalkBy_eq`); `lk` is any read of the entries, the ghost
 queue's `links` or the threads' own links in their TCBs. -/
-def maxPrioCodeWalkBy (lk : ThreadId → RunQueueLink) : Nat → Nat → Nat → Nat
+def maxPrioWalkBy (lk : ThreadId → RunQueueLink) : Nat → Nat → Nat → Nat
   | 0, _, acc => acc
   | n + 1, c, acc =>
       if c = 0 then acc
-      else maxPrioCodeWalkBy lk n (lk ⟨c⟩).next (max ((lk ⟨c⟩).prio.val + 1) acc)
+      else maxPrioWalkBy lk n (lk ⟨c⟩).next (max (lk ⟨c⟩).prio.val acc)
 
-theorem maxPrioCodeWalkBy_eq (lk : ThreadId → RunQueueLink) (n c acc : Nat) :
-    maxPrioCodeWalkBy lk n c acc =
-      max acc (maxPrioCode lk (LinkedQueue.walk (fun t => (lk t).next) n c)) := by
+theorem maxPrioWalkBy_eq (lk : ThreadId → RunQueueLink) (n c acc : Nat) :
+    maxPrioWalkBy lk n c acc =
+      max acc (maxPrioOf lk (LinkedQueue.walk (fun t => (lk t).next) n c)) := by
   induction n generalizing c acc with
-  | zero => simp [maxPrioCodeWalkBy, LinkedQueue.walk, maxPrioCode]
+  | zero => simp [maxPrioWalkBy, LinkedQueue.walk, maxPrioOf]
   | succ n ih =>
     by_cases hc : c = 0
-    · subst hc; simp [maxPrioCodeWalkBy, LinkedQueue.walk, maxPrioCode]
-    · simp only [maxPrioCodeWalkBy, LinkedQueue.walk, if_neg hc, ih]
-      simp only [maxPrioCode, List.foldr_cons]
+    · subst hc; simp [maxPrioWalkBy, LinkedQueue.walk, maxPrioOf]
+    · simp only [maxPrioWalkBy, LinkedQueue.walk, if_neg hc, ih]
+      simp only [maxPrioOf, List.foldr_cons]
       omega
 
 /-- WS-ZA ZA4.5: what a run queue's tables and words describe.  `l` is the
 queue of every runnable thread, in the order they joined it; each priority's
 bucket is the queue of `l`'s threads at that priority, in the same order; a
 thread is marked queued exactly when it is in `l`; `size` counts `l` and
-`maxCode` is its highest priority. -/
+`maxPrio` is its highest priority. -/
 structure Layout (links : Links) (buckets : BucketTable)
-    (head tail size maxCode : Nat) (l : List ThreadId) : Prop where
+    (head tail size maxPrio : Nat) (l : List ThreadId) : Prop where
   queue : IsQueue (fun t => (linkOf links t).next) (fun t => (linkOf links t).prev) head tail l
   nodup : l.Nodup
   length : l.length = size
@@ -160,16 +162,16 @@ structure Layout (links : Links) (buckets : BucketTable)
   bucket : ∀ p, IsQueue (fun t => (linkOf links t).bucketNext)
     (fun t => (linkOf links t).bucketPrev) (endsOf buckets p).head (endsOf buckets p).tail
     (l.filter (fun t => (linkOf links t).prio == p))
-  maxCode : maxCode = maxPrioCode (linkOf links) l
+  maxPrio : maxPrio = maxPrioOf (linkOf links) l
 
 /-- The layout's list is the one the forward links read from the head. -/
-theorem Layout.walk_eq {links buckets head tail size maxCode l}
-    (h : Layout links buckets head tail size maxCode l) : walk (nextOf links) size head = l :=
+theorem Layout.walk_eq {links buckets head tail size maxPrio l}
+    (h : Layout links buckets head tail size maxPrio l) : walk (nextOf links) size head = l :=
   h.queue.walk_eq (by rw [h.length]; exact Nat.le_refl _)
 
-theorem Layout.self {links buckets head tail size maxCode l}
-    (h : Layout links buckets head tail size maxCode l) :
-    Layout links buckets head tail size maxCode (walk (nextOf links) size head) := by
+theorem Layout.self {links buckets head tail size maxPrio l}
+    (h : Layout links buckets head tail size maxPrio l) :
+    Layout links buckets head tail size maxPrio (walk (nextOf links) size head) := by
   rw [h.walk_eq]; exact h
 
 end RunQueue
@@ -189,8 +191,8 @@ structure RunQueue where
   head : Nat
   tail : Nat
   size : Nat
-  maxCode : Nat
-  layout : RunQueue.Layout links buckets head tail size maxCode
+  maxPrio : Nat
+  layout : RunQueue.Layout links buckets head tail size maxPrio
     (LinkedQueue.walk (RunQueue.nextOf links) size head)
 
 namespace RunQueue
@@ -208,7 +210,7 @@ theorem layout_empty_tables :
 @[inline] def empty : RunQueue where
   links := fun _ => RunQueueLink.none
   buckets := bucketTableEmpty
-  head := 0; tail := 0; size := 0; maxCode := 0
+  head := 0; tail := 0; size := 0; maxPrio := 0
   layout := layout_empty_tables.self
 
 instance : Inhabited RunQueue where default := empty
@@ -218,7 +220,7 @@ instance : EmptyCollection RunQueue where emptyCollection := empty
 def toList (rq : RunQueue) : List ThreadId := walk (nextOf rq.links) rq.size rq.head
 
 theorem layout_toList (rq : RunQueue) :
-    Layout rq.links rq.buckets rq.head rq.tail rq.size rq.maxCode rq.toList := rq.layout
+    Layout rq.links rq.buckets rq.head rq.tail rq.size rq.maxPrio rq.toList := rq.layout
 
 instance : Repr RunQueue where reprPrec rq _ := repr rq.toList
 
@@ -240,7 +242,7 @@ def atPriority (rq : RunQueue) (prio : Priority) : List ThreadId :=
 
 /-- The highest priority with a queued thread. -/
 @[inline] def maxPriority (rq : RunQueue) : Option Priority :=
-  if rq.maxCode = 0 then none else some ⟨rq.maxCode - 1⟩
+  if rq.size = 0 then none else some ⟨rq.maxPrio⟩
 
 /-- WS-G4/F-P07: the threads at the highest queued priority, `[]` when empty. -/
 @[inline] def maxPriorityBucket (rq : RunQueue) : List ThreadId :=
@@ -279,17 +281,17 @@ theorem decode_lastCode_mem {l : List ThreadId} (h : lastCode 0 l ≠ 0) :
   · exact absurd h0 h
   · rw [hc, decode_code]; exact hz
 
-theorem maxPrioCode_congr {lk lk' : ThreadId → RunQueueLink} {l : List ThreadId}
-    (h : ∀ x ∈ l, (lk' x).prio = (lk x).prio) : maxPrioCode lk' l = maxPrioCode lk l := by
+theorem maxPrioOf_congr {lk lk' : ThreadId → RunQueueLink} {l : List ThreadId}
+    (h : ∀ x ∈ l, (lk' x).prio = (lk x).prio) : maxPrioOf lk' l = maxPrioOf lk l := by
   induction l with
   | nil => rfl
   | cons y r ih =>
-    simp only [maxPrioCode, List.foldr_cons] at ih ⊢
+    simp only [maxPrioOf, List.foldr_cons] at ih ⊢
     rw [h y (List.mem_cons_self ..), ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
 
-theorem maxPrioCode_append_single (lk : ThreadId → RunQueueLink) (l : List ThreadId)
-    (y : ThreadId) : maxPrioCode lk (l ++ [y]) = max (maxPrioCode lk l) ((lk y).prio.val + 1) := by
-  unfold maxPrioCode
+theorem maxPrioOf_append_single (lk : ThreadId → RunQueueLink) (l : List ThreadId)
+    (y : ThreadId) : maxPrioOf lk (l ++ [y]) = max (maxPrioOf lk l) (lk y).prio.val := by
+  unfold maxPrioOf
   induction l with
   | nil => simp
   | cons z r ih => simp only [List.cons_append, List.foldr_cons, ih]; omega
@@ -381,12 +383,12 @@ theorem code_ne_end {l : List ThreadId} {e : Nat} (he : e = lastCode 0 l) {t : T
   exact ht hm
 
 /-- Appending a thread not in the queue at priority `p`. -/
-theorem layout_append {links buckets head tail size maxCode l}
-    (hL : Layout links buckets head tail size maxCode l)
+theorem layout_append {links buckets head tail size maxPrio l}
+    (hL : Layout links buckets head tail size maxPrio l)
     (t : ThreadId) (p : Priority) (ht : t ∉ l) (ht0 : t.val ≠ 0) :
     Layout (appendLinks links t p tail (endsOf buckets p).tail)
       (setEnds buckets p (appendEnds t (endsOf buckets p).tail))
-      (if tail = 0 then code t else head) (code t) (size + 1) (max maxCode (p.val + 1))
+      (if tail = 0 then code t else head) (code t) (size + 1) (max maxPrio p.val)
       (l ++ [t]) := by
   obtain ⟨btail, hbt⟩ : ∃ b, b = (endsOf buckets p).tail := ⟨_, rfl⟩
   rw [← hbt]
@@ -447,17 +449,17 @@ theorem layout_append {links buckets head tail size maxCode l}
         have h2 := (List.mem_filter.mp hxp).2
         simp at h1 h2; exact hq (h1.symm.trans h2)
       · rw [hlk, if_neg (hne x (List.mem_filter.mp hx).1)]
-  · rw [maxPrioCode_append_single, maxPrioCode_congr hprio, ← hL.maxCode, hlk, if_pos rfl]
+  · rw [maxPrioOf_append_single, maxPrioOf_congr hprio, ← hL.maxPrio, hlk, if_pos rfl]
 
-theorem maxPrioCode_append (lk : ThreadId → RunQueueLink) (A B : List ThreadId) :
-    maxPrioCode lk (A ++ B) = max (maxPrioCode lk A) (maxPrioCode lk B) := by
-  unfold maxPrioCode
+theorem maxPrioOf_append (lk : ThreadId → RunQueueLink) (A B : List ThreadId) :
+    maxPrioOf lk (A ++ B) = max (maxPrioOf lk A) (maxPrioOf lk B) := by
+  unfold maxPrioOf
   induction A with
   | nil => simp
   | cons z r ih => simp only [List.cons_append, List.foldr_cons, ih]; omega
 
-theorem maxPrioCode_cons (lk : ThreadId → RunQueueLink) (z : ThreadId) (r : List ThreadId) :
-    maxPrioCode lk (z :: r) = max ((lk z).prio.val + 1) (maxPrioCode lk r) := rfl
+theorem maxPrioOf_cons (lk : ThreadId → RunQueueLink) (z : ThreadId) (r : List ThreadId) :
+    maxPrioOf lk (z :: r) = max (lk z).prio.val (maxPrioOf lk r) := rfl
 
 /-- WS-ZA ZA6.29: the links after `t` joins at priority `p` **ahead of** the
 queue's first thread (code `head`) and its bucket's first (code `bhead`), seL4's
@@ -517,12 +519,12 @@ theorem code_ne_head {l : List ThreadId} {e : Nat} (he : e = lastCode 0 l.revers
 
 /-- **Prepending a thread not in the queue at priority `p`** (WS-ZA ZA6.29): the
 queue of `t :: l`, `t` first in its bucket. -/
-theorem layout_prepend {links buckets head tail size maxCode l}
-    (hL : Layout links buckets head tail size maxCode l)
+theorem layout_prepend {links buckets head tail size maxPrio l}
+    (hL : Layout links buckets head tail size maxPrio l)
     (t : ThreadId) (p : Priority) (ht : t ∉ l) (ht0 : t.val ≠ 0) :
     Layout (prependLinks links t p head (endsOf buckets p).head)
       (setEnds buckets p (prependEnds t (endsOf buckets p).head))
-      (code t) (if head = 0 then code t else tail) (size + 1) (max maxCode (p.val + 1))
+      (code t) (if head = 0 then code t else tail) (size + 1) (max maxPrio p.val)
       (t :: l) := by
   obtain ⟨bhead, hbh⟩ : ∃ b, b = (endsOf buckets p).head := ⟨_, rfl⟩
   rw [← hbh]
@@ -584,15 +586,15 @@ theorem layout_prepend {links buckets head tail size maxCode l}
         have h1 := (List.mem_filter.mp hx).2
         have h2 := (List.mem_filter.mp hxp).2
         simp at h1 h2; exact hq (h1.symm.trans h2)
-  · rw [maxPrioCode_cons, maxPrioCode_congr hprio, ← hL.maxCode, hlk, if_pos rfl]
+  · rw [maxPrioOf_cons, maxPrioOf_congr hprio, ← hL.maxPrio, hlk, if_pos rfl]
     simp only; omega
 
-theorem le_maxPrioCode {lk : ThreadId → RunQueueLink} {l : List ThreadId} {z : ThreadId}
-    (hz : z ∈ l) : (lk z).prio.val + 1 ≤ maxPrioCode lk l := by
+theorem le_maxPrioOf {lk : ThreadId → RunQueueLink} {l : List ThreadId} {z : ThreadId}
+    (hz : z ∈ l) : (lk z).prio.val ≤ maxPrioOf lk l := by
   induction l with
   | nil => simp at hz
   | cons y r ih =>
-    rw [maxPrioCode_cons]
+    rw [maxPrioOf_cons]
     rcases List.mem_cons.mp hz with rfl | h
     · omega
     · have := ih h; omega
@@ -678,10 +680,10 @@ theorem filter_mid_neg {A B : List ThreadId} {t : ThreadId} {f : ThreadId → Bo
 
 /-- Unlinking the member `t` of `A ++ t :: B`; the new maximum `M` is any word
 equal to the remaining threads' highest priority. -/
-theorem layout_unlink {links buckets head tail size maxCode} {A B : List ThreadId} {t : ThreadId}
-    (hL : Layout links buckets head tail size maxCode (A ++ t :: B))
+theorem layout_unlink {links buckets head tail size maxPrio} {A B : List ThreadId} {t : ThreadId}
+    (hL : Layout links buckets head tail size maxPrio (A ++ t :: B))
     (M : Nat)
-    (hM : M = maxPrioCode (linkOf links) (A ++ B)) :
+    (hM : M = maxPrioOf (linkOf links) (A ++ B)) :
     let x := linkOf links t
     Layout (unlinkLinks links t x.prev x.next x.bucketPrev x.bucketNext)
       (setEnds buckets x.prio (unlinkEnds x.bucketPrev x.bucketNext))
@@ -775,9 +777,9 @@ theorem layout_unlink {links buckets head tail size maxCode} {A B : List ThreadI
           (hmemCode _ z ((hL.bucket q).ne_zero hz) hc))
         have : (linkOf links z).prio = x.prio := by simpa [fp] using hm.2
         exact hq (hzq'.symm.trans this)
-  · rw [hM]; exact (maxPrioCode_congr hprio).symm
+  · rw [hM]; exact (maxPrioOf_congr hprio).symm
 
-theorem Layout.with_maxCode {links buckets head tail size M M' l}
+theorem Layout.with_maxPrio {links buckets head tail size M M' l}
     (h : Layout links buckets head tail size M l) (e : M = M') :
     Layout links buckets head tail size M' l := e ▸ h
 
@@ -792,7 +794,7 @@ noncomputable def insert (rq : RunQueue) (tid : ThreadId) (prio : Priority) : Ru
       head := if rq.tail = 0 then code tid else rq.head
       tail := code tid
       size := rq.size + 1
-      maxCode := max rq.maxCode (prio.val + 1)
+      maxPrio := max rq.maxPrio prio.val
       layout := (layout_append rq.layout tid prio
         (fun h => hc (.inl ((rq.layout.queued tid).mpr h))) (fun e => hc (.inr e))).self }
 
@@ -834,7 +836,7 @@ def insertHead (rq : RunQueue) (tid : ThreadId) (prio : Priority) : RunQueue :=
       head := code tid
       tail := if rq.head = 0 then code tid else rq.tail
       size := rq.size + 1
-      maxCode := max rq.maxCode (prio.val + 1)
+      maxPrio := max rq.maxPrio prio.val
       layout := (layout_prepend rq.layout tid prio
         (fun h => hc (.inl ((rq.layout.queued tid).mpr h))) (fun e => hc (.inr e))).self }
 
@@ -873,19 +875,19 @@ theorem links_insertHead_of_not_contains {rq : RunQueue} {t : ThreadId} (h : rq.
     (rq.insertHead t p).links = prependLinks rq.links t p rq.head (endsOf rq.buckets p).head := by
   unfold insertHead; rw [dif_neg (by rw [h]; simpa using h0)]
 
-theorem maxPrioCode_mid (lk : ThreadId → RunQueueLink) (A B : List ThreadId) (t : ThreadId) :
-    maxPrioCode lk (A ++ t :: B) = max (maxPrioCode lk (A ++ B)) ((lk t).prio.val + 1) := by
-  rw [maxPrioCode_append, maxPrioCode_cons, maxPrioCode_append]; omega
+theorem maxPrioOf_mid (lk : ThreadId → RunQueueLink) (A B : List ThreadId) (t : ThreadId) :
+    maxPrioOf lk (A ++ t :: B) = max (maxPrioOf lk (A ++ B)) (lk t).prio.val := by
+  rw [maxPrioOf_append, maxPrioOf_cons, maxPrioOf_append]; omega
 
 /-- When the leaving thread `t` shares its bucket, or was not at the highest
 priority, the highest priority is unchanged by its leaving. -/
-theorem maxCode_unlink_keep {links buckets head tail size maxCode} {A B : List ThreadId}
-    {t : ThreadId} (hL : Layout links buckets head tail size maxCode (A ++ t :: B))
+theorem maxPrio_unlink_keep {links buckets head tail size maxPrio} {A B : List ThreadId}
+    {t : ThreadId} (hL : Layout links buckets head tail size maxPrio (A ++ t :: B))
     (hn : ¬((linkOf links t).bucketPrev = 0 ∧ (linkOf links t).bucketNext = 0 ∧
-      maxCode = (linkOf links t).prio.val + 1)) :
-    maxCode = maxPrioCode (linkOf links) (A ++ B) := by
-  have hmax := hL.maxCode
-  rw [maxPrioCode_mid] at hmax
+      maxPrio = (linkOf links t).prio.val)) :
+    maxPrio = maxPrioOf (linkOf links) (A ++ B) := by
+  have hmax := hL.maxPrio
+  rw [maxPrioOf_mid] at hmax
   let fp := fun z => (linkOf links z).prio == (linkOf links t).prio
   have hBq := hL.bucket (linkOf links t).prio
   rw [filter_mid (f := fp) (by simp [fp])] at hBq
@@ -896,7 +898,7 @@ theorem maxCode_unlink_keep {links buckets head tail size maxCode} {A B : List T
     have hm := decode_lastCode_mem (l := L) (by rw [← hc]; exact code_ne_zero hz0)
     rwa [← hc, decode_code] at hm
   by_cases hb : (linkOf links t).bucketPrev = 0 ∧ (linkOf links t).bucketNext = 0
-  · have hm : maxCode ≠ (linkOf links t).prio.val + 1 := fun e => hn ⟨hb.1, hb.2, e⟩
+  · have hm : maxPrio ≠ (linkOf links t).prio.val := fun e => hn ⟨hb.1, hb.2, e⟩
     omega
   · -- some other thread of the bucket remains
     have : ∃ z ∈ A ++ B, (linkOf links z).prio = (linkOf links t).prio := by
@@ -911,7 +913,7 @@ theorem maxCode_unlink_keep {links buckets head tail size maxCode} {A B : List T
         obtain ⟨hz, hzp⟩ := List.mem_filter.mp hm
         exact ⟨_, List.mem_append_left _ hz, by simpa [fp] using hzp⟩
     obtain ⟨z, hz, hzp⟩ := this
-    have := le_maxPrioCode (lk := linkOf links) hz
+    have := le_maxPrioOf (lk := linkOf links) hz
     rw [hzp] at this
     omega
 
@@ -923,7 +925,7 @@ theorem split_of_contains (rq : RunQueue) {tid : ThreadId} (hc : rq.contains tid
 /-- Dequeue `tid`; a thread not queued leaves the queue unchanged.  Its four
 links are read before any entry is written, so its entry is held by no other
 reference when it is marked not queued.  The highest priority is recomputed
-(`maxPrioCode` over the remaining threads) only when `tid` was alone at the
+(`maxPrioOf` over the remaining threads) only when `tid` was alone at the
 highest priority. -/
 noncomputable def remove (rq : RunQueue) (tid : ThreadId) : RunQueue :=
   if hc : rq.contains tid then
@@ -940,21 +942,21 @@ noncomputable def remove (rq : RunQueue) (tid : ThreadId) : RunQueue :=
       head := head'
       tail := if nx = 0 then pv else rq.tail
       size := rq.size - 1
-      maxCode := if bpv = 0 ∧ bnx = 0 ∧ rq.maxCode = p.val + 1
-        then maxPrioCodeWalkBy links' (rq.size - 1) head' 0
-        else rq.maxCode
+      maxPrio := if bpv = 0 ∧ bnx = 0 ∧ rq.maxPrio = p.val
+        then maxPrioWalkBy links' (rq.size - 1) head' 0
+        else rq.maxPrio
       layout := by
         obtain ⟨A, B, hAB⟩ := rq.split_of_contains hc
         have hL := rq.layout
         rw [show walk (nextOf rq.links) rq.size rq.head = rq.toList from rfl, hAB] at hL
         have h0 := layout_unlink hL _ rfl
         apply Layout.self
-        refine h0.with_maxCode ?_
+        refine h0.with_maxPrio ?_
         split
         · next hm =>
-          rw [maxPrioCodeWalkBy_eq, Nat.zero_max]
-          exact h0.maxCode.trans (congrArg (maxPrioCode (linkOf _)) h0.walk_eq.symm)
-        · next hm => exact (maxCode_unlink_keep hL hm).symm }
+          rw [maxPrioWalkBy_eq, Nat.zero_max]
+          exact h0.maxPrio.trans (congrArg (maxPrioOf (linkOf _)) h0.walk_eq.symm)
+        · next hm => exact (maxPrio_unlink_keep hL hm).symm }
   else rq
 
 theorem filter_ne_mid {A B : List ThreadId} {t : ThreadId} (h : (A ++ t :: B).Nodup) :
@@ -1029,7 +1031,7 @@ noncomputable def rotateToBack (rq : RunQueue) (tid : ThreadId) : RunQueue :=
       head := if tail1 = 0 then code tid else head1
       tail := code tid
       size := rq.size
-      maxCode := rq.maxCode
+      maxPrio := rq.maxPrio
       layout := by
         obtain ⟨A, B, hAB⟩ := rq.split_of_contains hc
         have hL := rq.layout
@@ -1044,9 +1046,9 @@ noncomputable def rotateToBack (rq : RunQueue) (tid : ThreadId) : RunQueue :=
         have h1 := layout_append h0
           tid (linkOf rq.links tid).prio htAB (hL.queue.ne_zero (by simp))
         apply Layout.self
-        refine (h1.with_size ?_).with_maxCode ?_
+        refine (h1.with_size ?_).with_maxPrio ?_
         · have := hL.length; simp at this; omega
-        · have := hL.maxCode; rw [maxPrioCode_mid] at this; rw [this] }
+        · have := hL.maxPrio; rw [maxPrioOf_mid] at this; rw [this] }
   else rq
 
 -- ============================================================================
@@ -1334,23 +1336,17 @@ theorem priorityOf_isSome_iff (rq : RunQueue) (tid : ThreadId) :
 @[simp] theorem priorityOf_empty (tid : ThreadId) : (empty : RunQueue).priorityOf tid = none :=
   priorityOf_none_of_not_mem _ _ (not_mem_empty tid)
 
-theorem maxPrioCode_attained (lk : ThreadId → RunQueueLink) :
-    ∀ (l : List ThreadId), l ≠ [] → ∃ z ∈ l, maxPrioCode lk l = (lk z).prio.val + 1
+theorem maxPrioOf_attained (lk : ThreadId → RunQueueLink) :
+    ∀ (l : List ThreadId), l ≠ [] → ∃ z ∈ l, maxPrioOf lk l = (lk z).prio.val
   | [], h => absurd rfl h
   | y :: r, _ => by
-    rw [maxPrioCode_cons]
+    rw [maxPrioOf_cons]
     by_cases hr : r = []
-    · subst hr; exact ⟨y, by simp, by simp [maxPrioCode]⟩
-    · obtain ⟨z, hz, e⟩ := maxPrioCode_attained lk r hr
-      by_cases hle : (lk y).prio.val + 1 ≥ maxPrioCode lk r
+    · subst hr; exact ⟨y, by simp, by simp [maxPrioOf]⟩
+    · obtain ⟨z, hz, e⟩ := maxPrioOf_attained lk r hr
+      by_cases hle : (lk y).prio.val ≥ maxPrioOf lk r
       · exact ⟨y, List.mem_cons_self .., by omega⟩
       · exact ⟨z, List.mem_cons_of_mem _ hz, by omega⟩
-
-theorem maxPrioCode_eq_zero_iff (lk : ThreadId → RunQueueLink) (l : List ThreadId) :
-    maxPrioCode lk l = 0 ↔ l = [] := by
-  cases l with
-  | nil => simp [maxPrioCode]
-  | cons y r => simp only [maxPrioCode_cons, reduceCtorEq, iff_false]; omega
 
 theorem atPriority_eq_filter (rq : RunQueue) (prio : Priority) :
     rq.atPriority prio = rq.toList.filter (fun t => rq.priorityOf t == some prio) := by
@@ -1364,12 +1360,11 @@ theorem mem_atPriority (rq : RunQueue) (prio : Priority) (t : ThreadId) :
   rw [atPriority_eq_filter, List.mem_filter, mem_toList_iff_mem]; simp
 
 theorem maxPriority_eq_none_iff (rq : RunQueue) : rq.maxPriority = none ↔ rq.toList = [] := by
-  have hM : rq.maxCode = maxPrioCode (linkOf rq.links) rq.toList := rq.layout.maxCode
-  have hz := maxPrioCode_eq_zero_iff (linkOf rq.links) rq.toList
+  have hL : rq.toList.length = rq.size := rq.layout.length
   unfold maxPriority
   split
-  · next h => simp only [true_iff]; exact hz.mp (hM ▸ h)
-  · next h => simp only [reduceCtorEq, false_iff]; intro e; exact h (hM ▸ hz.mpr e)
+  · next h => simp only [true_iff]; exact List.eq_nil_of_length_eq_zero (hL.trans h)
+  · next h => simp only [reduceCtorEq, false_iff]; intro e; rw [e] at hL; exact h hL.symm
 
 /-- The highest priority is a queued thread's priority, and no queued thread's
 priority exceeds it. -/
@@ -1381,9 +1376,11 @@ theorem maxPriority_spec (rq : RunQueue) (prio : Priority) (h : rq.maxPriority =
   · cases h
   · next hne =>
     cases h
-    have hM : rq.maxCode = maxPrioCode (linkOf rq.links) rq.toList := rq.layout.maxCode
-    have hl : rq.toList ≠ [] := fun e => hne (by rw [hM, e]; rfl)
-    obtain ⟨z, hz, e⟩ := maxPrioCode_attained (linkOf rq.links) _ hl
+    have hM : rq.maxPrio = maxPrioOf (linkOf rq.links) rq.toList := rq.layout.maxPrio
+    have hl : rq.toList ≠ [] := fun e => hne (by
+      have hL : rq.toList.length = rq.size := rq.layout.length
+      rw [e] at hL; exact hL.symm)
+    obtain ⟨z, hz, e⟩ := maxPrioOf_attained (linkOf rq.links) _ hl
     have hcz : rq.contains z = true := (rq.mem_toList_iff_mem z).mp hz
     refine ⟨⟨z, hcz, ?_⟩, fun t q ht => ?_⟩
     · simp only [priorityOf, hcz, ↓reduceIte, Option.some.injEq]
@@ -1393,7 +1390,7 @@ theorem maxPriority_spec (rq : RunQueue) (prio : Priority) (h : rq.maxPriority =
       split at ht
       · next hct =>
         cases ht
-        have := le_maxPrioCode (lk := linkOf rq.links) ((rq.mem_toList_iff_mem t).mpr hct)
+        have := le_maxPrioOf (lk := linkOf rq.links) ((rq.mem_toList_iff_mem t).mpr hct)
         simp only; omega
       · cases ht
 
@@ -1696,11 +1693,11 @@ theorem walk_of_agree (rq : RunQueue) {lk : ThreadId → RunQueueLink}
     hL.queue
   exact hq.walk_eq (Nat.le_of_eq hL.length)
 
-theorem maxPrioCode_of_agree (rq : RunQueue) {lk : ThreadId → RunQueueLink}
+theorem maxPrioOf_of_agree (rq : RunQueue) {lk : ThreadId → RunQueueLink}
     (h : ∀ x, lk x = rq.queuedLink x) :
-    maxPrioCode lk rq.toList = rq.maxCode := by
-  rw [rq.layout_toList.maxCode]
-  refine maxPrioCode_congr (fun x hx => ?_)
+    maxPrioOf lk rq.toList = rq.maxPrio := by
+  rw [rq.layout_toList.maxPrio]
+  refine maxPrioOf_congr (fun x hx => ?_)
   rw [h x, queuedLink_of_contains ((rq.mem_toList_iff_mem x).mp hx)]
 
 /-- A queued thread's links name neither itself nor any thread off the queue. -/
@@ -1755,18 +1752,18 @@ theorem remove_fields (rq : RunQueue) {t : ThreadId} (hc : rq.contains t = true)
     (rq.remove t).head = head' ∧
     (rq.remove t).tail = (if x.next = 0 then x.prev else rq.tail) ∧
     (rq.remove t).size = rq.size - 1 ∧
-    (rq.remove t).maxCode =
-      (if x.bucketPrev = 0 ∧ x.bucketNext = 0 ∧ rq.maxCode = x.prio.val + 1 then
-        maxPrioCodeWalkBy (unlinkLinks rq.links t x.prev x.next x.bucketPrev x.bucketNext)
+    (rq.remove t).maxPrio =
+      (if x.bucketPrev = 0 ∧ x.bucketNext = 0 ∧ rq.maxPrio = x.prio.val then
+        maxPrioWalkBy (unlinkLinks rq.links t x.prev x.next x.bucketPrev x.bucketNext)
           (rq.size - 1) head' 0
-      else rq.maxCode) := by
+      else rq.maxPrio) := by
   unfold remove; rw [dif_pos hc]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Two queues with the same tables and words are the same queue. -/
 theorem ext_fields {a b : RunQueue} (h1 : a.links = b.links) (h2 : a.buckets = b.buckets)
     (h3 : a.head = b.head) (h4 : a.tail = b.tail) (h5 : a.size = b.size)
-    (h6 : a.maxCode = b.maxCode) : a = b := by
+    (h6 : a.maxPrio = b.maxPrio) : a = b := by
   cases a; cases b; simp only at h1 h2 h3 h4 h5 h6; subst h1 h2 h3 h4 h5 h6; rfl
 
 /-- Moving a queued thread to the back is dequeueing it and enqueueing it again
@@ -1782,11 +1779,11 @@ theorem rotateToBack_eq_remove_insert (rq : RunQueue) {t : ThreadId} (hc : rq.co
   have hlen := hL.length
   have hrl : (rq.remove t).toList = A ++ B := by
     rw [toList_remove, hAB, filter_ne_mid (hAB ▸ rq.toList_nodup)]
-  have hmaxR : (rq.remove t).maxCode = maxPrioCode (linkOf rq.links) (A ++ B) := by
-    rw [(rq.remove t).layout_toList.maxCode, hrl, hLk]
-    exact maxPrioCode_congr (fun x _ => prio_unlinkLinks t _ _ _ _ x)
-  have hmax : rq.maxCode = max (rq.remove t).maxCode ((linkOf rq.links t).prio.val + 1) := by
-    rw [hL.maxCode, maxPrioCode_mid, hmaxR]
+  have hmaxR : (rq.remove t).maxPrio = maxPrioOf (linkOf rq.links) (A ++ B) := by
+    rw [(rq.remove t).layout_toList.maxPrio, hrl, hLk]
+    exact maxPrioOf_congr (fun x _ => prio_unlinkLinks t _ _ _ _ x)
+  have hmax : rq.maxPrio = max (rq.remove t).maxPrio (linkOf rq.links t).prio.val := by
+    rw [hL.maxPrio, maxPrioOf_mid, hmaxR]
   unfold rotateToBack insert
   rw [dif_pos hc, dif_neg (by rw [hnc]; simpa using rq.ne_zero_of_contains hc)]
   apply ext_fields
@@ -1813,12 +1810,12 @@ structure RunQueueEnds where
   head : Nat
   tail : Nat
   size : Nat
-  maxCode : Nat
+  maxPrio : Nat
 
 namespace RunQueue
 
 /-- The ends a run queue keeps: every field but the links and the proofs. -/
-def ends (rq : RunQueue) : RunQueueEnds := ⟨rq.buckets, rq.head, rq.tail, rq.size, rq.maxCode⟩
+def ends (rq : RunQueue) : RunQueueEnds := ⟨rq.buckets, rq.head, rq.tail, rq.size, rq.maxPrio⟩
 
 end RunQueue
 
@@ -1832,7 +1829,7 @@ record on every call). -/
 instance : Inhabited RunQueueEnds where default := empty
 
 instance : Repr RunQueueEnds where
-  reprPrec e _ := repr (e.head, e.tail, e.size, e.maxCode)
+  reprPrec e _ := repr (e.head, e.tail, e.size, e.maxPrio)
 
 end RunQueueEnds
 end SeLe4n.Kernel

@@ -952,8 +952,7 @@ place. -/
 def chooseThreadEffectiveOnCoreCodeWalk (st : SystemState) (c : CoreId) : Nat :=
   let e := st.scheduler.runQueueEndsOnCore c
   let dom := st.scheduler.activeDomainOnCore c
-  let bucketHead := if e.maxCode = 0 then 0
-    else (RunQueue.endsOf e.buckets ⟨e.maxCode - 1⟩).head
+  let bucketHead := (RunQueue.endsOf e.buckets ⟨e.maxPrio⟩).head
   match chooseOnLinksCode st dom c true e.size bucketHead false default default default with
   | 0 => chooseOnLinksCode st dom c false e.size e.head false default default default
   | k => k

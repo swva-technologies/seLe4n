@@ -790,7 +790,7 @@ cancelled as seL4's `suspend` cancels it.  What a thread's finalisation leaves, 
 loop deletes its space slots.  Of the run-queue fields only the core code is
 read: a thread whose core code is zero is on no core's queue, and its four
 neighbour codes are then masked by every reader (`TCB.runLinkOn`,
-`runMaxCodeWalk`, the compiled dequeue), so no invariant holds them at zero and
+`runMaxPrioWalk`, the compiled dequeue), so no invariant holds them at zero and
 the guard does not read them; the retire erases the record with them. -/
 @[inline] def threadLinksQuiescent (t : TCB) : Bool :=
   t.threadState == .Inactive && t.ipcStateCode == 0 && t.ipcObjectCode == 0 &&

@@ -88,7 +88,7 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.prepend (e : RunQueueEnds) (t : SeLe4n.Thr
     head := code t
     tail := if e.head = 0 then code t else e.tail
     size := e.size + 1
-    maxCode := max e.maxCode (p.val + 1) }
+    maxPrio := max e.maxPrio p.val }
 
 /-- The compiled `RunQueueEnds.prepend`: the ends taken apart before the bucket
 table is rewritten, so exclusively owned ends are rewritten in place. -/
@@ -98,7 +98,7 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.prependImpl (e : RunQueueEnds) (t : SeLe4n
   | ⟨b, h, tl, s, m⟩ =>
     let bhead := (RunQueue.endsOf b p).head
     ⟨RunQueue.setEnds b p (RunQueue.prependEnds t bhead), code t, if h = 0 then code t else tl,
-      s + 1, max m (p.val + 1)⟩
+      s + 1, max m p.val⟩
 
 @[csimp] theorem _root_.SeLe4n.Kernel.RunQueueEnds.prepend_eq_impl :
     @RunQueueEnds.prepend = @RunQueueEnds.prependImpl := by

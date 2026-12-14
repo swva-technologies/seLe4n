@@ -596,12 +596,12 @@ def runQueueWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
 
 /-- WS-ZA ZA4.5: core `c`'s highest occupied priority bucket in order, walked
 along the threads' bucket links from that bucket's head; empty when the core's
-queue is. -/
+queue is, since the walk is bounded by the queue's size, so the bucket word is
+read with no test for an empty queue. -/
 def runMaxBucketWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
   walk (fun t => (st.runLinkOn c t).bucketNext) (st.scheduler.runQueueEndsOnCore c).size
-    (if (st.scheduler.runQueueEndsOnCore c).maxCode = 0 then 0
-      else (RunQueue.endsOf (st.scheduler.runQueueEndsOnCore c).buckets
-        ⟨(st.scheduler.runQueueEndsOnCore c).maxCode - 1⟩).head)
+    (RunQueue.endsOf (st.scheduler.runQueueEndsOnCore c).buckets
+      ⟨(st.scheduler.runQueueEndsOnCore c).maxPrio⟩).head
 
 namespace runQueueRefinedOnCore
 
@@ -650,8 +650,8 @@ theorem tail (h : st.runQueueRefinedOnCore c) :
 theorem size (h : st.runQueueRefinedOnCore c) :
     (st.scheduler.runQueueEndsOnCore c).size = (st.scheduler.runQueueOnCore c).size := by
   rw [h.1]; rfl
-theorem maxCode (h : st.runQueueRefinedOnCore c) :
-    (st.scheduler.runQueueEndsOnCore c).maxCode = (st.scheduler.runQueueOnCore c).maxCode := by
+theorem maxPrio (h : st.runQueueRefinedOnCore c) :
+    (st.scheduler.runQueueEndsOnCore c).maxPrio = (st.scheduler.runQueueOnCore c).maxPrio := by
   rw [h.1]; rfl
 theorem buckets (h : st.runQueueRefinedOnCore c) :
     (st.scheduler.runQueueEndsOnCore c).buckets = (st.scheduler.runQueueOnCore c).buckets := by
@@ -710,11 +710,10 @@ theorem runQueueWalk_eq (h : st.runQueueRefinedOnCore c) :
 theorem runMaxBucketWalk_eq (h : st.runQueueRefinedOnCore c) :
     st.runMaxBucketWalk c = (st.scheduler.runQueueOnCore c).maxPriorityBucket := by
   unfold runMaxBucketWalk RunQueue.maxPriorityBucket RunQueue.maxPriority
-  rw [h.maxCode]
-  split
-  · show walk _ _ 0 = []
-    cases (st.scheduler.runQueueEndsOnCore c).size <;> rfl
-  · exact h.bucket_walk_eq _
+  rw [h.maxPrio]
+  by_cases h0 : (st.scheduler.runQueueOnCore c).size = 0
+  · rw [if_pos h0, h.size, h0]; rfl
+  · rw [if_neg h0]; exact h.bucket_walk_eq _
 
 end runQueueRefinedOnCore
 
@@ -781,7 +780,7 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.append (e : RunQueueEnds) (t : SeLe4n.Thre
     head := if e.tail = 0 then code t else e.head
     tail := code t
     size := e.size + 1
-    maxCode := max e.maxCode (p.val + 1) }
+    maxPrio := max e.maxPrio p.val }
 
 /-- WS-ZA ZA4.5: the compiled `RunQueueEnds.append`.  The ends are taken apart
 before the bucket table is rewritten, so on exclusively owned ends the table
@@ -793,7 +792,7 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.appendImpl (e : RunQueueEnds) (t : SeLe4n.
   | ⟨b, h, tl, s, m⟩ =>
     let btail := (RunQueue.endsOf b p).tail
     ⟨RunQueue.setEnds b p (RunQueue.appendEnds t btail), if tl = 0 then code t else h, code t,
-      s + 1, max m (p.val + 1)⟩
+      s + 1, max m p.val⟩
 
 @[csimp] theorem _root_.SeLe4n.Kernel.RunQueueEnds.append_eq_impl :
     @RunQueueEnds.append = @RunQueueEnds.appendImpl := by
@@ -1729,7 +1728,7 @@ theorem runUnlinkLinks_runLinkOn (st : SystemState) (t : SeLe4n.ThreadId) (pv nx
       (RunQueueLink.withNextIfQueued_none _) hZ]
 
 /-- The ends of a queue once the thread with links `pv`, `nx`, `bpv`, `bnx` at
-priority `p` leaves it; `walkMax` is the highest priority code left, read only
+priority `p` leaves it; `walkMax` is the highest priority left, read only
 when the leaving thread was alone at the highest priority.  As `RunQueue.remove`. -/
 def _root_.SeLe4n.Kernel.RunQueueEnds.unlink (e : RunQueueEnds) (pv nx bpv bnx : Nat)
     (p : SeLe4n.Priority) (walkMax : Nat → Nat → Nat) : RunQueueEnds :=
@@ -1738,8 +1737,8 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.unlink (e : RunQueueEnds) (pv nx bpv bnx :
     head := head'
     tail := if nx = 0 then pv else e.tail
     size := e.size - 1
-    maxCode := if bpv = 0 ∧ bnx = 0 ∧ e.maxCode = p.val + 1 then walkMax (e.size - 1) head'
-      else e.maxCode }
+    maxPrio := if bpv = 0 ∧ bnx = 0 ∧ e.maxPrio = p.val then walkMax (e.size - 1) head'
+      else e.maxPrio }
 
 /-- WS-ZA ZA4.5: dequeue `t` from core `c` — `RunQueue.remove` on the core's
 queue, written through the threads; a thread not queued there is left alone. -/
@@ -1748,41 +1747,41 @@ noncomputable def runRemoveOnCore (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   let st' := if L.queued then
       let st5 := st.runUnlinkLinks t L.prev L.next L.bucketPrev L.bucketNext
       let e' := (st5.scheduler.runQueueEndsOnCore c).unlink L.prev L.next L.bucketPrev
-        L.bucketNext L.prio (fun n h => RunQueue.maxPrioCodeWalkBy (st5.runLinkOn c) n h 0)
+        L.bucketNext L.prio (fun n h => RunQueue.maxPrioWalkBy (st5.runLinkOn c) n h 0)
       { st5 with scheduler := st5.scheduler.setRunQueueEndsOnCore c e' }
     else st
   let rq := (st'.scheduler.runQueueOnCore c).remove t
   { st' with scheduler := st'.scheduler.setRunQueueOnCore c rq }
 
-/-- WS-ZA ZA4.5: `maxPrioCodeWalkBy (st.runLinkOn c)` as compiled: each thread's
+/-- WS-ZA ZA4.5: `maxPrioWalkBy (st.runLinkOn c)` as compiled: each thread's
 priority and successor read straight off its TCB, with no link record built
-(`runMaxCodeWalk_eq`). -/
-def runMaxCodeWalk (st : SystemState) (c : CoreId) : Nat → Nat → Nat → Nat
+(`runMaxPrioWalk_eq`). -/
+def runMaxPrioWalk (st : SystemState) (c : CoreId) : Nat → Nat → Nat → Nat
   | 0, _, acc => acc
   | n + 1, k, acc =>
       if k = 0 then acc else
       match st.getTcb? ⟨k⟩ with
       | some tcb =>
           if tcb.runCoreCode = c.val then
-            runMaxCodeWalk st c n tcb.runNextCode (max (tcb.runPrio.val + 1) acc)
-          else runMaxCodeWalk st c n 0 (max 1 acc)
-      | none => runMaxCodeWalk st c n 0 (max 1 acc)
+            runMaxPrioWalk st c n tcb.runNextCode (max tcb.runPrio.val acc)
+          else runMaxPrioWalk st c n 0 acc
+      | none => runMaxPrioWalk st c n 0 acc
 
-theorem runMaxCodeWalk_eq (st : SystemState) (c : CoreId) (n k acc : Nat) :
-    st.runMaxCodeWalk c n k acc = RunQueue.maxPrioCodeWalkBy (st.runLinkOn c) n k acc := by
+theorem runMaxPrioWalk_eq (st : SystemState) (c : CoreId) (n k acc : Nat) :
+    st.runMaxPrioWalk c n k acc = RunQueue.maxPrioWalkBy (st.runLinkOn c) n k acc := by
   induction n generalizing k acc with
   | zero => rfl
   | succ n ih =>
     by_cases hk : k = 0
-    · subst hk; simp [runMaxCodeWalk, RunQueue.maxPrioCodeWalkBy]
-    · simp only [runMaxCodeWalk, RunQueue.maxPrioCodeWalkBy, if_neg hk, runLinkOn, TCB.runLinkOn,
+    · subst hk; simp [runMaxPrioWalk, RunQueue.maxPrioWalkBy]
+    · simp only [runMaxPrioWalk, RunQueue.maxPrioWalkBy, if_neg hk, runLinkOn, TCB.runLinkOn,
         TCB.runLink]
       split
       · split <;> simp [ih, RunQueue.RunQueueLink.none]
       · simp [ih, RunQueue.RunQueueLink.none]
 
 /-- The ends of a queue once the thread with links `pv`, `nx`, `bpv`, `bnx` at
-priority `p` leaves it, with the highest priority code left, `mx`, already
+priority `p` leaves it, with the highest priority left, `mx`, already
 read: `RunQueueEnds.unlink` with its scan run beforehand.  Taken apart first,
 as `RunQueueEnds.appendImpl`, so exclusively owned ends are rewritten in place. -/
 def _root_.SeLe4n.Kernel.RunQueueEnds.unlinkTo (e : RunQueueEnds) (pv nx bpv bnx : Nat)
@@ -1792,28 +1791,28 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.unlinkTo (e : RunQueueEnds) (pv nx bpv bnx
     ⟨RunQueue.setEnds b p (RunQueue.unlinkEnds bpv bnx), if pv = 0 then nx else h,
       if nx = 0 then pv else tl, s - 1, mx⟩
 
-/-- The highest priority code left on core `c` once the thread with links
+/-- The highest priority left on core `c` once the thread with links
 `pv`, `nx`, `bpv`, `bnx` at priority `p` has been unlinked from the threads in
-`st` (its ends not yet written): `RunQueueEnds.unlink`'s `maxCode`.  A call of
+`st` (its ends not yet written): `RunQueueEnds.unlink`'s `maxPrio`.  A call of
 its own, so the scan's reads of `st` end before the caller rewrites `st`. -/
-def runUnlinkMaxCode (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
+def runUnlinkMaxPrio (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
     (p : SeLe4n.Priority) : Nat :=
   let e0 := st.scheduler.runQueueEndsOnCore c
   let head' := if pv = 0 then nx else e0.head
-  if bpv = 0 ∧ bnx = 0 ∧ e0.maxCode = p.val + 1 then
-    st.runMaxCodeWalk c (e0.size - 1) head' 0 else e0.maxCode
+  if bpv = 0 ∧ bnx = 0 ∧ e0.maxPrio = p.val then
+    st.runMaxPrioWalk c (e0.size - 1) head' 0 else e0.maxPrio
 
 /-- Core `c`'s ends once the thread with links `pv`, `nx`, `bpv`, `bnx` at
-priority `p` leaves, with the highest priority code left, `mx`, read
+priority `p` leaves, with the highest priority left, `mx`, read
 beforehand, rewritten in their slot.  Taking `mx` as an argument orders the scan
-(`runUnlinkMaxCode`) before the state is taken apart, so an exclusive state is
+(`runUnlinkMaxPrio`) before the state is taken apart, so an exclusive state is
 rewritten in place. -/
 @[noinline] def runUnlinkEndsAt (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
     (p : SeLe4n.Priority) (mx : Nat) : SystemState :=
   { st with scheduler := st.scheduler.modifyRunQueueEndsOnCore c (·.unlinkTo pv nx bpv bnx p mx) }
 
 /-- WS-ZA ZA4.5: the compiled `runRemoveOnCore`.  The leaving thread's links are
-read off its TCB as fields, the highest-priority scan (`runMaxCodeWalk`) runs
+read off its TCB as fields, the highest-priority scan (`runMaxPrioWalk`) runs
 before the core's ends are taken out of their slot, and the ends are rewritten
 there (`modifyRunQueueEndsOnCore`): no link record, closure or state copy. -/
 def runRemoveOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : SystemState :=
@@ -1826,7 +1825,7 @@ def runRemoveOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : 
         let bnx := tcb.runBucketNextCode
         let p := tcb.runPrio
         let st5 := st.runUnlinkLinks t pv nx bpv bnx
-        st5.runUnlinkEndsAt c pv nx bpv bnx p (st5.runUnlinkMaxCode c pv nx bpv bnx p)
+        st5.runUnlinkEndsAt c pv nx bpv bnx p (st5.runUnlinkMaxPrio c pv nx bpv bnx p)
       else st
     | none => st
   let rq := (st'.scheduler.runQueueOnCore c).remove t
@@ -1842,11 +1841,11 @@ def runRemoveOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : 
     dsimp only
     unfold TCB.runLinkOn
     split
-    · simp only [TCB.runLink, if_true, runUnlinkMaxCode, runUnlinkEndsAt,
+    · simp only [TCB.runLink, if_true, runUnlinkMaxPrio, runUnlinkEndsAt,
         SchedulerState.modifyRunQueueEndsOnCore_eq]
       generalize (st.runUnlinkLinks t _ _ _ _).scheduler.runQueueEndsOnCore c = e
       cases e
-      simp only [RunQueueEnds.unlink, RunQueueEnds.unlinkTo, runMaxCodeWalk_eq]
+      simp only [RunQueueEnds.unlink, RunQueueEnds.unlinkTo, runMaxPrioWalk_eq]
       split <;> rfl
     · rfl
 
@@ -1910,8 +1909,8 @@ theorem runRemoveOnCore_refined {st : SystemState} {c : CoreId} {t : SeLe4n.Thre
         simp only [hBk, hHd, hTl, hSz, hMx]
         congr 1
         split
-        · rw [← hSz, ← hHd, RunQueue.maxPrioCodeWalkBy_eq, RunQueue.walk_of_agree _ hlinks,
-            RunQueue.maxPrioCode_of_agree _ hlinks, Nat.zero_max, hMx, hSz, hHd, if_pos (by assumption)]
+        · rw [← hSz, ← hHd, RunQueue.maxPrioWalkBy_eq, RunQueue.walk_of_agree _ hlinks,
+            RunQueue.maxPrioOf_of_agree _ hlinks, Nat.zero_max, hMx, hSz, hHd, if_pos (by assumption)]
         · rfl
       · rw [SchedulerState.setRunQueueEndsOnCore_runQueueEndsOnCore_ne _ _ _ _ (Ne.symm h),
           SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
