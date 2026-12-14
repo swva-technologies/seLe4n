@@ -4119,7 +4119,7 @@ theorem installIdleThread_currentOnCore_self (ist : IntermediateState)
     (c : SeLe4n.Kernel.Concurrency.CoreId) :
     (installIdleThread ist c).state.scheduler.currentOnCore c = some (idleThreadId c) := by
   rw [installIdleThread_scheduler]
-  exact SchedulerState.setCurrentOnCore_currentOnCore_self _ _ _
+  exact SchedulerState.setCurrentOnCore_currentOnCore_some _ _ _ (idleThreadId_ne_reserved c)
 
 /-- **WS-SM SM4.G**: installing core `c`'s idle thread frames any *other*
     core `c'`'s current slot. -/

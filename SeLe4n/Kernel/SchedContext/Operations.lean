@@ -2462,20 +2462,15 @@ code, so no `some` cell and no `Option` equality instance is built (proven
 equal, `yieldToRequeue_eq_impl`). -/
 def yieldToRequeueImpl (st : SystemState) (home : Concurrency.CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) : SystemState :=
-  if st.scheduler.currentCode.get home == t.val + 1 then st
+  if SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get home) t then st
   else ((st.runRemoveOnCore home t).runEnqueueHeadOnCore home t p).markReschedulePendingOnCore home
 
 @[csimp] theorem yieldToRequeue_eq_impl : @yieldToRequeue = @yieldToRequeueImpl := by
   funext st home t p
   unfold yieldToRequeue yieldToRequeueImpl
-  by_cases h : st.scheduler.currentCode.get home = t.val + 1
-  · have hs : st.scheduler.currentOnCore home = some t := by
-      simp [SchedulerState.currentOnCore, h]
-    simp [h, hs]
-  · have hs : (st.scheduler.currentOnCore home = some t) = False := by
-      simp [SchedulerState.currentOnCore, h]
-    have hd : (st.scheduler.currentCode.get home == t.val + 1) = false := by simp [h]
-    simp only [hs, hd, if_false, Bool.false_eq_true]
+  by_cases hs : st.scheduler.currentOnCore home = some t
+  · rw [if_pos hs, if_pos ((SchedulerState.currentOnCore_eq_some_iff _ _ _).mp hs)]
+  · rw [if_neg hs, if_neg (fun h' => hs ((SchedulerState.currentOnCore_eq_some_iff _ _ _).mpr h'))]
 
 /-- **The linked branch's writes before its scheduling point**: the link, the
 target off core `c`'s queue, the caller off `c`'s slot, and the two head

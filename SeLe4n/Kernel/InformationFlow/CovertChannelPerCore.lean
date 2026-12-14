@@ -1765,7 +1765,7 @@ theorem endpointFlowCheckAtCore_is_not_constant :
           { (default : SystemState) with scheduler :=
               (default : SystemState).scheduler.setCurrentOnCore bootCoreId (some ⟨1⟩) },
           (default : SystemState), bootCoreId, ⟨1⟩, by decide, ?_, ?_⟩
-  · simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
+  · simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]; rfl
   · simp only [endpointFlowCheckAtCore, SchedulerState.setCurrentOnCore_currentOnCore_self]
     decide
 

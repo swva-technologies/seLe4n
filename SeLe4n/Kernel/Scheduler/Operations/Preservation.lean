@@ -30,8 +30,11 @@ theorem setCurrentThread_preserves_queueCurrentConsistent
     queueCurrentConsistent st'.scheduler := by
   simp [setCurrentThread] at hStep
   cases hStep
-  simpa only [queueCurrentConsistent, SchedulerState.setCurrentOnCore_currentOnCore_self,
-    SchedulerState.runnable, SchedulerState.setCurrentOnCore_runQueueOnCore] using hNotMem
+  simp only [queueCurrentConsistent, SchedulerState.setCurrentOnCore_currentOnCore_self,
+    SchedulerState.runnable, SchedulerState.setCurrentOnCore_runQueueOnCore]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
+  · exact hNotMem
 
 private theorem setCurrentThread_preserves_runQueueUnique
     (st st' : SystemState)
@@ -59,7 +62,10 @@ theorem setCurrentThread_some_preserves_currentThreadValid
     currentThreadValid st' := by
   simp [setCurrentThread] at hStep
   cases hStep
-  simpa [currentThreadValid] using hObj
+  simp only [currentThreadValid, SchedulerState.setCurrentOnCore_currentOnCore_self]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
+  · exact hObj
 
 theorem chooseThread_preserves_state
     (st st' : SystemState)
@@ -110,7 +116,8 @@ private theorem schedule_preserves_queueCurrentConsistent
                         have hSet := hStep
                         simp [setCurrentThread] at hSet
                         subst hSet
-                        simp [queueCurrentConsistent, SchedulerState.runnable]
+                        simp [queueCurrentConsistent, SchedulerState.runnable,
+                          SeLe4n.ThreadId.linkNorm_some _ (RunQueue.ne_reserved_of_mem hSchedOk.1)]
                         exact RunQueue.not_mem_remove_toList (stChoose.scheduler.runQueueOnCore bootCoreId) tid
                       · have hSchedOk' : ¬((stChoose.scheduler.runQueueOnCore bootCoreId).contains tid = true ∧ tcb.domain = (stChoose.scheduler.activeDomainOnCore bootCoreId)) := by
                           simpa [RunQueue.mem_iff_contains] using hSchedOk
@@ -280,7 +287,8 @@ private theorem schedule_preserves_currentThreadValid
                         simp [setCurrentThread] at hSet
                         subst hSet
                         show currentThreadValid _
-                        simp only [currentThreadValid, SchedulerState.setCurrentOnCore_currentOnCore_self]
+                        simp only [currentThreadValid, SchedulerState.setCurrentOnCore_currentOnCore_self,
+                          SeLe4n.ThreadId.linkNorm_some _ (RunQueue.ne_reserved_of_mem hSchedOk.1)]
                         have hObjInvChoose : stChoose.objects.invExt := hChooseState ▸ hObjInv
                         exact saveOutgoingContext_preserves_tcb stChoose tid.toObjId tcb hObj hObjInvChoose
                       · have hSchedOk' : ¬((stChoose.scheduler.runQueueOnCore bootCoreId).contains tid = true ∧ tcb.domain = (stChoose.scheduler.activeDomainOnCore bootCoreId)) := by
@@ -328,6 +336,7 @@ private theorem schedule_preserves_currentThreadInActiveDomain
                         obtain ⟨tcb', hTcb', hDomEq, _, _, _, _⟩ :=
                           saveOutgoingContext_tcb_fields stChoose tid.toObjId tcb hObj hObjInvChoose
                         simp only [currentThreadInActiveDomain, SchedulerState.setCurrentOnCore_currentOnCore_self,
+                          SeLe4n.ThreadId.linkNorm_some _ (RunQueue.ne_reserved_of_mem hSchedOk.1),
                           SchedulerState.setCurrentOnCore_activeDomainOnCore,
                           SchedulerState.setRunQueueOnCore_activeDomainOnCore, hTcb', hDomEq]
                         exact hSchedOk.2
@@ -1067,7 +1076,9 @@ theorem setCurrentThread_some_preserves_currentTimeSlicePositive
     currentTimeSlicePositive st' := by
   simp [setCurrentThread] at hStep; cases hStep
   simp only [currentTimeSlicePositive, SchedulerState.setCurrentOnCore_currentOnCore_self]
-  exact hTS
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
+  · exact hTS
 
 /-- WS-H12b: `schedule` preserves `currentTimeSlicePositive`.
 When schedule selects a thread from the runnable queue, its `timeSlice > 0`
@@ -1113,6 +1124,7 @@ private theorem schedule_preserves_currentTimeSlicePositive
                         obtain ⟨tcb', hTcb', _, _, _, hTSEq, _hPipEq⟩ :=
                           saveOutgoingContext_tcb_fields stChoose tid.toObjId tcb hObj hObjInvC
                         simp only [currentTimeSlicePositive, SchedulerState.setCurrentOnCore_currentOnCore_self,
+                          SeLe4n.ThreadId.linkNorm_some _ (RunQueue.ne_reserved_of_mem hOk.1),
                           hTcb', hTSEq]
                         exact hTidTS
                       · have hOk' : ¬((stChoose.scheduler.runQueueOnCore bootCoreId).contains tid = true ∧
@@ -2038,8 +2050,11 @@ theorem setCurrentThread_some_preserves_edfCurrentHasEarliestDeadline
     edfCurrentHasEarliestDeadline st' := by
   unfold setCurrentThread at hStep
   cases hStep
-  simpa only [edfCurrentHasEarliestDeadline, SchedulerState.setCurrentOnCore_currentOnCore_self,
-    SchedulerState.runnable, SchedulerState.setCurrentOnCore_runQueueOnCore, hObj] using hEdfLocal
+  simp only [edfCurrentHasEarliestDeadline, SchedulerState.setCurrentOnCore_currentOnCore_self]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
+  · simpa only [SchedulerState.runnable, SchedulerState.setCurrentOnCore_runQueueOnCore, hObj]
+      using hEdfLocal
 
 /-- WS-H6: If `chooseBestRunnableBy` returns `some (resTid, resPrio, resDl)`, then
 `objects resTid.toObjId = some (.tcb tcb)` for some TCB. -/
@@ -2376,7 +2391,9 @@ private theorem schedule_preserves_edfCurrentHasEarliestDeadline
             -- edfCurrentHasEarliestDeadline unfolds to check current/runnable/objects
             have hBridge := chooseBestInBucket_edf_bridge st tid resPrio resDl tcbSel
               hpm hSchedOk.2 hAllTcb hCIB hObj
-            simp only [edfCurrentHasEarliestDeadline, SchedulerState.setCurrentOnCore_currentOnCore_self]
+            simp only [edfCurrentHasEarliestDeadline, SchedulerState.setCurrentOnCore_currentOnCore_self,
+              SeLe4n.ThreadId.linkNorm_some _
+                (RunQueue.ne_reserved_of_mem (RunQueue.mem_iff_contains.mpr hSchedOk.1))]
             -- Get the saved TCB and its field preservation
             have ⟨tcbSel', hTcbSel', hDomSel, hPriSel, hDlSel, _, hPipSel, hBindSel⟩ :=
               saveOutgoingContext_tcb_fields st tid.toObjId tcbSel hObj hObjInv
@@ -2683,7 +2700,8 @@ private theorem schedule_preserves_contextMatchesCurrent
               have hState := chooseThread_preserves_state st stChoose (some tid) hChoose
               have hObjInvC : stChoose.objects.invExt := hState ▸ hObjInv
               have ⟨tcb', hTcb'⟩ := saveOutgoingContext_preserves_tcb stChoose tid.toObjId tcb hObj hObjInvC
-              simp only [contextMatchesCurrent, SchedulerState.setCurrentOnCore_currentOnCore_self, hTcb']
+              simp only [contextMatchesCurrent, SchedulerState.setCurrentOnCore_currentOnCore_self,
+                SeLe4n.ThreadId.linkNorm_some _ (RunQueue.ne_reserved_of_mem hOk.1), hTcb']
               -- restoreIncomingContext sets machine.regs = tcb'.registerContext
               simp only [restoreIncomingContext, hTcb', MachineState.regs_setRegsOnCore_bootCore, SystemState.getTcb?]
               exact RegisterFile.beq_self _

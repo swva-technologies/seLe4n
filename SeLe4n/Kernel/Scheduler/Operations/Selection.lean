@@ -1634,18 +1634,11 @@ current-thread code, so no `some` cell is built for the comparison. -/
 theorem currentOnCore_beq_some (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) :
     (st.scheduler.currentOnCore c == some tid) =
-      (st.scheduler.currentCode.get c == tid.val + 1) := by
-  simp only [SchedulerState.currentOnCore]
-  cases st.scheduler.currentCode.get c with
-  | zero => simp [SeLe4n.ThreadId.ofOptCode]
-  | succ k =>
-    simp only [SeLe4n.ThreadId.ofOptCode]
-    obtain ⟨v⟩ := tid
-    by_cases hk : k = v
-    · subst hk; simp
-    · rw [show (k + 1 == (⟨v⟩ : SeLe4n.ThreadId).val + 1) = false by simp [hk],
-        beq_eq_false_iff_ne]
-      intro h'; cases h'; exact hk rfl
+      SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid := by
+  cases h : SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid
+  · rw [beq_eq_false_iff_ne]
+    intro h'; rw [(SchedulerState.currentOnCore_eq_some_iff _ _ _).mp h'] at h; cases h
+  · rw [beq_iff_eq]; exact (SchedulerState.currentOnCore_eq_some_iff _ _ _).mpr h
 
 /-- WS-ZA ZA5.2: `runningOnSomeCore` over a core list, each core's current-thread
 code compared with the thread's, by recursion, so no predicate closure or `some`
@@ -1653,7 +1646,7 @@ cell is built (`runningOnSomeCore_eq_impl`). -/
 def runningOnCoresImpl (st : SystemState) (tid : SeLe4n.ThreadId) :
     List SeLe4n.Kernel.Concurrency.CoreId → Bool
   | [] => false
-  | c :: cs => st.scheduler.currentCode.get c == tid.val + 1 || runningOnCoresImpl st tid cs
+  | c :: cs => SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid || runningOnCoresImpl st tid cs
 
 /-- WS-ZA ZA5.2: the compiled `runningOnSomeCore`. -/
 @[inline] def runningOnSomeCoreImpl (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
@@ -2265,7 +2258,7 @@ def runningCoreOfOver (st : SystemState) (tid : SeLe4n.ThreadId) :
   | [] => none
   | o :: os =>
     match o with
-    | some c => if st.scheduler.currentCode.get c == tid.val + 1 then o
+    | some c => if SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid then o
                 else runningCoreOfOver st tid os
     | none => runningCoreOfOver st tid os
 
@@ -2280,7 +2273,7 @@ def runningCoreOfOver (st : SystemState) (tid : SeLe4n.ThreadId) :
   | nil => rfl
   | cons c cs ih =>
     rw [List.find?_cons, List.map_cons, runningCoreOfOver, currentOnCore_beq_some]
-    cases hc : (st.scheduler.currentCode.get c == tid.val + 1)
+    cases hc : SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid
     · simp only [Bool.false_eq_true, ↓reduceIte]; exact ih
     · rfl
 
@@ -2293,7 +2286,7 @@ def placedCoreOfOver (st : SystemState) (tid : SeLe4n.ThreadId) :
   | [] => none
   | o :: os =>
     match o with
-    | some c => if st.queuedOn c tid || st.scheduler.currentCode.get c == tid.val + 1 then o
+    | some c => if st.queuedOn c tid || SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid then o
                 else placedCoreOfOver st tid os
     | none => placedCoreOfOver st tid os
 
@@ -2308,7 +2301,7 @@ def placedCoreOfOver (st : SystemState) (tid : SeLe4n.ThreadId) :
   | nil => rfl
   | cons c cs ih =>
     rw [List.find?_cons, List.map_cons, placedCoreOfOver, currentOnCore_beq_some]
-    cases hc : (st.queuedOn c tid || st.scheduler.currentCode.get c == tid.val + 1)
+    cases hc : (st.queuedOn c tid || SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid)
     · simp only [Bool.false_eq_true, ↓reduceIte]; exact ih
     · rfl
 
@@ -3157,7 +3150,7 @@ def candidateOutranksCurrentOnCoreImpl (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) : Bool :=
   match st.scheduler.currentCode.get c with
   | 0 => true
-  | k + 1 =>
+  | k@(_ + 1) =>
     match st.getTcb? ⟨k⟩ with
     | none => true
     | some curTcb =>
@@ -3176,8 +3169,8 @@ def candidateOutranksCurrentOnCoreImpl (st : SystemState) (c : CoreId)
   cases st.scheduler.currentCode.get c with
   | zero => rfl
   | succ k =>
-    simp only [SeLe4n.ThreadId.ofOptCode]
-    cases st.getTcb? ⟨k⟩ with
+    simp only [SeLe4n.ThreadId.ofLinkCode, Nat.succ_ne_zero, ↓reduceIte]
+    cases st.getTcb? ⟨k + 1⟩ with
     | none => rfl
     | some curTcb =>
       cases st.getTcb? tid with

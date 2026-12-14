@@ -56,7 +56,7 @@ slot compared as a code with the holder's (`ThreadId.optCode`), so the test
 builds no `Option` and no equality instance (`descheduleKeepingCurrentOnCore_eq_impl`). -/
 def descheduleKeepingCurrentOnCoreImpl (st : SystemState) (tid : SeLe4n.ThreadId)
     (c : CoreId) : SystemState :=
-  if st.scheduler.currentCode.get c == tid.val + 1 then st else descheduleAtPlacement st tid
+  if SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid then st else descheduleAtPlacement st tid
 
 /-- The compiled holder-only deschedule is the specification's, unconditionally. -/
 @[csimp] theorem descheduleKeepingCurrentOnCore_eq_impl :
@@ -64,8 +64,8 @@ def descheduleKeepingCurrentOnCoreImpl (st : SystemState) (tid : SeLe4n.ThreadId
   funext st tid c
   unfold descheduleKeepingCurrentOnCore descheduleKeepingCurrentOnCoreImpl
   have hIff : st.scheduler.currentOnCore c = some tid ↔
-      (st.scheduler.currentCode.get c == tid.val + 1) = true := by
-    simp only [SchedulerState.currentOnCore, SeLe4n.ThreadId.ofOptCode_eq_some_iff, beq_iff_eq]
+      SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid = true := by
+    exact SchedulerState.currentOnCore_eq_some_iff _ _ _
   by_cases h : st.scheduler.currentOnCore c = some tid
   · rw [if_pos h, if_pos (hIff.mp h)]
   · rw [if_neg h, if_neg (fun h' => h (hIff.mpr h'))]
@@ -286,16 +286,16 @@ reads it, so no `Option` is built for the caller
   isReplyRecv &&
     match callerCode with
     | 0 => false
-    | k + 1 => threadOnLoanAt st ⟨k⟩
+    | k@(_ + 1) => threadOnLoanAt st ⟨k⟩
 
 theorem contextReturnableAtEntryOfCode_eq (isReplyRecv : Bool) (st : SystemState)
     (callerCode : Nat) :
     contextReturnableAtEntryOfCode isReplyRecv st callerCode =
-      contextReturnableAtEntry isReplyRecv st (SeLe4n.ThreadId.ofOptCode callerCode) := by
+      contextReturnableAtEntry isReplyRecv st (SeLe4n.ThreadId.ofLinkCode callerCode) := by
   cases callerCode <;> rfl
 
 /-- **The drop on the caller's code**, as the compiled scheduling point reads
-it: the caller as its current-thread code (0 for none, `ThreadId.optCode`) and
+it: the caller as its current-thread link word (0 for none, `ThreadId.linkCode`) and
 the core's current slot compared as a code, so the step builds no `Option` for
 the caller (`dropReturnedContextCallerOfCode_eq`). -/
 @[inline] def dropReturnedContextCallerOfCode (returnable : Bool) (callerCode : Nat)
@@ -303,8 +303,8 @@ the caller (`dropReturnedContextCallerOfCode_eq`). -/
   if returnable then
     match callerCode with
     | 0 => post
-    | k + 1 =>
-        if post.scheduler.currentCode.get c == k + 1 && threadUnboundAt post ⟨k⟩ then
+    | k@(_ + 1) =>
+        if post.scheduler.currentCode.get c == k && threadUnboundAt post ⟨k⟩ then
           removeRunnableOnCore post ⟨k⟩ c
         else post
   else post
@@ -313,7 +313,7 @@ the caller (`dropReturnedContextCallerOfCode_eq`). -/
 theorem dropReturnedContextCallerOfCode_eq (returnable : Bool) (callerCode : Nat)
     (post : SystemState) (c : CoreId) :
     dropReturnedContextCallerOfCode returnable callerCode post c =
-      dropReturnedContextCaller returnable (SeLe4n.ThreadId.ofOptCode callerCode) post c := by
+      dropReturnedContextCaller returnable (SeLe4n.ThreadId.ofLinkCode callerCode) post c := by
   unfold dropReturnedContextCallerOfCode dropReturnedContextCaller
   cases returnable with
   | false => rfl
@@ -321,13 +321,13 @@ theorem dropReturnedContextCallerOfCode_eq (returnable : Bool) (callerCode : Nat
     cases callerCode with
     | zero => rfl
     | succ k =>
-      show (if post.scheduler.currentCode.get c == k + 1 && threadUnboundAt post ⟨k⟩ then
-          removeRunnableOnCore post ⟨k⟩ c else post) =
-        (if post.scheduler.currentOnCore c = some ⟨k⟩ ∧ threadUnboundAt post ⟨k⟩ = true then
-          removeRunnableOnCore post ⟨k⟩ c else post)
-      simp only [SchedulerState.currentOnCore, SeLe4n.ThreadId.ofOptCode_eq_some_iff]
+      show (if post.scheduler.currentCode.get c == k + 1 && threadUnboundAt post ⟨k + 1⟩ then
+          removeRunnableOnCore post ⟨k + 1⟩ c else post) =
+        (if post.scheduler.currentOnCore c = some ⟨k + 1⟩ ∧ threadUnboundAt post ⟨k + 1⟩ = true then
+          removeRunnableOnCore post ⟨k + 1⟩ c else post)
+      simp only [SchedulerState.currentOnCore_eq_some_iff]
       by_cases hC : post.scheduler.currentCode.get c = k + 1 <;>
-        by_cases hU : threadUnboundAt post ⟨k⟩ = true <;> simp [hC, hU]
+        by_cases hU : threadUnboundAt post ⟨k + 1⟩ = true <;> simp [hC, hU, SeLe4n.ThreadId.linkIs]
 
 /-- A closed gate drops nothing. -/
 theorem dropReturnedContextCaller_of_not_returnable (caller? : Option SeLe4n.ThreadId)

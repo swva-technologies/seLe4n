@@ -171,7 +171,7 @@ that must be released is answered by the owner record itself
 @[inline] def fpReleaseNeededImpl (st : SystemState) (c : CoreId) : Option SeLe4n.ThreadId :=
   let owner? := fpOwnerOf st c
   match owner? with
-  | some o => if st.scheduler.currentCode.get c == o.val + 1 then none else owner?
+  | some o => if SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) o then none else owner?
   | none => none
 
 @[csimp] theorem fpReleaseNeeded_eq_impl : @fpReleaseNeeded = @fpReleaseNeededImpl := by
@@ -181,18 +181,7 @@ that must be released is answered by the owner record itself
   | none => rfl
   | some o =>
     dsimp only
-    have hEq : (st.scheduler.currentOnCore c = some o) ↔
-        (st.scheduler.currentCode.get c == o.val + 1) = true := by
-      simp only [SchedulerState.currentOnCore]
-      cases st.scheduler.currentCode.get c with
-      | zero => simp [SeLe4n.ThreadId.ofOptCode]
-      | succ k =>
-        obtain ⟨v⟩ := o
-        simp only [SeLe4n.ThreadId.ofOptCode, Option.some.injEq, beq_iff_eq,
-          Nat.add_right_cancel_iff]
-        constructor
-        · intro h'; cases h'; rfl
-        · intro h'; subst h'; rfl
+    have hEq := SchedulerState.currentOnCore_eq_some_iff st.scheduler c o
     by_cases hc : st.scheduler.currentOnCore c = some o
     · rw [if_pos hc, if_pos (hEq.mp hc)]
     · rw [if_neg hc, if_neg (fun h' => hc (hEq.mpr h'))]

@@ -646,7 +646,7 @@ def faultEntry (coreId esr far : UInt64) : BaseIO Unit :=
       Platform.FFI.completeIcacheMaintenance icache
       Concurrency.releaseSwitchedFpOwnerOnCore c
       Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-      Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))
+      Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))
 
 /-- Review round (PR #887, **the export**): the C-callable unknown-syscall
 seam.  `trap.rs`'s `SVC` arm invokes it — inside `with_kernel_entry`, behind
@@ -685,7 +685,7 @@ def unknownSyscallEntry (coreId esr far : UInt64) : BaseIO Unit :=
       Platform.FFI.completeIcacheMaintenance icache
       Concurrency.releaseSwitchedFpOwnerOnCore c
       Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-      Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))
+      Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))
 
 -- ============================================================================
 -- §2b  WS-BP BP7.9 — the lazy FP/SIMD switch's entry
@@ -796,7 +796,7 @@ def fpAccessEntry (coreId : UInt64) : BaseIO Unit :=
     Concurrency.fireRaisedReschedules raised
     Concurrency.releaseSwitchedFpOwnerOnCore c
     Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-    Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))
+    Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))
 
 /-- **WS-BP BP7.9** structural marker: the FP/SIMD access entry is the frame
 save, the owner capture, the lazy switch, the load it answers and the restore —
@@ -827,7 +827,7 @@ theorem fpAccessEntry_def (coreId : UInt64) :
           Concurrency.fireRaisedReschedules raised
           Concurrency.releaseSwitchedFpOwnerOnCore c
           Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-          Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) := rfl
+          Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) := rfl
 
 /-- WS-ZA ZA6.31: **the state the FP/SIMD access entry writes back is the one
 its carries are stated over** — the entry decodes the raw core id once and runs
@@ -931,7 +931,7 @@ theorem faultEntry_def (coreId esr far : UInt64) :
             Platform.FFI.completeIcacheMaintenance icache
             Concurrency.releaseSwitchedFpOwnerOnCore c
             Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-            Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) := rfl
+            Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) := rfl
 
 /-- The same marker for the unknown-syscall seam. -/
 theorem unknownSyscallEntry_def (coreId esr far : UInt64) :
@@ -961,7 +961,7 @@ theorem unknownSyscallEntry_def (coreId esr far : UInt64) :
             Platform.FFI.completeIcacheMaintenance icache
             Concurrency.releaseSwitchedFpOwnerOnCore c
             Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-            Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) := rfl
+            Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) := rfl
 
 /-- WS-ZA ZA6.31: **the state the fault entry writes back is the one its
 carries are stated over.**  The entry decodes the raw core id once and runs

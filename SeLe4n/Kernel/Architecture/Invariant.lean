@@ -256,6 +256,7 @@ structure AdapterProofHooks (contract : RuntimeBoundaryContract) where
       proofLayerInvariantBundle st
   preserveContextSwitch :
     ∀ newTid newRegs st,
+      newTid ≠ ⟨0⟩ →
       proofLayerInvariantBundle st →
       contract.registerContextStable st (contextSwitchState newTid newRegs st) →
       proofLayerInvariantBundle (contextSwitchState newTid newRegs st)
@@ -327,12 +328,15 @@ theorem adapterContextSwitch_ok_preserves_proofLayerInvariantBundle
     (hInv : proofLayerInvariantBundle st)
     (hStep : adapterContextSwitch contract newTid newRegs st = .ok ((), st')) :
     proofLayerInvariantBundle st' := by
+  by_cases hv : newTid.val = 0
+  · simp [adapterContextSwitch, hv] at hStep
+  have h0 : newTid ≠ ⟨0⟩ := fun h => hv (by rw [h])
   by_cases hStable : contract.registerContextStable st (contextSwitchState newTid newRegs st)
-  · simp [adapterContextSwitch, hStable] at hStep
+  · simp [adapterContextSwitch, hStable, hv] at hStep
     cases hStep
-    exact hooks.preserveContextSwitch newTid newRegs st hInv hStable
+    exact hooks.preserveContextSwitch newTid newRegs st h0 hInv hStable
   · have hErr :=
-      adapterContextSwitch_error_unsupportedBinding contract newTid newRegs st hStable
+      adapterContextSwitch_error_unsupportedBinding contract newTid newRegs st h0 hStable
     rw [hErr] at hStep
     simp at hStep
 
@@ -432,8 +436,11 @@ theorem contextSwitchState_preserves_contextMatchesCurrent
     (hLookup : st.objects[newTid.toObjId]? = some (.tcb tcb))
     (hRegs : newRegs = tcb.registerContext) :
     contextMatchesCurrent (contextSwitchState newTid newRegs st) := by
-  simp [contextMatchesCurrent, contextSwitchState,
-    SchedulerState.setCurrentOnCore_currentOnCore_self, hLookup, hRegs]
+  unfold contextMatchesCurrent contextSwitchState
+  simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases newTid with e | e <;> rw [e]
+  · trivial
+  · simp [hLookup, hRegs]
 
 /-- X1-G: Context-switch preserves `currentThreadValid` when the target
     thread has a valid TCB in the object store. -/
@@ -442,8 +449,11 @@ theorem contextSwitchState_preserves_currentThreadValid
     (tcb : TCB)
     (hLookup : st.objects[newTid.toObjId]? = some (.tcb tcb)) :
     currentThreadValid (contextSwitchState newTid newRegs st) := by
-  show currentThreadValid { st with machine := _, scheduler := _ }
-  unfold currentThreadValid; simp; exact ⟨tcb, hLookup⟩
+  unfold currentThreadValid contextSwitchState
+  simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases newTid with e | e <;> rw [e]
+  · trivial
+  · exact ⟨tcb, hLookup⟩
 
 -- ============================================================================
 -- L-06/WS-E3: Default SystemState initialization proofs
@@ -1373,7 +1383,7 @@ private theorem contextSwitchState_preserves_ipcInvariantFull
     7. Budget sufficiency -/
 theorem contextSwitchState_preserves_proofLayerInvariantBundle
     (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile) (st : SystemState)
-    (tcb : TCB)
+    (tcb : TCB) (h0 : newTid ≠ ⟨0⟩)
     (hInv : proofLayerInvariantBundle st)
     (hTcb : st.getTcb? newTid = some tcb)
     (hRegs : (newRegs == tcb.registerContext) = true)
@@ -1388,12 +1398,14 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   -- once here rather than at the call site.
   have hLookup : st.objects[newTid.toObjId]? = some (.tcb tcb) :=
     (SystemState.getTcb?_eq_some_iff st newTid tcb).mp hTcb
+  have hN : SeLe4n.ThreadId.linkNorm (some newTid) = some newTid :=
+    SeLe4n.ThreadId.linkNorm_some _ h0
   obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hSvc, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
   -- contextSwitchState changes machine.regs and scheduler.current; objects unchanged
   have hObjs : (contextSwitchState newTid newRegs st).objects = st.objects := rfl
   -- contextMatchesCurrent for the post-state: directly from BEq hypothesis
   have hCtxPost : contextMatchesCurrent (contextSwitchState newTid newRegs st) := by
-    simp [contextMatchesCurrent, contextSwitchState, SchedulerState.setCurrentOnCore_currentOnCore_self, hLookup]; exact beq_iff_eq.mp hRegs
+    simp [contextMatchesCurrent, contextSwitchState, SchedulerState.setCurrentOnCore_currentOnCore_self, hN, hLookup]; exact beq_iff_eq.mp hRegs
   -- currentThreadValid for the post-state
   have hValidPost : currentThreadValid (contextSwitchState newTid newRegs st) :=
     contextSwitchState_preserves_currentThreadValid st newTid newRegs tcb hLookup
@@ -1406,7 +1418,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   have hQHBC : queueHeadBlockedConsistent st := hIpcFull.queueHeadBlockedConsistent
   have hNotEpHead : currentNotEndpointQueueHead (contextSwitchState newTid newRegs st) := by
     show currentNotEndpointQueueHead { st with machine := _, scheduler := _ }
-    unfold currentNotEndpointQueueHead; simp
+    unfold currentNotEndpointQueueHead; simp [hN]
     intro oid ep hObj
     have ⟨hRecv, hSend⟩ := hQHBC oid ep newTid tcb hObj hLookup
     constructor
@@ -1417,7 +1429,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   have hNotNtfnWait : currentNotOnNotificationWaitList
       (contextSwitchState newTid newRegs st) := by
     show currentNotOnNotificationWaitList { st with machine := _, scheduler := _ }
-    unfold currentNotOnNotificationWaitList; simp
+    unfold currentNotOnNotificationWaitList; simp [hN]
     intro oid ntfn hObj
     have h := not_mem_queueEnds_of_ipcState_ne st oid ntfn newTid tcb hNWC hObj hLookup
       (by rw [hIpcReady]; simp)
@@ -1425,16 +1437,16 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   -- currentThreadIpcReady for the post-state
   have hIpcReadyPost : currentThreadIpcReady (contextSwitchState newTid newRegs st) := by
     show currentThreadIpcReady { st with machine := _, scheduler := _ }
-    unfold currentThreadIpcReady; simp
+    unfold currentThreadIpcReady; simp [hN]
     intro tcb' hTcb'; rw [hLookup] at hTcb'; cases hTcb'; exact hIpcReady
   -- currentTimeSlicePositive for the post-state
   have hTsPost : currentTimeSlicePositive (contextSwitchState newTid newRegs st) := by
     show currentTimeSlicePositive { st with machine := _, scheduler := _ }
-    unfold currentTimeSlicePositive; simp [SchedulerState.setCurrentOnCore_currentOnCore_self]; rw [hLookup]; exact hTimeSlice
+    unfold currentTimeSlicePositive; simp [SchedulerState.setCurrentOnCore_currentOnCore_self, hN]; rw [hLookup]; exact hTimeSlice
   -- edfCurrentHasEarliestDeadline: deadline = 0 → trivially satisfied
   have hEdfPost : edfCurrentHasEarliestDeadline (contextSwitchState newTid newRegs st) := by
     show edfCurrentHasEarliestDeadline { st with machine := _, scheduler := _ }
-    unfold edfCurrentHasEarliestDeadline; simp [SchedulerState.setCurrentOnCore_currentOnCore_self]; rw [hLookup]
+    unfold edfCurrentHasEarliestDeadline; simp [SchedulerState.setCurrentOnCore_currentOnCore_self, hN]; rw [hLookup]
     intro tid _
     cases h : st.objects[tid.toObjId]? with
     | none => trivial
@@ -1453,7 +1465,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   · obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, _, hRunn, hPri, hDom, hDomE⟩ := hSched
     have hQCC : queueCurrentConsistent
         (st.scheduler.setCurrentOnCore bootCoreId (some newTid)) := by
-      unfold queueCurrentConsistent; simp; exact hNotRunnable
+      unfold queueCurrentConsistent; simp [hN]; exact hNotRunnable
     exact ⟨⟨hQCC, hUniq, hValidPost⟩,
            hTs, hTsPost, hEdfPost, hCtxPost, hRunn, hPri, hDom, hDomE⟩
   -- 2. capabilityInvariantBundle: objects unchanged
@@ -1463,14 +1475,14 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   · obtain ⟨⟨_, hUniq, _⟩, hC, hI⟩ := hIpc
     have hQCC : queueCurrentConsistent
         (st.scheduler.setCurrentOnCore bootCoreId (some newTid)) := by
-      unfold queueCurrentConsistent; simp; exact hNotRunnable
+      unfold queueCurrentConsistent; simp [hN]; exact hNotRunnable
     exact ⟨⟨hQCC, hUniq, hValidPost⟩, hC,
            contextSwitchState_preserves_ipcInvariantFull newTid newRegs st hI⟩
   -- 4. ipcSchedulerCouplingInvariantBundle: rebuild with new current-thread predicates
   · obtain ⟨⟨⟨_, hUniq, _⟩, hC, hI⟩, hCoh, _, _⟩ := hCoupling
     have hQCC : queueCurrentConsistent
         (st.scheduler.setCurrentOnCore bootCoreId (some newTid)) := by
-      unfold queueCurrentConsistent; simp; exact hNotRunnable
+      unfold queueCurrentConsistent; simp [hN]; exact hNotRunnable
     exact ⟨⟨⟨hQCC, hUniq, hValidPost⟩, hC,
             contextSwitchState_preserves_ipcInvariantFull newTid newRegs st hI⟩,
            hCoh, hCtxPost, ⟨hIpcReadyPost, hNotEpHead, hNotNtfnWait⟩⟩
@@ -1502,7 +1514,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, _, hRunn, hPri, hDom, hDomE⟩ := hFull
     have hQCC : queueCurrentConsistent
         (st.scheduler.setCurrentOnCore bootCoreId (some newTid)) := by
-      unfold queueCurrentConsistent; simp; exact hNotRunnable
+      unfold queueCurrentConsistent; simp [hN]; exact hNotRunnable
     exact ⟨⟨⟨hQCC, hUniq, hValidPost⟩,
             hTs, hTsPost, hEdfPost, hCtxPost, hRunn, hPri, hDom, hDomE⟩,
            hBud, hBudgetPost, hWf, hRq, hBind, hEff⟩

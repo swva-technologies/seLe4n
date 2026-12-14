@@ -582,16 +582,17 @@ theorem syscallDispatchCrossCoreStep_recordsStage {ctx : LabelingContext} {e : C
   obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok hD]
-  exact (syscallDispatchFromAbi_recordsStage P hR hD).trans
-    (RecordsStage.of_frameK fun hI =>
-      let F0 := RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI
-      let F1 := F0.trans (RecordsFrame.dropReturnedContextCaller
-        (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
-        (st.scheduler.currentOnCore e) _ e F0.invExt)
-      let F2 := F1.trans (RecordsFrame.scheduleLocalSuccessorFrom _ _ e F1.invExt)
-      let F3 := F2.trans (RecordsFrame.settleResidencyOnCore _ e F2.invExt)
-      let F4 := F3.trans (RecordsFrame.activateThreadOnCore _ e F3.invExt)
-      F4.trans (RecordsFrame.clearLedgers _ F4.invExt))
+  dsimp only
+  refine (syscallDispatchFromAbi_recordsStage P hR hD).trans
+    (RecordsStage.of_frameK fun hI => ?_)
+  have F0 := RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI
+  have F1 := F0.trans (RecordsFrame.dropReturnedContextCaller
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
+    (st.scheduler.currentOnCore e) _ e F0.invExt)
+  have F2 := F1.trans (RecordsFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e F1.invExt)
+  have F3 := F2.trans (RecordsFrame.settleResidencyOnCore _ e F2.invExt)
+  have F4 := F3.trans (RecordsFrame.activateThreadOnCore _ e F3.invExt)
+  exact F4.trans (RecordsFrame.clearLedgers _ F4.invExt)
 
 /-- **The syscall entry's committed state keeps the records**: the trap-frame
 save, the entry's IPC-buffer words handed to the state, the step, and the

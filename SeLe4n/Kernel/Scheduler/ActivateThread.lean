@@ -129,7 +129,7 @@ back, building nothing. -/
 @[noinline] def activateThreadOnCoreImpl (st : SystemState) (c : CoreId) : SystemState :=
   match st.scheduler.currentCode.get c with
   | 0 => st
-  | k + 1 =>
+  | k@(_ + 1) =>
     match st.getTcb? ⟨k⟩ with
     | some t =>
       match t.yieldToCode with

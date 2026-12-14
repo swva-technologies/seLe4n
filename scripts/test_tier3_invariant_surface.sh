@@ -16152,7 +16152,7 @@ run_check "INVARIANT" rg -n -U '^noncomputable def descheduleKeepingCurrentOnCor
 # The compiled holder-only deschedule compares the current slot's code with the
 # holder's (no Option built), and is the specification's by an unconditional
 # csimp (WS-SX SX38).
-run_check "INVARIANT" rg -n -U '^def descheduleKeepingCurrentOnCoreImpl \(st : SystemState\) \(tid : SeLe4n\.ThreadId\)\n    \(c : CoreId\) : SystemState :=\n  if st\.scheduler\.currentCode\.get c == tid\.val \+ 1 then st else descheduleAtPlacement st tid$' SeLe4n/Kernel/Scheduler/ReturnedContextDrop.lean
+run_check "INVARIANT" rg -n -U '^def descheduleKeepingCurrentOnCoreImpl \(st : SystemState\) \(tid : SeLe4n\.ThreadId\)\n    \(c : CoreId\) : SystemState :=\n  if SeLe4n\.ThreadId\.linkIs \(st\.scheduler\.currentCode\.get c\) tid then st else descheduleAtPlacement st tid$' SeLe4n/Kernel/Scheduler/ReturnedContextDrop.lean
 run_check "INVARIANT" rg -n -U '^@\[csimp\] theorem descheduleKeepingCurrentOnCore_eq_impl :\n    @descheduleKeepingCurrentOnCore = @descheduleKeepingCurrentOnCoreImpl := by$' SeLe4n/Kernel/Scheduler/ReturnedContextDrop.lean
 # NEGATIVE: token-preserving -- it keeps the core parameter and hands the core
 # to anything but the holder's deschedule, which is the spelling the finding
@@ -21192,7 +21192,7 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem yieldToRequeue_eq_impl : @yield
 # and the linked branch's enqueues allocate nothing).
 run_check "INVARIANT" rg -n '^@\[inline\] def prependEndsImpl \(' SeLe4n/Kernel/Scheduler/RunQueue.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem prependEnds_eq_impl : @prependEnds = @prependEndsImpl' SeLe4n/Kernel/Scheduler/RunQueue.lean
-run_check "INVARIANT" rg -n '^  if st\.scheduler\.currentCode\.get home == t\.val \+ 1 then st$' SeLe4n/Kernel/SchedContext/Operations.lean
+run_check "INVARIANT" rg -n '^  if SeLe4n\.ThreadId\.linkIs \(st\.scheduler\.currentCode\.get home\) t then st$' SeLe4n/Kernel/SchedContext/Operations.lean
 run_check "INVARIANT" rg -n '^def yieldToLinkPrefix \(' SeLe4n/Kernel/SchedContext/Operations.lean
 run_check "INVARIANT" rg -n '^def yieldToLink \(' SeLe4n/Kernel/SchedContext/Operations.lean
 run_check "INVARIANT" rg -n '^def setYieldLink \(' SeLe4n/Kernel/SchedContext/YieldLink.lean

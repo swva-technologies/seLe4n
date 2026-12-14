@@ -265,7 +265,7 @@ def interruptEntry (coreId intId : UInt64) : BaseIO Unit :=
     Platform.FFI.completeIcacheMaintenance icache
     Concurrency.releaseSwitchedFpOwnerOnCore c
     Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-    Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))
+    Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))
 
 /-- Structural marker: `interruptEntry` unfolds to the atomic commit of the
 saved, bracketed and activated step, then the writes, the flags, the
@@ -300,7 +300,7 @@ theorem interruptEntry_def (coreId intId : UInt64) :
         Platform.FFI.completeIcacheMaintenance icache
         Concurrency.releaseSwitchedFpOwnerOnCore c
         Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) :=
+        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) :=
   rfl
 
 /-- **The state the interrupt entry writes back is the one its carries are

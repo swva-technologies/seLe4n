@@ -115,7 +115,7 @@ the state and no `some tid`. -/
 def threadCurrentOnCores (st : SystemState) (tid : SeLe4n.ThreadId) :
     List SeLe4n.Kernel.Concurrency.CoreId → Bool
   | [] => false
-  | c :: cs => st.scheduler.currentCode.get c == tid.val + 1 || threadCurrentOnCores st tid cs
+  | c :: cs => SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid || threadCurrentOnCores st tid cs
 
 theorem threadCurrentOnCores_eq_any (st : SystemState) (tid : SeLe4n.ThreadId)
     (cs : List SeLe4n.Kernel.Concurrency.CoreId) :
@@ -123,10 +123,10 @@ theorem threadCurrentOnCores_eq_any (st : SystemState) (tid : SeLe4n.ThreadId)
   induction cs with
   | nil => rfl
   | cons c cs ih =>
-    simp only [threadCurrentOnCores, List.any_cons, ih, SchedulerState.currentOnCore]
+    simp only [threadCurrentOnCores, List.any_cons, ih]
     congr 1
     apply Bool.eq_iff_iff.mpr
-    simp only [beq_iff_eq, SeLe4n.ThreadId.ofOptCode_eq_some_iff]
+    rw [beq_iff_eq, SchedulerState.currentOnCore_eq_some_iff]
 
 /-- The compiled current test (`threadCurrentOnCores`). -/
 @[inline] def threadCurrentOnSomeCoreImpl (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=

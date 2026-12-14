@@ -283,11 +283,11 @@ theorem bankAgree_switchToThreadOnCore {e : CoreId} {c0 tid : SeLe4n.ThreadId}
     | some t => exact ⟨t, rfl⟩
   obtain ⟨tidTcb, hTcb⟩ := hPre
   obtain ⟨t', hgt, hE⟩ := switchToThreadOnCore_getTcb?_incoming st e tid st' tidTcb hTcb hInv h
-  have hCur := switchToThreadOnCore_sets_current st e tid st' h
+  have hCur := switchToThreadOnCore_sets_current_norm st e tid st' h
   have hCtx : t'.registerContext = tidTcb.registerContext :=
     TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hE
   intro t ht r hr
-  rw [hCur] at ht; cases ht
+  rw [hCur] at ht; cases SeLe4n.ThreadId.of_linkNorm_eq_some ht
   unfold SystemState.savedRegs at hr
   rw [hgt] at hr; cases hr
   by_cases hself : st.scheduler.currentOnCore e = some tid

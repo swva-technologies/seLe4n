@@ -175,7 +175,7 @@ example (s : SchedulerState) (c c' : CoreId) (h : c ≠ c') (v : SeLe4n.DomainId
 -- (the `_self` lemmas) AND frames the untouched fields (the cross-field
 -- lemmas), all through real `@[simp]`-driven reduction of a 3-setter chain.
 example (s : SchedulerState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (d : SeLe4n.DomainId) (n : Nat) :
+    (d : SeLe4n.DomainId) (n : Nat) (h0 : tid ≠ ⟨0⟩) :
     let s' := ((s.setCurrentOnCore c (some tid)).setActiveDomainOnCore c d).setDomainTimeRemainingOnCore c n
     s'.currentOnCore c = some tid ∧ s'.activeDomainOnCore c = d
       ∧ s'.domainTimeRemainingOnCore c = n
@@ -185,7 +185,7 @@ example (s : SchedulerState) (c : CoreId) (tid : SeLe4n.ThreadId)
       ∧ s'.domainScheduleIndexOnCore c = s.domainScheduleIndexOnCore c
       -- and the system-wide field is untouched:
       ∧ s'.domainSchedule = s.domainSchedule := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [SeLe4n.ThreadId.linkNorm_some _ h0]
 
 -- Independence composes across cores: a chain of writes to `c` is invisible at
 -- a distinct core `c'` for every per-core field touched.

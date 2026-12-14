@@ -385,9 +385,10 @@ theorem setCurrentOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     (hNew : ∀ t, v = some t → threadObservable ctx observer t = false) :
     lowEquivalent_smp ctx observer { st with scheduler := st.scheduler.setCurrentOnCore c v } st :=
   lowEquivalent_smp_of_currentWrite c rfl (fun _ => rfl)
-    (fun d hd => SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hd))
+    (fun _d hd => SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hd))
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) rfl hOld
-    (fun t e => hNew t (by rw [← e]; exact (SchedulerState.setCurrentOnCore_currentOnCore_self _ _ _).symm))
+    (fun t e => hNew t (SeLe4n.ThreadId.of_linkNorm_eq_some
+      ((SchedulerState.setCurrentOnCore_currentOnCore_self st.scheduler c v).symm.trans e)))
 
 end Primitives
 
@@ -1859,7 +1860,7 @@ theorem perCoreRescheduleEntry_commits (coreId : UInt64) :
         Platform.FFI.completeIcacheMaintenance icache
         Concurrency.releaseSwitchedFpOwnerOnCore c
         Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) :=
+        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) :=
   rfl
 
 /-- **The secondary core's entry commits the same state**: it is the reschedule
@@ -1886,7 +1887,7 @@ theorem secondaryKernelMain_commits (coreId : UInt64) :
         Platform.FFI.completeIcacheMaintenance icache
         Concurrency.releaseSwitchedFpOwnerOnCore c
         Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) :=
+        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) :=
   (secondaryKernelMain_eq_perCoreRescheduleEntry coreId).trans (perCoreRescheduleEntry_commits coreId)
 
 /-! ### seL4-MCS `sendSignal`'s donation -/
@@ -2123,7 +2124,7 @@ theorem interruptEntry_commits (coreId intId : UInt64) :
         Platform.FFI.completeIcacheMaintenance icache
         Concurrency.releaseSwitchedFpOwnerOnCore c
         Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) :=
+        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) :=
   rfl
 
 end Entry

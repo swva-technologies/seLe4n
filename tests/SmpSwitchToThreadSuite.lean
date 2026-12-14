@@ -111,9 +111,9 @@ open SeLe4n.Testing
 
 /-- SM5.B.1 / Theorem 3.2.1: a successful switch sets the current thread. -/
 example (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (st' : SystemState)
-    (h : switchToThreadOnCore st c tid = .ok st') :
+    (h0 : tid ≠ ⟨0⟩) (h : switchToThreadOnCore st c tid = .ok st') :
     st'.scheduler.currentOnCore c = some tid :=
-  switchToThreadOnCore_sets_current st c tid st' h
+  switchToThreadOnCore_sets_current st c tid st' h0 h
 
 /-- SM5.B.5: dequeue-on-dispatch — the new current thread is not in the queue. -/
 example (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (st' : SystemState)

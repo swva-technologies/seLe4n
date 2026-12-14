@@ -238,9 +238,23 @@ theorem linkNorm_of_ne (o : Option ThreadId) (h : o ≠ some ⟨0⟩) : linkNorm
 @[simp] theorem linkNorm_ofLinkCode (n : Nat) : linkNorm (ofLinkCode n) = ofLinkCode n := by
   simp [linkNorm]
 
+/-- A stored thread reads back as itself or, at the reserved id, as none. -/
+theorem linkNorm_some_cases (t : ThreadId) : linkNorm (some t) = none ∨ linkNorm (some t) = some t := by
+  rcases t with ⟨_ | k⟩
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+@[simp] theorem linkNorm_ite (p : Prop) [Decidable p] (a b : Option ThreadId) :
+    linkNorm (if p then a else b) = if p then linkNorm a else linkNorm b := by
+  split <;> rfl
+
 /-- Whether link word `n` names thread `t`: present and equal to its id,
 compared with no arithmetic. -/
 @[inline] def linkIs (n : Nat) (t : ThreadId) : Bool := n != 0 && n == t.val
+
+/-- Against a thread off the reserved id the link test is a plain comparison. -/
+theorem linkIs_succ (n k : Nat) : linkIs n ⟨k + 1⟩ = (n == k + 1) := by
+  unfold linkIs; cases n <;> simp
 
 theorem ofLinkCode_eq_some_iff (n : Nat) (t : ThreadId) :
     ofLinkCode n = some t ↔ linkIs n t = true := by

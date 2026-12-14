@@ -314,7 +314,7 @@ structure RemoteSaveObligation (e d : CoreId) (pre post entry : SystemState) (t 
   /-- The HAL record at the commit. -/
   decided : Vector Nat Concurrency.numCores
   /-- The record names the thread the target ran. -/
-  record : decided.get d = SeLe4n.ThreadId.optCode (some t)
+  record : decided.get d = SeLe4n.ThreadId.linkCode (some t)
   /-- The target ran `t` at EL0: its last settle recorded `t` resident. -/
   ran : pre.machine.residentOnCore d = some t
   /-- The commit took `t` off the target. -/
@@ -333,7 +333,9 @@ structure RemoteSaveObligation (e d : CoreId) (pre post entry : SystemState) (t 
 theorem RemoteSaveObligation.stalled {e d : CoreId} {pre post entry : SystemState}
     {t : SeLe4n.ThreadId} (O : RemoteSaveObligation e d pre post entry t) :
     Concurrency.stallsOn O.decided e post d = true :=
-  Concurrency.stallsOn_of_taken O.decided e d post t O.ne O.record (by rw [O.vacated]; simp)
+  Concurrency.stallsOn_of_taken O.decided e d post t O.ne
+    (fun h => SeLe4n.ThreadId.ofLinkCode_ne_reserved _ (h ▸ O.ran)) O.record
+    (by rw [O.vacated]; simp)
 
 /-- **What the stall guarantees**: by the time the initiator returns, the
 target's entry has written the frame `t` trapped with into `t`'s TCB — or `t`'s

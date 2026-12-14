@@ -1015,29 +1015,33 @@ theorem stallChangedCores_eq (codes : Vector Nat numCores) (execCore : CoreId) :
 `ffi_stall_if_changed`, run per core by `stallChangedCores`): `c` is not the
 executing core `e`, and the committed state runs on `c` a thread other than the
 one `c` last decided to run (`decided`, the HAL record `PER_CPU_CURRENT_THREAD`
-as thread codes: `0` none, `tid + 1`).  The stall pokes, waits on and samples
+as thread link words: `0` none, the thread's id otherwise).  The stall pokes, waits on and samples
 the save epoch of exactly these cores. -/
 def stallsOn (decided : Vector Nat numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
     (c : CoreId) : Bool :=
   c != e && decided.get c != post.scheduler.currentCode.get c
 
-/-- The committed thread code of a core is its current thread's code. -/
+/-- The committed thread word of a core is its current thread's link word. -/
 theorem currentCode_get (s : SeLe4n.Model.SchedulerState) (c : CoreId) :
-    s.currentCode.get c = SeLe4n.ThreadId.optCode (s.currentOnCore c) := by
+    s.currentCode.get c = SeLe4n.ThreadId.linkCode (s.currentOnCore c) := by
   simp [SeLe4n.Model.SchedulerState.currentOnCore]
 
 /-- **Every core the commit took a thread off is stalled**: core `c ≠ e` ran `t`
-(the HAL record names it) and the committed state does not. -/
+(the HAL record names it; no thread is the reserved id `⟨0⟩`) and the committed
+state does not. -/
 theorem stallsOn_of_taken (decided : Vector Nat numCores) (e c : CoreId)
     (post : SeLe4n.Model.SystemState) (t : SeLe4n.ThreadId) (hc : c ≠ e)
-    (hRec : decided.get c = SeLe4n.ThreadId.optCode (some t))
+    (ht : t ≠ ⟨0⟩) (hRec : decided.get c = SeLe4n.ThreadId.linkCode (some t))
     (hTaken : post.scheduler.currentOnCore c ≠ some t) :
     stallsOn decided e post c = true := by
   unfold stallsOn
-  rw [currentCode_get, hRec]
-  have hne : SeLe4n.ThreadId.optCode (some t) ≠
-      SeLe4n.ThreadId.optCode (post.scheduler.currentOnCore c) :=
-    fun h => hTaken (SeLe4n.ThreadId.optCode_injective h).symm
+  have hne : decided.get c ≠ post.scheduler.currentCode.get c := by
+    intro h
+    apply hTaken
+    rw [SeLe4n.Model.SchedulerState.currentOnCore_eq_some_iff, ← h, hRec]
+    rcases t with ⟨_ | k⟩
+    · exact absurd rfl ht
+    · simp [SeLe4n.ThreadId.linkIs, SeLe4n.ThreadId.linkCode]
   simp [hc, hne]
 
 /-- A core whose committed thread is the one it decided is not stalled. -/

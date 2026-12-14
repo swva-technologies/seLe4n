@@ -207,6 +207,10 @@ theorem tickClockedState_preserves_contextMatchesCurrentOnCore (st : SystemState
   · exact (contextMatchesCurrentOnCore_frame rfl rfl rfl).mpr h
   · exact h
 
+-- The current word's decode (`ofLinkCode`, an `if` on the word) is kept
+-- folded here: unfolded, elaborating the closing lemma's statement evaluates the
+-- word through every step of the entry chain.
+attribute [local irreducible] SeLe4n.ThreadId.ofLinkCode in
 /-- **The timer entry keeps the executing core's bank its current thread's
 context.** -/
 theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOnCore (coreId : UInt64)

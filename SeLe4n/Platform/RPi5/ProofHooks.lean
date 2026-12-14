@@ -62,7 +62,7 @@ def rpi5RestrictiveAdapterProofHooks :
   preserveWriteRegister := fun _ _ _ _ hStable =>
     absurd hStable (by simp [rpi5RuntimeContractRestrictive])
   preserveReadMemory := fun _ st hInv _ => hInv
-  preserveContextSwitch := fun _ _ _ _ hStable =>
+  preserveContextSwitch := fun _ _ _ _ _ hStable =>
     absurd hStable (by simp [rpi5RuntimeContractRestrictive])
 
 /-- WS-H15d/A-33: End-to-end timer advancement preservation for RPi5.
@@ -172,7 +172,7 @@ def rpi5ProductionAdapterProofHooks :
     writeRegisterState_preserves_proofLayerInvariantBundle reg value st hInv
       (registerContextStable_writeRegister_contextMatch reg value st hStable)
   preserveReadMemory := fun _ st hInv _ => hInv
-  preserveContextSwitch := fun newTid newRegs st hInv hStable => by
+  preserveContextSwitch := fun newTid newRegs st h0 hInv hStable => by
     -- Save raw check for budget bridge before decomposition
     have hRaw : registerContextStableCheck st (contextSwitchState newTid newRegs st) = true := by
       unfold rpi5RuntimeContract at hStable; exact hStable
@@ -186,7 +186,7 @@ def rpi5ProductionAdapterProofHooks :
     -- non-TCB arms used to say one constructor at a time.
     have hCur : (contextSwitchState newTid newRegs st).scheduler.currentOnCore
         bootCoreId = some newTid := by
-      simp [contextSwitchState, SchedulerState.setCurrentOnCore_currentOnCore_self]
+      simp [contextSwitchState, SchedulerState.setCurrentOnCore_currentOnCore_self, SeLe4n.ThreadId.linkNorm_some _ h0]
     have hFrame : (contextSwitchState newTid newRegs st).getTcb? newTid
         = st.getTcb? newTid :=
       SystemState.getTcb?_frame (st := st) rfl newTid
@@ -220,9 +220,9 @@ def rpi5ProductionAdapterProofHooks :
       have hDeadline : tcb.deadline.toNat = 0 := by
         have h := hStable.1.2; exact eq_of_beq h
       have hBudgetPost : currentBudgetPositive (contextSwitchState newTid newRegs st) :=
-        registerContextStableCheck_budget newTid newRegs st tcb hTcb hRaw
+        registerContextStableCheck_budget newTid newRegs st tcb h0 hTcb hRaw
       exact contextSwitchState_preserves_proofLayerInvariantBundle
-        newTid newRegs st tcb hInv hTcb hRegs hNotRunnable hTimeSlice
+        newTid newRegs st tcb h0 hInv hTcb hRegs hNotRunnable hTimeSlice
         hIpcReady hDeadline hBudgetPost
     | none =>
       simp [hTcb] at hStable

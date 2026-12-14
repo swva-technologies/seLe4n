@@ -1047,7 +1047,7 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
   -- when the syscall vacated the core), and a syscall that left the core
   -- vacated clears the mirror rather than leaving it naming a blocked caller.
   Concurrency.recordCommittedCurrentThreadHw
-    (some (execCore, SeLe4n.ThreadId.ofOptCode rest.2.2.2.2.2.2.2))
+    (some (execCore, SeLe4n.ThreadId.ofLinkCode rest.2.2.2.2.2.2.2))
   -- WS-RA: the export's scalar return is the outcome tag (0 = the mailbox
   -- frame is the caller's return; 1 = the caller blocked, no frame; 2 = the
   -- caller faulted at the seam, no frame — PR #887 review round 5; since WS-BP
@@ -1104,7 +1104,7 @@ theorem syscallDispatchCrossCoreEntry_def :
         Platform.FFI.restoreTrapFrameParts restoreKind restoreContext restoreTableBase
           restoreAsid
         Concurrency.recordCommittedCurrentThreadHw
-          (some (execCore, SeLe4n.ThreadId.ofOptCode rest.2.2.2.2.2.2.2))
+          (some (execCore, SeLe4n.ThreadId.ofLinkCode rest.2.2.2.2.2.2.2))
         pure tag) := rfl
 
 /-- **WS-SM SM8.B** (PR #861 review rounds 39/41): the gating argument's
