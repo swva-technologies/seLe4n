@@ -1396,7 +1396,7 @@ def scheduleEffectiveOnCoreTotalImpl (st : SystemState) (c : Concurrency.CoreId)
     SystemState :=
   match chooseThreadEffectiveOnCoreCode st c with
   | 0 => (idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c
-  | k + 1 =>
+  | k@(_ + 1) =>
       let tid : SeLe4n.ThreadId := ⟨k⟩
       match st.getTcb? tid with
       | some tcb =>
@@ -1423,7 +1423,7 @@ def scheduleEffectiveOnCoreTotalImpl (st : SystemState) (c : Concurrency.CoreId)
   | zero => rfl
   | succ k =>
     simp only at hne ⊢
-    cases hT : st.getTcb? ⟨k⟩ with
+    cases hT : st.getTcb? ⟨k + 1⟩ with
     | none => rw [hT] at hne; exact absurd rfl (hne _)
     | some tcb =>
       rw [hT] at hne
