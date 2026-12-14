@@ -721,8 +721,13 @@ is answered.  A receiver whose buffer does not resolve has none read. -/
 reads them): a sender's three `caps_or_badges` words, adjacent in its IPC
 buffer, so one page, captured into the core's buffer from pair `idx` as one
 run when its message-info word `msgInfo` names an extra capability; the next
-free pair is answered.  A sender whose buffer does not resolve has none read. -/
-@[inline] def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
+free pair is answered.  A sender whose buffer does not resolve has none read.
+Out of line: the entry calls it for its caller and for the sender a receive
+takes, so one copy serves both, and the constants it reads belong to a function
+the entry reaches.  Inlined, the compiler hoisted those constants under this
+declaration's name, which then outlived the inlining in the linked image.  Its
+arguments and answer are scalars, so the call builds nothing. -/
+def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
     (idx : Nat) : BaseIO Nat :=
   if (msgInfo >>> 7) &&& 0x3 == 0 then pure idx else
   match Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
