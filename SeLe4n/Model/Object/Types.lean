@@ -1967,7 +1967,8 @@ structure TCB where
       values are more urgent. -/
   deadline : SeLe4n.Deadline := ⟨0⟩
   /-- WS-E4/M-01 intrusive queue linkage, stored as a scalar code
-      (`SeLe4n.ThreadId.optCode`) and read through `TCB.queuePrev`.  A code of
+      (the thread's id itself, `SeLe4n.ThreadId.linkCode`) and read through
+      `TCB.queuePrev`.  A code of
       `0` (`none`) means detached from every intrusive wait queue. -/
   queuePrevCode : Nat := 0
   /-- Pointer-to-previous-link metadata (`v0.12.1`, O(1) arbitrary removal),
@@ -2159,7 +2160,7 @@ structure TCB where
       what keeps any other thread from reading it.  Zero for a fresh thread. -/
   fpContext : SeLe4n.FpContext := default
   /-- The predecessor in the notification wait queue this thread is on, as a
-      scalar code (`SeLe4n.ThreadId.optCode`), read through `TCB.ntfnPrev`.
+      link word (the thread's id, `SeLe4n.ThreadId.linkCode`), read through `TCB.ntfnPrev`.
       A notification queue links through this pair rather than the endpoint
       links: a thread waits on at most one object (its `ipcState` names it),
       and keeping the pairs apart leaves every endpoint-queue invariant blind
@@ -4126,7 +4127,7 @@ WS-LS LS3.1: the endpoint's lock is a key of the ghost lock table
 write mode and lookups in read mode. -/
 structure Endpoint where
   /-- WS-ZA ZA4.7: the send queue's head, as a scalar code
-      (`SeLe4n.ThreadId.optCode`); read through `Endpoint.sendQ`. -/
+      (the thread's id, `SeLe4n.ThreadId.linkCode`); read through `Endpoint.sendQ`. -/
   sendHeadCode : Nat := 0
   /-- The send queue's tail, as a scalar code. -/
   sendTailCode : Nat := 0
@@ -4413,8 +4414,8 @@ inductive NotificationState where
 `active` stores a single pending badge, while `waiting` tracks blocked receivers.
 
 **The wait queue links through the waiting TCBs** (WS-ZA ZA4.4).  The
-notification holds the queue's head and tail, as scalar codes
-(`SeLe4n.ThreadId.optCode`), and each waiter its predecessor and successor
+notification holds the queue's head and tail, as link words
+(the threads' ids, `SeLe4n.ThreadId.linkCode`), and each waiter its predecessor and successor
 (`TCB.ntfnPrev`, `TCB.ntfnNext`).  A wait appends at the tail and a signal
 wakes the head, first in first out as seL4's `tcbEPAppend`/`tcbEPDequeue`;
 cancellation unlinks a waiter in place.  Nothing on these paths allocates:
@@ -4457,7 +4458,7 @@ structure Notification where
       (the bound-delivery path of `notificationSignalBound`) rather than stored as
       a pending badge.  Default `none` — a freshly-allocated notification is
       unbound, so every existing construction site is unaffected.  WS-ZA ZA5.2:
-      stored as its scalar code (`SeLe4n.ThreadId.optCode`) and read through
+      stored as the thread's id (`SeLe4n.ThreadId.linkCode`, `0` for none) and read through
       the view `Notification.boundTCB`, so a bind writes no `some` cell. -/
   boundTCBCode : Nat := 0
   /-- WS-ZA ZA5.11: **the notification's declassification provenance**, as plain

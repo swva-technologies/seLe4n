@@ -1768,29 +1768,27 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
       (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze bound))
       (liveWithTaint .reply diffB (SeLe4n.CPtr.ofNat 0)
         (liveReplySpine diffB diffA msg) bound.state))
-  -- ### Half four: the SENTINEL HOLDER.  A SchedContext bound to thread 0 is a
-  -- malformed state no live invariant admits — and `Model.freeze` would copy one
-  -- verbatim, which is what this surface's guards exist for.  The live pop
-  -- promotes the holder through `ThreadId.toValid?` and answers
-  -- `.invalidArgument`; the frozen one refuses on `holder.isReserved`, which is
-  -- the same condition in this surface's own vocabulary (`frozenLookupTcb` is
-  -- defined by it, and `isReserved` is exactly `= sentinel`).
-  let sentinelSc : SeLe4n.Kernel.SchedContext :=
-    { diffDonatedSc (some rid) with boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨0⟩) }
-  let sentinelHeld := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
+  -- ### Half four: NO HOLDER.  A context's bound-thread word is the holder's id
+  -- itself, 0 for none (seL4's `scTcb == NULL`), so a context bound to the
+  -- reserved thread 0 cannot be written: `linkCode (some ⟨0⟩)` is the unbound
+  -- word.  The control is the context whose word is 0: neither surface resolves a
+  -- holder for the frame it heads, and the two composites agree on what follows.
+  let unheldSc : SeLe4n.Kernel.SchedContext :=
+    { diffDonatedSc (some rid) with boundThreadCode := 0 }
+  let unheld := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
     rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
-    diffScId sentinelSc
-  expect "FO-042 control: the trigger resolves a SENTINEL holder on both surfaces"
-    (SeLe4n.Kernel.replyFrameHeadHolder? sentinelHeld.state rid == some (diffScId, ⟨0⟩)
-      && frozenReplyFrameHeadHolder? (freeze sentinelHeld) rid == some (diffScId, ⟨0⟩))
-  expect "FO-042: the live pop refuses a sentinel holder"
-    (liveReplySpine diffB diffA msg sentinelHeld.state).toOption.isNone
-  expect "FO-042: and the frozen composite refuses it with the same error"
+    diffScId unheldSc
+  expect "FO-042 control: a context bound to thread 0 is the unbound word"
+    (SeLe4n.ThreadId.linkCode (some (⟨0⟩ : SeLe4n.ThreadId)) == 0)
+  expect "FO-042 control: the trigger resolves no holder on both surfaces"
+    (SeLe4n.Kernel.replyFrameHeadHolder? unheld.state rid == none
+      && frozenReplyFrameHeadHolder? (freeze unheld) rid == none)
+  expect "FO-042: and the two composites agree on the unheld frame"
     (frozenRunAgrees unitResultAgrees
-      (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze sentinelHeld))
+      (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze unheld))
       (liveWithTaint .reply diffB (SeLe4n.CPtr.ofNat 0)
-        (liveReplySpine diffB diffA msg) sentinelHeld.state))
+        (liveReplySpine diffB diffA msg) unheld.state))
 
 /-- FO-043 (**WS-HP HP8.2**; reversed at WS-ZA ZA6.33): **a MIDDLE frame**, which
 is the only shape on which splicing and severing differ.
@@ -2679,7 +2677,7 @@ private def differentialDonatedHolderUnbindAgrees : IO Unit := do
   let fu := frozenSchedContextUnbind diffScId.toObjId (freeze ist)
   expect "FO-SX8.3 (D22) control: the frozen holder starts donated, the context heading the stack"
     (frozenDonationShape (freeze ist) rid ==
-      some (diffScId.toObjId.toNat + 1, diffA.toNat + 1, some rid, some (SeLe4n.Kernel.ReplyStackLink.head diffScId)))
+      some (diffScId.toObjId.toNat + 1, diffA.toNat, some rid, some (SeLe4n.Kernel.ReplyStackLink.head diffScId)))
   expect "FO-SX8.3 (D22) DIFFERENTIAL: the unbind of a donated holder agrees"
     (frozenRunAgrees unitResultAgrees fu (liveUnbindAll ist.state))
   expect "FO-SX8.3 (D22): ...succeeds, unbinds the holder and lets go of the stack"
@@ -2736,7 +2734,7 @@ private def liveSchedContextUnbindObjectArms : IO Unit := do
           diffNotifId st with
        | .ok (_, st') => liveLinkCodes st' == some (0, 0) &&
            ((st'.getSchedContext? diffScId).map (·.boundThreadCode)) ==
-             some (SeLe4n.ThreadId.optCode (some diffA))
+             some (SeLe4n.ThreadId.linkCode (some diffA))
        | .error _ => false)
     expect "FO-SX8.3b: another thread is refused illegalState"
       (match SeLe4n.Kernel.SchedContextOps.schedContextUnbindThreadObjectOnCore vSc diffB

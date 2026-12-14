@@ -1047,7 +1047,7 @@ private def sr040_liveFrozenSuspendAgree : IO Unit := do
     | some (.tcb t), some (.schedContext b), some (.schedContext y),
         some (.tcb ft), some (.schedContext fb), some (.schedContext fy) =>
       expect "SR-040 the live suspend keeps the bound context"
-        (b.boundThreadCode == SeLe4n.ThreadId.optCode (some tid) && b.isActive &&
+        (b.boundThreadCode == SeLe4n.ThreadId.linkCode (some tid) && b.isActive &&
           t.scBindingScCode == SeLe4n.Kernel.SchedContextBinding.scCode
             (.bound (SeLe4n.SchedContextId.ofNat 50)) && t.scBindingOwnerCode == 0)
       expect "SR-040 the frozen suspend keeps it the same way"
@@ -1414,7 +1414,7 @@ private def sr048_stallWaitsForTheRemoteSave : IO Unit := do
 -- WS-ZA ZA6.29: the yieldTo invocation
 -- ============================================================================
 
-/-- Context 50, bound to thread 2, with 7 units consumed; `yieldFrom` names its
+/-- Context 50, bound to thread 2 (its link word is the id), with 7 units consumed; `yieldFrom` names its
 earlier yielder (`0` for none). -/
 private def yieldToContext (bound : Nat) (yieldFrom : Nat := 0) : SeLe4n.Kernel.SchedContext :=
   { scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
@@ -1425,7 +1425,7 @@ private def yieldToContext (bound : Nat) (yieldFrom : Nat := 0) : SeLe4n.Kernel.
 thread 2 ready and queued there at priority `targetPrio` (state `targetState`),
 bound to context 50; thread 1 linked to the context when `linked`. -/
 private def yieldToState (caller : Nat) (mcp : Nat := 0xFF) (targetPrio : Nat := 10)
-    (targetState : ThreadState := .Ready) (bound : Nat := 3) (linked : Bool := false)
+    (targetState : ThreadState := .Ready) (bound : Nat := 2) (linked : Bool := false)
     (callerYieldTo : Nat := 0) : SystemState :=
   let callerTcb := { mkTcb caller .Running 10 with
     maxControlledPriority := ⟨mcp⟩, yieldToCode := callerYieldTo }
@@ -1527,7 +1527,7 @@ the caller, a target above the caller's MCP, a caller with a pending yield. -/
 private def sr053_yieldToRefusals : IO Unit := do
   expect "SR-053 an unbound context is refused" (isIllegalState (yieldToOn (yieldToState 1 (bound := 0))))
   expect "SR-053 a context bound to the caller is refused"
-    (isIllegalState (yieldToOn (yieldToState 1 (bound := 2))))
+    (isIllegalState (yieldToOn (yieldToState 1 (bound := 1))))
   expect "SR-053 a target above the caller's MCP is refused"
     (isIllegalState (yieldToOn (yieldToState 1 (mcp := 5))))
   expect "SR-053 a caller with a pending yield is refused"

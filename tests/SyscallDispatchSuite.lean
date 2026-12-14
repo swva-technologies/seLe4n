@@ -1255,7 +1255,7 @@ private def boundNotificationEntry (bound : Nat) : SeLe4n.Platform.Boot.ObjectEn
   { id := ⟨3⟩
     obj := .notification
       { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-        boundTCBCode := bound + 1 }
+        boundTCBCode := bound }
     hSlots := fun _ h => KernelObject.noConfusion h,
     hMappings := fun _ h => KernelObject.noConfusion h }
 
@@ -1312,7 +1312,7 @@ private def bootRefusesCrossLabelNotificationBinding : IO Unit := do
       expect "boot_same_label_binding_admitted"
         (SeLe4n.Kernel.notificationLabelsCoherent st ctx &&
           (match st.getNotification? ⟨3⟩ with
-           | some n => n.boundTCBCode == SeLe4n.Kernel.harnessLowerWitnessIndex + 1
+           | some n => n.boundTCBCode == SeLe4n.Kernel.harnessLowerWitnessIndex
            | none => false))
         "the installed state keeps the binding and is label-coherent"
 
@@ -1360,7 +1360,7 @@ private def bootRefusesUnequalBindingPairs : IO Unit := do
       ("thread_lent", cfgOf
           { witnessTcb upper with scBindingScCode := 4, scBindingOwnerCode := lower } sc ntfn),
       ("context_bound", cfgOf (witnessTcb upper)
-          { sc with boundThreadCode := upper + 1 }
+          { sc with boundThreadCode := upper }
           ntfn),
       ("notification_bound", cfgOf (witnessTcb upper) sc { ntfn with schedContextCode := 4 }) ]
   for (name, cfg) in pairs do
@@ -1997,14 +1997,14 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
         "a context bound to no thread is unbound from its notification, both ends"
   | .error e =>
       failLine "scunbind_no_thread_unbinds_the_notification" s!"unexpected refusal: {repr e}"
-  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt (other.val + 1) (nA.val + 1)) with
+  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt other.val (nA.val + 1)) with
   | .ok ((), st') =>
       expect "scunbind_thread_and_notification" (unlinked st')
         "the context's thread and its notification are both unbound"
   | .error e =>
       failLine "scunbind_thread_and_notification" s!"unexpected refusal: {repr e}"
   expect "scunbind_current_thread_context_refused"
-    (match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt (caller.val + 1) 0) with
+    (match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt caller.val 0) with
      | .error .illegalState => true
      | _ => false)
     "the invoking core's current thread's context is not unbound (seL4 IllegalOperation)"
@@ -2097,7 +2097,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
     "a context already serving a thread is not donated (seL4's guard false)"
   -- Return on a blocking Wait.
   expect "ntfn_return_on_wait_unbinds"
-    (unbound (maybeReturnSchedContext (mkSt (waiter.val + 1) (scId.val + 1)) nA waiter))
+    (unbound (maybeReturnSchedContext (mkSt waiter.val (scId.val + 1)) nA waiter))
     "a waiter holding its notification's context returns it, both links cleared"
   expect "ntfn_return_on_wait_guard_false"
     (((maybeReturnSchedContext (mkSt 0 (otherSc.val + 1)) nA waiter).getTcb? waiter).any
@@ -2107,7 +2107,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
       (waiter.toObjId,
         .tcb { mkTcb 2 with boundNotificationCode := nA.val + 1, scBindingScCode := scId.val + 1 }),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        boundThreadCode := waiter.val + 1, notificationCode := nA.val + 1, isActive := true }),
+        boundThreadCode := waiter.val, notificationCode := nA.val + 1, isActive := true }),
       (nA, .notification ntfn)] none
   let stA' := maybeReturnSchedContext stA nA waiter
   expect "ntfn_return_on_wait_keeps_isActive"
@@ -2115,7 +2115,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
       (fun sc => sc.isActive))
     "the Wait's return clears the two links and keeps isActive"
   -- Return on a blocking receive: the receiver is current and stays so.
-  let stR := mkSt (waiter.val + 1) (scId.val + 1) (some waiter)
+  let stR := mkSt waiter.val (scId.val + 1) (some waiter)
   let stR' := receiveReturnSchedContext true stR waiter
   expect "ntfn_return_on_receive_unbinds_keeps_current"
     (unbound stR' && stR'.scheduler.currentOnCore bootCoreId == stR.scheduler.currentOnCore bootCoreId)

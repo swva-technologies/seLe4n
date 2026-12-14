@@ -273,7 +273,7 @@ private def bCheckCallLend : Bool :=
     (⟨63⟩, .reply { replyId := ⟨63⟩, callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     (server.toObjId, .tcb (bTcb 4)),
     (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-      boundThreadCode := caller.val + 1, isActive := true })]
+      boundThreadCode := caller.val, isActive := true })]
   match caller.toValid?, server.toValid? with
   | some cV, some sV =>
     match SeLe4n.Kernel.applyCallDonationOnCore st cV sV bootCoreId bootCoreId with
@@ -297,7 +297,7 @@ private def bCheckDestroyUnbinds : Bool :=
   let st := bState [
     (holder.toObjId, .tcb tcb), (lender.toObjId, .tcb (bTcb 6)),
     (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-      boundThreadCode := holder.val + 1, isActive := true })]
+      boundThreadCode := holder.val, isActive := true })]
   match SeLe4n.Kernel.cancelDonationArmOnCore st holder tcb with
   | .ok st' =>
     (st'.getSchedContext? scId).any (fun sc => sc.boundThread.isNone) &&
@@ -409,8 +409,8 @@ private def bCheckReceiveReturns : Bool :=
       boundNotificationCode := bNtfn.val + 1,
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound bScId) }),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val + 1, boundThreadCode := bWaiter.val + 1 }),
-    (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.val + 1 })]
+      notificationCode := bNtfn.val + 1, boundThreadCode := bWaiter.val }),
+    (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.val })]
   let returned := SeLe4n.Kernel.receiveReturnSchedContext true st bWaiter
   match SeLe4n.Kernel.endpointReceiveDualOnCore bEp bWaiter none bootCoreId returned with
   | (st', .ok _) =>

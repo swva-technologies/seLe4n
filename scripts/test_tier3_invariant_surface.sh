@@ -10785,7 +10785,7 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem fpOwnedElsewhere_eq_impl :' SeL
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem fpReleaseNeeded_eq_impl :' SeLe4n/Kernel/Architecture/FpContext.lean
 run_check "INVARIANT" rg -n '^@\[noinline\] def fpAccessTagOnCore \(st : SystemState\)' SeLe4n/Kernel/Architecture/FpContext.lean
 run_check "INVARIANT" rg -n '^@\[noinline\] def fpLoadedContext \(st : SystemState\)' SeLe4n/Kernel/Architecture/FpContext.lean
-run_check "INVARIANT" rg -n '^  \{ ms with fpOwnerCode := ms\.fpOwnerCode\.set c\.val \(ThreadId\.optCode t\?\) c\.isLt \}$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  \{ ms with fpOwnerCode := ms\.fpOwnerCode\.set c\.val \(ThreadId\.linkCode t\?\) c\.isLt \}$' SeLe4n/Machine.lean
 run_negative_check "INVARIANT" rg -n 'restoreTargetAt|Platform\.FFI\.restoreTrapFrame |applyFpAccessOutcome r' SeLe4n/Kernel/FaultEntry.lean
 run_check "INVARIANT" rg -n 'some \(\.capFault a\.word inRecv e\.capFaultLookup\)' SeLe4n/Platform/FFI.lean
 run_negative_check "INVARIANT" rg -n 'capFault \(UInt64\.ofNat' SeLe4n/Platform/FFI.lean
@@ -16453,7 +16453,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenApplyReplyDonation[^\n]*(\n
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^def frozenApplyReplyDonation[^\n]*(\n([ \t][^\n]*)?)*if originalOwner\.isReserved then" SeLe4n/Kernel/FrozenOps/Operations.lean'
 # NEGATIVE: and the surface must not grow a second validity convention.
 run_negative_check "INVARIANT" rg -n 'toValid\?' SeLe4n/Kernel/FrozenOps/Operations.lean SeLe4n/Kernel/FrozenOps/Core.lean
-run_prose_check "TRACE" rg -n 'the frozen composite refuses it with the same error' tests/FrozenOpsSuite.lean
+run_prose_check "TRACE" rg -n 'the two composites agree on the unheld frame' tests/FrozenOpsSuite.lean
 
 # ---------------------------------------------------------------------------
 # WS-HP HP5 -- the cancellation path's donation trigger flips

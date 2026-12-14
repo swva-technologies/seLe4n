@@ -1833,10 +1833,10 @@ def frozenUnlinkReplyWaiter (st : FrozenSystemState) (w s : SeLe4n.ThreadId) :
     FrozenSystemState :=
   let pv := match st.getTcb? w with | some t => t.replyWaiterPrevCode | none => 0
   let nx := match st.getTcb? w with | some t => t.replyWaiterNextCode | none => 0
-  let st1 := match SeLe4n.ThreadId.ofOptCode pv with
+  let st1 := match SeLe4n.ThreadId.ofLinkCode pv with
     | some p => frozenMapTcbAt st p fun x => { x with replyWaiterNextCode := nx }
     | none => st
-  let st2 := match SeLe4n.ThreadId.ofOptCode nx with
+  let st2 := match SeLe4n.ThreadId.ofLinkCode nx with
     | some n => frozenMapTcbAt st1 n fun x => { x with replyWaiterPrevCode := pv }
     | none => st1
   let st3 := frozenMapTcbAt st2 s fun x => { x with
