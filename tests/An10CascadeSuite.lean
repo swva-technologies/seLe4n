@@ -568,7 +568,7 @@ def an10_e_donateSchedContextValid_reduces : IO Bool := do
   let replyId : ReplyId := ReplyId.ofNat 101
   let sc : Kernel.SchedContext := { mkEmptySchedContext 100 with boundThreadCode := SeLe4n.ThreadId.linkCode (some clientTid) }
   let clientTcb : TCB := { mkTcb 1 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0,
-                                        replyObjectCode := SeLe4n.ReplyId.optCode (some replyId) }
+                                        replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId) }
   let serverTcb : TCB := mkTcb 2
   let stPop : SystemState := { (default : SystemState) with
     objects := ((default : SystemState).objects
@@ -665,7 +665,7 @@ def an10_e_applyCallDonation_wires_h5 : IO Bool := do
   -- WS-OD OD4.1: a donating caller is a `Call` caller, so it carries the reply
   -- object the push records the donation on.
   let callerTcb : TCB := { mkTcb 10 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0,
-                                         replyObjectCode := SeLe4n.ReplyId.optCode (some replyId) }
+                                         replyObjectCode := SeLe4n.ReplyId.linkCode (some replyId) }
   -- Receiver is passive (.unbound) — trigger the donation path.
   let receiverTcb : TCB := { mkTcb 20 with scBindingScCode := 0, scBindingOwnerCode := 0 }
   let st : SystemState := { (default : SystemState) with
@@ -706,7 +706,7 @@ def an10_e_applyReplyDonation_wires_h6 : IO Bool := do
     boundThreadCode := SeLe4n.ThreadId.linkCode (some replierTid), scReply := some ownerReplyId }
   let replierTcb : TCB := { mkTcb 10 with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId originalOwnerTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId originalOwnerTid) }
-  let ownerTcb : TCB := { mkTcb 20 with replyObjectCode := SeLe4n.ReplyId.optCode (some ownerReplyId) }
+  let ownerTcb : TCB := { mkTcb 20 with replyObjectCode := SeLe4n.ReplyId.linkCode (some ownerReplyId) }
   let ownerReply : Kernel.Reply :=
     { Kernel.Reply.empty ownerReplyId with
         callerCode := SeLe4n.ThreadId.linkCode (some originalOwnerTid), next := some (.head scId) }

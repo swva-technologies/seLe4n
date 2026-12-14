@@ -651,13 +651,13 @@ off the store; and the reply records `c` as its caller, the cancel's own guard
 @[inline] def headReplyCancelInPlace (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
     Bool :=
   decide (4 ≤ t.ipcStateCode) && t.replyObjectCode != 0 &&
-    Lifecycle.Suspend.replyRecordsCaller st ⟨t.replyObjectCode - 1⟩ c &&
+    Lifecycle.Suspend.replyRecordsCaller st ⟨t.replyObjectCode⟩ c &&
     match replyCallerServerCode t with
     | 0 => false
     | s + 1 =>
       !(⟨s⟩ : SeLe4n.ThreadId).isReserved &&
         match st.getTcb? c with
-        | some ct => replyPopsInPlace st c ct.scBindingScCode ⟨s⟩ ⟨t.replyObjectCode - 1⟩
+        | some ct => replyPopsInPlace st c ct.scBindingScCode ⟨s⟩ ⟨t.replyObjectCode⟩
         | none => false
 
 /-- **A head reply's caller cancelled, each object written in its slot**
@@ -688,7 +688,7 @@ theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.Thr
     (h : headReplyCancelInPlace st c t = true) :
     cancelIpcBlockingReclaimed c t st =
       cancelHeadReplyCallerInPlace st c ⟨replyCallerServerCode t - 1⟩
-        ⟨replyHeadContextCode st ⟨t.replyObjectCode - 1⟩ - 1⟩ t.replyObjectCode
+        ⟨replyHeadContextCode st ⟨t.replyObjectCode⟩ - 1⟩ t.replyObjectCode
         (replyCallerServerCode t) (determineTargetCore st ⟨replyCallerServerCode t - 1⟩) := by
   unfold headReplyCancelInPlace at h
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
@@ -707,7 +707,7 @@ theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.Thr
   dsimp only at hM
   obtain ⟨scId, hCode, hHolder, hCommits, hPop⟩ := replyPopsInPlace_pop st c ⟨s⟩ _ ct hTg hSRes hM
   have hA := donatedReturnCommits_recipientAcceptable hCommits
-  have hSc : (⟨replyHeadContextCode st ⟨t.replyObjectCode - 1⟩ - 1⟩ : SeLe4n.SchedContextId) =
+  have hSc : (⟨replyHeadContextCode st ⟨t.replyObjectCode⟩ - 1⟩ : SeLe4n.SchedContextId) =
       scId := by rw [hCode]; rfl
   rw [hSc]
   have hBl := TCB.blockedOnReply_test_eq t
@@ -717,11 +717,8 @@ theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.Thr
     | blockedOnReply ep rt => intro _; exact ⟨ep, rt, rfl⟩
     | _ => intro e; rw [h4] at e; cases e
   obtain ⟨ep, rt, hIpc⟩ := hIpc
-  have hRO : t.replyObject = some ⟨t.replyObjectCode - 1⟩ := by
-    unfold TCB.replyObject
-    cases e : t.replyObjectCode with
-    | zero => exact absurd e hRc
-    | succ k => rfl
+  have hRO : t.replyObject = some ⟨t.replyObjectCode⟩ := by
+    unfold TCB.replyObject SeLe4n.ReplyId.ofLinkCode; rw [if_neg hRc]
   have hDon : Lifecycle.Suspend.cancelledCallerDonation? st c t = some (scId, ⟨s⟩) := by
     unfold Lifecycle.Suspend.cancelledCallerDonation?
     rw [hIpc]
@@ -762,7 +759,7 @@ every code read before the first write; the specification's cancel otherwise. -/
     let code := t.replyObjectCode
     let serverCode := replyCallerServerCode t
     let server : SeLe4n.ThreadId := ⟨serverCode - 1⟩
-    cancelHeadReplyCallerInPlace st c server ⟨replyHeadContextCode st ⟨code - 1⟩ - 1⟩ code
+    cancelHeadReplyCallerInPlace st c server ⟨replyHeadContextCode st ⟨code⟩ - 1⟩ code
       serverCode (determineTargetCore st server)
   else cancelIpcBlockingReclaimed c t st
 

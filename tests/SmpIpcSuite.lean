@@ -992,7 +992,7 @@ server, still holding its own SchedContext, and linked to its own Reply. -/
 private def donCaller2Tcb : TCB :=
   (TCB.setIpcState { mkTcb 848 40 (some c3) with
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scCaller2), scBindingOwnerCode := 0
-      replyObjectCode := SeLe4n.ReplyId.optCode (some donCaller2Reply)
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some donCaller2Reply)
       threadState := ThreadState.Ready } (.blockedOnReply donEp (some donServer)))
 
 /-- **WS-RM (`v0.35.6`)**: the two donation steps `endpointReplyRecvOnCore` performs, run
@@ -2244,7 +2244,7 @@ private def pushStoreShaped (donorBinding : SchedContextBinding)
     |>.withObject pushDonorReply.toObjId (.reply headReply)
     |>.withObject pushDonor.toObjId
         (.tcb { mkTcb 91 40 none with
-                  scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (donorBinding), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (donorBinding), replyObjectCode := SeLe4n.ReplyId.optCode donorReply? })
+                  scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (donorBinding), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (donorBinding), replyObjectCode := SeLe4n.ReplyId.linkCode donorReply? })
     |>.withObject pushServer.toObjId (.tcb (mkTcb 92 30 none))
     -- **WS-HP HP5 (fixture correction)**: the outer caller names the reply object it
     -- is blocked on.  `pushOuterReply.caller` has always named it back, so the store
@@ -2254,7 +2254,7 @@ private def pushStoreShaped (donorBinding : SchedContextBinding)
     -- collapse onto `pushOuterBlockedTcb` with it.
     |>.withObject pushOuter.toObjId
         (.tcb (TCB.setIpcState { mkTcb 93 50 none with
-                  replyObjectCode := SeLe4n.ReplyId.optCode (some pushOuterReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor))))
+                  replyObjectCode := SeLe4n.ReplyId.linkCode (some pushOuterReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor))))
     |>.build)
 
 /-- The donor's own reply object, fresh: linked to the donor, on no stack —
@@ -2275,7 +2275,7 @@ the `replyObject`, which WS-HP HP5.1 made false by keying the cancellation recla
 trigger on that very field. -/
 private def pushOuterBlockedTcb : TCB :=
   (TCB.setIpcState { mkTcb 93 50 none with
-      replyObjectCode := SeLe4n.ReplyId.optCode (some pushOuterReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor)))
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some pushOuterReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor)))
 
 private def pushBindingOf (st : SystemState) (tid : SeLe4n.ThreadId) :
     Option SchedContextBinding :=
@@ -2601,7 +2601,7 @@ private def runMiddleCallerRemovalChecks : IO Unit := do
        | .ok _ => false)
     assertBool "the splice is the identity for a frame with nothing above it"
       (pushStackShape (cutThreadReplyFrameOut pushed
-         { outerTcb with replyObjectCode := SeLe4n.ReplyId.optCode (some pushDonorReply) }) == pushStackShape pushed)
+         { outerTcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) }) == pushStackShape pushed)
     assertBool "...and for a thread holding no reply object at all"
       (pushStackShape (cutThreadReplyFrameOut pushed
          { outerTcb with replyObjectCode := 0 }) == pushStackShape pushed)
@@ -2648,7 +2648,7 @@ private def pushOwnerStore : SystemState :=
         (.reply { replyId := pushOuterReply, callerCode := SeLe4n.ThreadId.linkCode (some pushOuter) })
     |>.withObject pushDonorReply.toObjId (.reply pushFreshHead)
     |>.withObject pushDonor.toObjId
-        (.tcb { mkTcb 91 40 none with replyObjectCode := SeLe4n.ReplyId.optCode (some pushDonorReply) })
+        (.tcb { mkTcb 91 40 none with replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) })
     |>.withObject pushServer.toObjId (.tcb (mkTcb 92 30 none))
     |>.withObject pushOuter.toObjId
         (.tcb { pushOuterBlockedTcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound pushSc), scBindingOwnerCode := 0 })
@@ -2676,7 +2676,7 @@ again locally. -/
 private def replyRemovalInOrderDonorTcb : TCB :=
   (TCB.setIpcState { mkTcb 91 40 none with
       scBindingScCode := 0, scBindingOwnerCode := 0,
-      replyObjectCode := SeLe4n.ReplyId.optCode (some pushDonorReply) } (ThreadIpcState.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushServer)))
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) } (ThreadIpcState.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushServer)))
 
 /-- **WS-RM**: the removal witness's state, from a pushed depth-2 chain: the outer
 caller reply-blocked on the intermediate one, plus the **delegate** that holds a
@@ -3195,7 +3195,7 @@ private def depth3ChainFrom (depth1 : SystemState) : Except KernelError SystemSt
                 pushServer.toObjId
                 (.tcb (TCB.setIpcState { mkTcb 92 30 none with
                           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated pushSc pushDonor), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated pushSc pushDonor),
-                          replyObjectCode := SeLe4n.ReplyId.optCode (some depth3Reply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some depth3Server)))) }
+                          replyObjectCode := SeLe4n.ReplyId.linkCode (some depth3Reply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some depth3Server)))) }
       match donateSchedContext stReady pushServer depth3Server pushSc with
       | .error e => .error e
       | .ok depth3 =>
@@ -3208,7 +3208,7 @@ private def depth3ChainFrom (depth1 : SystemState) : Except KernelError SystemSt
                   objects := depth3.objects.insert pushDonor.toObjId
                     (.tcb (TCB.setIpcState { mkTcb 91 40 none with
                               scBindingScCode := 0, scBindingOwnerCode := 0,
-                              replyObjectCode := SeLe4n.ReplyId.optCode (some pushDonorReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushServer)))) }
+                              replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushServer)))) }
 
 /-- The three-frame stack on `pushStore`'s hand-built depth-1 state. -/
 private def depth3Chain : Except KernelError SystemState := depth3ChainFrom pushStore
@@ -3418,7 +3418,7 @@ private def depth4Chain : Except KernelError SystemState :=
                 depth3Server.toObjId
                 (.tcb (TCB.setIpcState { mkTcb 101 25 none with
                           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated pushSc pushServer), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated pushSc pushServer),
-                          replyObjectCode := SeLe4n.ReplyId.optCode (some depth4Reply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some depth4Server)))) }
+                          replyObjectCode := SeLe4n.ReplyId.linkCode (some depth4Reply) } (.blockedOnReply (SeLe4n.ObjId.ofNat 97) (some depth4Server)))) }
       donateSchedContext stReady depth3Server depth4Server pushSc
 
 private def runMiddleRemovalDepthFourChecks : IO Unit := do
@@ -3720,7 +3720,7 @@ private def stOrphanHeadReplyRecv : SystemState :=
           next := some (.head orphanSc) })
     |>.withObject orphanClient.toObjId (.tcb (TCB.setIpcState { mkTcb 862 30 (some c1) with
         threadState := .BlockedReply,
-        replyObjectCode := SeLe4n.ReplyId.optCode (some orphanReply),
+        replyObjectCode := SeLe4n.ReplyId.linkCode (some orphanReply),
         scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply orphanEp (some orphanS1))))
     |>.withObject orphanS1.toObjId (.tcb { mkTcb 861 40 (some c2) with
         scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound orphanS1Sc), scBindingOwnerCode := 0 })

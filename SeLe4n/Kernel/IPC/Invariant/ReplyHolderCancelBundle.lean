@@ -120,19 +120,12 @@ theorem cancelReplyHolder_preserves_ipcInvariantFull (st : SystemState)
 (`SystemState.replyStashedAt`) passes exactly on a thread blocked receiving with
 that reply stashed. -/
 theorem TCB.stashTest_eq_true_iff (t : TCB) (rid : SeLe4n.ReplyId) :
-    (t.ipcStateCode == 1 && t.pendingReceiveReplyCode == rid.val + 1) = true ↔
+    (t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode rid) = true ↔
       (∃ ep, t.ipcState = .blockedOnReceive ep) ∧ t.pendingReceiveReply = some rid := by
   have hs : t.ipcStateCode = t.ipcState.stateCode := by
     unfold TCB.ipcState; rw [ThreadIpcState.stateCode_ofCodes]
-  have hp : (t.pendingReceiveReplyCode == rid.val + 1) = (t.pendingReceiveReply == some rid) := by
-    unfold TCB.pendingReceiveReply SeLe4n.ReplyId.ofOptCode
-    rcases t.pendingReceiveReplyCode with _ | k
-    · simp
-    · rcases rid with ⟨v⟩
-      by_cases hkv : k = v
-      · subst hkv; simp
-      · rw [beq_eq_false_iff_ne.mpr (by simp only [ne_eq]; omega), beq_eq_false_iff_ne.mpr
-          (fun e => hkv (congrArg SeLe4n.ReplyId.val (Option.some.inj e)))]
+  have hp : (SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode rid) = (t.pendingReceiveReply == some rid) :=
+    SeLe4n.ReplyId.linkIs_eq_beq _ _
   rw [hs, hp]
   cases t.ipcState <;> simp [ThreadIpcState.stateCode]
 

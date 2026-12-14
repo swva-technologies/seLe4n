@@ -128,7 +128,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   rename_i rp hRp0
   have hFree := hRp
   simp only [Reply.isFree, Bool.and_eq_true, Option.isNone_iff_eq_none] at hFree
-  obtain ⟨⟨-, hRpPrev⟩, hRpNext⟩ := hFree
+  obtain ⟨⟨⟨-, hRpPrev⟩, hRpNext⟩, -⟩ := hFree
   unfold callDonationReady at hDR
   rw [Bool.and_eq_true, beq_iff_eq] at hDR
   obtain ⟨hRB, hDR⟩ := hDR

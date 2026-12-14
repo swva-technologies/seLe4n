@@ -1246,20 +1246,20 @@ theorem endpointReceiveDualOnCore_preserves_dualQueueSystemInvariant
               -- invalid branch returns the pre-state (invariant carried by `hInv`).
               split
               · cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp only [hStash]; exact hInv
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
                   simp only [hStash]
-                  have hTcbPre : (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId)
+                  have hTcbPre : (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId)
                       receiver).objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff _ receiver rTcb).mp
                       (by rw [SystemState.recordReplyStasher_getTcb? _ _ _ hObjInv2]; exact hGetR)
                   exact removeRunnableOnCore_preserves_dualQueueSystemInvariant _ receiver executingCore
                     (storeObject_tcb_preserves_dualQueueSystemInvariant_of_queueAgree
                       _ stStashed receiver.toObjId rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } rfl rfl rfl
+                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } rfl rfl rfl
                       hTcbPre (SystemState.recordReplyStasher_objects_invExt _ _ _ hObjInv2) hStash
                       (recordReplyStasher_preserves_dualQueueSystemInvariant _ _ _ hObjInv2 hInv2))
               · exact hInv

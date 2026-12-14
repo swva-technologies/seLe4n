@@ -2647,8 +2647,8 @@ def endpointReceiveDual (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
                             -- The reply records its stasher first (`receiveIPC`'s
                             -- `reply->replyTCB = thread`), then the receiver stashes it.
                             match storeObject receiver.toObjId
-                                (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                                (st''.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                                (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                                (st''.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                             | .error e => .error e
                             | .ok ((), stStashed) =>
                                 .ok (receiver, removeRunnable stStashed receiver)

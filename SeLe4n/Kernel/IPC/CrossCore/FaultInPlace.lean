@@ -89,13 +89,15 @@ theorem donateSchedContextInPlace_ipcStateCarried (st : SystemState)
   · exact ipcStateCarried_refl st
   split
   · exact ipcStateCarried_refl st
-  split
-  · exact ipcStateCarried_refl st
-  split
-  · exact ipcStateCarried_refl st
-  split
-  · exact ipcStateCarried_refl st
+  rename_i donor _
   dsimp only
+  by_cases hk : donor.replyObjectCode = 0
+  · rw [if_pos hk]; exact ipcStateCarried_refl st
+  rw [if_neg hk]
+  split
+  · exact ipcStateCarried_refl st
+  split
+  · exact ipcStateCarried_refl st
   refine ipcStateCarried.trans ?_ (ipcStateCarried_donationMarks _ _ _ _ _ _ _ _ _ _ _)
   refine ipcStateCarried.trans (ipcStateCarried.trans ?_
     (ipcStateCarried_updateTcb _ client _ ?_))
@@ -795,7 +797,7 @@ theorem storeCallRendezvousReady_ready (st : SystemState) (endpointId : SeLe4n.O
   have h5 := ipcStateHolds.of_carried (ipcStateCarried_modifyObject _ rid.toObjId
     (replyWithCaller caller) (fun _ => rfl)) h4
   have h6 := ipcStateHolds.updateTcb_ne
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hCR h5
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hCR h5
   have h7 := ipcStateHolds.of_carried (ipcStateCarried_updateTcb _ r
     (fun t => { t with pendingReceiveReplyCode := 0 }) (fun _ => rfl)) h6
   have h8 := ipcStateHolds.of_carried

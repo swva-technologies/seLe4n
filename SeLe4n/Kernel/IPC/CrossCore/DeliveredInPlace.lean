@@ -120,7 +120,7 @@ theorem holdMessage_receiverReady (msg : IpcMessage) :
   let s3 := enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
   let s5 := (s3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
     (replyWithCaller caller)
-  let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb r
+  let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
     (fun t => { t with pendingReceiveReplyCode := 0 })
   (removeRunnableOnCore s7 caller core).linkReplyWaiter caller r
 
@@ -152,7 +152,7 @@ theorem storeCallRendezvous_eq_hold (st : SystemState) (endpointId : SeLe4n.ObjI
   rw [modifyObject_msg _ _ _ _ _ _ (fun o => by cases o <;> rfl)]
   generalize s4.modifyObject rid.toObjId (replyWithCaller caller) = s5
   rw [updateTcb_msg _ _ _ _ _ _ _ (fun h => absurd h hNe)]
-  generalize s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = s6
+  generalize s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s6
   rw [updateTcb_msg _ _ _ _ _ _ _ ?_, removeRunnableOnCore_msg, linkReplyWaiter_msg]
   intros; rfl
 

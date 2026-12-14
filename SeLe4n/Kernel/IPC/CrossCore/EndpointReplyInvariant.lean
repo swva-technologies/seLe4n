@@ -587,15 +587,15 @@ theorem endpointReceiveDualOnCore_post_agrees
               split
               · next hValid =>
                 cases hStash' : storeObject receiver.toObjId
-                    (.tcb { rTcb' with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                    (st2'.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb' with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                    (st2'.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => left; rfl
                 | ok pStash' =>
                   obtain ⟨⟨⟩, stStashed'⟩ := pStash'
                   right
                   obtain ⟨stStashed, hStash⟩ := storeObject_isOk
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
+                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) receiver.toObjId
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
                   refine ⟨receiver, removeRunnable stStashed receiver, ?_, ?_⟩
                   · unfold endpointReceiveDual SystemState.getObject?
                     simp only [hEpRaw, hHead, hChecked, hEnq, hStore1, hGetR,
@@ -1032,7 +1032,7 @@ theorem endpointReplyOnCore_reuse_freshens
             exact (getReply?_eq_some_iff st rid r).mp hGetR
           obtain ⟨r', h1, h2⟩ :=
             removeCallerReplyFrame_getReply?_free _ target rid r hInvWake hRWake stC hCons
-          refine ⟨r', ?_, h2⟩
+          refine ⟨r', ?_, h2, by rintro rfl; exact SeLe4n.ReplyId.ofLinkCode_ne_reserved _ hRO⟩
           rw [getReply?_eq_some_iff] at h1 ⊢
           exact (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ _ _).get_reply_iff.mpr h1
 

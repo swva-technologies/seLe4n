@@ -34,9 +34,9 @@ specification's). -/
     match lookupTcb st client with
     | none => st
     | some donor =>
-      match donor.replyObjectCode with
-      | 0 => st
-      | k + 1 =>
+      let k := donor.replyObjectCode
+      if k = 0 then st
+      else
         match st.getReply? ⟨k⟩ with
         | none => st
         | some pr =>
@@ -141,8 +141,8 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
   have hScR : scId.toObjId ≠ rid.toObjId := fun h => by rw [h, hRO'] at hScO; cases hScO
   have hScC : scId.toObjId ≠ client.toObjId := fun h => by rw [h, hCO] at hScO; cases hScO
   have hRC : rid.toObjId ≠ client.toObjId := fun h => by rw [h, hCO] at hRO'; cases hRO'
-  have hk : donor.replyObjectCode = rid.val + 1 :=
-    (SeLe4n.ReplyId.ofOptCode_eq_some_iff _ _).mp hRO
+  have hk : donor.replyObjectCode ≠ 0 ∧ donor.replyObjectCode = rid.val :=
+    (SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mp hRO
   have hBNe : (sc.boundThread != some client) = false := by rw [hB]; exact bne_self_eq_false _
   have hHNe : (sc.scReply == some rid) = false := by
     cases h : sc.scReply with
@@ -157,8 +157,9 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
   dsimp only
   rw [hBNe, hC]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [donationPushFrame?_of st donor rid pr hRO hR hPrev hNext hCaller, hk]
+  rw [donationPushFrame?_of st donor rid pr hRO hR hPrev hNext hCaller]
   dsimp only
+  rw [if_neg hk.1, hk.2]
   -- The admission, from the guard's own facts: no invariant is asked.
   rw [donationPushRefusal?_eq_none hNe
     (fun o h => by obtain ⟨oR, hOR⟩ := (hOld o h).1; rw [hOR]; rfl)

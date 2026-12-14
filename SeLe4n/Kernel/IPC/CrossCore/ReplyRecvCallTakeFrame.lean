@@ -146,7 +146,8 @@ pop leave standing, read on the pre-state, with the caller's context another
 than the one the pop returns (`popCode`, the code `replyHeadContextCode`
 reads).  The two the pop itself settles, the reply object free and the receiver
 unbound, are not asked here: on the pre-state neither holds
-(`popDonationSettled_callDonationGuard` carries the rest and proves those two). -/
+(`popDonationSettled_callDonationGuard` carries the rest and proves those two).
+The reply id itself is asked to be unreserved, as the link's guard asks it. -/
 @[inline] def receiveCallDonatesPastPop (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) (popCode : Nat) : Bool :=
   sendWakesInPlace st endpointId s sTcb.queueNext &&
@@ -161,7 +162,8 @@ unbound, are not asked here: on the pre-state neither holds
    | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
    | _ => false) &&
   sTcb.scBindingScCode != popCode &&
-  callerContextReady st s sTcb rid
+  callerContextReady st s sTcb rid &&
+  !rid.isReserved
 
 /-- `receiveCallDonatesPastPop` as it is compiled: the caller's successor asked
 of its link code. -/
@@ -177,7 +179,8 @@ of its link code. -/
    | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
    | _ => false) &&
   sTcb.scBindingScCode != popCode &&
-  callerContextReady st s sTcb rid
+  callerContextReady st s sTcb rid &&
+  !rid.isReserved
 
 @[csimp] theorem receiveCallDonatesPastPop_eq_impl :
     @receiveCallDonatesPastPop = @receiveCallDonatesPastPopImpl := by
@@ -262,7 +265,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   have hG' := hG
   simp only [receiveCallDonatesPastPop, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
     ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩ := hG'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩, hRidRes⟩ := hG'
   have hst : s.toObjId ≠ tid.toObjId := fun e =>
     hRS (SeLe4n.ThreadId.toObjId_injective _ _ e).symm
   obtain ⟨k, hk⟩ : ∃ k, sTcb.scBindingScCode = k + 1 := by
@@ -671,7 +674,7 @@ theorem storeReplyRendezvous_callTakeGuard (st : SystemState) (c tid : SeLe4n.Th
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hNx : rp.next = none)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
-    (hFR : st.objects.findsKey rid.toObjId = true)
+    (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c) (hNe : tid ≠ c)
     (rt : TCB) (hRtT : st.getTcb? tid = some rt)
@@ -841,6 +844,8 @@ theorem storeReplyRendezvous_callTakeGuard (st : SystemState) (c tid : SeLe4n.Th
     rw [hRpG, hQ, hRO', hKept.ipcState]
     simp only [hRtG, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true,
       Bool.not_eq_true', bne_iff_ne, ne_eq, Option.isSome_some]
+    have hRidRes : rid.isReserved = false := by
+      simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid]
     and_intros
     all_goals (first | assumption | trivial)
   · intro hCtx
@@ -897,7 +902,7 @@ theorem storeReplyRendezvous_callDonationGuard (st : SystemState) (c tid : SeLe4
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hNx : rp.next = none)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
-    (hFR : st.objects.findsKey rid.toObjId = true)
+    (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c) (hNe : tid ≠ c)
     (hG : receiveCallDonatesPastReply st epId tid s sTcb rid = true) :
@@ -926,7 +931,7 @@ theorem storeReplyRendezvous_callDonationGuard (st : SystemState) (c tid : SeLe4
   simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hRT
   obtain ⟨hRt0, hCtx⟩ := hRT
   obtain ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, hB1, hF1⟩ :=
-    storeReplyRendezvous_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hNx hLR hFR hE hS hSC hNe rt hRtT hTk
+    storeReplyRendezvous_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
   refine ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx hCtx, rt1, hRt1, ?_⟩
   rcases hRt0 with h0 | hf
   · exact Or.inl (hB1.trans h0)
@@ -1086,7 +1091,7 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hNx : rp.next = none)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
-    (hFR : st.objects.findsKey rid.toObjId = true)
+    (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c) (hNe : tid ≠ c)
     (rt : TCB) (hRtT : st.getTcb? tid = some rt)
@@ -1256,6 +1261,8 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     rw [hRpG, hQ, hRO', hKept.ipcState]
     simp only [hRtG, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true,
       Bool.not_eq_true', bne_iff_ne, ne_eq, Option.isSome_some]
+    have hRidRes : rid.isReserved = false := by
+      simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid]
     and_intros
     all_goals (first | assumption | trivial)
   · intro hCtx
@@ -1312,7 +1319,7 @@ theorem storeReplyLeg_callDonationGuard (st : SystemState) (c tid : SeLe4n.Threa
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hNx : rp.next = none)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
-    (hFR : st.objects.findsKey rid.toObjId = true)
+    (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c) (hNe : tid ≠ c)
     (hG : receiveCallDonatesPastReply st epId tid s sTcb rid = true) :
@@ -1341,7 +1348,7 @@ theorem storeReplyLeg_callDonationGuard (st : SystemState) (c tid : SeLe4n.Threa
   simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hRT
   obtain ⟨hRt0, hCtx⟩ := hRT
   obtain ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, hB1, hF1⟩ :=
-    storeReplyLeg_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hNx hLR hFR hE hS hSC hNe rt hRtT hTk
+    storeReplyLeg_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
   refine ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx hCtx, rt1, hRt1, ?_⟩
   rcases hRt0 with h0 | hf
   · exact Or.inl (hB1.trans h0)

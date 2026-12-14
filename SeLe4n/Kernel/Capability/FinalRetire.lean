@@ -678,7 +678,7 @@ under the reachable invariants (`passiveObjectQuiescent.namedByNone`). -/
   match o with
   | .tcb t =>
     ipcCodesName t.ipcObjectCode t.ipcStateCode x || t.boundNotificationCode == x.val + 1 ||
-      t.replyObjectCode == x.val + 1 || t.pendingReceiveReplyCode == x.val + 1
+      SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ || SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩
   | .reply r =>
     (match r.prev with | some p => p.toObjId == x | none => false) ||
       (match r.next with | some (.frame a) => a.toObjId == x | _ => false)

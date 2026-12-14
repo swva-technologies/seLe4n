@@ -16529,7 +16529,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "ipcState := \.blockedOnReply 
 # The push store's outer caller names the reply object it is blocked on, which
 # `replyCallerLinkage` always required and which the OD5.2 checks now read -- so the
 # TCB is ONE definition rather than the store's plus two local re-spellings.
-run_check "INVARIANT" bash -lc 'rg -U -n "\|>\.withObject pushOuter\.toObjId[^\n]*(\n([ \t][^\n]*)?)*replyObjectCode := SeLe4n.ReplyId.optCode \(some pushOuterReply\)" tests/SmpIpcSuite.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\|>\.withObject pushOuter\.toObjId[^\n]*(\n([ \t][^\n]*)?)*replyObjectCode := SeLe4n.ReplyId.linkCode \(some pushOuterReply\)" tests/SmpIpcSuite.lean'
 run_check "INVARIANT" rg -n '^private def pushOuterBlockedTcb($|[ ({:\[\]])' tests/SmpIpcSuite.lean
 run_check "INVARIANT" rg -n '^private def replyRemovalOuterTcb : TCB := pushOuterBlockedTcb$' tests/SmpIpcSuite.lean
 # ...and the declining half runs on the state the LIVE push produces, not on a

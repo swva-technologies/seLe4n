@@ -156,7 +156,7 @@ theorem replyRecvOnCore_blocks_transfer (st : SystemState) (epId : SeLe4n.ObjId)
       .ok ({ results := #[] }, Architecture.stageDeliveredMessage
         (PriorityInheritance.propagatePipChainCrossCore
           (removeRunnableOnCore (storeReceiveBlock (receiveReturnSchedContext true S2 tid) epId tid
-            ep.recvTailCode (SeLe4n.ReplyId.optCode (some rid))) tid core) tid core).1 c
+            ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) tid core).1 c
             summary.capInfo) := by
   obtain ⟨hE3, ⟨rt3, hR3, hA3⟩, hG3⟩ := receiveReturnSchedContext_receiveGuard true S2 tid
     hE2 hR2 hA2 hG2
@@ -174,7 +174,7 @@ theorem replyRecvOnCore_blocks_transfer (st : SystemState) (epId : SeLe4n.ObjId)
   have hEp2 : Q.getEndpoint? epId = some ep := (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE3
   have hRecv : endpointReceiveDualWithCapsOnCore epId tid (some rid) core Q =
       (removeRunnableOnCore (storeReceiveBlock Q epId tid ep.recvTailCode
-        (SeLe4n.ReplyId.optCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
+        (SeLe4n.ReplyId.linkCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
     unfold endpointReceiveDualWithCapsOnCore
     rw [receiveBlock_inPlace_eq Q epId ep tid rt3 (some rid) core hE3 hS hR3 hA3 hG3]
     have hSnd : (receiveRendezvousSender? Q epId).isNone = true := by
@@ -230,7 +230,7 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
       .ok ({ results := #[] }, Architecture.stageDeliveredMessage
         (PriorityInheritance.propagatePipChainCrossCore
           (descheduleAtPlacement (removeRunnableOnCore (storeReceiveBlock
-            (receiveReturnSchedContext true S2 tid) epId tid ep.recvTailCode (SeLe4n.ReplyId.optCode (some rid))) tid core) tid) tid core).1 c
+            (receiveReturnSchedContext true S2 tid) epId tid ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) tid) tid core).1 c
           summary.capInfo) := by
   obtain ⟨rp', scId, sc, hRp', hN, hScO, hHead, hBelow, hCode, hCRes, hNe, hLC, hFC, hLR, hFR,
     _, hPop⟩ := replyPopsInPlace_donation st c tid rid msg ct hT hSRes hG
@@ -255,7 +255,7 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
   have hEp2 : Q.getEndpoint? epId = some ep := (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE3
   have hRecv : endpointReceiveDualWithCapsOnCore epId tid (some rid) core Q =
       (removeRunnableOnCore (storeReceiveBlock Q epId tid ep.recvTailCode
-        (SeLe4n.ReplyId.optCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
+        (SeLe4n.ReplyId.linkCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
     unfold endpointReceiveDualWithCapsOnCore
     rw [receiveBlock_inPlace_eq Q epId ep tid rt3 (some rid) core hE3 hS hR3 hA3 hG3]
     have hSnd : (receiveRendezvousSender? Q epId).isNone = true := by
@@ -264,7 +264,7 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
   obtain ⟨tb, hTb, hBk⟩ := receiveBlock_receiver_blocked Q epId ep tid rt3 (some rid) core hE3 hR3
     hA3 hG3
   have hDq : rendezvousDequeuedCall (removeRunnableOnCore (storeReceiveBlock Q epId tid
-      ep.recvTailCode (SeLe4n.ReplyId.optCode (some rid))) tid core) tid = false := by
+      ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) tid = false := by
     unfold rendezvousDequeuedCall lookupTcb
     simp only [hSRes, Bool.false_eq_true, ↓reduceIte, hTb, hBk]
   have hSnd0 : receiveRendezvousSender? Q epId = none := by
@@ -313,7 +313,7 @@ theorem replyRecvOnCore_unheld_transfer (st : SystemState) (epId : SeLe4n.ObjId)
       .ok ({ results := #[] }, Architecture.stageDeliveredMessage
         (PriorityInheritance.propagatePipChainCrossCore
           (removeRunnableOnCore (storeReceiveBlock (receiveReturnSchedContext true S2 tid) epId tid
-            ep.recvTailCode (SeLe4n.ReplyId.optCode (some rid))) tid core) tid core).1 c
+            ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) tid core).1 c
             summary.capInfo) := by
   obtain ⟨rp', scId, hRp', hN, hCode, hCRes, hLC, hFC, hLR, hFR, hPopR, -⟩ :=
     replyUnheldPopsInPlace_pop st c rid msg ct hT hG
@@ -339,7 +339,7 @@ theorem replyRecvOnCore_unheld_transfer (st : SystemState) (epId : SeLe4n.ObjId)
   have hEp2 : Q.getEndpoint? epId = some ep := (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE3
   have hRecv : endpointReceiveDualWithCapsOnCore epId tid (some rid) core Q =
       (removeRunnableOnCore (storeReceiveBlock Q epId tid ep.recvTailCode
-        (SeLe4n.ReplyId.optCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
+        (SeLe4n.ReplyId.linkCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
     unfold endpointReceiveDualWithCapsOnCore
     rw [receiveBlock_inPlace_eq Q epId ep tid rt3 (some rid) core hE3 hS hR3 hA3 hG3]
     have hSnd : (receiveRendezvousSender? Q epId).isNone = true := by
@@ -392,7 +392,7 @@ theorem replyRecvOnCore_unlinked_transfer (st : SystemState) (epId : SeLe4n.ObjI
       .ok ({ results := #[] }, Architecture.stageDeliveredMessage
         (PriorityInheritance.propagatePipChainCrossCore
           (removeRunnableOnCore (storeReceiveBlock (receiveReturnSchedContext true S2 tid) epId tid
-            ep.recvTailCode (SeLe4n.ReplyId.optCode (some rid))) tid core) tid core).1 c
+            ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) tid core).1 c
             summary.capInfo) := by
   have hG' := hG
   simp only [replyUnlinkedInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG'
@@ -422,7 +422,7 @@ theorem replyRecvOnCore_unlinked_transfer (st : SystemState) (epId : SeLe4n.ObjI
   have hEp2 : Q.getEndpoint? epId = some ep := (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE3
   have hRecv : endpointReceiveDualWithCapsOnCore epId tid (some rid) core Q =
       (removeRunnableOnCore (storeReceiveBlock Q epId tid ep.recvTailCode
-        (SeLe4n.ReplyId.optCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
+        (SeLe4n.ReplyId.linkCode (some rid))) tid core, .ok (tid, { results := #[] }, none)) := by
     unfold endpointReceiveDualWithCapsOnCore
     rw [receiveBlock_inPlace_eq Q epId ep tid rt3 (some rid) core hE3 hS hR3 hA3 hG3]
     have hSnd : (receiveRendezvousSender? Q epId).isNone = true := by

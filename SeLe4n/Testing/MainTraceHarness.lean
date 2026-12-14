@@ -2263,7 +2263,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let victimTcb : TCB := (TCB.setIpcState {
     tid := vTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    replyObjectCode := SeLe4n.ReplyId.optCode (some rH),
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some rH),
     scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epH (some hTid)))
   let holderTcb : TCB := (TCB.setIpcState {
     tid := hTid, priority := ⟨50⟩, domain := ⟨0⟩,
@@ -2630,7 +2630,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let callerTcb : KernelObject := .tcb (TCB.setIpcState {
     tid := callerTid, priority := ⟨100⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    replyObjectCode := SeLe4n.ReplyId.optCode (some callerReplyId),
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some callerReplyId),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 } (.blockedOnReply ⟨7010⟩ (some serverTid)))
   let serverTcb : KernelObject := .tcb {
     tid := serverTid, priority := ⟨50⟩, domain := ⟨0⟩,
@@ -2671,7 +2671,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let callerDonated : KernelObject := .tcb (TCB.setIpcState {
     tid := callerTid, priority := ⟨100⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    replyObjectCode := SeLe4n.ReplyId.optCode (some callerReplyId),
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some callerReplyId),
     scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply ⟨7010⟩ (some serverTid)))
   let serverDonated : KernelObject := .tcb {
     tid := serverTid, priority := ⟨50⟩, domain := ⟨0⟩,
@@ -2814,12 +2814,12 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let outerTcb : KernelObject := .tcb (TCB.setIpcState {
     tid := outerTid, priority := ⟨120⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    replyObjectCode := SeLe4n.ReplyId.optCode (some outerReplyId),
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some outerReplyId),
     scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply ⟨7011⟩ (some callerTid)))
   let midTcb : KernelObject := .tcb (TCB.setIpcState {
     tid := callerTid, priority := ⟨100⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    replyObjectCode := SeLe4n.ReplyId.optCode (some callerReplyId),
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some callerReplyId),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId outerTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId outerTid) } (.blockedOnReply ⟨7010⟩ (some serverTid)))
   let scDepth2 : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty scId with

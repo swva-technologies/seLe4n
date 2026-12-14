@@ -448,17 +448,19 @@ theorem recordReplyStasher_offSchedulerAgrees {s1 s2 : SystemState} (code : Nat)
     (recv : SeLe4n.ThreadId) (hRel : OffSchedulerAgrees s1 s2)
     (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt) :
     OffSchedulerAgrees (s1.recordReplyStasher code recv) (s2.recordReplyStasher code recv) := by
-  rcases code with _ | k
-  · exact hRel
-  · by_cases hR : ∃ r, s1.objects[(⟨k⟩ : SeLe4n.ReplyId).toObjId]? = some (.reply r)
+  by_cases h0 : code = 0
+  · subst h0
+    unfold SystemState.recordReplyStasher
+    exact hRel
+  · by_cases hR : ∃ r, s1.objects[(⟨code⟩ : SeLe4n.ReplyId).toObjId]? = some (.reply r)
     · obtain ⟨r, e1⟩ := hR
       have e2 := hRel.objects.get_of_plain (fun _ h => by cases h) (fun _ h => by cases h) e1
       exact storeObject_offSchedulerAgrees_of_agree _ rfl hRel hInv1 hInv2
-        (SystemState.recordReplyStasher_of_reply s1 ⟨k⟩ recv e1)
-        (SystemState.recordReplyStasher_of_reply s2 ⟨k⟩ recv e2)
-    · have h1 : ∀ r, s1.objects[(⟨k⟩ : SeLe4n.ReplyId).toObjId]? ≠ some (.reply r) :=
+        (SystemState.recordReplyStasher_of_reply s1 ⟨code⟩ recv h0 e1)
+        (SystemState.recordReplyStasher_of_reply s2 ⟨code⟩ recv h0 e2)
+    · have h1 : ∀ r, s1.objects[(⟨code⟩ : SeLe4n.ReplyId).toObjId]? ≠ some (.reply r) :=
         fun r e => hR ⟨r, e⟩
-      have h2 : ∀ r, s2.objects[(⟨k⟩ : SeLe4n.ReplyId).toObjId]? ≠ some (.reply r) :=
+      have h2 : ∀ r, s2.objects[(⟨code⟩ : SeLe4n.ReplyId).toObjId]? ≠ some (.reply r) :=
         fun r e => h1 r (hRel.objects.get_of_plain' (fun _ h => by cases h) (fun _ h => by cases h) e)
       rw [SystemState.recordReplyStasher_of_not_reply _ _ _ h1,
         SystemState.recordReplyStasher_of_not_reply _ _ _ h2]

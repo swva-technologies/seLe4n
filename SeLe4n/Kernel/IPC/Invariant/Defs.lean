@@ -1923,22 +1923,15 @@ theorem replyStashedAt_eq_replyIsStashed {st : SystemState}
     (hObjInv : st.objects.invExt) (h : pendingReceiveReplyWellFormed st)
     {rid : SeLe4n.ReplyId} {r : Reply} (hR : st.getReply? rid = some r) :
     st.replyStashedAt rid r = st.replyIsStashed rid := by
-  have hTest : ∀ t : TCB, (t.ipcStateCode == 1 && t.pendingReceiveReplyCode == rid.val + 1) =
+  have hTest : ∀ t : TCB, (t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode rid) =
       (match t.ipcState with
         | .blockedOnReceive _ => t.pendingReceiveReply == some rid
         | _ => false) := by
     intro t
     have hs : t.ipcStateCode = t.ipcState.stateCode := by
       unfold TCB.ipcState; rw [ThreadIpcState.stateCode_ofCodes]
-    have hp : (t.pendingReceiveReplyCode == rid.val + 1) = (t.pendingReceiveReply == some rid) := by
-      unfold TCB.pendingReceiveReply SeLe4n.ReplyId.ofOptCode
-      rcases t.pendingReceiveReplyCode with _ | k
-      · simp
-      · rcases rid with ⟨v⟩
-        by_cases hkv : k = v
-        · subst hkv; simp
-        · rw [beq_eq_false_iff_ne.mpr (by simp only [ne_eq]; omega), beq_eq_false_iff_ne.mpr
-            (fun e => hkv (congrArg SeLe4n.ReplyId.val (Option.some.inj e)))]
+    have hp : (SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode rid) = (t.pendingReceiveReply == some rid) :=
+      SeLe4n.ReplyId.linkIs_eq_beq _ _
     rw [hs, hp]
     cases t.ipcState <;> simp [ThreadIpcState.stateCode]
   apply Bool.eq_iff_iff.mpr
@@ -1970,8 +1963,7 @@ theorem replyStashedAt_eq_replyIsStashed {st : SystemState}
       obtain ⟨hI, hPc⟩ := hP
       have hTcb : st.getTcb? (ThreadId.ofObjId k) = some t := by
         rw [SystemState.getTcb?_eq_some_iff, ThreadId.toObjId_ofObjId]; exact hG
-      have hStash : t.pendingReceiveReply = some rid := by
-        unfold TCB.pendingReceiveReply SeLe4n.ReplyId.ofOptCode; rw [hPc]
+      have hStash : t.pendingReceiveReply = some rid := (SeLe4n.ReplyId.linkIs_iff _ _).mp hPc
       obtain ⟨r', hR', hS⟩ := h.2.2 _ t rid hTcb hStash
       rw [hR] at hR'; cases hR'
       rw [SystemState.replyStashedAt_of_linkIs st rid _ hS, hTcb]
@@ -1996,10 +1988,8 @@ theorem pendingReceiveReplyWellFormed.stashedAt {st : SystemState}
   have hs : tcb.ipcStateCode = 1 := by
     have := congrArg ThreadIpcState.stateCode hB
     unfold TCB.ipcState at this; rw [ThreadIpcState.stateCode_ofCodes] at this; exact this
-  have hp : tcb.pendingReceiveReplyCode = rid.val + 1 := by
-    have := congrArg SeLe4n.ReplyId.optCode hP
-    unfold TCB.pendingReceiveReply at this
-    rw [SeLe4n.ReplyId.optCode_ofOptCode] at this; exact this
+  have hp : SeLe4n.ReplyId.linkIs tcb.pendingReceiveReplyCode rid = true :=
+    (SeLe4n.ReplyId.linkIs_iff _ _).mpr hP
   rw [SystemState.replyStashedAt_of_linkIs st rid r hS, hG]
   simp [hs, hp]
 
@@ -2199,7 +2189,7 @@ theorem linkCallerReply_preserves_ipcInvariant
       simp only [hT] at hStep
       split at hStep
       · exact storeObject_preserves_ipcInvariant_of_ne_notification st1 st' caller.toObjId
-          (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) (fun _ => by exact KernelObject.noConfusion)
+          (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) (fun _ => by exact KernelObject.noConfusion)
           hInv1 hObjInv1 hStep
       · simp at hStep
 
@@ -4707,14 +4697,14 @@ theorem linkReply_donationChainFrame (st st' : SystemState)
   | none => intro h; cases h
   | some r =>
     simp only
-    cases hFree : r.isFree with
+    cases hFree : (r.isFree && !rid.isReserved) with
     | false => simp only [Bool.false_eq_true, if_false]; intro h; cases h
     | true =>
       simp only [if_true]
       intro hStore
       exact donationChainFrame_of_storeObject_reply (r := { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) })
         hObjInv ((SystemState.getReply?_eq_some_iff _ _ _).mp hGet) rfl rfl
-        (fun _ => ((Reply.isFree_iff r).mp hFree).1) hStore
+        (fun _ => ((Reply.isFree_iff r).mp ((Bool.and_eq_true _ _).mp hFree).1).1) hStore
 
 /-- `linkCallerReply` frames the chain: `linkReply` then a TCB store. -/
 theorem linkCallerReply_donationChainFrame (st st' : SystemState)

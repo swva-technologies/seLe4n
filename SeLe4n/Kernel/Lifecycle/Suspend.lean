@@ -1163,13 +1163,9 @@ the splice, the restore, the consume and the reply-waiter unlink of
 server's code, each object written in its slot. -/
 @[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : Nat)
     (serverCode : Nat) : SystemState :=
-  let st1 := match code with
-    | 0 => st
-    | k + 1 => cutReplyFrameOutOrSelfInPlace st ⟨k⟩
+  let st1 := if code = 0 then st else cutReplyFrameOutOrSelfInPlace st ⟨code⟩
   let st2 := restoreToReadyCancelled st1 c
-  let st3 := match code with
-    | 0 => st2
-    | k + 1 => consumeCallerReplyInPlace st2 c ⟨k⟩
+  let st3 := if code = 0 then st2 else consumeCallerReplyInPlace st2 c ⟨code⟩
   st3.unlinkReplyWaiterOpt c (SeLe4n.ThreadId.ofOptCode serverCode)
 
 theorem cancelReplyArmInPlace_eq (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
@@ -1179,12 +1175,10 @@ theorem cancelReplyArmInPlace_eq (st : SystemState) (c : SeLe4n.ThreadId) (t : T
         c t.blockingServer? := by
   unfold cancelReplyArmInPlace cutThreadReplyFrameOut consumeReplyLink
   rw [ofOptCode_replyCallerServerCode]
-  unfold TCB.replyObject
-  cases t.replyObjectCode with
-  | zero => rfl
-  | succ k =>
-    simp only [SeLe4n.ReplyId.ofOptCode, cutReplyFrameOutOrSelfInPlace_eq,
-      consumeCallerReplyInPlace_eq]
+  unfold TCB.replyObject SeLe4n.ReplyId.ofLinkCode
+  by_cases hk : t.replyObjectCode = 0
+  · simp only [hk, ↓reduceIte]
+  · simp only [hk, ↓reduceIte, cutReplyFrameOutOrSelfInPlace_eq, consumeCallerReplyInPlace_eq]
 
 /-- **`cancelIpcBlocking`, as compiled**: the reply arm reads the caller's
 reply and server codes before its first write and writes each object in its

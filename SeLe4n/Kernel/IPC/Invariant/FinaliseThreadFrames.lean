@@ -1003,16 +1003,16 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     cases hc : t.replyObjectCode with
     | zero => rfl
     | succ k =>
-      have hr : t.replyObject = some ⟨k⟩ := by unfold TCB.replyObject; rw [hc]; rfl
-      obtain ⟨r, hr', hcl⟩ := hLink.1.1 x t ⟨k⟩ hTo hr
-      obtain ⟨t', ht', -, ep, rt, hB⟩ := hLink.1.2 ⟨k⟩ r x hr' hcl
+      have hr : t.replyObject = some ⟨k + 1⟩ := by unfold TCB.replyObject; rw [hc]; rfl
+      obtain ⟨r, hr', hcl⟩ := hLink.1.1 x t ⟨k + 1⟩ hTo hr
+      obtain ⟨t', ht', -, ep, rt, hB⟩ := hLink.1.2 ⟨k + 1⟩ r x hr' hcl
       rw [hTo] at ht'; cases ht'; rw [hR] at hB; cases hB
   have hPR : t.pendingReceiveReplyCode = 0 := by
     cases hc : t.pendingReceiveReplyCode with
     | zero => rfl
     | succ k =>
-      have hp : t.pendingReceiveReply = some ⟨k⟩ := by unfold TCB.pendingReceiveReply; rw [hc]; rfl
-      obtain ⟨⟨ep, hB⟩, -⟩ := hPend.1 x t ⟨k⟩ hX hp
+      have hp : t.pendingReceiveReply = some ⟨k + 1⟩ := by unfold TCB.pendingReceiveReply; rw [hc]; rfl
+      obtain ⟨⟨ep, hB⟩, -⟩ := hPend.1 x t ⟨k + 1⟩ hX hp
       rw [hR] at hB; cases hB
   have hT : t.timeoutBudget = none := by
     cases hb : t.timeoutBudget with

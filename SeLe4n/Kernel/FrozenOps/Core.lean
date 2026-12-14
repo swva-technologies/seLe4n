@@ -785,7 +785,7 @@ def frozenLinkCallerReply (st : FrozenSystemState) (caller : SeLe4n.ThreadId)
       -- reply stack was linkable here while `Model.linkReply` refuses it; that
       -- is the fifth guard deciding one question differently, and `isFree`'s own
       -- docstring records the last time this tree paid for it.
-      if r.isFree then
+      if r.isFree && !rid.isReserved then
         match frozenWithObjectStored st rid.toObjId
             (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) with
         | .error e => .error e
@@ -795,7 +795,7 @@ def frozenLinkCallerReply (st : FrozenSystemState) (caller : SeLe4n.ThreadId)
             | some tcb =>
                 if tcb.replyObject.isNone then
                   frozenWithObjectStored st1 caller.toObjId
-                    (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })
+                    (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
                 else .error .replyCapInvalid
       else .error .replyCapInvalid
   | _ => .error .replyCapInvalid

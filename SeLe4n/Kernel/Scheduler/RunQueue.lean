@@ -1448,10 +1448,6 @@ theorem remove_preserves_toList_nodup (rq : RunQueue) (tid : ThreadId)
 theorem insert_preserves_toList_nodup (rq : RunQueue) (tid : ThreadId) (prio : Priority)
     (_ : rq.toList.Nodup) : (rq.insert tid prio).toList.Nodup := (rq.insert tid prio).toList_nodup
 
-theorem toList_rotateToBack_nodup (rq : RunQueue) (tid : ThreadId)
-    (_ : rq.toList.Nodup) (_ : tid ∈ rq) : (rq.rotateToBack tid).toList.Nodup :=
-  (rq.rotateToBack tid).toList_nodup
-
 theorem remove_toList_of_not_mem (rq : RunQueue) (tid : ThreadId) (h : tid ∉ rq) :
     (rq.remove tid).toList = rq.toList := by rw [remove_of_not_mem rq tid h]
 

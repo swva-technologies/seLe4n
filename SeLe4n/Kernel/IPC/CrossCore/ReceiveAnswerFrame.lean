@@ -452,8 +452,8 @@ theorem recordReplyStasher_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemStat
   unfold SystemState.recordReplyStasher
   rcases code with _ | k
   · exact .refl _
-  · dsimp only
-    cases hR : Z.getReply? ⟨k⟩ with
+  · simp only [Nat.add_one_ne_zero, ↓reduceIte]
+    cases hR : Z.getReply? ⟨k + 1⟩ with
     | none => exact .refl _
     | some x =>
       dsimp only
@@ -610,12 +610,12 @@ theorem endpointReceiveDualOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : Sys
             | some rTcb =>
               dsimp only
               split
-              · have hFS := hFB.trans (recordReplyStasher_answerReadsKept c Zb (SeLe4n.ReplyId.optCode rid) tid)
-                have hT' : (Zb.recordReplyStasher (SeLe4n.ReplyId.optCode rid) tid).getTcb? tid = some rTcb := by
+              · have hFS := hFB.trans (recordReplyStasher_answerReadsKept c Zb (SeLe4n.ReplyId.linkCode rid) tid)
+                have hT' : (Zb.recordReplyStasher (SeLe4n.ReplyId.linkCode rid) tid).getTcb? tid = some rTcb := by
                   rw [recordReplyStasher_getTcb?_inPlace _ _ _ _, hT]
                 cases hO : storeObject tid.toObjId (.tcb { rTcb with
-                    pendingReceiveReplyCode := SeLe4n.ReplyId.optCode rid })
-                    (Zb.recordReplyStasher (SeLe4n.ReplyId.optCode rid) tid) with
+                    pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode rid })
+                    (Zb.recordReplyStasher (SeLe4n.ReplyId.linkCode rid) tid) with
                 | error e => exact .refl _
                 | ok p =>
                   obtain ⟨⟨⟩, Zs⟩ := p

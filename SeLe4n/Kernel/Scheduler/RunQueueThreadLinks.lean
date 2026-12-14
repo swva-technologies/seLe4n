@@ -2056,19 +2056,6 @@ theorem runRemoveOnCore_objects_invExt (st : SystemState) (c : CoreId) (t : SeLe
   · exact runUnlinkLinks_objects_invExt _ _ _ _ _ _ hInv
   · exact hInv
 
-theorem RunQueueLink.queued_withNextIfQueued (v : Nat) (l : RunQueueLink) :
-    (RunQueueLink.withNextIfQueued v l).queued = l.queued := by
-  unfold RunQueueLink.withNextIfQueued; split <;> rfl
-theorem RunQueueLink.queued_withPrevIfQueued (v : Nat) (l : RunQueueLink) :
-    (RunQueueLink.withPrevIfQueued v l).queued = l.queued := by
-  unfold RunQueueLink.withPrevIfQueued; split <;> rfl
-theorem RunQueueLink.queued_withBucketNextIfQueued (v : Nat) (l : RunQueueLink) :
-    (RunQueueLink.withBucketNextIfQueued v l).queued = l.queued := by
-  unfold RunQueueLink.withBucketNextIfQueued; split <;> rfl
-theorem RunQueueLink.queued_withBucketPrevIfQueued (v : Nat) (l : RunQueueLink) :
-    (RunQueueLink.withBucketPrevIfQueued v l).queued = l.queued := by
-  unfold RunQueueLink.withBucketPrevIfQueued; split <;> rfl
-
 /-- Unlinking a thread takes it off every queue and moves no other thread on
 or off one. -/
 theorem runUnlinkLinks_queuedOn (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : Nat)

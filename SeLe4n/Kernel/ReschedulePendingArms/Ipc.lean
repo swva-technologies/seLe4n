@@ -631,7 +631,7 @@ theorem endpointReceiveDualOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.O
               · split
                 · exact hRefl
                 · rename_i stS hS
-                  have hFR := recordReplyStasher_keyFrame hF2.2.2 (SeLe4n.ReplyId.optCode replyId) receiver
+                  have hFR := recordReplyStasher_keyFrame hF2.2.2 (SeLe4n.ReplyId.linkCode replyId) receiver
                   have hF3 := hFR.trans (storeObject_tcbKeyKeeping_keyFrame (tcb := rTcb) hFR.2.2
                     ((SystemState.getTcb?_eq_some_iff _ _ _).mp
                       (by rw [SystemState.recordReplyStasher_getTcb? _ _ _ hF2.2.2]; exact hT)) hS rfl)

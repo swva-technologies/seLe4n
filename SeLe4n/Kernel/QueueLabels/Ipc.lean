@@ -277,9 +277,9 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
               · split
                 · exact refl hInv
                 · rename_i stS hS
-                  have FR := RecordsFrame.recordReplyStasher _ (SeLe4n.ReplyId.optCode replyId)
+                  have FR := RecordsFrame.recordReplyStasher _ (SeLe4n.ReplyId.linkCode replyId)
                     receiver G2.invExt
-                  have hTR : (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver).objects[receiver.toObjId]?
+                  have hTR : (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver).objects[receiver.toObjId]?
                       = some (.tcb rTcb) := (SystemState.getTcb?_eq_some_iff _ _ _).mp
                     (by rw [SystemState.recordReplyStasher_getTcb? _ _ _ G2.invExt]; exact hT)
                   have F3 := FR.trans (RecordsFrame.storeObject FR.invExt hS (by rw [hTR]; rfl))

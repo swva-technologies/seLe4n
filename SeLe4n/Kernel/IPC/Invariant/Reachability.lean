@@ -1014,7 +1014,7 @@ theorem passiveObjectQuiescent.namedByNone {st : SystemState} (h : ipcReachable 
     have hT : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb t) := hK
     unfold objectNamesById
     simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
-    refine ⟨⟨⟨?_, fun hc => ?_⟩, fun hc => ?_⟩, fun hc => ?_⟩
+    refine ⟨⟨⟨?_, fun hc => ?_⟩, ?_⟩, ?_⟩
     · cases hn : ipcCodesName t.ipcObjectCode t.ipcStateCode x with
       | false => rfl
       | true =>
@@ -1026,13 +1026,19 @@ theorem passiveObjectQuiescent.namedByNone {st : SystemState} (h : ipcReachable 
       have hC := passiveObjectQuiescent_bindingCodes (passiveObjectQuiescent.passive hQ) hQ
       have hB' : (notificationBindingCodes st.objects[x]?).2 = k.val + 1 := hB
       rw [hC] at hB'; simp at hB'
-    · obtain ⟨r, hR, hC⟩ := hI.replyCallerLinkage.1.1 _ t ⟨x.val⟩ hT (by
-        simp only [TCB.replyObject, hc]; rfl)
-      simp [Reply.caller, (hRx r hR).1] at hC
-    · obtain ⟨r, hR, hS⟩ := pendingReceiveReplyWellFormed.stashedAt
-        hI.pendingReceiveReplyWellFormed hT (rid := ⟨x.val⟩) (by
-          simp only [TCB.pendingReceiveReply, hc]; rfl)
-      rw [(hRx r hR).2.1] at hS; cases hS
+    · cases hc : SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ with
+      | false => rfl
+      | true =>
+        obtain ⟨r, hR, hC⟩ := hI.replyCallerLinkage.1.1 _ t ⟨x.val⟩ hT
+          ((SeLe4n.ReplyId.linkIs_iff _ _).mp hc)
+        simp [Reply.caller, (hRx r hR).1] at hC
+    · cases hc : SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ with
+      | false => rfl
+      | true =>
+        obtain ⟨r, hR, hS⟩ := pendingReceiveReplyWellFormed.stashedAt
+          hI.pendingReceiveReplyWellFormed hT (rid := ⟨x.val⟩)
+          ((SeLe4n.ReplyId.linkIs_iff _ _).mp hc)
+        rw [(hRx r hR).2.1] at hS; cases hS
   | reply r =>
     have hR : st.objects[(SeLe4n.ReplyId.ofObjId k).toObjId]? = some (.reply r) := hK
     have hPrev : (match r.prev with | some p => p.toObjId == x | none => false) = false := by

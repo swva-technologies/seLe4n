@@ -581,7 +581,7 @@ to the thread the pop takes it from (`donationOwnerUnique`). -/
     (c : SeLe4n.ThreadId) (t : TCB) : Bool :=
   replyHeadPopCommits st x r c && !c.isReserved && !isIdleThreadId c &&
     t.runCoreCode == 0 && decide (4 ≤ t.ipcStateCode) &&
-    t.replyObjectCode == x.val + 1 && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
+    SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
     t.timeoutBudget.isNone
 
 /-- **Whether a reply heading a context's stack is named back by that context**
@@ -605,7 +605,7 @@ thread-side cut hands no context back (seL4-MCS's `reply_remove_tcb`). -/
     (c : SeLe4n.ThreadId) (t : TCB) : Bool :=
   replyHeadNamedBack st x r && !c.isReserved && !isIdleThreadId c &&
     t.runCoreCode == 0 && decide (4 ≤ t.ipcStateCode) &&
-    t.replyObjectCode == x.val + 1 && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
+    SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
     t.timeoutBudget.isNone
 
 /-- **A finalised reply's caller cancel** (seL4's `reply_remove`): the pop of a
@@ -639,9 +639,9 @@ is on no run queue, no endpoint queue, and waits with no timeout budget).  Each
 read is `O(1)`. -/
 @[inline] def replyCallerCancelAdmitted (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
     Bool :=
-  match st.getObject? ⟨t.replyObjectCode - 1⟩ with
+  match st.getObject? ⟨t.replyObjectCode⟩ with
   | some (.reply r) =>
-    SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerCuttable st ⟨t.replyObjectCode - 1⟩ r c t
+    SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerCuttable st ⟨t.replyObjectCode⟩ r c t
   | _ => false
 
 /-- **The removal of the reply the thread `c` waits on, after its head is cut**:
@@ -653,9 +653,9 @@ leaves where the check refuses is left alone. -/
 def finaliseCutReplyCaller (st : SystemState) (c : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? c with
   | some t =>
-    match st.getObject? ⟨t.replyObjectCode - 1⟩ with
+    match st.getObject? ⟨t.replyObjectCode⟩ with
     | some (.reply r) =>
-      if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerFinalisable st ⟨t.replyObjectCode - 1⟩ r c t then
+      if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerFinalisable st ⟨t.replyObjectCode⟩ r c t then
         finaliseReplyRevert (finaliseReplyCancel st r c t) t.blockingServer?
       else st
     | _ => st
@@ -678,9 +678,9 @@ is written.  It runs on a thread whose own final delete finalises it
 (`finaliseReplyCancel`). -/
 def finaliseReplyCallerCancel (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB) :
     SystemState :=
-  match st.getObject? ⟨t.replyObjectCode - 1⟩ with
+  match st.getObject? ⟨t.replyObjectCode⟩ with
   | some (.reply r) =>
-    if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerCuttable st ⟨t.replyObjectCode - 1⟩ r c t then
+    if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerCuttable st ⟨t.replyObjectCode⟩ r c t then
       finaliseCutReplyCaller (Lifecycle.Suspend.cutCancelledCallerHead st t) c
     else st
   | _ => st
@@ -722,9 +722,9 @@ forms agree on every state. -/
 def finaliseCutReplyCallerImpl (st : SystemState) (c : SeLe4n.ThreadId) : SystemState :=
   match st.getTcb? c with
   | some t =>
-    match st.getObject? ⟨t.replyObjectCode - 1⟩ with
+    match st.getObject? ⟨t.replyObjectCode⟩ with
     | some (.reply r) =>
-      if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerFinalisable st ⟨t.replyObjectCode - 1⟩ r c t then
+      if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerFinalisable st ⟨t.replyObjectCode⟩ r c t then
         let serverCode := replyCallerServerCode t
         finaliseReplyRevert
           (if replyStackLinkIsHead r.next then cancelHeadReplyCaller st c t
@@ -1389,7 +1389,7 @@ def finaliseReplyUnstash (st : SystemState) (x : SeLe4n.ObjId) (r : Reply) : Sys
   else
     match st.getTcb? ⟨r.stasherCode⟩ with
     | some t =>
-      if t.ipcStateCode == 1 && t.pendingReceiveReplyCode == x.val + 1 then
+      if t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ then
         st.updateTcb ⟨r.stasherCode⟩ TCB.stashCleared
       else st
     | none => st
@@ -1451,7 +1451,7 @@ checks `replyCallerFinalisable` reads.  Each read is `O(1)`. -/
      | none => false) &&
       unheldPopCommits st s c && !c.isReserved && !isIdleThreadId c &&
       t.runCoreCode == 0 && decide (4 ≤ t.ipcStateCode) &&
-      t.replyObjectCode == x.val + 1 && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
+      SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
       t.timeoutBudget.isNone
   | _ => false
 

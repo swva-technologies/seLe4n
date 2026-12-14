@@ -3264,7 +3264,7 @@ server, and on no server's queue. -/
 private def waiterOrphaned (st : SystemState) (oid rid : Nat) : Bool :=
   (st.getTcb? ⟨oid⟩).map (fun t => (match t.ipcState with
       | .blockedOnReply _ none => true
-      | _ => false) && t.replyObjectCode == rid + 1 &&
+      | _ => false) && t.replyObjectCode == rid &&
     t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true &&
   (replyAt st rid).map (·.callerCode) == some oid
 
