@@ -915,7 +915,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^def endpointReceiveDualOnCoreChecked[
 # on the entry state, so a reply object it may not stash refuses before the
 # enqueue writes anything.
 run_check "INVARIANT" rg -n '^theorem receiveBlock_stashRefused_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^def endpointReceiveDualOnCoreChecked[^\n]*(\n([ \t][^\n]*)?)*if receiveBlockAdmits rt &&\n[ \t]*enqueuesInPlaceCode st endpointId receiver ep\.recvTailCode then\n[ \t]*if replyStashValidCode st \(SeLe4n\.ReplyId\.optCode replyId\) then\n[ \t]*if replyRecordsInPlace st \(SeLe4n\.ReplyId\.optCode replyId\) then\n[ \t]*\(removeRunnableOnCore \(storeReceiveBlock st endpointId receiver ep\.recvTailCode\n[^\n]*\n[ \t]*else endpointReceiveDualOnCore endpointId receiver replyId executingCore st\n[ \t]*else \(st, \.error \.replyCapInvalid\)" SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def endpointReceiveDualOnCoreChecked[^\n]*(\n([ \t][^\n]*)?)*if receiveBlockAdmits rt &&\n[ \t]*enqueuesInPlaceCode st endpointId receiver ep\.recvTailCode then\n[ \t]*if !SeLe4n\.ReplyId\.linkReserved replyId &&\n[ \t]*replyStashValidCode st \(SeLe4n\.ReplyId\.linkCode replyId\) then\n[ \t]*if replyRecordsInPlace st \(SeLe4n\.ReplyId\.linkCode replyId\) then\n[ \t]*\(removeRunnableOnCore \(storeReceiveBlock st endpointId receiver ep\.recvTailCode\n[^\n]*\n[ \t]*else endpointReceiveDualOnCore endpointId receiver replyId executingCore st\n[ \t]*else \(st, \.error \.replyCapInvalid\)" SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean'
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem applyReceiveRendezvousHandoff_eq_checked($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Donation.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^def applyReceiveRendezvousHandoffChecked[^\n]*(\n([ \t][^\n]*)?)*if rendezvousDequeuedCall st dequeued then\n[ \t]*match applyReceiveRendezvousDonation st receiver dequeued with" SeLe4n/Kernel/IPC/Operations/Donation.lean'
 # Both receive-side footprints resolve the member through the shared resolver,
@@ -2630,7 +2630,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^theorem lendingLabelsEqual_of_grow [^
 # the freshening barrier refuses it.  Relation, not presence: the guard is a
 # conjunction, so a mutation that keeps both fields and drops one conjunct is
 # what the negative refuses.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def linkReply[^\n]*(\n([ \t][^\n]*)?)*if r\.isFree then" SeLe4n/Model/State.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def linkReply[^\n]*(\n([ \t][^\n]*)?)*if r\.isFree && !rid\.isReserved then" SeLe4n/Model/State.lean'
 # ...and `Reply.isFree` is the ONE spelling of that question, shared with the
 # stash admission, the retype guard and the boot check: a fourth guard cannot
 # decide it differently.
@@ -5438,7 +5438,7 @@ run_check "INVARIANT" rg -n '^theorem finaliseSchedContextDeschedule_closed($|[ 
 # A stashed reply is unlinked from its receiver in the receiver's slot
 # (reply_unlink), the stash re-checked before the write: the receiver is still
 # blocked on receive holding this reply (replyStashedAt).
-run_check "INVARIANT" rg -n -U 'def finaliseReplyUnstash [^\n]*\n  if r\.stasherCode = 0 then st\n  else\n    match st\.getTcb\? ⟨r\.stasherCode⟩ with\n    \| some t =>\n      if t\.ipcStateCode == 1 && t\.pendingReceiveReplyCode == x\.val \+ 1 then\n        st\.updateTcb ⟨r\.stasherCode⟩ TCB\.stashCleared' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U 'def finaliseReplyUnstash [^\n]*\n  if r\.stasherCode = 0 then st\n  else\n    match st\.getTcb\? ⟨r\.stasherCode⟩ with\n    \| some t =>\n      if t\.ipcStateCode == 1 && SeLe4n\.ReplyId\.linkIs t\.pendingReceiveReplyCode ⟨x\.val⟩ then\n        st\.updateTcb ⟨r\.stasherCode⟩ TCB\.stashCleared' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # The lazily cleared stasher record is read only through replyStashedAt, so
 # every reader sees seL4's eagerly cleared replyTCB.
 run_check "INVARIANT" rg -n -U 'def replyStasherSeen [^\n]*\n  if st\.replyStashedAt rid r then r\.stasherCode else 0' SeLe4n/Kernel/IPC/BusyReplyHolder.lean
@@ -5449,7 +5449,7 @@ run_negative_check "INVARIANT" rg -n 'replyStasherCode|objectStashesReply' SeLe4
 # thread.  The receive's admission and the delete's unstash read it in O(1); the
 # whole-table scan survives only as the derived view proven equal to it.
 run_check "INVARIANT" rg -n '^  stasherCode : Nat +:= 0$' SeLe4n/Model/Object/Reply.lean
-run_check "INVARIANT" rg -n -U '\(st..\.recordReplyStasher \(SeLe4n\.ReplyId\.optCode replyId\) receiver\)' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
+run_check "INVARIANT" rg -n -U '\(st..\.recordReplyStasher \(SeLe4n\.ReplyId\.linkCode replyId\) receiver\)' SeLe4n/Kernel/IPC/DualQueue/Transport.lean
 run_check "INVARIANT" rg -n -U 'if r\.caller\.isNone && !st\.replyStashedAt rid r then \.ok \(some rid\)' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n -U 'if r\.caller\.isNone && !st\.replyStashedAt rid r then \.ok \(some rid\)' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem replyStashedAt_eq_replyIsStashed($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/Defs.lean
@@ -15864,7 +15864,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^def frozenEndpointReply[^\n]
 # `Reply.isFree` is the ONE spelling of "may be linked to a new caller": it
 # reads both stack links, and the frozen guard read `caller` alone, so a frame
 # still on a live stack was linkable there while the live kernel refuses it.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenLinkCallerReply[^\n]*(\n([ \t][^\n]*)?)*if r\.isFree then" SeLe4n/Kernel/FrozenOps/Core.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def frozenLinkCallerReply[^\n]*(\n([ \t][^\n]*)?)*if r\.isFree && !rid\.isReserved then" SeLe4n/Kernel/FrozenOps/Core.lean'
 # NEGATIVE, token-preserving: it keeps the guard and asks the weaker question.
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^def frozenLinkCallerReply[^\n]*(\n([ \t][^\n]*)?)*if r\.caller\.isNone then" SeLe4n/Kernel/FrozenOps/Core.lean'
 
@@ -16483,7 +16483,7 @@ run_check "INVARIANT" rg -n '^theorem cancelledCallerDonation\?_eq_some($|[ ({:\
 run_check "INVARIANT" rg -n '^theorem cancelledCallerDonation\?_eq_unguarded_of_linkage($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
 run_check "INVARIANT" rg -n '^theorem replyRecordsCaller_of_linkage($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Suspend.lean
 # The compiled head cancel keeps the same guard, so the `@[csimp]` form agrees.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def headReplyCancelInPlace[^\n]*(\n([ \t][^\n]*)?)*Lifecycle\.Suspend\.replyRecordsCaller st ⟨t\.replyObjectCode - 1⟩ c" SeLe4n/Kernel/IPC/Operations/DonationPopInPlace.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def headReplyCancelInPlace[^\n]*(\n([ \t][^\n]*)?)*Lifecycle\.Suspend\.replyRecordsCaller st ⟨t\.replyObjectCode⟩ c" SeLe4n/Kernel/IPC/Operations/DonationPopInPlace.lean'
 run_check "INVARIANT" rg -n '^theorem cancelledCallerDonation\?_eq_answeredFrameHeadContext\?' SeLe4n/Kernel/Lifecycle/Suspend.lean
 # (3) HP5.2: the generalised success lemma takes the context and its bound thread
 # as ARGUMENTS, so the head reading can supply them; the binding-keyed form is its
