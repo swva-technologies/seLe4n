@@ -99,7 +99,7 @@ reads**: its key (both ways) and a zero run-core code; and every reply heading
 no stack whose caller is off `E`, exactly. -/
 structure WaiterFrame (st st' : SystemState) (E : SeLe4n.ThreadId → Prop) : Prop where
   fwd : ∀ (v : SeLe4n.ThreadId) (t : TCB), ¬ E v → st.getTcb? v = some t →
-    ∃ t', st'.getTcb? v = some t' ∧ TCB.waiterKeyEq t' t ∧ (t.runCoreCode = 0 → t'.runCoreCode = 0)
+    ∃ t', st'.getTcb? v = some t' ∧ TCB.waiterKeyEq t' t ∧ (t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores → t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores)
   bwd : ∀ (v : SeLe4n.ThreadId) (t' : TCB), ¬ E v → st'.getTcb? v = some t' →
     ∃ t, st.getTcb? v = some t ∧ TCB.waiterKeyEq t' t
   reply : ∀ (k : SeLe4n.ObjId) (r : Reply), st.getObject? k = some (.reply r) → r.next = none →
@@ -183,9 +183,9 @@ rewrites the holder's `pipBoost` alone, and its bucket re-key moves only a
 holder already queued on the core, whose run-core code is not zero. -/
 theorem updatePipBoostOnCore_runCoreCode_zero (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (y : SeLe4n.ThreadId) (t : TCB)
-    (hT : st.getTcb? y = some t) (h0 : t.runCoreCode = 0) :
+    (hT : st.getTcb? y = some t) (h0 : t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) :
     ∃ t', (PriorityInheritance.updatePipBoostOnCore st c tid).getTcb? y = some t' ∧
-      t'.runCoreCode = 0 := by
+      t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := by
   have hMark : ∀ (S : SystemState) k, (markKeyChangeFor S tid k).getTcb? y = S.getTcb? y :=
     fun S k => by unfold SystemState.getTcb?; rw [markKeyChangeFor_objects]
   cases hTid : st.getTcb? tid with
@@ -197,7 +197,7 @@ theorem updatePipBoostOnCore_runCoreCode_zero (st : SystemState) (c : CoreId)
     have hRw : ∀ (new : TCB) (hA : st.rewriteAdmissible tid.toObjId (.tcb new)),
         new.runCoreCode = tcb.runCoreCode →
         ∃ t', (st.rewriteObject tid.toObjId (.tcb new) hA).getTcb? y = some t' ∧
-          t'.runCoreCode = 0 := by
+          t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := by
       intro new hA hNew
       by_cases hy : tid.toObjId = y.toObjId
       · have hyt : y = tid :=
@@ -221,8 +221,8 @@ theorem updatePipBoostOnCore_runCoreCode_zero (st : SystemState) (c : CoreId)
             unfold SystemState.queuedOn at hQ; rw [hTid] at hQ
             simp only [beq_iff_eq] at hQ; omega
           have hReq : ∀ (S : SystemState) (p : SeLe4n.Priority),
-              (∃ t1, S.getTcb? y = some t1 ∧ t1.runCoreCode = 0) →
-              ∃ t2, (S.runRequeueOnCore c tid p).getTcb? y = some t2 ∧ t2.runCoreCode = 0 := by
+              (∃ t1, S.getTcb? y = some t1 ∧ t1.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) →
+              ∃ t2, (S.runRequeueOnCore c tid p).getTcb? y = some t2 ∧ t2.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := by
             intro S p ⟨t1, h1, zeroA⟩
             have hM := SystemState.runRequeueOnCore_runCoreCode_ne S c tid y p hyt
             rw [h1] at hM
@@ -240,9 +240,9 @@ open SeLe4n.Kernel.Concurrency (CoreId) in
 /-- ...and so does the whole chain walk, by induction on the fuel. -/
 theorem propagatePipChainCrossCore_runCoreCode_zero (ec : CoreId) :
     ∀ (fuel : Nat) (st : SystemState) (tid : SeLe4n.ThreadId), st.objects.invExt →
-      ∀ (y : SeLe4n.ThreadId) (t : TCB), st.getTcb? y = some t → t.runCoreCode = 0 →
+      ∀ (y : SeLe4n.ThreadId) (t : TCB), st.getTcb? y = some t → t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores →
       ∃ t', (PriorityInheritance.propagatePipChainCrossCore st tid ec fuel).1.getTcb? y = some t' ∧
-        t'.runCoreCode = 0
+        t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores
   | 0, st, _, _, _, t, hT, h0 => ⟨t, hT, h0⟩
   | n + 1, st, tid, hInv, y, t, hT, h0 => by
     rw [PriorityInheritance.propagatePipChainCrossCore_step]
@@ -295,7 +295,7 @@ links alone, and moves no other thread on or off a run queue. -/
 theorem descheduleAtPlacement (st : SystemState) (w : SeLe4n.ThreadId) (E : SeLe4n.ThreadId → Prop) :
     WaiterFrame st (SeLe4n.Kernel.descheduleAtPlacement st w) E := by
   have hA := descheduleAtPlacement_objectsAgreeOffRunLinks st w
-  have hRun : ∀ y t, st.getTcb? y = some t → t.runCoreCode = 0 →
+  have hRun : ∀ y t, st.getTcb? y = some t → t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores →
       ((SeLe4n.Kernel.descheduleAtPlacement st w).getTcb? y).map TCB.runCoreCode =
         (st.getTcb? y).map TCB.runCoreCode := by
     intro y t ht z
@@ -457,7 +457,7 @@ theorem length_lt_of_nodup_sub {l l' : List SeLe4n.ThreadId} {w : SeLe4n.ThreadI
 end writes (`TCB.waiterKeyEq`), and a zero run-core code. -/
 def serverKept (s s' : SystemState) (x : SeLe4n.ThreadId) : Prop :=
   ∀ tx, s.getTcb? x = some tx →
-    ∃ tx', s'.getTcb? x = some tx' ∧ TCB.waiterKeyEq tx' tx ∧ (tx.runCoreCode = 0 → tx'.runCoreCode = 0)
+    ∃ tx', s'.getTcb? x = some tx' ∧ TCB.waiterKeyEq tx' tx ∧ (tx.runCoreCode = SeLe4n.Kernel.Concurrency.numCores → tx'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores)
 
 theorem serverKept.refl (s : SystemState) (x : SeLe4n.ThreadId) : serverKept s s x :=
   fun tx h => ⟨tx, h, .refl tx, id⟩

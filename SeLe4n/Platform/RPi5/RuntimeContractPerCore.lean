@@ -48,7 +48,7 @@ def registerContextStableCheckOnCore (_st st' : SystemState) (c : CoreId) : Bool
     match st'.getTcb? tid with
     | some tcb =>
       st'.machine.regsOnCore c == tcb.registerContext &&
-      tcb.runCoreCode != c.val + 1 &&
+      tcb.runCoreCode != c.val &&
       (tcb.timeSlice > 0) &&
       (decide (tcb.ipcState = .ready)) &&
       (tcb.deadline.toNat == 0) &&

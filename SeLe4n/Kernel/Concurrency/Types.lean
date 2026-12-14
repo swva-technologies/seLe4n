@@ -122,6 +122,10 @@ v0.31.4 this is the literal `0`, with `numCores_pos` discharging the
 in-range obligation. -/
 def bootCoreId : CoreId := ⟨0, numCores_pos⟩
 
+/-- `numCores` names no core: it is the word a run-queue or release-queue
+core field holds while it names none (`TCB.runCoreCode`). -/
+@[simp] theorem numCores_ne_val (c : CoreId) : numCores ≠ c.val := Nat.ne_of_gt c.isLt
+
 /-- WS-SM SM1.B.5: `Inhabited` instance for `CoreId`, witnessed by
 `bootCoreId`.  Used by `BaseIO`-monad `panic!` paths in
 `Concurrency.Runtime.currentCoreId` (which needs an `Inhabited`

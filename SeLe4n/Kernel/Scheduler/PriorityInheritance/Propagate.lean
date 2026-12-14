@@ -83,7 +83,7 @@ def updatePipBoostOnCoreImpl (st : SystemState) (c : CoreId) (tid : ThreadId) : 
       let d0 := tcb.deadline
       let dom0 := tcb.domain
       let newPrio := tcb.priority.raisedBy (SeLe4n.Priority.ofOptCode newCode)
-      let queued := tcb.runCoreCode == c.val + 1
+      let queued := tcb.runCoreCode == c.val
       let st' := st.updateTcb tid fun x => { x with pipBoostCode := newCode }
       let st'' := if queued && p0 != newPrio then st'.runRequeueOnCore c tid newPrio else st'
       markKeyChangeParts st'' tid p0 d0 dom0
@@ -115,11 +115,11 @@ def updatePipBoostOnCoreImpl (st : SystemState) (c : CoreId) (tid : ThreadId) : 
       rw [hW, resolveEffectivePrioDeadline_fst_eq_boostedPriority,
         resolveEffectivePrioDeadline_fst_eq_boostedPriority, markKeyChangeFor_eq_parts,
         markKeyChangeFor_eq_parts, effectiveSchedParams_eq_parts]
-      have hQ : st.queuedOn c tid = (tcb.runCoreCode == c.val + 1) := by
+      have hQ : st.queuedOn c tid = (tcb.runCoreCode == c.val) := by
         simp [SystemState.queuedOn, hT]
       rw [hQ]
       simp only [TCB.boostedPriority, TCB.pipBoost, SeLe4n.Priority.ofOptCode_optCode]
-      by_cases h1 : (tcb.runCoreCode == c.val + 1) = true <;>
+      by_cases h1 : (tcb.runCoreCode == c.val) = true <;>
         by_cases h2 : (tcb.priority.raisedBy tcb.pipBoost !=
           tcb.priority.raisedBy (computeMaxWaiterPriority st tid)) = true <;>
         simp only [h1, h2, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte]

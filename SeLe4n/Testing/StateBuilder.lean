@@ -275,7 +275,7 @@ def build (builder0 : BootstrapBuilder) : SystemState :=
     5. IRQ handlers reference existing objects
     6. VSpaceRoot ASID uniqueness (no two VSpaceRoots share an ASID)
     7. Current thread (if set) is not in the runnable list
-    8. No supplied TCB claims a run-queue place (`runCoreCode = 0`, as
+    8. No supplied TCB claims a run-queue place (`runCoreCode = SeLe4n.Kernel.Concurrency.numCores`, as
        `bootSafeTcbCheck` requires of a boot TCB): `build` places exactly the
        `runnable` threads, and a TCB naming a core would make its enqueue
        skip (boot core) or be refused (another core) -/
@@ -307,10 +307,10 @@ def buildValidated (builder : BootstrapBuilder) : Except String SystemState :=
   -- Check 8 (PR #932 review): no supplied TCB already claims a run-queue
   -- place, so the fold over `runnable` builds the queue the builder names.
   else if builder.objects.any (fun (_, obj) =>
-    match obj with | .tcb t => t.runCoreCode != 0 | _ => false) then
+    match obj with | .tcb t => t.runCoreCode != SeLe4n.Kernel.Concurrency.numCores | _ => false) then
     let bad := builder.objects.filterMap (fun (oid, obj) =>
-      match obj with | .tcb t => if t.runCoreCode != 0 then some oid else none | _ => none)
-    .error s!"BuilderTestState check 8 failed: supplied TCB(s) carry run-queue placement (runCoreCode ≠ 0): {bad}"
+      match obj with | .tcb t => if t.runCoreCode != SeLe4n.Kernel.Concurrency.numCores then some oid else none | _ => none)
+    .error s!"BuilderTestState check 8 failed: supplied TCB(s) carry run-queue placement (runCoreCode ≠ SeLe4n.Kernel.Concurrency.numCores): {bad}"
   -- Check 9 (WS-ZA ZA4.6): no supplied TCB already carries reply-waiter links;
   -- `build` links each reply-blocked thread under the server it names.
   else if builder.objects.any (fun (_, obj) =>

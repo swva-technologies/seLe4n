@@ -1530,9 +1530,9 @@ private def runBuilderRunPlacementChecks : IO Unit := do
       |>.withObject tid.toObjId (.tcb (tcbWith code))
       |>.withRunnable [tid]
   expectBool "builder refuses a supplied TCB carrying run-queue placement"
-    (match (fixture 1).buildValidated with | .error _ => true | .ok _ => false) true
+    (match (fixture 0).buildValidated with | .error _ => true | .ok _ => false) true
   expectBool "the same fixture without placement builds and queues the thread"
-    (match (fixture 0).buildValidated with
+    (match (fixture SeLe4n.Kernel.Concurrency.numCores).buildValidated with
      | .ok st => st.runQueueWalk SeLe4n.Kernel.Concurrency.bootCoreId == [tid]
      | .error _ => false) true
 

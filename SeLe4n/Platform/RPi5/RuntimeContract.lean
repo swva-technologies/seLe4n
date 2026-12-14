@@ -122,7 +122,7 @@ def registerContextStableCheck (_st st' : SystemState) : Bool :=
       st'.machine.regs == tcb.registerContext &&
       -- Dequeue-on-dispatch: current not on the boot core's run queue, read
       -- from its own run-queue links (AG7-D; WS-ZA ZA4.5)
-      tcb.runCoreCode != bootCoreId.val + 1 &&
+      tcb.runCoreCode != bootCoreId.val &&
       -- Time-slice positivity (AG7-D)
       (tcb.timeSlice > 0) &&
       -- IPC readiness (AG7-D): enables derivation of currentNotEndpointQueueHead
@@ -369,7 +369,7 @@ theorem registerContextStableCheck_dequeue_on_dispatch
     (hCur : (st'.scheduler.currentOnCore bootCoreId) = some tid)
     (hObj : st'.objects[tid.toObjId]? = some (.tcb tcb))
     (hStable : registerContextStableCheck st st' = true) :
-    tcb.runCoreCode ≠ bootCoreId.val + 1 := by
+    tcb.runCoreCode ≠ bootCoreId.val := by
   unfold registerContextStableCheck SystemState.getTcb? at hStable
   simp only [hCur, hObj, Bool.and_eq_true] at hStable
   have h := hStable.1.1.1.1.2

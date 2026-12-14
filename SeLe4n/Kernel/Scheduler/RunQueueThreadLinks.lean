@@ -45,13 +45,13 @@ def TCB.runLink (tcb : TCB) : RunQueueLink :=
 /-- A TCB's entry in core `c`'s queue: its links when it is queued there, the
 empty entry otherwise. -/
 def TCB.runLinkOn (tcb : TCB) (c : CoreId) : RunQueueLink :=
-  if tcb.runCoreCode = c.val + 1 then TCB.runLink tcb else RunQueue.RunQueueLink.none
+  if tcb.runCoreCode = c.val then TCB.runLink tcb else RunQueue.RunQueueLink.none
 
 /-- A TCB's successor in core `c`'s queue (in its bucket when `bucket` holds),
 read as one field: `(tcb.runLinkOn c).next` / `.bucketNext` with no link
 record built (`TCB.runNextOn_eq`). -/
 @[inline] def TCB.runNextOn (tcb : TCB) (c : CoreId) (bucket : Bool) : Nat :=
-  if tcb.runCoreCode = c.val + 1 then
+  if tcb.runCoreCode = c.val then
     (if bucket then tcb.runBucketNextCode else tcb.runNextCode)
   else 0
 
@@ -78,33 +78,33 @@ theorem TCB.runLinkOn_setNext (tcb : TCB) (v : Nat) (c : CoreId) :
     ({ tcb with runNextCode := v } : TCB).runLinkOn c =
       RunQueueLink.withNextIfQueued v (tcb.runLinkOn c) := by
   unfold TCB.runLinkOn RunQueueLink.withNextIfQueued
-  by_cases h : tcb.runCoreCode = c.val + 1 <;> simp [h, TCB.runLink, RunQueue.RunQueueLink.none]
+  by_cases h : tcb.runCoreCode = c.val <;> simp [h, TCB.runLink, RunQueue.RunQueueLink.none]
 theorem TCB.runLinkOn_setBucketNext (tcb : TCB) (v : Nat) (c : CoreId) :
     ({ tcb with runBucketNextCode := v } : TCB).runLinkOn c =
       RunQueueLink.withBucketNextIfQueued v (tcb.runLinkOn c) := by
   unfold TCB.runLinkOn RunQueueLink.withBucketNextIfQueued
-  by_cases h : tcb.runCoreCode = c.val + 1 <;> simp [h, TCB.runLink, RunQueue.RunQueueLink.none]
+  by_cases h : tcb.runCoreCode = c.val <;> simp [h, TCB.runLink, RunQueue.RunQueueLink.none]
 theorem TCB.runLinkOn_setPrev (tcb : TCB) (v : Nat) (c : CoreId) :
     ({ tcb with runPrevCode := v } : TCB).runLinkOn c =
       RunQueueLink.withPrevIfQueued v (tcb.runLinkOn c) := by
   unfold TCB.runLinkOn RunQueueLink.withPrevIfQueued
-  by_cases h : tcb.runCoreCode = c.val + 1 <;> simp [h, TCB.runLink, RunQueue.RunQueueLink.none]
+  by_cases h : tcb.runCoreCode = c.val <;> simp [h, TCB.runLink, RunQueue.RunQueueLink.none]
 theorem TCB.runLinkOn_setBucketPrev (tcb : TCB) (v : Nat) (c : CoreId) :
     ({ tcb with runBucketPrevCode := v } : TCB).runLinkOn c =
       RunQueueLink.withBucketPrevIfQueued v (tcb.runLinkOn c) := by
   unfold TCB.runLinkOn RunQueueLink.withBucketPrevIfQueued
-  by_cases h : tcb.runCoreCode = c.val + 1 <;> simp [h, TCB.runLink, RunQueue.RunQueueLink.none]
+  by_cases h : tcb.runCoreCode = c.val <;> simp [h, TCB.runLink, RunQueue.RunQueueLink.none]
 
 /-- A TCB taken out of its run queue: marked on no core, with its four
 neighbour links cleared too, so a dequeued thread keeps no stale neighbour
 code, though every reader masks the four by the core code (`TCB.runLinkOn`). -/
 @[inline] def TCB.detachRun (tcb : TCB) : TCB :=
-  { tcb with runCoreCode := 0, runPrevCode := 0, runNextCode := 0,
+  { tcb with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrevCode := 0, runNextCode := 0,
              runBucketPrevCode := 0, runBucketNextCode := 0 }
 
 theorem TCB.runLinkOn_detachRun (tcb : TCB) (c : CoreId) :
     tcb.detachRun.runLinkOn c = RunQueue.RunQueueLink.none := by
-  unfold TCB.runLinkOn TCB.detachRun; rw [if_neg (fun h => by simp at h)]
+  unfold TCB.runLinkOn TCB.detachRun; rw [if_neg (fun h => by simp only at h; have := c.isLt; omega)]
 
 theorem TCB.runLinkOn_eq_none_of_not_queued {tcb : TCB} {c : CoreId}
     (h : (tcb.runLinkOn c).queued = false) : tcb.runLinkOn c = RunQueue.RunQueueLink.none := by
@@ -394,12 +394,12 @@ theorem runQueueRefined_of_objects_scheduler_eq {st st' : SystemState}
 
 theorem runLinkOn_queued_iff (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     (st.runLinkOn c t).queued = true ↔
-      ∃ tcb, st.getTcb? t = some tcb ∧ tcb.runCoreCode = c.val + 1 := by
+      ∃ tcb, st.getTcb? t = some tcb ∧ tcb.runCoreCode = c.val := by
   unfold runLinkOn
   cases h : st.getTcb? t with
   | none => simp [RunQueue.RunQueueLink.none]
   | some tcb =>
-    by_cases hc : tcb.runCoreCode = c.val + 1
+    by_cases hc : tcb.runCoreCode = c.val
     · simp [hc, TCB.runLinkOn, TCB.runLink]
     · simp [hc, TCB.runLinkOn, RunQueue.RunQueueLink.none]
 
@@ -408,7 +408,7 @@ the core its run-queue links name — with no queue consulted, which is what the
 compiled kernel runs for every run-queue membership test (`queuedOn_eq`). -/
 def queuedOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : Bool :=
   match st.getTcb? t with
-  | some tcb => tcb.runCoreCode == c.val + 1
+  | some tcb => tcb.runCoreCode == c.val
   | none => false
 
 theorem queuedOn_eq_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
@@ -623,7 +623,7 @@ theorem queuedOn (h : st.runQueueRefinedOnCore c) (t : SeLe4n.ThreadId) :
 
 /-- A thread whose TCB names core `c` is on `c`'s queue. -/
 theorem contains_of_runCoreCode (h : st.runQueueRefinedOnCore c) {t : SeLe4n.ThreadId}
-    {tcb : TCB} (hT : st.getTcb? t = some tcb) (hc : tcb.runCoreCode = c.val + 1) :
+    {tcb : TCB} (hT : st.getTcb? t = some tcb) (hc : tcb.runCoreCode = c.val) :
     (st.scheduler.runQueueOnCore c).contains t = true := by
   rw [← h.queuedOn]; unfold SystemState.queuedOn; rw [hT]; simp [hc]
 
@@ -638,7 +638,7 @@ theorem link_of_mem (h : st.runQueueRefinedOnCore c) {t : SeLe4n.ThreadId}
 /-- A thread on the queue is a TCB queued on this core. -/
 theorem tcb_of_contains (h : st.runQueueRefinedOnCore c) {t : SeLe4n.ThreadId}
     (ht : (st.scheduler.runQueueOnCore c).contains t = true) :
-    ∃ tcb, st.getTcb? t = some tcb ∧ tcb.runCoreCode = c.val + 1 :=
+    ∃ tcb, st.getTcb? t = some tcb ∧ tcb.runCoreCode = c.val :=
   (runLinkOn_queued_iff st c t).mp (by rw [h.contains]; exact ht)
 
 theorem head (h : st.runQueueRefinedOnCore c) :
@@ -732,7 +732,7 @@ noncomputable def runAppendLinks (st : SystemState) (c : CoreId) (t : SeLe4n.Thr
   let e := st.scheduler.runQueueEndsOnCore c
   let btail := (RunQueue.endsOf e.buckets p).tail
   let st1 := st.mapTcbInPlace t (fun x => { x with
-    runCoreCode := c.val + 1, runPrio := p, runPrevCode := e.tail, runNextCode := 0,
+    runCoreCode := c.val, runPrio := p, runPrevCode := e.tail, runNextCode := 0,
     runBucketPrevCode := btail, runBucketNextCode := 0 })
   let st2 := st1.updateTcbAtCode e.tail (fun x => { x with runNextCode := code t })
   st2.updateTcbAtCode btail (fun x => { x with runBucketNextCode := code t })
@@ -746,7 +746,7 @@ queue's and the bucket's last codes. -/
 def appendLinkObjects (o : SeLe4n.Model.ObjectStore) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (qtail btail : Nat) : SeLe4n.Model.ObjectStore :=
   let o1 := o.mapValueAt t.toObjId (KernelObject.mapTcb fun x => { x with
-    runCoreCode := c.val + 1, runPrio := p, runPrevCode := qtail, runNextCode := 0,
+    runCoreCode := c.val, runPrio := p, runPrevCode := qtail, runNextCode := 0,
     runBucketPrevCode := btail, runBucketNextCode := 0 })
   let o2 := if qtail = 0 then o1 else
     o1.mapValueAt (decode qtail).toObjId (KernelObject.mapTcb fun x => { x with runNextCode := code t })
@@ -823,8 +823,7 @@ on `c`'s. -/
 def runLinksAdmit (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : Bool :=
   match st.getTcb? t with
   | some tcb =>
-      tcb.runCoreCode == c.val + 1 || tcb.runCoreCode == 0 ||
-        decide (Concurrency.numCores < tcb.runCoreCode)
+      tcb.runCoreCode == c.val || decide (Concurrency.numCores ≤ tcb.runCoreCode)
   | none => false
 
 /-- WS-ZA ZA4.5: may `t` join core `c`'s queue?  Only a thread — a TCB — on no
@@ -960,7 +959,7 @@ thread's. -/
 theorem runAppendLinks_runCoresAgree_self (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) :
     ((st.runAppendLinks c t p).getTcb? t).map TCB.runCoreCode =
-      (st.getTcb? t).map (fun _ => c.val + 1) := by
+      (st.getTcb? t).map (fun _ => c.val) := by
   unfold runAppendLinks; dsimp only
   rw [updateTcbAtCode_runCoreCode _ _ (fun x => { x with runBucketNextCode := code t })
       (fun _ => rfl) t,
@@ -978,8 +977,8 @@ theorem runEnqueueAdmitted_queuedOn (st : SystemState) (c : CoreId) (t : SeLe4n.
   by_cases hy : y = t
   · subst hy
     rw [if_pos rfl]
-    have hcode : ∀ tcb : TCB, tcb.runCoreCode = c.val + 1 →
-        (tcb.runCoreCode == c'.val + 1) = decide (c' = c) := by
+    have hcode : ∀ tcb : TCB, tcb.runCoreCode = c.val →
+        (tcb.runCoreCode == c'.val) = decide (c' = c) := by
       intro tcb hC
       rw [hC]
       by_cases hc : c' = c
@@ -1021,19 +1020,16 @@ theorem runEnqueueAdmits_of_refined {st : SystemState} {c : CoreId} {t : SeLe4n.
   unfold runEnqueueAdmits runLinksAdmit
   rw [hI, hTcb, Bool.not_false, Bool.and_true, show (t.val != 0) = true from bne_iff_ne.mpr ht0,
     Bool.true_and]
-  by_cases h0 : tcb.runCoreCode = 0
-  · simp [h0]
-  · obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero h0
-    by_cases hc : k = c.val
-    · simp [hk, hc]
-    · by_cases hlt : k < Concurrency.numCores
-      · exfalso
-        have hq := (hR ⟨k, hlt⟩).contains t
-        rw [hOther ⟨k, hlt⟩ (fun e => hc (by rw [← e])), runLinkOn, hTcb] at hq
-        simp only [TCB.runLinkOn, hk, Nat.succ_eq_add_one, if_true] at hq
-        cases hq
-      · simp only [hk, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
-        omega
+  by_cases hc : tcb.runCoreCode = c.val
+  · simp [hc]
+  · by_cases hlt : tcb.runCoreCode < Concurrency.numCores
+    · exfalso
+      have hq := (hR ⟨tcb.runCoreCode, hlt⟩).contains t
+      rw [hOther ⟨tcb.runCoreCode, hlt⟩ (fun e => hc (by rw [← e])), runLinkOn, hTcb] at hq
+      simp only [TCB.runLinkOn, if_true] at hq
+      cases hq
+    · simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
+      omega
 
 /-- A thread whose links admit core `c` is on no other core's queue. -/
 theorem runLinksAdmit_not_contains {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
@@ -1048,14 +1044,13 @@ theorem runLinksAdmit_not_contains {st : SystemState} {c : CoreId} {t : SeLe4n.T
     rw [hT] at h
     unfold TCB.runLinkOn
     dsimp only at h ⊢
-    by_cases hc : tcb.runCoreCode = c'.val + 1
+    by_cases hc : tcb.runCoreCode = c'.val
     · rw [if_pos hc]
       exfalso
       simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
       have := c'.isLt
-      rcases h with (h | h) | h
+      rcases h with h | h
       · exact hne (Fin.ext (by omega))
-      · omega
       · omega
     · rw [if_neg hc]; rfl
 
@@ -1092,19 +1087,16 @@ theorem runEnqueueAdmits_iff {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadI
     Bool.true_and]
   simp only [hTcb, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq, beq_eq_false_iff_ne]
   constructor
-  · rintro ((h1 | h0) | hlt) c' hne he
+  · rintro (h1 | hle) c' hne he
     · exact hne (Fin.ext (by omega))
-    · omega
     · have := c'.isLt; omega
   · intro hN
-    by_cases h0 : tcb.runCoreCode = 0
-    · exact Or.inl (Or.inr h0)
-    · by_cases hlt : Concurrency.numCores < tcb.runCoreCode
-      · exact Or.inr hlt
-      · refine Or.inl (Or.inl ?_)
-        by_cases hc : (⟨tcb.runCoreCode - 1, by omega⟩ : CoreId) = c
-        · rw [← hc]; show tcb.runCoreCode = tcb.runCoreCode - 1 + 1; omega
-        · exact absurd (show tcb.runCoreCode = tcb.runCoreCode - 1 + 1 by omega) (hN _ hc)
+    by_cases hlt : tcb.runCoreCode < Concurrency.numCores
+    · refine Or.inl ?_
+      by_cases hc : (⟨tcb.runCoreCode, hlt⟩ : CoreId) = c
+      · rw [← hc]
+      · exact absurd rfl (hN _ hc)
+    · exact Or.inr (by omega)
 
 theorem runEnqueueOnCore_queuedOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (c' : CoreId) (y : SeLe4n.ThreadId) :
@@ -1143,13 +1135,11 @@ theorem runEnqueueOnCore_queuedOn_somewhere {st : SystemState} {c : CoreId}
     have hz : (t.val != 0) = true := bne_iff_ne.mpr ht0
     simp only [runEnqueueAdmits, runLinksAdmit, hI, hz, Bool.not_false, Bool.and_true,
       Bool.true_and, hTcb, Bool.or_eq_false_iff, beq_eq_false_iff_ne,
-      decide_eq_false_iff_not, Nat.not_lt] at hA'
-    obtain ⟨⟨_, h0⟩, hle⟩ := hA'
-    refine ⟨⟨tcb.runCoreCode - 1, by omega⟩, ?_⟩
+      decide_eq_false_iff_not, Nat.not_le] at hA'
+    obtain ⟨_, hlt⟩ := hA'
+    refine ⟨⟨tcb.runCoreCode, hlt⟩, ?_⟩
     rw [runEnqueueOnCore_queuedOn, if_neg (fun h => absurd h.2 (by simp [hA]))]
     simp only [queuedOn, hTcb, beq_iff_eq]
-    show tcb.runCoreCode = tcb.runCoreCode - 1 + 1
-    omega
   · exact ⟨c, by rw [runEnqueueOnCore_queuedOn, if_pos ⟨rfl, hA⟩]; simp⟩
 
 /-- An admitted enqueue on `c` leaves `t` admitted on `c`: it is on `c`'s
@@ -1162,7 +1152,7 @@ theorem runEnqueueAdmitted_runEnqueueAdmits_self (st : SystemState) (c : CoreId)
   · exact h
   · show (st.runAppendLinks c t p).runEnqueueAdmits c t = true
     obtain ⟨tcb, hT⟩ := Option.isSome_iff_exists.mp (runEnqueueAdmits_isSome h)
-    have hCode : ((st.runAppendLinks c t p).getTcb? t).map TCB.runCoreCode = some (c.val + 1) := by
+    have hCode : ((st.runAppendLinks c t p).getTcb? t).map TCB.runCoreCode = some c.val := by
       unfold runAppendLinks; dsimp only
       refine (updateTcbAtCode_runCoreCode _ _ (fun x => { x with runBucketNextCode := code t })
         (fun _ => rfl) t).trans ?_
@@ -1372,7 +1362,7 @@ theorem runAppendLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Thr
       let L1 := if x = t then
           (match st.getTcb? t with
            | some tcb => ({ tcb with
-              runCoreCode := c.val + 1, runPrio := p, runPrevCode := e.tail, runNextCode := 0,
+              runCoreCode := c.val, runPrio := p, runPrevCode := e.tail, runNextCode := 0,
               runBucketPrevCode := btail, runBucketNextCode := 0 } : TCB).runLinkOn c'
            | none => RunQueue.RunQueueLink.none)
         else st.runLinkOn c' x
@@ -1380,7 +1370,7 @@ theorem runAppendLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Thr
       if code x = btail then RunQueueLink.withBucketNextIfQueued (code t) L2 else L2 := by
   unfold runAppendLinks
   have hZeroAfterWrite : (st.mapTcbInPlace t (fun x => { x with
-      runCoreCode := c.val + 1, runPrio := p, runPrevCode := (st.scheduler.runQueueEndsOnCore c).tail,
+      runCoreCode := c.val, runPrio := p, runPrevCode := (st.scheduler.runQueueEndsOnCore c).tail,
       runNextCode := 0, runBucketPrevCode := (RunQueue.endsOf (st.scheduler.runQueueEndsOnCore c).buckets p).tail,
       runBucketNextCode := 0 })).runLinkOn c' ⟨0⟩ = RunQueue.RunQueueLink.none := by
     rw [runLinkOn_mapTcbInPlace_ne _ _ _ _ (fun e => ht0 (congrArg SeLe4n.ThreadId.val e).symm)]
@@ -1486,7 +1476,7 @@ theorem runEnqueueAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe4n.T
       · rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
           runAppendOnCore_runQueueOnCore, ← (hR c').2 x]
         have hL1 : (if x = t then (({ tcb with
-              runCoreCode := c.val + 1, runPrio := p, runPrevCode := (st.scheduler.runQueueOnCore c).tail,
+              runCoreCode := c.val, runPrio := p, runPrevCode := (st.scheduler.runQueueOnCore c).tail,
               runNextCode := 0,
               runBucketPrevCode := (RunQueue.endsOf (st.scheduler.runQueueOnCore c).buckets p).tail,
               runBucketNextCode := 0 } : TCB).runLinkOn c') else st.runLinkOn c' x) = st.runLinkOn c' x := by
@@ -1619,7 +1609,7 @@ theorem updateTcb_runQueueRefined {st : SystemState} {tid : SeLe4n.ThreadId}
 holds, keeps the agreement: the stored thread reads the empty entry before and
 after, and every other thread's TCB is untouched. -/
 theorem withObjectStored_tcb_runQueueRefined {st : SystemState} {tid : SeLe4n.ThreadId}
-    {t : TCB} (hInv : st.objects.invExt) (hT : t.runCoreCode = 0)
+    {t : TCB} (hInv : st.objects.invExt) (hT : t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores)
     (hNot : ∀ c, (st.runLinkOn c tid).queued = false)
     (hR : st.runQueueRefined) : (st.withObjectStored tid.toObjId (.tcb t)).runQueueRefined := by
   refine runQueueRefined_of_frame (fun c x => ?_)
@@ -1641,7 +1631,7 @@ threads claims a run-queue place agrees: the unchecked boot's shape. -/
 theorem runQueueRefined_of_default_queues {st : SystemState}
     (hQ : st.scheduler.runQueue = (default : SystemState).scheduler.runQueue)
     (hE : st.scheduler.runQueueEnds = (default : SystemState).scheduler.runQueueEnds)
-    (hT : ∀ t tcb, st.getTcb? t = some tcb → tcb.runCoreCode = 0) : st.runQueueRefined := by
+    (hT : ∀ t tcb, st.getTcb? t = some tcb → tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) : st.runQueueRefined := by
   intro c
   refine runQueueRefinedOnCore_of_empty ?_ ?_ (fun t => ?_)
   · unfold SchedulerState.runQueueOnCore; rw [hQ]
@@ -1773,7 +1763,7 @@ def runMaxCodeWalk (st : SystemState) (c : CoreId) : Nat → Nat → Nat → Nat
       if k = 0 then acc else
       match st.getTcb? ⟨k⟩ with
       | some tcb =>
-          if tcb.runCoreCode = c.val + 1 then
+          if tcb.runCoreCode = c.val then
             runMaxCodeWalk st c n tcb.runNextCode (max (tcb.runPrio.val + 1) acc)
           else runMaxCodeWalk st c n 0 (max 1 acc)
       | none => runMaxCodeWalk st c n 0 (max 1 acc)
@@ -1829,7 +1819,7 @@ there (`modifyRunQueueEndsOnCore`): no link record, closure or state copy. -/
 def runRemoveOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : SystemState :=
   let st' := match st.getTcb? t with
     | some tcb =>
-      if tcb.runCoreCode = c.val + 1 then
+      if tcb.runCoreCode = c.val then
         let pv := tcb.runPrevCode
         let nx := tcb.runNextCode
         let bpv := tcb.runBucketPrevCode

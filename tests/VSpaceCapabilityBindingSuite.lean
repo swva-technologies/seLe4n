@@ -3103,7 +3103,7 @@ private def runThreadFinaliseChecks : IO Unit := do
     | .error e => assertBool s!"suspending the first queued thread succeeds (got {repr e})" false
     | .ok stS => do
       assertBool "the suspended thread is `.Inactive`, on no queue, and keeps no run link"
-        (((stS.getTcb? ⟨960⟩).map fun t => t.threadState == .Inactive && t.runCoreCode == 0 &&
+        (((stS.getTcb? ⟨960⟩).map fun t => t.threadState == .Inactive && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores &&
             t.runPrevCode == 0 && t.runNextCode == 0 && t.runBucketPrevCode == 0 &&
             t.runBucketNextCode == 0) == some true && stS.queuedOn c0 ⟨961⟩)
       match runAll stS [decodeDelete 12] with

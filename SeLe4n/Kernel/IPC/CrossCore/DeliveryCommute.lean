@@ -464,7 +464,7 @@ theorem updatePipBoostOnCore_answer (st : SystemState) (c : CoreId) (tid : SeLe4
           st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)
        else
         markKeyChangeParts
-          (if (tcb.runCoreCode == c.val + 1 && tcb.boostedPriority !=
+          (if (tcb.runCoreCode == c.val && tcb.boostedPriority !=
                 tcb.priority.raisedBy (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then
             ((st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).updateTcb tid fun x =>
               { x with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }).runRequeueOnCore
@@ -475,7 +475,7 @@ theorem updatePipBoostOnCore_answer (st : SystemState) (c : CoreId) (tid : SeLe4
       (if (tcb.pipBoostCode == SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then st
        else
         markKeyChangeParts
-          (if (tcb.runCoreCode == c.val + 1 && tcb.boostedPriority !=
+          (if (tcb.runCoreCode == c.val && tcb.boostedPriority !=
                 tcb.priority.raisedBy (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then
             (st.updateTcb tid fun x =>
               { x with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }).runRequeueOnCore

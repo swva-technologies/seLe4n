@@ -30,7 +30,7 @@ either kind of link is a frame for every other reader.  WS-ZA ZA4.7: and the
 four fields a blocked sender's capability fills in (`TCB.setSendCap`), which
 only the receive that takes its message reads (`blockedSenderMessage`). -/
 def TCB.withoutRunLinks (t : TCB) : TCB :=
-  { t with runCoreCode := 0, runPrio := ⟨0⟩, runPrevCode := 0, runNextCode := 0,
+  { t with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0, runNextCode := 0,
            runBucketPrevCode := 0, runBucketNextCode := 0,
            replyWaiterPrevCode := 0, replyWaiterNextCode := 0,
            replyWaitersHeadCode := 0, replyWaitersCount := 0,

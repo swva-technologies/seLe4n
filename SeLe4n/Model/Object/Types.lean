@@ -2170,14 +2170,17 @@ structure TCB where
   /-- The successor in the notification wait queue, read through
       `TCB.ntfnNext`; `0` at the tail and off every notification queue. -/
   ntfnNextCode : Nat := 0
-  /-- WS-ZA ZA4.5: the run queue this thread is on, as a code: `0` on none,
-      `c + 1` on core `c`'s.  A thread is on at most one run queue, as in seL4,
-      where `tcbQueued` is one flag and the links below are one set; the core
-      code is what keeps one core's queue from reading another core's links.
-      Read through `TCB.runCore?`. -/
-  runCoreCode : Nat := 0
+  /-- WS-ZA ZA4.5: the run queue this thread is on, as a word: core `c`'s
+      index `c.val` while it is on `c`'s queue, and `numCores` (one past the
+      last core) on none.  Core 0 is a core, so the word for none lies past
+      the cores rather than at 0, and no reading adds or subtracts to decode
+      it.  A thread is on at most one run queue, as in seL4, where `tcbQueued`
+      is one flag and the links below are one set; the core word is what
+      keeps one core's queue from reading another core's links. -/
+  runCoreCode : Nat := SeLe4n.Kernel.Concurrency.numCores
   /-- The priority bucket the thread is queued in.  Meaningful only while
-      `runCoreCode ≠ 0`; a thread leaving the queue keeps its last value. -/
+      `runCoreCode` names a core; a thread leaving the queue keeps its last
+      value. -/
   runPrio : SeLe4n.Priority := ⟨0⟩
   /-- The predecessor in its core's queue of runnable threads, as a code
       (`LinkedQueue.code`: `0` at the head), as seL4's `tcbSchedPrev`. -/
