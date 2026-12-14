@@ -3447,42 +3447,44 @@ theorem suspendRescheduleOnCore_eq_state (st : SystemState) (runningCore executi
   simp only [handleRescheduleSgiOnCore_eq_state]
   split <;> (try split) <;> (try split) <;> exact ⟨_, rfl⟩
 
-/-- WS-ZA ZA5.2: the executing core's current thread's effective priority as a
-code (`0` for none, else the priority plus one): `currentEffectivePrio?` without
-its pair or `some`. -/
-@[inline] def currentEffectivePrioCode (st : SystemState) (ec : CoreId) : Nat :=
+/-- WS-ZA ZA5.2: the executing core's current thread's effective priority:
+`currentEffectivePrio?` without its pair or `some`.  With no current thread,
+or none in the store, it is 0, which the deboost test never reads as a
+priority: it reads none from the current code, and no priority falls below 0. -/
+@[inline] def currentEffectivePrioWord (st : SystemState) (ec : CoreId) : Nat :=
   match st.scheduler.currentCode.get ec with
   | 0 => 0
   | k@(_ + 1) =>
     match st.getTcb? ⟨k⟩ with
-    | some t => t.boostedPriority.val + 1
+    | some t => t.boostedPriority.val
     | none => 0
 
-/-- WS-ZA ZA5.2: `currentDeboostedFrom` over the snapshot's codes
-(`currentDeboostedFrom_eq_code`). -/
-def currentDeboostedFromCode (post : SystemState) (ec : CoreId) (curCode prioCode : Nat) :
+/-- WS-ZA ZA5.2: `currentDeboostedFrom` over the snapshot's current code and
+effective priority (`currentDeboostedFrom_eq_code`). -/
+def currentDeboostedFromCode (post : SystemState) (ec : CoreId) (curCode prio : Nat) :
     Bool :=
-  match prioCode, curCode with
-  | 0, _ => false
-  | _ + 1, 0 => false
-  | p + 1, k@(_ + 1) =>
+  match curCode with
+  | 0 => false
+  | k@(_ + 1) =>
     post.scheduler.currentCode.get ec == k &&
       (match post.getTcb? ⟨k⟩ with
-       | some t => decide (t.boostedPriority.val < p)
+       | some t => decide (t.boostedPriority.val < prio)
        | none => false)
 
 theorem currentDeboostedFrom_eq_code (st post : SystemState) (ec : CoreId) :
     currentDeboostedFrom post ec (currentEffectivePrio? st ec) =
       currentDeboostedFromCode post ec (st.scheduler.currentCode.get ec)
-        (currentEffectivePrioCode st ec) := by
-  unfold currentEffectivePrio? currentEffectivePrioCode
+        (currentEffectivePrioWord st ec) := by
+  unfold currentEffectivePrio? currentEffectivePrioWord
   simp only [SchedulerState.currentOnCore]
   cases hc : st.scheduler.currentCode.get ec with
   | zero => rfl
   | succ k =>
     simp only [SeLe4n.ThreadId.ofLinkCode, Nat.succ_ne_zero, ↓reduceIte]
     cases hT : st.getTcb? ⟨k + 1⟩ with
-    | none => rfl
+    | none =>
+      unfold currentDeboostedFromCode
+      cases post.getTcb? ⟨k + 1⟩ <;> simp [currentDeboostedFrom] <;> intro <;> split <;> rfl
     | some t =>
       unfold currentDeboostedFrom currentDeboostedFromCode
       simp only [resolveEffectivePrioDeadline_eq, TCB.boostedPriority]
