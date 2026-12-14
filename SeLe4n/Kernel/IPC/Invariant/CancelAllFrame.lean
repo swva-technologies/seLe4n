@@ -174,7 +174,7 @@ def FinaliseScReleaseStep (P : SystemState → Prop) : Prop :=
   ∀ (s s' : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB) (sc : SchedContext)
     (x : SeLe4n.ObjId), P s →
     s.getTcb? t = some tcb → tcb.scBindingScCode = x.val + 1 →
-    s.getSchedContext? ⟨x.val⟩ = some sc → sc.boundThreadCode = t.val + 1 →
+    s.getSchedContext? ⟨x.val⟩ = some sc → SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true →
     cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 }
       = .ok s' → P s'
 
@@ -378,18 +378,18 @@ theorem replyHeadPopCommits_head {st : SystemState} {x : SeLe4n.ObjId} {r : Repl
       | none => rw [hRp] at hR; cases hR
       | some rid =>
         rw [hRp] at hR
-        cases hTk : st.getTcb? ⟨k⟩ with
+        cases hTk : st.getTcb? ⟨k + 1⟩ with
         | none => rw [hTk] at hT; cases hT
         | some ht =>
           rw [hTk] at hT
           simp only [Bool.and_eq_true, beq_iff_eq] at hT hR
           obtain ⟨hS, hO⟩ := hT
-          refine ⟨sc, ⟨k⟩, ht, rfl, ?_, ?_, hTk, ?_, hC⟩
+          refine ⟨sc, ⟨k + 1⟩, ht, rfl, ?_, ?_, hTk, ?_, hC⟩
           · obtain ⟨rv⟩ := rid
             simp only at hR
             subst hR; exact hRp
-          · show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = _
-            rw [hB]; rfl
+          · show SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = _
+            rw [hB]; simp [SeLe4n.ThreadId.ofLinkCode]
           · unfold TCB.schedContextBinding SchedContextBinding.ofCodes
             simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hO
             obtain ⟨hNz, hEq⟩ := hO
@@ -599,12 +599,6 @@ theorem cancelIpcBlocking_replyArm_of_noDonation (st : SystemState) (c : SeLe4n.
   rw [hB]
   simp only [hR]
 
-/-- A thread code `t + 1` decodes to `t`. -/
-theorem threadOfOptCode_succ (t : SeLe4n.ThreadId) :
-    SeLe4n.ThreadId.ofOptCode (t.val + 1) = some t := by
-  have := SeLe4n.ThreadId.ofOptCode_optCode (some t)
-  exact this
-
 /-- **A property the unstack keeps holds after it.** -/
 theorem schedContextUnbindReply_closed (P : SystemState → Prop) (hUn : FinaliseUnstackStep P)
     (x : SeLe4n.ObjId) (s₀ : SystemState) (h₀ : P s₀) (hA : schedContextFinaliseAdmitted s₀ x = true)
@@ -651,7 +645,7 @@ theorem finaliseSchedContextUnbind_closed (P : SystemState → Prop) (hRel : Fin
               unfold SystemState.getSchedContext?
               rw [show (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x from rfl, hO]
             · simp only [beq_iff_eq] at hB0
-              show _ = _ - 1 + 1; omega
+              simp [SeLe4n.ThreadId.linkIs, hB0]
           · exact h
         · exact h
       · exact h
@@ -733,11 +727,11 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
   obtain ⟨sc0, hO, hB⟩ : ∃ sc0, st.objects[x]? = some (.schedContext sc0) ∧
       (if sc0.boundThreadCode == 0 then true
        else
-        match st.getTcb? ⟨sc0.boundThreadCode - 1⟩ with
+        match st.getTcb? ⟨sc0.boundThreadCode⟩ with
         | some t =>
-          t.scBindingScCode == x.val + 1 && !isIdleThreadId ⟨sc0.boundThreadCode - 1⟩ &&
+          t.scBindingScCode == x.val + 1 && !isIdleThreadId ⟨sc0.boundThreadCode⟩ &&
           ((t.ipcStateCode == 0 && t.ipcObjectCode == 0) ||
-            (t.runCoreCode == 0 && !threadCurrentOnSomeCore st ⟨sc0.boundThreadCode - 1⟩))
+            (t.runCoreCode == 0 && !threadCurrentOnSomeCore st ⟨sc0.boundThreadCode⟩))
         | none => false) = true := by
     split at hA
     · rename_i sc0 hO
@@ -756,7 +750,7 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
   rw [if_neg (by simpa using hb)] at hSc
   rw [if_neg (by simpa using hb)] at hB
   try dsimp only at hSc
-  generalize hTid : (⟨sc0.boundThreadCode - 1⟩ : SeLe4n.ThreadId) = tid at hB hSc
+  generalize hTid : (⟨sc0.boundThreadCode⟩ : SeLe4n.ThreadId) = tid at hB hSc
   cases hT : st.getTcb? tid with
   | none => rw [hT] at hB; cases hB
   | some t =>
@@ -1042,9 +1036,8 @@ theorem finaliseThreadUnbindNotification_closed (P : SystemState → Prop)
       | none => intro hB; cases hB
       | some n =>
         intro hB
-        simp only [beq_iff_eq] at hB
         refine hUnbind _ st n tid h hN ?_ ?_ hIn
-        · unfold Notification.boundTCB; rw [hB]; exact threadOfOptCode_succ tid
+        · exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hB
         · rw [hc]; simp only; omega
 
 /-- **A property the notification and endpoint cancels and the reply cancel keep

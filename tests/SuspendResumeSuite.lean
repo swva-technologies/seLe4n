@@ -319,7 +319,7 @@ private def sr017_suspendBoundSchedContext : IO Unit := do
   let scId : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofNat 50
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨1000⟩, period := ⟨10000⟩,
-    budgetRemaining := ⟨1000⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩) }
+    budgetRemaining := ⟨1000⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩) }
   let tcb := { mkTcb 1 .Ready with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
   let st := mkState [(⟨1⟩, .tcb tcb), (⟨50⟩, .schedContext sc)]
   match bootSuspendThread st ⟨tid, by decide⟩ with
@@ -467,7 +467,7 @@ private def sr022_cancelBoundDonationClearsBinding : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let scId : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofNat 100
   let sc : SeLe4n.Kernel.SchedContext :=
-    { scId := scId, boundThreadCode := SeLe4n.ThreadId.optCode (some tid),
+    { scId := scId, boundThreadCode := SeLe4n.ThreadId.linkCode (some tid),
       budget := ⟨1000⟩, period := ⟨1000⟩,
       budgetRemaining := ⟨1000⟩, isActive := true, refillTailCount := 0 }
   let tcb := { mkTcb 1 .Ready with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
@@ -1028,7 +1028,7 @@ private def sr040_liveFrozenSuspendAgree : IO Unit := do
   let scBound : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨1000⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩), isActive := true }
   let scYield : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 60, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨1000⟩,
@@ -1582,7 +1582,7 @@ private def exhaustedBoundParts (state : ThreadState) : TCB × SeLe4n.Kernel.Sch
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨0⟩, refillHeadPresent := true, refillHeadAmount := 1000,
-    refillHeadEligibleAt := 5000, boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩) }
+    refillHeadEligibleAt := 5000, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩) }
   let tcb := { mkTcb 1 state with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId),
     scBindingOwnerCode := 0 }

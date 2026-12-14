@@ -4181,7 +4181,7 @@ def runZ8SchedContextNegativeChecks : IO Unit := do
     .objectNotFound
 
   -- Z8-L-05: Bind when SC already has a bound thread (double-bind)
-  let scBound := { sc0 with boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩) }
+  let scBound := { sc0 with boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩) }
   let stBound := { st0 with
     objects := st0.objects.insert scId (.schedContext scBound)
     objectIndexGhost := st0.objectIndexGhost.map (scId :: ·)

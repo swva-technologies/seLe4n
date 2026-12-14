@@ -130,11 +130,12 @@ theorem schedContextBindPerform {ctx : LabelingContext} (st : SystemState)
         rw [schedContextId_eq_of_succ (a := (⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId)) hs]
         exact hL)
       (fun _ _ _ _ _ ho => by simp [SeLe4n.ThreadId.linkIs] at ho)
-  have hThr : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.optCode (some vTid.val) = t.val + 1 →
+  have hThr : ∀ t : SeLe4n.ThreadId,
+      SeLe4n.ThreadId.linkIs (SeLe4n.ThreadId.linkCode (some vTid.val)) t = true →
       ctx.threadLabelOf t = ctx.objectLabelOf (SeLe4n.SchedContextId.ofObjId vScId.val).toObjId := by
     intro t ht
-    simp only [SeLe4n.ThreadId.optCode] at ht
-    rw [threadId_eq_of_succ ht]; exact hL
+    simp only [SeLe4n.ThreadId.linkCode] at ht
+    rw [SeLe4n.ThreadId.eq_of_linkIs_val ht]; exact hL
   refine LendersStep.andThen ?_ fun h => of_frame (LendersFrame.releasePlace _ _ _ h)
   split
   · refine ((LendersStep.andThen ?_ fun h => hTcbW _ h).andThen

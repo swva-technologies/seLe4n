@@ -510,7 +510,7 @@ private def runRoundTripChecks : IO Unit := do
   let scIdCand : SeLe4n.SchedContextId := ⟨151⟩
   let mkBoundSc : SeLe4n.ThreadId → SchedContext := fun t =>
     { (default : SchedContext) with
-        boundThreadCode := SeLe4n.ThreadId.optCode (some t),
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some t),
         budgetRemaining := ⟨5⟩ }
   let mkBound : Nat → SeLe4n.SchedContextId → Nat → TCB := fun tidN scId dl =>
     { mkDl tidN dl with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }

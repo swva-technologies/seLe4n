@@ -25,10 +25,10 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- `ThreadId.ofOptCode c` names a thread exactly when the code is nonzero. -/
-theorem threadId_ofOptCode_isSome (c : Nat) :
-    (SeLe4n.ThreadId.ofOptCode c).isSome = (c != 0) := by
-  cases c <;> rfl
+/-- `ThreadId.ofLinkCode c` names a thread exactly when the link word is nonzero. -/
+theorem threadId_ofLinkCode_isSome (c : Nat) :
+    (SeLe4n.ThreadId.ofLinkCode c).isSome = (c != 0) := by
+  cases c <;> simp [SeLe4n.ThreadId.ofLinkCode]
 
 /-- `ObjId.ofOptCode c` names an object exactly when the code is nonzero. -/
 theorem objId_ofOptCode_isSome (c : Nat) :
@@ -211,7 +211,7 @@ theorem bindNotification_of_refusalAt {notificationId : SeLe4n.ObjId} {tcbId : S
       simp only [hT] at h ⊢
       have hB : (ntfn.boundTCB.isSome || tcb.boundNotification.isSome || ntfn.waitHeadCode != 0) =
           (ntfn.boundTCBCode != 0 || tcb.boundNotificationCode != 0 || ntfn.waitHeadCode != 0) := by
-        simp only [Notification.boundTCB, TCB.boundNotification, threadId_ofOptCode_isSome,
+        simp only [Notification.boundTCB, TCB.boundNotification, threadId_ofLinkCode_isSome,
           objId_ofOptCode_isSome]
       rw [hB]
       split at h

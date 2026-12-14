@@ -1832,7 +1832,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "if r\.next != some \(\.head s
 # to be pinning something the cut retired, and the only one of the four that failed
 # LOUDLY (a positive on a vanished literal), which is why the other three had to be
 # swept for rather than waited for.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def donationReturnSchedContext[^\n]*(\n([ \t][^\n]*)?)*boundThreadCode := SeLe4n\.ThreadId\.optCode \(some originalOwner\),\n\s*scReply := nextHead\? \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def donationReturnSchedContext[^\n]*(\n([ \t][^\n]*)?)*boundThreadCode := SeLe4n\.ThreadId\.linkCode \(some originalOwner\),\n\s*scReply := nextHead\? \}" SeLe4n/Kernel/IPC/Operations/Endpoint.lean'
 # The head clear is its own step with its own frames, so a downstream frame
 # extends by one rewrite rather than by a second arm through the whole proof.
 run_check "INVARIANT" rg -n '^def storeDonationHeadClear($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
@@ -5113,7 +5113,7 @@ run_check "INVARIANT" rg -n -U '   \| some rp => rp\.next\.isNone && rp\.prev\.i
 # The thread admission's last clause is the binding's own reciprocity (a thread
 # naming no context names no lender); it scans no other object for origins
 # naming the thread.
-run_check "INVARIANT" rg -n -U '    \(t\.scBindingScCode == 0 && t\.scBindingOwnerCode == 0 \|\|\n      t\.scBindingScCode != 0 && match st\.getSchedContext\? ⟨t\.scBindingScCode - 1⟩ with\n      \| some sc => sc\.boundThreadCode == x\.val \+ 1\n      \| none => false\)\n  \| _ => false' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U '    \(t\.scBindingScCode == 0 && t\.scBindingOwnerCode == 0 \|\|\n      t\.scBindingScCode != 0 && match st\.getSchedContext\? ⟨t\.scBindingScCode - 1⟩ with\n      \| some sc => SeLe4n\.ThreadId\.linkIs sc\.boundThreadCode ⟨x\.val⟩\n      \| none => false\)\n  \| _ => false' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_negative_check "INVARIANT" rg -n 'originsNameNone|replyPopClearedOrigin' SeLe4n/
 run_check "INVARIANT" rg -n -U '^  runReplyWaiterFinaliseChecks\n  runContextlessStackChecks$' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n -U 'def finaliseThreadSuspend [^\n]*\n  match st\.getTcb\? tid with\n  \| some t =>\n    if t\.ipcStateCode == 0 && t\.ipcObjectCode == 0 &&\n        \(t\.threadState != \.Inactive \|\| t\.pendingMessage\.isSome\) && !isIdleThreadId tid then\n      \(descheduleAtPlacement st tid\)\.updateTcb tid finalisedSuspendMark' SeLe4n/Kernel/IPC/Operations/CancelAll.lean

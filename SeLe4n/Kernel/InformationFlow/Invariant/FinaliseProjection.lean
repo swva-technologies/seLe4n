@@ -1649,8 +1649,8 @@ thread (the deschedule takes it off its core's run queue). -/
 def schedContextFinaliseHidden (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (x : SeLe4n.ObjId) : Prop :=
   ∀ sc, st.getObject? x = some (.schedContext sc) → sc.boundThreadCode ≠ 0 →
-    objectObservable ctx observer (⟨sc.boundThreadCode - 1⟩ : SeLe4n.ThreadId).toObjId = false ∧
-      threadObservable ctx observer ⟨sc.boundThreadCode - 1⟩ = false
+    objectObservable ctx observer (⟨sc.boundThreadCode⟩ : SeLe4n.ThreadId).toObjId = false ∧
+      threadObservable ctx observer ⟨sc.boundThreadCode⟩ = false
 
 /-- ...so what the context's finalisation writes stays hidden after it: the
 context in its slot is the pre-state's. -/

@@ -126,7 +126,7 @@ the server unbound).  Read off the codes, so the test builds nothing. -/
     storeLeavesIndexAndTypes st (SeLe4n.SchedContextId.toObjId ⟨k⟩) .schedContext &&
     st.objects.findsKey (SeLe4n.SchedContextId.toObjId ⟨k⟩) &&
     (match st.getSchedContext? ⟨k⟩ with
-     | some sc => sc.boundThreadCode == caller.val + 1 &&
+     | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode caller &&
          (match sc.scReply with
           | none => true
           | some old => old != rid &&
@@ -980,7 +980,7 @@ theorem receiveReturnSchedContext_callDonationGuard (T : SystemState) (epId : Se
     | zero => simp only [callerContextReady, h, Bool.false_eq_true] at hCx
     | succ k => exact ⟨k, rfl⟩
   obtain ⟨sc, hScT, hBTs⟩ : ∃ sc, T.getSchedContext? ⟨k⟩ = some sc ∧
-      sc.boundThreadCode = s.val + 1 := by
+      SeLe4n.ThreadId.linkIs sc.boundThreadCode s = true := by
     have h := hCx
     unfold callerContextReady at h
     rw [hk] at h
@@ -990,16 +990,16 @@ theorem receiveReturnSchedContext_callDonationGuard (T : SystemState) (epId : Se
     | none => rw [e] at hM; cases hM
     | some sc =>
       rw [e] at hM
-      simp only [Bool.and_eq_true, beq_iff_eq] at hM
+      simp only [Bool.and_eq_true] at hM
       exact ⟨sc, rfl, hM.1⟩
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScT
   have hkT : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ tid.toObjId := fun e => by
     rw [e, hRtO] at hScO; cases hScO
   have hAgK := receiveReturnSchedContext_agreeOff true T tid _ hkT (fun sc0 h => by
     rw [hScO] at h; cases h
-    simp only [SchedContext.boundThread, hBTs, SeLe4n.ThreadId.ofOptCode, ne_eq,
-      Option.some.injEq]
-    exact fun e => hst e)
+    intro e
+    exact hst (Option.some.inj
+      (((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBTs).symm.trans e)))
   obtain ⟨sc', hScO', hW⟩ := withoutRelease_map_eq_sc hAgK hScO
   have hScR : (receiveReturnSchedContext true T tid).getSchedContext? ⟨k⟩ = some sc' :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hScO'

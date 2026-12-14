@@ -3202,7 +3202,7 @@ writing the record the caller's downgrade owes), or else the general one
           | 0 =>
             -- No waiter: a bound thread blocked receiving takes the badge.
             match ntfn.boundTCBCode with
-            | k + 1 =>
+            | k@(_ + 1) =>
               match st.getTcb? ⟨k⟩ with
               | some tcb =>
                 if tcb.ipcStateCode = 1 then
@@ -3421,19 +3421,19 @@ theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.Thre
                       split
                       · next hA =>
                         have hBT : boundDeliveryTarget? st nid =
-                            some (⟨k⟩, ⟨tcb.ipcObjectCode⟩) := by
+                            some (⟨k + 1⟩, ⟨tcb.ipcObjectCode⟩) := by
                           have hBl := (blockedOnQueueSide_ipcState
                             (isReceiveQ := true) (endpointId := ⟨tcb.ipcObjectCode⟩) (t := tcb)
                             (by simp only [blockedOnQueueSide, ↓reduceIte, hSt, beq_self_eq_true,
                               Bool.and_self])).1 rfl
-                          have hTg : st.getTcb? ⟨k⟩ = some tcb :=
+                          have hTg : st.getTcb? ⟨k + 1⟩ = some tcb :=
                             (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTT
                           simp only [boundDeliveryTarget?, hN, hK0, ↓reduceIte, Notification.boundTCB,
-                            hB, SeLe4n.ThreadId.ofOptCode, hTg, hBl]
-                        have hCase : signalTaintCaseOf st (some cap) = .toBound ⟨k⟩ := by
+                            hB, SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, hTg, hBl]
+                        have hCase : signalTaintCaseOf st (some cap) = .toBound ⟨k + 1⟩ := by
                           simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBT]
                         rw [auditedArmSpec_declassifySignal_bound ctx tid
-                          executingCore cap st nid signaler ⟨k⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hT hCur hBT
+                          executingCore cap st nid signaler ⟨k + 1⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hT hCur hBT
                           hE hTT hA, withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
                         simp only [declassifySignalBoundPerform, declassifySignalBoundWrites,
                           maybeDonateSchedContextFast_eq_code, TaintWords.mk_fields, 

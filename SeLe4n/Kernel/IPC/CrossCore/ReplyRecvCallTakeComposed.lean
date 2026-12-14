@@ -955,7 +955,7 @@ theorem ReplyRecvArm.donated_serverBound_head {scId : SeLe4n.SchedContextId} {ho
     {st : SystemState} {tid c : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {ct : TCB}
     (h : ReplyRecvArm.donated.LegAdmits scId home st tid c rid ct) :
     (∃ rp scH sc, st.getReply? rid = some rp ∧ rp.next = some (.head scH) ∧
-      st.getSchedContext? scH = some sc ∧ sc.boundThreadCode = tid.val + 1) ∧
+      st.getSchedContext? scH = some sc ∧ SeLe4n.ThreadId.linkIs sc.boundThreadCode tid = true) ∧
       ReplyRecvArm.donated.callLends = true := by
   obtain ⟨_, _, hG, _, _⟩ := h
   refine ⟨?_, rfl⟩
@@ -970,7 +970,7 @@ theorem ReplyRecvArm.donated_serverBound_head {scId : SeLe4n.SchedContextId} {ho
       obtain ⟨_, hM⟩ := hM
       split at hM
       · next sc hSc =>
-        simp only [Bool.and_eq_true, beq_iff_eq] at hM
+        simp only [Bool.and_eq_true] at hM
         exact ⟨rp, scH, sc, hRp, hN, hSc, hM.1.2⟩
       · cases hM
     · cases hM

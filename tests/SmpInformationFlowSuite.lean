@@ -4565,7 +4565,7 @@ private def boundNotificationState : SystemState :=
           highNotification
             (.notification { state := .idle
                              hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
-                             boundTCBCode := SeLe4n.ThreadId.optCode (some boundTcbThread) }) }
+                             boundTCBCode := SeLe4n.ThreadId.linkCode (some boundTcbThread) }) }
 
 private def boundSignalPost : SystemState :=
   (SeLe4n.Kernel.notificationSignalBoundOnCore highNotification
@@ -5066,7 +5066,7 @@ private def replenishScValue : SchedContext :=
     budget := ⟨100⟩, period := ⟨1000⟩
     budgetRemaining := ⟨100⟩
     refillHeadPresent := true, refillHeadAmount := 100, refillHeadEligibleAt := 500
-    boundThreadCode := SeLe4n.ThreadId.optCode (some remoteHomedThread)
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some remoteHomedThread)
     isActive := true }
 
 /-- The bound thread carries the reverse link, so `schedContextUnbind` reaches
@@ -10661,7 +10661,7 @@ private def boundDeliveryState : SystemState :=
       objects := rendezvousState.objects.insert highNotification
         (.notification { state := .active
                          hasPendingBadge := true, pendingWord := (SeLe4n.Badge.ofNatMasked 0x7B)
-                         boundTCBCode := SeLe4n.ThreadId.optCode (some crossCoreReceiver) }) }
+                         boundTCBCode := SeLe4n.ThreadId.linkCode (some crossCoreReceiver) }) }
 
 /-- The live per-core entry, run on that state: the fixture's high thread issues
 `.receive` against the tainted endpoint. -/
@@ -11957,7 +11957,7 @@ private def flowSc : SeLe4n.SchedContextId := SchedContextId.ofNat 1213
 /-- The client's own reservation — what the rendezvous lends to the server. -/
 private def flowClientSc : SchedContext :=
   { scId := flowSc, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some flowClient), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some flowClient), isActive := true }
 
 private def flowClientTcb : TCB :=
   { mkTcb 1211 40 none with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound flowSc), scBindingOwnerCode := 0 }

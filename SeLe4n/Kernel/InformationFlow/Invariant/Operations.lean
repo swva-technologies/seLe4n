@@ -1891,10 +1891,15 @@ theorem returnDonatedSchedContext_preserves_projection
     · refine storeObject_projectionStable_preserves_projection ctx observer st s1
         scId.toObjId _ (.schedContext sc) hSc
         (projectKernelObject_schedContext_donationWrite_invariant ctx observer sc _ _
-          (by simp [hOT]) ?_) hObjInv hS1
-      have hCode : sc.boundThreadCode = SeLe4n.ThreadId.optCode (some serverTid) := by
-        rw [← hBound]; simp [SchedContext.boundThread]
-      rw [hCode]; simp [hST]
+          (by
+            have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId
+              originalOwner newOwner? hReturn
+            have hNz : originalOwner.val ≠ 0 := fun e => hR (by simp [SeLe4n.ThreadId.isReserved, e])
+            show threadWordShown ctx observer originalOwner.val = false
+            rw [threadWordShown_val _ _ _ hNz]; exact hOT) ?_) hObjInv hS1
+      have hL := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hBound
+      simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hL
+      rw [hL.2, threadWordShown_val _ _ _ (hL.2 ▸ hL.1)]; simp [hST]
   have hP2 := storeDonationHeadPop_preserves_projection ctx observer hC1 hInv1 hClear
   have hClientSt : st.objects[originalOwner.toObjId]? = some (.tcb clientTcb) := by
     have hk := storeDonationHeadPop_tcb_backward hInv1 hClear _ clientTcb

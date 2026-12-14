@@ -549,7 +549,7 @@ checks (the reply stack's head and the frame below it). -/
     | some sc =>
       match sc.boundThreadCode with
       | 0 => false
-      | k + 1 =>
+      | k@(_ + 1) =>
         (match sc.scReply with
          | some rid => rid.val == x.val
          | none => false) &&
@@ -793,7 +793,7 @@ so the unbind itself reads nothing more. -/
     Bool :=
   t.boundNotificationCode == 0 ||
     ((match st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
-      | some n => n.boundTCBCode == tid.val + 1
+      | some n => SeLe4n.ThreadId.linkIs n.boundTCBCode tid
       | none => false) && unbindNotificationInPlace st tid)
 
 /-- **Whether a final delete may finalise the thread at `x`**, read on the
@@ -833,7 +833,7 @@ consistency names it a waiter of the thread (`replyWaitersConsistent`). -/
     notificationUnbindAdmitted st tid t &&
     (t.scBindingScCode == 0 && t.scBindingOwnerCode == 0 ||
       t.scBindingScCode != 0 && match st.getSchedContext? ⟨t.scBindingScCode - 1⟩ with
-      | some sc => sc.boundThreadCode == x.val + 1
+      | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.val⟩
       | none => false)
   | _ => false
 
@@ -1047,7 +1047,7 @@ noncomputable def finaliseThreadUnbindSchedContext (st : SystemState) (tid : SeL
   | some t =>
     if t.scBindingScCode != 0 && t.runCoreCode == 0 && !threadHeldOnSomeCore st tid &&
         (match st.getSchedContext? ⟨t.scBindingScCode - 1⟩ with
-          | some sc => sc.boundThreadCode == tid.val + 1
+          | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode tid
           | none => false) then
       match cancelBoundDonationOnCore st tid { t with scBindingOwnerCode := 0 } with
       | .ok st' => st'
@@ -1066,7 +1066,7 @@ holds the pre-state across its writes. -/
     let scCode := t.scBindingScCode
     if scCode != 0 && t.runCoreCode == 0 && !threadHeldOnSomeCore st tid &&
         (match st.getSchedContext? ⟨scCode - 1⟩ with
-          | some sc => sc.boundThreadCode == tid.val + 1
+          | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode tid
           | none => false) then
       cancelBoundDonationPerform st tid ⟨scCode - 1⟩
     else st
@@ -1090,7 +1090,7 @@ seL4's `schedContext_unbindTCB` leaves it. -/
         | none => false) &&
     (if sc.boundThreadCode == 0 then true
      else
-      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode - 1⟩
+      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode⟩
       match st.getTcb? tid with
       | some t =>
         t.scBindingScCode == x.val + 1 && !isIdleThreadId tid &&
@@ -1115,7 +1115,7 @@ def finaliseSchedContextDeschedule (st : SystemState) (x : SeLe4n.ObjId) : Syste
   | some (.schedContext sc) =>
     if sc.boundThreadCode == 0 then st
     else
-      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode - 1⟩
+      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode⟩
       match st.getTcb? tid with
       | some t =>
         if t.ipcStateCode == 0 && t.ipcObjectCode == 0 then descheduleAtPlacement st tid
@@ -1137,7 +1137,7 @@ noncomputable def finaliseSchedContextUnbind (st : SystemState) (x : SeLe4n.ObjI
   | some (.schedContext sc) =>
     if sc.boundThreadCode == 0 then st
     else
-      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode - 1⟩
+      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode⟩
       match st.getTcb? tid with
       | some t =>
         if t.scBindingScCode == x.val + 1 then
@@ -1167,7 +1167,7 @@ context, so the reservation arm is the in-place unbind
     let bc := sc.boundThreadCode
     if bc == 0 then st
     else
-      let tid : SeLe4n.ThreadId := ⟨bc - 1⟩
+      let tid : SeLe4n.ThreadId := ⟨bc⟩
       match st.getTcb? tid with
       | some t =>
         if t.scBindingScCode == x.val + 1 then
@@ -1185,7 +1185,7 @@ context, so the reservation arm is the in-place unbind
     simp only
     split
     · rfl
-    · cases st.getTcb? ⟨sc.boundThreadCode - 1⟩ with
+    · cases st.getTcb? ⟨sc.boundThreadCode⟩ with
       | none => rfl
       | some t =>
         simp only

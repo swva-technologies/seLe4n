@@ -121,10 +121,8 @@ theorem schedContextUnbindThreadObjectOnCore_preserves_projection
     (SchedContextOps.schedContextUnbindThreadObjectOnCore_ok h)
   refine schedContextUnbind_preserves_projection hScHigh ?_ hObjInv hU
   intro sc t hS hB
-  have hk : sc.boundThreadCode = t.val + 1 := by
-    have e := SeLe4n.ThreadId.optCode_ofOptCode sc.boundThreadCode
-    rw [show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = some t from hB] at e
-    exact e.symm
+  have hk : SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true := by
+    exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hB
   have hT : threadObservable ctx observer t = false := by
     unfold threadObservable
     rw [hBind.2.1 _ sc t ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) hk]

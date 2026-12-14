@@ -233,7 +233,7 @@ link in its slot whatever the cores. -/
      storeLeavesIndexAndTypes st (SeLe4n.SchedContextId.toObjId ⟨k⟩) .schedContext &&
      st.objects.findsKey (SeLe4n.SchedContextId.toObjId ⟨k⟩) &&
      (match st.getSchedContext? ⟨k⟩ with
-      | some sc => sc.boundThreadCode == caller.val + 1 &&
+      | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode caller &&
           (match sc.scReply with
            | none => true
            | some old => old != rid &&
@@ -417,7 +417,7 @@ theorem callDispatch_donating_inPlace (st : SystemState)
     | none => rw [h] at hScM; cases hScM
     | some sc => exact ⟨sc, rfl⟩
   rw [hSc] at hScM
-  simp only [Bool.and_eq_true, beq_iff_eq] at hScM
+  simp only [Bool.and_eq_true] at hScM
   obtain ⟨hBT, hOldM⟩ := hScM
   obtain ⟨hEq, hF1, hF2, hF3, hF4, hF5, rt', hTr', hbr'⟩ :=
     callRendezvous_inPlace_facts st endpointId ep caller r rt rid payload msg core hM hE hH hT hRid hGr
@@ -435,9 +435,8 @@ theorem callDispatch_donating_inPlace (st : SystemState)
   have hSc' : st'.getSchedContext? ⟨k⟩ = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (hF3 _ _ (fun _ h => by cases h) (fun _ h => by cases h) hScR hScO)
-  have hB : sc.boundThread = some caller := by
-    show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = some caller
-    rw [hBT]; rfl
+  have hB : sc.boundThread = some caller :=
+    (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBT
   have hC' : lookupTcb st' caller = some ct' := by
     unfold lookupTcb; simp only [hCRes, Bool.false_eq_true, ↓reduceIte, hTc']
   have hCaller : ({ rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) } : Reply).caller

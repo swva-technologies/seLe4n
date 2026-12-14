@@ -62,7 +62,7 @@ theorem finaliseSchedContextUnbind_keeps {s : SystemState} {x : SeLe4n.ObjId}
   dsimp only
   split
   · exact hId _ rfl
-  generalize hTid : (⟨sc.boundThreadCode - 1⟩ : SeLe4n.ThreadId) = tid
+  generalize hTid : (⟨sc.boundThreadCode⟩ : SeLe4n.ThreadId) = tid
   cases hT : s.getTcb? tid with
   | none => exact hId _ rfl
   | some t =>

@@ -939,7 +939,7 @@ theorem finaliseScRelease_preserves_schedContextLinkInvariant {s s' : SystemStat
     {t : SeLe4n.ThreadId} {tcb : TCB} {sc : SchedContext} {x : SeLe4n.ObjId}
     (hInv : s.objects.invExt) (hI : schedContextLinkInvariant s)
     (hT : s.getTcb? t = some tcb) (hS : tcb.scBindingScCode = x.val + 1)
-    (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hB : sc.boundThreadCode = t.val + 1)
+    (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hB : SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true)
     (hOk : cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 }
       = .ok s') : schedContextLinkInvariant s' := by
   have hBind : ({ tcb with scBindingOwnerCode := 0 } : TCB).schedContextBinding =
@@ -949,8 +949,8 @@ theorem finaliseScRelease_preserves_schedContextLinkInvariant {s s' : SystemStat
   obtain ⟨hTSelf, hTNe⟩ := cancelBoundDonationOnCore_getTcb? s s' t _ scId hBind hInv hOk
   obtain ⟨hSSelf, hSNe⟩ := cancelBoundDonationOnCore_getSchedContext? s s' t _ scId hBind hInv hOk
   have hObjs := cancelBoundDonationOnCore_objects s s' t _ scId hBind hInv hOk
-  have hBt : sc.boundThread = some t := by
-    simp only [SchedContext.boundThread, hB]; rfl
+  have hBt : sc.boundThread = some t :=
+    (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hB
   have hScId : (TCB.schedContextBinding tcb).scId? = some scId := by
     subst hId; unfold TCB.schedContextBinding; rw [hS]
     cases tcb.scBindingOwnerCode <;> rfl
@@ -1472,8 +1472,8 @@ theorem returnUnheldSchedContext_preserves_schedContextLinkInvariant {st st' : S
   have hPostBt : ∀ nh, (donationReturnSchedContext sc owner nh).boundThread
       = some owner := by
     intro nh
-    unfold SchedContext.boundThread donationReturnSchedContext
-    simp only [SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.ofOptCode]
+    exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e =>
+      hNR (by rw [show owner = ⟨0⟩ from Option.some.inj e]; rfl)
   -- the binding pair
   have hCons : schedContextBindingConsistent st' := by
     refine ⟨fun u tu hU s0 hb => ?_, fun s0 sc1 hS1' y hy => ?_⟩
@@ -1547,11 +1547,11 @@ theorem returnUnheldSchedContext_boundThread {st st' : SystemState}
     (hInv : st.objects.invExt) (h : returnUnheldSchedContext st scId owner newOwner? = .ok st') :
     ∀ sc, st'.getSchedContext? scId = some sc → sc.boundThread = some owner := by
   intro sc hSc
-  obtain ⟨_, _, _, -, -, -, -, -, -, hSc', -⟩ := returnUnheldSchedContext_objects hInv h
+  obtain ⟨_, _, _, -, -, -, -, -, hNR, hSc', -⟩ := returnUnheldSchedContext_objects hInv h
   rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc] at hSc'
   cases hSc'
-  unfold SchedContext.boundThread donationReturnSchedContext
-  simp only [SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.ofOptCode]
+  exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e =>
+    hNR (by rw [show owner = ⟨0⟩ from Option.some.inj e]; rfl)
 
 /-- ...and so does a finalised reply's pop off such a context with its settle,
 its sever, or its refusal. -/

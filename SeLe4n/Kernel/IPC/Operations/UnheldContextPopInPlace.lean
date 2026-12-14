@@ -53,7 +53,7 @@ states the states on which it is the specification's). -/
           let odom := ot.domain
           let oe := hasSufficientBudget st ot
           let s1 := st.updateSchedContext scId fun s =>
-            { s with boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := rprev }
+            { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := rprev }
           let s2 := s1.modifyObject hr.toObjId
             (SystemState.mapReplyObject fun x => { x with prev := none, next := none })
           let s3 := match rprev with
@@ -119,7 +119,7 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
     SystemState.updateSchedContext_eq_of_some hSc]
   simp only []
   generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := r.prev }) } :
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := r.prev }) } :
       SystemState) = S1
   have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
     rw [← hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey x _ hFsc hx

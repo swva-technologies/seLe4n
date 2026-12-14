@@ -168,7 +168,7 @@ def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool
 see that thread, and erased (`0`) for one that cannot; the empty word answers
 `false`, as for `scWordShown`. -/
 def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool :=
-  match SeLe4n.ThreadId.ofOptCode k with
+  match SeLe4n.ThreadId.ofLinkCode k with
   | some t => threadObservable ctx observer t
   | none => false
 
@@ -186,23 +186,17 @@ def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : 
          | none => false) := by
   cases o <;> simp [scWordShown]
 
-@[simp] theorem threadWordShown_optCode (ctx : LabelingContext) (observer : IfObserver)
-    (o : Option SeLe4n.ThreadId) :
-    threadWordShown ctx observer (SeLe4n.ThreadId.optCode o)
-      = (match o with
-         | some t => threadObservable ctx observer t
-         | none => false) := by
-  cases o <;> simp [threadWordShown]
-
 @[simp] theorem scWordShown_val_succ (ctx : LabelingContext) (observer : IfObserver)
     (s : SeLe4n.SchedContextId) :
     scWordShown ctx observer (s.val + 1) = objectObservable ctx observer s.toObjId := by
   simpa [SeLe4n.SchedContextId.optCode] using scWordShown_optCode ctx observer (some s)
 
-@[simp] theorem threadWordShown_val_succ (ctx : LabelingContext) (observer : IfObserver)
-    (t : SeLe4n.ThreadId) :
-    threadWordShown ctx observer (t.val + 1) = threadObservable ctx observer t := by
-  simpa [SeLe4n.ThreadId.optCode] using threadWordShown_optCode ctx observer (some t)
+/-- A thread word is the thread's id itself (`SeLe4n.ThreadId.linkCode`), so a
+nonzero id is shown exactly when its thread is observable. -/
+theorem threadWordShown_val (ctx : LabelingContext) (observer : IfObserver)
+    (t : SeLe4n.ThreadId) (h : t.val ≠ 0) :
+    threadWordShown ctx observer t.val = threadObservable ctx observer t := by
+  simp [threadWordShown, SeLe4n.ThreadId.ofLinkCode, h]
 
 /-- A hidden thread's bound or lent context is hidden. -/
 theorem bindingLabelsEqual.threadContextHidden {ctx : LabelingContext} {observer : IfObserver}
@@ -693,9 +687,9 @@ set, stripped for the same reason. -/
 theorem projectKernelObject_schedContext_boundThread_invariant
     (ctx : LabelingContext) (observer : IfObserver) (sc : SchedContext)
     (bt : Option SeLe4n.ThreadId)
-    (hB : threadWordShown ctx observer (SeLe4n.ThreadId.optCode bt) = false)
+    (hB : threadWordShown ctx observer (SeLe4n.ThreadId.linkCode bt) = false)
     (hS : threadWordShown ctx observer sc.boundThreadCode = false) :
-    projectKernelObject ctx observer (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.optCode (bt) })
+    projectKernelObject ctx observer (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (bt) })
       = projectKernelObject ctx observer (.schedContext sc) := by
   simp [projectKernelObject, hB, hS]
 
@@ -725,10 +719,10 @@ one question with one answer. -/
 theorem projectKernelObject_schedContext_donationWrite_invariant
     (ctx : LabelingContext) (observer : IfObserver) (sc : SchedContext)
     (bt : Option SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId)
-    (hB : threadWordShown ctx observer (SeLe4n.ThreadId.optCode bt) = false)
+    (hB : threadWordShown ctx observer (SeLe4n.ThreadId.linkCode bt) = false)
     (hS : threadWordShown ctx observer sc.boundThreadCode = false) :
     projectKernelObject ctx observer
-        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.optCode (bt), scReply := rid })
+        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (bt), scReply := rid })
       = projectKernelObject ctx observer (.schedContext sc) := by
   simp [projectKernelObject, hB, hS]
 

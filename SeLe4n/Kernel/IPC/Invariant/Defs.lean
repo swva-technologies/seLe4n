@@ -5658,7 +5658,8 @@ theorem notDonationOwner_of_notBlockedOnReply {st st' : SystemState} {x : SeLe4n
 
 /-- **The two notification-binding codes a slot holds**: a thread's
 bound-notification code (`TCB.boundNotificationCode`) and a notification's
-bound-thread code (`Notification.boundTCBCode`), each `id + 1` or `0`; every
+bound thread (`Notification.boundTCB`, as `SeLe4n.ThreadId.optCode`), each
+`id + 1` or `0`; every
 other kind, and an empty slot, holds neither (`KernelObject.bindingCodes`).  The
 reciprocity below reads a slot through this view alone, so a write that keeps a
 slot's view keeps the invariant. -/
@@ -5750,7 +5751,7 @@ theorem of_storeObject_notification {st st' : SystemState} {id : SeLe4n.ObjId}
     (hB : n'.boundTCBCode = n.boundTCBCode)
     (hStore : storeObject id (.notification n') st = .ok ((), st')) :
     sameNotificationBindings st st' :=
-  of_storeObject hObjInv hStore (by rw [hOrig]; simp only [notificationBindingCodes, KernelObject.bindingCodes, hB])
+  of_storeObject hObjInv hStore (by rw [hOrig]; simp only [notificationBindingCodes, KernelObject.bindingCodes, Notification.boundTCB, hB])
 
 /-- A store over a slot that held no binding, of an object that holds none. -/
 theorem of_storeObject_unbound {st st' : SystemState} {id : SeLe4n.ObjId}
@@ -5819,7 +5820,7 @@ theorem tcb {st : SystemState} (h : notificationBindingReciprocal st)
     {k : SeLe4n.ObjId} {t : TCB} {c : Nat}
     (hT : st.objects[k]? = some (.tcb t)) (hc : t.boundNotificationCode = c + 1) :
     ∃ n : Notification, st.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some (.notification n) ∧
-      n.boundTCBCode = k.val + 1 := by
+      SeLe4n.ThreadId.optCode n.boundTCB = k.val + 1 := by
   have hB := (h k).1 c (by rw [hT]; exact hc)
   revert hB
   cases hO : st.objects[(⟨c⟩ : SeLe4n.ObjId)]? with
@@ -5831,7 +5832,8 @@ theorem tcb {st : SystemState} (h : notificationBindingReciprocal st)
 /-- A notification's bound thread is a thread that names it back. -/
 theorem notification {st : SystemState} (h : notificationBindingReciprocal st)
     {k : SeLe4n.ObjId} {n : Notification} {c : Nat}
-    (hN : st.objects[k]? = some (.notification n)) (hc : n.boundTCBCode = c + 1) :
+    (hN : st.objects[k]? = some (.notification n))
+    (hc : SeLe4n.ThreadId.optCode n.boundTCB = c + 1) :
     ∃ t : TCB, st.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some (.tcb t) ∧
       t.boundNotificationCode = k.val + 1 := by
   have hB := (h k).2 c (by rw [hN]; exact hc)
@@ -7593,7 +7595,11 @@ theorem returnDonatedSchedContext_donationOwnerValid_at_target
     hOuter.outerNeServer owner' hOuterEq (SeLe4n.ThreadId.toObjId_injective _ _ hEq)
   have hNeSc : owner'.toObjId ≠ scId'.toObjId := by
     intro hEq; rw [hEq, hPre] at hOuterObj; cases hOuterObj
-  refine ⟨⟨_, hPost, rfl⟩, ⟨outerTcb, ?_, hOuterUnbound, ep, rt, hOuterBlocked⟩⟩
+  have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId' tid
+    newOwner? h
+  refine ⟨⟨_, hPost, ?_⟩, ⟨outerTcb, ?_, hOuterUnbound, ep, rt, hOuterBlocked⟩⟩
+  · show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some tid)) = some tid
+    exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hR (by cases Option.some.inj e; rfl)
   rw [returnDonatedSchedContext_objects_ne st st' serverTid scId' tid hObjInv newOwner? h
     owner'.toObjId hNeSc hNeTarget hNeServer
     (fun r hr => by rw [hOuterObj] at hr; cases hr)]

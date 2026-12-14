@@ -488,21 +488,13 @@ conjunct, so this is seL4's guard on every reachable state. -/
       decide (sc.boundThread = some vT.val) &&
         decide (tcb.schedContextBinding.scId? = some (SeLe4n.SchedContextId.ofObjId vS.val))
 
-/-- A decided equality of naturals is their `==`. -/
-theorem nat_decide_eq_beq (a b : Nat) : decide (a = b) = (a == b) := by
-  cases h : (a == b) <;> simp_all
-
-/-- Whether a thread code names `t`, read on the code. -/
-theorem decide_ofOptCode_eq_some (c : Nat) (t : SeLe4n.ThreadId) :
-    decide (SeLe4n.ThreadId.ofOptCode c = some t) = (c == t.val + 1) := by
-  cases c with
-  | zero => simp [SeLe4n.ThreadId.ofOptCode]
-  | succ k =>
-    cases t with
-    | mk v =>
-      simp only [SeLe4n.ThreadId.ofOptCode, Option.some.injEq, SeLe4n.ThreadId.mk.injEq,
-        nat_decide_eq_beq]
-      cases h : (k == v) <;> simp_all
+/-- Whether a thread link code names `t`, read on the code. -/
+theorem decide_ofLinkCode_eq_some (c : Nat) (t : SeLe4n.ThreadId) :
+    decide (SeLe4n.ThreadId.ofLinkCode c = some t) = SeLe4n.ThreadId.linkIs c t := by
+  cases h : SeLe4n.ThreadId.linkIs c t
+  · exact decide_eq_false fun e => by
+      rw [(SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp e] at h; cases h
+  · exact decide_eq_true ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr h)
 
 /-- Whether a binding's codes hold context `s`, read on the codes: the owner code
 is not asked, since a context held on loan is held. -/
@@ -529,7 +521,7 @@ from its code, which allocates on every return that reaches it. -/
     match st.getTcb? vT.val with
     | none => false
     | some tcb =>
-      sc.boundThreadCode == vT.val.val + 1 &&
+      SeLe4n.ThreadId.linkIs sc.boundThreadCode vT.val &&
         tcb.scBindingScCode == (SeLe4n.SchedContextId.ofObjId vS.val).val + 1
 
 /-- **The compiled guard is seL4's guard.** -/
@@ -543,7 +535,7 @@ from its code, which allocates on every return that reaches it. -/
     cases st.getTcb? vT.val with
     | none => rfl
     | some tcb =>
-      simp only [SchedContext.boundThread, TCB.schedContextBinding, decide_ofOptCode_eq_some,
+      simp only [SchedContext.boundThread, TCB.schedContextBinding, decide_ofLinkCode_eq_some,
         decide_ofCodes_scId?_eq]
 
 /-- **seL4's return guard, as the footprints read it**: the notification is

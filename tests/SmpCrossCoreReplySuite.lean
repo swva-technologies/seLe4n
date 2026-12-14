@@ -672,7 +672,7 @@ private def runDonationChecks : IO Unit := do
                     next := some (.head scId) })
       |>.withObject scId.toObjId
           (.schedContext { SchedContext.empty scId with
-                            boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+                            boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                             scReply := some replyId707 })
       |>.withObject wrongTid.toObjId (.tcb (mkTcb 604 40 none .ready))
       |>.withRunnable [serverTid]
@@ -734,7 +734,7 @@ private def runDonationChecks : IO Unit := do
                     next := some (.head scId) })
       |>.withObject scId.toObjId
           (.schedContext { SchedContext.empty scId with
-                            boundThreadCode := SeLe4n.ThreadId.optCode (some orphanHolderTid),
+                            boundThreadCode := SeLe4n.ThreadId.linkCode (some orphanHolderTid),
                             scReply := some replyId709 })
       |>.withRunnable [serverTid]
       |>.build)
@@ -800,7 +800,7 @@ private def runDonationChecks : IO Unit := do
                       next := some (.head scId) })
         |>.withObject scId.toObjId
             (.schedContext { SchedContext.empty scId with
-                              boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+                              boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                               scReply := some replyId707 })
         |>.withRunnable []
         |>.build)
@@ -914,7 +914,7 @@ private def stUnheldOrphanHoldsOwn : SystemState :=
         (.schedContext { SchedContext.empty scId with scReply := some replyId709 })
     |>.withObject ownScId.toObjId
         (.schedContext { SchedContext.empty ownScId with
-                           boundThreadCode := SeLe4n.ThreadId.optCode (some clientLocalTid) })
+                           boundThreadCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
     |>.withRunnable [wrongTid]
     |>.build
 

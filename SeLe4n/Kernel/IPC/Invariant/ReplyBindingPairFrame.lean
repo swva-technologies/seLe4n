@@ -183,8 +183,8 @@ theorem returnUnheldSchedContext_bindingPair {st st' : SystemState}
     revert e; cases ot.schedContextBinding <;> simp [BEq.beq]
   have hPostBt : (donationReturnSchedContext sc owner (head?.bind (fun p => p.2.prev))).boundThread
       = some owner := by
-    unfold SchedContext.boundThread donationReturnSchedContext
-    simp only [SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.ofOptCode]
+    exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e =>
+      hNR (by rw [show owner = ⟨0⟩ from Option.some.inj e]; rfl)
   refine ⟨fun y x' s hx' hs => ?_, fun s sc' t hs hb x hx => ?_⟩
   · by_cases hKO : y.toObjId = owner.toObjId
     · have e := SeLe4n.ThreadId.toObjId_injective _ _ hKO

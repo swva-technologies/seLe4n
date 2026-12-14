@@ -674,7 +674,7 @@ theorem contextStacksShrink_bindingViewsGrow_storeSchedContext {ctx : LabelingCo
     {st st' : SystemState} {s0 : SeLe4n.SchedContextId} {sc' : SchedContext}
     (hInv : st.objects.invExt) (h : storeObject s0.toObjId (.schedContext sc') st = .ok ((), st'))
     (hH : ∀ r, sc'.scReply = some r → OnContextStackView st s0 r)
-    (hC : ∀ t : SeLe4n.ThreadId, sc'.boundThreadCode = t.val + 1 →
+    (hC : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.linkIs sc'.boundThreadCode t = true →
       ctx.threadLabelOf t = ctx.objectLabelOf s0.toObjId) :
     contextStacksShrink st st' ∧ bindingViewsGrow ctx st st' :=
   ⟨contextStacksShrink_storeSchedContext hInv h hH,

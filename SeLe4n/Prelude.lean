@@ -178,8 +178,6 @@ field stored as a code and read through `ofOptCode` has exactly the values the
 
 @[simp] theorem optCode_none : optCode none = 0 := rfl
 
-theorem optCode_some (t : ThreadId) : optCode (some t) = t.val + 1 := rfl
-
 @[simp] theorem ofOptCode_eq_some_iff (n : Nat) (t : ThreadId) :
     ofOptCode n = some t ↔ n = t.val + 1 := by
   cases n with
@@ -254,6 +252,11 @@ theorem ofLinkCode_eq_some_iff (n : Nat) (t : ThreadId) :
     simp only [Option.some.injEq, ThreadId.mk.injEq, Bool.and_eq_true, bne_iff_ne, ne_eq,
       beq_iff_eq]
     exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
+
+/-- A thread's own id, read as a link word, names that thread only. -/
+theorem eq_of_linkIs_val {a b : ThreadId} (e : linkIs a.val b = true) : b = a := by
+  simp only [linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at e
+  cases a; cases b; simp only at e; obtain ⟨-, rfl⟩ := e; rfl
 
 /-- No link names the reserved id. -/
 @[simp] theorem ofLinkCode_ne_reserved (n : Nat) : ofLinkCode n ≠ some ⟨0⟩ := by

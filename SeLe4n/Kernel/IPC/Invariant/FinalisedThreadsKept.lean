@@ -898,8 +898,8 @@ end quiescentKeptOff
 theorem threadNamedAt.of_boundThread {s : SystemState} {c : SeLe4n.SchedContextId}
     {sc : SchedContext} {h : SeLe4n.ThreadId} (hSc : s.getSchedContext? c = some sc)
     (hB : sc.boundThread = some h) : threadNamedAt s h := by
-  have e : SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = some h := hB
-  rw [SeLe4n.ThreadId.ofOptCode_eq_some_iff] at e
+  have e : SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = some h := hB
+  rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at e
   exact ⟨c.toObjId, .schedContext sc, (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc,
     by simp [objectNamesThread, e]⟩
 

@@ -117,13 +117,14 @@ SchedContext. This is the local correctness property that, given `invExt`
 on the object store, would compose into full `schedContextBindingConsistent`
 preservation. -/
 theorem schedContextBind_output_bidirectional
-    (sc : SchedContext) (tcb : TCB) (threadId : ThreadId) (scId : ObjId) :
+    (sc : SchedContext) (tcb : TCB) (threadId : ThreadId) (scId : ObjId)
+    (hT : threadId ≠ ⟨0⟩) :
     let scIdTyped : SchedContextId := ⟨scId.toNat⟩
-    let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some threadId) }
+    let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some threadId) }
     let updatedTcb := { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
     updatedSc.boundThread = some threadId ∧
-    updatedTcb.schedContextBinding = SchedContextBinding.bound scIdTyped := by
-  constructor <;> rfl
+    updatedTcb.schedContextBinding = SchedContextBinding.bound scIdTyped :=
+  ⟨SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hT (Option.some.inj e), rfl⟩
 
 -- ============================================================================
 -- Z5-M (admission): collectSchedContexts exclusion well-formedness

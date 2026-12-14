@@ -371,10 +371,10 @@ deriving Repr
 
 /-- WS-ZA ZA5.2: the thread this context is bound to, read from its code.
 Reducible, so a record update that leaves the code alone reads the old value by
-`rfl`.  Written as `boundThreadCode := SeLe4n.ThreadId.optCode t`. -/
+`rfl`.  Written as `boundThreadCode := SeLe4n.ThreadId.linkCode t`. -/
 @[reducible, inline] def SchedContext.boundThread (sc : SchedContext) :
     Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode sc.boundThreadCode
+  SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode
 
 /-- The notification this context is bound to, read from its code.  Reducible,
 so a record update that leaves the code alone reads the old value by `rfl`.

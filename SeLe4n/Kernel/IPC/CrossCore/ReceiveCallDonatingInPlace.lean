@@ -144,7 +144,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     | none => rw [h] at hScM; cases hScM
     | some sc => exact ⟨sc, rfl⟩
   rw [hSc] at hScM
-  simp only [Bool.and_eq_true, beq_iff_eq] at hScM
+  simp only [Bool.and_eq_true] at hScM
   obtain ⟨hBT, hOldM⟩ := hScM
   have hScId : (⟨sTcb.scBindingScCode - 1⟩ : SeLe4n.SchedContextId) = ⟨k⟩ := by rw [hk]; rfl
   rw [hScId]
@@ -159,9 +159,8 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   have hSc' : T.getSchedContext? ⟨k⟩ = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (hF3 _ _ (fun _ h => by cases h) (fun _ h => by cases h) hScR hScO)
-  have hB : sc.boundThread = some s := by
-    show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = some s
-    rw [hBT]; rfl
+  have hB : sc.boundThread = some s :=
+    (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBT
   have hC' : lookupTcb T s = some ct' := by
     unfold lookupTcb; simp only [hSRes, Bool.false_eq_true, ↓reduceIte, hTc']
   have hCaller : ({ rp with callerCode := SeLe4n.ThreadId.linkCode (some s) } : Reply).caller

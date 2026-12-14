@@ -336,7 +336,7 @@ theorem replyHeadPopCommits_eq (x : SeLe4n.ObjId) (r : Reply) (c : SeLe4n.Thread
         | succ k =>
           dsimp only
           rw [h.heldPopCommits_eq]
-          rcases h.getTcb? ⟨k⟩ with ⟨e1, e2⟩ | ⟨u, b, e1, e2⟩ <;> rw [e1, e2] <;> rfl
+          rcases h.getTcb? ⟨k + 1⟩ with ⟨e1, e2⟩ | ⟨u, b, e1, e2⟩ <;> rw [e1, e2] <;> rfl
 
 theorem replyCallerFinalisable_eq (x : SeLe4n.ObjId) (r : Reply) (c : SeLe4n.ThreadId) (t : TCB) :
     replyCallerFinalisable s' x r c t = replyCallerFinalisable s x r c t := by
@@ -448,7 +448,7 @@ theorem threadFinaliseAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId}
       notificationUnbindAdmitted st ⟨x.val⟩ tx = true ∧
       (tx.scBindingScCode = 0 ∧ tx.scBindingOwnerCode = 0 ∨
         tx.scBindingScCode ≠ 0 ∧ ∃ sc, st.getSchedContext? ⟨tx.scBindingScCode - 1⟩ = some sc ∧
-          sc.boundThreadCode = x.val + 1) := by
+          SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.val⟩ = true) := by
   unfold threadFinaliseAdmitted at hA
   rw [SystemState.getObject?_eq_getElem] at hA
   split at hA
@@ -501,7 +501,7 @@ and what leaves the thread with no binding after it. -/
 def bindingBack (s : SystemState) (x : SeLe4n.ThreadId) : Prop :=
   ∀ tx, s.getTcb? x = some tx → (tx.scBindingScCode = 0 → tx.scBindingOwnerCode = 0) ∧
     (tx.scBindingScCode ≠ 0 →
-      ∃ sc, s.getSchedContext? ⟨tx.scBindingScCode - 1⟩ = some sc ∧ sc.boundThreadCode = x.val + 1)
+      ∃ sc, s.getSchedContext? ⟨tx.scBindingScCode - 1⟩ = some sc ∧ SeLe4n.ThreadId.linkIs sc.boundThreadCode x = true)
 
 /-- A step agreeing on the bindings keeps a context bound back. -/
 theorem bindingBack.transport {s s' : SystemState} {x : SeLe4n.ThreadId}
@@ -512,7 +512,7 @@ theorem bindingBack.transport {s s' : SystemState} {x : SeLe4n.ThreadId}
   refine ⟨fun h0 => e2.trans (hz (e1 ▸ h0)), fun hc => ?_⟩
   obtain ⟨sc, hS, hb⟩ := hB' (by rw [← e1]; exact hc)
   obtain ⟨sc', hS', hb'⟩ := h.getSchedContext?_fwd hS
-  exact ⟨sc', by rw [e1]; exact hS', hb'.trans hb⟩
+  exact ⟨sc', by rw [e1]; exact hS', by rw [hb']; exact hb⟩
 
 /-- **What the donation return writes of the two threads**: the thread the
 context is taken from gets no binding, and the thread it is handed to the binding

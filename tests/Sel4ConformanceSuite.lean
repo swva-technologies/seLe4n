@@ -312,7 +312,7 @@ private def bScAt (obj : Nat) (bound : Option SeLe4n.ThreadId) (head : Option Se
     SeLe4n.ObjId × KernelObject :=
   let scId := SeLe4n.SchedContextId.ofObjId ⟨obj⟩
   (⟨obj⟩, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-    boundThreadCode := SeLe4n.ThreadId.optCode bound, scReply := head, isActive := true })
+    boundThreadCode := SeLe4n.ThreadId.linkCode bound, scReply := head, isActive := true })
 
 private def bBinding (st : SystemState) (t : SeLe4n.ThreadId) : Option SeLe4n.SchedContextId :=
   (st.getTcb? t).bind (fun x => x.schedContextBinding.scId?)

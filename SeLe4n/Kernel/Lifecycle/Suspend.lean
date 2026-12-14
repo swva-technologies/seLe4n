@@ -1323,7 +1323,7 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
     | some sc =>
       match sc.boundThreadCode with
       | 0 => st2
-      | h + 1 =>
+      | h@(_ + 1) =>
         let holder : SeLe4n.ThreadId := ⟨h⟩
         match st2.getTcb? holder with
         | none => st2
@@ -1366,8 +1366,8 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
       cases sc.boundThreadCode with
       | zero => rfl
       | succ h =>
-        simp only [SeLe4n.ThreadId.ofOptCode]
-        cases hT : st2.getTcb? ⟨h⟩ with
+        simp only [SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, ↓reduceIte]
+        cases hT : st2.getTcb? ⟨h + 1⟩ with
         | none => rfl
         | some ht =>
           dsimp only
@@ -1698,7 +1698,7 @@ the context's code, so the compiled check builds no `Option` to compare. -/
     | some s =>
       match st.getSchedContext? s with
       | none => none
-      | some sc => if sc.boundThreadCode == tid.val + 1 then some s else none
+      | some sc => if SeLe4n.ThreadId.linkIs sc.boundThreadCode tid then some s else none
 
 /-- The entry that stands for a thread is a context the store holds, bound to it. -/
 theorem releaseEntryOf?_some {st : SystemState} {tid : SeLe4n.ThreadId}
@@ -1715,7 +1715,7 @@ theorem releaseEntryOf?_some {st : SystemState} {tid : SeLe4n.ThreadId}
         split at h
         · rename_i hb
           cases h
-          exact ⟨sc, hsc, (SeLe4n.ThreadId.ofOptCode_eq_some_iff _ _).mpr (by simpa using hb)⟩
+          exact ⟨sc, hsc, (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hb⟩
         · cases h
 
 /-- WS-ZA ZA6.33: **seL4-MCS's `tcbReleaseRemove`**: the thread's entry

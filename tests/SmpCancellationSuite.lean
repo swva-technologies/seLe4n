@@ -962,7 +962,7 @@ private def runLocalRunningCancelChecks : IO Unit := do
 -- ----------------------------------------------------------------------------
 
 private def mkSc (bound : Option SeLe4n.ThreadId) (active : Bool) : SchedContext :=
-  { scId := scId, boundThreadCode := SeLe4n.ThreadId.optCode (bound),
+  { scId := scId, boundThreadCode := SeLe4n.ThreadId.linkCode (bound),
     budget := ⟨1000⟩, period := ⟨1000⟩,
     budgetRemaining := ⟨1000⟩, isActive := active, refillTailCount := 0 }
 

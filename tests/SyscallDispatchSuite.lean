@@ -2328,7 +2328,7 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
           scBindingOwnerCode := 0 }),
       (scObj, .schedContext (SeLe4n.Kernel.SchedContext.empty scId)),
       (scBObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scBId with
-          boundThreadCode := SeLe4n.ThreadId.optCode (some tgtTid) }),
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some tgtTid) }),
       (cnId, .cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, scCap),
              (SeLe4n.Slot.ofNat 1, Capability.schedControlOf 0),
              (SeLe4n.Slot.ofNat 2, Capability.schedControlOf 1),
@@ -2777,9 +2777,9 @@ private def sd052b_replyRecv_donation_switch : IO Unit := do
           (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), next := some (.head scA) })
       |>.withObject scA.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scA with
-            boundThreadCode := SeLe4n.ThreadId.optCode (some server), scReply := some rid })
+            boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := some rid })
       |>.withObject scB.toObjId
-          (.schedContext { SeLe4n.Kernel.SchedContext.empty scB with boundThreadCode := SeLe4n.ThreadId.optCode (some clientB) })
+          (.schedContext { SeLe4n.Kernel.SchedContext.empty scB with boundThreadCode := SeLe4n.ThreadId.linkCode (some clientB) })
       |>.withRunnable [server]
       |>.build)
   -- **WS-HP HP4**: the pop is head-driven, so assert the trigger resolves on the
@@ -2847,7 +2847,7 @@ private def sd052c_replyRecv_delegated_returns_recorded_server_donation : IO Uni
           (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), next := some (.head scA) })
       |>.withObject scA.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scA with
-            boundThreadCode := SeLe4n.ThreadId.optCode (some server), scReply := some rid })
+            boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := some rid })
       |>.withRunnable [server, delegate]
       |>.build)
   let msg : IpcMessage :=
@@ -3043,7 +3043,7 @@ private def sd053g_bound_notification_wake_clears_stash : IO Unit := do
           { recvHeadCode := SeLe4n.ThreadId.linkCode (some server)
             recvTailCode := SeLe4n.ThreadId.linkCode (some server) })
       |>.withObject nId (.notification
-          { state := .idle, boundTCBCode := SeLe4n.ThreadId.optCode (some server) })
+          { state := .idle, boundTCBCode := SeLe4n.ThreadId.linkCode (some server) })
       |>.withObject server.toObjId
           (.tcb (TCB.setIpcState
             { mkTcb 1 with

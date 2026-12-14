@@ -438,7 +438,7 @@ def donateSchedContextR (clientTid serverTid : SeLe4n.ThreadId)
         let clientBudget := keyChangeBudget st clientKey
         let serverKey := st.getTcb? serverTid
         let serverBudget := keyChangeBudget st serverKey
-        let sc' := { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+        let sc' := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                              scReply := some pushRid }
         match storeDonationFramePushR clientScId pushRid pushReply sc.scReply
             (st.withObjectStored clientScId.toObjId (.schedContext sc')) with
@@ -604,7 +604,7 @@ theorem donateSchedContextR_stops_at_entry {clientTid serverTid : SeLe4n.ThreadI
   have hSNR := lookupTcb_some_not_reserved st serverTid srv hSL
   dsimp only at h
   generalize hS1 : st.withObjectStored clientScId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
               scReply := some pushRid }) = S1 at h
   have hInv1 : S1.objects.invExt := hS1 ▸ SystemState.withObjectStored_preserves_objects_invExt _ _ _ hInv
   have hK1 : ∀ k, k ≠ clientScId.toObjId → S1.objects[k]? = st.objects[k]? := fun k hk => by
@@ -694,7 +694,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
     (hAd : donationPushRefusal? st serverTid sc.scReply pushRid = some e)
     (k : TCB → SystemState → Except KernelError SystemState) :
     (match storeObject clientScId.toObjId (.schedContext
-        { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+        { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                   scReply := some pushRid }) st with
      | .error e => .error e
      | .ok ((), st1) =>
@@ -718,7 +718,7 @@ theorem donationPushRefusal?_some_exact {clientTid serverTid : SeLe4n.ThreadId}
   have hDO := lookupTcb_some_objects st clientTid donor hD
   have hDNR := lookupTcb_some_not_reserved st clientTid donor hD
   generalize hS1 : st.withObjectStored clientScId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
               scReply := some pushRid }) = S1
   have hInv1 : S1.objects.invExt := hS1 ▸ SystemState.withObjectStored_preserves_objects_invExt _ _ _ hInv
   have hK1 : ∀ k, k ≠ clientScId.toObjId → S1.objects[k]? = st.objects[k]? := fun k hk => by

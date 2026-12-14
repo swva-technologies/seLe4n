@@ -77,7 +77,7 @@ the specification's). -/
             let hdom := ht.domain
             let he := hasSufficientBudget st ht
             let s1 := st.updateSchedContext scId fun s =>
-              { s with boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := rprev }
+              { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := rprev }
             let s2 := s1.modifyObject hr.toObjId
               (SystemState.mapReplyObject fun x => { x with prev := none, next := none })
             let s3 := match rprev with
@@ -196,7 +196,7 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
     SystemState.updateSchedContext_eq_of_some hSc]
   simp only []
   generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := r.prev }) } :
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := r.prev }) } :
       SystemState) = S1
   have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
     rw [← hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey x _ hFsc hx
@@ -430,7 +430,7 @@ Every read is a code, so the test builds nothing. -/
           (match sc.scReply with
            | some h => h.val == rid.val
            | none => false) &&
-          sc.boundThreadCode == server.val + 1 &&
+          SeLe4n.ThreadId.linkIs sc.boundThreadCode server &&
           (match rp.prev with
            | none => true
            | some b =>
@@ -509,8 +509,7 @@ theorem replyPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
       intro e
       have : h = rid := by cases h; cases rid; simp only [beq_iff_eq] at e; subst e; rfl
       rw [this]
-  have hB : sc.boundThread = some server := by
-    unfold SchedContext.boundThread; rw [beq_iff_eq.mp hBT]; rfl
+  have hB : sc.boundThread = some server := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBT
   have hBelow : ∀ b, rp.prev = some b → b ≠ rid ∧ (∃ bR, st.getReply? b = some bR ∧
       bR.next = some (.frame rid) ∧ bR.callerCode ≠ 0) ∧
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧

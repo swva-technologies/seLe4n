@@ -1824,7 +1824,7 @@ theorem replyRecvPopAdmits_of_unheldPops {st : SystemState} {c : SeLe4n.ThreadId
     exact h.2.1
   have hHH : replyFrameHeadHolder? st rid = none := by
     unfold replyFrameHeadHolder?; rw [hHC]
-    simp [hSc, SchedContext.boundThread, hBT, SeLe4n.ThreadId.ofOptCode]
+    simp [hSc, SchedContext.boundThread, hBT]
   have hRC := (unheldPopsInPlace_pop st s c hU).1
   unfold replyRecvPopAdmits replyRecvPopAdmitsCore
   rw [replyRecvCallerFrameIs_of_link hT hRO, hHH, hHC]

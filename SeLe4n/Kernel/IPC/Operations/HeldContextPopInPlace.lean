@@ -240,7 +240,7 @@ a code, so the test builds nothing. -/
    | none => false) &&
   (match st.getSchedContext? scId with
    | some sc =>
-     sc.boundThreadCode == holder.val + 1 &&
+     SeLe4n.ThreadId.linkIs sc.boundThreadCode holder &&
      (match sc.scReply with
       | some rid =>
         storeLeavesIndexAndTypes st rid.toObjId .reply &&
@@ -304,7 +304,7 @@ theorem keptPopsInPlace_spec (st : SystemState) (holder : SeLe4n.ThreadId)
   simp only [Bool.and_eq_true] at hM
   obtain ⟨hBT, hM⟩ := hM
   have hB : sc.boundThread = some holder := by
-    unfold SchedContext.boundThread; rw [beq_iff_eq.mp hBT]; rfl
+    exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBT
   cases hHd : sc.scReply with
   | none => rw [hHd] at hM; cases hM
   | some rid =>

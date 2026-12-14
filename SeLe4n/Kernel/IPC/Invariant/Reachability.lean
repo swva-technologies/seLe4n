@@ -1152,9 +1152,6 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
   have hX : st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb t) := hTx
   have isT : ∀ {tt : TCB}, st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb tt) →
       tt = t := fun e => by rw [hX] at e; cases e; rfl
-  have dec : ∀ {n : Nat}, n = x.val + 1 →
-      SeLe4n.ThreadId.ofOptCode n = some (SeLe4n.ThreadId.ofObjId x) := by
-    intro n e; subst e; rfl
   have decL : ∀ {n : Nat}, SeLe4n.ThreadId.linkIs n ⟨x.val⟩ = true →
       SeLe4n.ThreadId.ofLinkCode n = some (SeLe4n.ThreadId.ofObjId x) := fun e =>
     (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr e
@@ -1325,9 +1322,11 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
     have g2 : SeLe4n.ThreadId.linkIs n.waitTailCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, hBl, -⟩ := hTl _ (decL e)
       exact notBlocked hB _ (by intro e'; cases e') hBl
-    have g3 : (n.boundTCBCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
+    have g3 : SeLe4n.ThreadId.linkIs n.boundTCBCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
       have hB := (hI.notificationBindingReciprocal k).2 x.val (by
-        simp [notificationBindingCodes, KernelObject.bindingCodes, hK, e])
+        simp only [notificationBindingCodes, KernelObject.bindingCodes, hK]
+        show SeLe4n.ThreadId.optCode (SeLe4n.ThreadId.ofLinkCode n.boundTCBCode) = x.val + 1
+        rw [decL e]; rfl)
       have hB' : (notificationBindingCodes st.objects[x]?).1 = k.val + 1 := hB
       simp [notificationBindingCodes, KernelObject.bindingCodes, hTx, hBN] at hB'
     simp only [objectNamesThread, g1, g2, g3, Bool.or_false]
@@ -1338,8 +1337,8 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       exact notBlocked hB _ (by intro e'; cases e') hBl
     simp only [objectNamesThread, g]
   | schedContext sc =>
-    have g : (sc.boundThreadCode == x.val + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
-      obtain ⟨tb, hB, hb⟩ := hBind.2 (SeLe4n.SchedContextId.ofObjId k) sc hK _ (dec e)
+    have g : SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+      obtain ⟨tb, hB, hb⟩ := hBind.2 (SeLe4n.SchedContextId.ofObjId k) sc hK _ (decL e)
       rw [isT hB] at hb
       unfold TCB.schedContextBinding at hb; rw [hSC] at hb
       rcases hb with hb | ⟨_, hb⟩ <;> cases hb

@@ -1564,7 +1564,7 @@ theorem donateSchedContext_rebinds
   have hRaw2 : s3.getTcb? serverTid = some serverTcb :=
     getTcb?_of_lookupTcb s3 serverTid serverTcb hL
   have e1 : s1.getSchedContext? clientScId
-      = some { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid } := by
+      = some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } := by
     rw [SystemState.getSchedContext?_eq_some_iff,
       storeObject_objects_eq st s1 clientScId.toObjId _ hObjInv hS1]
   have e2 := storeDonationFramePush_getSchedContext?_eq hInv1 hRep1 hS2 clientScId
@@ -1578,8 +1578,8 @@ theorem donateSchedContext_rebinds
     show s4.getSchedContext? clientScId = _
     rw [e4, e3, e2]
   rw [e1] at hA
-  refine ⟨sc, _, hObj, hBound, hA, ?_, rfl⟩
-  simp [SchedContext.boundThread, SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.ofOptCode]
+  refine ⟨sc, _, hObj, hBound, hA,
+    SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => lookupTcb_some_link_ne hL (Option.some.inj e), rfl⟩
 
 /-- WS-ZA ZA6.6: the donation keeps every yield code: the context is rebound,
 the frame push writes no thread or context, and the threads are stored over

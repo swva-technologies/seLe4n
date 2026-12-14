@@ -151,9 +151,9 @@ theorem schedContextReturnLinks (st : SystemState) (vS : SeLe4n.ValidObjId) (tid
     (RecordsFrame.markCandidacyGainFor _ _ _ h))
   split
   · exact ((rewriteObject_schedContext_grow hSc { sc with boundThreadCode := 0 } rfl _ hInv
-      (fun _ ht => by simp at ht)).andThen fun h => hU _ h).andThen fun h => hM _ _ h
+      (fun _ ht => by simp [SeLe4n.ThreadId.linkIs] at ht)).andThen fun h => hU _ h).andThen fun h => hM _ _ h
   · exact (rewriteObject_schedContext_grow hSc { sc with boundThreadCode := 0 } rfl _ hInv
-      (fun _ ht => by simp at ht)).andThen fun h => hU _ h
+      (fun _ ht => by simp [SeLe4n.ThreadId.linkIs] at ht)).andThen fun h => hU _ h
 
 theorem schedContextReturnPerform (st : SystemState) (vS : SeLe4n.ValidObjId) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) :

@@ -483,13 +483,13 @@ def untyped? (o : KernelObject) : Option UntypedObject :=
   | _ => none
 
 /-- The notification-binding codes an object holds: a thread's bound-notification
-code and a notification's bound-thread code, each `id + 1` or `0`; every other
-kind holds neither.  The part of the store the notification binding reciprocity
-reads. -/
+code and a notification's bound thread (`Notification.boundTCB`, as
+`SeLe4n.ThreadId.optCode`), each `id + 1` or `0`; every other kind holds
+neither.  The part of the store the notification binding reciprocity reads. -/
 @[inline] def bindingCodes (o : KernelObject) : Nat × Nat :=
   match o with
   | .tcb t => (t.boundNotificationCode, 0)
-  | .notification n => (0, n.boundTCBCode)
+  | .notification n => (0, SeLe4n.ThreadId.optCode n.boundTCB)
   | _ => (0, 0)
 
 /-- **The table back-links an object holds**: an endpoint's service record

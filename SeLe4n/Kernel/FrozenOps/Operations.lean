@@ -1601,7 +1601,7 @@ def frozenSchedContextBind (scId : SeLe4n.ObjId) (threadId : SeLe4n.ThreadId)
           match tcb.schedContextBinding with
           | .unbound =>
             let scIdTyped : SeLe4n.SchedContextId := ⟨scId.toNat⟩
-            let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some threadId) }
+            let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some threadId) }
             let updatedTcb := { tcb with
               scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SeLe4n.Kernel.SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
             match frozenWithObjectStored st scId (.schedContext updatedSc) with

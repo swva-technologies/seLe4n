@@ -101,7 +101,7 @@ signal's own state; every other signal runs the specification. -/
     match st.getNotification? ntfn with
     | some n =>
         match n.waitHeadCode, n.boundTCBCode with
-        | 0, k + 1 =>
+        | 0, k@(_ + 1) =>
             match st.getTcb? ⟨k⟩ with
             | some tcb =>
                 if tcb.ipcStateCode = 1 then
@@ -166,9 +166,9 @@ signal's own state; every other signal runs the specification. -/
               split
               · next hQ =>
                 have hBT := boundDeliveryTarget?_of_codes st ntfn n k tcb hN hK0 hB hTT hSt
-                have hS := notificationSignalBoundOnCore_bound_eq ntfn badge c st ⟨k⟩
+                have hS := notificationSignalBoundOnCore_bound_eq ntfn badge c st ⟨k + 1⟩
                   ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT hQ
-                have hWk : signalWokenThread? st ntfn = some ⟨k⟩ := by
+                have hWk : signalWokenThread? st ntfn = some ⟨k + 1⟩ := by
                   simp only [signalWokenThread?, hBT]
                 simp only [interruptSignal, sendSignalOnCore, hS, donateToSignalled, hWk]
                 rw [maybeDonateSchedContextFast_eq]

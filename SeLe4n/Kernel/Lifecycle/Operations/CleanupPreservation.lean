@@ -3404,9 +3404,11 @@ theorem returnDonatedSchedContext_rebinds {st st' : SystemState}
   obtain ⟨sc0, hSc0, hB⟩ := returnDonatedSchedContext_ok_implies_sc_bound st st' serverTid
     scId originalOwner newOwner? h
   rw [hSc] at hSc0; cases hSc0
+  have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId
+    originalOwner newOwner? h
   refine ⟨sc, _, hSc, hB, hSc', ?_, rfl⟩
-  simp [donationReturnSchedContext, SchedContext.boundThread, SeLe4n.ThreadId.optCode,
-    SeLe4n.ThreadId.ofOptCode]
+  show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some originalOwner)) = some originalOwner
+  exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hR (by cases Option.some.inj e; rfl)
 
 /-- The hand-back from a server that is not suspended is a stage: the context's
 holder is not suspended after unless it was not before

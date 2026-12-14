@@ -753,7 +753,7 @@ def schedContext_retired_on_own_links : IO Unit := do
       |>.withObject scId.toObjId (.schedContext sc) |>.build)
   let retire (st : SystemState) :=
     SeLe4n.Kernel.retireFinalObject core (scId.toObjId.val + 1) 0 st
-  let bound := { fresh with boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨521⟩) }
+  let bound := { fresh with boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨521⟩) }
   expect "a context naming its bound thread survives its final delete's retire"
     ((retire (stOf holder bound)).objects[scId.toObjId]?.isSome)
   let heading := { fresh with scReply := some ⟨522⟩ }

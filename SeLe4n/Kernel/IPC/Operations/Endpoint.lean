@@ -2883,7 +2883,7 @@ def donateSchedContext
         -- donor beyond its holder's `.donated scId owner`, as seL4-MCS's
         -- `schedContext_donate` records none: the pop gives the context to the
         -- caller its frame answers.
-        let sc' := { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+        let sc' := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                              scReply := some pushRid }
         match storeObject clientScId.toObjId (.schedContext sc') st with
         | .error e => .error e
@@ -2957,7 +2957,7 @@ theorem donateSchedContext_ok_storeChain
       lookupTcb st clientTid = some donorTcb ∧
       donationPushFrame? st donorTcb = .ok (pushRid, pushReply) ∧
       storeObject clientScId.toObjId
-        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                                  scReply := some pushRid }) st
         = .ok ((), s1) ∧
       storeDonationFramePush clientScId pushRid pushReply sc.scReply s1 = .ok s2 ∧
@@ -2994,7 +2994,7 @@ theorem donateSchedContext_ok_storeChain
             case some => intro h; cases h
             simp only []
             cases hS1 : storeObject clientScId.toObjId
-                (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+                (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                                          scReply := some pushRid }) st with
             | error _ => intro h; cases h
             | ok p1 =>
@@ -3139,7 +3139,7 @@ theorem donateSchedContext_ok_pushedHead
       -- `_ok_storeChain` and inherits its standard, that a component the
       -- description does not mention is a write no consumer can reason about.
       st'.getSchedContext? clientScId =
-        some { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid } ∧
+        some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } ∧
       st'.getReply? pushRid =
         some { pushReply with prev := sc.scReply, next := some (.head clientScId) } := by
   obtain ⟨sc, donorTcb, clientTcb, serverTcb, pushRid, pushReply, s1, s2, s3, s4,
@@ -3159,7 +3159,7 @@ theorem donateSchedContext_ok_pushedHead
     exact (SystemState.getReply?_eq_some_iff st pushRid pushReply).mp hRepPre
   -- Both readings are written by their own store and framed by the other three.
   have hSc1 : s1.getSchedContext? clientScId
-      = some { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid } := by
+      = some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } := by
     rw [SystemState.getSchedContext?_eq_some_iff,
       storeObject_objects_eq st s1 clientScId.toObjId _ hObjInv hS1]
   have hSc2 := storeDonationFramePush_getSchedContext?_eq hInv1 hRep1 hS2 clientScId
@@ -3255,7 +3255,7 @@ partition with nothing to reconcile. -/
 @[inline] def donationReturnSchedContext (sc : SchedContext)
     (originalOwner : SeLe4n.ThreadId) (nextHead? : Option SeLe4n.ReplyId) : SchedContext :=
   { sc with
-      boundThreadCode := SeLe4n.ThreadId.optCode (some originalOwner),
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner),
       scReply := nextHead? }
 
 @[simp] theorem donationReturnSchedContext_scReply (sc : SchedContext)
@@ -9354,7 +9354,7 @@ theorem returnDonatedSchedContext_eq_legacy_of_none
       (if sc.boundThread != some serverTid then .error (.invalidArgument 0)
        else
          match storeObject scId.toObjId
-             (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some originalOwner) }) st with
+             (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner) }) st with
          | .error e => .error e
          | .ok ((), st1) =>
            match lookupTcb st1 originalOwner with
@@ -9375,8 +9375,8 @@ theorem returnDonatedSchedContext_eq_legacy_of_none
                      st3 originalOwner) serverTid)) := by
   have hSame : donationReturnSchedContext sc originalOwner
       ((none : Option (SeLe4n.ReplyId × Reply)).bind (fun p => p.2.prev))
-      = { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some originalOwner) } := by
-    show ({ sc with boundThreadCode := SeLe4n.ThreadId.optCode (some originalOwner),
+      = { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner) } := by
+    show ({ sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner),
                     scReply := (none : Option SeLe4n.ReplyId) } : SchedContext) = _
     rw [← hNoHead]
   unfold returnDonatedSchedContext SystemState.getSchedContext?
@@ -10268,7 +10268,11 @@ theorem returnDonatedSchedContext_post_boundThread
   obtain ⟨sc, _head?, _hPre, hPost⟩ :=
     returnDonatedSchedContext_post_getSchedContext? st st' serverTid scId originalOwner hObjInv
       newOwner? h
-  exact ⟨_, hPost, rfl⟩
+  have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId
+    originalOwner newOwner? h
+  refine ⟨_, hPost, ?_⟩
+  show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some originalOwner)) = some originalOwner
+  exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hR (by cases Option.some.inj e; rfl)
 
 /-- WS-OD OD3.1: **the pop is a pop** — after the donation return, the context's
 reply-stack head is the reply *below* the one it consumed.
@@ -10568,7 +10572,7 @@ code, so nothing is built. -/
     (waiter : SeLe4n.ThreadId) : Bool :=
   match st.getNotification? notificationId with
   | some ntfn =>
-      ntfn.boundTCBCode != 0 && ntfn.boundTCBCode != SeLe4n.ThreadId.optCode (some waiter)
+      ntfn.boundTCBCode != 0 && ntfn.boundTCBCode != waiter.val
   | none => false
 
 /-- Block on a notification or consume its pending badge.

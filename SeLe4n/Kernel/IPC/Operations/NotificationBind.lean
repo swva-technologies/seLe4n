@@ -199,7 +199,7 @@ def bindNotification (notificationId : SeLe4n.ObjId) (tcbId : SeLe4n.ThreadId) :
               .error .illegalState
             else
               match storeObject notificationId
-                  (.notification { ntfn with boundTCBCode := SeLe4n.ThreadId.optCode (some tcbId) }) st with
+                  (.notification { ntfn with boundTCBCode := SeLe4n.ThreadId.linkCode (some tcbId) }) st with
               | .error e => .error e
               | .ok ((), st1) =>
                   match storeObject tcbId.toObjId
@@ -252,7 +252,7 @@ bound-thread code, then the thread's bound-notification code. -/
 @[inline] def storeBindNotification (st : SystemState) (notificationId : SeLe4n.ObjId)
     (tcbId : SeLe4n.ThreadId) : SystemState :=
   (st.modifyObject notificationId
-      (mapNotificationObject fun n => { n with boundTCBCode := tcbId.val + 1 })).updateTcb
+      (mapNotificationObject fun n => { n with boundTCBCode := tcbId.val })).updateTcb
     tcbId (fun t => { t with boundNotificationCode := notificationId.val + 1 })
 
 /-- The notification object with its bound-thread code set to `code`; any
@@ -267,14 +267,14 @@ builds no closure. -/
 `mapNotificationBoundTcb`, out of line, so no closure is allocated for it. -/
 def storeBindNotificationImpl (st : SystemState) (notificationId : SeLe4n.ObjId)
     (tcbId : SeLe4n.ThreadId) : SystemState :=
-  (st.modifyObject notificationId (mapNotificationBoundTcb (tcbId.val + 1))).updateTcb
+  (st.modifyObject notificationId (mapNotificationBoundTcb tcbId.val)).updateTcb
     tcbId (fun t => { t with boundNotificationCode := notificationId.val + 1 })
 
 @[csimp] theorem storeBindNotification_eq_impl :
     @storeBindNotification = @storeBindNotificationImpl := by
   funext st notificationId tcbId
-  have e : mapNotificationObject (fun n => { n with boundTCBCode := tcbId.val + 1 }) =
-      mapNotificationBoundTcb (tcbId.val + 1) := by
+  have e : mapNotificationObject (fun n => { n with boundTCBCode := tcbId.val }) =
+      mapNotificationBoundTcb tcbId.val := by
     funext o; cases o <;> rfl
   unfold storeBindNotification storeBindNotificationImpl
   rw [e]
@@ -318,18 +318,18 @@ theorem bindNotification_of_inPlace (st : SystemState) (notificationId : SeLe4n.
   have htObj := (SystemState.getTcb?_eq_some_iff st tcbId t).mp ht
   have hNe : notificationId ≠ tcbId.toObjId := by
     intro hEq; rw [hEq] at hnObj; rw [hnObj] at htObj; cases htObj
-  let n' : KernelObject := .notification { n with boundTCBCode := tcbId.val + 1 }
+  let n' : KernelObject := .notification { n with boundTCBCode := tcbId.val }
   have hT1 : ({ st with objects := st.objects.insert notificationId n' } : SystemState).getTcb?
       tcbId = some t := by
     rw [SystemState.getTcb?_eq_some_iff]
     exact (ObjectStore.getElem?_insert_ne_of_findsKey _ _ hF hNe).trans htObj
   have hLT1 := storeLeavesIndexAndTypes_insert_of_leaves
-    (v := .notification { n with boundTCBCode := tcbId.val + 1 })
+    (v := .notification { n with boundTCBCode := tcbId.val })
     (by simpa only [KernelObject.objectType] using hLN) hLT
   unfold bindNotification
   simp only [hn, lookupTcb, hR, Bool.false_eq_true, ↓reduceIte, ht, Notification.boundTCB,
-    TCB.boundNotification, hN, hW', hT, SeLe4n.ThreadId.ofOptCode, SeLe4n.ObjId.ofOptCode,
-    Option.isSome_none, Bool.or_self, SeLe4n.ThreadId.optCode_some, SeLe4n.ObjId.optCode_some]
+    TCB.boundNotification, hN, hW', hT, SeLe4n.ThreadId.ofLinkCode, SeLe4n.ObjId.ofOptCode,
+    Option.isSome_none, Bool.or_self, SeLe4n.ThreadId.linkCode, SeLe4n.ObjId.optCode_some]
   rw [storeObject_eq_of_leaves (obj := .notification _) hLN]
   simp only
   rw [storeObject_eq_of_leaves (obj := .tcb _) hLT1]

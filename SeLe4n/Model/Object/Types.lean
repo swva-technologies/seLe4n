@@ -4520,10 +4520,10 @@ Reducible, so a record update that leaves the code alone reads the old value by
 
 /-- WS-ZA ZA5.2: the bound thread, read from its code.  Reducible, so a record
 update that leaves the code alone reads the old value by `rfl`.  Written as
-`boundTCBCode := SeLe4n.ThreadId.optCode t`. -/
+`boundTCBCode := SeLe4n.ThreadId.linkCode t`. -/
 @[reducible, inline] def Notification.boundTCB (n : Notification) :
     Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode n.boundTCBCode
+  SeLe4n.ThreadId.ofLinkCode n.boundTCBCode
 
 /-- The pending badge, if any: the `Option` view of the `hasPendingBadge` /
     `pendingWord` pair every specification and proof reads. -/

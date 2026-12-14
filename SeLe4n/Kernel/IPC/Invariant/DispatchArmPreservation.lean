@@ -322,13 +322,6 @@ theorem capabilityBadgesWellFormed_of_tcbSlotsStore {st st1 : SystemState}
     (slotCap_back_of_storeObject hObjInv hPre hStore (by
       funext sl; simp only [KernelObject.slotCap, TCB.spaceSlotCap, hCells]))
 
-/-- An absent bound-thread code is the zero code. -/
-theorem Notification.boundTCBCode_eq_zero {n : Notification} (h : n.boundTCB.isSome = false) :
-    n.boundTCBCode = 0 := by
-  cases hc : n.boundTCBCode with
-  | zero => rfl
-  | succ k => simp [Notification.boundTCB, hc, SeLe4n.ThreadId.ofOptCode] at h
-
 /-- An absent bound-notification code is the zero code. -/
 theorem TCB.boundNotificationCode_eq_zero {t : TCB} (h : t.boundNotification.isSome = false) :
     t.boundNotificationCode = 0 := by
@@ -396,10 +389,20 @@ theorem bindNotification_preserves_ipcInvariantFull
               notificationBindingReciprocal.of_bindCodes hInv.notificationBindingReciprocal hNeIds
                 (by rw [hTraw]; simp only [notificationBindingCodes, KernelObject.bindingCodes,
                   TCB.boundNotificationCode_eq_zero hFree.1.2])
-                (by rw [hNraw]; simp only [notificationBindingCodes, KernelObject.bindingCodes,
-                  Notification.boundTCBCode_eq_zero hFree.1.1])
+                (by
+                  rw [hNraw]
+                  have h0 : ntfn.boundTCB = none :=
+                    Option.not_isSome_iff_eq_none.mp (by simp [hFree.1.1])
+                  simp only [notificationBindingCodes, KernelObject.bindingCodes, h0,
+                    SeLe4n.ThreadId.optCode_none])
                 (by rw [hAt2]; rfl)
-                (by rw [hNe2 _ (Ne.symm hNeIds), hAt1]; rfl)
+                (by
+                  rw [hNe2 _ (Ne.symm hNeIds), hAt1]
+                  show (0, SeLe4n.ThreadId.optCode (SeLe4n.ThreadId.ofLinkCode
+                    (SeLe4n.ThreadId.linkCode (some tcbId)))) = _
+                  rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e =>
+                    lookupTcb_some_link_ne hT (Option.some.inj e)]
+                  rfl)
                 (fun k hk1 hk2 => by rw [hNe2 k hk1, hNe1 k hk2])
             exact ipcInvariantFull_of_readViewAgreement_of_reciprocal hView hCap hNBR hInv
   · split at hStep <;> contradiction
@@ -2001,19 +2004,19 @@ theorem schedContextBindPerform_preserves_ipcInvariantFull
     rw [h, hPreS] at hPreT
     exact absurd (Option.some.inj hPreT) (fun hx => KernelObject.noConfusion hx)
   have hObjInv1 := ObjectStore.invExt_insert st.objects
-    vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }) hObjInv
-  have hAtS2 : (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[(⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId]?
-      = some (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }) := by
-    have h1 : (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }))[(⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId]? = some (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }) := by
+    vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) hObjInv
+  have hAtS2 : (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[(⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId]?
+      = some (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) := by
+    have h1 : (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }))[(⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId]? = some (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) := by
       exact ObjectStore.getElem?_insert_self st.objects _ _ hObjInv
     rw [ObjectStore.getElem?_insert_ne _ _ (Ne.symm hNeIds) hObjInv1]
     exact h1
-  have hAtT2 : (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[vThreadId.val.toObjId]?
+  have hAtT2 : (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[vThreadId.val.toObjId]?
       = some (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) := by
     exact ObjectStore.getElem?_insert_self _ _ _ hObjInv1
   have hFrame2 : ∀ oid : SeLe4n.ObjId, oid ≠ vThreadId.val.toObjId →
       oid ≠ (⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId).toObjId →
-      (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[oid]?
+      (( { st with objects := (st.objects.insert vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) } : SystemState)).objects[oid]?
         = st.objects[oid]? := by
     intro oid hNeT hNeS
     rw [ObjectStore.getElem?_insert_ne _ _ hNeT hObjInv1]
@@ -2032,10 +2035,12 @@ theorem schedContextBindPerform_preserves_ipcInvariantFull
   have hInv2 := ipcInvariantFull_of_schedBindingRewrite st _ vThreadId.val
     ⟨vScId.val.toNat⟩ tcb
     { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }
-    sc { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }
+    sc { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
     hInv hPreT hAtT2 hPreS hAtS2 hFrame2
     rfl rfl rfl rfl rfl rfl rfl rfl
-    (Or.inl ⟨hUnbound, rfl, hFree, rfl, hNoOther⟩)
+    (Or.inl ⟨hUnbound, rfl, hFree,
+      SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => vThreadId.property (Option.some.inj e),
+      hNoOther⟩)
   -- The release placement at the bind's end writes release links
   -- alone (WS-ZA ZA6.4).
   refine ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
@@ -3642,7 +3647,7 @@ private theorem retypeWrite_codes_at_target
   · rw [hAt]
     cases newObj with
     | tcb t => simp [notificationBindingCodes, KernelObject.bindingCodes, hFresh.2.2.2.2.2.2.2.2.2.2.2]
-    | notification n => simp [notificationBindingCodes, KernelObject.bindingCodes, hFresh.2.2.2]
+    | notification n => simp [notificationBindingCodes, KernelObject.bindingCodes, SeLe4n.ThreadId.ofLinkCode, hFresh.2.2.2]
     | _ => rfl
   · rw [hAt]; rfl
 
@@ -3809,7 +3814,7 @@ theorem passiveObjectQuiescent_bindingCodes {st : SystemState} {x : SeLe4n.ObjId
     cases o with
     | notification n =>
       simp only [Bool.and_eq_true, beq_iff_eq] at hQ
-      simp [notificationBindingCodes, KernelObject.bindingCodes, hQ.1.2]
+      simp [notificationBindingCodes, KernelObject.bindingCodes, SeLe4n.ThreadId.ofLinkCode, hQ.1.2]
     | tcb _ => exact absurd hP id
     | _ => rfl
 

@@ -467,7 +467,7 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
       have : h = rid := by cases h; cases rid; simp only [beq_iff_eq] at e; subst e; rfl
       rw [this]
   have hB : sc.boundThread = some server := by
-    unfold SchedContext.boundThread; rw [beq_iff_eq.mp hBT]; rfl
+    exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBT
   refine ⟨rp, scId, sc, hRp, hN, hScO, hHead, ?_, by simp only [replyHeadContextCode, hRg, hN],
     hCRes, hNe, hLC, hFC, hLR, hFR, ?_⟩
   · intro b hb

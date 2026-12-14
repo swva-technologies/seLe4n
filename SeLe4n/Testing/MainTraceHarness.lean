@@ -2036,7 +2036,7 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
 
   -- Z5-AUD-08: schedContextBind — already bound rejected
   let scAlreadyBound : SeLe4n.Kernel.SchedContext := {
-    SeLe4n.Kernel.SchedContext.empty ⟨5000⟩ with boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨99⟩) }
+    SeLe4n.Kernel.SchedContext.empty ⟨5000⟩ with boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨99⟩) }
   let stAlreadyBound := st1.withObjectStored scId (.schedContext scAlreadyBound)
   match SeLe4n.Kernel.SchedContextOps.schedContextBind ⟨scId, by decide⟩ ⟨⟨2⟩, by decide⟩ stAlreadyBound with
   | .error err => IO.println s!"[SCO-008] schedContextBind already-bound: {reprStr err}"
@@ -2045,7 +2045,7 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   -- Z5-AUD-09: schedContextUnbind — success path
   let scBoundForUnbind : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty ⟨5000⟩ with
-    boundThreadCode := SeLe4n.ThreadId.optCode (some tid), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some tid), isActive := true }
   let tcbBoundForUnbind : KernelObject := .tcb {
     tid := tid, priority := ⟨50⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨5000⟩), scBindingOwnerCode := 0 }
@@ -2108,7 +2108,7 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tidCur : SeLe4n.ThreadId := ⟨1⟩
   let scBoundCur : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty ⟨5000⟩ with
-    boundThreadCode := SeLe4n.ThreadId.optCode (some tidCur), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some tidCur), isActive := true }
   let tcbBoundCur : KernelObject := .tcb {
     tid := tidCur, priority := ⟨50⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨5000⟩), scBindingOwnerCode := 0 }
@@ -2128,7 +2128,7 @@ private def runSchedContextOpsTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tidInRQ : SeLe4n.ThreadId := ⟨1⟩
   let scBoundRQ : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty ⟨5000⟩ with
-    boundThreadCode := SeLe4n.ThreadId.optCode (some tidInRQ), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some tidInRQ), isActive := true }
   let tcbBoundRQ : KernelObject := .tcb {
     tid := tidInRQ, priority := ⟨50⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ⟨5000⟩), scBindingOwnerCode := 0 }
@@ -2278,7 +2278,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     replyId := rH, callerCode := SeLe4n.ThreadId.linkCode (some vTid), next := some (.head scH) }
   let holderSc : SeLe4n.Kernel.SchedContext := {
     scId := scH, budget := ⟨1000⟩, period := ⟨1000⟩, budgetRemaining := ⟨1000⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some hTid), scReply := some rH }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some hTid), scReply := some rH }
   let epObj : Endpoint := (Endpoint.ofQueues { head := some hTid, tail := some hTid } {})
   let stR := st1.withObjectStored epH (.endpoint epObj)
       |>.withObjectStored scH.toObjId (.schedContext holderSc)
@@ -2419,7 +2419,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   -- The context names its bound thread (seL4's `sc->scTcb`); the timeout pass
   -- reads it there (WS-ZA ZA5.2 retired the separate context-to-threads index).
   let sc : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scId with
-    boundThreadCode := SeLe4n.ThreadId.optCode (some tid1) }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some tid1) }
   let tcb1Bound : TCB := { tcb1 with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
   let stBound := stQ.withObjectStored scId.toObjId (.schedContext sc)
@@ -2580,9 +2580,9 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let scIdMulti : SeLe4n.SchedContextId := ⟨6020⟩
   let scIdOther : SeLe4n.SchedContextId := ⟨6021⟩
   let scMulti : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scIdMulti with
-    boundThreadCode := SeLe4n.ThreadId.optCode (some tid1) }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some tid1) }
   let scOther : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scIdOther with
-    boundThreadCode := SeLe4n.ThreadId.optCode (some tid2) }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some tid2) }
   let epMulti : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid2 } {})
   let tcbM1 : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
@@ -2639,7 +2639,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let sc : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty scId with
     budget := ⟨1000⟩, budgetRemaining := ⟨800⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some callerTid) }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some callerTid) }
   let stDon := st1.withObjectStored callerTid.toObjId callerTcb
       |>.withObjectStored serverTid.toObjId serverTcb
       |>.withObjectStored scId.toObjId (.schedContext sc)
@@ -2680,7 +2680,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let scDonated : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty scId with
     budget := ⟨1000⟩, budgetRemaining := ⟨500⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid) }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid) }
   let stRet := st1.withObjectStored callerTid.toObjId callerDonated
       |>.withObjectStored serverTid.toObjId serverDonated
       |>.withObjectStored scId.toObjId (.schedContext scDonated)
@@ -2824,7 +2824,7 @@ private def runDonationTrace (_counter : IO.Ref Nat) (st1 : SystemState) : IO Un
   let scDepth2 : SeLe4n.Kernel.SchedContext := {
     SeLe4n.Kernel.SchedContext.empty scId with
     budget := ⟨1000⟩, budgetRemaining := ⟨600⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some callerTid), scReply := some outerReplyId }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some callerTid), scReply := some outerReplyId }
   let stChain2 := st1.withObjectStored callerTid.toObjId midTcb
       |>.withObjectStored serverTid.toObjId serverTcb
       |>.withObjectStored scId.toObjId (.schedContext scDepth2)

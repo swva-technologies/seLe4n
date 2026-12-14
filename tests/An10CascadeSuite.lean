@@ -566,7 +566,7 @@ def an10_e_donateSchedContextValid_reduces : IO Bool := do
   -- would have made this "success" path a second error path agreeing with the
   -- first, i.e. a test that asserts nothing.
   let replyId : ReplyId := ReplyId.ofNat 101
-  let sc : Kernel.SchedContext := { mkEmptySchedContext 100 with boundThreadCode := SeLe4n.ThreadId.optCode (some clientTid) }
+  let sc : Kernel.SchedContext := { mkEmptySchedContext 100 with boundThreadCode := SeLe4n.ThreadId.linkCode (some clientTid) }
   let clientTcb : TCB := { mkTcb 1 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0,
                                         replyObjectCode := SeLe4n.ReplyId.optCode (some replyId) }
   let serverTcb : TCB := mkTcb 2
@@ -612,7 +612,7 @@ def an10_e_returnDonatedSchedContextValid_reduces : IO Bool := do
     | Except.error e1, Except.error e2 => e1 == e2
     | _, _ => false
   -- Success path: state with donated-binding server + bound client.
-  let sc : Kernel.SchedContext := { mkEmptySchedContext 100 with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid) }
+  let sc : Kernel.SchedContext := { mkEmptySchedContext 100 with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid) }
   let serverTcb : TCB := { mkTcb 1 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId originalOwnerTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId originalOwnerTid) }
   let ownerTcb : TCB := mkTcb 2
   -- WS-OD OD3.4: the pop validates its donee, so the outer caller of the `some`
@@ -661,7 +661,7 @@ def an10_e_applyCallDonation_wires_h5 : IO Bool := do
   let receiverVtid : ValidThreadId := ⟨receiverTid, by decide⟩
   let scId : SchedContextId := SchedContextId.ofNat 30
   let replyId : ReplyId := ReplyId.ofNat 31
-  let sc : Kernel.SchedContext := { mkEmptySchedContext 30 with boundThreadCode := SeLe4n.ThreadId.optCode (some callerTid) }
+  let sc : Kernel.SchedContext := { mkEmptySchedContext 30 with boundThreadCode := SeLe4n.ThreadId.linkCode (some callerTid) }
   -- WS-OD OD4.1: a donating caller is a `Call` caller, so it carries the reply
   -- object the push records the donation on.
   let callerTcb : TCB := { mkTcb 10 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0,
@@ -703,7 +703,7 @@ def an10_e_applyReplyDonation_wires_h6 : IO Bool := do
   let scId : SchedContextId := SchedContextId.ofNat 30
   let ownerReplyId : SeLe4n.ReplyId := ⟨40⟩
   let sc : Kernel.SchedContext := { mkEmptySchedContext 30 with
-    boundThreadCode := SeLe4n.ThreadId.optCode (some replierTid), scReply := some ownerReplyId }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some replierTid), scReply := some ownerReplyId }
   let replierTcb : TCB := { mkTcb 10 with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId originalOwnerTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId originalOwnerTid) }
   let ownerTcb : TCB := { mkTcb 20 with replyObjectCode := SeLe4n.ReplyId.optCode (some ownerReplyId) }

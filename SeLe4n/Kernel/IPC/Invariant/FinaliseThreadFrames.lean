@@ -1038,7 +1038,7 @@ theorem finaliseThreadUnbindSchedContext_self {s : SystemState} {x : SeLe4n.Thre
     (hHeld : threadHeldOnSomeCore s x = false)
     (hOwn : t.scBindingScCode = 0 → t.scBindingOwnerCode = 0)
     (hBd : t.scBindingScCode ≠ 0 → ∃ sc, s.getSchedContext? ⟨t.scBindingScCode - 1⟩ = some sc ∧
-      sc.boundThreadCode = x.val + 1) :
+      SeLe4n.ThreadId.linkIs sc.boundThreadCode x = true) :
     (finaliseThreadUnbindSchedContext s x).getTcb? x =
         some { t with scBindingScCode := 0, scBindingOwnerCode := 0 } ∧
       (∀ y : SeLe4n.ThreadId, y.toObjId ≠ x.toObjId →

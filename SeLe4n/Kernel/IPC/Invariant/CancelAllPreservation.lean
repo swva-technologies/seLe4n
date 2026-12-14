@@ -364,7 +364,7 @@ theorem finaliseScReleaseStep_keepsIpcInvariantFull :
   rw [schedContextBinding_ownerCleared hS] at hb
   cases hb
   refine ⟨sc, (SystemState.getSchedContext?_eq_some_iff s _ sc).mp hSc, ?_⟩
-  unfold SchedContext.boundThread; rw [hB]; exact threadOfOptCode_succ t
+  exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hB
 
 /-- **A context's deschedule of its holder keeps the bundle**: the dequeue
 (`descheduleAt_preserves_ipcInvariantFull`) writes only run-queue links. -/

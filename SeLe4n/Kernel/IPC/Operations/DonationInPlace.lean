@@ -57,7 +57,7 @@ specification's). -/
             let sdom := srv.domain
             let se := hasSufficientBudget st srv
             let s1 := st.updateSchedContext scId fun s =>
-              { s with boundThreadCode := SeLe4n.ThreadId.optCode (some server), scReply := ridC }
+              { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := ridC }
             let s2 := s1.modifyObject rid.toObjId
               (SystemState.mapReplyObject fun r => { r with prev := below, next := headC })
             let s3 := match below with
@@ -175,7 +175,7 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
   rw [hHNe]
   simp only [Bool.false_eq_true, ↓reduceIte]
   generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some server), scReply := some rid }) } : SystemState) = S1
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := some rid }) } : SystemState) = S1
   have hO1 : ∀ k, scId.toObjId ≠ k → S1.objects[k]? = st.objects[k]? := fun k hk' => by
     rw [← hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey k _ hFsc hk'
   have hK1 : ∀ k, S1.objects.findsKey k = st.objects.findsKey k := fun k => by

@@ -841,7 +841,7 @@ theorem donateSchedContext_post_boundThread
   -- The record named here is the one the store actually wrote, which is what
   -- keeps `_ok_storeChain` the single description.
   have e1 : s1.getSchedContext? clientScId
-      = some { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid } := by
+      = some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } := by
     rw [SystemState.getSchedContext?_eq_some_iff,
       storeObject_objects_eq st s1 clientScId.toObjId _ hObjInv hS1]
   have e2 := storeDonationFramePush_getSchedContext?_eq hInv1 hRep1 hS2 clientScId
@@ -850,7 +850,8 @@ theorem donateSchedContext_post_boundThread
   have e4 := storeObject_tcbAt_getSchedContext?_eq_donation s3 s4 serverTid serverTcb
     { serverTcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated clientScId clientTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated clientScId clientTid) }
     hRaw2 hInv3 hS4 clientScId
-  refine ⟨{ sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid }, ?_, rfl⟩
+  refine ⟨{ sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid }, ?_,
+    SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => lookupTcb_some_link_ne hL (Option.some.inj e)⟩
   rw [hEq]
   show s4.getSchedContext? clientScId = _
   rw [e4, e3, e2, e1]

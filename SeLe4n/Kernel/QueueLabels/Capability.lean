@@ -154,9 +154,9 @@ theorem notificationLabelsAgree.bindNotification {ctx : LabelingContext} {st st'
               exact absurd (Option.some.inj hTraw) (fun hx => KernelObject.noConfusion hx)
             have H1 := notificationLabelsAgree.storeObject hInv hStore1 H
               ⟨fun t hb => by
-                  simp only [Notification.boundTCB, SeLe4n.ThreadId.ofOptCode_optCode,
-                    Option.some.injEq] at hb
-                  subst hb; exact hG,
+                  have e := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hb
+                  simp only [SeLe4n.ThreadId.linkCode] at e
+                  rw [SeLe4n.ThreadId.eq_of_linkIs_val e]; exact hG,
                 (H nid _ hNraw).2.1, (H nid _ hNraw).2.2⟩
             have hPre1 : st1.objects[tcbId.toObjId]? = some (.tcb tcb) := by
               rw [storeObject_objects_ne st _ nid tcbId.toObjId _ hNeIds hInv hStore1]

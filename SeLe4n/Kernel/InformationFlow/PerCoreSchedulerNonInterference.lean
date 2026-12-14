@@ -1589,7 +1589,7 @@ theorem schedContextYieldToOnCore_lowEquivalent {s : SeLe4n.SchedContextId} {c :
   have hInv := hH.objects
   have hCH := hH.caller caller hCur
   have hTH : threadHidden ctx observer t :=
-    hH.target sc0 t hS (by simp [SchedContext.boundThread, SeLe4n.ThreadId.ofOptCode, hb])
+    hH.target sc0 t hS ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hb)
   have hI1 := SystemState.completeYieldFrom_preserves_objects_invExt st s hInv
   have hL1 : lowEquivalent_smp ctx observer (completeYieldFrom st s) st :=
     lowEquivalent_smp_of_projectedObjectsWrite (projectedObjectsWrite.completeYieldFrom st s hInv hH.context)
@@ -1911,7 +1911,7 @@ theorem schedContextBindPerform_lowEquivalent (st : SystemState) (vS : SeLe4n.Va
     · dsimp only
       have hAdm := SystemState.rewriteAdmissible_schedContext hSc
         { sc.releaseReadyHead st.machine.timer with
-          boundThreadCode := SeLe4n.ThreadId.optCode (some vT.val) }
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some vT.val) }
       have hL1 := rewriteObject_lowEquivalent (ctx := ctx) (observer := observer) st vS.val _
         hAdm hInv hS
       have hI1 := SystemState.rewriteObject_preserves_objects_invExt st vS.val _ hAdm hInv
