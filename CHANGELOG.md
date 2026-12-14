@@ -1,3 +1,34 @@
+## v0.37.150 — The current-thread word stores the id, 0 for none (WS-SX SX53.3, sentinel link codes)
+
+The third part of the sentinel-link-codes row (the owner's card of 2026-12-13,
+"Sentinel codes first"), after v0.37.149's run-queue and reply links: each
+core's current-thread word (`SchedulerState.currentCode`) now holds the
+thread's id itself, 0 for none, as seL4 stores the current thread as a pointer
+with `NULL` for none.
+
+- **Compiled readers.** A test of the word against a thread is
+  `ThreadId.linkIs code t`, and a step that takes the word binds the id with
+  `k@(_ + 1)`, so no read decodes the word with an add or a subtract. The
+  word-taking steps (`stageCallerReturnWords`, `dropReturnedContextCallerOfCode`,
+  `contextReturnableAtEntryOfCode`, `activateThreadOnCoreImpl`,
+  `candidateOutranksCurrentOnCoreImpl`) and their equalities are restated over
+  `ofLinkCode`.
+- **Claims stay unconditional where the id is known.** Setting the word and
+  reading it back gives `linkNorm v` (`setCurrentOnCore_currentOnCore_self`);
+  the dispatch paths supply that the thread is not id 0 from the run queue
+  (`RunQueue.ne_reserved_of_mem`), the chooser's walk
+  (`chooseThreadEffectiveOnCore_some_ne_reserved`) or the idle thread
+  (`idleThreadId_ne_reserved`). Invariants over `match current` hold for the
+  reserved id unchanged. `switchToThreadOnCore_sets_current`, the inactive-flag
+  dispatch lemmas, the resume-delivery lemmas and the runtime's
+  `stallsOn_of_taken` take that the thread is not id 0.
+- **The adapter refuses id 0.** `adapterContextSwitch` refuses a switch to
+  thread id 0 as an invalid context before the runtime contract runs, and
+  `AdapterProofHooks.preserveContextSwitch` takes that fact.
+- **Rust.** `remote_stall::recorded_code` returns the recorded id itself.
+- **Pins.** No-allocation census: bignum 8,469 to 8,353 (shrink only); fresh
+  1,014 and state holds 2,361 unchanged.
+
 ## v0.37.149 — Run-queue and reply links store the id, 0 for none (WS-SX SX53.3, sentinel link codes)
 
 The second part of the sentinel-link-codes row (the owner's card of
