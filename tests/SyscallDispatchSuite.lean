@@ -2716,7 +2716,7 @@ private def sd052_endpointReplyRecvOnCore : IO Unit := do
       |>.withObject epId (.endpoint {})
       |>.withObject server.toObjId (.tcb ((mkTcb 1).setIpcState .ready))
       |>.withObject clientA.toObjId
-          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply epId (some server))))
+          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply epId (some server))))
       |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA) })
       |>.withRunnable [server]
       |>.build)
@@ -2764,7 +2764,7 @@ private def sd052b_replyRecv_donation_switch : IO Unit := do
           -- not `.bound` -- two threads bound to one SchedContext is the
           -- malformation the pop's recipient guard refuses, and the binding-driven
           -- trigger never looked at the recipient so nothing caught it here.
-          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid), scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some server))))
+          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid), scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some server))))
       |>.withObject clientB.toObjId
           (.tcb (TCB.setIpcState { mkTcb 3 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scB), scBindingOwnerCode := 0 } .ready))
       -- **WS-OD OD4.1 / WS-HP HP4**: a `.donated` binding always has a FRAME on
@@ -2837,7 +2837,7 @@ private def sd052c_replyRecv_delegated_returns_recorded_server_donation : IO Uni
           -- not `.bound` -- two threads bound to one SchedContext is the
           -- malformation the pop's recipient guard refuses, and the binding-driven
           -- trigger never looked at the recipient so nothing caught it here.
-          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid), scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some server))))
+          (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid), scBindingScCode := 0, scBindingOwnerCode := 0 } (.blockedOnReply epId (some server))))
       |>.withObject delegate.toObjId
           (.tcb (TCB.setIpcState { mkTcb 5 with scBindingScCode := 0, scBindingOwnerCode := 0 } .ready))
       -- The reply stack the donating Call left, as in sd052b above: a `.donated`
@@ -2958,7 +2958,7 @@ private def sd053_serverFirstLink : IO Unit := do
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject server.toObjId
-          (.tcb (TCB.setIpcState { mkTcb 1 with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some rid) } .ready))
+          (.tcb (TCB.setIpcState { mkTcb 1 with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) } .ready))
       |>.withRunnable [server]
       |>.build)
   match SeLe4n.Kernel.endpointReceiveDual epId server none stStale with
@@ -2999,7 +2999,7 @@ private def sd053_serverFirstLink : IO Unit := do
   let stWoken : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject server.toObjId
-          (.tcb (TCB.setIpcState { mkTcb 1 with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some rid) } .ready))
+          (.tcb (TCB.setIpcState { mkTcb 1 with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) } .ready))
       |>.withObject rid.toObjId (.reply { replyId := rid })
       |>.build)
   match SeLe4n.Kernel.clearWokenReceiverStash (some server) stWoken with
@@ -3047,7 +3047,7 @@ private def sd053g_bound_notification_wake_clears_stash : IO Unit := do
       |>.withObject server.toObjId
           (.tcb (TCB.setIpcState
             { mkTcb 1 with
-                pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some rid)
+                pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid)
                 queuePPrevCode := QueuePPrev.optCode (some .endpointHead) }
             (.blockedOnReceive epId)))
       |>.withObject rid.toObjId (.reply { replyId := rid })

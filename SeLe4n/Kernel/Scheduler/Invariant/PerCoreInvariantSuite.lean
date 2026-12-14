@@ -539,7 +539,7 @@ theorem enqueueRunnableOnCore_preserves_runnableThreadsAreTCBsOnCore
               have h2 := hx
               rw [enqueueRunnableOnCore_runQueueOnCore_of_fresh st c tid tcb hTcb hFresh] at h2
               exact h2
-            rcases (RunQueue.mem_insert _ _ _ _).mp ((RunQueue.mem_toList_iff_mem _ _).mp hx') with
+            rcases (RunQueue.mem_of_mem_insert _ _ _) ((RunQueue.mem_toList_iff_mem _ _).mp hx') with
               hold | heq
             · exact h x ((RunQueue.mem_toList_iff_mem _ _).mpr hold)
             · exact absurd heq hxtid
@@ -1890,7 +1890,7 @@ theorem switchDomainOnCore_operated_runQueue_props (st : SystemState) (c : CoreI
             | some tcb0 =>
                 simp only [htcb0] at htid
                 split at htid
-                · rcases (RunQueue.mem_insert _ tid0 _ tid).mp
+                · rcases (RunQueue.mem_of_mem_insert _ tid0 _ (x := tid))
                       ((RunQueue.mem_toList_iff_mem _ tid).mp htid) with hold | heq
                   · obtain ⟨tcb, htcb⟩ := hRAT tid ((RunQueue.mem_toList_iff_mem _ tid).mpr hold)
                     exact hgoal tid (by rw [htcb]; rfl)
@@ -2207,7 +2207,7 @@ theorem ensureRunnable_preserves_schedulerInvariantStructuralRegNodup_smp
       | some t =>
           rw [hcur] at hQCC
           intro hmem
-          rcases (RunQueue.mem_insert _ tid _ t).mp
+          rcases (RunQueue.mem_of_mem_insert _ tid _ (x := t))
             ((RunQueue.mem_toList_iff_mem _ t).mp hmem) with hold | heq
           · exact hQCC ((RunQueue.mem_toList_iff_mem _ t).mpr hold)
           · exact hNotCur (by rw [hcur, heq])
@@ -2219,7 +2219,7 @@ theorem ensureRunnable_preserves_schedulerInvariantStructuralRegNodup_smp
       intro t hmem
       simp only [SchedulerState.markReschedulePendingOnCore_runQueueOnCore,
         SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hmem
-      rcases (RunQueue.mem_insert _ tid _ t).mp
+      rcases (RunQueue.mem_of_mem_insert _ tid _ (x := t))
         ((RunQueue.mem_toList_iff_mem _ t).mp hmem) with hold | heq
       · exact hRAT t ((RunQueue.mem_toList_iff_mem _ t).mpr hold)
       · exact ⟨tcb, by rw [heq]; exact htcb⟩
@@ -2897,7 +2897,7 @@ theorem runQueue_insert_preserves_runQueueSafetyOnCore (st st' : SystemState) (c
   refine ⟨?_, ?_⟩
   · intro t ht
     rw [hrq] at ht
-    rcases (RunQueue.mem_insert _ tid _ t).mp ((RunQueue.mem_toList_iff_mem _ t).mp ht) with
+    rcases (RunQueue.mem_of_mem_insert _ tid _ (x := t)) ((RunQueue.mem_toList_iff_mem _ t).mp ht) with
       hold | heq
     · obtain ⟨tcbt, htcbt⟩ := hRat t ((RunQueue.mem_toList_iff_mem _ t).mpr hold)
       exact Option.isSome_iff_exists.mp (hSome t (by simp [htcbt]))

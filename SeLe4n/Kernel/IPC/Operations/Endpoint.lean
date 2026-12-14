@@ -901,11 +901,12 @@ theorem updateTcb_replySlotInPlace {st : SystemState} {tid : SeLe4n.ThreadId}
 /-- On a Reply's slot in place, recording its stasher is the one in-place
 insert of the Reply with that word set. -/
 theorem recordReplyStasher_eq_insert_of_slot {S : SystemState} {rid : SeLe4n.ReplyId}
-    {r : Reply} (h : replySlotInPlace S rid.toObjId r) (recv : SeLe4n.ThreadId) :
-    S.recordReplyStasher (rid.val + 1) recv =
+    {r : Reply} (h : replySlotInPlace S rid.toObjId r) (recv : SeLe4n.ThreadId)
+    (h0 : rid.val ≠ 0) :
+    S.recordReplyStasher rid.val recv =
       { S with objects :=
           S.objects.insert rid.toObjId (.reply { r with stasherCode := recv.val }) } := by
-  have h1 := SystemState.recordReplyStasher_of_reply S rid recv h.2.2
+  have h1 := SystemState.recordReplyStasher_of_reply S rid recv h0 h.2.2
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using h.2.1)] at h1
   injection h1 with h2
   injection h2 with _ h3
@@ -916,19 +917,19 @@ reads, every in-place answer and every store-locality answer, when the Reply
 it names (if any) stands in place. -/
 theorem recordReplyStasher_tcbSlotFrame {S : SystemState} {code : Nat}
     {recv tid : SeLe4n.ThreadId} {t : TCB}
-    (hSlot : ∀ k, code = k + 1 → ∃ r, replySlotInPlace S (⟨k⟩ : SeLe4n.ReplyId).toObjId r)
+    (hSlot : code ≠ 0 → ∃ r, replySlotInPlace S (⟨code⟩ : SeLe4n.ReplyId).toObjId r)
     (hT : S.getTcb? tid = some t) :
     (S.recordReplyStasher code recv).getTcb? tid = some t ∧
     (∀ k', (S.recordReplyStasher code recv).objects.findsKey k' = S.objects.findsKey k') ∧
     (∀ {id : SeLe4n.ObjId} {ty : KernelObjectType}, storeLeavesIndexAndTypes S id ty = true →
       storeLeavesIndexAndTypes (S.recordReplyStasher code recv) id ty = true) := by
-  rcases code with _ | k
-  · exact ⟨hT, fun _ => rfl, fun h => h⟩
-  · obtain ⟨r, hS⟩ := hSlot k rfl
-    have hE : S.recordReplyStasher (k + 1) recv = _ :=
-      recordReplyStasher_eq_insert_of_slot (rid := ⟨k⟩) hS recv
+  by_cases hk : code = 0
+  · subst hk; exact ⟨hT, fun _ => rfl, fun h => h⟩
+  · obtain ⟨r, hS⟩ := hSlot hk
+    have hE : S.recordReplyStasher code recv = _ :=
+      recordReplyStasher_eq_insert_of_slot (rid := ⟨code⟩) hS recv hk
     rw [hE]
-    have hNe : (⟨k⟩ : SeLe4n.ReplyId).toObjId ≠ tid.toObjId := by
+    have hNe : (⟨code⟩ : SeLe4n.ReplyId).toObjId ≠ tid.toObjId := by
       intro he
       have hO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
       rw [← he, hS.2.2] at hO; cases hO
@@ -2105,7 +2106,8 @@ object resolves, carries no stack link and names the donor, and none of
 `donationPushFrame?`'s three refusals fires.
 
 This is the whole hypothesis set: the store's `invExt` (to read the link's
-writes back) and the link itself.  No invariant over the rest of the store is
+writes back), the link itself, and that the caller is not the reserved id
+`0` (a link word reads `0` as none; `linkReply` refuses reply id `0`).  No invariant over the rest of the store is
 needed, and none would do: seL4's `schedContext_unbindReply`, `reply_remove_tcb`
 and `reply_remove` leave linked frames that no context heads, so "every linked
 frame is reachable from a head" is false on reachable states (D67), and a donor

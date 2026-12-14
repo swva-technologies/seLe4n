@@ -2077,7 +2077,8 @@ receiver's stash, a field neither the queues nor the budgets read, rewritten in
 its slot. -/
 theorem unstash {s s1 : SystemState} {tid : SeLe4n.ThreadId} {t : TCB} (x : SeLe4n.ObjId)
     (h : finaliseStepInvariant s) (hT : s.getTcb? tid = some t)
-    (hC : t.pendingReceiveReplyCode = x.val + 1) (e : s1 = s.updateTcb tid TCB.stashCleared) :
+    (hC : SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ = true)
+    (e : s1 = s.updateTcb tid TCB.stashCleared) :
     finaliseStepInvariant s1 ∧ timeoutBudgetFrame s s1 := by
   subst e
   have hI := finaliseUnstashStep_keepsIpcInvariantFull s _ x tid t ⟨h.1, h.2.1⟩ hT hC rfl

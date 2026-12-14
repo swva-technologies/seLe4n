@@ -233,7 +233,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   have hG' := hG
   simp only [receiveCallDonatesPastPop, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
     ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩ := hG'
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩, hRidRes⟩ := hG'
   obtain ⟨k, hk⟩ : ∃ k, sTcb.scBindingScCode = k + 1 := by
     cases h : sTcb.scBindingScCode with
     | zero => simp only [callerContextReady, h, Bool.false_eq_true] at hCtx
@@ -443,7 +443,7 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
     (hBelow : ∀ b, rp.prev = some b → b ≠ rid)
     (hNe : tid ≠ c)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
-    (hFR : st.objects.findsKey rid.toObjId = true)
+    (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
     (hRtT : st.getTcb? tid = some rt) (hRtB : rt.scBindingScCode ≠ 0)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c)
@@ -597,6 +597,8 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
   simp only [callDonatesNothing_of_bound sTcb1 rtT hB0, hFree, hKept.canGrant,
     hKept.canGrantReply, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq,
     Bool.and_true]
+  have hRidRes : rid.isReserved = false := by
+    simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid]
   and_intros
   all_goals (first | assumption | trivial)
 
@@ -619,7 +621,7 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (hBelow : ∀ b, rp.prev = some b → b ≠ rid)
     (hNe : tid ≠ c)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
-    (hFR : st.objects.findsKey rid.toObjId = true)
+    (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
     (hRtT : st.getTcb? tid = some rt)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c)
@@ -766,6 +768,8 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   rw [hPtG, hPrG, hQ, hRO', hKept.ipcState]
   simp only [hNothing, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true,
     Bool.not_eq_true', bne_iff_ne, ne_eq]
+  have hRidRes : rid.isReserved = false := by
+    simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid]
   and_intros
   all_goals (first | assumption | trivial | skip)
 

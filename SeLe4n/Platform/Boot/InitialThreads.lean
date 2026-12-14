@@ -1555,7 +1555,7 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
     (config : PlatformConfig) (ist : IntermediateState)
     (h : bootFromPlatformCheckedWithIdleThreads config = .ok ist)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (hT : ist.state.getTcb? tid = some tcb)
-    (hNotIdle : ∀ c, tid ≠ idleThreadId c)
+    (hNotIdle : ∀ c, tid ≠ idleThreadId c) (h0 : tid.val ≠ 0)
     (hSlice : 0 < tcb.timeSlice) (hBoost : tcb.pipBoost = none) :
     initialThreadStartable ist.state tid = true := by
   have hRun : runningOnSomeCore ist.state tid = false := by
@@ -1588,6 +1588,6 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
     rfl
   unfold initialThreadStartable
   rw [hT, hRun, hQ, hI]
-  simp [hInactive, hBoost, hSlice]
+  simp [hInactive, hBoost, hSlice, h0]
 
 end SeLe4n.Platform.Boot

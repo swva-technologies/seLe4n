@@ -192,13 +192,13 @@ theorem ipcBufferReadsAgree_storeCallRendezvousReady (st : SystemState)
   have a5 := ipcBufferReadsAgree_modifyObject s4 rid.toObjId (replyWithCaller caller)
     (fun o => by cases o <;> rfl)
   generalize s4.modifyObject rid.toObjId (replyWithCaller caller) = s5 at a5
-  have g6 : ∀ t : TCB, ({ t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } : TCB).spaceCells[2] =
-      t.spaceCells[2] ∧ ({ t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } : TCB).ipcBuffer =
+  have g6 : ∀ t : TCB, ({ t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } : TCB).spaceCells[2] =
+      t.spaceCells[2] ∧ ({ t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } : TCB).ipcBuffer =
       t.ipcBuffer := fun _ => ⟨rfl, rfl⟩
   have a6 := ipcBufferReadsAgree_updateTcb s5 caller
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) g6
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) g6
   generalize s5.updateTcb caller
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = s6 at a6
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s6 at a6
   have a7 := ipcBufferReadsAgree_updateTcb s6 r (fun t => { t with pendingReceiveReplyCode := 0 })
     (fun _ => ⟨rfl, rfl⟩)
   generalize s6.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 }) = s7 at a7

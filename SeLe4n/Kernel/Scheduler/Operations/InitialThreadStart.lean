@@ -66,7 +66,7 @@ Fail-closed at the caller: a thread the boot cannot start refuses the boot
 rather than being skipped, and a thread named twice is refused at its second
 occurrence, by which point it is `.Ready` and queued. -/
 def initialThreadStartable (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
-  !isIdleThreadId tid &&
+  tid.val != 0 && !isIdleThreadId tid &&
   match st.getTcb? tid with
   | some tcb =>
       (tcb.threadState == .Inactive) && tcb.pipBoost.isNone &&
@@ -100,7 +100,7 @@ theorem initialThreadStartable_spec {st : SystemState} {tid : SeLe4n.ThreadId}
 /-- A startable thread is no idle thread. -/
 theorem initialThreadStartable_not_idle {st : SystemState} {tid : SeLe4n.ThreadId}
     (h : initialThreadStartable st tid = true) : isIdleThreadId tid = false := by
-  have h1 := ((Bool.and_eq_true _ _).mp h).1
+  have h1 := ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp h).1).2
   cases hI : isIdleThreadId tid
   · rfl
   · rw [hI] at h1; cases h1
@@ -656,6 +656,12 @@ theorem startInitialThreadOnCore_runnableOnSomeCore_self {st : SystemState}
   rw [List.any_eq_true]
   exact ⟨_, mem_allCores _, startInitialThreadOnCore_queuedOn_self hT hNR hInv⟩
 
+/-- A startable thread is no reserved id 0: id 0 is the "no thread" link value. -/
+theorem initialThreadStartable_ne_zero {st : SystemState} {tid : SeLe4n.ThreadId}
+    (h : initialThreadStartable st tid = true) : tid.val ≠ 0 := by
+  have h1 := ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp h).1).1
+  simpa using h1
+
 /-- WS-ZA ZA4.5: a startable thread is fresh under the link agreement — queued
 nowhere, so its links name no core and its home core admits it. -/
 theorem startFresh_of_startable {st : SystemState} {tid : SeLe4n.ThreadId}
@@ -665,7 +671,7 @@ theorem startFresh_of_startable {st : SystemState} {tid : SeLe4n.ThreadId}
   have hA : st.runEnqueueAdmits (determineTargetCore st tid) tid = true :=
     SystemState.runEnqueueAdmits_of_refined hR (by rw [hT]; rfl) (fun c' _ =>
       RunQueue.contains_false_of_not_mem (not_mem_runQueueOnCore_of_runnableOnSomeCore_false hR hNR c'))
-      (initialThreadStartable_not_idle hStart)
+      (initialThreadStartable_not_idle hStart) (initialThreadStartable_ne_zero hStart)
   unfold startFresh
   rw [hNR, hA]; rfl
 
@@ -751,13 +757,13 @@ theorem startInitialThreadOnCore_preserves_runQueueBootSound {st : SystemState}
     intro tid' hm
     have hContains : (st.scheduler.runQueueOnCore (determineTargetCore st tid)).contains tid =
         false := RunQueue.contains_false_of_not_mem (hNotMem _)
-    rcases (RunQueue.mem_insert _ _ _ _).mp hm with hm | hEqT
+    rcases (RunQueue.mem_of_mem_insert _ _ _) hm with hm | hEqT
     · obtain ⟨t, hObj, hPos, hB, hPrio⟩ := hMem tid' hm
       obtain ⟨t', h', hPos', hB', hP'⟩ := hOld tid' hm t hObj hPos hB
       refine ⟨t', h', hPos', hB', ?_⟩
       have hNe : tid' ≠ tid := by
         intro e; subst e; exact hNotMem _ hm
-      rw [RunQueue.priorityOf_insert, hContains, hP']
+      rw [RunQueue.priorityOf_insert _ _ _ _ (initialThreadStartable_ne_zero hStart), hContains, hP']
       simp only [Bool.false_eq_true, ↓reduceIte, hNe]
       exact hPrio
     · rw [hEqT]
@@ -766,7 +772,7 @@ theorem startInitialThreadOnCore_preserves_runQueueBootSound {st : SystemState}
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.pipBoost ht).trans hBoost, ?_⟩
       rw [(TCB.proj_eq_of_withoutRunLinks_eq TCB.priority ht :
         t'.priority = (startedThread tcb).priority)]
-      rw [RunQueue.priorityOf_insert, hContains]
+      rw [RunQueue.priorityOf_insert _ _ _ _ (initialThreadStartable_ne_zero hStart), hContains]
       simp only [Bool.false_eq_true, ↓reduceIte]
       show some (tcb.priority.raisedBy tcb.pipBoost) = some tcb.priority
       rw [hBoost]; rfl

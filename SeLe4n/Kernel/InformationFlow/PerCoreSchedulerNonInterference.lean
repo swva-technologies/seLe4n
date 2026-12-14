@@ -179,8 +179,10 @@ theorem RunQueue.toList_filter_insertHead_neg (rq : RunQueue) (t : SeLe4n.Thread
     (rq.insertHead t p).toList.filter f = rq.toList.filter f := by
   by_cases h : t ∈ rq
   · rw [RunQueue.insertHead_of_mem rq t p h]
-  · rw [RunQueue.toList_insertHead_not_mem rq t p h, List.filter_cons, hf]
-    rfl
+  · by_cases h0 : t.val = 0
+    · rw [RunQueue.insertHead_of_reserved rq t p h0]
+    · rw [RunQueue.toList_insertHead_not_mem rq t p h h0, List.filter_cons, hf]
+      rfl
 
 /-- **A hidden thread's tail enqueue** is invisible on every core: its run
 links and its neighbours' are erased by the projection, and the filtered queue
@@ -831,7 +833,7 @@ theorem queueHiddenOn_enqueueRunnableOnCore {st : SystemState} {cc d : CoreId}
     by_cases hcc : d = cc
     · subst hcc
       rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hx
-      rcases (RunQueue.mem_insert _ _ _ _).mp hx with hm | e
+      rcases (RunQueue.mem_of_mem_insert _ _ _) hx with hm | e
       · exact hQ x hm
       · rw [e]; exact hT
     · rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm hcc),
@@ -1038,7 +1040,7 @@ theorem queueHiddenOn_runEnqueueOnCore {st : SystemState} {c d : CoreId} {t : Se
     cases hA : st.runEnqueueAdmits c t
     · rw [SystemState.runEnqueueOnCore_of_not_admits p hA] at hx; exact hQ x hx
     · rw [SystemState.runEnqueueOnCore_runQueueOnCore_self p hA] at hx
-      rcases (RunQueue.mem_insert _ _ _ _).mp hx with hm | e
+      rcases (RunQueue.mem_of_mem_insert _ _ _) hx with hm | e
       · exact hQ x hm
       · rw [e]; exact hT
   · rw [SystemState.runEnqueueOnCore_runQueueOnCore_ne st c d t p hcd] at hx; exact hQ x hx
@@ -1452,11 +1454,9 @@ theorem queueHiddenOn_runEnqueueHeadOnCore {st : SystemState} {c d : CoreId} {t 
     rw [SystemState.runEnqueueHeadOnCore_scheduler] at hx
     split at hx
     · rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hx
-      have hc := RunQueue.mem_iff_contains.mp hx
-      rw [RunQueue.contains_insertHead] at hc
-      rcases Bool.or_eq_true _ _ |>.mp hc with hm | e
-      · exact hQ x (RunQueue.mem_iff_contains.mpr hm)
-      · rw [beq_iff_eq.mp e]; exact hT
+      rcases RunQueue.mem_of_mem_insertHead _ _ _ hx with hm | e
+      · exact hQ x hm
+      · rw [e]; exact hT
     · exact hQ x hx
   · rw [SystemState.runEnqueueHeadOnCore_runQueueOnCore_ne st c d t p hcd] at hx; exact hQ x hx
 

@@ -1715,7 +1715,7 @@ theorem linkCallerReply_determineTargetCore_eq (st st' : SystemState)
       · have hInv1 :=
           SystemState.linkReply_preserves_objects_invExt st st1 rid caller hObjInv hLink
         rw [storeObject_tcb_determineTargetCore_eq st1 st' caller tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } x hT rfl hInv1 hStep, hFrame1]
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } x hT rfl hInv1 hStep, hFrame1]
       · simp at hStep
 
 /-- **WS-RR RR8.12**: and installing the capabilities a parked send was carrying
@@ -2044,7 +2044,7 @@ theorem linkCallerReply_getSchedContext?_eq (st st' : SystemState)
       · have hInv1 :=
           SystemState.linkReply_preserves_objects_invExt st st1 rid caller hObjInv hLink
         rw [storeObject_tcb_getSchedContext?_eq st1 st' caller tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } scId hT hInv1 hStep, hFrame1]
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } scId hT hInv1 hStep, hFrame1]
       · simp at hStep
 
 /-- `v0.35.161`: installing the capabilities a parked send was carrying writes CNodes

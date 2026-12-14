@@ -388,7 +388,7 @@ theorem syscallLookupArgumentCap_error (capNumber : UInt64) (gate : SyscallGate)
 /-- **seL4-MCS's `lookupReply`** (`syscall.c`): the reply capability a receive
 names, looked up through `gate` (its `capAddr` the reply capability's address).
 A lookup that fails answers its own lookup fault; a slot that holds no reply
-capability this receiver may use (empty, a reserved object's, without the
+capability this receiver may use (empty, a reserved object's or the reserved reply id 0, without the
 reply authority `.write`, or of another kind) answers `missingCapability 0`,
 the fault `lookupReply` raises for a capability that is not a reply capability.
 The receive raises `CapFault(replyCPtr, inRecvPhase)` with it, so the failure
@@ -399,7 +399,7 @@ def lookupReplyCap (gate : SyscallGate) (st : SystemState) :
   | .error e => .error e.capFaultLookup
   | .ok (rcap, _) =>
       match rcap.target with
-      | .replyCap rid => .ok (rcap, rid)
+      | .replyCap rid => if rid.val = 0 then .error (.missingCapability 0) else .ok (rcap, rid)
       | _ => .error (.missingCapability 0)
 
 /-- `lookupReplyCap` reads the gate's caller, root and address alone: the
@@ -424,7 +424,7 @@ def replySlotUsable (st : @& SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.
   | some cap =>
       !SeLe4n.Kernel.capTargetsReservedKernelObject cap && cap.hasRight .write &&
         match cap.target with
-        | .replyCap _ => true
+        | .replyCap rid => rid.val != 0
         | _ => false
 
 /-- `lookupReplyCap` in continuation form (`lookupReplyCapK_eq`): its lookup
@@ -465,7 +465,9 @@ theorem lookupReplyCapK_eq {α : Type} (gate : SyscallGate) (st : SystemState)
       · by_cases hRight : cap.hasRight .write = true
         · simp only [hIdle, hRight, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
             Bool.true_and]
-          cases cap.target <;> rfl
+          cases cap.target with
+          | replyCap rid => by_cases h0 : rid.val = 0 <;> simp [h0]
+          | _ => rfl
         · simp only [hIdle, hRight, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
             Bool.true_and, Bool.false_and]; rfl
 
@@ -563,6 +565,37 @@ def resolveRecvReplyId (gate : SyscallGate) (decoded : SyscallDecodeResult)
               if r.caller.isNone && !st.replyStashedAt rid r then .ok (some rid)
               else .error .replyCapInvalid
           | none => .error .replyCapInvalid
+
+/-- A resolved reply object is never the reserved id `0`: `lookupReplyCap`
+refuses a reply capability naming it, so a receive's reply link is a real
+id (the link stores the id itself, `0` = none). -/
+theorem resolveRecvReplyId_ne_reserved {gate : SyscallGate} {decoded : SyscallDecodeResult}
+    {st : SystemState} {rid : Option SeLe4n.ReplyId}
+    (h : resolveRecvReplyId gate decoded st = .ok rid) : rid ≠ some ⟨0⟩ := by
+  unfold resolveRecvReplyId at h
+  split at h
+  · cases h; simp
+  split at h
+  · cases h
+  rename_i c r hL
+  have h0 : r ≠ ⟨0⟩ := by
+    unfold lookupReplyCap at hL
+    split at hL
+    · cases hL
+    split at hL
+    · split at hL
+      · cases hL
+      · rename_i hNZ
+        simp only [Except.ok.injEq, Prod.mk.injEq] at hL
+        obtain ⟨-, rfl⟩ := hL
+        rintro rfl
+        exact hNZ rfl
+    · cases hL
+  split at h
+  · split at h
+    · cases h; exact fun he => h0 (Option.some.inj he)
+    · cases h
+  · cases h
 
 /-- **WS-SX SX4: the thread a receive's busy reply cancels, as its code** (`0`
 for none, `t + 1` for thread `t`): the reply capability the receive names,
@@ -8730,6 +8763,10 @@ theorem replyRecvReplyLegEdges_of_answering {ctx : LabelingContext}
             cases hTg : rc.target with
             | replyCap r0 =>
               rw [hTg] at hL
+              dsimp only at hL
+              by_cases h0 : r0.val = 0
+              · rw [if_pos h0] at hL; cases hL
+              rw [if_neg h0] at hL
               simp only [Except.ok.injEq, Prod.mk.injEq] at hL
               obtain ⟨-, rfl⟩ := hL
               dsimp only

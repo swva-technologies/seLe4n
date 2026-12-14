@@ -2393,9 +2393,9 @@ theorem endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash

@@ -657,7 +657,7 @@ def reply_inUse_retype_rejected : IO Unit := do
   let stashTcb : TCB :=
     (TCB.setIpcState
     { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-      pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some ⟨505⟩) } (.blockedOnReceive ⟨700⟩))
+      pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some ⟨505⟩) } (.blockedOnReceive ⟨700⟩))
   let stStashed : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb stashTcb) |>.build)
   -- The Reply records its stasher (`stasherCode`, the receiver's id itself), as
@@ -673,7 +673,7 @@ def reply_inUse_retype_rejected : IO Unit := do
   -- "ready server keeps the Reply permanently in use" regression.
   let wokenStashTcb : TCB :=
     { tid := ⟨603⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-      pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some ⟨505⟩) }
+      pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some ⟨505⟩) }
   let stWokenStash : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨603⟩ (.tcb wokenStashTcb) |>.build)
   -- The Reply still records the woken server (the record is cleared lazily);
@@ -686,7 +686,7 @@ def reply_inUse_retype_rejected : IO Unit := do
   -- (`replyObject = some rid`) is rejected — else the Reply's `caller` dangles.
   let linkedTcb : TCB :=
     { tid := ⟨601⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-      replyObjectCode := SeLe4n.ReplyId.optCode (some ⟨505⟩) }
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some ⟨505⟩) }
   match SeLe4n.Kernel.lifecyclePreRetypeCleanup st ⟨601⟩ (.tcb linkedTcb) newObj with
   | .error e => expect "linked caller TCB retype → revocationRequired" (e == .revocationRequired)
   | .ok _ => throw <| IO.userError "retyping a TCB with an outstanding reply link must be rejected"
@@ -709,7 +709,7 @@ def reply_stashed_survives_final_retire : IO Unit := do
   let stasher : TCB :=
     (TCB.setIpcState
     { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-      pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReceive ⟨700⟩))
+      pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReceive ⟨700⟩))
   let reply : KernelObject := .reply { replyId := rid, stasherCode := 600 }
   let stStashed : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb stasher)
@@ -776,7 +776,7 @@ def pendingReceiveReply_stash_injective : IO Unit := do
   let serverTcb : TCB :=
     (TCB.setIpcState
     { tid := ⟨600⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-      pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some reservedRid) } (.blockedOnReceive ⟨700⟩))
+      pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some reservedRid) } (.blockedOnReceive ⟨700⟩))
   let st : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨600⟩ (.tcb serverTcb) |>.build)
   -- the reserved rid is detected as stashed → a second `resolveRecvReplyId` for it
@@ -801,7 +801,7 @@ def replyStash_validated_against_preBlock_state : IO Unit := do
   -- reserve `rid`, so input-state validation correctly admits a re-stash of the same reply.
   let readyTcb : TCB :=
     { tid := ⟨603⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-      pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some rid) }
+      pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) }
   let stReady : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨603⟩ (.tcb readyTcb) |>.build)
   expect "ready receiver's stale stash does NOT reserve rid (pre-block check admits re-stash)"

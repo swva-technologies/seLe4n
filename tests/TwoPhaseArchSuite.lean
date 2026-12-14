@@ -191,7 +191,7 @@ private def tph005c_callBlocksForReply : IO Unit := do
   -- Set up an endpoint with a receiver already waiting, holding reply 11
   let rid : SeLe4n.ReplyId := ⟨11⟩
   let recvTcbWith (stash : Bool) : TCB :=
-    ({ mkTcb 2 with pendingReceiveReplyCode := if stash then SeLe4n.ReplyId.optCode (some rid) else 0 }
+    ({ mkTcb 2 with pendingReceiveReplyCode := if stash then SeLe4n.ReplyId.linkCode (some rid) else 0 }
       |>.setIpcState (.blockedOnReceive ⟨10⟩))
   let recvTcb := recvTcbWith true
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some ⟨2⟩, tail := some ⟨2⟩ })

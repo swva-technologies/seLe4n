@@ -711,41 +711,58 @@ namespace ReplyId
 /-- Convert ObjId to ReplyId. -/
 @[inline] def ofObjId (oid : ObjId) : ReplyId := ⟨oid.toNat⟩
 
-/-- An optional reply object as one scalar: `0` for `none`, `r + 1` for
-`some r`, as `ThreadId.optCode` (WS-ZA ZA4.7).  A bijection with
-`Option ReplyId`, so a field stored as a code and read through `ofOptCode` has
-exactly the values the `Option` field had, and writing a present reply builds
-no cell. -/
-@[inline] def optCode : Option ReplyId → Nat
+/-- A link to a reply object as one word, as seL4 stores a pointer: `0` for
+none (the reserved id `sentinel` names no reply object), the id itself
+otherwise; read and written with no arithmetic (`ThreadId.linkCode`'s twin). -/
+@[inline] def linkCode : Option ReplyId → Nat
   | none => 0
-  | some r => r.val + 1
+  | some r => r.val
 
-/-- The optional reply object a code stands for; inverse of `optCode`. -/
-@[inline] def ofOptCode : Nat → Option ReplyId
-  | 0 => none
-  | k + 1 => some ⟨k⟩
+/-- The reply link a word stands for: none at `0`, the reply with that id
+otherwise. -/
+@[inline] def ofLinkCode (n : Nat) : Option ReplyId :=
+  if n = 0 then none else some ⟨n⟩
 
-@[simp] theorem ofOptCode_optCode (o : Option ReplyId) : ofOptCode (optCode o) = o := by
-  cases o <;> rfl
+@[simp] theorem ofLinkCode_linkCode (o : Option ReplyId) (h : o ≠ some ⟨0⟩) :
+    ofLinkCode (linkCode o) = o := by
+  rcases o with _ | ⟨_ | k⟩
+  · rfl
+  · exact absurd rfl h
+  · rfl
 
-@[simp] theorem optCode_ofOptCode (n : Nat) : optCode (ofOptCode n) = n := by
-  cases n <;> rfl
+@[simp] theorem linkCode_ofLinkCode (n : Nat) : linkCode (ofLinkCode n) = n := by
+  unfold ofLinkCode; split <;> simp_all [linkCode]
 
-@[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
+@[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
 
-@[simp] theorem optCode_none : optCode none = 0 := rfl
+@[simp] theorem linkCode_none : linkCode none = 0 := rfl
 
-@[simp] theorem ofOptCode_eq_none_iff (n : Nat) : ofOptCode n = none ↔ n = 0 := by
-  cases n <;> simp [ofOptCode]
+@[simp] theorem ofLinkCode_eq_none_iff (n : Nat) : ofLinkCode n = none ↔ n = 0 := by
+  unfold ofLinkCode; split <;> simp_all
 
-@[simp] theorem ofOptCode_eq_some_iff (n : Nat) (r : ReplyId) :
-    ofOptCode n = some r ↔ n = r.val + 1 := by
-  cases n with
-  | zero => simp [ofOptCode]
-  | succ k => cases r; simp [ofOptCode]
+theorem ofLinkCode_eq_some_iff (n : Nat) (r : ReplyId) :
+    ofLinkCode n = some r ↔ n ≠ 0 ∧ n = r.val := by
+  rcases r with ⟨k⟩
+  unfold ofLinkCode
+  by_cases h : n = 0
+  · subst h; simp
+  · rw [if_neg h]; simp only [Option.some.injEq, ReplyId.mk.injEq]; exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
 
-theorem optCode_injective {a b : Option ReplyId} (h : optCode a = optCode b) : a = b := by
-  rw [← ofOptCode_optCode a, h, ofOptCode_optCode]
+/-- Whether reply link word `n` names reply `r`: present and equal to its id,
+compared with no arithmetic. -/
+@[inline] def linkIs (n : Nat) (r : ReplyId) : Bool := n != 0 && n == r.val
+
+theorem linkIs_iff (n : Nat) (r : ReplyId) : linkIs n r = true ↔ ofLinkCode n = some r := by
+  rw [ofLinkCode_eq_some_iff]; simp [linkIs]
+
+theorem linkIs_eq_beq (n : Nat) (r : ReplyId) : linkIs n r = (ofLinkCode n == some r) := by
+  apply Bool.eq_iff_iff.mpr; rw [linkIs_iff, beq_iff_eq]
+
+/-- No reply link names the reserved id. -/
+@[simp] theorem ofLinkCode_ne_reserved (n : Nat) : ofLinkCode n ≠ some ⟨0⟩ := by
+  unfold ofLinkCode; split
+  · simp
+  · intro h; cases h; simp_all
 
 /-- `v0.35.187`: `ofObjId` is a section of `toObjId` — the sibling of
 `ThreadId.toObjId_ofObjId`, stated so a stamped identity is provably the key it
@@ -773,6 +790,25 @@ theorem ofObjIdChecked_sentinel :
 
 instance : ToString ReplyId where
   toString id := toString id.toNat
+
+/-- Reply id 0 is the reserved sentinel: no link names it, and no reply
+capability or reply link resolves to it. -/
+@[inline] def isReserved (id : ReplyId) : Bool := id.val = 0
+
+/-- An unreserved reply id has a nonzero value. -/
+theorem val_ne_zero {r : ReplyId} (h : r ≠ ⟨0⟩) : r.val ≠ 0 :=
+  fun e => h (by cases r; simp_all)
+
+/-- Whether an optional reply names the reserved id, asked with no cell built:
+the one value `ofLinkCode ∘ linkCode` does not return unchanged. -/
+@[inline] def linkReserved : Option ReplyId → Bool
+  | none => false
+  | some r => r.val == 0
+
+/-- A reply a link guard admitted (`free && !rid.isReserved`) is unreserved. -/
+theorem ne_reserved_of_linkable {b : Bool} {r : ReplyId} (h : (b && !r.isReserved) = true) :
+    r ≠ ⟨0⟩ := by
+  rintro rfl; simp [isReserved] at h
 
 @[inline] def sentinel : ReplyId := ⟨0⟩
 

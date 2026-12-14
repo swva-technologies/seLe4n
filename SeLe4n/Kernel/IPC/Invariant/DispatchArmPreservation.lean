@@ -2129,7 +2129,7 @@ theorem preemptCurrentOnCore_prev_mem (st : SystemState) (c : CoreId)
     rw [SystemState.runEnqueueAdmits_rewriteObject_tcb
       (t' := { ptcb with registerContext := st.machine.regsOnCore c }) _ hObjInv hPT rfl]
     exact hAdm)]
-  exact (RunQueue.mem_insert _ _ _ _).mpr (Or.inr rfl)
+  exact (RunQueue.mem_insert _ _ _ _ (SystemState.runEnqueueAdmits_ne_zero hAdm)).mpr (Or.inr rfl)
 
 /-- `switchToThreadOnCore` preserves the whole bundle.  Objects move only in
 the preempt stage; the queue removal and the incoming context restore write

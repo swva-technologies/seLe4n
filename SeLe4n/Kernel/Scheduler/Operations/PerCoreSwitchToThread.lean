@@ -468,7 +468,7 @@ theorem switchToThreadOnCore_preempts_previous (st : SystemState) (c : CoreId)
         restoreIncomingContextOnCoreUnlessCurrent_scheduler, SystemState.runRemoveOnCore_scheduler,
         SchedulerState.setRunQueueOnCore_runQueueOnCore_self, hPreempt]
       rw [RunQueue.mem_toList_iff_mem, RunQueue.mem_remove]
-      exact ⟨(RunQueue.mem_insert _ _ _ _).mpr (Or.inr rfl), hNe⟩
+      exact ⟨(RunQueue.mem_insert _ _ _ _ (SystemState.runEnqueueAdmits_ne_zero hAdm)).mpr (Or.inr rfl), hNe⟩
     · rw [if_neg hAff] at h; simp at h
 
 /-- WS-SM SM5.B.6 (cross-core lock-set protection / per-core independence): a

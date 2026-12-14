@@ -163,7 +163,7 @@ theorem recordReplyStasher_ledger (st : SystemState) (code : Nat) (t : SeLe4n.Th
   cases code with
   | zero => rfl
   | succ k =>
-    dsimp only; rw [getReply?_ledger]
+    simp only [Nat.add_one_ne_zero, ↓reduceIte]; rw [getReply?_ledger]
     cases st.getReply? _ with
     | none => rfl
     | some r => rfl

@@ -532,13 +532,16 @@ theorem schedulerPriorityMatch_insert
           = some (tcb.boostedPriority)
       | _ => True := by
   intro tid hMem
+  by_cases h0 : curTid.val = 0
+  · rw [RunQueue.insert_of_reserved _ _ _ h0] at hMem ⊢
+    exact hPM tid hMem
   have hNotMem : curTid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
     simp [queueCurrentConsistent, hCur] at hQCC
     intro h; exact hQCC ((RunQueue.mem_toList_iff_mem _ _).2 h)
   have hContF : (st.scheduler.runQueueOnCore bootCoreId).contains curTid = false := by
     cases h : (st.scheduler.runQueueOnCore bootCoreId).contains curTid; rfl; exact absurd h hNotMem
-  rw [RunQueue.mem_insert] at hMem
-  rw [RunQueue.priorityOf_insert]; simp only [hContF, Bool.false_eq_true, ↓reduceIte]
+  rw [RunQueue.mem_insert _ _ _ _ h0] at hMem
+  rw [RunQueue.priorityOf_insert _ _ _ _ h0]; simp only [hContF, Bool.false_eq_true, ↓reduceIte]
   cases hMem with
   | inl hOld =>
     have hNeq : tid ≠ curTid := fun h => hNotMem (h ▸ hOld)

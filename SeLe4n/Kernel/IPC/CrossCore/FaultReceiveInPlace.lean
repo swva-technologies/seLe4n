@@ -55,7 +55,7 @@ SchedContext donated. -/
    | some rt => callDonatesNothing sTcb rt
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => rp.isFree
+   | some rp => rp.isFree && !rid.isReserved
    | none => false) &&
   (match sTcb.ipcState with
    | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
@@ -77,9 +77,7 @@ of its link code, so no `some` cell is built for a caller with a successor
   (match st.getTcb? receiver with
    | some rt => callDonatesNothing sTcb rt
    | none => false) &&
-  (match st.getReply? rid with
-   | some rp => rp.isFree
-   | none => false) &&
+  st.replyLinkable rid &&
   (match sTcb.ipcState with
    | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
    | _ => false)
@@ -127,7 +125,7 @@ the caller queued on the receiver's reply waiters. -/
   let s1 := (storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     (callCallerTcb endpointId receiver)
   let s2 := (s1.modifyObject rid.toObjId (replyWithCaller s)).updateTcb s
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
   (s2.updateTcb receiver receiverReady).linkReplyWaiter s receiver
 
 /-- **The take holds its message in one write**: the receiver made ready with
@@ -146,7 +144,7 @@ theorem receiveCallTakeState_eq_hold (st : SystemState) (endpointId : SeLe4n.Obj
     = msg
   generalize (((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
       (callCallerTcb endpointId receiver)).modifyObject rid.toObjId (replyWithCaller s)).updateTcb
-      s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = X at ⊢
+      s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = X at ⊢
   have hHold : X.updateTcb receiver (callReceiverTcb msg) =
       (X.updateTcb receiver receiverReady).mapTcbInPlace receiver (holdMessage msg) := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
@@ -196,7 +194,7 @@ theorem storeReceiveCallReady_ready (st : SystemState) (endpointId : SeLe4n.ObjI
   have h3 := ipcStateHolds.of_carried (ipcStateCarried_modifyObject _ rid.toObjId
     (replyWithCaller s) (fun _ => rfl)) h2
   have h4 := ipcStateHolds.updateTcb_ne
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hSR h3
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hSR h3
   obtain ⟨x, hx, -⟩ := h4
   have h5 := ipcStateHolds_updateTcb_self (P := (· = .ready)) receiverReady hx
     (by simp only [receiverReady, TCB.ipcState_setIpcState])

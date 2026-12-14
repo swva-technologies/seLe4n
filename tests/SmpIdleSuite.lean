@@ -843,9 +843,9 @@ private def runBootValidationParityChecks : IO Unit := do
   let idleReplyId : SeLe4n.ReplyId := SeLe4n.ReplyId.ofNat idle0Obj.toNat
   assertBool "NEGATIVE: a boot TCB's reply references are read"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
-       (.tcb { tcbWithTid ⟨9⟩ with replyObjectCode := SeLe4n.ReplyId.optCode (some idleReplyId) }) == true &&
+       (.tcb { tcbWithTid ⟨9⟩ with replyObjectCode := SeLe4n.ReplyId.linkCode (some idleReplyId) }) == true &&
      SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
-       (.tcb { tcbWithTid ⟨9⟩ with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some idleReplyId) }) == true)
+       (.tcb { tcbWithTid ⟨9⟩ with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some idleReplyId) }) == true)
   assertBool "NEGATIVE: a boot Reply's own id and its prev link are read"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
        (.reply { replyId := idleReplyId }) == true &&

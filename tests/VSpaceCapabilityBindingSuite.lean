@@ -3095,7 +3095,7 @@ private def runThreadFinaliseChecks : IO Unit := do
     let shared := enqueueRunnableOnCore (enqueueRunnableOnCore ready c0 ⟨960⟩) c0 ⟨961⟩
     assertBool "setup: the two carved threads share the executing core's run queue"
       (shared.queuedOn c0 ⟨960⟩ && shared.queuedOn c0 ⟨961⟩ &&
-        (shared.getTcb? ⟨960⟩).map (·.runNextCode) == some 962)
+        (shared.getTcb? ⟨960⟩).map (·.runNextCode) == some 961)
     let suspend : SyscallDecodeResult :=
       { capAddr := SeLe4n.CPtr.ofNat 12, msgInfo := { length := 0, extraCaps := 0, label := 0 },
         syscallId := .tcbSuspend, msgRegs := #[] }
@@ -3264,7 +3264,7 @@ server, and on no server's queue. -/
 private def waiterOrphaned (st : SystemState) (oid rid : Nat) : Bool :=
   (st.getTcb? ⟨oid⟩).map (fun t => (match t.ipcState with
       | .blockedOnReply _ none => true
-      | _ => false) && t.replyObjectCode == rid + 1 &&
+      | _ => false) && t.replyObjectCode == rid &&
     t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true &&
   (replyAt st rid).map (·.callerCode) == some oid
 
@@ -3291,7 +3291,7 @@ private def runReplyFinaliseChecks : IO Unit := do
       | some st => do
         assertBool s!"setup: the carved reply's caller is the carved thread (server {repr server?})"
           ((replyAt st 961).map (·.callerCode) == some 960 &&
-            (st.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 962)
+            (st.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 961)
         match runAll st [decodeDelete 13] with
         | .error e => assertBool s!"deleting the busy reply's last capability succeeds (got {repr e})" false
         | .ok st1 =>
@@ -3332,9 +3332,9 @@ private def runReplyFinaliseChecks : IO Unit := do
   | .ok st0 => do
     -- The stash as a receive makes it: the Reply records its stasher, then the
     -- receiver stashes it.
-    let st := (st0.recordReplyStasher 962 ⟨960⟩).updateTcb ⟨960⟩ fun t =>
+    let st := (st0.recordReplyStasher 961 ⟨960⟩).updateTcb ⟨960⟩ fun t =>
       { (t.setIpcState (.blockedOnReceive (SeLe4n.ObjId.ofNat 962))) with
-          threadState := .BlockedRecv, pendingReceiveReplyCode := 962 }
+          threadState := .BlockedRecv, pendingReceiveReplyCode := 961 }
     assertBool "setup: the carved receiver stashes the carved reply, recorded on the reply"
       (SystemState.replyIsStashed st ⟨961⟩ &&
         (st.getReply? ⟨961⟩).any (fun r => st.replyStashedAt ⟨961⟩ r))
@@ -3405,7 +3405,7 @@ private def runReplyFinaliseChecks : IO Unit := do
       | none => assertBool "staging the carved caller's call on the carved reply succeeds" false
       | some st => do
         assertBool s!"setup: the carved caller is blocked on the carved reply and holds its link (server {repr server?})"
-          ((st.getTcb? ⟨960⟩).map (fun t => t.replyObjectCode == 962 && decide (4 ≤ t.ipcStateCode)) ==
+          ((st.getTcb? ⟨960⟩).map (fun t => t.replyObjectCode == 961 && decide (4 ≤ t.ipcStateCode)) ==
             some true &&
             (server?.isNone || (st.getTcb? ⟨962⟩).map (·.replyWaitersHeadCode) == some 960))
         match runAll st [decodeDelete 12] with
@@ -3443,7 +3443,7 @@ private def runReplyFinaliseChecks : IO Unit := do
             { t with scBindingScCode := 964, scBindingOwnerCode := 960 }
           assertBool "setup: the server holds the caller's context on loan, and the caller's reply heads its stack"
             ((stL.getTcb? ⟨962⟩).map (·.schedContextBinding) == some (.donated ⟨963⟩ ⟨960⟩) &&
-              (stL.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 962)
+              (stL.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 961)
           match runAll stL [decodeDelete 12] with
           | .error e => assertBool s!"deleting the lending caller's last capability succeeds (got {repr e})" false
           | .ok st1 =>
@@ -3468,7 +3468,7 @@ private def runReplyFinaliseChecks : IO Unit := do
     | .error e => assertBool s!"the carved receiver's receive with a reply blocks (got {repr e})" false
     | .ok st => do
       assertBool "setup: the carved receiver waits on the carved endpoint with the carved reply stashed"
-        ((st.getTcb? ⟨960⟩).map (fun t => t.pendingReceiveReplyCode == 962 && t.ipcStateCode == 1) ==
+        ((st.getTcb? ⟨960⟩).map (fun t => t.pendingReceiveReplyCode == 961 && t.ipcStateCode == 1) ==
           some true && SystemState.replyIsStashed st ⟨961⟩)
       match runAll st [decodeDelete 12] with
       | .error e => assertBool s!"deleting the stashing receiver's last capability succeeds (got {repr e})" false

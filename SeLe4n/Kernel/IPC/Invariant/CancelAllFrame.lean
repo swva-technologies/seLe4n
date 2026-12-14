@@ -219,7 +219,7 @@ def FinaliseCutStep (P : SystemState → Prop) : Prop :=
 holding the reply stashed, its stash cleared in its slot. -/
 def FinaliseUnstashStep (P : SystemState → Prop) : Prop :=
   ∀ (s s1 : SystemState) (x : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (t : TCB), P s →
-    s.getTcb? tid = some t → t.pendingReceiveReplyCode = x.val + 1 →
+    s.getTcb? tid = some t → SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ = true →
     s1 = s.updateTcb tid TCB.stashCleared → P s1
 
 /-- **The orphan step a thread's finalisation takes for each caller waiting on
@@ -292,8 +292,7 @@ theorem replyCallerFinalisable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : 
     unfold TCB.ipcState ThreadIpcState.ofCodes
     rw [hk]
     exact ⟨_, _, rfl⟩
-  have hRO' : t.replyObject = some ⟨x.val⟩ := by
-    unfold TCB.replyObject; rw [hRO]; rfl
+  have hRO' : t.replyObject = some ⟨x.val⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
   · simp [TCB.queueNext, hQN]
   · simp [TCB.queuePrev, hQP]
@@ -315,8 +314,7 @@ theorem replyCallerCuttable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Rep
     unfold TCB.ipcState ThreadIpcState.ofCodes
     rw [hk]
     exact ⟨_, _, rfl⟩
-  have hRO' : t.replyObject = some ⟨x.val⟩ := by
-    unfold TCB.replyObject; rw [hRO]; rfl
+  have hRO' : t.replyObject = some ⟨x.val⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
   · simp [TCB.queueNext, hQN]
   · simp [TCB.queuePrev, hQP]
@@ -347,7 +345,7 @@ theorem replyUnheldPopAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId} {r : 
   · rename_i s hN
     simp only [Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨⟨⟨-, hRO⟩, -⟩, -⟩, -⟩ := h
-    exact ⟨s, hN, by unfold TCB.replyObject; rw [hRO]; rfl⟩
+    exact ⟨s, hN, (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO⟩
   · cases h
 
 /-- **What a committing head pop reads**: the context `s` the reply heads names
@@ -852,7 +850,8 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
   obtain ⟨hNB, -, -, -, ⟨ep, rt, hB⟩, hRO, -, -, -⟩ := replyCallerCuttable_parts hF
   have hF0 := hF
   simp only [replyCallerCuttable, Bool.and_eq_true, beq_iff_eq] at hF0
-  have hCode : t.replyObjectCode = x.val + 1 := hF0.1.1.1.2
+  have hCode : t.replyObjectCode = x.val :=
+    ((SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mp ((SeLe4n.ReplyId.linkIs_iff _ _).mp hF0.1.1.1.2)).2
   have hCutEq : Lifecycle.Suspend.cutCancelledCallerHead s t =
       Lifecycle.Suspend.cutHeadFrameKeepingContext s ⟨x.val⟩ := by
     unfold Lifecycle.Suspend.cutCancelledCallerHead
@@ -914,8 +913,8 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
   unfold finaliseCutReplyCaller
   rw [hT1]
   dsimp only
-  have hx : (⟨t1.replyObjectCode - 1⟩ : SeLe4n.ObjId) = x := by
-    rw [e3, hCode]; rfl
+  have hx : (⟨t1.replyObjectCode⟩ : SeLe4n.ObjId) = x := by
+    rw [e3, hCode]
   rw [hx, hX1]
   dsimp only
   rw [if_pos (by simp only [Bool.and_eq_true]; exact ⟨hC1 ▸ hC, hFin⟩)]
@@ -1130,7 +1129,7 @@ theorem finaliseReplyUnstash_closed (P : SystemState → Prop) (hSt : FinaliseUn
     · rename_i t hT
       split
       · rename_i hC
-        exact hSt st _ x _ t h hT (by simpa using (Bool.and_eq_true _ _).mp hC |>.2) rfl
+        exact hSt st _ x _ t h hT ((Bool.and_eq_true _ _).mp hC).2 rfl
       · exact h
     · exact h
 
@@ -1148,10 +1147,8 @@ theorem finaliseReplyUnstash_eq_of_stasher {st : SystemState}
     finaliseReplyUnstash st rid.toObjId r = st.updateTcb tid TCB.stashCleared := by
   obtain ⟨r', hR', hS⟩ := h.2.2 tid tcb rid hT hP
   rw [hR] at hR'; cases hR'
-  have hCode : tcb.pendingReceiveReplyCode = rid.val + 1 := by
-    have e := congrArg SeLe4n.ReplyId.optCode hP
-    simp only [TCB.pendingReceiveReply, SeLe4n.ReplyId.optCode_ofOptCode] at e
-    exact e
+  have hCode : SeLe4n.ReplyId.linkIs tcb.pendingReceiveReplyCode rid = true :=
+    (SeLe4n.ReplyId.linkIs_iff _ _).mpr hP
   have hState : tcb.ipcStateCode = 1 := by
     obtain ⟨ep, hEp⟩ := (h.1 tid tcb rid hT hP).1
     have hs : tcb.ipcStateCode = tcb.ipcState.stateCode := by
@@ -1162,7 +1159,7 @@ theorem finaliseReplyUnstash_eq_of_stasher {st : SystemState}
   unfold finaliseReplyUnstash
   rw [if_neg hNz, hEq, show (⟨tid.val⟩ : SeLe4n.ThreadId) = tid from rfl, hT]
   dsimp only
-  rw [if_pos (by rw [hCode, hState]; simp; rfl)]
+  rw [if_pos (by simp only [hState, Bool.and_eq_true, beq_self_eq_true, true_and]; exact hCode)]
 
 /-- **…and leaves the state when no thread stashes the reply**, as the scan
 finding no stasher would. -/
@@ -1179,12 +1176,8 @@ theorem finaliseReplyUnstash_eq_self_of_no_stasher {st : SystemState}
       split
       · rename_i hC
         exfalso
-        apply hNone ⟨r.stasherCode⟩ t hT
-        have e : t.pendingReceiveReplyCode = rid.val + 1 := by
-          have := beq_iff_eq.mp ((Bool.and_eq_true _ _).mp hC).2
-          rw [this]; rfl
-        simp only [TCB.pendingReceiveReply, e]
-        rfl
+        exact hNone ⟨r.stasherCode⟩ t hT
+          ((SeLe4n.ReplyId.linkIs_iff _ _).mp ((Bool.and_eq_true _ _).mp hC).2)
       · rfl
     · rfl
 

@@ -1200,8 +1200,8 @@ theorem endpointReceiveDual_confinedToBootCore (st st' : SystemState)
                 simp only [hGet] at hStep
                 split at hStep
                 · cases hStash : storeObject receiver.toObjId
-                      (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                      (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                      (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                      (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                   | error e => simp [hStash] at hStep
                   | ok pairS =>
                     simp only [hStash, Except.ok.injEq, Prod.mk.injEq] at hStep
@@ -1211,7 +1211,7 @@ theorem endpointReceiveDual_confinedToBootCore (st st' : SystemState)
                     refine observableSlotsConfinedToCore_trans hEnqC ?_
                     refine observableSlotsConfinedToCore_trans hStoreC ?_
                     refine observableSlotsConfinedToCore_trans
-                      (recordReplyStasher_confinedToCore st2 (SeLe4n.ReplyId.optCode replyId) receiver bootCoreId) ?_
+                      (recordReplyStasher_confinedToCore st2 (SeLe4n.ReplyId.linkCode replyId) receiver bootCoreId) ?_
                     refine observableSlotsConfinedToCore_trans
                       (storeObject_confinedToCore _ pairS.2 receiver.toObjId _ bootCoreId
                         hStash) ?_

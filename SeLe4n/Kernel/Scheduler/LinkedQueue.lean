@@ -21,27 +21,31 @@ describe (`IsQueue`), and the two edits the run queue performs — appending a
 thread and unlinking one — are proven to produce the queue of `l ++ [y]` and of
 `l` without the thread, given only what the edit wrote at each member.
 
-A link is a thread code (`code t = t.val + 1`, `0` for none), the encoding
-`ThreadId.optCode` uses, so a link field is a scalar.
+A link is the thread's id itself, `0` for none (`ThreadId.linkCode`), as seL4
+stores a pointer: no member of a queue is the reserved id (`IsQueue`'s last
+clause), so a link is read and written with no arithmetic.
 -/
 
 namespace SeLe4n.Kernel.LinkedQueue
 
 open SeLe4n
 
-/-- The scalar code of a thread: `ThreadId.optCode (some t)`. -/
-@[inline] def code (t : ThreadId) : Nat := t.val + 1
+/-- The link word of a thread: its id, `ThreadId.linkCode (some t)`. -/
+@[inline] def code (t : ThreadId) : Nat := t.val
 
-theorem code_ne_zero (t : ThreadId) : code t ≠ 0 := Nat.succ_ne_zero _
+theorem code_ne_zero {t : ThreadId} (h : t.val ≠ 0) : code t ≠ 0 := h
 
 theorem code_inj {a b : ThreadId} (h : code a = code b) : a = b := by
-  cases a; cases b; simp only [code] at h; congr; omega
+  cases a; cases b; simp only [code] at h; congr
 
-/-- The thread a nonzero code stands for. -/
-@[inline] def decode (c : Nat) : ThreadId := ⟨c - 1⟩
+/-- The thread a nonzero link word names. -/
+@[inline] def decode (c : Nat) : ThreadId := ⟨c⟩
 
-@[simp] theorem decode_code (t : ThreadId) : decode (code t) = t := by
-  cases t; simp [decode, code]
+@[simp] theorem decode_code (t : ThreadId) : decode (code t) = t := rfl
+
+/-- The one thread whose link word is `0` is the reserved id. -/
+theorem eq_reserved {t : ThreadId} (h : t.val = 0) : t = ⟨0⟩ := by
+  cases t; cases h; rfl
 
 /-- The code of `l`'s last element, `pre` when `l` is empty. -/
 def lastCode (pre : Nat) (l : List ThreadId) : Nat := l.foldl (fun _ x => code x) pre
@@ -110,17 +114,20 @@ theorem linked_congr {f g : ThreadId → Nat} {pre : Nat} {l : List ThreadId}
     simp only [linked_cons, h x (List.mem_cons_self ..),
       ih (fun y hy => h y (List.mem_cons_of_mem _ hy))]
 
-theorem lastCode_eq_zero_iff (l : List ThreadId) : lastCode 0 l = 0 ↔ l = [] := by
+theorem lastCode_eq_zero_iff {l : List ThreadId} (h0 : ∀ x ∈ l, x.val ≠ 0) :
+    lastCode 0 l = 0 ↔ l = [] := by
   constructor
   · intro h
-    rcases lastCode_cases 0 l with h0 | ⟨x, _, hx⟩
+    rcases lastCode_cases 0 l with h0' | ⟨x, hxl, hx⟩
     · cases l with
       | nil => rfl
       | cons y r =>
-        rcases lastCode_cases (code y) r with h1 | ⟨z, _, hz⟩
-        · simp only [lastCode_cons, h1] at h; exact absurd h (code_ne_zero y)
-        · simp only [lastCode_cons] at h; rw [hz] at h; exact absurd h (code_ne_zero z)
-    · rw [hx] at h; exact absurd h (code_ne_zero x)
+        rcases lastCode_cases (code y) r with h1 | ⟨z, hzr, hz⟩
+        · simp only [lastCode_cons, h1] at h
+          exact absurd h (code_ne_zero (h0 y (List.mem_cons_self ..)))
+        · simp only [lastCode_cons] at h; rw [hz] at h
+          exact absurd h (code_ne_zero (h0 z (List.mem_cons_of_mem _ hzr)))
+    · rw [hx] at h; exact absurd h (code_ne_zero (h0 x hxl))
   · rintro rfl; rfl
 
 /-- On a nonempty list `lastCode` does not read its default. -/
@@ -132,9 +139,15 @@ theorem lastCode_of_ne_nil {l : List ThreadId} (h : l ≠ []) (a b : Nat) :
 
 /-- `l` is the queue whose forward links are `nx`, whose backward links are
 `pv`, whose first element has code `head` and whose last has code `tail` (both
-`0` for the empty queue). -/
+`0` for the empty queue), and none of whose members is the reserved id, the
+word that stands for no link. -/
 def IsQueue (nx pv : ThreadId → Nat) (head tail : Nat) (l : List ThreadId) : Prop :=
-  head = lastCode 0 l.reverse ∧ tail = lastCode 0 l ∧ Linked pv 0 l ∧ Linked nx 0 l.reverse
+  head = lastCode 0 l.reverse ∧ tail = lastCode 0 l ∧ Linked pv 0 l ∧ Linked nx 0 l.reverse ∧
+    ∀ x ∈ l, x.val ≠ 0
+
+/-- No member of a queue is the reserved id. -/
+theorem IsQueue.ne_zero {nx pv : ThreadId → Nat} {head tail : Nat} {l : List ThreadId}
+    (h : IsQueue nx pv head tail l) {x : ThreadId} (hx : x ∈ l) : x.val ≠ 0 := h.2.2.2.2 x hx
 
 theorem isQueue_nil (nx pv : ThreadId → Nat) : IsQueue nx pv 0 0 [] := by
   simp [IsQueue]
@@ -152,13 +165,14 @@ theorem isQueue_append {nx pv nx' pv' : ThreadId → Nat} {head tail : Nat}
     {l : List ThreadId} {y : ThreadId}
     (hq : IsQueue nx pv head tail l) (hnd : l.Nodup)
     (hnx : ∀ x ∈ l, nx' x = if code x = tail then code y else nx x) (hnxy : nx' y = 0)
-    (hpv : ∀ x ∈ l, pv' x = pv x) (hpvy : pv' y = tail) :
+    (hpv : ∀ x ∈ l, pv' x = pv x) (hpvy : pv' y = tail) (hy : y.val ≠ 0) :
     IsQueue nx' pv' (if tail = 0 then code y else head) (code y) (l ++ [y]) := by
-  obtain ⟨hH, hT, hP, hN⟩ := hq
-  refine ⟨?_, by simp, ?_, ?_⟩
+  obtain ⟨hH, hT, hP, hN, h0⟩ := hq
+  refine ⟨?_, by simp, ?_, ?_, ?_⟩
   · rcases List.eq_nil_or_concat l with rfl | ⟨L, b, rfl⟩
     · simp [hT]
-    · have hne : tail ≠ 0 := by rw [hT]; simp [List.concat_eq_append]; exact code_ne_zero b
+    · have hne : tail ≠ 0 := by
+        rw [hT]; simp [List.concat_eq_append]; exact code_ne_zero (h0 b (by simp))
       rw [if_neg hne, hH]
       simp only [List.concat_eq_append, List.reverse_append, List.reverse_cons, List.reverse_nil,
         List.nil_append, List.singleton_append, lastCode_cons]
@@ -182,6 +196,10 @@ theorem isQueue_append {nx pv nx' pv' : ThreadId → Nat} {head tail : Nat}
         have hxb : x = b := code_inj (hc.trans hT)
         have := (List.nodup_append.mp hnd).2.2 x hxL b (by simp)
         exact this hxb
+  · intro x hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact h0 x hx
+    · rw [List.mem_singleton.mp hx]; exact hy
 
 /-- A queue read backwards is the queue of the reversed list, with the two
 directions' links and the two ends exchanged. -/
@@ -189,7 +207,8 @@ theorem isQueue_reverse {nx pv : ThreadId → Nat} {head tail : Nat} {l : List T
     IsQueue nx pv head tail l ↔ IsQueue pv nx tail head l.reverse := by
   unfold IsQueue
   rw [List.reverse_reverse]
-  exact ⟨fun ⟨a, b, c, d⟩ => ⟨b, a, d, c⟩, fun ⟨a, b, c, d⟩ => ⟨b, a, d, c⟩⟩
+  exact ⟨fun ⟨a, b, c, d, e⟩ => ⟨b, a, d, c, fun x hx => e x (List.mem_reverse.mp hx)⟩,
+    fun ⟨a, b, c, d, e⟩ => ⟨b, a, d, c, fun x hx => e x (List.mem_reverse.mpr hx)⟩⟩
 
 /-- Prepending `y` to the queue `l` (WS-ZA ZA6.29, seL4's `tcbSchedEnqueue`):
 `y` points forward at the old head and back at nothing, the old head points
@@ -199,11 +218,11 @@ theorem isQueue_cons {nx pv nx' pv' : ThreadId → Nat} {head tail : Nat}
     {l : List ThreadId} {y : ThreadId}
     (hq : IsQueue nx pv head tail l) (hnd : l.Nodup)
     (hpv : ∀ x ∈ l, pv' x = if code x = head then code y else pv x) (hpvy : pv' y = 0)
-    (hnx : ∀ x ∈ l, nx' x = nx x) (hnxy : nx' y = head) :
+    (hnx : ∀ x ∈ l, nx' x = nx x) (hnxy : nx' y = head) (hy : y.val ≠ 0) :
     IsQueue nx' pv' (code y) (if head = 0 then code y else tail) (y :: l) := by
   have hr := isQueue_append (isQueue_reverse.mp hq) (List.pairwise_reverse.mpr (hnd.imp Ne.symm))
     (fun x hx => hpv x (List.mem_reverse.mp hx)) hpvy
-    (fun x hx => hnx x (List.mem_reverse.mp hx)) hnxy
+    (fun x hx => hnx x (List.mem_reverse.mp hx)) hnxy hy
   rw [← List.reverse_cons] at hr
   exact isQueue_reverse.mpr hr
 
@@ -248,7 +267,10 @@ theorem isQueue_unlink {nx pv nx' pv' : ThreadId → Nat} {head tail : Nat}
     (hpv : ∀ z ∈ A ++ B, pv' z = if code z = nx x then pv x else pv z) :
     IsQueue nx' pv' (if pv x = 0 then nx x else head) (if nx x = 0 then pv x else tail)
       (A ++ B) := by
-  obtain ⟨hH, hT, hP, hN⟩ := hq
+  obtain ⟨hH, hT, hP, hN, h0⟩ := hq
+  have h0A : ∀ z ∈ A, z.val ≠ 0 := fun z hz => h0 z (List.mem_append_left _ hz)
+  have h0B : ∀ z ∈ B, z.val ≠ 0 :=
+    fun z hz => h0 z (List.mem_append_right _ (List.mem_cons_of_mem _ hz))
   have hpvx : pv x = lastCode 0 A := linked_mid hP
   have hNr : Linked nx 0 (B.reverse ++ x :: A.reverse) := by
     simpa [List.reverse_append] using hN
@@ -260,18 +282,18 @@ theorem isQueue_unlink {nx pv nx' pv' : ThreadId → Nat} {head tail : Nat}
     intro z hz hc
     rw [hpvx] at hc
     rcases lastCode_cases 0 A with h0 | ⟨a, ha, h⟩
-    · rw [h0] at hc; exact code_ne_zero z hc
+    · rw [h0] at hc; exact code_ne_zero (h0B z hz) hc
     · rw [h] at hc; exact hAB a ha z hz (code_inj hc).symm
   have F2 : ∀ z ∈ A, code z ≠ nx x := by
     intro z hz hc
     rw [hnxx] at hc
     rcases lastCode_cases 0 B.reverse with h0 | ⟨b, hb, h⟩
-    · rw [h0] at hc; exact code_ne_zero z hc
+    · rw [h0] at hc; exact code_ne_zero (h0A z hz) hc
     · rw [h] at hc; exact hAB z hz b (List.mem_reverse.mp hb) (code_inj hc)
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, fun z hz => ?_⟩
   · by_cases hA0 : pv x = 0
     · rw [if_pos hA0]
-      rw [hpvx, lastCode_eq_zero_iff] at hA0; subst hA0
+      rw [hpvx, lastCode_eq_zero_iff h0A] at hA0; subst hA0
       simpa using hnxx
     · rw [if_neg hA0, hH]
       have hAne : A ≠ [] := fun h => hA0 (by rw [hpvx, h]; rfl)
@@ -281,7 +303,8 @@ theorem isQueue_unlink {nx pv nx' pv' : ThreadId → Nat} {head tail : Nat}
       exact lastCode_of_ne_nil hArne _ _
   · by_cases hB0 : nx x = 0
     · rw [if_pos hB0]
-      rw [hnxx, lastCode_eq_zero_iff, List.reverse_eq_nil_iff] at hB0; subst hB0
+      rw [hnxx, lastCode_eq_zero_iff (fun z hz => h0B z (List.mem_reverse.mp hz)),
+        List.reverse_eq_nil_iff] at hB0; subst hB0
       simpa using hpvx
     · rw [if_neg hB0, hT]
       have hBne : B ≠ [] := fun h => hB0 (by rw [hnxx, h]; rfl)
@@ -312,35 +335,39 @@ theorem isQueue_unlink {nx pv nx' pv' : ThreadId → Nat} {head tail : Nat}
         have hza : z = a := code_inj (hc.trans hca.symm)
         simp only [List.concat_eq_append] at hndA
         exact (List.nodup_append.mp hndA).2.2 z hzA0 a (by simp) hza
+  · rcases List.mem_append.mp hz with hz | hz
+    · exact h0A z hz
+    · exact h0B z hz
 
 /-- The threads read from code `c` forward along `nx`, at most `fuel` of them;
 reading stops at a `0` link. -/
 def walk (nx : ThreadId → Nat) : Nat → Nat → List ThreadId
   | 0, _ => []
-  | _ + 1, 0 => []
-  | n + 1, c + 1 => ⟨c⟩ :: walk nx n (nx ⟨c⟩)
+  | n + 1, c => if c = 0 then [] else ⟨c⟩ :: walk nx n (nx ⟨c⟩)
 
 @[simp] theorem walk_zero_code (nx : ThreadId → Nat) (n : Nat) : walk nx n 0 = [] := by
-  cases n <;> rfl
+  cases n <;> simp [walk]
 
-theorem walk_succ_code (nx : ThreadId → Nat) (n : Nat) (x : ThreadId) :
-    walk nx (n + 1) (code x) = x :: walk nx n (nx x) := rfl
+theorem walk_succ_code (nx : ThreadId → Nat) (n : Nat) {x : ThreadId} (hx : x.val ≠ 0) :
+    walk nx (n + 1) (code x) = x :: walk nx n (nx x) := by
+  simp only [walk, code, if_neg hx]
 
 /-- Reading a queue from its head with at least as much fuel as it has members
 gives the queue. -/
 theorem walk_of_linked {nx : ThreadId → Nat} :
     ∀ (l : List ThreadId) (n : Nat), Linked nx 0 l.reverse → l.length ≤ n →
-      walk nx n (lastCode 0 l.reverse) = l
-  | [], n, _, _ => by simp
-  | x :: r, n, h, hn => by
+      (∀ x ∈ l, x.val ≠ 0) → walk nx n (lastCode 0 l.reverse) = l
+  | [], n, _, _, _ => by simp
+  | x :: r, n, h, hn, h0 => by
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by simp at hn; omega⟩
     simp only [List.reverse_cons] at h ⊢
     rw [linked_append] at h
-    rw [lastCode_append_single, walk_succ_code, h.2.1]
-    exact congrArg _ (walk_of_linked r m h.1 (by simp at hn; omega))
+    rw [lastCode_append_single, walk_succ_code _ _ (h0 x (List.mem_cons_self ..)), h.2.1]
+    exact congrArg _ (walk_of_linked r m h.1 (by simp at hn; omega)
+      (fun z hz => h0 z (List.mem_cons_of_mem _ hz)))
 
 theorem IsQueue.walk_eq {nx pv : ThreadId → Nat} {head tail : Nat} {l : List ThreadId}
     (hq : IsQueue nx pv head tail l) {n : Nat} (hn : l.length ≤ n) : walk nx n head = l := by
-  rw [hq.1]; exact walk_of_linked l n hq.2.2.2 hn
+  rw [hq.1]; exact walk_of_linked l n hq.2.2.2.1 hn hq.2.2.2.2
 
 end SeLe4n.Kernel.LinkedQueue

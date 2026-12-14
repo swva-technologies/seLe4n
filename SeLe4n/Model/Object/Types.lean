@@ -2086,7 +2086,7 @@ structure TCB where
       `none` = no outstanding reply object.  The default keeps every existing TCB
       construction and the boot trace byte-identical.
 
-      WS-ZA ZA4.7: stored as a scalar code (`SeLe4n.ReplyId.optCode`) and read
+      WS-ZA ZA4.7: stored as a scalar code (`SeLe4n.ReplyId.linkCode`) and read
       through the derived view `TCB.replyObject`, so linking a reply builds no
       cell. -/
   replyObjectCode : Nat := 0
@@ -2567,9 +2567,14 @@ by `rfl`.  Written as `pipBoostCode := SeLe4n.Priority.optCode p`. -/
 /-- WS-ZA ZA4.7: the reply object of this thread's outstanding call, read from
 its code.  Reducible, as `TCB.ipcState` is, so a record update that leaves the
 code alone reads the old value by `rfl`.  Written as
-`replyObjectCode := SeLe4n.ReplyId.optCode r`. -/
+`replyObjectCode := SeLe4n.ReplyId.linkCode r`. -/
 @[reducible, inline] def TCB.replyObject (t : TCB) : Option SeLe4n.ReplyId :=
-  SeLe4n.ReplyId.ofOptCode t.replyObjectCode
+  SeLe4n.ReplyId.ofLinkCode t.replyObjectCode
+
+/-- A thread's reply link never names the reserved reply id. -/
+theorem TCB.replyObject_ne_reserved {t : TCB} {r : SeLe4n.ReplyId} (h : t.replyObject = some r) :
+    r ≠ ⟨0⟩ := by
+  rintro rfl; exact SeLe4n.ReplyId.ofLinkCode_ne_reserved _ h
 
 /-- **The thread's fault-handler capability**, the one its fault-handler slot
 holds (`TCB.faultHandlerSlot`, seL4-MCS's `tcbFaultHandler`), `none` when the
@@ -2592,9 +2597,9 @@ scBindingOwnerCode := SchedContextBinding.ownerCode b`. -/
   SeLe4n.Kernel.SchedContextBinding.ofCodes t.scBindingScCode t.scBindingOwnerCode
 
 /-- WS-ZA ZA4.7: the reply object a server stashed on its receive, read from its
-code.  Written as `pendingReceiveReplyCode := SeLe4n.ReplyId.optCode r`. -/
+code.  Written as `pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode r`. -/
 @[reducible, inline] def TCB.pendingReceiveReply (t : TCB) : Option SeLe4n.ReplyId :=
-  SeLe4n.ReplyId.ofOptCode t.pendingReceiveReplyCode
+  SeLe4n.ReplyId.ofLinkCode t.pendingReceiveReplyCode
 
 /-- WS-ZA ZA4.7: the thread's IPC state, read from its two codes.  Reducible,
 so a record update that leaves both codes alone reads the old state by `rfl`
@@ -2762,10 +2767,10 @@ record update leaving the slots alone reads the old roots. -/
     (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
 
 @[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).replyObject = SeLe4n.ReplyId.ofOptCode f24 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
 
 @[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).pendingReceiveReply = SeLe4n.ReplyId.ofOptCode f25 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
 
 theorem TCB.ofCodes_ipcCodes (t : TCB) :
     ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode = t.ipcState := rfl
@@ -3593,12 +3598,12 @@ theorem TCB.ext {a b : TCB}
   obtain ⟨hIpcO, hIpcS⟩ := TCB.ipcState_ext hIpc
   clear hIpc
   have hReplyC : a.replyObjectCode = b.replyObjectCode := by
-    rw [← SeLe4n.ReplyId.optCode_ofOptCode a.replyObjectCode,
-      ← SeLe4n.ReplyId.optCode_ofOptCode b.replyObjectCode]
+    rw [← SeLe4n.ReplyId.linkCode_ofLinkCode a.replyObjectCode,
+      ← SeLe4n.ReplyId.linkCode_ofLinkCode b.replyObjectCode]
     exact congrArg _ hReply
   have hPendReplyC : a.pendingReceiveReplyCode = b.pendingReceiveReplyCode := by
-    rw [← SeLe4n.ReplyId.optCode_ofOptCode a.pendingReceiveReplyCode,
-      ← SeLe4n.ReplyId.optCode_ofOptCode b.pendingReceiveReplyCode]
+    rw [← SeLe4n.ReplyId.linkCode_ofLinkCode a.pendingReceiveReplyCode,
+      ← SeLe4n.ReplyId.linkCode_ofLinkCode b.pendingReceiveReplyCode]
     exact congrArg _ hPendReply
   have hBnC : a.boundNotificationCode = b.boundNotificationCode := by
     rw [← SeLe4n.ObjId.optCode_ofOptCode a.boundNotificationCode,

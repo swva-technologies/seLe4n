@@ -354,21 +354,21 @@ theorem replyCallerCancelAdmitted_eq (c : SeLe4n.ThreadId) (t : TCB) :
     replyCallerCancelAdmitted s' c t = replyCallerCancelAdmitted s c t := by
   unfold replyCallerCancelAdmitted
   simp only [SystemState.getObject?_eq_getElem]
-  cases e : s.objects[(⟨t.replyObjectCode - 1⟩ : SeLe4n.ObjId)]? with
+  cases e : s.objects[(⟨t.replyObjectCode⟩ : SeLe4n.ObjId)]? with
   | some o =>
     cases o with
     | reply r =>
       rw [(h.reply _ r).mpr e]; dsimp only
       rw [h.replyCallerCuttable_eq]
     | _ =>
-      cases e' : s'.objects[(⟨t.replyObjectCode - 1⟩ : SeLe4n.ObjId)]? with
+      cases e' : s'.objects[(⟨t.replyObjectCode⟩ : SeLe4n.ObjId)]? with
       | none => rfl
       | some o' =>
         cases o' with
         | reply rr => rw [(h.reply _ rr).mp e'] at e; cases e
         | _ => rfl
   | none =>
-    cases e' : s'.objects[(⟨t.replyObjectCode - 1⟩ : SeLe4n.ObjId)]? with
+    cases e' : s'.objects[(⟨t.replyObjectCode⟩ : SeLe4n.ObjId)]? with
     | none => rfl
     | some o' =>
       cases o' with

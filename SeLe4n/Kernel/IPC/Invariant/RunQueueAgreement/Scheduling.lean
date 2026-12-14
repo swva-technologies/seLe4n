@@ -331,7 +331,7 @@ theorem preemptCurrentOnCore_queuedOn_imp {st : SystemState} {c : Concurrency.Co
           obtain ⟨rfl, hA⟩ := hx
           unfold SystemState.runEnqueueAdmits at hA
           exact .inr ⟨hCur, of_decide_eq_true h, fun e => hNe (by rw [e]; exact beq_self_eq_true _),
-            by simpa using ((Bool.and_eq_true _ _).mp hA).1⟩
+            by simpa using ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp hA).1).2⟩
         · left
           rw [SystemState.queuedOn_eq_runLinkOn,
             SystemState.runLinkOn_rewriteObject_tcb
@@ -1116,7 +1116,8 @@ theorem migrateRunQueueOnAffinityChange_runQueueLinkStage (st : SystemState)
               (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ _ _)))
         have hS := (RunQueueStage.runRemoveOnCore st fromCore tid).1 hInv hR
         refine ⟨SystemState.runEnqueueAdmitted_objects_invExt _ _ _ _ hS.1,
-          SystemState.runEnqueueAdmitted_refined hS.2 ?_ ?_⟩
+          SystemState.runEnqueueAdmitted_refined hS.2 ?_
+            (RunQueue.ne_zero_of_contains _ ((hR fromCore).contains_of_runCoreCode hTcb hC)) ?_⟩
         · rw [SystemState.runRemoveOnCore_getTcb?_isSome, hTcb]; rfl
         · intro c' hc'
           by_cases hf : c' = fromCore

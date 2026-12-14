@@ -86,7 +86,7 @@ borrowed (`replyRecvAfterReplyLegCode_spec`). -/
     (rid : SeLe4n.ReplyId) (grant : Bool) : Nat :=
   match st.getTcb? c with
   | some ct =>
-      if ct.replyObjectCode == rid.val + 1 && (st.getReply? rid).isSome &&
+      if SeLe4n.ReplyId.linkIs ct.replyObjectCode rid && (st.getReply? rid).isSome &&
           !threadHasPendingFault st c && replyRecvReplyInertW st tid c grant then
         if ReplyRecvArm.rendezvous.legGuard st tid c rid ct then 1
         else if ReplyRecvArm.donated.legGuard st tid c rid ct then 2
@@ -112,14 +112,14 @@ theorem replyRecvAfterReplyLegCode_spec {st : SystemState} {tid c : SeLe4n.Threa
   rw [hTc] at h
   simp only at h ⊢
   have hCT : st.objects[c.toObjId]? = some (.tcb ct) := (SystemState.getTcb?_eq_some_iff _ _ _).mp hTc
-  by_cases hG : (ct.replyObjectCode == rid.val + 1 && (st.getReply? rid).isSome &&
+  by_cases hG : (SeLe4n.ReplyId.linkIs ct.replyObjectCode rid && (st.getReply? rid).isSome &&
       !threadHasPendingFault st c && replyRecvReplyInertW st tid c grant) = true
   · have hG' := hG
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG'
     obtain ⟨⟨⟨hRO, hRpS⟩, hF⟩, hIn⟩ := hG'
     obtain ⟨rp, hRp⟩ := Option.isSome_iff_exists.mp hRpS
     have hRO' : ct.replyObject = some rid := by
-      simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
+      exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
     have fin : ∀ arm : ReplyRecvArm, arm.legGuard st tid c rid ct = true →
         ∃ (ct' : TCB) (rp : Reply),
           arm.LegAdmits ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c

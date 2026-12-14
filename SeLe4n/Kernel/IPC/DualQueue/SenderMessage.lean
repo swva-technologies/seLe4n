@@ -739,7 +739,7 @@ theorem callRendezvousLinks_of_stash {st : SystemState} {receiver : SeLe4n.Threa
   rw [hT]
   have hNz : rt.pendingReceiveReplyCode ≠ 0 := by
     intro h0
-    simp [TCB.pendingReceiveReply, h0, SeLe4n.ReplyId.ofOptCode] at hRid
+    simp [TCB.pendingReceiveReply, h0, SeLe4n.ReplyId.ofLinkCode] at hRid
   simp [hNz]
 
 /-- **Whether a fault sent through this handler capability is linked to the

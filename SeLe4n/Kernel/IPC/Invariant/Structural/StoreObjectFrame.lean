@@ -107,7 +107,7 @@ theorem linkCallerReply_preserves_dualQueueSystemInvariant
         have hTcbPre : st1.objects[caller.toObjId]? = some (.tcb tcb) :=
           (SystemState.getTcb?_eq_some_iff st1 caller tcb).mp hT
         exact storeObject_tcb_preserves_dualQueueSystemInvariant_of_queueAgree
-          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } rfl rfl rfl
+          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } rfl rfl rfl
           hTcbPre hObjInv1 hStep hInv1
       · simp at hStep
 
@@ -601,21 +601,21 @@ theorem endpointReceiveDual_preserves_dualQueueSystemInvariant
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
                   simp only [hStash, Except.ok.injEq, Prod.mk.injEq] at hStep
                   obtain ⟨-, rfl⟩ := hStep
-                  have hTcbPre : (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId)
+                  have hTcbPre : (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId)
                       receiver).objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.recordReplyStasher_getElem?_tcb_iff _ _ _ hObjInv2).mpr
                       ((SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR)
                   exact removeRunnable_preserves_dualQueueSystemInvariant _ _
                     (storeObject_tcb_preserves_dualQueueSystemInvariant_of_queueAgree
                       _ stStashed receiver.toObjId rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } rfl rfl rfl
+                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } rfl rfl rfl
                       hTcbPre (SystemState.recordReplyStasher_objects_invExt _ _ _ hObjInv2) hStash
                       (recordReplyStasher_of_store hInv2 (fun _ _ _ hR hS =>
                         storeObject_reply_preserves_dualQueueSystemInvariant _ _ _ _ hObjInv2 hS
@@ -2572,8 +2572,8 @@ theorem endpointReceiveDual_preserves_pendingMessagesSatisfy
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -2582,7 +2582,7 @@ theorem endpointReceiveDual_preserves_pendingMessagesSatisfy
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                   -- The stash store leaves `pendingMessage` unchanged.
                   have hInv3 : pendingMessagesSatisfy P stStashed := by
                     intro t tcb' m hObjT hPend
@@ -2754,8 +2754,8 @@ theorem endpointReceiveDual_preserves_badgeWellFormed
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -2763,12 +2763,12 @@ theorem endpointReceiveDual_preserves_badgeWellFormed
                   obtain ⟨_, hEq⟩ := hStep; subst hEq
                   obtain ⟨hNtfn, hCap⟩ := hInv2
                   have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
-                  have hNtfnR := recordReplyStasher_of_store (code := SeLe4n.ReplyId.optCode replyId)
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
+                  have hNtfnR := recordReplyStasher_of_store (code := SeLe4n.ReplyId.linkCode replyId)
                     (recv := receiver) hNtfn (fun _ _ _ _ hS =>
                       storeObject_nonNotification_preserves_notificationBadgesWellFormed
                         _ _ _ _ hNtfn hObjInv2 hS (fun ntfn h => by cases h))
-                  have hCapR := recordReplyStasher_of_store (code := SeLe4n.ReplyId.optCode replyId)
+                  have hCapR := recordReplyStasher_of_store (code := SeLe4n.ReplyId.linkCode replyId)
                     (recv := receiver) hCap (fun _ r _ hR hS =>
                       storeObject_preserves_capabilityBadgesWellFormed _ _ _ _ hCap hObjInv2 hS
                         (fun s c h => ⟨_, hR, by simp [KernelObject.slotCap] at h⟩))

@@ -209,15 +209,15 @@ reply code `n` as its stash — what `SystemState.replyStashedAt` asks of the
 thread a Reply records. -/
 @[inline] def stasherTestAt (s : SystemState) (x : SeLe4n.ThreadId) (n : Nat) : Bool :=
   match s.getTcb? x with
-  | some t => t.ipcStateCode == 1 && t.pendingReceiveReplyCode == n
+  | some t => t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨n⟩
   | none => false
 
 theorem replyStashedAt_eq_stasherTestAt (s : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) :
     s.replyStashedAt rid r = (match r.stasherCode with
       | 0 => false
-      | k + 1 => stasherTestAt s (⟨k + 1⟩ : SeLe4n.ThreadId) (rid.val + 1)) := by
+      | k + 1 => stasherTestAt s (⟨k + 1⟩ : SeLe4n.ThreadId) rid.val) := by
   unfold SystemState.replyStashedAt stasherTestAt
-  cases r.stasherCode <;> rfl
+  cases r.stasherCode <;> simp <;> rfl
 
 /-- Objects that agree off their run-queue links agree on the stasher test: it
 reads a thread's state and stash codes, which no run-queue link holds. -/
@@ -392,9 +392,12 @@ theorem receiveReturnSchedContext_receiveGuard (blocks : Bool) (S : SystemState)
       cases rid? with
       | none => exact id
       | some rid =>
-        simp only [SeLe4n.ReplyId.optCode, replyRecordsInPlace, Bool.and_eq_true]
-        rintro ⟨a, b⟩
-        exact ⟨(hKF _).trans a, storeLeavesIndexAndTypes_of_frame hV b⟩
+        simp only [SeLe4n.ReplyId.linkCode, replyRecordsInPlace]
+        by_cases h0 : rid.val = 0
+        · simp only [h0, ↓reduceIte]; exact id
+        · simp only [h0, ↓reduceIte, Bool.and_eq_true]
+          rintro ⟨a, b⟩
+          exact ⟨(hKF _).trans a, storeLeavesIndexAndTypes_of_frame hV b⟩
 
 end ReplyRecvInPlace
 

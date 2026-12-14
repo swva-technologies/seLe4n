@@ -209,7 +209,7 @@ holding no reply object, the reply object free, and no SchedContext donated. -/
    | some ct => ct.replyObject.isNone && callDonatesNothing ct rt
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => rp.isFree
+   | some rp => rp.isFree && !rid.isReserved
    | none => false)
 
 /-- `callWakesInPlace` as it is compiled: the receiver's successor asked of its
@@ -227,9 +227,7 @@ is built for a receiver with a successor (`callWakesInPlace_eq_impl`). -/
   (match st.getTcb? caller with
    | some ct => ct.replyObject.isNone && callDonatesNothing ct rt
    | none => false) &&
-  (match st.getReply? rid with
-   | some rp => rp.isFree
-   | none => false)
+  st.replyLinkable rid
 
 @[csimp] theorem callWakesInPlace_eq_impl : @callWakesInPlace = @callWakesInPlaceImpl := by
   funext st endpointId caller r rt rid
@@ -248,7 +246,7 @@ its core and queued on the receiver's reply waiters. -/
   let s3 := enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
   let s5 := (s3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
     (replyWithCaller caller)
-  let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb r
+  let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
     (fun t => { t with pendingReceiveReplyCode := 0 })
   (removeRunnableOnCore s7 caller core).linkReplyWaiter caller r
 
@@ -273,7 +271,7 @@ donation's checks). -/
    | some ct => ct.replyObject.isNone
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => rp.isFree
+   | some rp => rp.isFree && !rid.isReserved
    | none => false)
 
 /-- `callTakesReplyInPlace` as it is compiled: the receiver's successor asked
@@ -291,9 +289,7 @@ of its link code, so no `some` cell is built for it
   (match st.getTcb? caller with
    | some ct => ct.replyObject.isNone
    | none => false) &&
-  (match st.getReply? rid with
-   | some rp => rp.isFree
-   | none => false)
+  st.replyLinkable rid
 
 @[csimp] theorem callTakesReplyInPlace_eq_impl :
     @callTakesReplyInPlace = @callTakesReplyInPlaceImpl := by
@@ -367,7 +363,7 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
       exact ⟨ct, (SystemState.getTcb?_eq_some_iff _ _ _).mp hCo, hCT⟩
     · cases hCT
   obtain ⟨rp, hRo, hFree⟩ : ∃ rp, st.objects[rid.toObjId]? = some (.reply rp) ∧
-      rp.isFree = true := by
+      (rp.isFree && !rid.isReserved) = true := by
     split at hRp
     · next rp hRo => exact ⟨rp, (SystemState.getReply?_eq_some_iff _ _ _).mp hRo, hRp⟩
     · cases hRp
@@ -518,20 +514,20 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
   have hFC5 := (hK5 _).trans hFC
   have hFR5 := (hK5 _).trans hFH
   have hSt6 : storeObject caller.toObjId
-      (.tcb { callCallerTcb endpointId r ct3 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) S5 =
-      .ok ((), S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })) := by
+      (.tcb { callCallerTcb endpointId r ct3 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) S5 =
+      .ok ((), S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })) := by
     rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL5 hLC),
       SystemState.updateTcb_eq_of_some hT5c]
-  have hT6r : (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).getTcb? r =
+  have hT6r : (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).getTcb? r =
       some rt3 :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr
       ((updateTcb_get?_ne_of_findsKey _ hT5c hFC5 hNeCR).trans
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT5r))
   have hSt7 : storeObject r.toObjId (.tcb { rt3 with pendingReceiveReplyCode := 0 })
-      (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })) =
-      .ok ((), (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb r
+      (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })) =
+      .ok ((), (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
         (fun t => { t with pendingReceiveReplyCode := 0 })) := by
-    have hL6 := updateTcb_storeLeaves (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hT5c hFC5
+    have hL6 := updateTcb_storeLeaves (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hT5c hFC5
       (hL5 hLH)
     rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL6),
       SystemState.updateTcb_eq_of_some hT6r]
@@ -558,25 +554,25 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
     simp only [hT4r, Option.bind_some, hrt3rid, hRp4, hFree, ↓reduceIte, hStR, hT5c, hRO5, hSt6,
       hT6r, hSt7]
   · have hT6c := updateTcb_getTcb?_self_of_findsKey
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hT5c hFC5
-    have hFR6 := (updateTcb_findsKey (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hT5c hFC5
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hT5c hFC5
+    have hFR6 := (updateTcb_findsKey (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hT5c hFC5
       r.toObjId).trans hFR5
-    have hK6 : ∀ k, (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).objects.findsKey k =
+    have hK6 : ∀ k, (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).objects.findsKey k =
         st.objects.findsKey k := fun k => (updateTcb_findsKey _ hT5c hFC5 k).trans (hK5 k)
     have hL6 : ∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
-        storeLeavesIndexAndTypes (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })) id ty = true :=
+        storeLeavesIndexAndTypes (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })) id ty = true :=
       fun h => updateTcb_storeLeaves _ hT5c hFC5 (hL5 h)
     have hOk6 : ∀ k o, (∀ t, o ≠ .tcb t) → (∀ e, o ≠ .endpoint e) → k ≠ rid.toObjId →
-        st.objects[k]? = some o → (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).objects[k]? = some o :=
+        st.objects[k]? = some o → (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).objects[k]? = some o :=
       fun k o hnt hne hq hk => (updateTcb_get?_ne_of_findsKey _ hT5c hFC5
         (fun e => by rw [e, hk] at hCo; exact hnt ct (Option.some.inj hCo))).trans
         (hOk5 k o hnt hne hq hk)
-    have hRq6 : (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).objects[rid.toObjId]? =
+    have hRq6 : (S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).objects[rid.toObjId]? =
         some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) :=
       (updateTcb_get?_ne_of_findsKey _ hT5c hFC5 hNeCQ).trans hS5q
-    generalize hS6 : S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = S6 at *
+    generalize hS6 : S5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = S6 at *
     have hT7c : (S6.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 })).getTcb? caller
-        = some { callCallerTcb endpointId r ct3 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } :=
+        = some { callCallerTcb endpointId r ct3 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } :=
       (SystemState.getTcb?_eq_some_iff _ _ _).mpr
         ((updateTcb_get?_ne_of_findsKey _ hT6r hFR6 hNeRC).trans
           ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT6c))
@@ -629,9 +625,10 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
       · have h1 : t'.schedContextBinding = ct3.schedContextBinding :=
           TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding e'
         exact h1.trans hb3
-      · have h1 : t'.replyObject = SeLe4n.ReplyId.ofOptCode (SeLe4n.ReplyId.optCode (some rid)) :=
+      · have h1 : t'.replyObject = SeLe4n.ReplyId.ofLinkCode (SeLe4n.ReplyId.linkCode (some rid)) :=
           TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject e'
-        rw [h1, SeLe4n.ReplyId.ofOptCode_optCode]
+        rw [h1, SeLe4n.ReplyId.ofLinkCode_linkCode _
+          (fun e => SeLe4n.ReplyId.ne_reserved_of_linkable hFree (Option.some.inj e))]
     · obtain ⟨t', h', e'⟩ := hA8.getTcb?_some hT7r
       have h1 : t'.schedContextBinding = rt3.schedContextBinding :=
         TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding e'

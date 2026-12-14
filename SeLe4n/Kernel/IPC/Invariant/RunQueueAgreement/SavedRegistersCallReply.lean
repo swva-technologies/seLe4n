@@ -623,7 +623,7 @@ theorem endpointReceiveDualOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
                 · exact U (.refl hInv)
                 · rename_i stS hS
                   have hR := h2.trans (savedRegsUnwritten.of_recordReplyStasher _
-                    (SeLe4n.ReplyId.optCode replyId) receiver h2.2)
+                    (SeLe4n.ReplyId.linkCode replyId) receiver h2.2)
                   have h3 : savedRegsUnwritten st stS := by
                     refine hR.trans (savedRegsUnwritten.of_storeObject_tcb_after (t := rTcb)
                       ((SystemState.getTcb?_eq_some_iff _ _ _).mp (by

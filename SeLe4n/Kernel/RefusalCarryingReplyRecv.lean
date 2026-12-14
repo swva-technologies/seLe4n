@@ -252,6 +252,8 @@ itself, as the slot holds it, so an arm that answers the caller through the
       else
         match cap.target with
         | .replyCap rid =>
+            -- `lookupReplyCap` refuses the reserved reply id `0`.
+            if rid.val = 0 then onErr (.failedLookup false (.missingCapability 0)) else
             match replyRecvAnsweredCaller? st rid answers with
             | some c => onOk cap rid c cap.badge (cap.rights.mem .grant)
             | none => onNone ()
@@ -302,7 +304,7 @@ them to the rendezvous arm's guard (`replyRecvBlockArmCode_spec`). -/
        (match ct.ipcState with
         | .blockedOnReply _ (some server) => server.val == tid.val
         | _ => false) &&
-       ct.replyObjectCode == rid.val + 1 &&
+       SeLe4n.ReplyId.linkIs ct.replyObjectCode rid &&
        replyWakesInPlace st c ct rid
    | none => false) &&
   (match st.getEndpoint? epId with
@@ -314,7 +316,7 @@ them to the rendezvous arm's guard (`replyRecvBlockArmCode_spec`). -/
    | none => false) &&
   (match st.getReply? rid with
    | some rp => rp.consumedIsFree && !st.replyStashedAt rid rp &&
-       replyRecordsInPlace st (rid.val + 1)
+       replyRecordsInPlace st rid.val
    | none => false)
 
 /-- **The reply-receive's reply leg transfers no capability, decided in place**:
@@ -364,7 +366,7 @@ read is a code. -/
        (match ct.ipcState with
         | .blockedOnReply _ none => true
         | _ => false) &&
-       ct.replyObjectCode == rid.val + 1
+       SeLe4n.ReplyId.linkIs ct.replyObjectCode rid
    | none => false) &&
   replyUnheldPopsInPlace st c rid &&
   (match st.getEndpoint? epId with
@@ -375,7 +377,7 @@ read is a code. -/
         | none => false)
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st (rid.val + 1)
+   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.val
    | none => false)
 
 /-- WS-SX SX8.3: **a reply-receive answering a caller recording no server whose
@@ -394,7 +396,7 @@ stasher record.  Every read is a code. -/
        (match ct.ipcState with
         | .blockedOnReply _ none => true
         | _ => false) &&
-       ct.replyObjectCode == rid.val + 1
+       SeLe4n.ReplyId.linkIs ct.replyObjectCode rid
    | none => false) &&
   replyUnlinkedInPlace st c rid &&
   (match st.getEndpoint? epId with
@@ -405,7 +407,7 @@ stasher record.  Every read is a code. -/
         | none => false)
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st (rid.val + 1)
+   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.val
    | none => false)
 
 /-- **The reply arm whose blocking reply-receive writes in place**, as a code
@@ -493,7 +495,7 @@ guards are compiled once for every answer that reads them. -/
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Nat :=
   match st.getTcb? c with
   | some ct =>
-      if ct.replyObjectCode == rid.val + 1 && (st.getReply? rid).isSome &&
+      if SeLe4n.ReplyId.linkIs ct.replyObjectCode rid && (st.getReply? rid).isSome &&
           replyRecvSenderTakes st epId tid c then
         if ReplyRecvArm.rendezvous.legGuard st tid c rid ct then 1
         else if ReplyRecvArm.donated.legGuard st tid c rid ct then 2
@@ -608,7 +610,7 @@ compiled once for every answer and length that reads them. -/
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Nat :=
   match st.getTcb? c with
   | some ct =>
-      if ct.replyObjectCode == rid.val + 1 && (st.getReply? rid).isSome &&
+      if SeLe4n.ReplyId.linkIs ct.replyObjectCode rid && (st.getReply? rid).isSome &&
           replyRecvCallerQueued st epId c then
         match st.getEndpoint? epId with
         | some ep =>

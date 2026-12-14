@@ -541,7 +541,7 @@ private theorem linkCallerReply_preserves_endpointQueueNoDup
       · have hTcbPre : st1.objects[caller.toObjId]? = some (.tcb tcb) :=
           (SystemState.getTcb?_eq_some_iff st1 caller tcb).mp hT
         exact storeObject_tcb_readAgree_preserves_endpointQueueNoDup
-          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } rfl
+          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } rfl
           hInv1 hObjInv1 hTcbPre hStep
       · simp at hStep
 
@@ -584,7 +584,7 @@ private theorem linkCallerReply_preserves_ipcStateQueueMembershipConsistent
       · have hTcbPre : st1.objects[caller.toObjId]? = some (.tcb tcb) :=
           (SystemState.getTcb?_eq_some_iff st1 caller tcb).mp hT
         exact storeObject_tcb_readAgree_preserves_ipcStateQueueMembershipConsistent
-          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } rfl rfl
+          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } rfl rfl
           hInv1 hObjInv1 hTcbPre hStep
       · simp at hStep
 
@@ -645,7 +645,7 @@ private theorem linkCallerReply_preserves_ipcStateQueueConsistent
       · have hTcbPre : st1.objects[caller.toObjId]? = some (.tcb tcb) :=
           (SystemState.getTcb?_eq_some_iff st1 caller tcb).mp hT
         exact storeObject_tcb_readAgree_preserves_ipcStateQueueConsistent
-          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } rfl
+          st1 st' caller.toObjId tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } rfl
           hInv1 hObjInv1 hTcbPre hStep
       · simp at hStep
 
@@ -1044,9 +1044,9 @@ theorem endpointReceiveDual_preserves_endpointQueueNoDup
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -1055,11 +1055,11 @@ theorem endpointReceiveDual_preserves_endpointQueueNoDup
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hTcbPreR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hTcbPre
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hTcbPre
                   exact removeRunnable_preserves_endpointQueueNoDup _ _
                     (storeObject_tcb_readAgree_preserves_endpointQueueNoDup
                       _ stStashed receiver.toObjId rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } rfl
+                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } rfl
                       (recordReplyStasher_preserves_endpointQueueNoDup hObjInv2 hNoDup2) hObjInv2r hTcbPreR hStash)
 
 /-- V3-K-op-6: endpointCall preserves endpointQueueNoDup.
@@ -1714,9 +1714,9 @@ theorem endpointReceiveDual_preserves_ipcStateQueueMembershipConsistent
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -1725,11 +1725,11 @@ theorem endpointReceiveDual_preserves_ipcStateQueueMembershipConsistent
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hTcbPreR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hTcbPre
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hTcbPre
                   exact removeRunnable_preserves_ipcStateQueueMembershipConsistent _ receiver
                     (storeObject_tcb_readAgree_preserves_ipcStateQueueMembershipConsistent
                       _ stStashed receiver.toObjId rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } rfl rfl
+                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } rfl rfl
                       (recordReplyStasher_preserves_ipcStateQueueMembershipConsistent hObjInv2 hV3J2) hObjInv2r hTcbPreR hStash)
 
 /-- V3-J compound: endpointCall preserves ipcStateQueueMembershipConsistent.
@@ -3452,9 +3452,9 @@ theorem endpointReceiveDual_preserves_ipcStateQueueConsistent
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -3463,11 +3463,11 @@ theorem endpointReceiveDual_preserves_ipcStateQueueConsistent
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hTcbPreR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hTcbPre
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hTcbPre
                   exact removeRunnable_preserves_ipcStateQueueConsistent _ _
                     (storeObject_tcb_readAgree_preserves_ipcStateQueueConsistent
                       _ stStashed receiver.toObjId rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } rfl
+                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } rfl
                       (recordReplyStasher_preserves_ipcStateQueueConsistent hObjInv2 hInv2) hObjInv2r hTcbPreR hStash)
 
 -- ============================================================================
@@ -4369,18 +4369,18 @@ private theorem tcb_replyObject_store_nonTcb_agree
     (st st' : SystemState) (id : SeLe4n.ObjId) (tcb : TCB) (v : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
     (hPrev : st.objects[id]? = some (.tcb tcb))
-    (hStore : storeObject id (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) st = .ok ((), st')) :
+    (hStore : storeObject id (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) st = .ok ((), st')) :
     ∀ (s : SeLe4n.ObjId) (k : KernelObject), (∀ tt, k ≠ .tcb tt) →
       (st'.objects[s]? = some k ↔ st.objects[s]? = some k) := by
   intro s k hk
   by_cases hs : s = id
   · subst hs
-    rw [storeObject_objects_eq st st' s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) hObjInv hStore,
+    rw [storeObject_objects_eq st st' s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) hObjInv hStore,
         hPrev]
     constructor
     · intro h; cases h; exact absurd rfl (hk _)
     · intro h; cases h; exact absurd rfl (hk _)
-  · rw [storeObject_objects_ne st st' id s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) hs hObjInv hStore]
+  · rw [storeObject_objects_ne st st' id s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) hs hObjInv hStore]
 
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D: a post-store `.tcb` lookup transports back to a pre-store
@@ -4392,7 +4392,7 @@ private theorem tcb_replyObject_store_tcb_forward
     (st st' : SystemState) (id : SeLe4n.ObjId) (tcb : TCB) (v : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
     (hPrev : st.objects[id]? = some (.tcb tcb))
-    (hStore : storeObject id (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) st = .ok ((), st')) :
+    (hStore : storeObject id (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) st = .ok ((), st')) :
     ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ pendingMessageReadAgrees ty.ipcState tx.pendingMessage ty.pendingMessage ∧
@@ -4402,10 +4402,10 @@ private theorem tcb_replyObject_store_tcb_forward
   intro s tx hObj
   by_cases hs : s = id
   · subst hs
-    rw [storeObject_objects_eq st st' s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) hObjInv hStore] at hObj
+    rw [storeObject_objects_eq st st' s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) hObjInv hStore] at hObj
     cases hObj
     exact ⟨tcb, hPrev, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [storeObject_objects_ne st st' id s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) hs hObjInv hStore]
+  · rw [storeObject_objects_ne st st' id s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) hs hObjInv hStore]
       at hObj
     exact ⟨tx, hObj, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -4419,7 +4419,7 @@ private theorem tcb_replyObject_store_tcb_backward
     (st st' : SystemState) (id : SeLe4n.ObjId) (tcb : TCB) (v : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
     (hPrev : st.objects[id]? = some (.tcb tcb))
-    (hStore : storeObject id (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) st = .ok ((), st')) :
+    (hStore : storeObject id (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) st = .ok ((), st')) :
     ∀ (s : SeLe4n.ObjId) (ty : TCB), st.objects[s]? = some (.tcb ty) →
       ∃ tx, st'.objects[s]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧ pendingMessageReadAgrees ty.ipcState tx.pendingMessage ty.pendingMessage ∧
@@ -4431,11 +4431,11 @@ private theorem tcb_replyObject_store_tcb_backward
   · subst hs
     rw [hPrev] at hObj
     cases hObj
-    exact ⟨{ tcb with replyObjectCode := SeLe4n.ReplyId.optCode v },
-      storeObject_objects_eq st st' s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) hObjInv hStore,
+    exact ⟨{ tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v },
+      storeObject_objects_eq st st' s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) hObjInv hStore,
       rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl⟩
   · refine ⟨ty, ?_, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl⟩
-    rw [storeObject_objects_ne st st' id s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) hs hObjInv hStore]
+    rw [storeObject_objects_ne st st' id s (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) hs hObjInv hStore]
     exact hObj
 
 -- ----------------------------------------------------------------------------
@@ -4872,7 +4872,7 @@ theorem storeObject_tcb_replyObject_preserves_ipcInvariantCore
     (st st' : SystemState) (id : SeLe4n.ObjId) (tcb : TCB) (v : Option SeLe4n.ReplyId)
     (hInv : ipcInvariantCore st) (hObjInv : st.objects.invExt)
     (hPrev : st.objects[id]? = some (.tcb tcb))
-    (hStore : storeObject id (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode v }) st = .ok ((), st')) :
+    (hStore : storeObject id (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode v }) st = .ok ((), st')) :
     ipcInvariantCore st' :=
   storeObject_tcb_ipcInvariantCore_of_agreements st st' hInv
     (tcb_replyObject_store_nonTcb_agree st st' id tcb v hObjInv hPrev hStore)
@@ -4887,18 +4887,18 @@ private theorem tcb_pendingReceiveReply_store_nonTcb_agree
     (st st' : SystemState) (id : SeLe4n.ObjId) (tcb : TCB) (v : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
     (hPrev : st.objects[id]? = some (.tcb tcb))
-    (hStore : storeObject id (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) st = .ok ((), st')) :
+    (hStore : storeObject id (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) st = .ok ((), st')) :
     ∀ (s : SeLe4n.ObjId) (k : KernelObject), (∀ tt, k ≠ .tcb tt) →
       (st'.objects[s]? = some k ↔ st.objects[s]? = some k) := by
   intro s k hk
   by_cases hs : s = id
   · subst hs
-    rw [storeObject_objects_eq st st' s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) hObjInv hStore,
+    rw [storeObject_objects_eq st st' s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) hObjInv hStore,
         hPrev]
     constructor
     · intro h; cases h; exact absurd rfl (hk _)
     · intro h; cases h; exact absurd rfl (hk _)
-  · rw [storeObject_objects_ne st st' id s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) hs hObjInv hStore]
+  · rw [storeObject_objects_ne st st' id s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) hs hObjInv hStore]
 
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D (#7.0): forward read-field agreement across a `pendingReceiveReply`
@@ -4907,7 +4907,7 @@ private theorem tcb_pendingReceiveReply_store_tcb_forward
     (st st' : SystemState) (id : SeLe4n.ObjId) (tcb : TCB) (v : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
     (hPrev : st.objects[id]? = some (.tcb tcb))
-    (hStore : storeObject id (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) st = .ok ((), st')) :
+    (hStore : storeObject id (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) st = .ok ((), st')) :
     ∀ (s : SeLe4n.ObjId) (tx : TCB), st'.objects[s]? = some (.tcb tx) →
       ∃ ty, st.objects[s]? = some (.tcb ty) ∧
         tx.ipcState = ty.ipcState ∧ pendingMessageReadAgrees ty.ipcState tx.pendingMessage ty.pendingMessage ∧
@@ -4917,10 +4917,10 @@ private theorem tcb_pendingReceiveReply_store_tcb_forward
   intro s tx hObj
   by_cases hs : s = id
   · subst hs
-    rw [storeObject_objects_eq st st' s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) hObjInv hStore] at hObj
+    rw [storeObject_objects_eq st st' s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) hObjInv hStore] at hObj
     cases hObj
     exact ⟨tcb, hPrev, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl⟩
-  · rw [storeObject_objects_ne st st' id s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) hs hObjInv hStore]
+  · rw [storeObject_objects_ne st st' id s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) hs hObjInv hStore]
       at hObj
     exact ⟨tx, hObj, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -4931,7 +4931,7 @@ private theorem tcb_pendingReceiveReply_store_tcb_backward
     (st st' : SystemState) (id : SeLe4n.ObjId) (tcb : TCB) (v : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
     (hPrev : st.objects[id]? = some (.tcb tcb))
-    (hStore : storeObject id (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) st = .ok ((), st')) :
+    (hStore : storeObject id (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) st = .ok ((), st')) :
     ∀ (s : SeLe4n.ObjId) (ty : TCB), st.objects[s]? = some (.tcb ty) →
       ∃ tx, st'.objects[s]? = some (.tcb tx) ∧
         tx.ipcState = ty.ipcState ∧ pendingMessageReadAgrees ty.ipcState tx.pendingMessage ty.pendingMessage ∧
@@ -4943,11 +4943,11 @@ private theorem tcb_pendingReceiveReply_store_tcb_backward
   · subst hs
     rw [hPrev] at hObj
     cases hObj
-    exact ⟨{ tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v },
-      storeObject_objects_eq st st' s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) hObjInv hStore,
+    exact ⟨{ tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v },
+      storeObject_objects_eq st st' s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) hObjInv hStore,
       rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl⟩
   · refine ⟨ty, ?_, rfl, pendingMessageReadAgrees_refl _, rfl, rfl, rfl, rfl, rfl⟩
-    rw [storeObject_objects_ne st st' id s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) hs hObjInv hStore]
+    rw [storeObject_objects_ne st st' id s (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) hs hObjInv hStore]
     exact hObj
 
 open SeLe4n.Model.SystemState in
@@ -4960,7 +4960,7 @@ theorem storeObject_tcb_pendingReceiveReply_preserves_ipcInvariantCore
     (st st' : SystemState) (id : SeLe4n.ObjId) (tcb : TCB) (v : Option SeLe4n.ReplyId)
     (hInv : ipcInvariantCore st) (hObjInv : st.objects.invExt)
     (hPrev : st.objects[id]? = some (.tcb tcb))
-    (hStore : storeObject id (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode v }) st = .ok ((), st')) :
+    (hStore : storeObject id (.tcb { tcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode v }) st = .ok ((), st')) :
     ipcInvariantCore st' :=
   storeObject_tcb_ipcInvariantCore_of_agreements st st' hInv
     (tcb_pendingReceiveReply_store_nonTcb_agree st st' id tcb v hObjInv hPrev hStore)
@@ -5445,7 +5445,7 @@ theorem linkCallerReply_pre (st st' : SystemState) (caller : SeLe4n.ThreadId)
     -- **WS-OD OD5.1**: the guard is a conjunction now, and both halves are
     -- consequences of the link succeeding.
     obtain ⟨r0, hGetR, hIsFree⟩ :
-        ∃ r0, st.getReply? rid = some r0 ∧ r0.isFree = true := by
+        ∃ r0, st.getReply? rid = some r0 ∧ (r0.isFree && !rid.isReserved) = true := by
       unfold linkReply at hLink
       cases hGetR : st.getReply? rid with
       | none => rw [hGetR] at hLink; simp at hLink
@@ -5455,7 +5455,8 @@ theorem linkCallerReply_pre (st st' : SystemState) (caller : SeLe4n.ThreadId)
         · rename_i hF
           exact ⟨r0, rfl, hF⟩
         · simp at hLink
-    have hFree : r0.caller = none := ((SeLe4n.Kernel.Reply.isFree_iff r0).mp hIsFree).1
+    have hFree : r0.caller = none :=
+      ((SeLe4n.Kernel.Reply.isFree_iff r0).mp ((Bool.and_eq_true _ _).mp hIsFree).1).1
     -- `linkReply` post: `rid` now holds `r0` with `caller := some caller`.
     have hR1 : st1.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) } :=
       linkReply_getReply?_caller_some st rid caller r0 hObjInv hGetR st1 hLink
@@ -6240,8 +6241,8 @@ theorem endpointReceiveDual_establishes_blockedOnReplyHasReplyObject
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
-                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
+                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -6250,7 +6251,7 @@ theorem endpointReceiveDual_establishes_blockedOnReplyHasReplyObject
                   have hRecvObj : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hRecvObjR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hRecvObj
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hRecvObj
                   have hPStash : blockedOnReplyHasReplyObject stStashed := by
                     refine storeObject_preserves_blockedOnReplyHasReplyObject _ stStashed receiver.toObjId _
                       hObjInv2r (recordReplyStasher_preserves_blockedOnReplyHasReplyObject hObjInv2 hP2) (fun t ep' rt ho hb => ?_) hStash
@@ -8757,7 +8758,7 @@ theorem linkCallerReply_sameSchedContextBindings
       simp only [hT] at hStep
       split at hStep
       · exact hS1.trans (storeObject_modifiedTcb_sameSchedContextBindings st1 st' caller.toObjId tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl hObjInv1 hStep)
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl hObjInv1 hStep)
       · simp at hStep
 
 open SeLe4n.Model.SystemState in
@@ -8826,7 +8827,7 @@ theorem linkCallerReply_timeoutBudgetFrame
       simp only [hT] at hStep
       split at hStep
       · exact hS1.trans (storeObject_modifiedTcb_timeoutBudgetFrame st1 st' caller.toObjId tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl hObjInv1 hStep)
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl hObjInv1 hStep)
       · simp at hStep
 
 open SeLe4n.Model.SystemState in
@@ -8912,7 +8913,7 @@ theorem linkCallerReply_donationOwnerFrame
       simp only [hT] at hStep
       split at hStep
       · exact hF1.trans (storeObject_modifiedTcbPreservingOwner_donationOwnerFrame st1 st' caller.toObjId tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl rfl hObjInv1 hStep)
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl rfl hObjInv1 hStep)
       · simp at hStep
 
 open SeLe4n.Model.SystemState in
@@ -9380,9 +9381,9 @@ theorem endpointReceiveDual_sameSchedContextBindings_of_blocked
             | true => rfl
           rw [if_pos hValid] at hStep
           have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-            (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+            (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
           cases hStash : storeObject receiver.toObjId
-              (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+              (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
           | error e => simp [hStash] at hStep
           | ok pStash =>
             obtain ⟨_, stStashed⟩ := pStash
@@ -9391,11 +9392,11 @@ theorem endpointReceiveDual_sameSchedContextBindings_of_blocked
             have hRecvObj : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
               (getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
             have hRecvObjR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-              (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hRecvObj
+              (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hRecvObj
             have hS3 : sameSchedContextBindings (cleanupPreReceiveDonation st receiver) stStashed :=
               hS2.trans ((recordReplyStasher_sameSchedContextBindings hObjInv2).trans
                 (storeObject_modifiedTcb_sameSchedContextBindings _ stStashed
-                receiver.toObjId rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hRecvObjR rfl
+                receiver.toObjId rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hRecvObjR rfl
                 hObjInv2r hStash))
             exact hS3.trans (sameSchedContextBindings.of_objectsAgreeOffRunLinks
               (removeRunnable_objectsAgreeOffRunLinks stStashed receiver))
@@ -9457,9 +9458,9 @@ theorem endpointReceiveDual_kindPreservingWrite_of_blocked
             | true => rfl
           rw [if_pos hValid] at hStep
           have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-            (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+            (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
           cases hStash : storeObject receiver.toObjId
-              (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+              (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
           | error e => simp [hStash] at hStep
           | ok pStash =>
             obtain ⟨_, stStashed⟩ := pStash
@@ -9468,7 +9469,7 @@ theorem endpointReceiveDual_kindPreservingWrite_of_blocked
             have hRecvObj : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
               (getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
             have hRecvObjR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-              (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hRecvObj
+              (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hRecvObj
             have hS3 : kindPreservingWrite (cleanupPreReceiveDonation st receiver) stStashed :=
               hS2.trans ((SystemState.recordReplyStasher_kindPreservingWrite st2 _ receiver
                 hObjInv2).trans
@@ -9828,8 +9829,8 @@ theorem endpointReceiveDual_preserves_donationOwnerValid
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
-                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
+                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -9838,12 +9839,12 @@ theorem endpointReceiveDual_preserves_donationOwnerValid
                   have hRecvObj : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hRecvObjR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hRecvObj
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hRecvObj
                   have hDStash := donationOwnerValid_of_frames
                     (storeObject_modifiedTcb_sameSchedContextBindings _ stStashed receiver.toObjId rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hRecvObjR rfl hObjInv2r hStash)
+                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hRecvObjR rfl hObjInv2r hStash)
                     (storeObject_modifiedTcbPreservingOwner_donationOwnerFrame _ stStashed receiver.toObjId rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hRecvObjR rfl rfl hObjInv2r hStash) (recordReplyStasher_preserves_donationOwnerValid hObjInv2 hD2)
+                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hRecvObjR rfl rfl hObjInv2r hStash) (recordReplyStasher_preserves_donationOwnerValid hObjInv2 hD2)
                   exact donationOwnerValid_of_frames
                     (sameSchedContextBindings.of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks stStashed receiver))
                     (donationOwnerFrame.of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks stStashed receiver)) hDStash
@@ -9993,8 +9994,8 @@ theorem endpointReceiveDual_timeoutBudgetFrame
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
-                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
+                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -10003,9 +10004,9 @@ theorem endpointReceiveDual_timeoutBudgetFrame
                   have hRecvObj : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hRecvObjR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hRecvObj
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hRecvObj
                   have hF3 := hF2.trans ((recordReplyStasher_timeoutBudgetFrame hObjInv2).trans (storeObject_modifiedTcb_timeoutBudgetFrame _ stStashed receiver.toObjId rTcb
-                    { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hRecvObjR rfl hObjInv2r hStash))
+                    { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hRecvObjR rfl hObjInv2r hStash))
                   exact hF3.trans (timeoutBudgetFrame.of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks stStashed receiver))
 
 open SeLe4n.Model.SystemState in
@@ -12121,9 +12122,9 @@ theorem endpointReceiveDual_preserves_replyCallerLinkageReciprocal
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -12131,9 +12132,9 @@ theorem endpointReceiveDual_preserves_replyCallerLinkageReciprocal
                   obtain ⟨_, rfl⟩ := hStep
                   refine replyCallerLinkageReciprocal_of_frame ?_ hInv
                   refine (hF2.trans ((recordReplyStasher_replyLinkageFrame hObjInv2).trans (storeObject_modifiedTcb_replyLinkageFrame _ stStashed
-                    receiver.toObjId rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }
+                    receiver.toObjId rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }
                     ((SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                      (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr ((getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR)) rfl
+                      (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr ((getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR)) rfl
                     (fun _ epx rtx hb => ⟨epx, rtx, hb⟩) hObjInv2r hStash))).trans ?_
                   exact replyLinkageFrame.of_objectsAgreeOffRunLinks
                     (removeRunnable_objectsAgreeOffRunLinks stStashed receiver)
@@ -13363,10 +13364,11 @@ theorem linkReply_preserves_pendingReceiveReplyWellFormed
     rw [hGet] at hStep
     -- **WS-OD OD5.1**: the freshening guard is a conjunction, so the split is on
     -- it -- a split on the first half alone leaves the `if` unreduced.
-    cases hFree : r.isFree with
-    | false => simp [hFree] at hStep
+    dsimp only at hStep
+    cases hFree : (r.isFree && !rid.isReserved) with
+    | false => rw [if_neg (by rw [hFree]; decide)] at hStep; cases hStep
     | true =>
-      simp only [hFree] at hStep
+      rw [if_pos hFree] at hStep
       refine storeObject_reply_preserves_pendingReceiveReplyWellFormed st st' rid r
         { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } hObjInv hGet hInv ?_
         (fun _ => rfl) hStep
@@ -13408,7 +13410,7 @@ theorem linkCallerReply_preserves_pendingReceiveReplyWellFormed
       split at hStep
       · -- caller-TCB `replyObject := some rid` write: preserves ipcState + stash.
         exact storeObject_tcb_preserveFields_pendingReceiveReplyWellFormed st1 st'
-          caller tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } hObjInv1 hT rfl rfl hInv1 hStep
+          caller tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1 hT rfl rfl hInv1 hStep
       · simp at hStep
 
 open SeLe4n.Model.SystemState in
@@ -13558,7 +13560,7 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
       -- **every** TCB keeps its `ipcState` and `pendingReceiveReply` across the link.
       -- The caller's `st1` TCB is exactly `{ tcbC0 with replyObject := some rid }`.
       have hCallerSt1 : ∃ tcbC0, st.getTcb? caller = some tcbC0 ∧
-          st1.getTcb? caller = some { tcbC0 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } := by
+          st1.getTcb? caller = some { tcbC0 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } := by
         -- Unfold the link: `linkReply` writes only `rid.toObjId`, leaving the caller TCB
         -- untouched; then the trailing store writes `{ that-TCB with replyObject := some rid }`.
         unfold SystemState.linkCallerReply at hLink
@@ -13577,7 +13579,7 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
             -- **WS-OD OD5.1**: both halves of the freshening guard are
             -- consequences of the link succeeding, so the branch is decided from
             -- `hLR` rather than from `hFreeR0` alone.
-            cases hc : r0.isFree with
+            cases hc : (r0.isFree && !rid.isReserved) with
             | false => rw [if_neg (by simp [hc])] at hLR; cases hLR
             | true => rw [if_pos hc] at hLR; exact hLR
           cases hT : stLR.getTcb? caller with
@@ -13598,7 +13600,7 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
               refine ⟨tcbLR, by rw [← hCallerStLR]; exact hT, ?_⟩
               rw [getTcb?_eq_some_iff]
               exact storeObject_inserted_object_lookup stLR caller.toObjId
-                (.tcb { tcbLR with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hObjInvLR st1 hLink
+                (.tcb { tcbLR with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hObjInvLR st1 hLink
             · simp at hLink
       obtain ⟨tcbC0, hGetC0, hGetC1⟩ := hCallerSt1
       -- A `linkCallerReply` TCB read at `st1` pulls back to `st` with the same
@@ -13624,7 +13626,7 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
         intro tid tc0 hT0
         by_cases hC : tid = caller
         · subst hC; rw [hGetC0] at hT0; obtain rfl := Option.some.inj hT0
-          exact ⟨{ tcbC0 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }, hGetC1, rfl⟩
+          exact ⟨{ tcbC0 with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }, hGetC1, rfl⟩
         · have hNe : tid.toObjId ≠ caller.toObjId :=
             fun h => hC (ThreadId.toObjId_injective tid caller h)
           have hRidNe0 : tid.toObjId ≠ rid.toObjId := by
@@ -14010,11 +14012,14 @@ theorem endpointQueueEnqueue_preserves_pendingReceiveReplyWellFormed
 -- ============================================================================
 
 open SeLe4n.Model.SystemState in
-/-- D3 freshness bundle: a Reply id `rid` is *present, free, and unstashed* in `st`.
-This is exactly the conjunction of `storeObject_establishStash_…`'s `hFree`/`hFresh`
-hypotheses (and `linkCallerReply_preserves_…`'s `hNotStashed`). -/
+/-- D3 freshness bundle: a Reply id `rid` is *present, free, unreserved and
+unstashed* in `st`.  This is exactly the conjunction of
+`storeObject_establishStash_…`'s `hFree`/`hFresh` hypotheses (and
+`linkCallerReply_preserves_…`'s `hNotStashed`), plus `rid ≠ 0`: a stored reply
+link reads `0` as none, so a stash or link of the reserved id would record
+nothing (`replyStashValid` and `linkReply` refuse it). -/
 def replyIdEstablishFresh (st : SystemState) (rid : SeLe4n.ReplyId) : Prop :=
-  (∃ r, st.getReply? rid = some r ∧ r.caller = none) ∧
+  (∃ r, st.getReply? rid = some r ∧ r.caller = none ∧ rid ≠ ⟨0⟩) ∧
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
     st.getTcb? tid = some tcb → tcb.pendingReceiveReply ≠ some rid)
 
@@ -14026,27 +14031,28 @@ theorem recordReplyStasher_preserves_pendingReceiveReplyWellFormed
     (st : SystemState) (rid : SeLe4n.ReplyId) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (hInv : pendingReceiveReplyWellFormed st)
     (hFresh : replyIdEstablishFresh st rid) :
-    pendingReceiveReplyWellFormed (st.recordReplyStasher (rid.val + 1) recv) := by
-  obtain ⟨⟨r, hR, -⟩, hUn⟩ := hFresh
+    pendingReceiveReplyWellFormed (st.recordReplyStasher rid.val recv) := by
+  obtain ⟨⟨r, hR, -, hr0⟩, hUn⟩ := hFresh
   have hNo : ¬ ∃ (t : SeLe4n.ThreadId) (tcb : TCB),
       st.getTcb? t = some tcb ∧ tcb.pendingReceiveReply = some rid :=
     fun ⟨t, tcb, hT, hs⟩ => hUn t tcb hT hs
   exact storeObject_reply_preserves_pendingReceiveReplyWellFormed st _ rid r _ hObjInv hR hInv
     (fun e => absurd e hNo) (fun e => absurd e hNo)
-    (SystemState.recordReplyStasher_of_reply st rid recv ((getReply?_eq_some_iff st rid r).mp hR))
+    (SystemState.recordReplyStasher_of_reply st rid recv (SeLe4n.ReplyId.val_ne_zero hr0)
+      ((getReply?_eq_some_iff st rid r).mp hR))
 
 open SeLe4n.Model.SystemState in
 /-- …and leaves the Reply free, unstashed, and naming its stasher. -/
 theorem recordReplyStasher_establishFresh
     (st : SystemState) (rid : SeLe4n.ReplyId) (recv : SeLe4n.ThreadId) (hRecv : recv ≠ ⟨0⟩)
     (hObjInv : st.objects.invExt) (hFresh : replyIdEstablishFresh st rid) :
-    replyIdEstablishFresh (st.recordReplyStasher (rid.val + 1) recv) rid ∧
-      ∃ r, (st.recordReplyStasher (rid.val + 1) recv).getReply? rid = some r ∧
+    replyIdEstablishFresh (st.recordReplyStasher rid.val recv) rid ∧
+      ∃ r, (st.recordReplyStasher rid.val recv).getReply? rid = some r ∧
         SeLe4n.ThreadId.linkIs r.stasherCode recv = true := by
   obtain ⟨⟨r, hR, hC⟩, hUn⟩ := hFresh
   have hRec := SystemState.recordReplyStasher_recorded st rid recv hObjInv
-    ((getReply?_eq_some_iff st rid r).mp hR)
-  have hGet : (st.recordReplyStasher (rid.val + 1) recv).getReply? rid =
+    (SeLe4n.ReplyId.val_ne_zero hC.2) ((getReply?_eq_some_iff st rid r).mp hR)
+  have hGet : (st.recordReplyStasher rid.val recv).getReply? rid =
       some { r with stasherCode := recv.val } := (getReply?_eq_some_iff _ _ _).mpr hRec
   have hv : recv.val ≠ 0 := fun e => hRecv (by cases recv; simp_all)
   refine ⟨⟨⟨_, hGet, hC⟩, fun t tcb hT => ?_⟩, _, hGet, by simp [SeLe4n.ThreadId.linkIs, hv]⟩
@@ -14196,7 +14202,7 @@ theorem cleanupPreReceiveDonation_preserves_replyIdEstablishFresh
   obtain ⟨r', hr'Obj, hr'Rw⟩ :=
     cleanupPreReceiveDonation_reply_frame st receiver rid.toObjId r
       ((getReply?_eq_some_iff st rid r).mp hr) hObjInv
-  refine ⟨⟨r', (getReply?_eq_some_iff _ rid r').mpr hr'Obj, hr'Rw.caller_eq.trans hrc⟩, ?_⟩
+  refine ⟨⟨r', (getReply?_eq_some_iff _ rid r').mpr hr'Obj, ⟨hr'Rw.caller_eq.trans hrc.1, hrc.2⟩⟩, ?_⟩
   · intro tid tcb hTcb hStash
     rw [getTcb?_eq_some_iff] at hTcb
     obtain ⟨tcb0, hTcb0, hStashEq⟩ :=
@@ -14793,10 +14799,10 @@ theorem linkReply_preserves_endpointQueueTailBlockedConsistent
     simp only [hGet] at hStep
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
-    by_cases hFree : r.isFree = true
-    · simp only [hFree, if_true] at hStep
+    by_cases hFree : (r.isFree && !rid.isReserved) = true
+    · rw [if_pos hFree] at hStep
       exact storeObject_reply_preserves_endpointQueueTailBlockedConsistent st st' rid _ hObjInv hInv hStep
-    · simp [hFree] at hStep
+    · rw [if_neg hFree] at hStep; cases hStep
 
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D4: `linkCallerReply` preserves `endpointQueueTailBlockedConsistent`
@@ -14821,7 +14827,7 @@ theorem linkCallerReply_preserves_endpointQueueTailBlockedConsistent
       by_cases hRO : tcb.replyObject.isNone
       · simp only [hRO, if_true] at hStep
         exact storeObject_tcb_preserveIpc_preserves_endpointQueueTailBlockedConsistent st1 st' caller tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } hObjInv1
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl hInv1 hStep
       · simp [hRO] at hStep
 
@@ -14972,10 +14978,10 @@ theorem linkReply_preserves_queueNextTargetBlocked
     simp only [hGet] at hStep
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
-    by_cases hFree : r.isFree = true
-    · simp only [hFree, if_true] at hStep
+    by_cases hFree : (r.isFree && !rid.isReserved) = true
+    · rw [if_pos hFree] at hStep
       exact storeObject_reply_preserves_queueNextTargetBlocked st st' rid _ hObjInv hInv hStep
-    · simp [hFree] at hStep
+    · rw [if_neg hFree] at hStep; cases hStep
 
 
 open SeLe4n.Model.SystemState in
@@ -14992,10 +14998,10 @@ theorem linkReply_preserves_endpointQueueLinksOnlyBlocked
     simp only [hGet] at hStep
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
-    by_cases hFree : r.isFree = true
-    · simp only [hFree, if_true] at hStep
+    by_cases hFree : (r.isFree && !rid.isReserved) = true
+    · rw [if_pos hFree] at hStep
       exact storeObject_reply_preserves_endpointQueueLinksOnlyBlocked st st' rid _ hObjInv hInv hStep
-    · simp [hFree] at hStep
+    · rw [if_neg hFree] at hStep; cases hStep
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D4 Slice 2c: `linkCallerReply` frames `queueNextTargetBlocked`. Composes a
 `linkReply` (Reply store) with a `caller.replyObject` write (preserves `ipcState`/`queueNext`). -/
@@ -15019,7 +15025,7 @@ theorem linkCallerReply_preserves_queueNextTargetBlocked
       by_cases hRO : tcb.replyObject.isNone
       · simp only [hRO, if_true] at hStep
         exact storeObject_tcb_preserveIpcAndQueueNext_preserves_queueNextTargetBlocked st1 st' caller tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } hObjInv1
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl rfl hInv1 hStep
       · simp [hRO] at hStep
 
@@ -15047,7 +15053,7 @@ theorem linkCallerReply_preserves_endpointQueueLinksOnlyBlocked
       by_cases hRO : tcb.replyObject.isNone
       · simp only [hRO, if_true] at hStep
         exact storeObject_tcb_preserveIpcAndQueueNext_preserves_endpointQueueLinksOnlyBlocked st1 st' caller tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } hObjInv1
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl rfl hInv1 hStep
       · simp [hRO] at hStep
 open SeLe4n.Model.SystemState in
@@ -15993,8 +15999,8 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
-                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
+                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -16009,11 +16015,11 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                     cases hReplyId : replyId with
                     | none =>
                       -- stash cleared to `none`: C1/C2 obligations are vacuous (no new stash).
-                      have hRec0 : st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver = st2 := by
+                      have hRec0 : st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver = st2 := by
                         rw [hReplyId]; rfl
                       rw [hRec0] at hStash
                       refine storeObject_tcb_preserves_pendingReceiveReplyWellFormed
-                        st2 stStashed receiver rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }
+                        st2 stStashed receiver rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }
                         hObjInv2 hGetR hP2 ?_ ?_ ?_ hStash
                       · intro rid hStashSome; rw [hReplyId] at hStashSome; cases hStashSome
                       · intro rid hStashSome; rw [hReplyId] at hStashSome; cases hStashSome
@@ -16027,7 +16033,7 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                         endpointQueueEnqueue_preserves_replyIdEstablishFresh endpointId true receiver (cleanupPreReceiveDonation st receiver) st1 rid hObjInvClean hFreshClean hEnq
                       have hFresh2 : replyIdEstablishFresh st2 rid :=
                         storeTcbIpcStateAndMessage_preserves_replyIdEstablishFresh st1 st2 receiver _ none rid hObjInvEnq hFreshEnq hIpc
-                      have hCode : SeLe4n.ReplyId.optCode replyId = rid.val + 1 := by
+                      have hCode : SeLe4n.ReplyId.linkCode replyId = rid.val := by
                         rw [hReplyId]; rfl
                       rw [hCode] at hStash hObjInv2r
                       obtain ⟨⟨hFreeR, hUnstashed⟩, hRecorded⟩ :=
@@ -16036,10 +16042,11 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                       refine storeObject_establishStash_pendingReceiveReplyWellFormed
                         _ stStashed receiver rTcb _ rid hObjInv2r
                         ((SystemState.recordReplyStasher_getTcb? st2 _ receiver hObjInv2 receiver).trans hGetR)
-                        ?_ ?_ hFreeR hUnstashed hRecorded
+                        ?_ ?_ (let ⟨x, hx, hxc, _⟩ := hFreeR; ⟨x, hx, hxc⟩) hUnstashed hRecorded
                         (recordReplyStasher_preserves_pendingReceiveReplyWellFormed st2 rid receiver
                           hObjInv2 hP2 hFresh2) hStash
-                      · simp
+                      · obtain ⟨_, _, _, hr0⟩ := hFreeR
+                        exact SeLe4n.ReplyId.ofLinkCode_linkCode (some rid) (fun e => hr0 (Option.some.inj e))
                       · exact ⟨endpointId, by rw [hRecvBlk]⟩
                   exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks stStashed receiver) hPStash
 
@@ -16277,10 +16284,10 @@ theorem linkReply_preserves_queueNextBlockingConsistent
     simp only [hGet] at hStep
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
-    by_cases hFree : r.isFree = true
-    · simp only [hFree, if_true] at hStep
+    by_cases hFree : (r.isFree && !rid.isReserved) = true
+    · rw [if_pos hFree] at hStep
       exact storeObject_reply_preserves_queueNextBlockingConsistent st st' rid _ hObjInv hInv hStep
-    · simp [hFree] at hStep
+    · rw [if_neg hFree] at hStep; cases hStep
 
 open SeLe4n.Model.SystemState in
 /-- `storeObject` of a TCB that preserves `ipcState` and `queueNext` frames
@@ -16329,7 +16336,7 @@ theorem linkCallerReply_preserves_queueNextBlockingConsistent
       by_cases hRO : tcb.replyObject.isNone
       · simp only [hRO, if_true] at hStep
         exact storeObject_tcb_preserveLinks_queueNextBlockingConsistent st1 st' caller tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } hObjInv1
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl rfl hInv1 hStep
       · simp [hRO] at hStep
 
@@ -17005,9 +17012,9 @@ theorem endpointReceiveDual_preserves_queueNextBlockingConsistent
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -17016,10 +17023,10 @@ theorem endpointReceiveDual_preserves_queueNextBlockingConsistent
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hTcbPreR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hTcbPre
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hTcbPre
                   exact removeRunnable_preserves_queueNextBlockingConsistent _ _
                     (storeObject_tcb_preserveLinks_queueNextBlockingConsistent _ stStashed receiver rTcb
-                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hObjInv2r hTcbPreR rfl rfl (recordReplyStasher_preserves_queueNextBlockingConsistent hObjInv2 hQNBC2) hStash)
+                      { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hObjInv2r hTcbPreR rfl rfl (recordReplyStasher_preserves_queueNextBlockingConsistent hObjInv2 hQNBC2) hStash)
 
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D4 Slice 2b: `endpointReceiveDual` **establishes** `endpointQueueTailBlockedConsistent`.
@@ -17219,9 +17226,9 @@ theorem endpointReceiveDual_preserves_endpointQueueTailBlockedConsistent
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -17230,10 +17237,10 @@ theorem endpointReceiveDual_preserves_endpointQueueTailBlockedConsistent
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hTcbPreR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hTcbPre
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hTcbPre
                   exact removeRunnable_preserves_endpointQueueTailBlockedConsistent _ _
                     (storeObject_tcb_preserveIpc_preserves_endpointQueueTailBlockedConsistent _ stStashed
-                      receiver rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hObjInv2r hTcbPreR rfl (recordReplyStasher_preserves_endpointQueueTailBlockedConsistent hObjInv2 hTail2) hStash)
+                      receiver rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hObjInv2r hTcbPreR rfl (recordReplyStasher_preserves_endpointQueueTailBlockedConsistent hObjInv2 hTail2) hStash)
 
 open SeLe4n.Model.SystemState in
 /-- D4: `ipcUnwrapCaps` frames `queueNextBlockingConsistent`. Every post-state TCB
@@ -18216,10 +18223,10 @@ theorem linkReply_preserves_queueHeadBlockedConsistent
     simp only [hGet] at hStep
     -- **WS-OD OD5.1**: the freshening guard is a conjunction; splitting on its
     -- first half alone leaves the `if` unreduced.
-    by_cases hFree : r.isFree = true
-    · simp only [hFree, if_true] at hStep
+    by_cases hFree : (r.isFree && !rid.isReserved) = true
+    · rw [if_pos hFree] at hStep
       exact storeObject_reply_preserves_queueHeadBlockedConsistent st st' rid _ hObjInv hInv hStep
-    · simp [hFree] at hStep
+    · rw [if_neg hFree] at hStep; cases hStep
 
 open SeLe4n.Model.SystemState in
 /-- D4: `linkCallerReply` frames `queueHeadBlockedConsistent` (Reply store + a
@@ -18244,7 +18251,7 @@ theorem linkCallerReply_preserves_queueHeadBlockedConsistent
       by_cases hRO : tcb.replyObject.isNone
       · simp only [hRO, if_true] at hStep
         exact storeObject_tcb_preserveIpc_preserves_queueHeadBlockedConsistent st1 st' caller tcb
-          { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } hObjInv1
+          { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } hObjInv1
           ((getTcb?_eq_some_iff st1 caller tcb).mp hT) rfl hInv1 hStep
       · simp [hRO] at hStep
 
@@ -19397,9 +19404,9 @@ theorem endpointReceiveDual_preserves_queueHeadBlockedConsistent
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -19408,10 +19415,10 @@ theorem endpointReceiveDual_preserves_queueHeadBlockedConsistent
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hTcbPreR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hTcbPre
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hTcbPre
                   exact removeRunnable_preserves_queueHeadBlockedConsistent _ _
                     (storeObject_tcb_preserveIpc_preserves_queueHeadBlockedConsistent _ stStashed receiver
-                      rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hObjInv2r hTcbPreR rfl (recordReplyStasher_preserves_queueHeadBlockedConsistent hObjInv2 hQHBC2) hStash)
+                      rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hObjInv2r hTcbPreR rfl (recordReplyStasher_preserves_queueHeadBlockedConsistent hObjInv2 hQHBC2) hStash)
 
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D4 Slice 2c: `endpointReceiveDual` **establishes** `queueNextTargetBlocked`.
@@ -19692,9 +19699,9 @@ theorem endpointReceiveDual_preserves_queueNextTargetBlocked
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -19703,10 +19710,10 @@ theorem endpointReceiveDual_preserves_queueNextTargetBlocked
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hTcbPreR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hTcbPre
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hTcbPre
                   exact removeRunnable_preserves_queueNextTargetBlocked _ _
                     (storeObject_tcb_preserveIpcAndQueueNext_preserves_queueNextTargetBlocked _ stStashed
-                      receiver rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hObjInv2r hTcbPreR rfl rfl
+                      receiver rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hObjInv2r hTcbPreR rfl rfl
                       (recordReplyStasher_preserves_queueNextTargetBlocked hObjInv2 hQNTB2) hStash)
 
 
@@ -19985,9 +19992,9 @@ theorem endpointReceiveDual_preserves_endpointQueueLinksOnlyBlocked
                   | true => rfl
                 rw [if_pos hValid] at hStep
                 have hObjInv2r := SystemState.recordReplyStasher_objects_invExt st2
-                  (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2
+                  (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2
                 cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -19996,10 +20003,10 @@ theorem endpointReceiveDual_preserves_endpointQueueLinksOnlyBlocked
                   have hTcbPre : st2.objects[receiver.toObjId]? = some (.tcb rTcb) :=
                     (SystemState.getTcb?_eq_some_iff st2 receiver rTcb).mp hGetR
                   have hTcbPreR := (SystemState.recordReplyStasher_getElem?_tcb_iff st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).mpr hTcbPre
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).mpr hTcbPre
                   exact removeRunnable_preserves_endpointQueueLinksOnlyBlocked _ _
                     (storeObject_tcb_preserveIpcAndQueueNext_preserves_endpointQueueLinksOnlyBlocked _ stStashed
-                      receiver rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } hObjInv2r hTcbPreR rfl rfl
+                      receiver rTcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } hObjInv2r hTcbPreR rfl rfl
                       (recordReplyStasher_preserves_endpointQueueLinksOnlyBlocked hObjInv2 hQNTB2) hStash)
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D4 Slice 2c: `endpointReceiveDualWithCaps` **establishes** `queueHeadBlockedConsistent`
@@ -21977,7 +21984,7 @@ theorem consumeCallerReply_preserves_replyIdEstablishFresh
         rw [hGetR] at hCons
         constructor
         · by_cases hEq : ridR.toObjId = ridC.toObjId
-          · refine ⟨r0.consumed, ?_, Reply.consumed_caller r0⟩
+          · refine ⟨r0.consumed, ?_, Reply.consumed_caller r0, hrc.2⟩
             rw [getReply?_eq_some_iff, hEq]
             exact storeObject_objects_eq st st1 ridC.toObjId _ hObjInv hCons
           · refine ⟨r, ?_, hrc⟩
@@ -22031,7 +22038,7 @@ theorem cutReplyFrameOutOrSelf_preserves_replyIdEstablishFresh
   obtain ⟨⟨r, hr, hrc⟩, hUn⟩ := hFresh
   obtain ⟨r', hr', hRw⟩ := cutReplyFrameOutOrSelf_reply_rewrite st ridC hObjInv
     ridR.toObjId r ((getReply?_eq_some_iff st ridR r).mp hr)
-  refine ⟨⟨r', (getReply?_eq_some_iff _ ridR r').mpr hr', hRw.caller_eq.trans hrc⟩, ?_⟩
+  refine ⟨⟨r', (getReply?_eq_some_iff _ ridR r').mpr hr', ⟨hRw.caller_eq.trans hrc.1, hrc.2⟩⟩, ?_⟩
   intro tid tcb hT
   exact hUn tid tcb ((cutReplyFrameOutOrSelf_getTcb?_eq st ridC hObjInv tid).symm.trans hT)
 

@@ -388,7 +388,7 @@ theorem ipcBufferReadsAgree_storeReceiveCallReady (st : SystemState)
     ipcBufferReadsAgree_modifyObject Q1 rid.toObjId (replyWithCaller s)
       (fun o => by cases o <;> rfl)
   generalize hQ3 : Q2.updateTcb s
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = Q3
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = Q3
   have a3 : ipcBufferReadsAgree Q3 Q2 := hQ3 ▸
     ipcBufferReadsAgree_updateTcb Q2 s _ (fun _ => ⟨rfl, rfl⟩)
   have a4 : ipcBufferReadsAgree (Q3.updateTcb receiver receiverReady) Q3 :=

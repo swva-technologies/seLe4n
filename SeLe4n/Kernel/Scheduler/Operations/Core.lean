@@ -3424,7 +3424,7 @@ already name. -/
 theorem preemptCurrentOnCore_outgoing_queued (st : SystemState) (c : CoreId)
     (tid u : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hu : u ≠ tid) (hCur : st.scheduler.currentOnCore c = some u)
-    (hTcb : (st.getTcb? u).isSome) (hI : isIdleThreadId u = false) :
+    (hTcb : (st.getTcb? u).isSome) (hI : isIdleThreadId u = false) (hu0 : u.val ≠ 0) :
     threadQueuedOnSomeCore (preemptCurrentOnCore st c tid) u = true := by
   obtain ⟨prevTcb, hPrev⟩ := Option.isSome_iff_exists.mp hTcb
   rw [threadQueuedOnSomeCore_eq_true_iff]
@@ -3433,7 +3433,7 @@ theorem preemptCurrentOnCore_outgoing_queued (st : SystemState) (c : CoreId)
   dsimp only
   rw [if_neg (by simpa using hu), SystemState.getTcbWitnessed?_eq_some hPrev]
   dsimp only
-  refine SystemState.runEnqueueOnCore_queuedOn_somewhere _ ?_ hI
+  refine SystemState.runEnqueueOnCore_queuedOn_somewhere _ ?_ hI hu0
   rw [SystemState.rewriteObject_tcb_getTcb?_self _ _ _ _ hObjInv]; rfl
 
 /-- **WS-RR RR7.36**: the per-core context switch preserves the inactive-flag
@@ -3451,6 +3451,7 @@ theorem switchToThreadOnCore_preserves_threadInactiveFlagConsistent
     (st st' : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
     (hCurrentValid : ∀ u, st.scheduler.currentOnCore c = some u → (st.getTcb? u).isSome)
+    (hCurrentNZ : ∀ u, st.scheduler.currentOnCore c = some u → u.val ≠ 0)
     (hActive : ∀ tcb, st.getTcb? tid = some tcb →
       inferThreadState st tid tcb ≠ .Inactive)
     (hStep : switchToThreadOnCore st c tid = .ok st')
@@ -3477,7 +3478,7 @@ theorem switchToThreadOnCore_preserves_threadInactiveFlagConsistent
         intro u hu hI hCurP
         rw [preemptCurrentOnCore_currentOnCore] at hCurP
         exact preemptCurrentOnCore_outgoing_queued st c tid u hObjInv hu hCurP
-          (hCurrentValid u hCurP) hI
+          (hCurrentValid u hCurP) hI (hCurrentNZ u hCurP)
       have hActiveP : ∀ tcb, (preemptCurrentOnCore st c tid).getTcb? tid = some tcb →
           inferThreadState (preemptCurrentOnCore st c tid) tid tcb ≠ .Inactive := by
         intro tcb hGet hInactive
@@ -3588,7 +3589,7 @@ follows then displaces it with nothing to fall back to.  An idle thread is the
 exception by design: the switch leaves it off every queue, as seL4 does. -/
 theorem switchToThreadOnCore_preserves_threadPlacedOnSomeCore
     (st st' : SystemState) (c : CoreId) (tid u : SeLe4n.ThreadId)
-    (hTcb : (st.getTcb? u).isSome) (hI : isIdleThreadId u = false)
+    (hTcb : (st.getTcb? u).isSome) (hI : isIdleThreadId u = false) (hu0 : u.val ≠ 0)
     (hObjInv : st.objects.invExt)
     (hStep : switchToThreadOnCore st c tid = .ok st')
     (h : threadPlacedOnSomeCore st u = true) :
@@ -3602,7 +3603,7 @@ theorem switchToThreadOnCore_preserves_threadPlacedOnSomeCore
     · exact h
     · intro hCurP
       rw [preemptCurrentOnCore_currentOnCore] at hCurP
-      exact preemptCurrentOnCore_outgoing_queued st c tid u hObjInv hu hCurP hTcb hI
+      exact preemptCurrentOnCore_outgoing_queued st c tid u hObjInv hu hCurP hTcb hI hu0
 
 /-- **`v0.35.158`**: the other direction — a context switch keeps an
 **unplaced** thread unplaced, given it is not the thread being dispatched.

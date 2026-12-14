@@ -863,13 +863,13 @@ of a cancelled caller rewrites that context's holder's owner word, which the
 projection shows where the context is. -/
 def replyHeadContextHidden (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (t : TCB) : Prop :=
-  ∀ r sc, st.getObject? ⟨t.replyObjectCode - 1⟩ = some (.reply r) →
+  ∀ r sc, st.getObject? ⟨t.replyObjectCode⟩ = some (.reply r) →
     r.next = some (.head sc) → objectObservable ctx observer sc.toObjId = false
 
 /-- A thread's reply object is the one its code names. -/
 theorem TCB.replyObject_eq_some {t : TCB} {rid : SeLe4n.ReplyId}
-    (h : t.replyObject = some rid) : rid = ⟨t.replyObjectCode - 1⟩ := by
-  unfold TCB.replyObject SeLe4n.ReplyId.ofOptCode at h
+    (h : t.replyObject = some rid) : rid = ⟨t.replyObjectCode⟩ := by
+  unfold TCB.replyObject SeLe4n.ReplyId.ofLinkCode at h
   cases e : t.replyObjectCode with
   | zero => rw [e] at h; cases h
   | succ k => rw [e] at h; cases h; rfl
@@ -1719,7 +1719,7 @@ theorem finaliseThread_hidden (ctx : LabelingContext) (observer : IfObserver)
       (fun r sc hR hN => h9 r sc (by
         rw [e7] at hR
         rcases (finaliseThreadUnbindNotification_slots hInv hT hG).2
-          ⟨t.replyObjectCode - 1⟩ with e | ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩
+          ⟨t.replyObjectCode⟩ with e | ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩
         · show st.objects[_]? = _
           rw [← e]; exact hR
         · exact absurd (hR.symm.trans e) (by simp)
@@ -1869,7 +1869,7 @@ def replyFinaliseHidden (ctx : LabelingContext) (observer : IfObserver)
   (∀ r, st.getObject? x = some (.reply r) → r.callerCode ≠ 0 →
     threadObservable ctx observer (⟨r.callerCode⟩ : SeLe4n.ThreadId) = false) ∧
   (∀ (tid : SeLe4n.ThreadId) (t : TCB), st.getTcb? tid = some t →
-    t.pendingReceiveReplyCode = x.val + 1 → objectObservable ctx observer tid.toObjId = false) ∧
+    SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ = true → objectObservable ctx observer tid.toObjId = false) ∧
   (∀ r sc, st.getObject? x = some (.reply r) → r.next = some (.head sc) →
     objectObservable ctx observer sc.toObjId = false)
 
@@ -1878,7 +1878,7 @@ hidden: one rewrite in that receiver's slot (`hiddenObjectsWrite.updateTcb`). -/
 theorem finaliseReplyUnstash_hidden (ctx : LabelingContext) (observer : IfObserver)
     {st : SystemState} {x : SeLe4n.ObjId} {r : Reply} (hInv : st.objects.invExt)
     (hH : ∀ (tid : SeLe4n.ThreadId) (t : TCB), st.getTcb? tid = some t →
-      t.pendingReceiveReplyCode = x.val + 1 → objectObservable ctx observer tid.toObjId = false) :
+      SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ = true → objectObservable ctx observer tid.toObjId = false) :
     projectState ctx observer (finaliseReplyUnstash st x r) = projectState ctx observer st := by
   unfold finaliseReplyUnstash
   split
@@ -1888,7 +1888,7 @@ theorem finaliseReplyUnstash_hidden (ctx : LabelingContext) (observer : IfObserv
       split
       · next hC =>
         exact (hiddenObjectsWrite.updateTcb st _ _ hInv
-          (hH _ t hT (by simpa using ((Bool.and_eq_true _ _).mp hC).2))).projection
+          (hH _ t hT ((Bool.and_eq_true _ _).mp hC).2)).projection
       · rfl
     · rfl
 

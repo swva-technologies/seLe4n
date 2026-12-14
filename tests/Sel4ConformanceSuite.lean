@@ -269,7 +269,7 @@ private def bCheckCallLend : Bool :=
   let st := bState [
     (caller.toObjId, .tcb { bTcb 3 with
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId),
-      replyObjectCode := SeLe4n.ReplyId.optCode (some ⟨63⟩) }),
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some ⟨63⟩) }),
     (⟨63⟩, .reply { replyId := ⟨63⟩, callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     (server.toObjId, .tcb (bTcb 4)),
     (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
@@ -338,7 +338,7 @@ private def bCheckReplyPopHeld : Bool :=
     (bEp, .endpoint {}),
     (caller.toObjId, .tcb (TCB.setIpcState { bTcb 7 with
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound own),
-      replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply bEp (some server)))),
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some server)))),
     (server.toObjId, .tcb { bTcb 8 with
       scBindingScCode := lentBinding.scCode, scBindingOwnerCode := lentBinding.ownerCode }),
     (rid.toObjId, .reply { replyId := rid, next := some (.head lent),
@@ -366,7 +366,7 @@ private def bCheckUnbindDonated : Bool :=
     (holder.toObjId, .tcb { bTcb 5 with
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
     (lender.toObjId, .tcb (TCB.setIpcState { bTcb 6 with
-      replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply bEp (some holder)))),
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some holder)))),
     (rid.toObjId, .reply { replyId := rid, next := some (.head scId),
                            callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
     bScAt 62 (some holder) (some rid)]
@@ -433,7 +433,7 @@ private def bCheckBindLender : Bool :=
   let st := bState [
     (bEp, .endpoint {}),
     (lender.toObjId, .tcb (TCB.setIpcState { bTcb 3 with
-      replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply bEp (some server)))),
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReply bEp (some server)))),
     (server.toObjId, .tcb { bTcb 4 with
       scBindingScCode := binding.scCode, scBindingOwnerCode := binding.ownerCode }),
     (rid.toObjId, .reply { replyId := rid, next := some (.head lent),

@@ -100,7 +100,8 @@ theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
       | zero => rfl
       | succ k =>
         try dsimp only
-        cases st.getReply? ⟨k⟩ with
+        simp only [Nat.add_one_ne_zero, ↓reduceIte]
+        cases st.getReply? ⟨k + 1⟩ with
         | none => rfl
         | some pr =>
           try dsimp only
@@ -401,7 +402,7 @@ theorem callDispatch_donating_inPlace (st : SystemState)
   rename_i rp hRp0
   have hFree := hRp
   simp only [Reply.isFree, Bool.and_eq_true, Option.isNone_iff_eq_none] at hFree
-  obtain ⟨⟨-, hRpPrev⟩, hRpNext⟩ := hFree
+  obtain ⟨⟨⟨-, hRpPrev⟩, hRpNext⟩, -⟩ := hFree
   unfold callDonationReady at hDR
   rw [Bool.and_eq_true, beq_iff_eq] at hDR
   obtain ⟨hRB, hDR⟩ := hDR

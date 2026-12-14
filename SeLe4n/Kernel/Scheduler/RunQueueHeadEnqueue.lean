@@ -335,7 +335,8 @@ theorem runPrependOnCore_runQueueEndsOnCore (st : SystemState) (c c' : CoreId)
 joining thread's TCB entry, then the backward links of the queue's and the
 bucket's old first threads. -/
 theorem runPrependLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (c' : CoreId) (x : SeLe4n.ThreadId) :
+    (p : SeLe4n.Priority) (c' : CoreId) (ht0 : t.val ≠ 0)
+    (hZ : st.runLinkOn c' ⟨0⟩ = RunQueue.RunQueueLink.none) (x : SeLe4n.ThreadId) :
     (st.runPrependLinks c t p).runLinkOn c' x =
       let e := st.scheduler.runQueueEndsOnCore c
       let bhead := (RunQueue.endsOf e.buckets p).head
@@ -349,10 +350,14 @@ theorem runPrependLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Th
       let L2 := if code x = e.head then RunQueueLink.withPrevIfQueued (code t) L1 else L1
       if code x = bhead then RunQueueLink.withBucketPrevIfQueued (code t) L2 else L2 := by
   unfold runPrependLinks
+  have hZeroAfterWrite : ∀ g, (st.mapTcbInPlace t g).runLinkOn c' ⟨0⟩ = RunQueue.RunQueueLink.none := by
+    intro g
+    rw [runLinkOn_mapTcbInPlace_ne _ _ _ _ (fun e => ht0 (congrArg SeLe4n.ThreadId.val e).symm)]
+    exact hZ
   rw [runLinkOn_updateTcbAtCode_map _ _ _ c' _ (fun tcb => TCB.runLinkOn_setBucketPrev tcb _ c')
-      (RunQueueLink.withBucketPrevIfQueued_none _),
+      (RunQueueLink.withBucketPrevIfQueued_none _) (by rw [runLinkOn_updateTcbAtCode_zero]; exact hZeroAfterWrite _),
     runLinkOn_updateTcbAtCode_map _ _ _ c' _ (fun tcb => TCB.runLinkOn_setPrev tcb _ c')
-      (RunQueueLink.withPrevIfQueued_none _)]
+      (RunQueueLink.withPrevIfQueued_none _) (hZeroAfterWrite _)]
   by_cases hx : x = t
   · subst hx; rw [runLinkOn_mapTcbInPlace_self _ _ _]; simp only [if_true]; rfl
   · rw [runLinkOn_mapTcbInPlace_ne _ _ _ _ hx]; simp only [hx, if_false]
@@ -365,7 +370,7 @@ theorem runPrependOnCore_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.T
 queue in agreement with the threads. -/
 theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe4n.ThreadId}
     {p : SeLe4n.Priority} (hR : st.runQueueRefined)
-    (hT : (st.getTcb? t).isSome)
+    (hT : (st.getTcb? t).isSome) (ht0 : t.val ≠ 0)
     (hOther : ∀ c', c' ≠ c → (st.scheduler.runQueueOnCore c').contains t = false) :
     (st.runEnqueueHeadAdmitted c t p).runQueueRefined := by
   unfold runEnqueueHeadAdmitted
@@ -387,13 +392,13 @@ theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe
         rw [if_pos rfl, SchedulerState.setRunQueueOnCore_runQueueOnCore_self,
           runPrependOnCore_runQueueOnCore, (hR c').1]
         unfold RunQueueEnds.prepend RunQueue.insertHead
-        rw [dif_neg (by rw [hc]; decide)]
+        rw [dif_neg (by rw [hc]; simpa using ht0)]
         rfl
       · rw [if_neg h, SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
           runPrependOnCore_runQueueOnCore]
         exact (hR c').1
     · rw [runLinkOn_withScheduler, runPrependOnCore_runLinkOn,
-        runPrependLinks_runLinkOn st c t p c' x]
+        runPrependLinks_runLinkOn st c t p c' ht0 (hR c').reserved x]
       have hE := (hR c).1
       have hH0 : (st.scheduler.runQueueEndsOnCore c).head = (st.scheduler.runQueueOnCore c).head := by
         rw [hE]; rfl
@@ -401,13 +406,13 @@ theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe
         rw [hE]; rfl
       dsimp only
       rw [hH0, hB0, hTcb]
-      have htT := RunQueue.code_ne_queue_head hc
-      have htB := RunQueue.code_ne_bucket_head hc p
+      have htT := RunQueue.code_ne_queue_head hc ht0
+      have htB := RunQueue.code_ne_bucket_head hc p ht0
       by_cases h : c' = c
       · subst h
         rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_self, runPrependOnCore_runQueueOnCore]
         unfold RunQueue.queuedLink
-        rw [RunQueue.links_insertHead_of_not_contains hc,
+        rw [RunQueue.links_insertHead_of_not_contains hc _ ht0,
           RunQueue.linkOf_prependLinks (links := (st.scheduler.runQueueOnCore c').links) _ _ _ _ htT htB]
         by_cases hx : x = t
         · subst hx
@@ -446,10 +451,12 @@ theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe
             k = (RunQueue.endsOf (st.scheduler.runQueueOnCore c).buckets p).head →
             code x = k → (st.runLinkOn c' x).queued = false := by
           intro k hk e
+          by_cases hx0 : x.val = 0
+          · rw [LinkedQueue.eq_reserved hx0, (hR c').reserved]; rfl
           have hcx : (st.scheduler.runQueueOnCore c).contains x = true := by
             rcases hk with hk | hk
-            · exact RunQueue.contains_of_code_eq_head (e.trans hk)
-            · exact RunQueue.contains_of_code_eq_bucket_head (e.trans hk)
+            · exact RunQueue.contains_of_code_eq_head (e.trans hk) hx0
+            · exact RunQueue.contains_of_code_eq_bucket_head (e.trans hk) hx0
           have hq1 : (st.runLinkOn c x).queued = true := by rw [(hR c).contains]; exact hcx
           cases hq2 : (st.runLinkOn c' x).queued
           · rfl
@@ -471,7 +478,7 @@ theorem runEnqueueHeadOnCore_refined {st : SystemState} {c : CoreId} {t : SeLe4n
   unfold runEnqueueHeadOnCore
   split
   · next h =>
-    exact runEnqueueHeadAdmitted_refined hR (runEnqueueAdmits_isSome h)
+    exact runEnqueueHeadAdmitted_refined hR (runEnqueueAdmits_isSome h) (runEnqueueAdmits_ne_zero h)
       (runEnqueueAdmits_not_contains hR h)
   · exact hR
 

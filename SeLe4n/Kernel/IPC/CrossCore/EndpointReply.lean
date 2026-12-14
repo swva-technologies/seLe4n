@@ -812,8 +812,8 @@ def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.Thr
                         if st.replyStashValid replyId then
                           -- The reply records its stasher first, then the receiver stashes it.
                           match storeObject receiver.toObjId
-                              (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                              (st''.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                              (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                              (st''.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                           | .error e => (st, .error e)
                           | .ok ((), stStashed) =>
                               (removeRunnableOnCore stStashed receiver executingCore, .ok (receiver, none))
@@ -829,14 +829,13 @@ def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.Thr
       else (st, .error .objectNotFound)
 
 /-- **The stasher record writes the Reply in its slot**: when the receive
-stashes a reply (`replyCode` is `k + 1`), the Reply's key is found where it
+stashes a reply (`replyCode` is not `0`), the Reply's key is found where it
 stands and a store to it changes only `objects`. -/
 @[inline] def replyRecordsInPlace (st : SystemState) (replyCode : Nat) : Bool :=
-  match replyCode with
-  | 0 => true
-  | k + 1 =>
-      st.objects.findsKey (⟨k⟩ : SeLe4n.ReplyId).toObjId &&
-      storeLeavesIndexAndTypes st (⟨k⟩ : SeLe4n.ReplyId).toObjId .reply
+  if replyCode = 0 then true
+  else
+      st.objects.findsKey (⟨replyCode⟩ : SeLe4n.ReplyId).toObjId &&
+      storeLeavesIndexAndTypes st (⟨replyCode⟩ : SeLe4n.ReplyId).toObjId .reply
 
 /-- WS-ZA ZA4.7: **a blocking receive writes only its slots** — the enqueue's
 (`enqueuesInPlace`), the reply object it stashes admissible, and that Reply's
@@ -845,23 +844,41 @@ stasher record in its slot (`replyRecordsInPlace`). -/
     (receiver : SeLe4n.ThreadId) (tail? : Option SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) : Bool :=
   enqueuesInPlace st endpointId receiver tail? && st.replyStashValid replyId &&
-    replyRecordsInPlace st (SeLe4n.ReplyId.optCode replyId)
+    replyRecordsInPlace st (SeLe4n.ReplyId.linkCode replyId)
 
 /-- `SystemState.replyStashValid` asked of the reply object's **code**
 (`replyStashValidCode_eq`), so no `some` cell is built for it. -/
 @[inline] def replyStashValidCode (st : SystemState) (replyCode : Nat) : Bool :=
-  match replyCode with
-  | 0 => true
-  | k + 1 =>
-      let rid : SeLe4n.ReplyId := ⟨k⟩
+  if replyCode = 0 then true
+  else
+      let rid : SeLe4n.ReplyId := ⟨replyCode⟩
       match st.getReply? rid with
       | some r => r.isFree && !st.replyStashedAt rid r
       | none => false
 
 theorem replyStashValidCode_eq (st : SystemState) (replyCode : Nat) :
     replyStashValidCode st replyCode =
-      st.replyStashValid (SeLe4n.ReplyId.ofOptCode replyCode) := by
-  rcases replyCode with _ | k <;> rfl
+      st.replyStashValid (SeLe4n.ReplyId.ofLinkCode replyCode) := by
+  unfold replyStashValidCode SeLe4n.ReplyId.ofLinkCode
+  by_cases hk : replyCode = 0
+  · simp only [hk, ↓reduceIte]; rfl
+  · simp only [hk, ↓reduceIte, SystemState.replyStashValid, SeLe4n.ReplyId.isReserved,
+      decide_false, Bool.not_false, Bool.and_true]
+    rfl
+
+/-- `SystemState.replyStashValid` of an optional reply, asked of its **code**:
+the reserved id `0` reads as no reply in the code, so it is refused by name. -/
+theorem replyStashValid_eq_code (st : SystemState) (replyId : Option SeLe4n.ReplyId) :
+    st.replyStashValid replyId =
+      (!SeLe4n.ReplyId.linkReserved replyId &&
+        replyStashValidCode st (SeLe4n.ReplyId.linkCode replyId)) := by
+  rcases replyId with _ | ⟨_ | k⟩
+  · rfl
+  · show st.replyStashValid (some ⟨0⟩) = false
+    simp only [SystemState.replyStashValid]
+    split <;> simp [SeLe4n.ReplyId.isReserved]
+  · rw [replyStashValidCode_eq]
+    simp [SeLe4n.ReplyId.linkReserved, SeLe4n.ReplyId.linkCode, SeLe4n.ReplyId.ofLinkCode]
 
 /-- `receiveBlocksInPlace` asked of the receive queue's tail **code** and the
 reply object's code, as the compiled guard reads them: each is decoded by a
@@ -875,9 +892,9 @@ theorem receiveBlocksInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjI
     (receiver : SeLe4n.ThreadId) (tailCode replyCode : Nat) :
     receiveBlocksInPlaceCode st endpointId receiver tailCode replyCode =
       receiveBlocksInPlace st endpointId receiver (SeLe4n.ThreadId.ofLinkCode tailCode)
-        (SeLe4n.ReplyId.ofOptCode replyCode) := by
+        (SeLe4n.ReplyId.ofLinkCode replyCode) := by
   unfold receiveBlocksInPlaceCode receiveBlocksInPlace
-  rw [replyStashValidCode_eq, enqueuesInPlaceCode_eq, SeLe4n.ReplyId.optCode_ofOptCode]
+  rw [replyStashValidCode_eq, enqueuesInPlaceCode_eq, SeLe4n.ReplyId.linkCode_ofLinkCode]
 
 /-- WS-ZA ZA4.7: the receiver may block: it may be enqueued (`enqueueAdmits`)
 and holds no loaned scheduling context to return first. -/
@@ -917,20 +934,18 @@ theorem receiveBlock_replySlotInPlace (st : SystemState) (endpointId : SeLe4n.Ob
     (hFR : (storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail).objects.findsKey
         receiver.toObjId = true)
     (hG : receiveBlocksInPlace st endpointId receiver ep.receiveQ.tail replyId = true) :
-    ∀ k, SeLe4n.ReplyId.optCode replyId = k + 1 → ∃ r, replySlotInPlace
+    SeLe4n.ReplyId.linkCode replyId ≠ 0 → ∃ r, replySlotInPlace
       ((storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail).updateTcb receiver f)
-      (⟨k⟩ : SeLe4n.ReplyId).toObjId r := by
-  intro k hk
+      (⟨SeLe4n.ReplyId.linkCode replyId⟩ : SeLe4n.ReplyId).toObjId r := by
+  intro hk
   simp only [receiveBlocksInPlace, Bool.and_eq_true] at hG
   obtain ⟨⟨hEnq, hV⟩, hRec⟩ := hG
   cases replyId with
-  | none => cases hk
+  | none => exact absurd rfl hk
   | some rid =>
-    have hk' : rid = ⟨k⟩ := by
-      cases rid; simp only [SeLe4n.ReplyId.optCode, Nat.add_right_cancel_iff] at hk; rw [hk]
-    subst hk'
-    rw [hk] at hRec
-    simp only [replyRecordsInPlace, Bool.and_eq_true] at hRec
+    rcases rid with ⟨k⟩
+    simp only [SeLe4n.ReplyId.linkCode] at hk hRec ⊢
+    simp only [replyRecordsInPlace, if_neg hk, Bool.and_eq_true] at hRec
     simp only [SystemState.replyStashValid] at hV
     revert hV
     cases hR : st.getReply? ⟨k⟩ with
@@ -953,21 +968,20 @@ blocking receive's guard it is `SystemState.recordReplyStasher`
 (`storeReplyStasher_eq_record`). -/
 @[inline] def storeReplyStasher (st : SystemState) (replyCode : Nat)
     (receiver : SeLe4n.ThreadId) : SystemState :=
-  match replyCode with
-  | 0 => st
-  | k + 1 => st.modifyObject (⟨k⟩ : SeLe4n.ReplyId).toObjId (replyStasherObject receiver)
+  if replyCode = 0 then st
+  else st.modifyObject (⟨replyCode⟩ : SeLe4n.ReplyId).toObjId (replyStasherObject receiver)
 
 theorem storeReplyStasher_eq_record {S : SystemState} {code : Nat} (recv : SeLe4n.ThreadId)
-    (hSlot : ∀ k, code = k + 1 → ∃ r, replySlotInPlace S (⟨k⟩ : SeLe4n.ReplyId).toObjId r) :
+    (hSlot : code ≠ 0 → ∃ r, replySlotInPlace S (⟨code⟩ : SeLe4n.ReplyId).toObjId r) :
     storeReplyStasher S code recv = S.recordReplyStasher code recv := by
-  rcases code with _ | k
-  · rfl
-  · obtain ⟨r, hS⟩ := hSlot k rfl
-    have hE : S.recordReplyStasher (k + 1) recv = _ :=
-      recordReplyStasher_eq_insert_of_slot (rid := ⟨k⟩) hS recv
+  by_cases hk : code = 0
+  · subst hk; unfold storeReplyStasher SystemState.recordReplyStasher; rfl
+  · obtain ⟨r, hS⟩ := hSlot hk
+    have hE : S.recordReplyStasher code recv = _ :=
+      recordReplyStasher_eq_insert_of_slot (rid := ⟨code⟩) hS recv hk
     rw [hE]
     unfold storeReplyStasher SystemState.modifyObject
-    dsimp only
+    rw [if_neg hk]
     rw [ObjectStore.modify_of_getElem? hS.2.2]
     rfl
 
@@ -994,7 +1008,7 @@ theorem receiveBlock_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (hG : receiveBlocksInPlace st endpointId receiver ep.receiveQ.tail replyId = true) :
     endpointReceiveDualOnCore endpointId receiver replyId executingCore st =
       (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.recvTailCode
-        (SeLe4n.ReplyId.optCode replyId))
+        (SeLe4n.ReplyId.linkCode replyId))
         receiver executingCore, .ok (receiver, none)) := by
   obtain ⟨hEnq, hT, hF, hL⟩ := receiveEnqueue_inPlace_eq st endpointId ep receiver rt replyId
     hE hR hA hG
@@ -1042,7 +1056,7 @@ theorem receiveBlock_receiver_blocked (st : SystemState) (endpointId : SeLe4n.Ob
     (hA : receiveBlockAdmits rt = true)
     (hG : receiveBlocksInPlace st endpointId receiver ep.receiveQ.tail replyId = true) :
     ∃ t, (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.recvTailCode
-        (SeLe4n.ReplyId.optCode replyId))
+        (SeLe4n.ReplyId.linkCode replyId))
         receiver executingCore).getTcb? receiver = some t ∧
       t.ipcState = .blockedOnReceive endpointId := by
   obtain ⟨_, hT, hF, _⟩ := receiveEnqueue_inPlace_eq st endpointId ep receiver rt replyId
@@ -1060,7 +1074,7 @@ theorem receiveBlock_receiver_blocked (st : SystemState) (endpointId : SeLe4n.Ob
   rw [storeReplyStasher_eq_record receiver hSlot]
   obtain ⟨hT2', hF2', _⟩ := recordReplyStasher_tcbSlotFrame (recv := receiver) hSlot hT2
   have hT3 := updateTcb_getTcb?_self_of_findsKey
-    (fun t : TCB => { t with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) hT2'
+    (fun t : TCB => { t with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) hT2'
     ((hF2' _).trans hF2)
   obtain ⟨t', h', e⟩ := (removeRunnableOnCore_objectsAgreeOffRunLinks _ receiver
     executingCore).getTcb?_some hT3
@@ -4151,8 +4165,8 @@ theorem endpointReceiveDualOnCore_preserves_objects_invExt
               simp only
               split
               · cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp only; exact hObjInv
                 | ok pStash =>
                   obtain ⟨⟨⟩, stStashed⟩ := pStash
@@ -4284,13 +4298,13 @@ theorem endpointReceiveDualOnCore_objects_capacity_le
               simp only
               split
               · cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp only; exact Nat.le_refl _
                 | ok pStash =>
                   obtain ⟨⟨⟩, stStashed⟩ := pStash
                   have hC3 := (SystemState.recordReplyStasher_kindPreservingWrite st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hObjInv2).ghosts.objectsCapacity
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hObjInv2).ghosts.objectsCapacity
                   simpa using Nat.le_trans (Nat.le_trans hC hC3) (storeObject_capacity_le hStash)
               · exact Nat.le_refl _
 
@@ -5246,8 +5260,8 @@ theorem endpointReceiveDualOnCore_preserves_replenishQueueAffinityConsistent_smp
               simp only []
               split
               · cases hStash : storeObject receiver.toObjId
-                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId })
-                    (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                    (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                    (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => exact hCons
                 | ok pStash =>
                   obtain ⟨⟨⟩, st3⟩ := pStash
@@ -5255,12 +5269,12 @@ theorem endpointReceiveDualOnCore_preserves_replenishQueueAffinityConsistent_smp
                   -- The stasher record writes one Reply: no replenish queue, no
                   -- SchedContext and no thread's home core.
                   have hInvR := SystemState.recordReplyStasher_objects_invExt st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hInv2
-                  have hTcbR : (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId)
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hInv2
+                  have hTcbR : (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId)
                       receiver).getTcb? receiver = some rTcb := by
                     rw [SystemState.recordReplyStasher_getTcb? _ _ _ hInv2]; exact hTcb
                   have hConsR : replenishQueueAffinityConsistent_smp
-                      (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) :=
+                      (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) :=
                     (replenishQueueAffinityConsistent_smp_congr
                       (fun c => by rw [SystemState.recordReplyStasher_scheduler])
                       (fun scId => SystemState.recordReplyStasher_getSchedContext? _ _ _ hInv2 scId)
@@ -5273,7 +5287,7 @@ theorem endpointReceiveDualOnCore_preserves_replenishQueueAffinityConsistent_smp
                       (fun scId => storeObject_tcb_getSchedContext?_eq _ st3 receiver rTcb _
                         scId hTcbR hInvR hStash)
                       (fun tid => storeObject_tcb_determineTargetCore_eq _ st3 receiver rTcb
-                        { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId } tid hTcbR rfl hInvR
+                        { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } tid hTcbR rfl hInvR
                         hStash)).mpr hConsR
                   exact removeRunnableOnCore_preserves_replenishQueueAffinityConsistent_smp st3
                     receiver executingCore hCons3

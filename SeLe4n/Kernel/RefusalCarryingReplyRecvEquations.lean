@@ -245,6 +245,9 @@ theorem resolveReplyRecvK_eq_of {α : Type} (st : SystemState) (tid : SeLe4n.Thr
       cases hT : cap.target
       all_goals try rfl
       rename_i rid
+      by_cases h0 : rid.val = 0
+      · simp only [h0, ↓reduceIte]
+      simp only [h0, ↓reduceIte]
       unfold replyRecvAnsweredCaller?
       dsimp only
       cases hA : replyAnsweredCaller? st rid with
@@ -266,7 +269,7 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.consumed.isFree = true ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st (rid.val + 1) = true ∧
+      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.val = true ∧
       receiveQueueTailCode st epId = ep.recvTailCode := by
   unfold replyRecvBlocksFast at h
   simp -iota only [Bool.and_eq_true] at h
@@ -318,7 +321,7 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, (Reply.consumedIsFree_eq rp).symm.trans hFree,
     hStash, hRecR, ?_⟩
-  · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
+  · exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
@@ -341,7 +344,7 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st (rid.val + 1) = true ∧
+      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.val = true ∧
       receiveQueueTailCode st epId = ep.recvTailCode := by
   unfold replyRecvUnheldBlocks at h
   simp -iota only [Bool.and_eq_true] at h
@@ -387,7 +390,7 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     hNe', (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp, hS,
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR, ?_⟩
-  · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
+  · exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
@@ -402,7 +405,7 @@ theorem replyRecvUnlinkedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st (rid.val + 1) = true ∧
+      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.val = true ∧
       receiveQueueTailCode st epId = ep.recvTailCode := by
   unfold replyRecvUnlinkedBlocks at h
   simp -iota only [Bool.and_eq_true] at h
@@ -448,7 +451,7 @@ theorem replyRecvUnlinkedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     hNe', (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp, hS,
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR, ?_⟩
-  · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
+  · exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
@@ -466,7 +469,7 @@ theorem replyRecvBlockArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧ st.replyStashedAt rid rp = false ∧
-      replyRecordsInPlace st (rid.val + 1) = true ∧
+      replyRecordsInPlace st rid.val = true ∧
       receiveQueueTailCode st epId = ep.recvTailCode := by
   have tailOf : ∀ {ep : Endpoint}, st.objects[epId]? = some (.endpoint ep) →
       receiveQueueTailCode st epId = ep.recvTailCode := fun hE => by
@@ -602,7 +605,7 @@ theorem replyRecvTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
   | some ct =>
   rw [hTc] at h
   simp only at h ⊢
-  by_cases hG : (ct.replyObjectCode == rid.val + 1 && (st.getReply? rid).isSome &&
+  by_cases hG : (SeLe4n.ReplyId.linkIs ct.replyObjectCode rid && (st.getReply? rid).isSome &&
       replyRecvSenderTakes st epId tid c) = true
   · have hG' := hG
     simp only [Bool.and_eq_true] at hG'
@@ -610,7 +613,7 @@ theorem replyRecvTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     obtain ⟨rp, hRp⟩ := Option.isSome_iff_exists.mp hRpS
     obtain ⟨ep, s, sTcb, hEp, hH, hTs, hSC, hF, hTk⟩ := replyRecvSenderTakes_spec hSnd
     have hRO' : ct.replyObject = some rid := by
-      simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
+      exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
     have fin : ∀ arm : ReplyRecvArm, arm.legGuard st tid c rid ct = true →
         ∃ (ct' : TCB) (rp : Reply) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB),
           arm.LegAdmits ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c
@@ -770,7 +773,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
   | some ct =>
   rw [hTc] at hk
   dsimp only at hk
-  by_cases hG : (ct.replyObjectCode == rid.val + 1 && (st.getReply? rid).isSome &&
+  by_cases hG : (SeLe4n.ReplyId.linkIs ct.replyObjectCode rid && (st.getReply? rid).isSome &&
       replyRecvCallerQueued st epId c) = true
   · have hG' := hG
     simp only [Bool.and_eq_true] at hG'
@@ -778,7 +781,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     obtain ⟨rp, hRp⟩ := Option.isSome_iff_exists.mp hRpS
     obtain ⟨ep, s, sTcb, capAddr, mi, hEp, hH, hTs, hSC, hF, hRt⟩ := replyRecvCallerQueued_spec hQ
     have hRO' : ct.replyObject = some rid := by
-      simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
+      exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
     have fin : ∀ (arm : ReplyRecvArm) (lends : Bool), arm.legGuard st tid c rid ct = true →
         arm.CallAdmitsAt lends st epId tid s sTcb rid →
         ∃ (ct' : TCB) (rp : Reply) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB)

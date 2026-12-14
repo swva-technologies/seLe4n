@@ -1066,7 +1066,7 @@ theorem endpointReceiveDual_preserves_ipcInvariant
                   | false => simp [hb] at hStep
                   | true => rfl
                 rw [if_pos hValid] at hStep
-                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash
@@ -1184,10 +1184,10 @@ theorem linkCallerReply_tcb_ipcState_backward
         by_cases hyC : y.toObjId = caller.toObjId
         · -- post-state TCB at caller is `{ tcb with replyObject := some rid }`.
           have hStoreLk := storeObject_inserted_object_lookup st1 caller.toObjId
-            (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hInv1 st' hStep
+            (.tcb { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hInv1 st' hStep
           rw [hyC] at hTcb
           rw [hStoreLk] at hTcb
-          have htcbY' : tcbY' = { tcb with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } :=
+          have htcbY' : tcbY' = { tcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } :=
             KernelObject.tcb.inj (Option.some.inj hTcb.symm)
           refine ⟨tcb, ?_, ?_⟩
           · rw [hyC, ← hLinkFrame caller.toObjId hCR]; exact hT1obj
@@ -1618,7 +1618,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
                     | false => simp [hb] at hStep
                     | true => rfl
                   rw [if_pos hValid] at hStep
-                  cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                  cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                   | error e => simp [hStash] at hStep
                   | ok pStash =>
                     obtain ⟨_, stStashed⟩ := pStash
@@ -2043,7 +2043,7 @@ theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates
                     | false => simp [hb] at hStep
                     | true => rfl
                   rw [if_pos hValid] at hStep
-                  cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                  cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                   | error e => simp [hStash] at hStep
                   | ok pStash =>
                     obtain ⟨_, stStashed⟩ := pStash
@@ -2376,7 +2376,7 @@ theorem endpointReceiveDual_preserves_objects_invExt
                   | false => simp [hb] at hStep
                   | true => rfl
                 rw [if_pos hValid] at hStep
-                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.optCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.optCode replyId) receiver) with
+                cases hStash : storeObject receiver.toObjId (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
                 | error e => simp [hStash] at hStep
                 | ok pStash =>
                   obtain ⟨_, stStashed⟩ := pStash

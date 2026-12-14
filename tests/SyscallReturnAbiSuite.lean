@@ -347,7 +347,7 @@ private def replyPendingStateOf (cn : SeLe4n.Model.CNode) : SystemState :=
           spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp,
           ipcBuffer := SeLe4n.VAddr.ofNat 4096,
           threadState := .BlockedReply,
-          replyObjectCode := SeLe4n.ReplyId.optCode (some replyRid) } (.blockedOnReply epId (some peerTid))))
+          replyObjectCode := SeLe4n.ReplyId.linkCode (some replyRid) } (.blockedOnReply epId (some peerTid))))
     |>.withObject peerTid.toObjId (.tcb
         { tid := peerTid, priority := ⟨40⟩, domain := ⟨0⟩,
           spaceCells := SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp,

@@ -435,7 +435,7 @@ theorem linkReply_linksShrinkOff {st st' : SystemState} {rid : SeLe4n.ReplyId}
     rw [hR] at h; simp only [] at h
     split at h
     · rename_i hFree
-      have hF := (Reply.isFree_iff r).mp hFree
+      have hF := (Reply.isFree_iff r).mp ((Bool.and_eq_true _ _).mp hFree).1
       refine ⟨⟨r, rfl, hF.2.2⟩, contextStackLinksShrinkOff_of_replyCaller
         ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (storeObject_objects_eq st st' _ _ hInv h)
         (fun x hx => storeObject_objects_ne st st' _ x _ hx hInv h) rfl,
@@ -558,10 +558,10 @@ theorem storeCallRendezvous_preserves_lendingLabelsEqual {ctx : LabelingContext}
   have hI4 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyWithCaller caller) hI3
   generalize s3.modifyObject rid.toObjId (replyWithCaller caller) = s4 at hI4 hOff
   have hK5 := chainObjectsKept.updateTcb s4 caller
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hI4
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI4
   have hI5 := SystemState.updateTcb_preserves_objects_invExt s4 caller
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hI4
-  generalize s4.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = s5 at hI5 hK5
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI4
+  generalize s4.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s5 at hI5 hK5
   have hK6 := hK5.trans (chainObjectsKept.updateTcb s5 r (fun t => { t with pendingReceiveReplyCode := 0 }) hI5)
   generalize s5.updateTcb r (fun t => { t with pendingReceiveReplyCode := 0 }) = s6 at hK6
   have hK7 := hK6.trans ((chainObjectsKept.removeRunnableOnCore s6 caller core).trans
@@ -610,10 +610,10 @@ theorem storeCallRendezvousReady_preserves_lendingLabelsEqual {ctx : LabelingCon
   have hI4 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyWithCaller caller) hI3
   generalize s3.modifyObject rid.toObjId (replyWithCaller caller) = s4 at hI4
   have hK5 := chainObjectsKept.updateTcb s4 caller
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hI4
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI4
   have hI5 := SystemState.updateTcb_preserves_objects_invExt s4 caller
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hI4
-  generalize s4.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = s5 at hI5 hK5
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI4
+  generalize s4.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s5 at hI5 hK5
   exact (hK5.trans (chainObjectsKept.updateTcb s5 r (fun t => { t with pendingReceiveReplyCode := 0 }) hI5)).trans
     ((chainObjectsKept.removeRunnableOnCore _ caller core).trans (chainObjectsKept.linkReplyWaiter _ caller r))
 
@@ -638,10 +638,10 @@ theorem storeReceiveCallReady_preserves_lendingLabelsEqual {ctx : LabelingContex
   have hI2 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyWithCaller s) hI1
   generalize s1.modifyObject rid.toObjId (replyWithCaller s) = s2 at hI2
   have hK3 := chainObjectsKept.updateTcb s2 s
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hI2
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI2
   have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 s
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hI2
-  generalize s2.updateTcb s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = s3 at hI3 hK3
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI2
+  generalize s2.updateTcb s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s3 at hI3 hK3
   exact (hK3.trans (chainObjectsKept.updateTcb s3 receiver receiverReady hI3)).trans
     (chainObjectsKept.linkReplyWaiter _ s receiver)
 
@@ -665,10 +665,10 @@ theorem receiveCallTakeState_preserves_lendingLabelsEqual {ctx : LabelingContext
   have hI2 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyWithCaller s) hI1
   generalize s1.modifyObject rid.toObjId (replyWithCaller s) = s2 at hI2
   have hK3 := chainObjectsKept.updateTcb s2 s
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hI2
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI2
   have hI3 := SystemState.updateTcb_preserves_objects_invExt s2 s
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hI2
-  generalize s2.updateTcb s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) = s3 at hI3 hK3
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hI2
+  generalize s2.updateTcb s (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) = s3 at hI3 hK3
   exact (hK3.trans (chainObjectsKept.updateTcb s3 receiver _ hI3)).trans
     (chainObjectsKept.linkReplyWaiter _ s receiver)
 
@@ -995,7 +995,7 @@ theorem endpointReceiveDualOnCore_preserves_lendingLabelsEqual {ctx : LabelingCo
                 · exact hFlow
                 · rename_i hT3 _ _ st3 hS3
                   have hI3 := SystemState.recordReplyStasher_objects_invExt st2
-                    (SeLe4n.ReplyId.optCode replyId) receiver hI2
+                    (SeLe4n.ReplyId.linkCode replyId) receiver hI2
                   exact lendingLabelsEqual_of_linksShrink hF0 (hS2'.trans
                     ((recordReplyStasher_linksShrink st2 _ receiver hI2).trans
                     ((contextStackLinksShrink_storeObject_other hI3 hS3 (fun _ e => by cases e)
@@ -1095,7 +1095,7 @@ theorem endpointReceiveDual_preserves_lendingLabelsEqual {ctx : LabelingContext}
       · split at h <;> try cases h
         rename_i hT3 _ _ st3 hS3
         have hI3 := SystemState.recordReplyStasher_objects_invExt st2
-          (SeLe4n.ReplyId.optCode replyId) receiver hI2
+          (SeLe4n.ReplyId.linkCode replyId) receiver hI2
         exact lendingLabelsEqual_of_linksShrink hF0 (hS2'.trans
           ((recordReplyStasher_linksShrink st2 _ receiver hI2).trans
           ((contextStackLinksShrink_storeObject_other hI3 hS3 (fun _ e => by cases e)

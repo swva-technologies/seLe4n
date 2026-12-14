@@ -505,13 +505,13 @@ private theorem qemuVirtDeployment_initialThreads_startable :
       (List.mem_append_left _ (by simp [qemuVirtConfiguredObjects]))
     exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
       qemuVirtBoundPlatformConfig_idleBoot_allCores _ _ hT
-      qemuVirt_initialThreads_not_idle.1 (by decide) rfl
+      qemuVirt_initialThreads_not_idle.1 (by decide) (by decide) rfl
   · rw [h]
     have hT := qemuVirtDeployment_tcb_idle qemuVirtUntrustedTcbId qemuVirtUntrustedThread
       (List.mem_append_left _ (by simp [qemuVirtConfiguredObjects]))
     exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
       qemuVirtBoundPlatformConfig_idleBoot_allCores _ _ hT
-      qemuVirt_initialThreads_not_idle.2 (by decide) rfl
+      qemuVirt_initialThreads_not_idle.2 (by decide) (by decide) rfl
 
 private theorem qemuVirtDeployment_startInitialThreads :
     startInitialThreads (PlatformBinding.initialThreads (platform := QemuVirtPlatform))

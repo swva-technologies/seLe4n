@@ -1614,7 +1614,7 @@ theorem migrateRunQueueOnAffinityChange_preserves_schedContextRunQueueConsistent
         · -- c' = toCore: the migrated `x` is an old member or `tid` itself.
           subst hToc
           rw [SeLe4n.Model.SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hxMem
-          rw [RunQueue.mem_toList_iff_mem, RunQueue.mem_insert] at hxMem
+          rw [RunQueue.mem_toList_iff_mem] at hxMem; replace hxMem := RunQueue.mem_of_mem_insert _ _ _ hxMem
           rcases hxMem with hOld | hEq
           · exact hAll toCore x ((RunQueue.mem_toList_iff_mem _ _).mpr hOld) tcb hTcb scId hBind
           · subst hEq
@@ -1748,8 +1748,8 @@ theorem requeueVacatedOnNewHome_preserves_schedContextRunQueueConsistent_perCore
       by_cases hc : newCore = c'
       · subst hc
         rw [SeLe4n.Model.SchedulerState.setRunQueueOnCore_runQueueOnCore_self,
-          RunQueue.mem_toList_iff_mem, RunQueue.mem_insert] at hxMem
-        rcases hxMem with hOld | hEq
+          RunQueue.mem_toList_iff_mem] at hxMem
+        rcases RunQueue.mem_of_mem_insert _ _ _ hxMem with hOld | hEq
         · exact hAll newCore x ((RunQueue.mem_toList_iff_mem _ _).mpr hOld) tcb hTcb scId hBind
         · subst hEq; exact hT hV tcb hTcb scId hBind
       · rw [SeLe4n.Model.SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ hc] at hxMem

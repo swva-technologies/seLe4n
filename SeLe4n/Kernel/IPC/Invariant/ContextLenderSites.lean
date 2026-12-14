@@ -538,7 +538,7 @@ theorem linkReply_preserves_lendingLabelsEqual {ctx : LabelingContext} {st st' :
     rw [hR] at h; simp only [] at h
     split at h
     · rename_i hFree
-      have hF := (Reply.isFree_iff r).mp hFree
+      have hF := (Reply.isFree_iff r).mp ((Bool.and_eq_true _ _).mp hFree).1
       have hEq := storeObject_objects_eq st st' _ _ hObjInv h
       have hNe : ∀ x, x ≠ rid.toObjId → st'.objects[x]? = st.objects[x]? :=
         fun x hx => storeObject_objects_ne st st' _ x _ hx hObjInv h

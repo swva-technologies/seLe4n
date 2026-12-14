@@ -267,9 +267,9 @@ theorem recordReplyStasher_answer (Z : SystemState) (code : Nat) (t : SeLe4n.Thr
   unfold SystemState.recordReplyStasher
   rcases code with _ | k
   · rfl
-  · dsimp only
+  · simp only [Nat.add_one_ne_zero, ↓reduceIte]
     rw [getReply?_answer]
-    cases hR : Z.getReply? ⟨k⟩ with
+    cases hR : Z.getReply? ⟨k + 1⟩ with
     | none => rfl
     | some x =>
       dsimp only
@@ -399,19 +399,19 @@ theorem recordReplyStasher_getTcb?_inPlace (Z : SystemState) (code : Nat) (recv 
   unfold SystemState.recordReplyStasher
   rcases code with _ | k
   · rfl
-  · dsimp only
-    cases hR : Z.getReply? ⟨k⟩ with
+  · simp only [Nat.add_one_ne_zero, ↓reduceIte]
+    cases hR : Z.getReply? ⟨k + 1⟩ with
     | none => rfl
     | some x =>
       dsimp only
       have hk := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
-      have hg : Z.objects[(⟨k⟩ : SeLe4n.ReplyId).toObjId]? = some (.reply x) := by
+      have hg : Z.objects[(⟨k + 1⟩ : SeLe4n.ReplyId).toObjId]? = some (.reply x) := by
         exact hk
       rw [storeObject_eq_of_leaves (storeLeaves_reply hR _)]
       dsimp only
       unfold SystemState.getTcb?
       rw [ObjectStore.insert_eq_mapValueAt_of_findsKey _ (ObjectStore.findsKey_of_getElem? hg), ObjectStore.getElem?_mapValueAt]
-      by_cases hEq : (⟨k⟩ : SeLe4n.ReplyId).toObjId = t.toObjId
+      by_cases hEq : (⟨k + 1⟩ : SeLe4n.ReplyId).toObjId = t.toObjId
       · rw [if_pos (by simp [hEq]), ← hEq, hg]; rfl
       · rw [if_neg (by simp [hEq])]
 
@@ -1078,16 +1078,16 @@ theorem endpointReceiveDualOnCore_answer (Z : SystemState) (k : SeLe4n.ObjId)
               dsimp only
               rw [replyStashValid_answer]
               split
-              · have hT' : (Zb.recordReplyStasher (SeLe4n.ReplyId.optCode rid) tid).getTcb? tid = some rTcb := by
+              · have hT' : (Zb.recordReplyStasher (SeLe4n.ReplyId.linkCode rid) tid).getTcb? tid = some rTcb := by
                   rw [recordReplyStasher_getTcb?_inPlace _ _ _ _, hT]
                 rw [recordReplyStasher_answer r ρ μ κ Zb _ tid,
                   storeObject_answer r ρ μ κ _ _ _ (.tcb { rTcb with
-                      pendingReceiveReplyCode := SeLe4n.ReplyId.optCode rid })
+                      pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode rid })
                     ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT')
                     (storeLeavesIndexAndTypes_tcb_of_getTcb? hT')
                     (.inl (fun e => ht (SeLe4n.ThreadId.toObjId_injective _ _ e))),
                   storeObject_eq_of_leaves (obj := .tcb { rTcb with
-                      pendingReceiveReplyCode := SeLe4n.ReplyId.optCode rid })
+                      pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode rid })
                     (storeLeavesIndexAndTypes_tcb_of_getTcb? hT')]
                 dsimp only [mapStepState]
                 rw [removeRunnableOnCore_answer]

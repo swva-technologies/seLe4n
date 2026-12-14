@@ -858,8 +858,8 @@ built (`chooseOnLinksCode_eq`). -/
 def chooseOnLinksCode (st : SystemState) (dom : SeLe4n.DomainId) (c : CoreId) (bucket : Bool) :
     Nat → Nat → Bool → SeLe4n.ThreadId → SeLe4n.Priority → SeLe4n.Deadline → Nat
   | 0, _, found, bt, _, _ => if found then bt.val + 1 else 0
-  | _ + 1, 0, found, bt, _, _ => if found then bt.val + 1 else 0
-  | n + 1, k + 1, found, bt, bp, bd =>
+  | n + 1, k, found, bt, bp, bd =>
+      if k = 0 then (if found then bt.val + 1 else 0) else
       let tid : SeLe4n.ThreadId := ⟨k⟩
       match st.getTcb? tid with
       | some tcb =>
@@ -883,21 +883,20 @@ theorem chooseOnLinksCode_eq (st : SystemState) (dom : SeLe4n.DomainId) (c : Cor
   induction n generalizing k found bt bp bd with
   | zero => rfl
   | succ n ih =>
-    cases k with
-    | zero => rfl
-    | succ k =>
-      cases hT : st.getTcb? ⟨k⟩ with
+    by_cases hk : k = 0
+    · subst hk; simp only [chooseOnLinksCode, LinkedQueue.walk]; rfl
+    · cases hT : st.getTcb? ⟨k⟩ with
       | none =>
         have hL : st.runLinkOn c ⟨k⟩ = RunQueue.RunQueueLink.none := by
           unfold SystemState.runLinkOn; rw [hT]
-        simp only [chooseOnLinksCode, LinkedQueue.walk, chooseBestRunnableEffectiveCode, hT, ih,
-          hL]
+        simp only [chooseOnLinksCode, LinkedQueue.walk, if_neg hk, chooseBestRunnableEffectiveCode,
+          hT, ih, hL]
         cases bucket <;> rfl
       | some tcb =>
         have hL : st.runLinkOn c ⟨k⟩ = tcb.runLinkOn c := by
           unfold SystemState.runLinkOn; rw [hT]
-        simp only [chooseOnLinksCode, LinkedQueue.walk, chooseBestRunnableEffectiveCode, ih, hT,
-          hL, resolveEffectivePrioDeadline_eq, TCB.runNextOn_eq]
+        simp only [chooseOnLinksCode, LinkedQueue.walk, if_neg hk, chooseBestRunnableEffectiveCode,
+          ih, hT, hL, resolveEffectivePrioDeadline_eq, TCB.runNextOn_eq]
 
 /-- WS-ZA ZA4.5: core `c`'s selection code read straight off the threads'
 run-queue links and the core's ends: the max-priority bucket through its
@@ -1751,9 +1750,11 @@ theorem wakeDeclines_eq_false_iff {st : SystemState} {c : CoreId} {tid : SeLe4n.
 everywhere, so a wake declines it only when it is already runnable. -/
 theorem wakeDeclines_of_refined {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
     (hR : st.runQueueRefined) (hT : (st.getTcb? tid).isSome)
-    (hF : runnableOnSomeCore st tid = false) (hI : isIdleThreadId tid = false) :
+    (hF : runnableOnSomeCore st tid = false) (hI : isIdleThreadId tid = false)
+    (ht0 : tid.val ≠ 0) :
     wakeDeclines st c tid = false := by
-  refine wakeDeclines_eq_false_iff.mpr ⟨hF, SystemState.runEnqueueAdmits_of_refined hR hT ?_ hI⟩
+  refine wakeDeclines_eq_false_iff.mpr
+    ⟨hF, SystemState.runEnqueueAdmits_of_refined hR hT ?_ hI ht0⟩
   intro c' _
   have hC := List.any_eq_false.mp hF c' (SeLe4n.Kernel.Concurrency.mem_allCores c')
   rw [← (hR c').queuedOn]
@@ -1894,7 +1895,8 @@ theorem enqueueRunnableOnCore_runQueueRefined {st : SystemState} (c : CoreId)
       have hAdm := (wakeDeclines_eq_false_iff.mp (by simpa using hNot)).2
       refine SystemState.runQueueRefined_of_frame (fun _ _ => rfl) rfl rfl ?_
       refine SystemState.runEnqueueAdmitted_refined
-        (SystemState.rewriteObject_tcb_runQueueRefined _ hInv hT (fun _ => rfl) hR) ?_ ?_
+        (SystemState.rewriteObject_tcb_runQueueRefined _ hInv hT (fun _ => rfl) hR) ?_
+        (SystemState.runEnqueueAdmits_ne_zero hAdm) ?_
       · rw [SystemState.rewriteObject_tcb_getTcb?_self _ _ _ _ hInv]; rfl
       · intro c' hne
         show (st.scheduler.runQueueOnCore c').contains tid = false
@@ -1930,7 +1932,7 @@ theorem enqueueRunnableOnCore_mem_old (st : SystemState) (c c' : CoreId)
     by_cases hcc : c' = c
     · subst hcc
       rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-      exact (RunQueue.mem_insert _ _ _ _).mpr (Or.inl hMem)
+      exact RunQueue.mem_insert_of_mem _ _ _ hMem
     · rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm hcc),
         SchedulerState.setRunQueueEndsOnCore_runQueueOnCore]
       exact hMem

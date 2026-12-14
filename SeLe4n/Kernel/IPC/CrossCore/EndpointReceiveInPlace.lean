@@ -444,7 +444,7 @@ asked the same of its slots (`receiveCallTake_inPlace_facts`). -/
   sTcb.replyObject.isNone &&
   (st.getTcb? receiver).isSome &&
   (match st.getReply? rid with
-   | some rp => rp.isFree
+   | some rp => rp.isFree && !rid.isReserved
    | none => false) &&
   (match sTcb.ipcState with
    | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
@@ -463,9 +463,7 @@ asked of its link code (`receiveCallTakesReplyInPlace_eq_impl`). -/
   st.objects.findsKey rid.toObjId &&
   sTcb.replyObject.isNone &&
   (st.getTcb? receiver).isSome &&
-  (match st.getReply? rid with
-   | some rp => rp.isFree
-   | none => false) &&
+  st.replyLinkable rid &&
   (match sTcb.ipcState with
    | .blockedOnCall _ => sTcb.ipcCanGrant || sTcb.ipcCanGrantReply
    | _ => false)
@@ -487,7 +485,7 @@ def receiveCallTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
   (((((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
       (callCallerTcb endpointId receiver)).modifyObject rid.toObjId
       (replyWithCaller s)).updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
       receiver (callReceiverTcb (blockedSenderMessage
         (storePopHead st endpointId false s sTcb.queueNext) s sTcb))).linkReplyWaiter
       s receiver
@@ -537,7 +535,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   obtain ⟨rt, hRTo⟩ : ∃ rt, st.getTcb? receiver = some rt := Option.isSome_iff_exists.mp hRT
   have hRo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hRTo
   obtain ⟨rp, hRpo, hFree⟩ : ∃ rp, st.objects[rid.toObjId]? = some (.reply rp) ∧
-      rp.isFree = true := by
+      (rp.isFree && !rid.isReserved) = true := by
     split at hRp
     · next rp h => exact ⟨rp, (SystemState.getReply?_eq_some_iff _ _ _).mp h, hRp⟩
     · cases hRp
@@ -660,63 +658,63 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
   -- The caller linked to the reply object.
   have hSt4 : storeObject s.toObjId
       (.tcb { callCallerTcb endpointId receiver (tcbOffQueue sTcb) with
-        replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) S3 =
+        replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) S3 =
       .ok ((), S3.updateTcb s
-        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })) := by
+        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })) := by
     rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL3 hLH),
       SystemState.updateTcb_eq_of_some hT3s]
   have hRO3 : (callCallerTcb endpointId receiver (tcbOffQueue sTcb)).replyObject.isNone =
       true := hRO
   have hT4r : (S3.updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).getTcb?
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).getTcb?
         receiver = some rt :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr
       ((updateTcb_get?_ne_of_findsKey _ hT3s hFS3 hNeSR).trans
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT3r))
   have hL4 : storeLeavesIndexAndTypes (S3.updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }))
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }))
         receiver.toObjId .tcb = true :=
     updateTcb_storeLeaves _ hT3s hFS3 (hL3 hLR)
   -- The receiver made ready holding the message.
   have hM5 : storeTcbIpcStateAndMessage (S3.updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })) receiver
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })) receiver
         .ready (some msg) =
       .ok ((S3.updateTcb s
-        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
           receiver (callReceiverTcb msg)) :=
     modifyTcb_eq_updateTcb _ hRRes hT4r hL4
   have hFR4 := (updateTcb_findsKey
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hT3s hFS3
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hT3s hFS3
       receiver.toObjId).trans ((hK3 _).trans hFR)
   have hT4s := updateTcb_getTcb?_self_of_findsKey
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) }) hT3s hFS3
+    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hT3s hFS3
   have hX_r := updateTcb_getTcb?_self_of_findsKey (callReceiverTcb msg) hT4r hFR4
   have hX_s : ((S3.updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
         receiver (callReceiverTcb msg)).getTcb? s =
       some { callCallerTcb endpointId receiver (tcbOffQueue sTcb) with
-        replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } :=
+        replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr
       ((updateTcb_get?_ne_of_findsKey _ hT4r hFR4 (fun h => hNeSR h.symm)).trans
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT4s))
   have hA := SystemState.linkReplyWaiter_objectsAgreeOffRunLinks ((S3.updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
         receiver (callReceiverTcb msg)) s receiver
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   -- What the five writes and the waiter link leave.
   have hK5 : ∀ k, ((S3.updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
         receiver (callReceiverTcb msg)).objects.findsKey k = st.objects.findsKey k :=
     fun k => (updateTcb_findsKey _ hT4r hFR4 k).trans
       ((updateTcb_findsKey _ hT3s hFS3 k).trans (hK3 k))
   have hL5 : ∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
       storeLeavesIndexAndTypes ((S3.updateTcb s
-        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
           receiver (callReceiverTcb msg)) id ty = true :=
     fun h => updateTcb_storeLeaves _ hT4r hFR4 (updateTcb_storeLeaves _ hT3s hFS3 (hL3 h))
   have hOk5 : ∀ k o, (∀ t, o ≠ .tcb t) → (∀ e, o ≠ .endpoint e) → k ≠ rid.toObjId →
       st.objects[k]? = some o → ((S3.updateTcb s
-        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
           receiver (callReceiverTcb msg)).objects[k]? = some o :=
     fun k o hnt hne hq hk => (updateTcb_get?_ne_of_findsKey _ hT4r hFR4
       (fun e => by rw [e, hk] at hRo; exact hnt rt (Option.some.inj hRo))).trans
@@ -724,7 +722,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
         (fun e => by rw [e, hk] at hT; exact hnt sTcb (Option.some.inj hT))).trans
         (hOk3 k o hnt hne hq hk))
   have hRq5 : ((S3.updateTcb s
-      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
         receiver (callReceiverTcb msg)).objects[rid.toObjId]? =
       some (.reply { rp with callerCode := SeLe4n.ThreadId.linkCode (some s) }) :=
     (updateTcb_get?_ne_of_findsKey _ hT4r hFR4 hNeRQ).trans
@@ -752,9 +750,10 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
       (hA.get_of_not_tcb (fun _ e => by cases e) hRq5)
   · obtain ⟨t', h', e'⟩ := hA.getTcb?_some hX_s
     refine ⟨t', h', ?_⟩
-    have h1 : t'.replyObject = SeLe4n.ReplyId.ofOptCode (SeLe4n.ReplyId.optCode (some rid)) :=
+    have h1 : t'.replyObject = SeLe4n.ReplyId.ofLinkCode (SeLe4n.ReplyId.linkCode (some rid)) :=
       TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject e'
-    rw [h1, SeLe4n.ReplyId.ofOptCode_optCode]
+    rw [h1, SeLe4n.ReplyId.ofLinkCode_linkCode _
+      (fun e => SeLe4n.ReplyId.ne_reserved_of_linkable hFree (Option.some.inj e))]
   · exact (determineTargetCore_of_objectsAgreeOffRunLinks hA s).trans
       (determineTargetCore_congr st _ s (by rw [hX_s, hTs]; rfl))
   · exact (determineTargetCore_of_objectsAgreeOffRunLinks hA receiver).trans
@@ -997,7 +996,7 @@ def endpointReceiveDualOnCoreChecked (endpointId : SeLe4n.ObjId)
               let msg := blockedSenderMessage popped s sTcb
               ((((((popped.updateTcb s (callCallerTcb endpointId receiver)).modifyObject
                   rid.toObjId (replyWithCaller s)).updateTcb s
-                  (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })).updateTcb
+                  (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
                   receiver (callReceiverTcb msg)).linkReplyWaiter s receiver), .ok (s, none))
             else endpointReceiveDualOnCore endpointId receiver replyId executingCore st
           | none => endpointReceiveDualOnCore endpointId receiver replyId executingCore st
@@ -1007,10 +1006,11 @@ def endpointReceiveDualOnCoreChecked (endpointId : SeLe4n.ObjId)
       | some rt =>
         if receiveBlockAdmits rt &&
             enqueuesInPlaceCode st endpointId receiver ep.recvTailCode then
-          if replyStashValidCode st (SeLe4n.ReplyId.optCode replyId) then
-            if replyRecordsInPlace st (SeLe4n.ReplyId.optCode replyId) then
+          if !SeLe4n.ReplyId.linkReserved replyId &&
+              replyStashValidCode st (SeLe4n.ReplyId.linkCode replyId) then
+            if replyRecordsInPlace st (SeLe4n.ReplyId.linkCode replyId) then
               (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.recvTailCode
-                (SeLe4n.ReplyId.optCode replyId)) receiver executingCore, .ok (receiver, none))
+                (SeLe4n.ReplyId.linkCode replyId)) receiver executingCore, .ok (receiver, none))
             else endpointReceiveDualOnCore endpointId receiver replyId executingCore st
           else (st, .error .replyCapInvalid)
         else endpointReceiveDualOnCore endpointId receiver replyId executingCore st
@@ -1062,7 +1062,7 @@ assumption; the compiler runs it in the specification's place. -/
         split
         · rename_i hAE
           rw [Bool.and_eq_true, enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hAE
-          rw [replyStashValidCode_eq, SeLe4n.ReplyId.ofOptCode_optCode]
+          rw [← replyStashValid_eq_code]
           split
           · rename_i hV
             split

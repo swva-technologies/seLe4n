@@ -369,23 +369,8 @@ theorem handleYield_preserves_wellFormed
     schedulerWellFormed st'.scheduler :=
   handleYield_preserves_queueCurrentConsistent st st' hStep
 
-/-- WS-H12b / AN5-B (SCH-M02): Insert preserves `Nodup` when the element was
-not present. Like `remove_preserves_nodup`, this is a `private` run-queue
-implementation helper — NOT a public invariant-bundle component. -/
-private theorem insert_preserves_nodup (rq : RunQueue) (tid : SeLe4n.ThreadId) (prio : SeLe4n.Priority)
-    (hNodup : rq.toList.Nodup) (hNotMem : tid ∉ rq) :
-    (rq.insert tid prio).toList.Nodup := by
-  rw [RunQueue.toList_insert_not_mem rq tid prio hNotMem]
-  exact List.nodup_append.2 ⟨hNodup, List.pairwise_singleton _ _,
-    fun x hx y hy => by
-      have : y = tid := by simpa using hy
-      subst this; intro hEq; subst hEq
-      exact hNotMem ((RunQueue.mem_toList_iff_mem rq x).mp hx)⟩
-
 private theorem handleYield_preserves_runQueueUnique
     (st st' : SystemState)
-    (hUnique : runQueueUnique st.scheduler)
-    (hQCC : queueCurrentConsistent st.scheduler)
     (hStep : handleYield st = .ok ((), st')) :
     runQueueUnique st'.scheduler := by
   unfold handleYield SystemState.getTcb? at hStep
@@ -401,15 +386,8 @@ private theorem handleYield_preserves_runQueueUnique
       cases obj with
       | tcb tcb =>
         simp only [hObj] at hStep
-        have hNotMem : tid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
-          have := hQCC; simp [queueCurrentConsistent, hCur] at this
-          intro h; exact this ((RunQueue.mem_toList_iff_mem (st.scheduler.runQueueOnCore bootCoreId) tid).2 h)
-        have hInsertNodup : ((st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.boostedPriority)).toList.Nodup :=
-          insert_preserves_nodup (st.scheduler.runQueueOnCore bootCoreId) tid (tcb.boostedPriority) hUnique hNotMem
-        have hInsertMem : tid ∈ (st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.boostedPriority) := by
-          rw [RunQueue.mem_insert]; exact Or.inr rfl
         have hRotatedNodup : (((st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.boostedPriority)).rotateToBack tid).toList.Nodup :=
-          RunQueue.toList_rotateToBack_nodup _ tid hInsertNodup hInsertMem
+          RunQueue.toList_nodup _
         exact schedule_preserves_runQueueUnique _ st' (by
           simp [runQueueUnique, SchedulerState.runnable]; exact hRotatedNodup) hStep
       | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp [hObj] at hStep
@@ -485,13 +463,12 @@ theorem schedule_preserves_schedulerInvariantBundle
 
 theorem handleYield_preserves_schedulerInvariantBundle
     (st st' : SystemState)
-    (hInv : schedulerInvariantBundle st)
     (hObjInv : st.objects.invExt)
     (hStep : handleYield st = .ok ((), st')) :
     schedulerInvariantBundle st' := by
   exact ⟨
     handleYield_preserves_queueCurrentConsistent st st' hStep,
-    handleYield_preserves_runQueueUnique st st' hInv.2.1 hInv.1 hStep,
+    handleYield_preserves_runQueueUnique st st' hStep,
     handleYield_preserves_currentThreadValid st st' hObjInv hStep
   ⟩
 
@@ -535,12 +512,7 @@ private theorem switchDomain_preserves_schedulerInvariantBundle
             | none => exact hRQU
             | some obj =>
               cases obj with
-              | tcb curTcb =>
-                have hNotMem : curTid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
-                  have hqcc := hQCC
-                  simp [queueCurrentConsistent, hCur] at hqcc
-                  intro h; exact hqcc ((RunQueue.mem_toList_iff_mem (st.scheduler.runQueueOnCore bootCoreId) curTid).2 h)
-                exact insert_preserves_nodup (st.scheduler.runQueueOnCore bootCoreId) curTid (curTcb.boostedPriority) hRQU hNotMem
+              | tcb _ => exact RunQueue.toList_nodup _
               | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => exact hRQU
         · simp [currentThreadValid]
 
@@ -634,11 +606,8 @@ theorem timerTick_preserves_schedulerInvariantBundle
         by_cases hExpire : tcb.timeSlice ≤ 1
         · -- Time-slice expired: re-enqueue + reschedule
           rw [if_pos hExpire] at hStep
-          have hNotMem : tid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
-            have := hQCC; simp [queueCurrentConsistent, hCur] at this
-            intro h; exact this ((RunQueue.mem_toList_iff_mem (st.scheduler.runQueueOnCore bootCoreId) tid).2 h)
           have hInsertNodup : ((st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.boostedPriority)).toList.Nodup :=
-            insert_preserves_nodup (st.scheduler.runQueueOnCore bootCoreId) tid (tcb.boostedPriority) hRQU hNotMem
+            RunQueue.toList_nodup _
           -- The intermediate state has (st.objects.insert ...).invExt
           have hObjInv' : (st.objects.insert tid.toObjId (KernelObject.tcb { tcb with timeSlice := st.scheduler.configDefaultTimeSlice })).invExt :=
             ObjectStore.invExt_insert st.objects tid.toObjId _ hObjInv
@@ -932,7 +901,7 @@ private theorem handleYield_preserves_timeSlicePositive
             exact (RunQueue.mem_rotateToBack _ tid t).mp
               ((RunQueue.mem_toList_iff_mem _ t).mp hMemRot)
           -- Either t was already in rq, or t = tid
-          rw [RunQueue.mem_insert] at hMemInsert
+          replace hMemInsert := RunQueue.mem_of_mem_insert _ _ _ hMemInsert
           cases hMemInsert with
           | inl hOld =>
             exact hInv t (by simp [SchedulerState.runnable]; exact (RunQueue.mem_toList_iff_mem _ t).mpr hOld)
@@ -985,7 +954,7 @@ private theorem switchDomain_preserves_timeSlicePositive
             | tcb curTcb =>
               have hMemInsert : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.boostedPriority) :=
                 (RunQueue.mem_toList_iff_mem _ t).mp hMem
-              rw [RunQueue.mem_insert] at hMemInsert
+              replace hMemInsert := RunQueue.mem_of_mem_insert _ _ _ hMemInsert
               cases hMemInsert with
               | inl hOld =>
                 exact hSaveTS t (by simp [SchedulerState.runnable]; exact (RunQueue.mem_toList_iff_mem _ t).mpr hOld)
@@ -1051,7 +1020,7 @@ private theorem timerTick_preserves_timeSlicePositive
             simp [SchedulerState.runnable] at hMem
             have hMemInsert : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.boostedPriority) :=
               (RunQueue.mem_toList_iff_mem _ t).mp hMem
-            rw [RunQueue.mem_insert] at hMemInsert
+            replace hMemInsert := RunQueue.mem_of_mem_insert _ _ _ hMemInsert
             cases hMemInsert with
             | inl hOld =>
               by_cases hEq : t = tid
@@ -1183,7 +1152,7 @@ private theorem handleYield_preserves_currentTimeSlicePositive
           have hMemInsert : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.boostedPriority) :=
             (RunQueue.mem_rotateToBack _ tid t).mp
               ((RunQueue.mem_toList_iff_mem _ t).mp hMemRot)
-          rw [RunQueue.mem_insert] at hMemInsert
+          replace hMemInsert := RunQueue.mem_of_mem_insert _ _ _ hMemInsert
           cases hMemInsert with
           | inl hOld =>
             exact hTS t (by simp [SchedulerState.runnable]; exact (RunQueue.mem_toList_iff_mem _ t).mpr hOld)
@@ -1248,7 +1217,7 @@ private theorem timerTick_preserves_currentTimeSlicePositive
             simp [SchedulerState.runnable] at hMem
             have hMemInsert : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert tid (tcb.boostedPriority) :=
               (RunQueue.mem_toList_iff_mem _ t).mp hMem
-            rw [RunQueue.mem_insert] at hMemInsert
+            replace hMemInsert := RunQueue.mem_of_mem_insert _ _ _ hMemInsert
             cases hMemInsert with
             | inl hOld =>
               by_cases hEq : t = tid
@@ -1379,7 +1348,7 @@ theorem switchDomain_preserves_runnableThreadsAreTCBs
                 | tcb tcb =>
                     simp [hCur, hObj] at hMem
                     rw [RunQueue.mem_toList_iff_mem] at hMem
-                    rw [RunQueue.mem_insert] at hMem
+                    replace hMem := RunQueue.mem_of_mem_insert _ _ _ hMem
                     cases hMem with
                     | inl hOld =>
                         rw [← RunQueue.mem_toList_iff_mem] at hOld
@@ -1497,7 +1466,7 @@ theorem handleYield_preserves_runnableThreadsAreTCBs
               simp [SchedulerState.runnable] at hMem
               rw [RunQueue.mem_toList_iff_mem] at hMem
               rw [RunQueue.mem_rotateToBack] at hMem
-              rw [RunQueue.mem_insert] at hMem
+              replace hMem := RunQueue.mem_of_mem_insert _ _ _ hMem
               cases hMem with
               | inl hOld =>
                   rw [← RunQueue.mem_toList_iff_mem] at hOld
@@ -1540,7 +1509,7 @@ theorem timerTick_preserves_runnableThreadsAreTCBs
                 intro t hMem
                 simp [SchedulerState.runnable] at hMem
                 rw [RunQueue.mem_toList_iff_mem] at hMem
-                rw [RunQueue.mem_insert] at hMem
+                replace hMem := RunQueue.mem_of_mem_insert _ _ _ hMem
                 cases hMem with
                 | inl hOld =>
                     rw [← RunQueue.mem_toList_iff_mem] at hOld
@@ -2518,13 +2487,9 @@ private theorem handleYield_preserves_edfCurrentHasEarliestDeadline
           simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem ⊢
           have hMemIns : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (tcb.boostedPriority) :=
             (RunQueue.mem_rotateToBack _ curTid t).mp hMem
-          rw [RunQueue.mem_insert] at hMemIns
-          simp only [RunQueue.priorityOf_rotateToBack, RunQueue.priorityOf_insert,
-            show ((st.scheduler.runQueueOnCore bootCoreId).contains curTid) = false from by
-              cases h : (st.scheduler.runQueueOnCore bootCoreId).contains curTid
-              · rfl
-              · exact absurd h hNotMem,
-            Bool.false_eq_true, ↓reduceIte]
+          rw [RunQueue.priorityOf_rotateToBack,
+            RunQueue.priorityOf_insert_of_not_mem _ _ _ _ hNotMem hMemIns]
+          replace hMemIns := RunQueue.mem_of_mem_insert _ _ _ hMemIns
           cases hMemIns with
           | inl hOld =>
             have hNeq : curTid ≠ t := fun h => hNotMem (h ▸ hOld)
@@ -2542,7 +2507,7 @@ private theorem handleYield_preserves_edfCurrentHasEarliestDeadline
           simp [SchedulerState.runnable] at hMem
           have hMemIns : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (tcb.boostedPriority) :=
             (RunQueue.mem_rotateToBack _ curTid t).mp ((RunQueue.mem_toList_iff_mem _ t).mp hMem)
-          rw [RunQueue.mem_insert] at hMemIns
+          replace hMemIns := RunQueue.mem_of_mem_insert _ _ _ hMemIns
           cases hMemIns with
           | inl hOld => exact hAllTcb t (by simp [SchedulerState.runnable]; exact (RunQueue.mem_toList_iff_mem _ t).mpr hOld)
           | inr hEq => subst hEq; exact ⟨tcb, hObj⟩
@@ -2596,19 +2561,15 @@ private theorem timerTick_preserves_edfCurrentHasEarliestDeadline
             have := hQCC; simp [queueCurrentConsistent, hCur] at this
             intro h; exact this ((RunQueue.mem_toList_iff_mem (st.scheduler.runQueueOnCore bootCoreId) curTid).2 h)
           -- Break proof into steps to avoid timeout
-          have hContainsFalse : (st.scheduler.runQueueOnCore bootCoreId).contains curTid = false := by
-            cases h : (st.scheduler.runQueueOnCore bootCoreId).contains curTid
-            · rfl
-            · exact absurd h hNotMem
           have hpm' : schedulerPriorityMatch
               { st with
                 objects := st.objects.insert curTid.toObjId (.tcb { curTcb with timeSlice := st.scheduler.configDefaultTimeSlice })
                 machine := tick st.machine
                 scheduler := st.scheduler.setRunQueueOnCore bootCoreId ((st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.boostedPriority)) } := by
             intro t hMem
-            simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem
-            simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self, RunQueue.priorityOf_insert, hContainsFalse, Bool.false_eq_true, ↓reduceIte]
-            rw [RunQueue.mem_insert] at hMem
+            simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem ⊢
+            rw [RunQueue.priorityOf_insert_of_not_mem _ _ _ _ hNotMem hMem]
+            replace hMem := RunQueue.mem_of_mem_insert _ _ _ hMem
             cases hMem with
             | inl hOld =>
               have hNeq : curTid ≠ t := fun h => hNotMem (h ▸ hOld)
@@ -2641,7 +2602,7 @@ private theorem timerTick_preserves_edfCurrentHasEarliestDeadline
             intro t hMem
             simp [SchedulerState.runnable] at hMem
             have hMemIns := (RunQueue.mem_toList_iff_mem _ t).mp hMem
-            rw [RunQueue.mem_insert] at hMemIns
+            replace hMemIns := RunQueue.mem_of_mem_insert _ _ _ hMemIns
             cases hMemIns with
             | inl hOld =>
               by_cases hEq : t = curTid
@@ -3003,8 +2964,6 @@ private theorem handleYield_preserves_schedulerPriorityMatch
         have hNotMem : curTid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
           simp [queueCurrentConsistent, hCur] at hQCC
           intro h; exact hQCC ((RunQueue.mem_toList_iff_mem _ _).2 h)
-        have hContF : (st.scheduler.runQueueOnCore bootCoreId).contains curTid = false := by
-          cases h : (st.scheduler.runQueueOnCore bootCoreId).contains curTid; rfl; exact absurd h hNotMem
         -- Intermediate state: insert curTid at curTcb.priority, rotateToBack
         apply schedule_preserves_schedulerPriorityMatch _ st' _ _ (by exact hObjInv) hStep
         · -- schedulerPriorityMatch on intermediate state
@@ -3012,9 +2971,9 @@ private theorem handleYield_preserves_schedulerPriorityMatch
           simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem ⊢
           have hMemIns : t ∈ (st.scheduler.runQueueOnCore bootCoreId).insert curTid (curTcb.boostedPriority) :=
             (RunQueue.mem_rotateToBack _ curTid t).mp hMem
-          rw [RunQueue.mem_insert] at hMemIns
-          simp only [RunQueue.priorityOf_rotateToBack, RunQueue.priorityOf_insert,
-            hContF, Bool.false_eq_true, ↓reduceIte]
+          rw [RunQueue.priorityOf_rotateToBack,
+            RunQueue.priorityOf_insert_of_not_mem _ _ _ _ hNotMem hMemIns]
+          replace hMemIns := RunQueue.mem_of_mem_insert _ _ _ hMemIns
           cases hMemIns with
           | inl hOld =>
             have hNeq : curTid ≠ t := fun h => hNotMem (h ▸ hOld)
@@ -3028,8 +2987,8 @@ private theorem handleYield_preserves_schedulerPriorityMatch
         · -- hAllTcb on intermediate state
           intro t hMem
           simp [SchedulerState.runnable] at hMem
-          rw [RunQueue.mem_toList_iff_mem, RunQueue.mem_rotateToBack, RunQueue.mem_insert] at hMem
-          cases hMem with
+          rw [RunQueue.mem_toList_iff_mem, RunQueue.mem_rotateToBack] at hMem
+          cases RunQueue.mem_of_mem_insert _ _ _ hMem with
           | inl hOld =>
             exact hAllTcb t (by simp [SchedulerState.runnable]; exact (RunQueue.mem_toList_iff_mem _ _).mpr hOld)
           | inr hEq =>
@@ -3063,8 +3022,6 @@ private theorem timerTick_preserves_schedulerPriorityMatch
         have hNotMem : curTid ∉ (st.scheduler.runQueueOnCore bootCoreId) := by
           simp [queueCurrentConsistent, hCur] at hQCC
           intro h; exact hQCC ((RunQueue.mem_toList_iff_mem _ _).2 h)
-        have hContF : (st.scheduler.runQueueOnCore bootCoreId).contains curTid = false := by
-          cases h : (st.scheduler.runQueueOnCore bootCoreId).contains curTid; rfl; exact absurd h hNotMem
         by_cases hExp : curTcb.timeSlice ≤ 1
         · -- Expire: reset timeSlice, insert, schedule
           rw [if_pos hExp] at hStep
@@ -3074,8 +3031,8 @@ private theorem timerTick_preserves_schedulerPriorityMatch
           · -- schedulerPriorityMatch on intermediate state (after insert into runQueue + objects)
             intro t hMem
             simp only [SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem ⊢
-            rw [RunQueue.mem_insert] at hMem
-            simp only [RunQueue.priorityOf_insert, hContF, Bool.false_eq_true, ↓reduceIte]
+            rw [RunQueue.priorityOf_insert_of_not_mem _ _ _ _ hNotMem hMem]
+            replace hMem := RunQueue.mem_of_mem_insert _ _ _ hMem
             cases hMem with
             | inl hOld =>
               have hNeq : curTid ≠ t := fun h => hNotMem (h ▸ hOld)
@@ -3099,7 +3056,7 @@ private theorem timerTick_preserves_schedulerPriorityMatch
           · -- hAllTcb on intermediate state
             intro t hMem
             simp [SchedulerState.runnable] at hMem
-            rw [RunQueue.mem_toList_iff_mem, RunQueue.mem_insert] at hMem
+            rw [RunQueue.mem_toList_iff_mem] at hMem; replace hMem := RunQueue.mem_of_mem_insert _ _ _ hMem
             cases hMem with
             | inl hOld =>
               have hMemOrig : t ∈ st.scheduler.runnable := by
@@ -3165,7 +3122,7 @@ theorem handleYield_preserves_schedulerInvariantBundleFull
     schedulerInvariantBundleFull st' := by
   rcases hInv with ⟨hBase, hTS, hCurTS, hEDF, _hCtx, _hRunnTcb, hPM, hDTR, hEntries⟩
   have hpm := hPM
-  exact ⟨handleYield_preserves_schedulerInvariantBundle st st' hBase hObjInv hStep,
+  exact ⟨handleYield_preserves_schedulerInvariantBundle st st' hObjInv hStep,
          handleYield_preserves_timeSlicePositive st st' hTS hCurTS hObjInv hStep,
          handleYield_preserves_currentTimeSlicePositive st st' hTS hCurTS hObjInv hStep,
          handleYield_preserves_edfCurrentHasEarliestDeadline st st' hpm hBase.1 hAllTcb hObjInv hStep,

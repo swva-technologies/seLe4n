@@ -317,7 +317,7 @@ theorem transferView_reply_back (r : Reply) :
 
 theorem stasherTestAt_eq_view (s : SystemState) (x : SeLe4n.ThreadId) (n : Nat) :
     stasherTestAt s x n = (((s.getTcb? x).map TCB.withoutLinks).map
-      (fun t => t.ipcStateCode == 1 && t.pendingReceiveReplyCode == n)).getD false := by
+      (fun t => t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨n⟩)).getD false := by
   unfold stasherTestAt
   cases s.getTcb? x <;> rfl
 
@@ -376,9 +376,12 @@ theorem receiveGuard_of_transferFrame {s' s : SystemState} (h : transferFrame s'
       cases rid? with
       | none => exact id
       | some rid =>
-        simp only [SeLe4n.ReplyId.optCode, replyRecordsInPlace, Bool.and_eq_true]
-        rintro ⟨a, b⟩
-        exact ⟨(h.2.2.1 _).trans a, h.leaves b⟩
+        simp only [SeLe4n.ReplyId.linkCode, replyRecordsInPlace]
+        by_cases h0 : rid.val = 0
+        · simp only [h0, ↓reduceIte]; exact id
+        · simp only [h0, ↓reduceIte, Bool.and_eq_true]
+          rintro ⟨a, b⟩
+          exact ⟨(h.2.2.1 _).trans a, h.leaves b⟩
 
 /-- **The specification's reply transfer keeps the frame**: on a state `S`
 agreeing with the pre-state `st` on buffers and CNodes, the transfer the reply
