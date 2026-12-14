@@ -1,3 +1,31 @@
+## v0.37.151 — The selection result and the yield link store the id, 0 for none (WS-SX SX53.3, sentinel link codes)
+
+The fourth part of the sentinel-link-codes row (the owner's card of
+2026-12-13, "Sentinel codes first"), after v0.37.150's current-thread word.
+
+- **The scheduler's selection result.** The chooser's code
+  (`chooseBestRunnableEffectiveCode`, `chooseOnLinksCode`, `selectionCode`)
+  answers the chosen thread's id itself, 0 for none; its readers
+  (`chooseThreadEffectiveOnCore_eq_code`, `handleRescheduleOnCoreState`, the
+  schedule forms in `Scheduler/Operations/Core` and the total refusal-carrying
+  dispatch) bind the id with `k@(_ + 1)`. That no chosen thread is id 0 is
+  proved from the walk (`chooseBestRunnableEffective_ne_reserved`).
+- **The yield link.** Both ends (`TCB.yieldToCode`,
+  `SchedContext.yieldFromCode`) hold the other end's id itself, 0 for none, as
+  seL4-MCS's `tcbYieldTo` and `scYieldFrom` hold a pointer with `NULL` for
+  none. `setYieldLink` writes the ids with no add; the cancel, the completion,
+  the activation (`activateThreadOnCore` and its compiled form) and the frozen
+  suspend bind the id with `k@(_ + 1)`.
+- **The agreement names no id 0.** `yieldLinksAgree` is restated as
+  `(fst t = s ∧ s ≠ 0) ↔ (snd s = t ∧ t ≠ 0)`. The yieldTo invocation refuses a
+  capability naming a context at the reserved id 0 as `.invalidCapability`
+  (`schedContextYieldToOnCore_ok_ne_reserved`), and its caller is a current
+  thread, never id 0, so the link set keeps the agreement.
+  `SuspendResumeSuite` SR-053 checks the refusal. `objYieldCodes_fst_or_snd`
+  is deleted, no longer used.
+- **Pins.** No-allocation census: bignum 8,343 to 8,326 (shrink only); fresh
+  1,014 and state holds 2,361 unchanged.
+
 ## v0.37.150 — The current-thread word stores the id, 0 for none (WS-SX SX53.3, sentinel link codes)
 
 The third part of the sentinel-link-codes row (the owner's card of 2026-12-13,
