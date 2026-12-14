@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel3",
-      "commit_sha": "6e04118cddb60974f590dcd4b5c809d8d062b1e2",
-      "tree_sha": "af3429bfe16cee5ddeb3a15c8c17ccc6fed4165d",
-      "committed_at_utc": "2026-12-14T16:50:47+00:00"
+      "commit_sha": "a491d14e9d66f5f4939b054b60f35adf82869721",
+      "tree_sha": "2c10ad48960a36eb3a46fb8e107bcd1a446f84ff",
+      "committed_at_utc": "2026-12-14T18:20:47+00:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "d64334c8f1a5b778b0a4819f4e1927fb8d19bc914304b8713c85afba683a7b97"
+    "source_digest": "0864883dd056a7eb8bda4a1f87f1b75e2825078ee582efb51d67a4201a69c61d"
   },
   "summary": {
     "module_count": 849,
@@ -27,7 +27,7 @@
     "version": "0.37.150",
     "lean_toolchain": "v4.28.0",
     "production_files": 775,
-    "production_loc": 750211,
+    "production_loc": 750217,
     "test_files": 74,
     "test_loc": 97151,
     "proved_theorem_lemma_decls": 28183,
@@ -518562,7 +518562,7 @@
           "kind": "def",
           "name": "captureSenderCapAddrs",
           "full_name": "SeLe4n.Kernel.captureSenderCapAddrs",
-          "line": 725,
+          "line": 730,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferWordPAddrIn?",
@@ -518577,7 +518577,7 @@
           "kind": "def",
           "name": "rendezvousSenderOverflowAddrs",
           "full_name": "SeLe4n.Kernel.rendezvousSenderOverflowAddrs",
-          "line": 740,
+          "line": 745,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.callerOverflowAddrs",
             "SeLe4n.Kernel.rendezvousSenderCode",
@@ -518594,7 +518594,7 @@
           "kind": "def",
           "name": "captureOverflowRuns",
           "full_name": "SeLe4n.Kernel.captureOverflowRuns",
-          "line": 760,
+          "line": 765,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferSlotPAddr?",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.nextResolvedSlot",
@@ -518608,7 +518608,7 @@
           "kind": "def",
           "name": "captureEntryWords",
           "full_name": "SeLe4n.Kernel.captureEntryWords",
-          "line": 802,
+          "line": 807,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.overflowStop",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -518630,7 +518630,7 @@
           "kind": "def",
           "name": "syscallEntryContextOrFaulted",
           "full_name": "SeLe4n.Kernel.syscallEntryContextOrFaulted",
-          "line": 867,
+          "line": 872,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.InFlightContext.fromEl0",
@@ -518643,7 +518643,7 @@
           "kind": "theorem",
           "name": "syscallEntryContextOrFaulted_ok",
           "full_name": "SeLe4n.Kernel.syscallEntryContextOrFaulted_ok",
-          "line": 876,
+          "line": 881,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.InFlightContext.fromEl0",
@@ -518655,7 +518655,7 @@
           "kind": "def",
           "name": "syscallDispatchCrossCoreEntry",
           "full_name": "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
-          "line": 942,
+          "line": 947,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.clearUserWords",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords",
@@ -518693,7 +518693,7 @@
           "kind": "theorem",
           "name": "syscallDispatchCrossCoreEntry_def",
           "full_name": "SeLe4n.Kernel.syscallDispatchCrossCoreEntry_def",
-          "line": 1070,
+          "line": 1075,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.clearUserWords",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords",
@@ -518732,7 +518732,7 @@
           "kind": "theorem",
           "name": "vacatedCore_next_syscall_rejected",
           "full_name": "SeLe4n.Kernel.vacatedCore_next_syscall_rejected",
-          "line": 1128,
+          "line": 1133,
           "called": [
             "SeLe4n.Kernel.Architecture.errorFrame",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -518748,7 +518748,7 @@
           "kind": "theorem",
           "name": "saveCapturedSyscallFrame_current_saves",
           "full_name": "SeLe4n.Kernel.saveCapturedSyscallFrame_current_saves",
-          "line": 1152,
+          "line": 1157,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.InFlightContext.fromEl0",
@@ -518774,7 +518774,7 @@
           "kind": "theorem",
           "name": "syscallEntrySpill_getTcb?",
           "full_name": "SeLe4n.Kernel.syscallEntrySpill_getTcb?",
-          "line": 1190,
+          "line": 1195,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.InFlightContext.snapshot",
@@ -518807,7 +518807,7 @@
           "kind": "theorem",
           "name": "syscallEntrySpill_contextMatchesCurrentOnCore_iff",
           "full_name": "SeLe4n.Kernel.syscallEntrySpill_contextMatchesCurrentOnCore_iff",
-          "line": 1233,
+          "line": 1238,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.InFlightContext.syscallId",
@@ -518830,7 +518830,7 @@
           "kind": "theorem",
           "name": "syscallEntrySaved_contextMatchesCurrentOnCore",
           "full_name": "SeLe4n.Kernel.syscallEntrySaved_contextMatchesCurrentOnCore",
-          "line": 1257,
+          "line": 1262,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords",
@@ -518854,7 +518854,7 @@
           "kind": "theorem",
           "name": "syscallEntrySpill_contextMatchesCurrentOnCore",
           "full_name": "SeLe4n.Kernel.syscallEntrySpill_contextMatchesCurrentOnCore",
-          "line": 1297,
+          "line": 1302,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.InFlightContext.syscallId",
@@ -518876,7 +518876,7 @@
           "kind": "theorem",
           "name": "rescheduleSgisFromFlags_recordSyscallRefusal_eq",
           "full_name": "SeLe4n.Kernel.rescheduleSgisFromFlags_recordSyscallRefusal_eq",
-          "line": 1328,
+          "line": 1333,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -518894,7 +518894,7 @@
           "kind": "theorem",
           "name": "retypeReady_saveCapturedSyscallFrame",
           "full_name": "SeLe4n.Kernel.retypeReady_saveCapturedSyscallFrame",
-          "line": 1348,
+          "line": 1353,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.saveCapturedSyscallFrame",
@@ -518911,7 +518911,7 @@
           "kind": "theorem",
           "name": "retypeReady_syncUserWords",
           "full_name": "SeLe4n.Kernel.retypeReady_syncUserWords",
-          "line": 1377,
+          "line": 1382,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords_objects",
@@ -518923,7 +518923,7 @@
           "kind": "theorem",
           "name": "retypeReady_writeFfiRegistersToTcb",
           "full_name": "SeLe4n.Kernel.retypeReady_writeFfiRegistersToTcb",
-          "line": 1384,
+          "line": 1389,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.retypeReady",
@@ -518936,7 +518936,7 @@
           "kind": "theorem",
           "name": "retypeReady_syscallEntrySynced",
           "full_name": "SeLe4n.Kernel.retypeReady_syscallEntrySynced",
-          "line": 1392,
+          "line": 1397,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords",
