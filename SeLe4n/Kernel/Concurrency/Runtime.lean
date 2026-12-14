@@ -1021,11 +1021,6 @@ def stallsOn (decided : Vector Nat numCores) (e : CoreId) (post : SeLe4n.Model.S
     (c : CoreId) : Bool :=
   c != e && decided.get c != post.scheduler.currentCode.get c
 
-/-- The committed thread word of a core is its current thread's link word. -/
-theorem currentCode_get (s : SeLe4n.Model.SchedulerState) (c : CoreId) :
-    s.currentCode.get c = SeLe4n.ThreadId.linkCode (s.currentOnCore c) := by
-  simp [SeLe4n.Model.SchedulerState.currentOnCore]
-
 /-- **Every core the commit took a thread off is stalled**: core `c ≠ e` ran `t`
 (the HAL record names it; no thread is the reserved id `⟨0⟩`) and the committed
 state does not. -/

@@ -184,9 +184,6 @@ field stored as a code and read through `ofOptCode` has exactly the values the
   | zero => simp [ofOptCode]
   | succ k => cases t; simp [ofOptCode]
 
-theorem optCode_injective {a b : Option ThreadId} (h : optCode a = optCode b) : a = b := by
-  rw [← ofOptCode_optCode a, h, ofOptCode_optCode]
-
 /-- A link to a thread as one word, as seL4 stores a pointer: `0` for none (the
 reserved id, `isReserved`, never names a thread), the id itself otherwise.  The
 link is read and written with no arithmetic, so a compiled read of a stored link
