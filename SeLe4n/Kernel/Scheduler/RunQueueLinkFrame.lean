@@ -1356,7 +1356,8 @@ theorem RunQueueStage.runRequeueOnCore (st : SystemState) (c : CoreId) (t : SeLe
     rw [RunQueue.rekey, if_pos hc, ← runRemoveOnCore_runQueueOnCore_self,
       ← runEnqueueAdmitted_runQueueOnCore_self, SchedulerState.setRunQueueOnCore_runQueueOnCore]
   rw [hEq]
-  refine runEnqueueAdmitted_refined (runRemoveOnCore_refined hR) ?_ ?_
+  refine runEnqueueAdmitted_refined (runRemoveOnCore_refined hR) ?_
+    ((st.scheduler.runQueueOnCore c).ne_zero_of_contains hc) ?_
   · rw [runRemoveOnCore_getTcb?_isSome, hT]; rfl
   · intro c' hne
     rw [runRemoveOnCore_runQueueOnCore_ne st c c' t (Ne.symm hne)]

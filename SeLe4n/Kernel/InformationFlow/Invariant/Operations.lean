@@ -3178,7 +3178,7 @@ theorem handleYield_preserves_projection
           intro t hMem'; simp only [stIR, SchedulerState.runnable, SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem'
           have hMemRot := (RunQueue.mem_rotateToBack _ _ t).mp
             ((RunQueue.mem_toList_iff_mem _ t).mp hMem')
-          rcases (RunQueue.mem_insert _ _ _ t).mp hMemRot with hOrig | hEq
+          rcases (RunQueue.mem_of_mem_insert _ _ _ (x := t)) hMemRot with hOrig | hEq
           · exact hAllRunnable t ((RunQueue.mem_toList_iff_mem _ t).mpr hOrig)
           · subst hEq; exact hTidHigh
         have hSchedStep : schedule stIR = .ok ((), st') := by
@@ -3286,7 +3286,7 @@ theorem timerTick_preserves_projection
         have hAllRunnableSched : ∀ t, t ∈ stInsert.scheduler.runnable →
             threadObservable ctx observer t = false := by
           intro t hMem'; simp only [stInsert, SchedulerState.runnable, SchedulerState.setRunQueueOnCore_runQueueOnCore_self] at hMem'
-          rcases (RunQueue.mem_insert _ _ _ t).mp
+          rcases (RunQueue.mem_of_mem_insert _ _ _ (x := t))
             ((RunQueue.mem_toList_iff_mem _ t).mp hMem') with hOrig | hEq
           · exact hAllRunnable t ((RunQueue.mem_toList_iff_mem _ t).mpr hOrig)
           · subst hEq; exact hTidHigh

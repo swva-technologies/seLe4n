@@ -234,12 +234,12 @@ theorem updateTcb_lowEquivalent_pair {s₁ s₂ : SystemState} (t : SeLe4n.Threa
 /-- A thread the filter keeps, inserted: the filtered order is read off the
 filtered order alone (the queue's order is first-in first-out). -/
 theorem RunQueue.toList_filter_insert_pos (rq : RunQueue) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (f : SeLe4n.ThreadId → Bool) (hf : f t = true) :
+    (p : SeLe4n.Priority) (f : SeLe4n.ThreadId → Bool) (hf : f t = true) (h0 : t.val ≠ 0) :
     (rq.insert t p).toList.filter f =
       if t ∈ rq.toList.filter f then rq.toList.filter f else rq.toList.filter f ++ [t] := by
   have hm : (t ∈ rq.toList.filter f) ↔ t ∈ rq := by
     rw [List.mem_filter, RunQueue.mem_toList_iff_mem]; simp [hf]
-  rw [RunQueue.toList_insert]
+  rw [RunQueue.toList_insert _ _ _ h0]
   by_cases h : t ∈ rq
   · rw [if_pos h, if_pos (hm.mpr h)]
   · rw [if_neg h, if_neg (fun h' => h (hm.mp h')), List.filter_append]; simp [hf]
@@ -296,8 +296,10 @@ theorem runEnqueueOnCore_lowEquivalent_pair {s₁ s₂ : SystemState} (c : CoreI
     | true =>
       rw [hA hT]
       split
-      · rw [RunQueue.toList_filter_insert_pos _ t p₁ _ hT,
-          RunQueue.toList_filter_insert_pos _ t p₂ _ hT, hd]
+      · rename_i hAd
+        have h0 := SystemState.runEnqueueAdmits_ne_zero hAd
+        rw [RunQueue.toList_filter_insert_pos _ t p₁ _ hT h0,
+          RunQueue.toList_filter_insert_pos _ t p₂ _ hT h0, hd]
       · exact hd
   · rw [SystemState.runEnqueueOnCore_runQueueOnCore_ne _ c d t p₁ hc,
       SystemState.runEnqueueOnCore_runQueueOnCore_ne _ c d t p₂ hc]

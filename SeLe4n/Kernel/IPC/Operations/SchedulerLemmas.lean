@@ -95,7 +95,7 @@ theorem ensureRunnable_mem_old
   · split
     · split
       · simp only [SchedulerState.markReschedulePendingOnCore_runQueueOnCore, SystemState.runEnqueueAdmitted_scheduler, SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-        rw [RunQueue.mem_insert]; exact Or.inl hMem
+        exact RunQueue.mem_insert_of_mem _ _ _ hMem
       · exact hMem
     · exact hMem
 
@@ -113,10 +113,8 @@ theorem ensureRunnable_runnable_mem_old
     · rename_i tcb hTcb
       split
       · simp only [SchedulerState.runnable, SchedulerState.markReschedulePendingOnCore_runQueueOnCore, SystemState.runEnqueueAdmitted_scheduler, SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
-        rw [RunQueue.toList_insert]
-        split
-        · exact hMem
-        · exact List.mem_append_left _ hMem
+        exact (RunQueue.mem_toList_iff_mem _ _).mpr
+          (RunQueue.mem_insert_of_mem _ _ _ ((RunQueue.mem_toList_iff_mem _ _).mp hMem))
       · exact hMem
     · exact hMem
 
@@ -216,8 +214,8 @@ theorem ensureRunnable_mem_reverse
     · -- TCB case: runnable = (rq.insert tid prio).toList
       split at hMem
       · simp only [SchedulerState.runnable, SchedulerState.markReschedulePendingOnCore_runQueueOnCore, SystemState.runEnqueueAdmitted_scheduler, SchedulerState.setRunQueueOnCore_runQueueOnCore_self,
-          RunQueue.mem_toList_iff_mem, RunQueue.mem_insert] at hMem ⊢
-        exact hMem
+          RunQueue.mem_toList_iff_mem] at hMem ⊢
+        exact RunQueue.mem_of_mem_insert _ _ _ hMem
       · exact .inl hMem
     · exact .inl hMem
 

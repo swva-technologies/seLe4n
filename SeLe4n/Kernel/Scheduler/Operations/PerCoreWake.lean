@@ -269,7 +269,8 @@ theorem enqueueRunnableOnCore_mem_runQueueOnCore (st : SystemState) (c : CoreId)
   simp only [hE, SchedulerState.markReschedulePendingOnCore_runQueueOnCore,
     SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
   rw [RunQueue.mem_toList_iff_mem]
-  exact (RunQueue.mem_insert _ _ _ _).mpr (Or.inr rfl)
+  exact (RunQueue.mem_insert _ _ _ _
+    (SystemState.runEnqueueAdmits_ne_zero (wakeDeclines_eq_false_iff.mp hFresh).2)).mpr (Or.inr rfl)
 
 /-- WS-ZA ZA4.5: on a thread that resolves to a TCB and is not yet runnable, core
 `c`'s run queue after the enqueue is the old one with the thread inserted at its
@@ -1698,7 +1699,7 @@ theorem enqueueRunnableOnCore_preserves_queueCurrentConsistentOnCore_self
               rw [RunQueue.mem_toList_iff_mem] at hcons
               rw [RunQueue.mem_toList_iff_mem]
               intro hmem
-              rcases (RunQueue.mem_insert _ tid _ cur).mp hmem with hOld | hEqTid
+              rcases (RunQueue.mem_of_mem_insert _ tid _ (x := cur)) hmem with hOld | hEqTid
               · exact hcons hOld
               · exact hCurNeTid hEqTid
 
@@ -1773,7 +1774,7 @@ theorem enqueueRunnableOnCore_preserves_runnableThreadIpcReady (st : SystemState
         | some origTcb =>
             rw [enqueueRunnableOnCore_runQueueOnCore_of_fresh _ _ _ _ hOrig hFresh] at hMem
             rw [RunQueue.mem_toList_iff_mem] at hMem ⊢
-            rcases (RunQueue.mem_insert _ wtid _ t).mp hMem with hOld | hEqW
+            rcases (RunQueue.mem_of_mem_insert _ wtid _ (x := t)) hMem with hOld | hEqW
             · exact hOld
             · exact absurd hEqW hEq
       exact (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState ht).trans (hpre t t₀ hT₀ hMemPre)
@@ -1824,7 +1825,7 @@ private theorem enqueueRunnableOnCore_preserves_blockedNotRunnable_aux
         | some origTcb =>
             rw [enqueueRunnableOnCore_runQueueOnCore_of_fresh _ _ _ _ hOrig hFresh] at hMem
             rw [RunQueue.mem_toList_iff_mem] at hMem ⊢
-            rcases (RunQueue.mem_insert _ wtid _ t).mp hMem with hOld | hEqW
+            rcases (RunQueue.mem_of_mem_insert _ wtid _ (x := t)) hMem with hOld | hEqW
             · exact hOld
             · exact absurd hEqW hEq
       exact hpre t t₀ hT₀ hP hMemPre
@@ -2052,7 +2053,7 @@ theorem enqueueRunnableOnCore_preserves_runnableThreadsAreTCBsOnCore_anyCore (st
         intro t ht
         rw [enqueueRunnableOnCore_runQueueOnCore_of_fresh _ _ _ _ hTcb hFresh] at ht
         rw [RunQueue.mem_toList_iff_mem] at ht
-        rcases (RunQueue.mem_insert _ _ _ _).mp ht with hold | heq
+        rcases (RunQueue.mem_of_mem_insert _ _ _) ht with hold | heq
         · obtain ⟨tcbt, htcbt⟩ := h t ((RunQueue.mem_toList_iff_mem _ _).mpr hold)
           exact enqueueRunnableOnCore_getTcb?_isSome st c tid t tcbt hInv htcbt
         · subst heq

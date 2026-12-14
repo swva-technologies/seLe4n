@@ -742,7 +742,7 @@ kinds a final delete finalises before it retires them (part 24). -/
   | _ => false
 
 /-- **Whether an object names the thread whose id is `v`** by id, on the codes,
-so nothing is built.  A queue-end or queue-neighbour link stores the id itself
+so nothing is built.  A queue-end, queue-neighbour or run-queue link stores the id itself
 (`SeLe4n.ThreadId.linkCode`, `0` naming none, read by `SeLe4n.ThreadId.linkIs`);
 the other links still store `v + 1` (`SeLe4n.ThreadId.optCode`).  It names
 the thread when it is a thread
@@ -764,8 +764,8 @@ reachable invariants and the binding pair no object names a retirable thread
       t.queuePPrevCode == c + 1 ||
       SeLe4n.ThreadId.linkIs t.ntfnNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.ntfnPrevCode ⟨v⟩ ||
       (t.runCoreCode != 0 && t.runCoreCode ≤ Concurrency.numCores &&
-        (t.runNextCode == c || t.runPrevCode == c || t.runBucketNextCode == c ||
-          t.runBucketPrevCode == c)) ||
+        (SeLe4n.ThreadId.linkIs t.runNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.runPrevCode ⟨v⟩ ||
+          SeLe4n.ThreadId.linkIs t.runBucketNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.runBucketPrevCode ⟨v⟩)) ||
       SeLe4n.ThreadId.linkIs t.replyWaiterNextCode ⟨v⟩ ||
       SeLe4n.ThreadId.linkIs t.replyWaiterPrevCode ⟨v⟩ ||
       SeLe4n.ThreadId.linkIs t.replyWaitersHeadCode ⟨v⟩ ||

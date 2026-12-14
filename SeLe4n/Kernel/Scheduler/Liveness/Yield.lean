@@ -18,11 +18,13 @@ open SeLe4n.Model
 -- ============================================================================
 
 /-- D5-G: After yield, the yielding thread is still in the run queue (it was
-re-inserted and rotated to back). The thread does NOT leave the queue on yield. -/
-theorem yield_preserves_membership (rq : RunQueue) (tid : ThreadId) (prio : Priority) :
+re-inserted and rotated to back). The thread does NOT leave the queue on yield.
+Id 0 is the reserved "no thread" link value and is never queued. -/
+theorem yield_preserves_membership (rq : RunQueue) (tid : ThreadId) (prio : Priority)
+    (h0 : tid.val ≠ 0) :
     ((rq.insert tid prio).rotateToBack tid).contains tid = true := by
   rw [RunQueue.contains_rotateToBack]
-  have : tid ∈ rq.insert tid prio := (RunQueue.mem_insert rq tid prio tid).mpr (Or.inr rfl)
+  have : tid ∈ rq.insert tid prio := (RunQueue.mem_insert rq tid prio tid h0).mpr (Or.inr rfl)
   exact this
 
 -- ============================================================================
