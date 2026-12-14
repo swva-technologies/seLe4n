@@ -1,3 +1,36 @@
+## v0.37.149 — Run-queue and reply links store the id, 0 for none (WS-SX SX53.3, sentinel link codes)
+
+The second part of the sentinel-link-codes row (the owner's card of
+2026-12-13, "Sentinel codes first"), after v0.37.148's thread links: the
+run-queue links and every reply-object link now store the id itself, 0 for
+none, as seL4 stores a pointer with `NULL` for none.
+
+- **Run-queue links.** The per-priority bucket links and the queue ends in each
+  TCB store the thread's id (`LinkedQueue.code t = t.val`). The ghost queue
+  invariant gains that no member is id 0 (`IsQueue.ne_zero`), and admission
+  refuses id 0 (`insert`/`insertHead`, `initialThreadStartable`), so every
+  claim stays unconditional.
+- **Reply links.** A thread's reply object and stashed receive reply, and the
+  receive's reply code, store the reply's id (`ReplyId.linkCode`, `ofLinkCode`,
+  `linkIs`; the `+ 1` `optCode` is gone). Reply id 0 can no longer be named by
+  a link, so it is refused where a link is made: `linkReply` admits a free
+  reply other than id 0, `replyStashValid` and the in-place guards ask the same
+  (`SystemState.replyLinkable`), and `lookupReplyCap` refuses a reply
+  capability naming id 0, as do its compiled forms.
+- **Bugs fixed on the way**, each a `+ 1` left on a moved field: the
+  reply-receive arms passed `rid + 1` to `replyRecordsInPlace`, and the
+  thread-retire scan read run-queue links with `+ 1` (`objectNamesThread`).
+- **The receive arms' specification fallback takes the code.**
+  `endpointReceiveDualWithCapsOnCoreCode` builds the reply option once, out of
+  line, where each arm built it at every one of its 24 fallback sites; the
+  receive and reply-receive arms now build no fresh cell.
+- **Pins.** No-allocation census: fresh 1,073 to 1,014, bignum 8,652 to 8,469.
+  The wrapper is one new 1-site fresh row (the option the specification takes);
+  the thread chose it under the owner's standing rule that threads decide design
+  cards, as the net change removes 60 sites. State holds unchanged at 2,361
+  (re-pinned for the renamed callee). Lemmas the old encodings needed are
+  deleted.
+
 ## v0.37.148 — Thread links store the thread's id, 0 for none (WS-SX SX53.3, sentinel link codes)
 
 The first row of the bignum fixes the no-allocation census drives, on the
