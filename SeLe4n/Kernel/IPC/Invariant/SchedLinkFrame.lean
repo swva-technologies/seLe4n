@@ -83,7 +83,7 @@ def schedReleaseOf : Option KernelObject → Option (Nat × Nat × Nat)
 theorem objReleaseLinkOn_eq_schedReleaseOf (o : Option KernelObject) (c : CoreId) :
     SystemState.objReleaseLinkOn o c =
       match schedReleaseOf o with
-      | some (n, cc, a) => if cc = c.val + 1 then some (n, a) else none
+      | some (n, cc, a) => if cc = c.val then some (n, a) else none
       | none => none := by
   cases o with
   | none => rfl

@@ -2701,7 +2701,7 @@ run_check "INVARIANT" bash -lc 'rg -n "SEVER: pop one settles the context .[.]bo
 # WS-ZA ZA6.30: only the successor link is erased; the context's release core and
 # release time stay in the projection, so each core's release queue is projected
 # filtered to the observable contexts.  Mutation: erase `releaseCoreCode` again.
-run_negative_check "INVARIANT" rg -n 'releaseCoreCode := 0|releaseAt := 0' SeLe4n/Kernel/InformationFlow/Projection.lean
+run_negative_check "INVARIANT" rg -n 'releaseCoreCode := (0|SeLe4n\.Kernel\.Concurrency\.numCores)|releaseAt := 0' SeLe4n/Kernel/InformationFlow/Projection.lean
 run_check "INVARIANT" rg -n '^theorem releaseQueuedOn_eq_of_projectObjects($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/Helpers.lean
 # WS-ZA ZA6.6: ...and the context's yield-link end, which names a thread.
 run_check "INVARIANT" rg -n '^ *yieldFromCode := 0 \}$' SeLe4n/Kernel/InformationFlow/Projection.lean
@@ -5612,7 +5612,7 @@ run_negative_check "INVARIANT" rg -n 'storeNamesNone|storeNamesThreadNone' SeLe4
 # scTCB and scReply), with no walk of the object table or the replenishment
 # queues; the scheduling links that make those the whole truth are carried along
 # the whole delete chain, and an admitted context is proven named by none.
-run_check "INVARIANT" rg -n -U '  \| some \(\.schedContext sc\) =>\n    sc\.boundThreadCode == 0 && sc\.scReply\.isNone &&\n      sc\.releaseCoreCode == 0 && sc\.yieldFromCode == 0 && sc\.notificationCode == 0\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '  \| some \(\.schedContext sc\) =>\n    sc\.boundThreadCode == 0 && sc\.scReply\.isNone &&\n      sc\.releaseCoreCode == SeLe4n\.Kernel\.Concurrency\.numCores && sc\.yieldFromCode == 0 && sc\.notificationCode == 0\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
 # A notification or a context still bound to the other is not retired: the
 # finalisation clears both link words first (seL4-MCS `schedContext_unbindNtfn`).
 # Mutation: drop the notification arm's `schedContextCode` conjunct.
@@ -20848,7 +20848,7 @@ run_check "INVARIANT" rg -n '^theorem resumeAdmitted_retirePendingFault \{' SeLe
 # queue) and then builds its refills as seL4-MCS does: `refill_update` when the
 # context is bound and active, `refill_new` otherwise -- so the budget is held
 # ONCE, never as a full `budgetRemaining` beside a pending refill of the same size.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def configuredSchedContext[^\n]*(\n([ \t][^\n]*)?)*      releaseNextCode := 0\n      releaseCoreCode := 0\n      releaseAt := 0 \}\n  if keep then base\.refillUpdate budget period timer else base\.refillNew budget timer$" SeLe4n/Kernel/SchedContext/Operations.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def configuredSchedContext[^\n]*(\n([ \t][^\n]*)?)*      releaseNextCode := 0\n      releaseCoreCode := SeLe4n\.Kernel\.Concurrency\.numCores\n      releaseAt := 0 \}\n  if keep then base\.refillUpdate budget period timer else base\.refillNew budget timer$" SeLe4n/Kernel/SchedContext/Operations.lean'
 # The preemption and the queue removal replace their specifications through
 # proven equalities.
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem preemptCurrentOnCore_eq_impl :' SeLe4n/Kernel/Scheduler/Operations/Selection.lean

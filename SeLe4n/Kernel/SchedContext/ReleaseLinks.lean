@@ -40,13 +40,13 @@ code is kept: every reader masks it by the core code
 (`SchedContext.releaseLinkOn`), and the drain walks the detached prefix along
 it. -/
 @[inline] def SchedContext.leaveRelease (sc : SchedContext) : SchedContext :=
-  { sc with releaseCoreCode := 0 }
+  { sc with releaseCoreCode := SeLe4n.Kernel.Concurrency.numCores }
 
 /-- A context placed on core `c`'s release queue before code `n`, released at
 `t`. -/
 @[inline] def SchedContext.joinRelease (c : Concurrency.CoreId) (n t : Nat)
     (sc : SchedContext) : SchedContext :=
-  { sc with releaseCoreCode := c.val + 1, releaseNextCode := n, releaseAt := t }
+  { sc with releaseCoreCode := c.val, releaseNextCode := n, releaseAt := t }
 
 /-- A queued context's successor replaced. -/
 @[inline] def SchedContext.withReleaseNext (n : Nat) (sc : SchedContext) : SchedContext :=
@@ -55,7 +55,7 @@ it. -/
 /-- The release link a context holds on core `c`: its successor's code and its
 release time while it is on `c`'s queue. -/
 def SchedContext.releaseLinkOn (sc : SchedContext) (c : Concurrency.CoreId) : Option (Nat × Nat) :=
-  if sc.releaseCoreCode = c.val + 1 then some (sc.releaseNextCode, sc.releaseAt) else none
+  if sc.releaseCoreCode = c.val then some (sc.releaseNextCode, sc.releaseAt) else none
 
 /-- WS-ZA ZA6.4: an operation that writes the refills alone (`refillsErased`)
 leaves the context's release link. -/
@@ -150,7 +150,7 @@ theorem mapSchedContextInPlace_objects_invExt (st : SystemState) (s : SeLe4n.Sch
 /-- A context with its release-queue fields cleared: what every reader other
 than the release queue's sees. -/
 def _root_.SeLe4n.Kernel.SchedContext.withoutRelease (sc : SchedContext) : SchedContext :=
-  { sc with releaseNextCode := 0, releaseCoreCode := 0, releaseAt := 0 }
+  { sc with releaseNextCode := 0, releaseCoreCode := SeLe4n.Kernel.Concurrency.numCores, releaseAt := 0 }
 
 /-- An object with a context's release-queue fields cleared. -/
 def _root_.SeLe4n.Model.KernelObject.withoutRelease : KernelObject → KernelObject
@@ -424,19 +424,19 @@ def releaseLinkOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
 /-- `s`'s successor code on core `c`'s queue (`0` off it), read as one field. -/
 @[inline] def releaseNextOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : Nat :=
   match st.getSchedContext? s with
-  | some sc => if sc.releaseCoreCode = c.val + 1 then sc.releaseNextCode else 0
+  | some sc => if sc.releaseCoreCode = c.val then sc.releaseNextCode else 0
   | none => 0
 
 /-- `s`'s release time on core `c`'s queue (`0` off it), read as one field. -/
 @[inline] def releaseAtOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : Nat :=
   match st.getSchedContext? s with
-  | some sc => if sc.releaseCoreCode = c.val + 1 then sc.releaseAt else 0
+  | some sc => if sc.releaseCoreCode = c.val then sc.releaseAt else 0
   | none => 0
 
 /-- Is `s` on core `c`'s release queue?  Read from the context alone. -/
 @[inline] def releaseQueuedOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : Bool :=
   match st.getSchedContext? s with
-  | some sc => sc.releaseCoreCode == c.val + 1
+  | some sc => sc.releaseCoreCode == c.val
   | none => false
 
 theorem releaseNextOn_eq (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
@@ -444,21 +444,21 @@ theorem releaseNextOn_eq (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContex
   unfold releaseNextOn releaseLinkOn SchedContext.releaseLinkOn
   cases st.getSchedContext? s with
   | none => rfl
-  | some sc => by_cases h : sc.releaseCoreCode = c.val + 1 <;> simp [h]
+  | some sc => by_cases h : sc.releaseCoreCode = c.val <;> simp [h]
 
 theorem releaseAtOn_eq (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
     st.releaseAtOn c s = match st.releaseLinkOn c s with | some (_, t) => t | none => 0 := by
   unfold releaseAtOn releaseLinkOn SchedContext.releaseLinkOn
   cases st.getSchedContext? s with
   | none => rfl
-  | some sc => by_cases h : sc.releaseCoreCode = c.val + 1 <;> simp [h]
+  | some sc => by_cases h : sc.releaseCoreCode = c.val <;> simp [h]
 
 theorem releaseQueuedOn_eq (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
     st.releaseQueuedOn c s = (st.releaseLinkOn c s).isSome := by
   unfold releaseQueuedOn releaseLinkOn SchedContext.releaseLinkOn
   cases st.getSchedContext? s with
   | none => rfl
-  | some sc => by_cases h : sc.releaseCoreCode = c.val + 1 <;> simp [h]
+  | some sc => by_cases h : sc.releaseCoreCode = c.val <;> simp [h]
 
 theorem releaseLinkOn_of_getSchedContext? {st st' : SystemState} {s : SeLe4n.SchedContextId}
     (h : st'.getSchedContext? s = st.getSchedContext? s) (c : CoreId) :
@@ -854,7 +854,7 @@ def releaseLinkInImpl (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId
 /-- Does context `s`'s link name a core?  Read from the context alone. -/
 @[inline] def releaseQueuedAnywhere (st : SystemState) (s : SeLe4n.SchedContextId) : Bool :=
   match st.getSchedContext? s with
-  | some sc => sc.releaseCoreCode != 0 && decide (sc.releaseCoreCode ≤ Concurrency.numCores)
+  | some sc => decide (sc.releaseCoreCode < Concurrency.numCores)
   | none => false
 
 /-- The insert of a context on no queue: linked in and the abstract queue's
@@ -884,7 +884,7 @@ theorem _root_.SeLe4n.Kernel.SchedContext.releaseLinkOn_withReleaseNext (sc : Sc
     (n : Nat) (c : CoreId) :
     (sc.withReleaseNext n).releaseLinkOn c = (sc.releaseLinkOn c).map fun l => (n, l.2) := by
   unfold SchedContext.withReleaseNext SchedContext.releaseLinkOn
-  by_cases h : sc.releaseCoreCode = c.val + 1 <;> simp [h]
+  by_cases h : sc.releaseCoreCode = c.val <;> simp [h]
 
 theorem _root_.SeLe4n.Kernel.SchedContext.releaseLinkOn_joinRelease (sc : SchedContext)
     (c c' : CoreId) (n t : Nat) :
@@ -962,8 +962,8 @@ theorem releaseLinkOn_ne_core {st : SystemState} {c c' : CoreId} (hne : c' ≠ c
   | some sc =>
     rw [h] at hq
     unfold SchedContext.releaseLinkOn at hq ⊢
-    by_cases hc : sc.releaseCoreCode = c.val + 1
-    · have : ¬ sc.releaseCoreCode = c'.val + 1 := fun e => hne (Fin.ext (by omega))
+    by_cases hc : sc.releaseCoreCode = c.val
+    · have : ¬ sc.releaseCoreCode = c'.val := fun e => hne (Fin.ext (by omega))
       simp [this]
     · simp [hc] at hq
 
@@ -1375,8 +1375,8 @@ theorem releaseLinkOn_of_not_queuedAnywhere {st : SystemState} {s : SeLe4n.Sched
     rw [e] at h
     unfold SchedContext.releaseLinkOn
     have hc := c.isLt
-    have : ¬ sc.releaseCoreCode = c.val + 1 := by
-      intro hcc; simp only [hcc] at h; simp at h; omega
+    have : ¬ sc.releaseCoreCode = c.val := by
+      intro hcc; simp only [hcc] at h; simp at h
     simp [this]
 
 /-- The queued insert: `chain_insert` at the sorted place. -/
@@ -1637,25 +1637,25 @@ theorem releaseInsertOn_agree (st : SystemState) (c : CoreId) (s : SeLe4n.SchedC
 /-- The core whose release queue a context's link names, read from the
 context alone. -/
 @[inline] def _root_.SeLe4n.Kernel.SchedContext.releaseCore? (sc : SchedContext) : Option CoreId :=
-  if h : sc.releaseCoreCode ≠ 0 ∧ sc.releaseCoreCode ≤ Concurrency.numCores then
-    some ⟨sc.releaseCoreCode - 1, by omega⟩
+  if h : sc.releaseCoreCode < Concurrency.numCores then
+    some ⟨sc.releaseCoreCode, h⟩
   else none
 
 theorem _root_.SeLe4n.Kernel.SchedContext.releaseCore?_eq_some_iff (sc : SchedContext) (d : CoreId) :
-    sc.releaseCore? = some d ↔ sc.releaseCoreCode = d.val + 1 := by
+    sc.releaseCore? = some d ↔ sc.releaseCoreCode = d.val := by
   unfold SchedContext.releaseCore?
   have hd := d.isLt
   constructor
   · intro e
     split at e
-    · cases e; simp only; omega
+    · cases e; rfl
     · cases e
   · intro e
     rw [dif_pos (by omega)]
-    congr 1; apply Fin.ext; simp only; omega
+    congr 1; apply Fin.ext; exact e
 
 theorem _root_.SeLe4n.Kernel.SchedContext.releaseCore?_eq_none_iff (sc : SchedContext) :
-    sc.releaseCore? = none ↔ ∀ d : CoreId, sc.releaseCoreCode ≠ d.val + 1 := by
+    sc.releaseCore? = none ↔ ∀ d : CoreId, sc.releaseCoreCode ≠ d.val := by
   constructor
   · intro e d hd
     rw [(sc.releaseCore?_eq_some_iff d).mpr hd] at e; cases e
@@ -1744,17 +1744,15 @@ theorem releaseQueuedAnywhere_eq_false_iff (st : SystemState) (s : SeLe4n.SchedC
     constructor
     · intro h c
       have hc := c.isLt
-      have : ¬ sc.releaseCoreCode = c.val + 1 := by
-        intro hcc; simp only [hcc] at h; simp at h; omega
+      have : ¬ sc.releaseCoreCode = c.val := by
+        intro hcc; simp only [hcc] at h; simp at h
       simp [this]
     · intro h
-      cases hb : (sc.releaseCoreCode != 0 && decide (sc.releaseCoreCode ≤ Concurrency.numCores)) with
+      cases hb : decide (sc.releaseCoreCode < Concurrency.numCores) with
       | false => rfl
       | true =>
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at hb
-        have := h ⟨sc.releaseCoreCode - 1, by omega⟩
-        simp only at this
-        rw [if_pos (by omega)] at this
+        have := h ⟨sc.releaseCoreCode, of_decide_eq_true hb⟩
+        rw [if_pos rfl] at this
         cases this
 
 /-- The link a context's core code names is the one it is queued on. -/
@@ -2088,8 +2086,7 @@ when the store shares the context's entry.  Proven equal
 def releasePlaceImpl (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : SystemState :=
   match st.getSchedContext? s with
   | some sc =>
-    if sc.releaseCoreCode == 0 || decide (Concurrency.numCores < sc.releaseCoreCode) ||
-        sc.releaseCoreCode == c.val + 1 then
+    if decide (Concurrency.numCores ≤ sc.releaseCoreCode) || sc.releaseCoreCode == c.val then
       if sc.budgetRemaining.val == 0 && sc.refillHeadPresent then
         st.releaseReplace c s sc.refillHeadEligibleAt
       else st.releaseRemoveOn c s
@@ -2098,8 +2095,7 @@ def releasePlaceImpl (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
 
 theorem releaseCore?_beq_eq (sc : SchedContext) (c : CoreId) :
     (match sc.releaseCore? with | some d => d == c | none => true) =
-      (sc.releaseCoreCode == 0 || decide (Concurrency.numCores < sc.releaseCoreCode) ||
-        sc.releaseCoreCode == c.val + 1) := by
+      (decide (Concurrency.numCores ≤ sc.releaseCoreCode) || sc.releaseCoreCode == c.val) := by
   have hc := c.isLt
   apply Bool.eq_iff_iff.mpr
   simp only [Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq]
@@ -2112,11 +2108,9 @@ theorem releaseCore?_beq_eq (sc : SchedContext) (c : CoreId) :
   | none =>
     have hn := (sc.releaseCore?_eq_none_iff).mp e
     simp only [true_iff]
-    by_cases h0 : sc.releaseCoreCode = 0
-    · exact Or.inl (Or.inl h0)
-    · by_cases hl : Concurrency.numCores < sc.releaseCoreCode
-      · exact Or.inl (Or.inr hl)
-      · exact absurd rfl (hn ⟨sc.releaseCoreCode - 1, by omega⟩ |> fun h => fun _ => h (by simp only; omega))
+    by_cases hl : Concurrency.numCores ≤ sc.releaseCoreCode
+    · exact Or.inl hl
+    · exact absurd rfl (hn ⟨sc.releaseCoreCode, by omega⟩)
 
 @[csimp] theorem releasePlace_eq_impl : @releasePlace = @releasePlaceImpl := by
   funext st c s

@@ -430,7 +430,7 @@ private def frozenBudgetTickPlacesExhaustedContext : IO Unit := do
       (frozenReleaseHeadOn fst' bootCoreId == SeLe4n.Kernel.ReleaseChain.code scId
         && frozenReleaseCountOn fst' bootCoreId == 1)
     expect "...linked on that core by its own record"
-      ((fst'.getSchedContext? scId).any (fun sc => sc.releaseCoreCode == bootCoreId.val + 1))
+      ((fst'.getSchedContext? scId).any (fun sc => sc.releaseCoreCode == bootCoreId.val))
     expect "...and clears the current thread"
       (fst'.scheduler.current == none)
   let funded : SeLe4n.Kernel.SchedContext :=
