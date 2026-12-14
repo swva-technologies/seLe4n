@@ -26,8 +26,15 @@ with `NULL` for none.
   thread id 0 as an invalid context before the runtime contract runs, and
   `AdapterProofHooks.preserveContextSwitch` takes that fact.
 - **Rust.** `remote_stall::recorded_code` returns the recorded id itself.
-- **Pins.** No-allocation census: bignum 8,469 to 8,353 (shrink only); fresh
-  1,014 and state holds 2,361 unchanged.
+- **One copy of the sender capture.** `captureSenderCapAddrs` is an ordinary
+  out-of-line function, called for the caller and for the sender a receive
+  takes. Inlined, the compiler hoisted its constants under its own name, and
+  those constants survived in the linked RPi5 image while the declaration
+  counted as inlined, which the image-survivor pin refuses. Its arguments and
+  answer are scalars, so the call allocates nothing.
+- **Pins.** No-allocation census: bignum 8,469 to 8,343 (shrink only; the
+  sender capture's sites move out of the cross-core entry, 16 inlined sites
+  becoming 6 in the one copy); fresh 1,014 and state holds 2,361 unchanged.
 
 ## v0.37.149 — Run-queue and reply links store the id, 0 for none (WS-SX SX53.3, sentinel link codes)
 
