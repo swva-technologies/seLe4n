@@ -2084,7 +2084,7 @@ def frozenSuspendThread (tid : SeLe4n.ThreadId) : FrozenKernel Unit :=
         let cleared : Except KernelError FrozenSystemState :=
           match tcb.yieldToCode with
           | 0 => .ok stP
-          | k + 1 =>
+          | k@(_ + 1) =>
             let scId : SeLe4n.SchedContextId := ⟨k⟩
             match stP.getObject? scId.toObjId with
             | some (.schedContext sc) =>

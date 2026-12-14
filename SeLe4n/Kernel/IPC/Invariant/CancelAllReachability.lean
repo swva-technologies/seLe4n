@@ -997,7 +997,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   · split
     · exact of_objects_eq rfl
     · rename_i k _
-      exact (updateSchedContext st ⟨k⟩ _ hInv).trans (updateTcb _ t
+      exact (updateSchedContext st ⟨k + 1⟩ _ hInv).trans (updateTcb _ t
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)
         (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩))
   · exact of_objects_eq rfl
@@ -1032,7 +1032,7 @@ theorem completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
   · split
     · exact of_objects_eq rfl
     · rename_i k _
-      exact (setConsumed st s ⟨k⟩ hInv).trans
+      exact (setConsumed st s ⟨k + 1⟩ hInv).trans
         (cancelYieldFrom _ s (SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv))
   · exact of_objects_eq rfl
 

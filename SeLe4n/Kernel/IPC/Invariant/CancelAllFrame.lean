@@ -2168,7 +2168,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   · split
     · exact .refl hInv
     · rename_i k _
-      have h1 := updateSchedContext st ⟨k⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv (fun _ => rfl)
+      have h1 := updateSchedContext st ⟨k + 1⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv (fun _ => rfl)
       exact h1.trans (updateTcb _ t _ h1.invExt)
   · exact .refl hInv
 
@@ -2190,7 +2190,7 @@ theorem cancelYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
     · exact .refl hInv
     · rename_i k _
       have h1 := updateSchedContext st s SeLe4n.Kernel.SchedContext.yieldCleared hInv (fun _ => rfl)
-      exact h1.trans (updateTcb _ ⟨k⟩ _ h1.invExt)
+      exact h1.trans (updateTcb _ ⟨k + 1⟩ _ h1.invExt)
   · exact .refl hInv
 
 /-- The completion of the yield a context records. -/
@@ -2201,7 +2201,7 @@ theorem completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
   · split
     · exact .refl hInv
     · rename_i k _
-      have h1 := setConsumed (callOnly := false) st s ⟨k⟩ hInv
+      have h1 := setConsumed (callOnly := false) st s ⟨k + 1⟩ hInv
       exact h1.trans (cancelYieldFrom _ s h1.invExt)
   · exact .refl hInv
 
@@ -2661,7 +2661,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   · split
     · exact refl _
     · rename_i k _
-      exact (updateSchedContext st ⟨k⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv).trans
+      exact (updateSchedContext st ⟨k + 1⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv).trans
         (updateTcb _ t _ (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv))
   · exact refl _
 
@@ -2685,7 +2685,7 @@ theorem cancelYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
     · exact refl _
     · rename_i k _
       exact (updateSchedContext st s SeLe4n.Kernel.SchedContext.yieldCleared hInv).trans
-        (updateTcb _ ⟨k⟩ _ (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv))
+        (updateTcb _ ⟨k + 1⟩ _ (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv))
   · exact refl _
 
 /-- The completion of the yield a context records. -/
@@ -2697,8 +2697,8 @@ theorem completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
   · split
     · exact refl _
     · rename_i k _
-      exact (setConsumed (callOnly := false) st s ⟨k⟩ hInv).trans (cancelYieldFrom _ s
-        (FinaliseFrame.setConsumed (callOnly := false) st s ⟨k⟩ hInv).invExt)
+      exact (setConsumed (callOnly := false) st s ⟨k + 1⟩ hInv).trans (cancelYieldFrom _ s
+        (FinaliseFrame.setConsumed (callOnly := false) st s ⟨k + 1⟩ hInv).invExt)
   · exact refl _
 
 /-- The notification unbind read from a context's end: the context's link, then

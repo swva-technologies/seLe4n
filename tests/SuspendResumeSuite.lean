@@ -954,8 +954,8 @@ private def sr036_suspendCancelsYieldTo : IO Unit := do
   let scId : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofNat 50
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨1000⟩, period := ⟨10000⟩,
-    budgetRemaining := ⟨1000⟩, yieldFromCode := 2 }
-  let tcb := { mkTcb 1 .Ready with yieldToCode := 51 }
+    budgetRemaining := ⟨1000⟩, yieldFromCode := 1 }
+  let tcb := { mkTcb 1 .Ready with yieldToCode := 50 }
   let st := mkState [(⟨1⟩, .tcb tcb), (⟨50⟩, .schedContext sc)]
   match bootSuspendThread st ⟨tid, by decide⟩ with
   | .ok st' =>
@@ -971,8 +971,8 @@ private def sr037_frozenSuspendCancelsYieldTo : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
-    budgetRemaining := ⟨1000⟩, yieldFromCode := 2 }
-  let fst := mkFrozenState [(⟨1⟩, .tcb { mkTcb 1 .Ready with yieldToCode := 51 }),
+    budgetRemaining := ⟨1000⟩, yieldFromCode := 1 }
+  let fst := mkFrozenState [(⟨1⟩, .tcb { mkTcb 1 .Ready with yieldToCode := 50 }),
     (⟨50⟩, .schedContext sc)]
   match frozenSuspendThread tid fst with
   | .ok ((), fst') =>
@@ -987,8 +987,8 @@ private def sr037_frozenSuspendCancelsYieldTo : IO Unit := do
 private def yieldLinkedState : SystemState :=
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
-    budgetRemaining := ⟨1000⟩, consumed := 7, yieldFromCode := 2 }
-  mkState [(⟨1⟩, .tcb { mkTcb 1 .Ready with yieldToCode := 51 }), (⟨50⟩, .schedContext sc)]
+    budgetRemaining := ⟨1000⟩, consumed := 7, yieldFromCode := 1 }
+  mkState [(⟨1⟩, .tcb { mkTcb 1 .Ready with yieldToCode := 50 }), (⟨50⟩, .schedContext sc)]
 
 /-- SR-038 (seL4-MCS `finaliseCap` on a context →
 `schedContext_completeYieldTo(sc->scYieldFrom)`): the context's final delete
@@ -1032,10 +1032,10 @@ private def sr040_liveFrozenSuspendAgree : IO Unit := do
   let scYield : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 60, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨1000⟩,
-    yieldFromCode := 2 }
+    yieldFromCode := 1 }
   let tcb := { mkTcb 1 .Ready with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound (SeLe4n.SchedContextId.ofNat 50)),
-    scBindingOwnerCode := 0, yieldToCode := 61 }
+    scBindingOwnerCode := 0, yieldToCode := 60 }
   let st := mkState [(⟨1⟩, .tcb tcb), (⟨50⟩, .schedContext scBound), (⟨60⟩, .schedContext scYield)]
   let fst := mkFrozenState [(⟨1⟩, .tcb tcb), (⟨50⟩, .schedContext scBound),
     (⟨60⟩, .schedContext scYield)]
@@ -1079,8 +1079,8 @@ which has consumed 7 units; thread 2 unlinked. -/
 private def yieldLinkedCurrentState (current : SeLe4n.ThreadId) : SystemState :=
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
-    budgetRemaining := ⟨1000⟩, consumed := 7, yieldFromCode := 2 }
-  mkState [(⟨1⟩, .tcb { mkTcb 1 .Running with yieldToCode := 51 }),
+    budgetRemaining := ⟨1000⟩, consumed := 7, yieldFromCode := 1 }
+  mkState [(⟨1⟩, .tcb { mkTcb 1 .Running with yieldToCode := 50 }),
     (⟨2⟩, .tcb (mkTcb 2 .Running)), (⟨50⟩, .schedContext sc)] (some current)
 
 /-- SR-041 (WS-ZA ZA6.7, seL4-MCS `activateThread` →
@@ -1115,9 +1115,9 @@ private def sr042_activationWithoutPendingYieldIsIdentity : IO Unit := do
   let st' := SeLe4n.Kernel.activateThreadOnCore st core
   match st'.objects[(⟨1⟩ : ObjId)]?, st'.objects[(⟨50⟩ : ObjId)]? with
   | some (.tcb t), some (.schedContext sc) =>
-    expect "SR-042 a non-current yielder keeps its link" (t.yieldToCode == 51)
+    expect "SR-042 a non-current yielder keeps its link" (t.yieldToCode == 50)
     expect "SR-042 ...and the context its yielder and count"
-      (sc.yieldFromCode == 2 && sc.consumed == 7)
+      (sc.yieldFromCode == 1 && sc.consumed == 7)
     expect "SR-042 the bank is unchanged"
       (st'.machine.regsOnCore core == st.machine.regsOnCore core)
   | _, _ => throw <| IO.userError "SR-042 objects not found after the activation"
@@ -1125,7 +1125,7 @@ private def sr042_activationWithoutPendingYieldIsIdentity : IO Unit := do
   let stA := SeLe4n.Kernel.activateThreadAt stL 9
   match stA.objects[(⟨1⟩ : ObjId)]? with
   | some (.tcb t) =>
-    expect "SR-042 a core id naming no core completes no yield" (t.yieldToCode == 51)
+    expect "SR-042 a core id naming no core completes no yield" (t.yieldToCode == 50)
   | _ => throw <| IO.userError "SR-042 the yielder not found"
 
 /-- The yielder of `yieldLinkedCurrentState` last ran on core 1: current there,
@@ -1156,7 +1156,7 @@ private def sr043_remoteYielderCompletesOnItsCore : IO Unit := do
   match st0.objects[(⟨1⟩ : ObjId)]? with
   | some (.tcb t) =>
     expect "SR-043 the boot core's activation leaves a remote yield pending"
-      (t.yieldToCode == 51 && st0.machine.regsOnCore core1 == st.machine.regsOnCore core1)
+      (t.yieldToCode == 50 && st0.machine.regsOnCore core1 == st.machine.regsOnCore core1)
   | _ => throw <| IO.userError "SR-043 the yielder not found after the boot activation"
   let st1 := SeLe4n.Kernel.activateThreadOnCore st core1
   match st1.objects[(⟨1⟩ : ObjId)]? with
@@ -1217,7 +1217,7 @@ private def sr045_consumedInvocationReadsAndResets : IO Unit := do
       expect "SR-045 ...with a one-register message info and badge register zero"
         (t.registerContext.x1 == SeLe4n.Kernel.consumedInfoWord && t.registerContext.x0 == 0)
       expect "SR-045 the count is taken off and the yield link kept"
-        (sc.consumed == 0 && sc.yieldFromCode == 2)
+        (sc.consumed == 0 && sc.yieldFromCode == 1)
     | _, _ => throw <| IO.userError "SR-045 objects not found after the invocation"
   | .error e => throw <| IO.userError s!"SR-045 Consumed should succeed, got {repr e}"
   -- seL4-MCS `setConsumed(sc, ksCurThread, call)`: a `Send` of the invocation
@@ -1414,31 +1414,33 @@ private def sr048_stallWaitsForTheRemoteSave : IO Unit := do
 -- WS-ZA ZA6.29: the yieldTo invocation
 -- ============================================================================
 
-/-- Context 50, bound to thread 2 (its link word is the id), with 7 units consumed; `yieldFrom` names its
-earlier yielder (`0` for none). -/
-private def yieldToContext (bound : Nat) (yieldFrom : Nat := 0) : SeLe4n.Kernel.SchedContext :=
-  { scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
+/-- Context `scId` (50 unless named), bound to thread 2 (its link word is the id), with 7 units
+consumed; `yieldFrom` names its earlier yielder by its id (`0` for none). -/
+private def yieldToContext (bound : Nat) (yieldFrom : Nat := 0) (scId : Nat := 50) :
+    SeLe4n.Kernel.SchedContext :=
+  { scId := SeLe4n.SchedContextId.ofNat scId, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨1000⟩,
     consumed := 7, boundThreadCode := bound, yieldFromCode := yieldFrom }
 
 /-- A caller current on the boot core (thread `caller`, MCP `mcp`), the target
 thread 2 ready and queued there at priority `targetPrio` (state `targetState`),
-bound to context 50; thread 1 linked to the context when `linked`. -/
+bound to context `scId` (50 unless named); thread 1 linked to the context when
+`linked`. -/
 private def yieldToState (caller : Nat) (mcp : Nat := 0xFF) (targetPrio : Nat := 10)
     (targetState : ThreadState := .Ready) (bound : Nat := 2) (linked : Bool := false)
-    (callerYieldTo : Nat := 0) : SystemState :=
+    (callerYieldTo : Nat := 0) (scId : Nat := 50) : SystemState :=
   let callerTcb := { mkTcb caller .Running 10 with
     maxControlledPriority := ⟨mcp⟩, yieldToCode := callerYieldTo }
   let target := { mkTcb 2 targetState targetPrio with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode
-      (.bound (SeLe4n.SchedContextId.ofNat 50)) }
+      (.bound (SeLe4n.SchedContextId.ofNat scId)) }
   let b0 := SeLe4n.Testing.BootstrapBuilder.empty.withObject ⟨2⟩ (.tcb target)
   let b1 := b0.withObject ⟨caller⟩ (.tcb callerTcb)
   let b2 := if linked && caller != 1 then
-      b1.withObject ⟨1⟩ (.tcb { mkTcb 1 .Ready 10 with yieldToCode := 51 })
+      b1.withObject ⟨1⟩ (.tcb { mkTcb 1 .Ready 10 with yieldToCode := scId })
     else b1
-  let b3 := b2.withObject ⟨50⟩
-    (.schedContext (yieldToContext bound (if linked then 2 else 0)))
+  let b3 := b2.withObject ⟨scId⟩
+    (.schedContext (yieldToContext bound (if linked then 1 else 0) scId))
   let queue : List SeLe4n.ThreadId := if targetState == .Ready then [⟨2⟩] else []
   ((b3.withRunnable queue).withCurrent (some ⟨caller⟩)).build
 
@@ -1461,8 +1463,8 @@ private def sr049_yieldToLinksAndRunsTarget : IO Unit := do
   | .ok st' =>
     match st'.objects[(⟨1⟩ : ObjId)]?, st'.objects[(⟨50⟩ : ObjId)]?, st.getTcb? ⟨1⟩ with
     | some (.tcb t), some (.schedContext sc), some t0 =>
-      expect "SR-049 the caller's link names the context" (t.yieldToCode == 51)
-      expect "SR-049 ...and the context's names the caller" (sc.yieldFromCode == 2)
+      expect "SR-049 the caller's link names the context" (t.yieldToCode == 50)
+      expect "SR-049 ...and the context's names the caller" (sc.yieldFromCode == 1)
       expect "SR-049 the target runs" (st'.scheduler.currentOnCore core == some ⟨2⟩)
       expect "SR-049 the caller is queued behind it" (st'.queuedOn core ⟨1⟩)
       expect "SR-049 no consumed time is written yet"
@@ -1503,7 +1505,7 @@ private def sr051_yieldToCompletedByNextYieldTo : IO Unit := do
         (y.registerContext.x2 == 7 && y.registerContext.x1 == SeLe4n.Kernel.consumedInfoWord)
       expect "SR-051 ...and its link is cleared" (y.yieldToCode == 0)
       expect "SR-051 the new caller is linked in its place"
-        (t.yieldToCode == 51 && sc.yieldFromCode == 4 && sc.consumed == 0)
+        (t.yieldToCode == 50 && sc.yieldFromCode == 3 && sc.consumed == 0)
     | _, _, _ => throw <| IO.userError "SR-051 objects not found after the yieldTo"
   | .error e => throw <| IO.userError s!"SR-051 yieldTo should succeed, got {repr e}"
 
@@ -1523,7 +1525,8 @@ private def sr052_yieldToCompletedByDelete : IO Unit := do
 
 /-- SR-053 (seL4-MCS `decodeSchedContext_YieldTo`): every check comes before any
 write and refuses with `.illegalState` — an unbound context, a context bound to
-the caller, a target above the caller's MCP, a caller with a pending yield. -/
+the caller, a target above the caller's MCP, a caller with a pending yield — and a
+context at the reserved id `0`, which names nothing, with `.invalidCapability`. -/
 private def sr053_yieldToRefusals : IO Unit := do
   expect "SR-053 an unbound context is refused" (isIllegalState (yieldToOn (yieldToState 1 (bound := 0))))
   expect "SR-053 a context bound to the caller is refused"
@@ -1531,7 +1534,12 @@ private def sr053_yieldToRefusals : IO Unit := do
   expect "SR-053 a target above the caller's MCP is refused"
     (isIllegalState (yieldToOn (yieldToState 1 (mcp := 5))))
   expect "SR-053 a caller with a pending yield is refused"
-    (isIllegalState (yieldToOn (yieldToState 1 (callerYieldTo := 61))))
+    (isIllegalState (yieldToOn (yieldToState 1 (callerYieldTo := 60))))
+  expect "SR-053 a context at the reserved id 0, which the yield link's none stands for, is refused"
+    (match SeLe4n.Kernel.SchedContextOps.schedContextYieldToOnCore (SeLe4n.SchedContextId.ofNat 0)
+        SeLe4n.Kernel.Concurrency.bootCoreId (yieldToState 1 (scId := 0)) with
+      | .error (.invalidCapability _) => true
+      | _ => false)
   expect "SR-053 a core with no current thread is refused"
     (isIllegalState (yieldToOn { yieldToState 1 with
       scheduler := (yieldToState 1).scheduler.setCurrentOnCore

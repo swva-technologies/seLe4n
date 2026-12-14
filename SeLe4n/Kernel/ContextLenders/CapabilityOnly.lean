@@ -945,7 +945,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   · split
     · exact refl hInv
     · rename_i k _
-      exact (updateSchedContext st ⟨k⟩ SchedContext.yieldCleared (fun _ => rfl) hInv).andThen
+      exact (updateSchedContext st ⟨k + 1⟩ SchedContext.yieldCleared (fun _ => rfl) hInv).andThen
         fun h => updateTcb _ t _ h
   · exact refl hInv
 

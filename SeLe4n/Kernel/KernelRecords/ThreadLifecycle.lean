@@ -80,7 +80,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   · split
     · exact refl hInv
     · rename_i k _
-      have F := updateSchedContext st ⟨k⟩ SchedContext.yieldCleared hInv
+      have F := updateSchedContext st ⟨k + 1⟩ SchedContext.yieldCleared hInv
       exact F.trans (updateTcb _ t F.invExt fun _ => rfl)
   · exact refl hInv
 

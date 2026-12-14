@@ -2257,9 +2257,9 @@ structure TCB where
   /-- Tainted by everything. -/
   taintSaturated : Bool := false
   /-- WS-ZA ZA6.6: **the scheduling context this thread has yielded to**,
-      seL4-MCS's `tcb->tcbYieldTo`, as a code
-      (`SeLe4n.SchedContextId.optCode`; `0` is none), read through
-      `TCB.yieldTo`.  The context names the thread back
+      seL4-MCS's `tcb->tcbYieldTo`: the context's id itself, `0` for none (as
+      seL4's `NULL`; id `0` is the reserved sentinel, so no link names it).
+      The context names the thread back
       (`SchedContext.yieldFromCode`, `sc->scYieldFrom`); the two ends agree
       kernel-wide (`SystemState.yieldLinksAgree`).  A plain number in the
       thread's own record, as the binding codes are, so a write of the link
@@ -2274,7 +2274,7 @@ structure TCB where
   deriving Repr
 
 /-- WS-ZA ZA6.31: **the thread's fault record, as the words it stores**.
-Reducible, as `TCB.yieldTo` is, so a record update that leaves the fault
+Reducible, so a record update that leaves the fault
 fields alone reads the old record by `rfl`. -/
 @[reducible, inline] def TCB.faultWords (t : TCB) : ThreadFaultWords :=
   { kind := t.faultKind, flag := t.faultFlag, word0 := t.faultWord0, word1 := t.faultWord1,

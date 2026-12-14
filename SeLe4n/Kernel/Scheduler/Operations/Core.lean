@@ -1245,7 +1245,7 @@ def scheduleEffectiveOnCoreImpl (st : SystemState) (c : CoreId) :
   match chooseThreadEffectiveOnCoreCode st c with
   | 0 =>
       .ok ((idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c)
-  | k + 1 =>
+  | k@(_ + 1) =>
       let tid : SeLe4n.ThreadId := ⟨k⟩
       match st.getTcb? tid with
       | some tcb =>
@@ -1277,7 +1277,7 @@ theorem chooseBestRunnableEffectiveCode_succ (st : SystemState) (eligible : TCB 
       (bd : SeLe4n.Deadline) (k : Nat),
       (found = true → ∃ tcb, st.getTcb? bt = some tcb ∧ eligible tcb = true) →
       chooseBestRunnableEffectiveCode st eligible l found bt bp bd = k + 1 →
-      ∃ tcb, st.getTcb? ⟨k⟩ = some tcb ∧ eligible tcb = true := by
+      ∃ tcb, st.getTcb? ⟨k + 1⟩ = some tcb ∧ eligible tcb = true := by
   intro l
   induction l with
   | nil =>
@@ -1285,8 +1285,9 @@ theorem chooseBestRunnableEffectiveCode_succ (st : SystemState) (eligible : TCB 
     unfold chooseBestRunnableEffectiveCode at h
     cases found
     · simp at h
-    · simp only [if_true, Nat.add_right_cancel_iff] at h
+    · simp only [if_true] at h
       obtain ⟨tcb, hT, hE⟩ := hF rfl
+      obtain ⟨b⟩ := bt
       subst h
       exact ⟨tcb, hT, hE⟩
   | cons tid rest ih =>
@@ -1309,7 +1310,7 @@ theorem chooseBestRunnableEffectiveCode_succ (st : SystemState) (eligible : TCB 
 /-- Core `c`'s selection names a thread the store holds, in `c`'s active domain. -/
 theorem chooseThreadEffectiveOnCoreCode_succ {st : SystemState} {c : CoreId} {k : Nat}
     (h : chooseThreadEffectiveOnCoreCode st c = k + 1) :
-    ∃ tcb, st.getTcb? ⟨k⟩ = some tcb ∧ tcb.domain = st.scheduler.activeDomainOnCore c := by
+    ∃ tcb, st.getTcb? ⟨k + 1⟩ = some tcb ∧ tcb.domain = st.scheduler.activeDomainOnCore c := by
   unfold chooseThreadEffectiveOnCoreCode at h
   have hNone : (false = true → ∃ tcb, st.getTcb? default = some tcb ∧
       (fun tcb : TCB => tcb.domain == st.scheduler.activeDomainOnCore c) tcb = true) :=
@@ -1329,7 +1330,7 @@ without a refusal to keep the state for, as seL4's `schedule` never fails. -/
 @[inline] def scheduleEffectiveOnCoreState (st : SystemState) (c : CoreId) : SystemState :=
   match chooseThreadEffectiveOnCoreCode st c with
   | 0 => (idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c
-  | k + 1 =>
+  | k@(_ + 1) =>
       let tid : SeLe4n.ThreadId := ⟨k⟩
       let stSaved := saveOutgoingContextOnCore st c
       let stDequeued := stSaved.runRemoveOnCore c tid

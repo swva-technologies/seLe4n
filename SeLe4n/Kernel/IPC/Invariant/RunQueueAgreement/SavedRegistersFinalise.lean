@@ -239,7 +239,7 @@ theorem offCoreFree_of_yieldFromSince {e : CoreId} {st s : SystemState}
     (B : FinaliseCensusBase st) (hE : SystemState.RunQueueEntryStage st s)
     {c : SeLe4n.SchedContextId} {sc : SchedContext} {k : Nat}
     (hS : s.getSchedContext? c = some sc) (hC : sc.yieldFromCode = k + 1) :
-    offCoreFree e st ⟨k⟩ :=
+    offCoreFree e st ⟨k + 1⟩ :=
   offCoreFree_of_yieldCode B.yieldNotResident
     (yieldCode_of_unset (hE.1.live B.objInv B.refined).unset
       (yieldCode_of_yieldFrom (hE.1.yield B.objInv B.refined B.yieldAgree) hS hC))
