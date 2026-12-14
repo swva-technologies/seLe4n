@@ -1,3 +1,41 @@
+## v0.37.148 — Thread links store the thread's id, 0 for none (WS-SX SX53.3, sentinel link codes)
+
+The first row of the bignum fixes the no-allocation census drives, on the
+owner's card of 2026-12-13 ("Sentinel codes first"). A thread link word held
+`id + 1` (0 for none), so every read decoded it with a subtraction and every
+write encoded it with an addition, each a `Nat` operation the census counts as
+a possible bignum. Links now store the thread's id itself, 0 for none, as
+seL4 stores a TCB pointer with `NULL` for none: id 0 is reserved and never
+names a thread, so no link can name it.
+
+- **The words.** `ThreadId.linkCode`, `ofLinkCode`, `linkIs` and `linkNorm`
+  (SeLe4n/Prelude.lean) beside the `+ 1` `optCode`, which stays for the
+  encodings not yet moved (current thread, IPC state). A link is tested with
+  `linkIs` (`n != 0 && n == t.val`), with no arithmetic.
+- **The fields, one family per commit, each building the whole tree:** the
+  per-core FP owner and resident; TCB queue links and endpoint queue ends;
+  notification wait links; reply-waiter links; the reply's caller and stasher,
+  the scheduling-context binding owner and the busy-reply holder; the
+  reply-receive answered caller; and the scheduling context's bound thread and
+  the notification's bound thread. Compiled matches bind the id itself
+  (`| k@(_ + 1) =>`); every reader and writer moved with its field.
+- **Bugs fixed on the way**, each a `+ 1` read left on a moved field:
+  a bound thread's wait on its own notification was refused as bound
+  elsewhere (`notificationBoundElsewhere`); the thread-retire scan missed
+  queue, notification and scheduling-context owners (`objectNamesThread`);
+  the projection decoded an owner word with `+ 1` (`threadWordShown`); the
+  frozen reply-waiter unlink decoded its links with `+ 1`
+  (`frozenUnlinkReplyWaiter`); and the reply stack's held pops, the busy
+  reply holder's code and its flow code read the old encoding.
+- **The state-hold gate knows array element types**: an id read from the
+  object store's array was counted as possibly the state; it is not, and the
+  gate's holds fell from 3,061 to 2,354 before this row's re-pin.
+- **Pins.** No-allocation census bignum 9,655 to 8,687 (shrink only). The
+  state-hold pin takes 8 more holds on one entry (the reply-receive long arm
+  to its specification fallback, where the compiler copies the fallback call
+  four more times), on the owner's card of 2026-12-13; the state-hold row
+  removes those fallbacks. Unused lemmas the old encoding needed are deleted.
+
 ## v0.37.147 — The signal arm allocates nothing (WS-SX SX53.3, no-allocation fixes)
 
 The first fixes the static no-allocation census (v0.37.146) drives, on the

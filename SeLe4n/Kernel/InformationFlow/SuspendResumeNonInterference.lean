@@ -345,10 +345,10 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
       projectState ctx observer S5 := by
     rcases Lifecycle.Suspend.releaseRemoveThread_cases S5 vtid.val with e | ⟨s, hs, e⟩ <;> rw [e]
     obtain ⟨sc, hsc, hb⟩ := Lifecycle.Suspend.releaseEntryOf?_some hs
-    have hV : contextThreadView S5 s = vtid.val.val + 1 := by
+    have hV : SeLe4n.ThreadId.linkIs (contextThreadView S5 s) vtid.val = true := by
       unfold contextThreadView
       rw [hsc]
-      exact (SeLe4n.ThreadId.ofOptCode_eq_some_iff _ _).mp hb
+      exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hb
     have hL := (bindingLabelsEqual_iff_views.mp hBind).2.1 s vtid.val
       ((hB.trans hF5.links.binding).context s _ hV)
     refine purgeReplenishment_preserves_projection ctx observer S5 s ?_

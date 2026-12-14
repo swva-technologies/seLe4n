@@ -425,8 +425,8 @@ theorem notificationEntryLabelsCoherent_agree {ctx : LabelingContext} {oid : SeL
     · rename_i hNot
       simp only [Bool.and_eq_true, beq_iff_eq] at h
       refine ⟨fun n hn => absurd hn (hNot n), fun u hu => ?_, fun u hu => ?_⟩
-      · simp [TCB.ntfnPrev, h.1, SeLe4n.ThreadId.ofOptCode] at hu
-      · simp [TCB.ntfnNext, h.2, SeLe4n.ThreadId.ofOptCode] at hu
+      · simp [TCB.ntfnPrev, h.1, SeLe4n.ThreadId.ofLinkCode] at hu
+      · simp [TCB.ntfnNext, h.2, SeLe4n.ThreadId.ofLinkCode] at hu
   | _ => trivial
 
 /-- **The boot's check gives the carried form.** -/

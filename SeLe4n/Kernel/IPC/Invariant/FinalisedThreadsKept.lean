@@ -46,7 +46,7 @@ def _root_.SeLe4n.Model.TCB.quiescentView (t : TCB) : Bool × SeLe4n.ThreadId :=
 /-- **Some object of `s` names the thread `y`** (`objectNamesThread`). -/
 def threadNamedAt (s : SystemState) (y : SeLe4n.ThreadId) : Prop :=
   ∃ (k : SeLe4n.ObjId) (o : KernelObject), s.objects[k]? = some o ∧
-    objectNamesThread o (y.val + 1) = true
+    objectNamesThread o y.val = true
 
 /-- **Every thread off `E` keeps what quiescence reads**, and holds a TCB exactly
 where it did. -/
@@ -427,7 +427,7 @@ theorem threadHoldsShrink.suspendStep (s : SystemState) (t : SeLe4n.ThreadId) :
 
 /-- A thread a TCB of `s` names is named. -/
 theorem threadNamedAt.of_tcb {s : SystemState} {t y : SeLe4n.ThreadId} {tcb : TCB}
-    (hT : s.getTcb? t = some tcb) (h : objectNamesThread (.tcb tcb) (y.val + 1) = true) :
+    (hT : s.getTcb? t = some tcb) (h : objectNamesThread (.tcb tcb) y.val = true) :
     threadNamedAt s y :=
   ⟨t.toObjId, .tcb tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hT, h⟩
 
@@ -449,8 +449,8 @@ theorem threadNamedAt.of_queuePPrev {s : SystemState} {t p : SeLe4n.ThreadId} {t
 /-- The successor a thread's endpoint-queue link names is named by it. -/
 theorem threadNamedAt.of_queueNext {s : SystemState} {t n : SeLe4n.ThreadId} {tcb : TCB}
     (hT : s.getTcb? t = some tcb) (h : tcb.queueNext = some n) : threadNamedAt s n := by
-  have e : SeLe4n.ThreadId.ofOptCode tcb.queueNextCode = some n := h
-  rw [SeLe4n.ThreadId.ofOptCode_eq_some_iff] at e
+  have e : SeLe4n.ThreadId.linkIs tcb.queueNextCode ⟨n.val⟩ = true :=
+    (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp h
   exact .of_tcb hT (by simp [objectNamesThread, e])
 
 /-- **The endpoint-queue removal keeps every thread but the one it removes and
@@ -581,10 +581,10 @@ theorem unlinkNtfnNeighbours (s : SystemState) (prev next : Option SeLe4n.Thread
   unfold SeLe4n.Kernel.unlinkNtfnNeighbours
   cases prev with
   | some p =>
-    have k1 := updateTcb s p (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.optCode next }) hInv
+    have k1 := updateTcb s p (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
       (hP p rfl)
     have i1 := SystemState.updateTcb_preserves_objects_invExt s p
-      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.optCode next }) hInv
+      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
     cases next with
     | some n => exact k1.trans (updateTcb _ n _ i1 (hN n rfl))
     | none => exact k1
@@ -598,15 +598,15 @@ end quiescentKeptOff
 /-- The notification-queue predecessor a thread's link names is named by it. -/
 theorem threadNamedAt.of_ntfnPrev {s : SystemState} {t p : SeLe4n.ThreadId} {tcb : TCB}
     (hT : s.getTcb? t = some tcb) (h : tcb.ntfnPrev = some p) : threadNamedAt s p := by
-  have e : SeLe4n.ThreadId.ofOptCode tcb.ntfnPrevCode = some p := h
-  rw [SeLe4n.ThreadId.ofOptCode_eq_some_iff] at e
+  have e : SeLe4n.ThreadId.ofLinkCode tcb.ntfnPrevCode = some p := h
+  rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at e
   exact .of_tcb hT (by simp [objectNamesThread, e])
 
 /-- The notification-queue successor a thread's link names is named by it. -/
 theorem threadNamedAt.of_ntfnNext {s : SystemState} {t n : SeLe4n.ThreadId} {tcb : TCB}
     (hT : s.getTcb? t = some tcb) (h : tcb.ntfnNext = some n) : threadNamedAt s n := by
-  have e : SeLe4n.ThreadId.ofOptCode tcb.ntfnNextCode = some n := h
-  rw [SeLe4n.ThreadId.ofOptCode_eq_some_iff] at e
+  have e : SeLe4n.ThreadId.ofLinkCode tcb.ntfnNextCode = some n := h
+  rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at e
   exact .of_tcb hT (by simp [objectNamesThread, e])
 
 /-- **The notification-queue removal keeps every thread but the one it removes
@@ -695,23 +695,23 @@ namespace quiescentKeptOff
 
 variable {E : SeLe4n.ThreadId → Prop}
 
-/-- A write by code of a thread in `E` keeps every other thread. -/
-theorem updateTcbAtCode_of (s : SystemState) (k : Nat) (f : TCB → TCB)
-    (hk : k ≠ 0 → E (LinkedQueue.decode k)) : quiescentKeptOff E s (s.updateTcbAtCode k f) := by
-  unfold SystemState.updateTcbAtCode
+/-- A write by link of a thread in `E` keeps every other thread. -/
+theorem updateTcbAtLink_of (s : SystemState) (k : Nat) (f : TCB → TCB)
+    (hk : k ≠ 0 → E ⟨k⟩) : quiescentKeptOff E s (s.updateTcbAtLink k f) := by
+  unfold SystemState.updateTcbAtLink
   split
   · exact refl s
   · rename_i h; exact mapTcbInPlace s _ f (hk h)
 
 end quiescentKeptOff
 
-/-- The thread a nonzero code names is named by any TCB holding the code in a
+/-- The thread a nonzero link names is named by any TCB holding the link in a
 field `objectNamesThread` reads. -/
-theorem threadNamedAt.of_code {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {k : Nat}
-    (hT : s.getTcb? t = some tcb) (hk : k ≠ 0)
-    (h : ∀ y : SeLe4n.ThreadId, y.val + 1 = k → objectNamesThread (.tcb tcb) (y.val + 1) = true) :
-    threadNamedAt s (LinkedQueue.decode k) :=
-  .of_tcb hT (h _ (by simp only [LinkedQueue.decode]; omega))
+theorem threadNamedAt.of_link {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {k : Nat}
+    (hT : s.getTcb? t = some tcb)
+    (h : ∀ y : SeLe4n.ThreadId, y.val = k → objectNamesThread (.tcb tcb) y.val = true) :
+    threadNamedAt s ⟨k⟩ :=
+  .of_tcb hT (h _ rfl)
 
 /-- **The orphan step keeps every quiescent thread**: it writes the caller it
 orphans, which is reply-blocked, its reply-waiter neighbours and its server,
@@ -730,14 +730,16 @@ theorem quiescentThreadsKept.orphanStep (s : SystemState) (w x : SeLe4n.ThreadId
     dsimp only
     rw [SystemState.replyPrevCode_eq_getTcb?, SystemState.replyNextCode_eq_getTcb?, hT1]
     simp only [Option.map_some, Option.getD_some]
-    refine k1.trans ((quiescentKeptOff.updateTcbAtCode_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
-      ((quiescentKeptOff.updateTcbAtCode_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
+    refine k1.trans ((quiescentKeptOff.updateTcbAtLink_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
+      ((quiescentKeptOff.updateTcbAtLink_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
       ((quiescentKeptOff.mapTcbInPlace (E := E) _ x _ (Or.inr ?_)).trans
       (quiescentKeptOff.mapTcbInPlace (E := E) _ w _ (Or.inl rfl)))))
-    · exact threadNamedAt.of_code hT hk (fun y hy => by
-        simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [hy])
-    · exact threadNamedAt.of_code hT hk (fun y hy => by
-        simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [hy])
+    · exact threadNamedAt.of_link hT (fun y hy => by
+        simp only [TCB.serverForgotten] at hk
+        simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [SeLe4n.ThreadId.linkIs, hy, hk])
+    · exact threadNamedAt.of_link hT (fun y hy => by
+        simp only [TCB.serverForgotten] at hk
+        simp only [objectNamesThread, TCB.serverForgotten] at hy ⊢; simp [SeLe4n.ThreadId.linkIs, hy, hk])
     · exact .of_tcb hT (by simp [objectNamesThread, hCode])
   · rw [hT] at hu; cases hu
     exact threadLinksQuiescent_false_of_ipcStateCode (by rw [hCode]; omega)
@@ -896,8 +898,8 @@ end quiescentKeptOff
 theorem threadNamedAt.of_boundThread {s : SystemState} {c : SeLe4n.SchedContextId}
     {sc : SchedContext} {h : SeLe4n.ThreadId} (hSc : s.getSchedContext? c = some sc)
     (hB : sc.boundThread = some h) : threadNamedAt s h := by
-  have e : SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = some h := hB
-  rw [SeLe4n.ThreadId.ofOptCode_eq_some_iff] at e
+  have e : SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = some h := hB
+  rw [SeLe4n.ThreadId.ofLinkCode_eq_some_iff] at e
   exact ⟨c.toObjId, .schedContext sc, (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc,
     by simp [objectNamesThread, e]⟩
 
@@ -1007,12 +1009,12 @@ theorem quiescentKeptOff.cancelReplyArm (s : SystemState) (c : SeLe4n.ThreadId) 
       simp only [Option.map_map] at this
       rw [show (TCB.replyWaiterNextCode) = Prod.snd ∘ P from rfl, this]; rfl
     rw [ePv, eNx]
-    refine (quiescentKeptOff.updateTcbAtCode_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
-      ((quiescentKeptOff.updateTcbAtCode_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
+    refine (quiescentKeptOff.updateTcbAtLink_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
+      ((quiescentKeptOff.updateTcbAtLink_of (E := E) _ _ _ (fun hk => Or.inr ?_)).trans
       ((quiescentKeptOff.mapTcbInPlace (E := E) _ x _ (Or.inr ?_)).trans
       (quiescentKeptOff.mapTcbInPlace (E := E) _ c _ (Or.inl rfl))))
-    · exact threadNamedAt.of_code hT hk (fun y hy => by simp [objectNamesThread, hy])
-    · exact threadNamedAt.of_code hT hk (fun y hy => by simp [objectNamesThread, hy])
+    · exact threadNamedAt.of_link hT (fun y hy => by simp [objectNamesThread, SeLe4n.ThreadId.linkIs, hy, hk])
+    · exact threadNamedAt.of_link hT (fun y hy => by simp [objectNamesThread, SeLe4n.ThreadId.linkIs, hy, hk])
     · exact .of_tcb hT (by simp [objectNamesThread, hCode])
 
 /-- **What quiescence reads off the run links and the boost**: a record agreeing

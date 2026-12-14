@@ -43,14 +43,14 @@ def bindingLabelsEqual (ctx : LabelingContext) (st : SystemState) : Prop :=
     st.objects[t.toObjId]? = some (.tcb tcb) → tcb.scBindingScCode = s.val + 1 →
     ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId) ∧
   (∀ (s : SeLe4n.SchedContextId) (sc : SchedContext) (t : SeLe4n.ThreadId),
-    st.objects[s.toObjId]? = some (.schedContext sc) → sc.boundThreadCode = t.val + 1 →
+    st.objects[s.toObjId]? = some (.schedContext sc) → SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true →
     ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId) ∧
   (∀ (n : SeLe4n.ObjId) (ntfn : Notification) (s : SeLe4n.SchedContextId),
     st.objects[n]? = some (.notification ntfn) → ntfn.schedContextCode = s.val + 1 →
     ctx.objectLabelOf n = ctx.objectLabelOf s.toObjId) ∧
   (∀ (t : SeLe4n.ThreadId) (tcb : TCB) (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId),
     st.objects[t.toObjId]? = some (.tcb tcb) → tcb.scBindingScCode = s.val + 1 →
-    tcb.scBindingOwnerCode = o.val + 1 → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId)
+    SeLe4n.ThreadId.linkIs tcb.scBindingOwnerCode o = true → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId)
 
 /-- **An object holding no binding word**: a thread bound or lent no context, a
 context bound to no thread, a notification bound to no context, or any other
@@ -69,7 +69,8 @@ theorem bindingLabelsEqual_of_unbound {st : SystemState}
   refine ⟨fun t tcb s hT hC => ?_, fun s sc t hS hC => ?_, fun n ntfn s hN hC => ?_,
     fun t tcb s o hT hC _ => ?_⟩
   · have := h _ _ hT; simp only [bindingFreeObject] at this; omega
-  · have := h _ _ hS; simp only [bindingFreeObject] at this; omega
+  · have := h _ _ hS; simp only [bindingFreeObject] at this
+    simp [this, SeLe4n.ThreadId.linkIs] at hC
   · have := h _ _ hN; simp only [bindingFreeObject] at this; omega
   · have := h _ _ hT; simp only [bindingFreeObject] at this; omega
 
@@ -80,14 +81,7 @@ theorem bindingLabelsEqual.donated {ctx : LabelingContext} {st : SystemState}
     (hT : st.objects[t.toObjId]? = some (.tcb tcb)) (hD : tcb.schedContextBinding = .donated s o) :
     ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId ∧
       ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId := by
-  have hc : tcb.scBindingScCode = s.val + 1 := by
-    have := congrArg SchedContextBinding.scCode hD
-    rw [TCB.schedContextBinding, SchedContextBinding.scCode_ofCodes] at this
-    exact this
-  have ho : tcb.scBindingOwnerCode = o.val + 1 := by
-    have := congrArg SchedContextBinding.ownerCode hD
-    simp only [TCB.schedContextBinding, hc, SchedContextBinding.ownerCode_ofCodes_succ] at this
-    simpa [SchedContextBinding.ownerCode] using this
+  obtain ⟨hc, ho⟩ := SchedContextBinding.ofCodes_eq_donated hD
   exact ⟨hB.1 t tcb s hT hc, hB.2.2.2 t tcb s o hT hc ho⟩
 
 /-- **A bound binding's holder carries the context's label.** -/
@@ -143,12 +137,12 @@ theorem bindingLabelsEqual_iff_views {ctx : LabelingContext} {st : SystemState} 
     bindingLabelsEqual ctx st ↔
       (∀ t (s : SeLe4n.SchedContextId), threadContextView st t = s.val + 1 →
         ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId) ∧
-      (∀ s (t : SeLe4n.ThreadId), contextThreadView st s = t.val + 1 →
+      (∀ s (t : SeLe4n.ThreadId), SeLe4n.ThreadId.linkIs (contextThreadView st s) t = true →
         ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId) ∧
       (∀ n (s : SeLe4n.SchedContextId), notificationContextView st n = s.val + 1 →
         ctx.objectLabelOf n = ctx.objectLabelOf s.toObjId) ∧
       (∀ t (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId), threadContextView st t = s.val + 1 →
-        threadOwnerView st t = o.val + 1 → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId) := by
+        SeLe4n.ThreadId.linkIs (threadOwnerView st t) o = true → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId) := by
   constructor
   · rintro ⟨h1, h2, h3, h4⟩
     refine ⟨fun t s hV => ?_, fun s t hV => ?_, fun n s hV => ?_, fun t s o hV hW => ?_⟩
@@ -159,7 +153,7 @@ theorem bindingLabelsEqual_iff_views {ctx : LabelingContext} {st : SystemState} 
     · unfold contextThreadView at hV
       split at hV
       · next sc hO => exact h2 s sc t ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hO) hV
-      · omega
+      · simp [SeLe4n.ThreadId.linkIs] at hV
     · unfold notificationContextView at hV
       split at hV
       · next ntfn hO => exact h3 n ntfn s ((SystemState.getNotification?_eq_some_iff _ _ _).mp hO) hV
@@ -184,11 +178,12 @@ before it.  A clear, a removal and a frame are shrinks; a word written to a new
 value is not, which is the case the creating sites prove from their gates. -/
 structure bindingViewsShrink (st st' : SystemState) : Prop where
   thread : ∀ t k, threadContextView st' t = k + 1 → threadContextView st t = k + 1
-  context : ∀ s k, contextThreadView st' s = k + 1 → contextThreadView st s = k + 1
+  context : ∀ s (t : SeLe4n.ThreadId), SeLe4n.ThreadId.linkIs (contextThreadView st' s) t = true →
+    SeLe4n.ThreadId.linkIs (contextThreadView st s) t = true
   notification : ∀ n k, notificationContextView st' n = k + 1 →
     notificationContextView st n = k + 1
-  owner : ∀ t k o, threadContextView st' t = k + 1 → threadOwnerView st' t = o + 1 →
-    threadContextView st t = k + 1 ∧ threadOwnerView st t = o + 1
+  owner : ∀ t k o, threadContextView st' t = k + 1 → SeLe4n.ThreadId.linkIs (threadOwnerView st' t) o = true →
+    threadContextView st t = k + 1 ∧ SeLe4n.ThreadId.linkIs (threadOwnerView st t) o = true
 
 namespace bindingViewsShrink
 
@@ -270,10 +265,11 @@ theorem notificationContextView_eq_obj (st : SystemState) (n : SeLe4n.ObjId) :
 step it held before it (the owner word read together with the context word). -/
 structure objBindingShrink (old new : Option KernelObject) : Prop where
   thread : ∀ k, (objBindingWords new).1 = k + 1 → (objBindingWords old).1 = k + 1
-  context : ∀ k, (objBindingWords new).2.2.1 = k + 1 → (objBindingWords old).2.2.1 = k + 1
+  context : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.linkIs (objBindingWords new).2.2.1 t = true →
+    SeLe4n.ThreadId.linkIs (objBindingWords old).2.2.1 t = true
   notification : ∀ k, (objBindingWords new).2.2.2 = k + 1 → (objBindingWords old).2.2.2 = k + 1
-  owner : ∀ k o, (objBindingWords new).1 = k + 1 → (objBindingWords new).2.1 = o + 1 →
-    (objBindingWords old).1 = k + 1 ∧ (objBindingWords old).2.1 = o + 1
+  owner : ∀ k o, (objBindingWords new).1 = k + 1 → SeLe4n.ThreadId.linkIs (objBindingWords new).2.1 o = true →
+    (objBindingWords old).1 = k + 1 ∧ SeLe4n.ThreadId.linkIs (objBindingWords old).2.1 o = true
 
 namespace objBindingShrink
 
@@ -285,7 +281,8 @@ theorem of_eq {old new : Option KernelObject} (h : objBindingWords new = objBind
 /-- A slot left holding no binding word shrinks. -/
 theorem of_free {old new : Option KernelObject} (h : objBindingWords new = (0, 0, 0, 0)) :
     objBindingShrink old new :=
-  ⟨fun _ hk => (by rw [h] at hk; cases hk), fun _ hk => (by rw [h] at hk; cases hk),
+  ⟨fun _ hk => (by rw [h] at hk; cases hk),
+   fun _ hk => (by rw [h] at hk; simp [SeLe4n.ThreadId.linkIs] at hk),
    fun _ hk => (by rw [h] at hk; cases hk), fun _ _ hk _ => (by rw [h] at hk; cases hk)⟩
 
 /-- **A thread record written keeping both its words, or clearing its context
@@ -297,7 +294,7 @@ theorem ofTcb {old : Option KernelObject} {t t' : TCB} (hOld : old = some (.tcb 
   subst hOld
   rcases h with h | ⟨h1, h2⟩
   · exact ⟨fun _ hk => (by simp only [objBindingWords, h] at hk; omega),
-      fun _ hk => (by simp only [objBindingWords] at hk; omega),
+      fun _ hk => (by simp [objBindingWords, SeLe4n.ThreadId.linkIs] at hk),
       fun _ hk => (by simp only [objBindingWords] at hk; omega),
       fun _ _ hk _ => (by simp only [objBindingWords, h] at hk; omega)⟩
   · exact of_eq (by simp only [objBindingWords, h1, h2])
@@ -313,7 +310,7 @@ theorem ofTcbBinding {old : Option KernelObject} {t t' : TCB} (hOld : old = some
     have := congrArg SchedContextBinding.scCode h
     simpa only [TCB.schedContextBinding, SchedContextBinding.scCode_ofCodes] using this
   refine ⟨fun _ hk => (by simp only [objBindingWords, hc] at hk ⊢; exact hk),
-    fun _ hk => (by simp only [objBindingWords] at hk; omega),
+    fun _ hk => (by simp [objBindingWords, SeLe4n.ThreadId.linkIs] at hk),
     fun _ hk => (by simp only [objBindingWords] at hk; omega), fun k o hk ho => ?_⟩
   simp only [objBindingWords] at hk ho ⊢
   have hk' : t.scBindingScCode = k + 1 := hc ▸ hk
@@ -328,9 +325,9 @@ theorem ofTcbOwnerCleared {old : Option KernelObject} {t t' : TCB} (hOld : old =
     objBindingShrink old (some (.tcb t')) := by
   subst hOld
   exact ⟨fun _ hk => (by simp only [objBindingWords, h1] at hk ⊢; exact hk),
+    fun _ hk => (by simp [objBindingWords, SeLe4n.ThreadId.linkIs] at hk),
     fun _ hk => (by simp only [objBindingWords] at hk; omega),
-    fun _ hk => (by simp only [objBindingWords] at hk; omega),
-    fun _ _ _ ho => (by simp only [objBindingWords, h2] at ho; omega)⟩
+    fun _ _ _ ho => (by simp [objBindingWords, h2, SeLe4n.ThreadId.linkIs] at ho)⟩
 
 /-- **A notification written keeping or clearing its context word.** -/
 theorem ofNotification {old : Option KernelObject} {n n' : Notification}
@@ -418,7 +415,8 @@ theorem bindingViewsShrink_of_tcbBinding {st st' : SystemState}
     unfold threadOwnerView at hW
     unfold threadContextView threadOwnerView
     rw [h1] at hW; rw [h2]
-    exact ⟨hk, ho.symm.trans hW⟩
+    dsimp only at hW ⊢
+    exact ⟨hk, by rw [← ho]; exact hW⟩
 
 /-! ### The binding words kept or cleared: the summaries' siblings
 
@@ -549,13 +547,14 @@ it or pairs equal labels. -/
 structure bindingViewsGrow (ctx : LabelingContext) (st st' : SystemState) : Prop where
   thread : ∀ t (s : SeLe4n.SchedContextId), threadContextView st' t = s.val + 1 →
     threadContextView st t = s.val + 1 ∨ ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId
-  context : ∀ s (t : SeLe4n.ThreadId), contextThreadView st' s = t.val + 1 →
-    contextThreadView st s = t.val + 1 ∨ ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId
+  context : ∀ s (t : SeLe4n.ThreadId), SeLe4n.ThreadId.linkIs (contextThreadView st' s) t = true →
+    SeLe4n.ThreadId.linkIs (contextThreadView st s) t = true ∨
+      ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId
   notification : ∀ n (s : SeLe4n.SchedContextId), notificationContextView st' n = s.val + 1 →
     notificationContextView st n = s.val + 1 ∨ ctx.objectLabelOf n = ctx.objectLabelOf s.toObjId
   owner : ∀ t (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId),
-    threadContextView st' t = s.val + 1 → threadOwnerView st' t = o.val + 1 →
-    (threadContextView st t = s.val + 1 ∧ threadOwnerView st t = o.val + 1) ∨
+    threadContextView st' t = s.val + 1 → SeLe4n.ThreadId.linkIs (threadOwnerView st' t) o = true →
+    (threadContextView st t = s.val + 1 ∧ SeLe4n.ThreadId.linkIs (threadOwnerView st t) o = true) ∨
       ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId
 
 namespace bindingViewsGrow
@@ -594,7 +593,7 @@ theorem bindingViewsGrow_of_tcbSlot {ctx : LabelingContext} {st st' : SystemStat
     (hT : ∀ s : SeLe4n.SchedContextId, tcb'.scBindingScCode = s.val + 1 →
       ctx.threadLabelOf t0 = ctx.objectLabelOf s.toObjId)
     (hO : ∀ (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId), tcb'.scBindingScCode = s.val + 1 →
-      tcb'.scBindingOwnerCode = o.val + 1 → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId) :
+      SeLe4n.ThreadId.linkIs tcb'.scBindingOwnerCode o = true → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId) :
     bindingViewsGrow ctx st st' := by
   refine ⟨fun t s hV => ?_, fun s t hV => ?_, fun n s hV => ?_, fun t s o hV hW => ?_⟩
   · rw [threadContextView_eq_obj] at hV ⊢
@@ -620,7 +619,7 @@ theorem bindingViewsGrow_of_schedContextSlot {ctx : LabelingContext} {st st' : S
     {s0 : SeLe4n.SchedContextId} {sc' : SchedContext}
     (hNe : ∀ x, x ≠ s0.toObjId → objBindingWords st'.objects[x]? = objBindingWords st.objects[x]?)
     (hK : st'.objects[s0.toObjId]? = some (.schedContext sc'))
-    (hC : ∀ t : SeLe4n.ThreadId, sc'.boundThreadCode = t.val + 1 →
+    (hC : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.linkIs sc'.boundThreadCode t = true →
       ctx.threadLabelOf t = ctx.objectLabelOf s0.toObjId) :
     bindingViewsGrow ctx st st' := by
   refine ⟨fun t s hV => ?_, fun s t hV => ?_, fun n s hV => ?_, fun t s o hV hW => ?_⟩

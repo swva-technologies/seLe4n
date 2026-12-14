@@ -575,7 +575,7 @@ theorem activateThreadOnCore_settle_unlinkedOnCore (st : SystemState) (c : CoreI
   · rw [activateThreadOnCore_residentOnCore, PriorityInheritance.settleResidencyOnCore_resident] at h
     rw [activateThreadOnCore_scheduler, PriorityInheritance.settleResidencyOnCore_currentOnCore]
     split at h
-    · exact h
+    · exact ThreadId.of_linkNorm_eq_some h
     · cases h
 
 end SeLe4n.Kernel

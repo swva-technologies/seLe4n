@@ -185,7 +185,7 @@ private def pm009_setPriorityBoundThread : IO Unit := do
   let scId : SeLe4n.SchedContextId := ⟨50⟩
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨100⟩, period := ⟨200⟩,
-    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some targetTid)
+    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid)
   }
   let st := mkState [
     (⟨1⟩, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
@@ -226,7 +226,7 @@ private def pm010b_setMCPriorityCapsSchedContextBound : IO Unit := do
   let scId : SeLe4n.SchedContextId := ⟨50⟩
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨100⟩, period := ⟨200⟩,
-    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some targetTid)
+    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid)
   }
   -- Target runs at 80; we set MCP to 50, so the cap must fire.
   let st := mkState [
@@ -389,7 +389,7 @@ private def pm_configureWritesContextAlone : IO Unit := do
   let scId : SeLe4n.SchedContextId := ⟨100⟩
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨100⟩, period := ⟨200⟩,
-    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some targetTid)
+    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid)
   }
   let st := mkState [
     (targetTid.toObjId, .tcb { mkTcb 42 (prio := 50) (mcp := 200)
@@ -566,7 +566,7 @@ only the budget. -/
 private def odDonatedSc (scId : SeLe4n.SchedContextId) (holder : SeLe4n.ThreadId)
     : SeLe4n.Kernel.SchedContext :=
   { scId := scId, budget := ⟨100⟩, period := ⟨200⟩,
-    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some holder) }
+    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some holder) }
 
 /-- A caller (1) with authority, a passive server (2) holding a donated context,
 and the donor client (3) whose reservation it is. -/
@@ -719,7 +719,7 @@ private def pm_frozenBasePriorityAgreesWithTheLiveWrite : IO Unit := do
   let scId : SeLe4n.SchedContextId := ⟨50⟩
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := scId, budget := ⟨100⟩, period := ⟨200⟩, budgetRemaining := ⟨100⟩,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some targetTid) }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid) }
   let liveSt := mkState [
     (callerTid.toObjId, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
     (targetTid.toObjId, .tcb (mkTcb 2 (prio := 50) (binding := .bound scId))),
@@ -772,7 +772,7 @@ private def pm_frozenBasePriorityRebucketsLikeTheLiveWrite : IO Unit := do
   let scId : SeLe4n.SchedContextId := ⟨50⟩
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := scId, budget := ⟨100⟩, period := ⟨200⟩, budgetRemaining := ⟨100⟩,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some targetTid) }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid) }
   -- The caller is priority 50 as well, so bucket 50 has a second member: a
   -- re-bucket that dropped the whole bucket rather than the one thread would
   -- pass against a singleton and fail here.
@@ -825,7 +825,7 @@ private def pm_frozenCeilingRebucketsLikeTheLiveWrite : IO Unit := do
   -- so the thread is queued at 80 and the ceiling at 20 must move it.
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := scId, budget := ⟨100⟩, period := ⟨200⟩, budgetRemaining := ⟨100⟩,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some targetTid) }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid) }
   let objs : List (ObjId × KernelObject) := [
     (callerTid.toObjId, .tcb (mkTcb 1 (prio := 50) (mcp := 200))),
     (targetTid.toObjId, .tcb (mkTcb 2 (prio := 80) (binding := .bound scId))),
@@ -869,7 +869,7 @@ private def pm_basePrioritySurvivesBlockAndWake : IO Unit := do
   let scId : SeLe4n.SchedContextId := ⟨50⟩
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := scId, budget := ⟨100⟩, period := ⟨200⟩, budgetRemaining := ⟨100⟩,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some targetTid) }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid) }
   let st := mkState [
     (callerTid.toObjId, .tcb (mkTcb callerTid.toNat (prio := 50) (mcp := 200))),
     (targetTid.toObjId, .tcb (mkTcb targetTid.toNat (prio := 50)
@@ -913,7 +913,7 @@ private def pm_fp_01_priorityFootprintNamesHomeAndExecutingCores : IO Unit := do
   let core1 : SeLe4n.Kernel.Concurrency.CoreId := ⟨1, by decide⟩
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := scId, budget := ⟨100⟩, period := ⟨200⟩, budgetRemaining := ⟨100⟩,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some targetTid) }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some targetTid) }
   let st := mkState [
     (callerTid.toObjId, .tcb (mkTcb callerTid.toNat (prio := 50) (mcp := 200))),
     (targetTid.toObjId, .tcb (mkTcb targetTid.toNat (prio := 50)
@@ -1018,7 +1018,7 @@ private def pm_pip_02_configureLeavesServerBoost : IO Unit := do
   let scId : SeLe4n.SchedContextId := ⟨100⟩
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨100⟩, period := ⟨200⟩,
-    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some waiterTid)
+    budgetRemaining := ⟨100⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some waiterTid)
   }
   let st := pipWaiterState callerTid serverTid waiterTid (.bound scId)
     [(scObjId, .schedContext sc)]

@@ -292,7 +292,7 @@ theorem cutReplyFrameOutOrSelf_preserves_pendingReceiveReplyWellFormed
     obtain ⟨r, hGetR, hRec⟩ := hInv.2.2 tid tcb ridX ((hTcb tid).symm.trans hT) hStash
     obtain ⟨r', hGetR', hRw⟩ := cutReplyFrameOutOrSelf_reply_rewrite st rid hObjInv
       ridX.toObjId r ((getReply?_eq_some_iff st ridX r).mp hGetR)
-    exact ⟨r', (getReply?_eq_some_iff _ ridX r').mpr hGetR', hRw.stasherCode_eq.trans hRec⟩
+    exact ⟨r', (getReply?_eq_some_iff _ ridX r').mpr hGetR', hRw.stasherCode_eq ▸ hRec⟩
 
 open SeLe4n.Model.SystemState in
 theorem cutReplyFrameOutOrSelf_preserves_queueNextBlockingConsistent
@@ -2165,7 +2165,8 @@ theorem storeTcbQueueLinks_tcb_queueNext_backward
     (hObjInv : st.objects.invExt)
     (hStep : storeTcbQueueLinks st tid prev pprev next = .ok st')
     (y : SeLe4n.ThreadId) (tcb' : TCB)
-    (hTcb' : st'.objects[y.toObjId]? = some (.tcb tcb')) :
+    (hTcb' : st'.objects[y.toObjId]? = some (.tcb tcb'))
+    (hNext : next ≠ some ⟨0⟩) :
     ∃ tcb, st.objects[y.toObjId]? = some (.tcb tcb) ∧
       (tcb.queueNext = tcb'.queueNext ∨ tcb'.queueNext = next) := by
   by_cases hEq : y.toObjId = tid.toObjId
@@ -2174,7 +2175,7 @@ theorem storeTcbQueueLinks_tcb_queueNext_backward
       | none => exfalso; unfold storeTcbQueueLinks modifyTcb at hStep; rw [hL] at hStep; simp at hStep
       | some t => exact ⟨t, lookupTcb_some_objects st tid t hL⟩
     obtain ⟨tcbS, hTcbS, hQNS⟩ :=
-      storeTcbQueueLinks_stored_queueNext st st' tid prev pprev next hObjInv hStep
+      storeTcbQueueLinks_stored_queueNext st st' tid prev pprev next hObjInv hStep hNext
     rw [hEq] at hTcb'
     rw [hTcbS] at hTcb'
     obtain rfl : tcbS = tcb' := by simpa using hTcb'
@@ -2209,6 +2210,7 @@ theorem endpointQueueEnqueue_tcb_queueNext_backward_ne
       | none => simp [hLookup] at hStep
       | some tcbE =>
         simp only [hLookup] at hStep
+        have hEnqNe0 := lookupTcb_some_link_ne hLookup
         split at hStep
         · simp at hStep
         · split at hStep
@@ -2246,7 +2248,7 @@ theorem endpointQueueEnqueue_tcb_queueNext_backward_ne
                     rw [storeTcbQueueLinks_preserves_objects_ne st2 st' enqueueTid (some tailTid)
                       (some (.tcbNext tailTid)) none anyTid.toObjId hNe hInv2 hStep] at hTcb'
                     obtain ⟨tcb2, hTcb2, hDisj⟩ := storeTcbQueueLinks_tcb_queueNext_backward pair.2 st2
-                      tailTid tailTcb.queuePrev tailTcb.queuePPrev (some enqueueTid) hInv1 hLink1 anyTid tcb' hTcb'
+                      tailTid tailTcb.queuePrev tailTcb.queuePPrev (some enqueueTid) hInv1 hLink1 anyTid tcb' hTcb' (by simp only [ne_eq, Option.some.injEq]; exact hEnqNe0)
                     by_cases hEqEp : anyTid.toObjId = endpointId
                     · rw [hEqEp] at hTcb2
                       rw [storeObject_objects_eq' st endpointId _ pair hObjInv hStore] at hTcb2; cases hTcb2
@@ -5044,7 +5046,7 @@ theorem linkCallerReply_preserves_ipcInvariantCore
         simp only [hGetR] at hLink
         split at hLink
         · exact storeObject_reply_preserves_ipcInvariantCore st st1 rid.toObjId r
-            { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } hInv hObjInv
+            { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } hInv hObjInv
             ((getReply?_eq_some_iff st rid r).mp hGetR) hLink
         · simp at hLink
     cases hT : st1.getTcb? caller with
@@ -5455,7 +5457,7 @@ theorem linkCallerReply_pre (st st' : SystemState) (caller : SeLe4n.ThreadId)
         · simp at hLink
     have hFree : r0.caller = none := ((SeLe4n.Kernel.Reply.isFree_iff r0).mp hIsFree).1
     -- `linkReply` post: `rid` now holds `r0` with `caller := some caller`.
-    have hR1 : st1.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) } :=
+    have hR1 : st1.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) } :=
       linkReply_getReply?_caller_some st rid caller r0 hObjInv hGetR st1 hLink
     cases hT : st1.getTcb? caller with
     | none => simp [hT] at hStep
@@ -5902,9 +5904,9 @@ theorem linkCallerReply_establishes_blockedOnReplyHasReplyObject (st st' : Syste
     (getTcb?_eq_some_iff st' caller tcbC').mp hGetC'
   obtain ⟨⟨r0, hGetR, hFree⟩, _⟩ :=
     linkCallerReply_pre st st' caller rid hObjInv hStep
-  have hR1' : st'.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) } :=
+  have hR1' : st'.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) } :=
     linkCallerReply_getReply?_caller_some st caller rid r0 hObjInv hGetR st' hStep
-  have hReplyObj' : st'.objects[rid.toObjId]? = some (.reply { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) }) :=
+  have hReplyObj' : st'.objects[rid.toObjId]? = some (.reply { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) :=
     (getReply?_eq_some_iff st' rid _).mp hR1'
   have hFrame : ∀ x, x ≠ rid.toObjId → x ≠ caller.toObjId →
       st'.objects[x]? = st.objects[x]? :=
@@ -6267,7 +6269,7 @@ its own `hThirdExc` obligation, and a transition that only has to re-establish
 reciprocity should not have to discharge it. The full theorem below is this plus
 the third clause, so there is one proof of each direction, not two. -/
 theorem linkCallerReply_establishes_replyCallerLinkageReciprocal (st st' : SystemState)
-    (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (hc : caller ≠ ⟨0⟩)
     (hRecip : replyCallerLinkageReciprocal st) (hObjInv : st.objects.invExt)
     (hCallerBlk : ∀ tc, st.getTcb? caller = some tc →
       ∃ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId), tc.ipcState = .blockedOnReply ep rt)
@@ -6277,11 +6279,11 @@ theorem linkCallerReply_establishes_replyCallerLinkageReciprocal (st st' : Syste
     linkCallerReply_pre st st' caller rid hObjInv hStep
   obtain ⟨tcbC', hGetC', hRepC'⟩ :=
     linkCallerReply_replyObject_some st caller rid hObjInv st' hStep
-  have hR1' : st'.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) } :=
+  have hR1' : st'.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) } :=
     linkCallerReply_getReply?_caller_some st caller rid r0 hObjInv hGetR st' hStep
   have hCallerObj' : st'.objects[caller.toObjId]? = some (.tcb tcbC') :=
     (getTcb?_eq_some_iff st' caller tcbC').mp hGetC'
-  have hReplyObj' : st'.objects[rid.toObjId]? = some (.reply { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) }) :=
+  have hReplyObj' : st'.objects[rid.toObjId]? = some (.reply { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) :=
     (getReply?_eq_some_iff st' rid _).mp hR1'
   have hCallerObj : st.objects[caller.toObjId]? = some (.tcb tcbC) :=
     (getTcb?_eq_some_iff st caller tcbC).mp hGetC
@@ -6301,7 +6303,7 @@ theorem linkCallerReply_establishes_replyCallerLinkageReciprocal (st st' : Syste
       rw [hRepC'] at hRep
       have : ridv = rid := by simpa using hRep.symm
       subst this
-      exact ⟨_, hReplyObj', rfl⟩
+      exact ⟨_, hReplyObj', by simp [hc]⟩
     · have htid_ne_caller : tid.toObjId ≠ caller.toObjId :=
         fun h => hTC (ThreadId.toObjId_injective tid caller h)
       have htid_ne_rid : tid.toObjId ≠ rid.toObjId := by
@@ -6324,7 +6326,7 @@ theorem linkCallerReply_establishes_replyCallerLinkageReciprocal (st st' : Syste
       simp only [Option.some.injEq, KernelObject.reply.injEq] at hRep
       subst hRep
       try simp only at hCaller
-      have : tid = caller := by simpa using hCaller.symm
+      have : tid = caller := by simpa [hc] using hCaller.symm
       subst this
       -- the linked caller is `blockedOnReply` (precondition + ipcState preserved).
       obtain ⟨ep, rt, hBlk⟩ := hCallerBlk tcbC hGetC
@@ -6355,7 +6357,7 @@ framed past unchanged. The success preconditions (`linkCallerReply_pre`: the rep
 was free, the caller held no reply) rule out a pre-existing link to `rid` or from
 `caller`, so the bidirectional invariant re-establishes from `replyCallerLinkage st`. -/
 theorem linkCallerReply_establishes_replyCallerLinkage (st st' : SystemState)
-    (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (hc : caller ≠ ⟨0⟩)
     (hRecip : replyCallerLinkageReciprocal st) (hObjInv : st.objects.invExt)
     (hCallerBlk : ∀ tc, st.getTcb? caller = some tc →
       ∃ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId), tc.ipcState = .blockedOnReply ep rt)
@@ -6375,16 +6377,16 @@ theorem linkCallerReply_establishes_replyCallerLinkage (st st' : SystemState)
     linkCallerReply_pre st st' caller rid hObjInv hStep
   obtain ⟨tcbC', hGetC', hRepC'⟩ :=
     linkCallerReply_replyObject_some st caller rid hObjInv st' hStep
-  have hR1' : st'.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) } :=
+  have hR1' : st'.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) } :=
     linkCallerReply_getReply?_caller_some st caller rid r0 hObjInv hGetR st' hStep
   have hCallerObj' : st'.objects[caller.toObjId]? = some (.tcb tcbC') :=
     (getTcb?_eq_some_iff st' caller tcbC').mp hGetC'
-  have hReplyObj' : st'.objects[rid.toObjId]? = some (.reply { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) }) :=
+  have hReplyObj' : st'.objects[rid.toObjId]? = some (.reply { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) :=
     (getReply?_eq_some_iff st' rid _).mp hR1'
   have hFrame : ∀ x, x ≠ rid.toObjId → x ≠ caller.toObjId →
       st'.objects[x]? = st.objects[x]? :=
     fun x hxR hxC => linkCallerReply_objects_frame st st' caller rid hObjInv hStep x hxR hxC
-  refine ⟨linkCallerReply_establishes_replyCallerLinkageReciprocal st st' caller rid hRecip
+  refine ⟨linkCallerReply_establishes_replyCallerLinkageReciprocal st st' caller rid hc hRecip
     hObjInv hCallerBlk hStep, ?third⟩
   -- third (#7.4): every `.blockedOnReply` TCB at `st'` carries a `replyObject`.
   intro tid tcb ep rt hTcb hBlk
@@ -11616,7 +11618,7 @@ open SeLe4n.Model.SystemState in
 Reply followed by a stash clear on the server, and the stash clear touches neither
 `replyObject`, `ipcState` nor any Reply — so it frames. -/
 theorem linkServerStashedReply_establishes_replyCallerLinkageReciprocal
-    (st st' : SystemState) (caller server : SeLe4n.ThreadId)
+    (st st' : SystemState) (caller server : SeLe4n.ThreadId) (hc : caller ≠ ⟨0⟩)
     (hObjInv : st.objects.invExt)
     (hRecip : replyCallerLinkageReciprocal st)
     (hCallerBlk : ∀ tc, st.getTcb? caller = some tc →
@@ -11635,7 +11637,7 @@ theorem linkServerStashedReply_establishes_replyCallerLinkageReciprocal
       simp only [hLink] at hStep
       have hObjInv1 := linkCallerReply_preserves_objects_invExt st st1 caller rid hObjInv hLink
       have hRecip1 : replyCallerLinkageReciprocal st1 :=
-        linkCallerReply_establishes_replyCallerLinkageReciprocal st st1 caller rid hRecip
+        linkCallerReply_establishes_replyCallerLinkageReciprocal st st1 caller rid hc hRecip
           hObjInv hCallerBlk hLink
       cases hT : st1.getTcb? server with
       | none =>
@@ -11862,7 +11864,7 @@ theorem endpointCall_preserves_replyCallerLinkageReciprocal
                 obtain ⟨_, hEq⟩ := hStep; subst hEq
                 have hRecip5 : replyCallerLinkageReciprocal st5 :=
                   linkServerStashedReply_establishes_replyCallerLinkageReciprocal st4 st5 caller
-                    pair.1 hObjInv4 hRecip4 hCallerBlk4 hLink
+                    pair.1 (modifyTcb_ok_link_ne hIpc) hObjInv4 hRecip4 hCallerBlk4 hLink
                 refine replyCallerLinkageReciprocal_of_frame (replyLinkageFrame.of_objectsAgreeOffRunLinks (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _)) ?_
                 exact replyCallerLinkageReciprocal_of_frame
                   (replyLinkageFrame.of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st5 caller)) hRecip5
@@ -12016,7 +12018,7 @@ theorem endpointReceiveDual_preserves_replyCallerLinkageReciprocal
                     rid hObjInvMsg hLink
                   have hRecipLink : replyCallerLinkageReciprocal stLinked :=
                     linkCallerReply_establishes_replyCallerLinkageReciprocal st2 stLinked pair.1 rid
-                      hRecip2 hObjInvMsg hSenderBlk2 hLink
+                      (endpointQueuePopHead_ok_link_ne hPop) hRecip2 hObjInvMsg hSenderBlk2 hLink
                   -- the receiver is neither the linked caller nor the Reply's slot, so
                   -- its `replyObject` frames all the way back to the pre-state.
                   have hRecvUnlinkedLink : ∀ tcb,
@@ -12028,7 +12030,7 @@ theorem endpointReceiveDual_preserves_replyCallerLinkageReciprocal
                       obtain ⟨⟨r0, hGetR, hFree⟩, _⟩ :=
                         linkCallerReply_pre st2 stLinked pair.1 rid hObjInvMsg hLink
                       have hReplyObj : stLinked.objects[rid.toObjId]? =
-                          some (.reply { r0 with callerCode := SeLe4n.ThreadId.optCode (some pair.1) }) :=
+                          some (.reply { r0 with callerCode := SeLe4n.ThreadId.linkCode (some pair.1) }) :=
                         (getReply?_eq_some_iff stLinked rid _).mp
                           (linkCallerReply_getReply?_caller_some st2 pair.1 rid r0 hObjInvMsg hGetR
                             stLinked hLink)
@@ -12928,7 +12930,7 @@ theorem storeObject_tcb_preserves_pendingReceiveReplyWellFormed
         ∀ (tid' : SeLe4n.ThreadId) (tcb' : TCB), tid' ≠ tid₀ →
           st.getTcb? tid' = some tcb' → tcb'.pendingReceiveReply ≠ some rid)
     (hNewC3 : ∀ (rid : SeLe4n.ReplyId), newTcb.pendingReceiveReply = some rid →
-        ∃ r, st.getReply? rid = some r ∧ r.stasherCode = tid₀.val + 1)
+        ∃ r, st.getReply? rid = some r ∧ SeLe4n.ThreadId.linkIs r.stasherCode tid₀ = true)
     (hStep : storeObject tid₀.toObjId (.tcb newTcb) st = .ok ((), st')) :
     pendingReceiveReplyWellFormed st' := by
   have hStoredTcb : st'.getTcb? tid₀ = some newTcb := by
@@ -13046,7 +13048,7 @@ theorem storeObject_reply_preserves_pendingReceiveReplyWellFormed
       subst hro
       exact ⟨newR, by rw [getReply?_eq_some_iff];
                       exact storeObject_objects_eq st st' rid.toObjId (.reply newR) hObjInv hStep,
-             (hNewStasher ⟨tid, tcb, hTcb, hStash⟩).trans hs⟩
+             (hNewStasher ⟨tid, tcb, hTcb, hStash⟩) ▸ hs⟩
     · refine ⟨r, ?_, hs⟩
       have hrObj : st.objects[rid.toObjId]? = some (.reply r) := (getReply?_eq_some_iff st rid r).mp hr
       rw [getReply?_eq_some_iff,
@@ -13366,7 +13368,7 @@ theorem linkReply_preserves_pendingReceiveReplyWellFormed
     | true =>
       simp only [hFree] at hStep
       refine storeObject_reply_preserves_pendingReceiveReplyWellFormed st st' rid r
-        { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } hObjInv hGet hInv ?_
+        { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } hObjInv hGet hInv ?_
         (fun _ => rfl) hStep
       intro hex
       obtain ⟨tid, tcb, hTcb, hStash⟩ := hex
@@ -13423,7 +13425,7 @@ theorem storeObject_establishStash_pendingReceiveReplyWellFormed
     (hFree : ∃ r, st.getReply? rid = some r ∧ r.caller = none)
     (hFresh : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB),
         st.getTcb? tid = some tcb → tcb.pendingReceiveReply ≠ some rid)
-    (hRecorded : ∃ r, st.getReply? rid = some r ∧ r.stasherCode = tid₀.val + 1)
+    (hRecorded : ∃ r, st.getReply? rid = some r ∧ SeLe4n.ThreadId.linkIs r.stasherCode tid₀ = true)
     (hInv : pendingReceiveReplyWellFormed st)
     (hStep : storeObject tid₀.toObjId (.tcb newTcb) st = .ok ((), st')) :
     pendingReceiveReplyWellFormed st' := by
@@ -13513,7 +13515,7 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
         tid₁ = tid₂)
     (hC3 : ∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (rid' : SeLe4n.ReplyId),
         st.getTcb? tid = some tcb → tcb.pendingReceiveReply = some rid' →
-        ∃ r, st.getReply? rid' = some r ∧ r.stasherCode = tid.val + 1)
+        ∃ r, st.getReply? rid' = some r ∧ SeLe4n.ThreadId.linkIs r.stasherCode tid = true)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     pendingReceiveReplyWellFormed st' := by
   unfold SystemState.linkServerStashedReply at hStep
@@ -13539,9 +13541,9 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
       obtain ⟨⟨r0, hGetR0, hFreeR0⟩, _⟩ :=
         linkCallerReply_pre st st1 caller rid hObjInv hLink
       -- After the link, `rid` carries `caller := some caller`.
-      have hR1 : st1.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) } :=
+      have hR1 : st1.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) } :=
         linkCallerReply_getReply?_caller_some st caller rid r0 hObjInv hGetR0 st1 hLink
-      have hReplyObj1 : st1.objects[rid.toObjId]? = some (.reply { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) }) :=
+      have hReplyObj1 : st1.objects[rid.toObjId]? = some (.reply { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) :=
         (getReply?_eq_some_iff st1 rid _).mp hR1
       -- `linkCallerReply` frames every slot other than `rid` and `caller`.
       have hFrame1 : ∀ x, x ≠ rid.toObjId → x ≠ caller.toObjId →
@@ -13568,7 +13570,7 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
           have hObjInvLR : stLR.objects.invExt :=
             SystemState.linkReply_preserves_objects_invExt st stLR rid caller hObjInv hLR
           -- `linkReply` is a single `storeObject` at `rid.toObjId` (its success branch).
-          have hLRstore : storeObject rid.toObjId (.reply { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) }) st
+          have hLRstore : storeObject rid.toObjId (.reply { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) st
               = .ok ((), stLR) := by
             unfold linkReply at hLR
             simp only [hGetR0] at hLR
@@ -13585,7 +13587,7 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
             split at hLink
             · -- the caller's TCB slot is distinct from `rid.toObjId`, so it frames past
               -- `linkReply`: `st.getTcb? caller = some tcbLR`.
-              have hRLR : stLR.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.optCode (some caller) } := by
+              have hRLR : stLR.getReply? rid = some { r0 with callerCode := SeLe4n.ThreadId.linkCode (some caller) } := by
                 rw [getReply?_eq_some_iff]
                 exact storeObject_objects_eq st stLR rid.toObjId _ hObjInv hLRstore
               have hCR : caller.toObjId ≠ rid.toObjId :=
@@ -14036,17 +14038,18 @@ theorem recordReplyStasher_preserves_pendingReceiveReplyWellFormed
 open SeLe4n.Model.SystemState in
 /-- …and leaves the Reply free, unstashed, and naming its stasher. -/
 theorem recordReplyStasher_establishFresh
-    (st : SystemState) (rid : SeLe4n.ReplyId) (recv : SeLe4n.ThreadId)
+    (st : SystemState) (rid : SeLe4n.ReplyId) (recv : SeLe4n.ThreadId) (hRecv : recv ≠ ⟨0⟩)
     (hObjInv : st.objects.invExt) (hFresh : replyIdEstablishFresh st rid) :
     replyIdEstablishFresh (st.recordReplyStasher (rid.val + 1) recv) rid ∧
       ∃ r, (st.recordReplyStasher (rid.val + 1) recv).getReply? rid = some r ∧
-        r.stasherCode = recv.val + 1 := by
+        SeLe4n.ThreadId.linkIs r.stasherCode recv = true := by
   obtain ⟨⟨r, hR, hC⟩, hUn⟩ := hFresh
   have hRec := SystemState.recordReplyStasher_recorded st rid recv hObjInv
     ((getReply?_eq_some_iff st rid r).mp hR)
   have hGet : (st.recordReplyStasher (rid.val + 1) recv).getReply? rid =
-      some { r with stasherCode := recv.val + 1 } := (getReply?_eq_some_iff _ _ _).mpr hRec
-  refine ⟨⟨⟨_, hGet, hC⟩, fun t tcb hT => ?_⟩, _, hGet, rfl⟩
+      some { r with stasherCode := recv.val } := (getReply?_eq_some_iff _ _ _).mpr hRec
+  have hv : recv.val ≠ 0 := fun e => hRecv (by cases recv; simp_all)
+  refine ⟨⟨⟨_, hGet, hC⟩, fun t tcb hT => ?_⟩, _, hGet, by simp [SeLe4n.ThreadId.linkIs, hv]⟩
   rw [SystemState.recordReplyStasher_getTcb? st _ recv hObjInv] at hT
   exact hUn t tcb hT
 
@@ -14252,7 +14255,7 @@ theorem cleanupPreReceiveDonation_preserves_pendingReceiveReplyWellFormed
     obtain ⟨r', hr'Obj, hr'Rw⟩ :=
       cleanupPreReceiveDonation_reply_frame st receiver rid.toObjId r
         ((getReply?_eq_some_iff st rid r).mp hr) hObjInv
-    exact ⟨r', (getReply?_eq_some_iff _ rid r').mpr hr'Obj, hr'Rw.stasherCode_eq.trans hrs⟩
+    exact ⟨r', (getReply?_eq_some_iff _ rid r').mpr hr'Obj, hr'Rw.stasherCode_eq ▸ hrs⟩
 
 open SeLe4n.Model.SystemState in
 /-- D3: `endpointSendDual` frames `pendingReceiveReplyWellFormed`. Rendezvous
@@ -15145,7 +15148,7 @@ receiver still stashes would break C1's "free Reply" half, so the de-thread carr
 `hNotStashed` side-condition (no blocked receiver stashes `rid`) — which the fold's caller
 discharges from `replyIsStashed` at the link site. -/
 theorem linkCallerReply_preserves_ipcInvariantFull
-    (st st' : SystemState) (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (st st' : SystemState) (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (hc : caller ≠ ⟨0⟩)
     (hCore : ipcInvariantCore st)
     (hRecip : replyCallerLinkageReciprocal st) (hObjInv : st.objects.invExt)
     (hCallerBlk : ∀ tc, st.getTcb? caller = some tc →
@@ -15186,7 +15189,7 @@ theorem linkCallerReply_preserves_ipcInvariantFull
     (linkCallerReply_preserves_endpointQueueLinksOnlyBlocked st st' caller rid hObjInv
       hLinksPre hStep)
   case link =>
-    exact linkCallerReply_establishes_replyCallerLinkage st st' caller rid
+    exact linkCallerReply_establishes_replyCallerLinkage st st' caller rid hc
       hRecip hObjInv hCallerBlk hThirdExc hStep
   case core =>
     unfold linkCallerReply at hStep
@@ -15205,7 +15208,7 @@ theorem linkCallerReply_preserves_ipcInvariantFull
           simp only [hGetR] at hLink
           split at hLink
           · exact storeObject_reply_preserves_ipcInvariantCore st st1 rid.toObjId r
-              { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } hCore hObjInv
+              { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } hCore hObjInv
               ((getReply?_eq_some_iff st rid r).mp hGetR) hLink
           · simp at hLink
       cases hT : st1.getTcb? caller with
@@ -16028,7 +16031,8 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                         rw [hReplyId]; rfl
                       rw [hCode] at hStash hObjInv2r
                       obtain ⟨⟨hFreeR, hUnstashed⟩, hRecorded⟩ :=
-                        recordReplyStasher_establishFresh st2 rid receiver hObjInv2 hFresh2
+                        recordReplyStasher_establishFresh st2 rid receiver
+                          (endpointQueueEnqueue_ok_link_ne hEnq) hObjInv2 hFresh2
                       refine storeObject_establishStash_pendingReceiveReplyWellFormed
                         _ stStashed receiver rTcb _ rid hObjInv2r
                         ((SystemState.recordReplyStasher_getTcb? st2 _ receiver hObjInv2 receiver).trans hGetR)

@@ -1878,11 +1878,12 @@ theorem joinTaintAt_toWords_of_decode (s : SystemState) (k : SeLe4n.ObjId)
     joinTaintAt s k T.toWords = joinTaintAt s k w :=
   joinTaintAt_congr s k (by rw [DeclassificationTaint.decode_toWords, h])
 
-/-- The object of the thread a taint code names (`SeLe4n.ThreadId.optCode`'s
-`s + 1` for thread `s`); for the code `0`, naming none, the object of thread
-`0`, which a step taking that code never reads. -/
+/-- The object of the thread a queue-end link code names
+(`SeLe4n.ThreadId.linkCode`: the thread's own id, `0` naming none); for the
+code `0`, the object of thread `0`, which a step taking that code never
+reads.  The code is the id, so nothing is subtracted. -/
 @[inline] def threadObjOfCode (code : Nat) : SeLe4n.ObjId :=
-  (⟨code - 1⟩ : SeLe4n.ThreadId).toObjId
+  (⟨code⟩ : SeLe4n.ThreadId).toObjId
 
 /-- The object of the notification a bound-signal code names
 (`boundSignalTaintCode`'s `k + 1` for the notification `⟨k⟩`); for the code `0`,
@@ -1890,15 +1891,16 @@ naming none, the object `⟨0⟩`, which a step taking that code never reads. -/
 @[inline] def notifObjOfCode (code : Nat) : SeLe4n.ObjId := ⟨code - 1⟩
 
 /-- The send's taint step, without the plan: the sender's words `wT`, captured
-before the arm, join the receiver's taint words (`sendTaintStep_eq`).  It builds
-no edge list and no plan record. -/
+before the arm, join the taint words of the receiver the link word `headCode`
+names (`SeLe4n.ThreadId.linkCode`: the receiver's own id, `0` naming none;
+`sendTaintStep_eq`).  It builds no edge list and no plan record. -/
 @[inline] def sendTaintStep (headCode : Nat) (_tid : SeLe4n.ThreadId)
     (wT : TaintWords) (post : SystemState) : SystemState :=
   match headCode with
-  | r + 1 =>
+  | 0 => post
+  | r =>
       let receiver : SeLe4n.ThreadId := ⟨r⟩
       joinTaintAt post receiver.toObjId wT
-  | 0 => post
 
 /-- The receive's taint step, without the plan: the bound notification's words
 `wN`, captured before the arm at `notifObjOfCode signalCode`, then the sender's

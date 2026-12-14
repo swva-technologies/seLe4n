@@ -60,6 +60,31 @@ def resolveReplyRecvReplyR (st : SystemState) (tid : SeLe4n.ThreadId) (replyAddr
       | some prevCaller => .ok (some (rid, prevCaller, rcap.badge, rcap.rights.mem .grant))
       | none => .ok none
 
+/-- The caller a reply-receive's reply resolves to is never the reserved id
+`⟨0⟩`: the reply's caller word links it (`SeLe4n.ThreadId.ofLinkCode`), so its
+id is the nonzero code the answered caller's code carries. -/
+theorem resolveReplyRecvReplyR_caller_ne {st : SystemState} {tid : SeLe4n.ThreadId}
+    {replyAddr : SeLe4n.CPtr} {rid : SeLe4n.ReplyId} {c : SeLe4n.ThreadId}
+    {b : Option SeLe4n.Badge} {g : Bool}
+    (h : resolveReplyRecvReplyR st tid replyAddr = .ok (some (rid, c, b, g))) : c.val ≠ 0 := by
+  unfold resolveReplyRecvReplyR at h
+  dsimp only at h
+  split at h
+  · cases h
+  · split at h
+    · next hA =>
+      cases h
+      unfold replyAnsweredCaller? at hA
+      cases hr : st.getReply? _ with
+      | none => rw [hr] at hA; cases hA
+      | some r =>
+        rw [hr] at hA
+        intro e
+        apply SeLe4n.ThreadId.ofLinkCode_ne_reserved r.callerCode
+        rw [show (⟨0⟩ : SeLe4n.ThreadId) = c by cases c; simp only at e; rw [e]]
+        exact hA
+    · cases h
+
 /-- **Whether a reply-receive's reply half replies to no one** (WS-SX SX7.2):
 its reply capability resolves (`resolveReplyRecvReplyR`) to a reply object
 with no caller blocked on it, so seL4-MCS's `doReplyTransfer` returns and the
@@ -250,7 +275,7 @@ as the operand is.  WS-ZA ZA4.7. -/
           answers onErr onNone onOk)
 
 /-- **The caller a reply-receive's reply answers, as its code**
-(`SeLe4n.ThreadId.optCode`), on the state it is handed, in continuation form:
+(`SeLe4n.ThreadId.linkCode`: the id itself, `0` for none), on the state it is handed, in continuation form:
 the caller the reply capability at `replyWord` names, where no extra
 capability of the reply fails and the reply answers it
 (`replyRecvReplyAnswers`), and `0` otherwise.  Out of line, with the state
@@ -260,7 +285,7 @@ borrowed, so nothing is built and the state is not held. -/
   callerExtraCapsFailK st tid extraCaps (fun _ => 0) fun _ =>
     resolveReplyRecvK st tid (SeLe4n.CPtr.ofWord replyWord)
       (fun c => replyRecvReplyAnswers ctx st tid c) (fun _ => 0) (fun _ => 0)
-      (fun _ _ c _ _ => c.val + 1)
+      (fun _ _ c _ _ => c.val)
 
 /-- WS-ZA ZA4.7: a reply-receive answers a caller blocked on this server and
 then blocks, every write in its slot: the caller's reply leg may write in place
@@ -931,7 +956,7 @@ receives alone (WS-SX SX7.2). -/
     | _ => .error (.invalidCapability 0, st)
 
 /-- The caller a reply-receive's reply leg reaches, read from the pre-state
-before the arm, as its code (`SeLe4n.ThreadId.optCode`): the caller recorded
+before the arm, as its link word (`SeLe4n.ThreadId.linkCode`): the caller recorded
 by the reply object the capability at the reply register (x6, WS-SX SX7.3)
 names (`replyRecvReplyLegEdges`).  The slot is resolved in continuation form, so
 nothing is built. -/
@@ -969,10 +994,9 @@ caller's (`replyRecvTaintStep_eq`). -/
 state as it is where it answers none. -/
 @[inline] def replyRecvEntryRefusalTaintStep (answered sourceCode : Nat) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (wT wS : TaintWords) (s : SystemState) : SystemState :=
-  match answered with
-  | 0 => s
-  | c + 1 =>
-    replyRecvRefusalTaintStep (c + 1) ⟨c⟩ tid wT
+  if answered = 0 then s
+  else
+    replyRecvRefusalTaintStep ⟨answered⟩ wT
       (receiveLegRefusalTaintStep sourceCode awaited tid wS s)
 
 /-- **The entry route's refusal step, out of line, on words**

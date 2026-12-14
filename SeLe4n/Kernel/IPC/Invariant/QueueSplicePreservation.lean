@@ -50,15 +50,24 @@ open SeLe4n.Model
 def spliceQueue (isReceiveQ : Bool) (ep : Endpoint) : IntrusiveQueue :=
   if isReceiveQ then ep.receiveQ else ep.sendQ
 
+@[simp] theorem spliceQueue_head_ne_reserved (isReceiveQ : Bool) (ep : Endpoint) :
+    (spliceQueue isReceiveQ ep).head ≠ some ⟨0⟩ := by
+  unfold spliceQueue; cases isReceiveQ <;> simp
+
+@[simp] theorem spliceQueue_tail_ne_reserved (isReceiveQ : Bool) (ep : Endpoint) :
+    (spliceQueue isReceiveQ ep).tail ≠ some ⟨0⟩ := by
+  unfold spliceQueue; cases isReceiveQ <;> simp
+
 /-- WS-RR RR7.22: the endpoint that results from installing `q` on the spliced
 side, leaving the other side untouched. -/
 def spliceEndpoint (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue) : Endpoint :=
   if isReceiveQ then (ep.withReceiveQ q) else (ep.withSendQ q)
 
 /-- The spliced side of `spliceEndpoint` is the queue it was given. -/
-theorem spliceQueue_spliceEndpoint (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue) :
+theorem spliceQueue_spliceEndpoint (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue)
+    (hh : q.head ≠ some ⟨0⟩) (ht : q.tail ≠ some ⟨0⟩) :
     spliceQueue isReceiveQ (spliceEndpoint isReceiveQ ep q) = q := by
-  unfold spliceQueue spliceEndpoint; cases isReceiveQ <;> simp
+  unfold spliceQueue spliceEndpoint; cases isReceiveQ <;> simp [hh, ht]
 
 /-- The **other** side of `spliceEndpoint` is untouched.  Stated as the pair of
 head projections, which is what the queue-shape conjuncts read. -/
@@ -506,8 +515,8 @@ already holds. -/
 theorem tcbWithQueueLinks_eq_queueUnlinkSuccessor (removed next : TCB) :
     tcbWithQueueLinks next removed.queuePrev removed.queuePPrev next.queueNext
       = queueUnlinkSuccessor removed next := by
-  simp only [tcbWithQueueLinks, queueUnlinkSuccessor, TCB.optCode_queuePrev,
-    TCB.optCode_queuePPrev, TCB.optCode_queueNext]
+  simp only [tcbWithQueueLinks, queueUnlinkSuccessor, TCB.linkCode_queuePrev,
+    TCB.optCode_queuePPrev, TCB.linkCode_queueNext]
 
 /-- **WS-OD OD3.9: the dual removal stores the shared successor update.**
 
@@ -1238,26 +1247,26 @@ theorem endpointQueueRemoveDual_preserves_queueNextBlockingConsistent
 /-- The spliced endpoint's receive-queue head. -/
 theorem spliceEndpoint_receiveQ_head (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue) :
     (spliceEndpoint isReceiveQ ep q).receiveQ.head
-      = if isReceiveQ then q.head else ep.receiveQ.head := by
-  unfold spliceEndpoint; cases isReceiveQ <;> simp
+      = if isReceiveQ then SeLe4n.ThreadId.linkNorm q.head else ep.receiveQ.head := by
+  unfold spliceEndpoint; cases isReceiveQ <;> rfl
 
 /-- The spliced endpoint's send-queue head. -/
 theorem spliceEndpoint_sendQ_head (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue) :
     (spliceEndpoint isReceiveQ ep q).sendQ.head
-      = if isReceiveQ then ep.sendQ.head else q.head := by
-  unfold spliceEndpoint; cases isReceiveQ <;> simp
+      = if isReceiveQ then ep.sendQ.head else SeLe4n.ThreadId.linkNorm q.head := by
+  unfold spliceEndpoint; cases isReceiveQ <;> rfl
 
 /-- The spliced endpoint's receive-queue tail. -/
 theorem spliceEndpoint_receiveQ_tail (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue) :
     (spliceEndpoint isReceiveQ ep q).receiveQ.tail
-      = if isReceiveQ then q.tail else ep.receiveQ.tail := by
-  unfold spliceEndpoint; cases isReceiveQ <;> simp
+      = if isReceiveQ then SeLe4n.ThreadId.linkNorm q.tail else ep.receiveQ.tail := by
+  unfold spliceEndpoint; cases isReceiveQ <;> rfl
 
 /-- The spliced endpoint's send-queue tail. -/
 theorem spliceEndpoint_sendQ_tail (isReceiveQ : Bool) (ep : Endpoint) (q : IntrusiveQueue) :
     (spliceEndpoint isReceiveQ ep q).sendQ.tail
-      = if isReceiveQ then ep.sendQ.tail else q.tail := by
-  unfold spliceEndpoint; cases isReceiveQ <;> simp
+      = if isReceiveQ then ep.sendQ.tail else SeLe4n.ThreadId.linkNorm q.tail := by
+  unfold spliceEndpoint; cases isReceiveQ <;> rfl
 
 /-- WS-RR RR7.22: what it means for a thread to be blocked on the side of
 `endpointId` the splice is acting on.  Written as the two guarded implications
@@ -1383,11 +1392,11 @@ theorem endpointQueueRemoveDual_preserves_queueHeadBlockedConsistent
         · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
           exact hIpcEq ▸ hR0 hR
         · rw [hB] at hR; simp only [if_true] at hR
-          exact hIpcEq ▸ (hPromoted (Option.some.inj hR).symm).1 hB
+          exact hIpcEq ▸ (hPromoted (Option.some.inj (SeLe4n.ThreadId.of_linkNorm_eq_some hR)).symm).1 hB
       · rw [spliceEndpoint_sendQ_head] at hS
         cases hB : isReceiveQ
         · rw [hB] at hS; simp only [Bool.false_eq_true, if_false] at hS
-          exact hIpcEq ▸ (hPromoted (Option.some.inj hS).symm).2 hB
+          exact hIpcEq ▸ (hPromoted (Option.some.inj (SeLe4n.ThreadId.of_linkNorm_eq_some hS)).symm).2 hB
         · rw [hB] at hS; simp only [if_true] at hS
           exact hIpcEq ▸ hS0 hS
     have c0 : SpliceCtx endpointId ep.service st := ⟨hObjInv, ep, hEp, rfl⟩
@@ -1422,11 +1431,11 @@ theorem endpointQueueRemoveDual_preserves_queueHeadBlockedConsistent
         · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
           exact hIpcEq ▸ hR0 hR
         · rw [hB] at hR; simp only [if_true] at hR
-          exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre hR).1 rfl
+          exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre (SeLe4n.ThreadId.of_linkNorm_eq_some hR)).1 rfl
       · rw [spliceEndpoint_sendQ_head] at hS
         cases hB : isReceiveQ
         · rw [hB] at hS; simp only [Bool.false_eq_true, if_false] at hS
-          exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre hS).2 rfl
+          exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre (SeLe4n.ThreadId.of_linkNorm_eq_some hS)).2 rfl
         · rw [hB] at hS; simp only [if_true] at hS
           exact hIpcEq ▸ hS0 hS
     have c0 : SpliceCtx endpointId ep.service st := ⟨hObjInv, ep, hEp, rfl⟩
@@ -1455,11 +1464,11 @@ theorem endpointQueueRemoveDual_preserves_queueHeadBlockedConsistent
         · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
           exact hIpcEq ▸ hR0 hR
         · rw [hB] at hR; simp only [if_true] at hR
-          exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre hR).1 rfl
+          exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre (SeLe4n.ThreadId.of_linkNorm_eq_some hR)).1 rfl
       · rw [spliceEndpoint_sendQ_head] at hS
         cases hB : isReceiveQ
         · rw [hB] at hS; simp only [Bool.false_eq_true, if_false] at hS
-          exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre hS).2 rfl
+          exact hIpcEq ▸ (spliceSideBlocked_of_head hInv hEp hPre (SeLe4n.ThreadId.of_linkNorm_eq_some hS)).2 rfl
         · rw [hB] at hS; simp only [if_true] at hS
           exact hIpcEq ▸ hS0 hS
     have c0 : SpliceCtx endpointId ep.service st := ⟨hObjInv, ep, hEp, rfl⟩
@@ -1614,11 +1623,11 @@ theorem endpointQueueRemoveDual_preserves_endpointQueueTailBlockedConsistent
       · rw [hB] at hR; simp only [Bool.false_eq_true, if_false] at hR
         exact hIpcEq ▸ hR0 hR
       · rw [hB] at hR; simp only [if_true] at hR
-        exact hIpcEq ▸ (hNew tl tcbPre hR hPre).1 hB
+        exact hIpcEq ▸ (hNew tl tcbPre (SeLe4n.ThreadId.of_linkNorm_eq_some hR) hPre).1 hB
     · rw [spliceEndpoint_sendQ_tail] at hS
       cases hB : isReceiveQ
       · rw [hB] at hS; simp only [Bool.false_eq_true, if_false] at hS
-        exact hIpcEq ▸ (hNew tl tcbPre hS hPre).2 hB
+        exact hIpcEq ▸ (hNew tl tcbPre (SeLe4n.ThreadId.of_linkNorm_eq_some hS) hPre).2 hB
       · rw [hB] at hS; simp only [if_true] at hS
         exact hIpcEq ▸ hS0 hS
   -- The unchanged-tail obligation: the spliced side's tail is `ep`'s own.
@@ -1790,8 +1799,7 @@ theorem endpointQueueRemoveDual_queueNext_witness
     · subst hqt
       obtain ⟨orig, hOrig, hAt⟩ := storeTcbQueueLinks_result_tcb s s' q qp qpp qn hi hStore
       exact ⟨tcbWithQueueLinks orig qp qpp qn, hAt, by
-        rw [tcbWithQueueLinks_queueNext]
-        exact hAgree rfl⟩
+        rw [tcbWithQueueLinks_queueNext_norm, hAgree rfl, ← hQN, TCB.linkNorm_queueNext]⟩
     · refine ⟨qTcb, ?_, hQN⟩
       rw [storeTcbQueueLinks_preserves_objects_ne s s' t qp qpp qn q.toObjId
         (fun h => hqt (SeLe4n.ThreadId.toObjId_injective _ _ h)) hi hStore]
@@ -1994,7 +2002,7 @@ theorem endpointQueueRemoveDual_headFacts
       obtain rfl : tcb0 = tcb := (Option.some.inj hTcb0).symm
       rw [hNext] at hN
       obtain rfl : n = nextTid := (Option.some.inj hN).symm
-      rw [spliceQueue_spliceEndpoint]
+      rw [spliceQueue_spliceEndpoint _ _ _ (by simp [lookupTcb_some_link_ne hNextTcb]) (by simp)]
   | midLast ep tcb prevTcb prevTid s1 s2 hEp hTcb _ _ hHeadNe _ _ hNext hPrevTcb _
       hRelink hStore hClear =>
     obtain rfl : ep0 = ep := by
@@ -2002,7 +2010,8 @@ theorem endpointQueueRemoveDual_headFacts
     have c0 : SpliceCtx endpointId ep0.service st := ⟨hObjInv, ep0, hEp0, rfl⟩
     have c1 := c0.links hRelink
     refine ⟨_, finalEp s1 s2 st' _ c1.1 hStore hClear, ?_, ?_,
-      Or.inl (by rw [spliceQueue_spliceEndpoint]), ?_⟩
+      Or.inl (by rw [spliceQueue_spliceEndpoint _ _ _ (by simp)
+        (by simp [lookupTcb_some_link_ne hPrevTcb])]), ?_⟩
     · intro h; unfold spliceEndpoint; rw [h]; rfl
     · intro h; unfold spliceEndpoint; rw [h]; rfl
     · rintro n ⟨tcb0, hTcb0, hN⟩ hHd
@@ -2015,7 +2024,7 @@ theorem endpointQueueRemoveDual_headFacts
     have c1 := c0.links hRelinkPrev
     have c2 := c1.links hRelinkNext
     refine ⟨_, finalEp s2 s3 st' _ c2.1 hStore hClear, ?_, ?_,
-      Or.inl (by rw [spliceQueue_spliceEndpoint]), ?_⟩
+      Or.inl (by rw [spliceQueue_spliceEndpoint _ _ _ (by simp) (by simp)]), ?_⟩
     · intro h; unfold spliceEndpoint; rw [h]; rfl
     · intro h; unfold spliceEndpoint; rw [h]; rfl
     · rintro n ⟨tcb0, hTcb0, hN⟩ hHd
@@ -2078,8 +2087,9 @@ theorem endpointQueueRemoveDual_successor_rehomed
     have c3 := c2.store hStore (by simp)
     obtain ⟨orig, hOrig, hAt1⟩ := storeTcbQueueLinks_result_tcb st s1 prevTid
       prevTcb.queuePrev prevTcb.queuePPrev (some n) hObjInv hRelinkPrev
+    have hN0 : n ≠ ⟨0⟩ := fun h => TCB.queueNext_ne_reserved tcb0 (by rw [hNext, h])
     refine Or.inl ⟨prevTid,
-      tcbWithQueueLinks orig prevTcb.queuePrev prevTcb.queuePPrev (some n), ?_, rfl⟩
+      tcbWithQueueLinks orig prevTcb.queuePrev prevTcb.queuePPrev (some n), ?_, by simp [hN0]⟩
     have hAt2 : s2.objects[prevTid.toObjId]?
         = some (.tcb (tcbWithQueueLinks orig prevTcb.queuePrev prevTcb.queuePPrev (some n))) := by
       rw [storeTcbQueueLinks_preserves_objects_ne s1 s2 n _ _ _ prevTid.toObjId
@@ -2853,7 +2863,7 @@ theorem endpointQueueRemoveDual_removed_not_boundary
     rw [hEp'] at hFinal
     obtain rfl : ep' = spliceEndpoint isReceiveQ ep { head := none, tail := none } :=
       KernelObject.endpoint.inj (Option.some.inj hFinal)
-    rw [spliceQueue_spliceEndpoint]
+    rw [spliceQueue_spliceEndpoint _ _ _ (by simp) (by simp)]
     exact ⟨by simp, by simp⟩
   | headMore ep tcb nextTcb nextTid s1 s2 s3 hEp hTcb _ _ hHead _ hNext hStore1 _ hRelink
       hStore2 hClear =>
@@ -2865,7 +2875,7 @@ theorem endpointQueueRemoveDual_removed_not_boundary
         { head := some nextTid, tail := (spliceQueue isReceiveQ ep).tail } :=
       KernelObject.endpoint.inj (Option.some.inj hFinal)
     have hTcbObj := lookupTcb_some_objects st tid tcb hTcb
-    rw [spliceQueue_spliceEndpoint]
+    rw [spliceQueue_spliceEndpoint _ _ _ (hNext ▸ TCB.queueNext_ne_reserved tcb) (by simp)]
     refine ⟨?_, ?_⟩
     · intro h
       exact noSelf tid tcb hTcbObj (by
@@ -2887,7 +2897,8 @@ theorem endpointQueueRemoveDual_removed_not_boundary
     obtain rfl : ep' = spliceEndpoint isReceiveQ ep
         { head := (spliceQueue isReceiveQ ep).head, tail := some prevTid } :=
       KernelObject.endpoint.inj (Option.some.inj hFinal)
-    rw [spliceQueue_spliceEndpoint]
+    rw [spliceQueue_spliceEndpoint _ _ _ (by simp)
+      (by simpa using lookupTcb_some_link_ne hPrevTcb)]
     refine ⟨hHeadNe, ?_⟩
     intro h
     obtain rfl : prevTid = tid := Option.some.inj h
@@ -2901,7 +2912,7 @@ theorem endpointQueueRemoveDual_removed_not_boundary
     obtain rfl : ep' = spliceEndpoint isReceiveQ ep
         { head := (spliceQueue isReceiveQ ep).head, tail := (spliceQueue isReceiveQ ep).tail } :=
       KernelObject.endpoint.inj (Option.some.inj hFinal)
-    rw [spliceQueue_spliceEndpoint]
+    rw [spliceQueue_spliceEndpoint _ _ _ (by simp) (by simp)]
     refine ⟨hHeadNe, ?_⟩
     intro hT
     obtain ⟨tl, hTl, hTlNext⟩ :=
@@ -3230,7 +3241,7 @@ theorem endpointQueueRemove_ok_headLast
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hTail, if_pos, SeLe4n.ThreadId.optCode_none, QueuePPrev.optCode_none]
+  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hTail, if_pos, QueuePPrev.optCode_none]
 
 /-- WS-OD OD1.3: the single removal on the **head, with successor** branch. -/
 theorem endpointQueueRemove_ok_headMore
@@ -3256,7 +3267,7 @@ theorem endpointQueueRemove_ok_headMore
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hNextRaw, if_pos, if_neg hTailNe, SeLe4n.ThreadId.optCode_none, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hNextRaw, if_pos, if_neg hTailNe, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: the single removal on the **mid-queue, no successor** branch. -/
 theorem endpointQueueRemove_ok_midLast
@@ -3282,7 +3293,7 @@ theorem endpointQueueRemove_ok_midLast
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrev, hNext, hTail, hPrevRaw, if_pos, if_neg hHeadNe, SeLe4n.ThreadId.optCode_none, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrev, hNext, hTail, hPrevRaw, if_pos, if_neg hHeadNe, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: the single removal on the **mid-queue, with successor** branch. -/
 theorem endpointQueueRemove_ok_midMore
@@ -3321,7 +3332,7 @@ theorem endpointQueueRemove_ok_midMore
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrev, hNext, hPrevRaw, hLk, if_neg hHeadNe, if_neg hTailNe, SeLe4n.ThreadId.optCode_none, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrev, hNext, hPrevRaw, hLk, if_neg hHeadNe, if_neg hTailNe, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: a TCB key and an endpoint key are distinct — the store holds
 one object per key and these two are of different kinds. -/

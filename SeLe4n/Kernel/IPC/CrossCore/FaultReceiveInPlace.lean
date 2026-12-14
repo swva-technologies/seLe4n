@@ -88,7 +88,7 @@ of its link code, so no `some` cell is built for a caller with a successor
     @receiveCallTakesInPlace = @receiveCallTakesInPlaceImpl := by
   funext st endpointId receiver s sTcb rid
   unfold receiveCallTakesInPlace receiveCallTakesInPlaceImpl
-  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, queueSuccessorDiffers_eq, TCB.ofLinkCode_queueNextCode]
   rfl
 
 /-- A take that donates nothing is a take of the reply's slots. -/
@@ -124,7 +124,7 @@ the caller queued on the receiver's reply waiters. -/
 @[noinline] def storeReceiveCallReady (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) : SystemState :=
-  let s1 := (storePopHead st endpointId false s (ThreadId.ofOptCode nextCode)).updateTcb s
+  let s1 := (storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb s
     (callCallerTcb endpointId receiver)
   let s2 := (s1.modifyObject rid.toObjId (replyWithCaller s)).updateTcb s
     (fun t => { t with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) })
@@ -140,7 +140,7 @@ theorem receiveCallTakeState_eq_hold (st : SystemState) (endpointId : SeLe4n.Obj
         receiver (holdMessage (blockedSenderMessage
           (storePopHead st endpointId false s sTcb.queueNext) s sTcb)) := by
   unfold receiveCallTakeState storeReceiveCallReady
-  rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode]
+  rw [TCB.ofLinkCode_queueNextCode]
   dsimp only
   generalize blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s sTcb
     = msg
@@ -188,7 +188,7 @@ theorem storeReceiveCallReady_ready (st : SystemState) (endpointId : SeLe4n.ObjI
   have hO1 := (hFr.other _ hNeER hNeSR hNxR).trans hRTo
   unfold storeReceiveCallReady
   dsimp only
-  rw [TCB.ofOptCode_queueNextCode]
+  rw [TCB.ofLinkCode_queueNextCode]
   generalize storePopHead st endpointId false s sTcb.queueNext = S1 at hO1
   have h1 : ipcStateHolds S1 receiver (fun _ => True) :=
     ⟨rt, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO1, trivial⟩

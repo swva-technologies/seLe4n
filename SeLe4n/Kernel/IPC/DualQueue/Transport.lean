@@ -3004,6 +3004,10 @@ theorem endpointQueueRemoveDual_writes_queueRemoveBoundary
   | some pprev =>
     simp only []
     generalize hQ : (if isReceiveQ then ep.receiveQ else ep.sendQ) = q
+    have hQh : q.head ≠ some ⟨0⟩ := by rw [← hQ]; cases isReceiveQ <;> simp
+    have hQt : q.tail ≠ some ⟨0⟩ := by rw [← hQ]; cases isReceiveQ <;> simp
+    have hRN := TCB.queueNext_ne_reserved tcbR
+    have hRP := TCB.queuePrev_ne_reserved tcbR
     -- `v0.35.59`: `cases pprev` precedes the `split` -- see the sibling proofs
     -- above.  The collapsed `dualQueueRemovalEnabled` puts the guard's own
     -- `match pprev` inside the `if` condition, so `split` would take it first.
@@ -3134,6 +3138,7 @@ theorem endpointQueueEnqueue_empty_sets_head
   | none => simp
   | some tcb =>
     simp only []
+    have hTidNe := lookupTcb_some_link_ne hLookup
     split
     · simp
     · split
@@ -3181,6 +3186,7 @@ theorem endpointQueueEnqueue_post_head_cases
   | none => simp
   | some tcb =>
     simp only []
+    have hTidNe := lookupTcb_some_link_ne hLookup
     have hNe : endpointId ≠ tid.toObjId := fun h => by
       rw [h] at hObj; rw [lookupTcb_some_objects st tid tcb hLookup] at hObj; cases hObj
     split

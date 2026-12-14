@@ -1172,9 +1172,9 @@ theorem linkCallerReply_tcb_ipcState_backward
           | some r =>
             simp only [hGetR] at hLink
             split at hLink
-            · exact ⟨⟨{ r with callerCode := SeLe4n.ThreadId.optCode (some caller) },
+            · exact ⟨⟨{ r with callerCode := SeLe4n.ThreadId.linkCode (some caller) },
                 storeObject_inserted_object_lookup st rid.toObjId
-                  (.reply { r with callerCode := SeLe4n.ThreadId.optCode (some caller) }) hObjInv st1 hLink⟩,
+                  (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) hObjInv st1 hLink⟩,
                 fun z hz => storeObject_objects_ne st st1 rid.toObjId z _ hz hObjInv hLink⟩
             · simp at hLink
         -- caller ≠ rid (a TCB and a reply cannot share a slot).

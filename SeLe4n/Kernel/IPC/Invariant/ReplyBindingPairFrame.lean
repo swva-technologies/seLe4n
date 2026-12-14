@@ -183,8 +183,8 @@ theorem returnUnheldSchedContext_bindingPair {st st' : SystemState}
     revert e; cases ot.schedContextBinding <;> simp [BEq.beq]
   have hPostBt : (donationReturnSchedContext sc owner (head?.bind (fun p => p.2.prev))).boundThread
       = some owner := by
-    unfold SchedContext.boundThread donationReturnSchedContext
-    simp only [SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.ofOptCode]
+    exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e =>
+      hNR (by rw [show owner = ⟨0⟩ from Option.some.inj e]; rfl)
   refine ⟨fun y x' s hx' hs => ?_, fun s sc' t hs hb x hx => ?_⟩
   · by_cases hKO : y.toObjId = owner.toObjId
     · have e := SeLe4n.ThreadId.toObjId_injective _ _ hKO
@@ -937,11 +937,11 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
     ntfnContextsAgree st (SeLe4n.Kernel.detachNtfnHead st head next) := by
   unfold SeLe4n.Kernel.detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
   have h1 := updateTcb st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-    ntfnNextCode := SeLe4n.ThreadId.optCode none }) hInv
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-    ntfnNextCode := SeLe4n.ThreadId.optCode none }) hInv
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   dsimp only
   cases next with
   | none => exact h1
@@ -1254,7 +1254,7 @@ theorem cancelRecvBusyReply_boundNotificationCode (ctx : LabelingContext)
   cases hk : recvBusyReplyHolderCode ctx tid gate decoded st with
   | zero => rfl
   | succ k =>
-    exact cancelReplyHolder_tcbReadingKeptExcept boundNotificationCode_cancelBlind st ⟨k⟩ ec hInv
+    exact cancelReplyHolder_tcbReadingKeptExcept boundNotificationCode_cancelBlind st ⟨k + 1⟩ ec hInv
       tid (fun h => busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hk) h.symm)
 
 /-- The syscall word a thread trapped with is a reading the cancel cannot move
@@ -1277,7 +1277,7 @@ theorem cancelRecvBusyReply_callerSyscallWord (ctx : LabelingContext)
     cases hk : recvBusyReplyHolderCode ctx tid gate decoded st with
     | zero => rfl
     | succ k =>
-      exact cancelReplyHolder_tcbReadingKeptExcept syscallWord_cancelBlind st ⟨k⟩ ec hInv
+      exact cancelReplyHolder_tcbReadingKeptExcept syscallWord_cancelBlind st ⟨k + 1⟩ ec hInv
         tid (fun h => busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hk) h.symm)
   unfold callerSyscallWord
   cases h1 : (cancelRecvBusyReply ctx tid gate decoded ec st).getTcb? tid <;>

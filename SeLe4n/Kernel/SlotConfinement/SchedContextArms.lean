@@ -151,7 +151,7 @@ theorem schedContextBindPerform_confinedToCores (vScId : SeLe4n.ValidObjId)
     vThreadId.val tcb _ hObjInv hTcb]
   let sc1 : SchedContext :=
     { sc.releaseReadyHead st.machine.timer with
-      boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val)
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val)
       }
   let scObj : KernelObject := .schedContext sc1
   let st1 : SystemState := { st with objects := st.objects.insert vScId.val scObj }
@@ -960,7 +960,7 @@ theorem schedContextYieldToOnCore_boundThread {scObjId : SeLe4n.ObjId} {e : Core
   refine ⟨caller, t, ?_, rfl⟩
   unfold SchedContextOps.schedContextBoundThread?
   rw [hS]
-  simp [SchedContext.boundThread, hk, SeLe4n.ThreadId.ofOptCode]
+  exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hk
 
 /-- WS-ZA ZA6.29 (**the live `.schedContextYieldTo` bound**): a yieldTo writes
 no core outside the executing core and its context's thread's home core

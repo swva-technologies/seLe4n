@@ -877,7 +877,7 @@ theorem receiveReturnSchedContext_objectIndexSetComplete (blocks : Bool) (st : S
 theorem recvBusyReplyHolderCode_flows {tid : SeLe4n.ThreadId} {gate : SyscallGate}
     {decoded : SyscallDecodeResult} {st : SystemState} {k : Nat}
     (h : recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) :
-    securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨k⟩) = true := by
+    securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨k + 1⟩) = true := by
   unfold recvBusyReplyHolderCode at h
   split at h
   · cases h
@@ -955,7 +955,7 @@ theorem cancelRecvBusyReply_preserves_projection {tid : SeLe4n.ThreadId} {gate :
       threadObservable ctx observer server = false)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k + 1 →
-      st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
+      st.getTcb? ⟨k + 1⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hIdx : objectIndexSetComplete st)
     (hInv : st.objects.invExt) :
@@ -1139,7 +1139,7 @@ theorem receiveResolvedArm_afterBusyReplyCancel_preserves_projection {decoded : 
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
     (hRh : ∀ k tcb, recvBusyReplyHolderCode ctx tid gate decoded st = k + 1 →
-      st.getTcb? ⟨k⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
+      st.getTcb? ⟨k + 1⟩ = some tcb → replyHeadContextHidden ctx observer st tcb)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)
     (hObjInv : st.objects.invExt)
     (hIdx : objectIndexSetComplete st)

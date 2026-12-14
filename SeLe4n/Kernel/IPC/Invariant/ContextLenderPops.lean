@@ -156,15 +156,12 @@ theorem returnDonatedSchedContext_bindingGrow {ctx : LabelingContext} {st st' : 
   have hScEq : ∀ s : SeLe4n.SchedContextId, scId.val + 1 = s.val + 1 → s = scId := by
     intro s e; have hv : s.val = scId.val := by omega
     cases s; cases scId; simp only at hv; subst hv; rfl
-  have hThEq : ∀ a b : SeLe4n.ThreadId, a.val + 1 = b.val + 1 → b = a := by
-    intro a b e; have hv : b.val = a.val := by omega
-    cases a; cases b; simp only at hv; subst hv; rfl
   have g1 : bindingViewsGrow ctx st s1 :=
     bindingViewsGrow_of_schedContextSlot
       (fun x hx => by rw [storeObject_objects_ne st s1 _ x _ hx hObjInv hS1])
       (storeObject_objects_eq st s1 _ _ hObjInv hS1) (fun t ht => by
-        simp only [donationReturnSchedContext, SeLe4n.ThreadId.optCode] at ht
-        rw [hThEq _ _ ht]; exact hOwner)
+        simp only [donationReturnSchedContext, SeLe4n.ThreadId.linkCode] at ht
+        rw [SeLe4n.ThreadId.eq_of_linkIs_val ht]; exact hOwner)
   have g3 : bindingViewsGrow ctx s2 s3 :=
     bindingViewsGrow_of_tcbSlot (fun x hx => by rw [storeObject_objects_ne s2 s3 _ x _ hx hI2 hS3])
       (storeObject_objects_eq s2 s3 _ _ hI2 hS3)
@@ -174,11 +171,11 @@ theorem returnDonatedSchedContext_bindingGrow {ctx : LabelingContext} {st st' : 
           rw [hScEq s hs] <;> exact hOwner)
       (fun s o hs ho => by
         cases hN : newOwner? with
-        | none => simp only [hN, donationReturnBinding, SchedContextBinding.ownerCode] at ho; omega
+        | none => simp [hN, donationReturnBinding, SchedContextBinding.ownerCode, SeLe4n.ThreadId.linkIs] at ho
         | some o' =>
           simp only [hN, donationReturnBinding, SchedContextBinding.scCode,
             SchedContextBinding.ownerCode] at hs ho
-          rw [hScEq s hs, hThEq _ _ ho]; exact hNew o' hN)
+          rw [hScEq s hs, SeLe4n.ThreadId.eq_of_linkIs_val ho]; exact hNew o' hN)
   exact ((g1.trans (.of_shrink (storeDonationHeadPop_linksShrink hI1 hS2).binding)).trans g3).trans
     (.of_shrink ((contextStackLinksShrink_storeObject_other hI3 hS4 (fun _ e => by cases e)
       (fun _ e => by cases e) (.of_free rfl)).trans
@@ -336,7 +333,7 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
   rw [hRepObj] at hr0; cases hr0
   have hClient : ctx.threadLabelOf clientTid = ctx.objectLabelOf clientScId.toObjId :=
     hInv.2.2.1 clientScId sc clientTid hScObj
-      ((SeLe4n.ThreadId.ofOptCode_eq_some_iff _ _).mp hBound)
+      ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hBound)
   have hI1 := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
   have hI2 := storeDonationFramePush_preserves_objects_invExt hI1 hS2
   have hI3 := storeObject_preserves_objects_invExt s2 s3 _ _ hI2 hS3
@@ -380,12 +377,9 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
   have hScEq : ∀ s : SeLe4n.SchedContextId, clientScId.val + 1 = s.val + 1 → s = clientScId := by
     intro s e; have hv : s.val = clientScId.val := by omega
     cases s; cases clientScId; simp only at hv; subst hv; rfl
-  have hThEq : ∀ a b : SeLe4n.ThreadId, a.val + 1 = b.val + 1 → b = a := by
-    intro a b e; have hv : b.val = a.val := by omega
-    cases a; cases b; simp only at hv; subst hv; rfl
   have g2 : bindingViewsGrow ctx st s2 := by
     refine bindingViewsGrow_of_schedContextSlot (s0 := clientScId)
-      (sc' := { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid })
+      (sc' := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid })
       (fun x hx => ?_) ?_ (fun t ht => ?_)
     · rcases hK x with ⟨e, -⟩ | ⟨e, h2⟩ | ⟨-, -, h2 | ⟨o, ho, h2⟩⟩
       · exact absurd e hx
@@ -396,8 +390,8 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
       · exact h2
       · exact absurd e.symm (getReply?_getSchedContext?_key_ne st pushRid clientScId _ sc hRep hSc)
       · exact absurd rfl e
-    · simp only [SeLe4n.ThreadId.optCode] at ht
-      rw [hThEq _ _ ht]; exact hServer
+    · simp only [SeLe4n.ThreadId.linkCode] at ht
+      rw [SeLe4n.ThreadId.eq_of_linkIs_val ht]; exact hServer
   have g4 : bindingViewsGrow ctx s3 s4 :=
     bindingViewsGrow_of_tcbSlot (fun x hx => by rw [storeObject_objects_ne s3 s4 _ x _ hx hI3 hS4])
       (storeObject_objects_eq s3 s4 _ _ hI3 hS4)
@@ -406,7 +400,7 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
         rw [hScEq s hs]; exact hServer)
       (fun s o hs ho => by
         simp only [SchedContextBinding.scCode, SchedContextBinding.ownerCode] at hs ho
-        rw [hScEq s hs, hThEq _ _ ho]; exact hClient)
+        rw [hScEq s hs, SeLe4n.ThreadId.eq_of_linkIs_val ho]; exact hClient)
   have L34 := (contextStackLinksShrink_of_objects_eq (st := s4) (st' := st') (by rw [hEq]))
   refine ⟨contextLendersLabelsEqual_of_shrink hFlow2 ?_, bindingLabelsEqual_of_grow hInv.2 ?_⟩
   · exact ((contextStacksShrink_storeObject_other hI2 hS3 (fun _ e => by cases e)

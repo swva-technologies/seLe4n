@@ -1090,7 +1090,7 @@ theorem storeObject_reply_caller_preserves_projection
     (c : Option SeLe4n.ThreadId)
     (hPrev : st.objects[rid]? = some (.reply r))
     (hObjInv : st.objects.invExt)
-    (hStore : storeObject rid (.reply { r with callerCode := SeLe4n.ThreadId.optCode c }) st = .ok ((), st')) :
+    (hStore : storeObject rid (.reply { r with callerCode := SeLe4n.ThreadId.linkCode c }) st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st :=
   storeObject_projectionStable_preserves_projection ctx observer st st' rid _ _ hPrev
     (projectKernelObject_reply_caller_invariant ctx observer r c) hObjInv hStore

@@ -4369,8 +4369,8 @@ private def waitingNotificationState : SystemState :=
   enqueueAllOnCore { rendezvousState with
       objects := rendezvousState.objects.insert highNotification
         (.notification { state := .waiting
-                         waitHeadCode := SeLe4n.ThreadId.optCode (some crossCoreWaiter)
-                         waitTailCode := SeLe4n.ThreadId.optCode (some crossCoreWaiter)
+                         waitHeadCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
+                         waitTailCode := SeLe4n.ThreadId.linkCode (some crossCoreWaiter)
                          hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
                          boundTCBCode := 0 })
       -- The victim must genuinely occupy core 2's run queue, or the composed
@@ -4565,7 +4565,7 @@ private def boundNotificationState : SystemState :=
           highNotification
             (.notification { state := .idle
                              hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
-                             boundTCBCode := SeLe4n.ThreadId.optCode (some boundTcbThread) }) }
+                             boundTCBCode := SeLe4n.ThreadId.linkCode (some boundTcbThread) }) }
 
 private def boundSignalPost : SystemState :=
   (SeLe4n.Kernel.notificationSignalBoundOnCore highNotification
@@ -5066,7 +5066,7 @@ private def replenishScValue : SchedContext :=
     budget := ⟨100⟩, period := ⟨1000⟩
     budgetRemaining := ⟨100⟩
     refillHeadPresent := true, refillHeadAmount := 100, refillHeadEligibleAt := 500
-    boundThreadCode := SeLe4n.ThreadId.optCode (some remoteHomedThread)
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some remoteHomedThread)
     isActive := true }
 
 /-- The bound thread carries the reverse link, so `schedContextUnbind` reaches
@@ -7789,7 +7789,7 @@ private def ipcFootprintState : SystemState :=
         (((((niState.objects.insert ipcReceiverRoot
               (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([])))).insert
               ipcReplyId.toObjId
-              (.reply { replyId := ipcReplyId, callerCode := SeLe4n.ThreadId.optCode (some lowQueued) })).insert
+              (.reply { replyId := ipcReplyId, callerCode := SeLe4n.ThreadId.linkCode (some lowQueued) })).insert
             ipcReceiver.toObjId (.tcb ipcReceiverTcb)).insert
             ipcSender.toObjId (.tcb ipcSenderTcb)).insert
           lowEndpoint
@@ -10661,7 +10661,7 @@ private def boundDeliveryState : SystemState :=
       objects := rendezvousState.objects.insert highNotification
         (.notification { state := .active
                          hasPendingBadge := true, pendingWord := (SeLe4n.Badge.ofNatMasked 0x7B)
-                         boundTCBCode := SeLe4n.ThreadId.optCode (some crossCoreReceiver) }) }
+                         boundTCBCode := SeLe4n.ThreadId.linkCode (some crossCoreReceiver) }) }
 
 /-- The live per-core entry, run on that state: the fixture's high thread issues
 `.receive` against the tainted endpoint. -/
@@ -10688,7 +10688,7 @@ private def replyLegState : SystemState :=
           (successEntryState.objects.insert probeCNode
             (.cnode (probeCNodeValue.insert replyLegSlot replyLegCap))).insert
               replyLegReply.toObjId
-            (.reply { replyId := replyLegReply, callerCode := SeLe4n.ThreadId.optCode (some lowCurrent) }) }
+            (.reply { replyId := replyLegReply, callerCode := SeLe4n.ThreadId.linkCode (some lowCurrent) }) }
     highCurrent.toObjId (DeclassificationTaint.singleton 57)
 
 /-- A hand-built `replyRecv` decode: primary operand = the endpoint cap at
@@ -10720,7 +10720,7 @@ private def replyLegSkipState : SystemState :=
   SeLe4n.Testing.withSenderCapAddrs
     { replyLegState with
         objects := replyLegState.objects.insert replyLegReply.toObjId
-          (.reply { replyId := replyLegReply, callerCode := SeLe4n.ThreadId.optCode none }) }
+          (.reply { replyId := replyLegReply, callerCode := SeLe4n.ThreadId.linkCode none }) }
     highCurrent #[SeLe4n.CPtr.ofNat 0x7FFFFFFF]
 
 /-- `replyLegSkipBusyState` with the recorded caller waiting for the reply
@@ -11957,7 +11957,7 @@ private def flowSc : SeLe4n.SchedContextId := SchedContextId.ofNat 1213
 /-- The client's own reservation — what the rendezvous lends to the server. -/
 private def flowClientSc : SchedContext :=
   { scId := flowSc, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some flowClient), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some flowClient), isActive := true }
 
 private def flowClientTcb : TCB :=
   { mkTcb 1211 40 none with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound flowSc), scBindingOwnerCode := 0 }

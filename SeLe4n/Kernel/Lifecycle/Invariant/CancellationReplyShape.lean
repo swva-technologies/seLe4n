@@ -341,11 +341,11 @@ theorem returnDonationToCancelledCaller_no_donation_to_victim
         rcases keepDonatedSchedContext_tcb_split hInv hK tid tcb hTcb with
           ⟨_, ht0, -, hB'⟩ | ⟨hH, hAtA⟩
         · rw [hB'] at hBind
-          cases hN : heldPopOwner? ht0.schedContextBinding n with
+          cases hN : SeLe4n.ThreadId.linkNorm (heldPopOwner? ht0.schedContextBinding n) with
           | none => rw [hN] at hBind; cases hBind
           | some outer =>
             rw [hN] at hBind
-            rw [(heldPopOwner?_some hN).2] at hOutV
+            rw [(heldPopOwner?_some (SeLe4n.ThreadId.of_linkNorm_eq_some hN)).2] at hOutV
             simp only [donationReturnBinding, SchedContextBinding.donated.injEq] at hBind
             exact (outerCallerAcceptable_some_char _ holder v outer hOutV).1 hBind.2
         · obtain ⟨hResEq, _⟩ := donatedContextIsOwnerFrameHead_cancelledCallerDonation? st v tcbV
@@ -412,7 +412,7 @@ theorem returnDonationToCancelledCaller_no_donation_to_victim
           -- up `.donated scId0 outer` -- where `outerCallerAcceptable` has already
           -- decided `outer ≠ v` (`outerNeTarget`), so neither arm is a donation
           -- naming the cancelled caller.
-          rw [hOwn hH hV] at hBind
+          rw [hOwn hH hV, replyStackOuterCaller?_linkNorm hResN] at hBind
           cases hN : n with
           | none => rw [hN] at hBind; cases hBind
           | some outer =>
@@ -550,8 +550,8 @@ moves a reply-waiter link (`cancelReplyPrefix_linkFrame`) — and no other key. 
 theorem cancelReplyUnlink_objects_ne (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
     (hInv : st.objects.invExt) (k : SeLe4n.ObjId) (hNe : k ≠ v.toObjId)
     (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkPrev : ∀ p, SeLe4n.ThreadId.ofOptCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkNext : ∀ n, SeLe4n.ThreadId.ofOptCode (st.replyNextCode v) = some n → k ≠ n.toObjId) :
+    (hkPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
+    (hkNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId) :
     ((Lifecycle.Suspend.consumeReplyLink
         (Lifecycle.Suspend.restoreToReadyCancelled
           (cutThreadReplyFrameOut
@@ -603,8 +603,8 @@ theorem cancelIpcBlocking_replyArm_noDonation_tcb_frame (st : SystemState)
     (hNoDonation : Lifecycle.Suspend.cancelledCallerDonation? st v tcbV = none)
     (k : SeLe4n.ObjId) (t0 : TCB) (hNe : k ≠ v.toObjId)
     (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkPrev : ∀ p, SeLe4n.ThreadId.ofOptCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkNext : ∀ n, SeLe4n.ThreadId.ofOptCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
+    (hkPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
+    (hkNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).objects[k]? = some (.tcb t0) := by
   have hArm : Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
@@ -701,8 +701,8 @@ theorem cancelIpcBlocking_replyArm_tcb_frame (st : SystemState)
     (k : SeLe4n.ObjId) (t0 : TCB)
     (hkV : k ≠ v.toObjId) (hkHolder : k ≠ holder.toObjId)
     (hkServer : ∀ s, tcbV.blockingServer? = some s → k ≠ s.toObjId)
-    (hkReplyPrev : ∀ p, SeLe4n.ThreadId.ofOptCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
-    (hkReplyNext : ∀ n, SeLe4n.ThreadId.ofOptCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
+    (hkReplyPrev : ∀ p, SeLe4n.ThreadId.ofLinkCode (st.replyPrevCode v) = some p → k ≠ p.toObjId)
+    (hkReplyNext : ∀ n, SeLe4n.ThreadId.ofLinkCode (st.replyNextCode v) = some n → k ≠ n.toObjId)
     (hPre : st.objects[k]? = some (.tcb t0)) :
     (Lifecycle.Suspend.cancelIpcBlocking st v tcbV).objects[k]? = some (.tcb t0) := by
   have hArm : Lifecycle.Suspend.cancelIpcBlocking st v tcbV =
@@ -897,7 +897,7 @@ theorem returnDonationToCancelledCaller_leaves_donated_at_depth_two
   obtain ⟨_, hOwn, _⟩ := returnDonatedSchedContext_tcb_binding_cases _ st' holder scId v
     (some outer) hObjInv hPop v.toObjId t' hk'
   refine ⟨t', (SystemState.getTcb?_eq_some_iff st' v t').mpr hk', ?_⟩
-  simpa [donationReturnBinding] using
+  simpa [donationReturnBinding, replyStackOuterCaller?_linkNorm hRes] using
     hOwn (fun hx => hNe (SeLe4n.ThreadId.toObjId_injective v holder hx)) rfl
 
 -- ============================================================================

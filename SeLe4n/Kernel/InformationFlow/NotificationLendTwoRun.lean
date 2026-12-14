@@ -371,7 +371,7 @@ theorem bindWrites_runQueueRefined_pair (st : SystemState) (id : SeLe4n.ObjId)
 def bindPerformBody (st : SystemState) (vS : SeLe4n.ValidObjId) (vT : SeLe4n.ValidThreadId)
     (sc : SchedContext) (tcb : TCB)
     (pf : st.rewriteAdmissible vS.val
-      (.schedContext (bindContextWrite sc st.machine.timer (SeLe4n.ThreadId.optCode (some vT.val))))) :
+      (.schedContext (bindContextWrite sc st.machine.timer (SeLe4n.ThreadId.linkCode (some vT.val))))) :
     SystemState :=
   let st2 := (st.rewriteObject vS.val _ pf).updateTcb vT.val
     (bindThreadWrite (SchedContextBinding.scCode (.bound ⟨vS.val.toNat⟩)))
@@ -568,9 +568,10 @@ theorem schedContextDonateAdmitted_pair {s₁ s₂ : SystemState} (vS : SeLe4n.V
       st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vS.val) = some sc →
       sc.boundThreadCode ≠ 0 → threadWordShown ctx observer sc.boundThreadCode = true := by
     intro st hB sc h hne
-    obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hne
-    have e := hB.2.1 _ sc ⟨k⟩ ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp h) hk
-    rw [hk, show k.succ = (SeLe4n.ThreadId.mk k).val + 1 from rfl, threadWordShown_val_succ]
+    have e := hB.2.1 _ sc ⟨sc.boundThreadCode⟩ ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp h)
+      (by simp [SeLe4n.ThreadId.linkIs, hne])
+    rw [show sc.boundThreadCode = (SeLe4n.ThreadId.mk sc.boundThreadCode).val from rfl,
+      threadWordShown_val _ _ _ hne]
     unfold threadObservable; rw [e]; exact hS
   have hTc : ∀ (st : SystemState), bindingLabelsEqual ctx st → ∀ tcb,
       st.getTcb? vT.val = some tcb →

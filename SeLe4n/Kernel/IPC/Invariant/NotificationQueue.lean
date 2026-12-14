@@ -304,11 +304,11 @@ theorem notificationWaiterConsistent_of_headPop {st st' : SystemState}
         cases hnx : htcb.ntfnNext with
         | none => simp
         | some b => simp [hTailSome]
-      · rw [Notification.withHeadPopped_waitHead] at hb
+      · rw [Notification.withHeadPopped_waitHead, TCB.linkNorm_ntfnNext] at hb
         obtain ⟨hbh, tb, hTb, hBb, _⟩ := hSucc b hb
         obtain ⟨tb', hTb', hI, _⟩ := hCorr b tb hTb hbh
         exact ⟨tb', hTb', hI.trans hBb⟩
-      · rw [Notification.withHeadPopped_waitTail] at ht
+      · rw [Notification.withHeadPopped_waitTail, TCB.linkNorm_ntfnNext] at ht
         cases hnx : htcb.ntfnNext with
         | none => rw [hnx] at ht; simp at ht
         | some b =>
@@ -338,7 +338,7 @@ theorem notificationWaiterConsistent_of_headPop {st st' : SystemState}
       rw [hN] at hN0; cases hN0
       refine ⟨_, hPostN, ?_, fun hnone => ?_, fun b hb => ?_⟩
       · by_cases hs : htcb.ntfnNext = some tid
-        · exact Or.inl (by rw [Notification.withHeadPopped_waitHead, hs])
+        · exact Or.inl (by rw [Notification.withHeadPopped_waitHead, TCB.linkNorm_ntfnNext, hs])
         · rcases hPrev with hh | ⟨a, ta, ha, hTa, hBa, hNa⟩
           · rw [hHead] at hh; cases hh; exact absurd rfl hth
           · by_cases hah : a = h
@@ -346,7 +346,7 @@ theorem notificationWaiterConsistent_of_headPop {st st' : SystemState}
             · obtain ⟨ta', hTa', hIa, hNa', _⟩ := hCorr a ta hTa hah
               exact Or.inr ⟨a, ta', (hP1 hs).trans ha, hTa', hIa.trans hBa, hNa'.trans hNa⟩
       · have ht := hTailT (hNx ▸ hnone)
-        rw [Notification.withHeadPopped_waitTail]
+        rw [Notification.withHeadPopped_waitTail, TCB.linkNorm_ntfnNext]
         cases hnx : htcb.ntfnNext with
         | none => rw [hTailH hnx] at ht; cases ht; exact absurd rfl hth
         | some b => simp only [Option.isSome_some, ↓reduceIte]; exact ht
@@ -358,7 +358,7 @@ theorem notificationWaiterConsistent_of_headPop {st st' : SystemState}
           rw [hTb] at hTb'; cases hTb'; rw [hPb] at hPb'; cases hPb'; exact hth rfl
         obtain ⟨tb', hTb', hIb, _, hPb1, _⟩ := hCorr b tb hTb hbh
         refine ⟨?_, tb', hTb', hIb.trans hBb, (hPb1 hns).trans hPb⟩
-        rw [Notification.withHeadPopped_waitHead]; exact hns
+        rw [Notification.withHeadPopped_waitHead, TCB.linkNorm_ntfnNext]; exact hns
     · have hs := hNotSuccOfOther tid tx oid hPre hBx hO
       have hEq := hPresX tid tx hPre hth hs
       rw [hPt] at hEq; cases hEq
@@ -387,7 +387,7 @@ theorem notificationWaiterConsistent_of_headPop {st st' : SystemState}
         | @next a b ta hRa hTa hNx ih =>
           by_cases hah : a = h
           · subst hah; rw [hT] at hTa; cases hTa
-            exact Or.inr (.head hPostN (by rw [Notification.withHeadPopped_waitHead, hNx]))
+            exact Or.inr (.head hPostN (by rw [Notification.withHeadPopped_waitHead, TCB.linkNorm_ntfnNext, hNx]))
           · rcases ih with e | hRa'
             · exact absurd e hah
             · obtain ⟨ta', hTa', _, hNa', _⟩ := hCorr a ta hTa hah
@@ -405,7 +405,7 @@ theorem notificationWaiterConsistent_of_headPop {st st' : SystemState}
   · by_cases hO : oid = nid
     · subst hO
       rw [hPostN] at hPn; cases hPn
-      rw [Notification.withHeadPopped_waitHead] at hHd
+      rw [Notification.withHeadPopped_waitHead, TCB.linkNorm_ntfnNext] at hHd
       obtain ⟨hdh, _⟩ := hSucc hd hHd
       obtain ⟨_, _, _, _, _, hP2⟩ := hCorrB hd tcb hPt hdh
       exact hP2 hHd
@@ -433,7 +433,7 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
     {nid : SeLe4n.ObjId} {ntfn : Notification} {w : SeLe4n.ThreadId} {wtcb : TCB}
     (hInv : notificationWaiterConsistent st)
     (hN : st.objects[nid]? = some (.notification ntfn))
-    (hW : st.objects[w.toObjId]? = some (.tcb wtcb))
+    (hW : st.objects[w.toObjId]? = some (.tcb wtcb)) (hw0 : w ≠ ⟨0⟩)
     (hWNB : ∀ oid, wtcb.ipcState ≠ .blockedOnNotification oid)
     (hPostN : st'.objects[nid]? = some (.notification (ntfn.withWaiterAppended w)))
     (hPostW : ∃ tw, st'.objects[w.toObjId]? = some (.tcb tw) ∧
@@ -501,8 +501,8 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
   · by_cases hO : oid = nid
     · subst hO
       rw [hPostN] at hPn; cases hPn
-      refine ⟨by simp, fun x hx => ?_, fun x hx => ?_⟩
-      · rw [Notification.withWaiterAppended_waitHead] at hx
+      refine ⟨by simp [hw0], fun x hx => ?_, fun x hx => ?_⟩
+      · rw [Notification.withWaiterAppended_waitHead _ _ hw0] at hx
         cases hh : ntfn.waitHead with
         | none => rw [hh] at hx; cases hx; exact ⟨tw, hTw, hBw⟩
         | some h =>
@@ -510,7 +510,7 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
           obtain ⟨th, hTh, hBh⟩ := hHeadC h hh
           obtain ⟨t', hT', hI, _⟩ := hCorr h th (hNeW h th _ hTh hBh) hTh
           exact ⟨t', hT', hI.trans hBh⟩
-      · rw [Notification.withWaiterAppended_waitTail] at hx; cases hx
+      · rw [Notification.withWaiterAppended_waitTail _ _ hw0] at hx; cases hx
         exact ⟨tw, hTw, hBw, hNw⟩
     · have hOW : oid ≠ w.toObjId := by intro e; rw [e, hTw] at hPn; cases hPn
       have hOT : ∀ t, ntfn.waitTail = some t → oid ≠ t.toObjId := by
@@ -533,9 +533,9 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
     · subst htw
       rw [hTw] at hPt; cases hPt
       rw [hBw] at hB; cases hB
-      refine ⟨_, hPostN, ?_, fun _ => by simp, fun b hb => by rw [hNw] at hb; cases hb⟩
+      refine ⟨_, hPostN, ?_, fun _ => by simp [hw0], fun b hb => by rw [hNw] at hb; cases hb⟩
       cases hh : ntfn.waitHead with
-      | none => exact Or.inl (by simp [hh])
+      | none => exact Or.inl (by simp [hh, hw0])
       | some h =>
         have hts : ntfn.waitTail ≠ none := fun e => by rw [← hIff, hh] at e; cases e
         obtain ⟨t, ht⟩ := Option.ne_none_iff_exists'.mp hts
@@ -552,7 +552,7 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
         rw [hN] at hN0; cases hN0
         refine ⟨_, hPostN, ?_, fun hnone => ?_, fun b hb => ?_⟩
         · rcases hPrev with hh | ⟨a, ta, ha, hTa, hBa, hNa⟩
-          · exact Or.inl (by simp [hh])
+          · exact Or.inl (by simp [hh, hw0])
           · have haw := hNeW a ta _ hTa hBa
             have hat : ntfn.waitTail ≠ some a := by
               intro e; obtain ⟨tt, hTt, _, hNtt⟩ := hTailC a e
@@ -562,7 +562,7 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
         · by_cases hxt : ntfn.waitTail = some tid
           · rw [hNt hxt] at hnone; cases hnone
           · rw [hNeq hxt] at hnone; exact absurd (hTailT hnone) hxt
-        · rw [Notification.withWaiterAppended_waitHead]
+        · rw [Notification.withWaiterAppended_waitHead _ _ hw0]
           by_cases hxt : ntfn.waitTail = some tid
           · rw [hNt hxt] at hb; cases hb
             refine ⟨?_, tw, hTw, hBw, by rw [hPw, hxt]⟩
@@ -607,7 +607,7 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
       refine hu.transport (fun n1 h1 hN1 hH1 => ?_) (fun a _ ta hRa hTa hNx hRa' => ?_)
       · by_cases hO : o = nid
         · subst hO; rw [hN] at hN1; cases hN1
-          exact .head hPostN (by simp [hH1])
+          exact .head hPostN (by simp [hH1, hw0])
         · have hOW : o ≠ w.toObjId := by intro e; rw [e, hW] at hN1; cases hN1
           have hOT : ∀ t, ntfn.waitTail = some t → o ≠ t.toObjId := by
             intro t ht e
@@ -627,7 +627,7 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
       rw [hTw] at hPt; cases hPt
       rw [hBw] at hB; cases hB
       cases hh : ntfn.waitHead with
-      | none => exact .head hPostN (by simp [hh])
+      | none => exact .head hPostN (by simp [hh, hw0])
       | some h =>
         have hts : ntfn.waitTail ≠ none := fun e => by rw [← hIff, hh] at e; cases e
         obtain ⟨t, ht⟩ := Option.ne_none_iff_exists'.mp hts
@@ -643,7 +643,7 @@ theorem notificationWaiterConsistent_of_append {st st' : SystemState}
   · by_cases hO : oid = nid
     · subst hO
       rw [hPostN] at hPn; cases hPn
-      rw [Notification.withWaiterAppended_waitHead] at hHd
+      rw [Notification.withWaiterAppended_waitHead _ _ hw0] at hHd
       cases hh : ntfn.waitHead with
       | none =>
         rw [hh] at hHd; simp only [Option.getD_none, Option.some.injEq] at hHd; subst hHd

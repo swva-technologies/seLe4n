@@ -319,7 +319,7 @@ private def sr017_suspendBoundSchedContext : IO Unit := do
   let scId : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofNat 50
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨1000⟩, period := ⟨10000⟩,
-    budgetRemaining := ⟨1000⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩) }
+    budgetRemaining := ⟨1000⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩) }
   let tcb := { mkTcb 1 .Ready with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
   let st := mkState [(⟨1⟩, .tcb tcb), (⟨50⟩, .schedContext sc)]
   match bootSuspendThread st ⟨tid, by decide⟩ with
@@ -467,7 +467,7 @@ private def sr022_cancelBoundDonationClearsBinding : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let scId : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofNat 100
   let sc : SeLe4n.Kernel.SchedContext :=
-    { scId := scId, boundThreadCode := SeLe4n.ThreadId.optCode (some tid),
+    { scId := scId, boundThreadCode := SeLe4n.ThreadId.linkCode (some tid),
       budget := ⟨1000⟩, period := ⟨1000⟩,
       budgetRemaining := ⟨1000⟩, isActive := true, refillTailCount := 0 }
   let tcb := { mkTcb 1 .Ready with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId), scBindingOwnerCode := 0 }
@@ -679,7 +679,7 @@ private def sr027d_resumeThreadPipBoostMatchesGraph : IO Unit := do
 private def sr028_restoreToReadyClearsIpcFields : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let tcb := (TCB.setIpcState { mkTcb 1 .Ready with
-    queuePrevCode := SeLe4n.ThreadId.optCode (some ⟨3⟩), queueNextCode := SeLe4n.ThreadId.optCode (some ⟨4⟩),
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), queueNextCode := SeLe4n.ThreadId.linkCode (some ⟨4⟩),
     queuePPrevCode := 1,
     -- `v0.35.134`: the fifth field `TCB.restoredToReady` clears was asserted by
     -- nothing, which is how the frozen mirror came to omit it for as long as it
@@ -791,7 +791,7 @@ beyond hygiene: left set, `replyIsStashed` keeps that Reply permanently in use. 
 private def sr032_frozenResumeClearsEveryRestoredField : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let stale := (TCB.setIpcState { mkTcb 1 .Inactive with
-    queuePrevCode := SeLe4n.ThreadId.optCode (some ⟨3⟩), queueNextCode := SeLe4n.ThreadId.optCode (some ⟨4⟩),
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), queueNextCode := SeLe4n.ThreadId.linkCode (some ⟨4⟩),
     queuePPrevCode := 1,
     pendingReceiveReplyCode := SeLe4n.ReplyId.optCode (some ⟨7⟩) } (.blockedOnSend ⟨50⟩))
   -- The retired clear leaves four of the five fields set, so the assertions
@@ -1028,7 +1028,7 @@ private def sr040_liveFrozenSuspendAgree : IO Unit := do
   let scBound : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨1000⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩), isActive := true }
   let scYield : SeLe4n.Kernel.SchedContext := {
     scId := SeLe4n.SchedContextId.ofNat 60, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨1000⟩,
@@ -1047,7 +1047,7 @@ private def sr040_liveFrozenSuspendAgree : IO Unit := do
     | some (.tcb t), some (.schedContext b), some (.schedContext y),
         some (.tcb ft), some (.schedContext fb), some (.schedContext fy) =>
       expect "SR-040 the live suspend keeps the bound context"
-        (b.boundThreadCode == SeLe4n.ThreadId.optCode (some tid) && b.isActive &&
+        (b.boundThreadCode == SeLe4n.ThreadId.linkCode (some tid) && b.isActive &&
           t.scBindingScCode == SeLe4n.Kernel.SchedContextBinding.scCode
             (.bound (SeLe4n.SchedContextId.ofNat 50)) && t.scBindingOwnerCode == 0)
       expect "SR-040 the frozen suspend keeps it the same way"
@@ -1414,7 +1414,7 @@ private def sr048_stallWaitsForTheRemoteSave : IO Unit := do
 -- WS-ZA ZA6.29: the yieldTo invocation
 -- ============================================================================
 
-/-- Context 50, bound to thread 2, with 7 units consumed; `yieldFrom` names its
+/-- Context 50, bound to thread 2 (its link word is the id), with 7 units consumed; `yieldFrom` names its
 earlier yielder (`0` for none). -/
 private def yieldToContext (bound : Nat) (yieldFrom : Nat := 0) : SeLe4n.Kernel.SchedContext :=
   { scId := SeLe4n.SchedContextId.ofNat 50, budget := ⟨1000⟩, period := ⟨10000⟩,
@@ -1425,7 +1425,7 @@ private def yieldToContext (bound : Nat) (yieldFrom : Nat := 0) : SeLe4n.Kernel.
 thread 2 ready and queued there at priority `targetPrio` (state `targetState`),
 bound to context 50; thread 1 linked to the context when `linked`. -/
 private def yieldToState (caller : Nat) (mcp : Nat := 0xFF) (targetPrio : Nat := 10)
-    (targetState : ThreadState := .Ready) (bound : Nat := 3) (linked : Bool := false)
+    (targetState : ThreadState := .Ready) (bound : Nat := 2) (linked : Bool := false)
     (callerYieldTo : Nat := 0) : SystemState :=
   let callerTcb := { mkTcb caller .Running 10 with
     maxControlledPriority := ⟨mcp⟩, yieldToCode := callerYieldTo }
@@ -1527,7 +1527,7 @@ the caller, a target above the caller's MCP, a caller with a pending yield. -/
 private def sr053_yieldToRefusals : IO Unit := do
   expect "SR-053 an unbound context is refused" (isIllegalState (yieldToOn (yieldToState 1 (bound := 0))))
   expect "SR-053 a context bound to the caller is refused"
-    (isIllegalState (yieldToOn (yieldToState 1 (bound := 2))))
+    (isIllegalState (yieldToOn (yieldToState 1 (bound := 1))))
   expect "SR-053 a target above the caller's MCP is refused"
     (isIllegalState (yieldToOn (yieldToState 1 (mcp := 5))))
   expect "SR-053 a caller with a pending yield is refused"
@@ -1582,7 +1582,7 @@ private def exhaustedBoundParts (state : ThreadState) : TCB × SeLe4n.Kernel.Sch
   let sc : SeLe4n.Kernel.SchedContext := {
     scId := scId, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨0⟩, refillHeadPresent := true, refillHeadAmount := 1000,
-    refillHeadEligibleAt := 5000, boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩) }
+    refillHeadEligibleAt := 5000, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩) }
   let tcb := { mkTcb 1 state with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scId),
     scBindingOwnerCode := 0 }

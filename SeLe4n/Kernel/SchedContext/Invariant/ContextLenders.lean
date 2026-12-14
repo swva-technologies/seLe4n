@@ -649,7 +649,7 @@ theorem contextStacksShrink_bindingViewsGrow_storeTcb {ctx : LabelingContext}
     (hT : ∀ s : SeLe4n.SchedContextId, tcb'.scBindingScCode = s.val + 1 →
       ctx.threadLabelOf t0 = ctx.objectLabelOf s.toObjId)
     (hO : ∀ (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId), tcb'.scBindingScCode = s.val + 1 →
-      tcb'.scBindingOwnerCode = o.val + 1 → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId) :
+      SeLe4n.ThreadId.linkIs tcb'.scBindingOwnerCode o = true → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId) :
     contextStacksShrink st st' ∧ bindingViewsGrow ctx st st' :=
   ⟨contextStacksShrink_storeObject_other hInv h (fun _ e => by cases e) (fun _ e => by cases e),
    bindingViewsGrow_of_tcbSlot (objBindingWords_storeObject_ne hInv h)
@@ -674,7 +674,7 @@ theorem contextStacksShrink_bindingViewsGrow_storeSchedContext {ctx : LabelingCo
     {st st' : SystemState} {s0 : SeLe4n.SchedContextId} {sc' : SchedContext}
     (hInv : st.objects.invExt) (h : storeObject s0.toObjId (.schedContext sc') st = .ok ((), st'))
     (hH : ∀ r, sc'.scReply = some r → OnContextStackView st s0 r)
-    (hC : ∀ t : SeLe4n.ThreadId, sc'.boundThreadCode = t.val + 1 →
+    (hC : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.linkIs sc'.boundThreadCode t = true →
       ctx.threadLabelOf t = ctx.objectLabelOf s0.toObjId) :
     contextStacksShrink st st' ∧ bindingViewsGrow ctx st st' :=
   ⟨contextStacksShrink_storeSchedContext hInv h hH,

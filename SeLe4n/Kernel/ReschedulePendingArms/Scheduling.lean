@@ -1117,7 +1117,7 @@ theorem schedContextBindPerform_stepCovers (st : SystemState) (vScId : SeLe4n.Va
     (SystemState.getSchedContext?_eq_some_iff st _ sc).mp hSc
   have hAdm : st.rewriteAdmissible vScId.val (.schedContext
       { sc.releaseReadyHead st.machine.timer with
-        boundThreadCode := SeLe4n.ThreadId.optCode (some vTid.val)
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val)
         }) :=
     SystemState.rewriteAdmissible_schedContext hSc _
   have hInv1 := SystemState.rewriteObject_preserves_objects_invExt st _ _ hAdm hObjInv

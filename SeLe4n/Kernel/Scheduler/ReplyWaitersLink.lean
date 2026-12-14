@@ -57,11 +57,12 @@ structure LinkStep (V0 V : ReplyViews) (w s : ThreadId) (vw0 vs0 : ReplyView) : 
   hS0 : V0 s.toObjId = some vs0
   hSn : vs0.server = none
   hne : w ≠ s
+  hw0 : w ≠ ⟨0⟩
   hW : V w.toObjId = some { vw0 with server := some s, prevCode := 0, nextCode := vs0.headCode }
-  hS : V s.toObjId = some { vs0 with headCode := ThreadId.optCode (some w), count := vs0.count + 1 }
-  hH : ∀ x, ThreadId.ofOptCode vs0.headCode = some x → ∃ vx, V0 x.toObjId = some vx ∧
-    V x.toObjId = some { vx with prevCode := ThreadId.optCode (some w) }
-  hO : ∀ y : ThreadId, y ≠ w → y ≠ s → ThreadId.ofOptCode vs0.headCode ≠ some y →
+  hS : V s.toObjId = some { vs0 with headCode := ThreadId.linkCode (some w), count := vs0.count + 1 }
+  hH : ∀ x, ThreadId.ofLinkCode vs0.headCode = some x → ∃ vx, V0 x.toObjId = some vx ∧
+    V x.toObjId = some { vx with prevCode := ThreadId.linkCode (some w) }
+  hO : ∀ y : ThreadId, y ≠ w → y ≠ s → ThreadId.ofLinkCode vs0.headCode ≠ some y →
     V y.toObjId = V0 y.toObjId
 
 namespace LinkStep
@@ -75,13 +76,13 @@ theorem off_w (L : LinkStep V0 V w s vw0 vs0) {y : ThreadId} (hy : y ≠ w) :
     ∀ v v0, V y.toObjId = some v → V0 y.toObjId = some v0 →
       v.server = v0.server ∧ v.nextCode = v0.nextCode ∧
       (y ≠ s → v.headCode = v0.headCode ∧ v.count = v0.count) ∧
-      (ThreadId.ofOptCode vs0.headCode ≠ some y → v.prevCode = v0.prevCode) := by
+      (ThreadId.ofLinkCode vs0.headCode ≠ some y → v.prevCode = v0.prevCode) := by
   by_cases hys : y = s
   · subst hys
     refine ⟨by rw [L.hS, L.hS0]; simp, fun v v0 hv hv0 => ?_⟩
     rw [L.hS] at hv; rw [L.hS0] at hv0; cases hv; cases hv0
     exact ⟨rfl, rfl, fun h => absurd rfl h, fun _ => rfl⟩
-  by_cases hyh : ThreadId.ofOptCode vs0.headCode = some y
+  by_cases hyh : ThreadId.ofLinkCode vs0.headCode = some y
   · obtain ⟨vx, hx0, hx⟩ := L.hH y hyh
     refine ⟨by rw [hx, hx0]; simp, fun v v0 hv hv0 => ?_⟩
     rw [hx] at hv; rw [hx0] at hv0; cases hv; cases hv0
@@ -121,7 +122,7 @@ variable {V0 V : ReplyViews} {w s : ThreadId} {vw0 vs0 : ReplyView}
 /-- The members of a queue other than `s`'s, and of `s`'s other than its old
 head, keep their views across the link. -/
 theorem view_eq_of_waiter (L : LinkStep V0 V w s vw0 vs0) {y s' : ThreadId}
-    (hy : V0.waiterOf y s') (hh : ThreadId.ofOptCode vs0.headCode ≠ some y) :
+    (hy : V0.waiterOf y s') (hh : ThreadId.ofLinkCode vs0.headCode ≠ some y) :
     V y.toObjId = V0 y.toObjId := by
   obtain ⟨vy, hvy, hb⟩ := hy
   refine L.hO y (fun e => ?_) (fun e => ?_) hh
@@ -130,14 +131,14 @@ theorem view_eq_of_waiter (L : LinkStep V0 V w s vw0 vs0) {y s' : ThreadId}
 
 /-- `s`'s old head is a waiter of `s`. -/
 theorem head_waiter (L : LinkStep V0 V w s vw0 vs0) (hc : V0.consistent) {h : ThreadId}
-    (hh : ThreadId.ofOptCode vs0.headCode = some h) : V0.waiterOf h s := by
+    (hh : ThreadId.ofLinkCode vs0.headCode = some h) : V0.waiterOf h s := by
   obtain ⟨l, hQ⟩ := hc.1 s vs0 L.hS0
   exact queue_waiter hQ (chain_head_mem (hh ▸ hQ.1))
 
 /-- A waiter of a server other than `s` is not `s`'s old head. -/
 theorem head_ne_of_waiter (L : LinkStep V0 V w s vw0 vs0) (hc : V0.consistent)
     {y s' : ThreadId} (hy : V0.waiterOf y s') (hs' : s' ≠ s) :
-    ThreadId.ofOptCode vs0.headCode ≠ some y := fun hh => by
+    ThreadId.ofLinkCode vs0.headCode ≠ some y := fun hh => by
   obtain ⟨v, hv, hb⟩ := L.head_waiter hc hh
   obtain ⟨v', hv', hb'⟩ := hy
   rw [hv] at hv'; cases hv'; rw [hb] at hb'; exact hs' (Option.some.inj hb').symm
@@ -151,10 +152,12 @@ variable {V0 V : ReplyViews} {w s : ThreadId} {vw0 vs0 : ReplyView}
 /-- `s`'s queue after the link: `w` in front of the old one. -/
 theorem queue_s (L : LinkStep V0 V w s vw0 vs0) {l : List ThreadId}
     (hQ : V0.queue s vs0 l) :
-    V.queue s { vs0 with headCode := ThreadId.optCode (some w), count := vs0.count + 1 }
+    V.queue s { vs0 with headCode := ThreadId.linkCode (some w), count := vs0.count + 1 }
       (w :: l) := by
   have hwl : w ∉ l := not_mem_queue_of_server_none hQ L.hW0 L.hWn
-  refine ⟨⟨by simp, _, L.hW, by simp, ?_⟩, by simp [hQ.2.1], List.nodup_cons.mpr ⟨hwl, hQ.2.2.1⟩,
+  have hww : ThreadId.ofLinkCode (ThreadId.linkCode (some w)) = some w :=
+    ThreadId.ofLinkCode_linkCode _ (by simp [L.hw0])
+  refine ⟨⟨hww, _, L.hW, by simp, ?_⟩, by simp [hQ.2.1], List.nodup_cons.mpr ⟨hwl, hQ.2.2.1⟩,
     fun x => ?_⟩
   · have hC := hQ.1
     cases l with
@@ -163,7 +166,7 @@ theorem queue_s (L : LinkStep V0 V w s vw0 vs0) {l : List ThreadId}
       obtain ⟨hh, vh, hvh0, -, hR⟩ := hC
       obtain ⟨vx, hx0, hx⟩ := L.hH h hh
       rw [hvh0] at hx0; cases hx0
-      refine ⟨hh, _, hx, by simp, chain_congr hR fun y hy => ?_⟩
+      refine ⟨hh, _, hx, hww, chain_congr hR fun y hy => ?_⟩
       have hnd := hQ.2.2.1
       refine L.view_eq_of_waiter (queue_waiter hQ (List.mem_cons_of_mem _ hy)) (fun e => ?_)
       rw [hh] at e; cases e

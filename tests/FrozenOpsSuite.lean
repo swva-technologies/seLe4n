@@ -113,7 +113,7 @@ private def fo004b_endpointReplyConsumesLink : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB := (TCB.setIpcState { mkTcb 2 with
     replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   -- The replier is a live TCB: the reply's provenance is read from the thread
   -- that composed it, so an unresolvable one is refused (SM9.D audit).
   let fst := mkFrozenState
@@ -151,9 +151,9 @@ private def fo004c_replyToStackHeadPopsDonation : IO Unit := do
   -- The passive server holds the caller's context by donation, and the context
   -- heads the reply stack at `rid` — the live depth-1 `Call` shape.
   let serverTcb : TCB := { mkTcb 3 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId ⟨2⟩), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId ⟨2⟩) }
-  let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨3⟩), scReply := some rid }
+  let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), scReply := some rid }
   let replyObj : SeLe4n.Kernel.Reply :=
-    { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩), prev := none, next := some (.head scId) }
+    { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩), prev := none, next := some (.head scId) }
   let fst := mkFrozenState
     [(⟨2⟩, .tcb callerTcb), (⟨3⟩, .tcb serverTcb), (⟨9⟩, .tcb (mkTcb 9)),
      (scId.toObjId, .schedContext sc), (rid.toObjId, .reply replyObj)]
@@ -201,9 +201,9 @@ private def fo004e_replyDeschedulesTheServer : IO Unit := do
   let callerTcb : TCB := (TCB.setIpcState { mkTcb 2 with
     replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
   let serverTcb : TCB := { mkTcb 3 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId ⟨2⟩), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId ⟨2⟩) }
-  let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨3⟩), scReply := some rid }
+  let sc : SeLe4n.Kernel.SchedContext := { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), scReply := some rid }
   let replyObj : SeLe4n.Kernel.Reply :=
-    { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩), prev := none, next := some (.head scId) }
+    { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩), prev := none, next := some (.head scId) }
   let st0 := mkFrozenState
     [(⟨2⟩, .tcb callerTcb), (⟨3⟩, .tcb serverTcb),
      (scId.toObjId, .schedContext sc), (rid.toObjId, .reply replyObj)]
@@ -253,7 +253,7 @@ private def fo004f_replyRevertsPriorityInheritance : IO Unit := do
   let stillWaiting : TCB := ((mkTcb 4 150).setIpcState (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
   -- The server's own priority is 10; it has inherited 200 from ⟨2⟩.
   let serverTcb : TCB := { mkTcb 3 10 with pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) }
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   let st0 := mkFrozenState
     [(⟨2⟩, .tcb answered), (⟨3⟩, .tcb serverTcb), (⟨4⟩, .tcb stillWaiting),
      (rid.toObjId, .reply replyObj)]
@@ -293,7 +293,7 @@ The control replies to the SAME state with a server recorded, so the delivery is
 known to be the same one either way. -/
 private def frozenReplyAnswersAnUnrecordedCaller : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   let mkState (server? : Option SeLe4n.ThreadId) : FrozenSystemState :=
     mkFrozenState
       [(⟨2⟩, .tcb (TCB.setIpcState { mkTcb 2 with
@@ -331,7 +331,7 @@ private def fo004d_replyOffStackNeedsNoPop : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB := (TCB.setIpcState { mkTcb 2 with
     replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   let fst := mkFrozenState
     [(⟨2⟩, .tcb callerTcb), (⟨3⟩, .tcb (mkTcb 3)), (rid.toObjId, .reply replyObj)]
   let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
@@ -357,7 +357,7 @@ private def fo005_replyDelegatedReplier : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB :=
     (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   -- ⟨99⟩ is a live thread that is simply *not* the recorded server — which is
   -- what delegation means.  It was absent from the map before, which made the
   -- reply's provenance read the empty default rather than the composer's.
@@ -381,7 +381,7 @@ private def fo005b_replyWrongPresentedCap : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB :=
     (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   let fst := mkFrozenState [(⟨2⟩, .tcb callerTcb), (rid.toObjId, .reply replyObj)]
   let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
   -- replier presents ⟨999⟩, NOT the caller's forward link rid (⟨505⟩) → rejected.
@@ -416,7 +416,7 @@ private def frozenBudgetTickPlacesExhaustedContext : IO Unit := do
   let spent : SeLe4n.Kernel.SchedContext :=
     { scId := scId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨0⟩,
       refillHeadPresent := true, refillHeadAmount := 100, refillHeadEligibleAt := 1000,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩) }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩) }
   let run (sc : SeLe4n.Kernel.SchedContext) : Except KernelError FrozenSystemState :=
     let fst := mkFrozenState [(⟨1⟩, .tcb tcb), (scId.toObjId, .schedContext sc)]
     let fst := { fst with scheduler := { fst.scheduler with current := some ⟨1⟩ } }
@@ -898,7 +898,7 @@ private def frozenDeliveryIsHonest : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨505⟩
   let callerTcb : TCB :=
     (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply ⟨10⟩ (some ⟨3⟩)))
-  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+  let replyObj : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
   let fstRep := mkFrozenState [(⟨2⟩, .tcb callerTcb), (rid.toObjId, .reply replyObj)]
   let msg : IpcMessage := { registers := #[], badge := Badge.ofNatMasked 0 }
   expect "FO-023: an unresolvable reply source is refused, not defaulted"
@@ -998,7 +998,7 @@ private def frozenBoundNotificationDelivery : IO Unit := do
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some bound, tail := some bound })
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      boundTCBCode := SeLe4n.ThreadId.optCode (some bound) }
+      boundTCBCode := SeLe4n.ThreadId.linkCode (some bound) }
   let boundTcb : TCB :=
     (TCB.setIpcState { mkTcb 42 with queuePPrevCode := 1 } (.blockedOnReceive epId))
   let fst := mkFrozenState
@@ -1149,7 +1149,7 @@ private def diffScId : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofNat 66
 
 private def diffDonatedSc (head? : Option SeLe4n.ReplyId) : SeLe4n.Kernel.SchedContext :=
   { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some diffB), scReply := head?, isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some diffB), scReply := head?, isActive := true }
 
 /-- **WS-HP HP4.7**: a reservation the *answered caller* holds in its own right.
 
@@ -1160,7 +1160,7 @@ private def diffOwnScId : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofNat 6
 
 private def diffCallerOwnSc : SeLe4n.Kernel.SchedContext :=
   { scId := diffOwnScId, budget := ⟨80⟩, period := ⟨800⟩, budgetRemaining := ⟨40⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some diffA), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), isActive := true }
 
 /-! ### Comparing like layers
 
@@ -1236,7 +1236,7 @@ private def differentialNotificationSignalAgrees : IO Unit := do
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some diffA, tail := some diffA })
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      boundTCBCode := SeLe4n.ThreadId.optCode (some diffA) }
+      boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
   let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
   let ist := diffAddTcb (diffAddTcb (diffAddNotification
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ()) [(SeLe4n.Slot.ofNat 0, diffObjCap diffNotifId)]) diffEpId ep) diffNotifId ntfn) boundTcb) (diffTcb 63)
@@ -1335,7 +1335,7 @@ which FO-038's unbound fixture could not see (PR #886 review). -/
 private def differentialNotificationWaitParksBoundAgrees : IO Unit := do
   let ntfn : Notification :=
     { state := .idle, 
-      hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := SeLe4n.ThreadId.optCode (some diffA) }
+      hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
   let ist := diffAddTcb
     (diffAddNotification (diffAddCSpace (mkEmptyIntermediateState ()) [(SeLe4n.Slot.ofNat 0, diffObjCap diffNotifId)])
       diffNotifId ntfn) (diffTcb 62)
@@ -1357,7 +1357,7 @@ not endpoint-parked). -/
 private def differentialNotificationWaitConsumesBoundAgrees : IO Unit := do
   let ntfn : Notification :=
     { state := .active, 
-      hasPendingBadge := true, pendingWord := (SeLe4n.Badge.ofNatMasked 9), boundTCBCode := SeLe4n.ThreadId.optCode (some diffA) }
+      hasPendingBadge := true, pendingWord := (SeLe4n.Badge.ofNatMasked 9), boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
   let ist := diffAddTcb
     (diffAddNotification (diffAddCSpace (mkEmptyIntermediateState ()) [(SeLe4n.Slot.ofNat 0, diffObjCap diffNotifId)])
       diffNotifId ntfn) (diffTcb 62)
@@ -1493,7 +1493,7 @@ private def differentialEndpointReplyAgrees : IO Unit := do
   let caller : TCB := (TCB.setIpcState { diffTcb 62 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply diffEpId (some diffB)))
   let ist := diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) (diffTcb 63))
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA) }
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   -- Control: the reply really happens on both sides, so the agreement below is
   -- about a delivered reply rather than a shared refusal.
   expect "FO-031 control: the live reply succeeds (not a shared refusal)"
@@ -1511,7 +1511,7 @@ private def differentialEndpointReplyAgrees : IO Unit := do
   -- why naming that one as the counterpart overstated agreement here too.
   let delegatedLeg := diffAddReply (diffAddTcb (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) (diffTcb 63))
-    (diffTcb 65)) rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA) }
+    (diffTcb 65)) rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   expect "FO-031 control: the live leg accepts a DELEGATED replier"
     (liveReplyLeg diffDelegate diffA msg delegatedLeg.state).toOption.isSome
   expect "FO-031 control: and the BARE single-core reply refuses it"
@@ -1571,7 +1571,7 @@ private def differentialEndpointReplyOperationAgrees : IO Unit := do
   let server : TCB := { diffTcb 63 with pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) }
   let ist := diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA) }
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   -- Control: the operation really runs on both sides, so the agreement below is
   -- about a delivered reply rather than a shared refusal.
   expect "FO-041 control: the live reply operation succeeds"
@@ -1599,7 +1599,7 @@ private def differentialEndpointReplyOperationAgrees : IO Unit := do
     replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply diffEpId none))
   let ist' := diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) unrecorded) (diffTcb 63))
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA) }
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   expect "FO-041: both answer a caller with no recorded server"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze ist'))
@@ -1614,7 +1614,7 @@ private def differentialEndpointReplyOperationAgrees : IO Unit := do
   let boosted : TCB := { diffTcb 63 with pipBoostCode := SeLe4n.Priority.optCode (some ⟨200⟩) }
   let delegated := diffAddReply (diffAddTcb (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) boosted)
-    (diffTcb 65)) rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA) }
+    (diffTcb 65)) rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   expect "FO-041 control: the live spine accepts a DELEGATED replier"
     (liveReplySpine diffDelegate diffA msg delegated.state).toOption.isSome
   expect "FO-041 control: and so does the frozen composite"
@@ -1675,7 +1675,7 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
   -- ### Half one: the frame HEADS the context, so both sides pop.
   let heading := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA), next := some (.head diffScId) })
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
     diffScId (diffDonatedSc (some rid))
   expect "FO-042 control: the answered frame heads the donated context"
     (SeLe4n.Kernel.replyFrameHeadHolder? heading.state rid == some (diffScId, diffB))
@@ -1710,7 +1710,7 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
   -- ### Half two: the TRIGGERS DISAGREE.  Same donation, no stack frame.
   let unheaded := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA) })
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) })
     diffScId (diffDonatedSc none)
   expect "FO-042 control: the binding-driven reading FIRES here (the server is donated)"
     (match (freeze unheaded).getTcb? diffB with
@@ -1744,7 +1744,7 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound diffOwnScId), scBindingOwnerCode := 0 } (.blockedOnReply diffEpId (some diffB)))
   let bound := diffAddSchedContext (diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) ownCaller) server)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA), next := some (.head diffScId) })
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
     diffScId (diffDonatedSc (some rid))) diffOwnScId diffCallerOwnSc
   expect "FO-042 control: the trigger still fires on this state"
     (SeLe4n.Kernel.replyFrameHeadHolder? bound.state rid == some (diffScId, diffB)
@@ -1768,29 +1768,27 @@ private def differentialEndpointReplyDonationAgrees : IO Unit := do
       (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze bound))
       (liveWithTaint .reply diffB (SeLe4n.CPtr.ofNat 0)
         (liveReplySpine diffB diffA msg) bound.state))
-  -- ### Half four: the SENTINEL HOLDER.  A SchedContext bound to thread 0 is a
-  -- malformed state no live invariant admits — and `Model.freeze` would copy one
-  -- verbatim, which is what this surface's guards exist for.  The live pop
-  -- promotes the holder through `ThreadId.toValid?` and answers
-  -- `.invalidArgument`; the frozen one refuses on `holder.isReserved`, which is
-  -- the same condition in this surface's own vocabulary (`frozenLookupTcb` is
-  -- defined by it, and `isReserved` is exactly `= sentinel`).
-  let sentinelSc : SeLe4n.Kernel.SchedContext :=
-    { diffDonatedSc (some rid) with boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨0⟩) }
-  let sentinelHeld := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
+  -- ### Half four: NO HOLDER.  A context's bound-thread word is the holder's id
+  -- itself, 0 for none (seL4's `scTcb == NULL`), so a context bound to the
+  -- reserved thread 0 cannot be written: `linkCode (some ⟨0⟩)` is the unbound
+  -- word.  The control is the context whose word is 0: neither surface resolves a
+  -- holder for the frame it heads, and the two composites agree on what follows.
+  let unheldSc : SeLe4n.Kernel.SchedContext :=
+    { diffDonatedSc (some rid) with boundThreadCode := 0 }
+  let unheld := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA), next := some (.head diffScId) })
-    diffScId sentinelSc
-  expect "FO-042 control: the trigger resolves a SENTINEL holder on both surfaces"
-    (SeLe4n.Kernel.replyFrameHeadHolder? sentinelHeld.state rid == some (diffScId, ⟨0⟩)
-      && frozenReplyFrameHeadHolder? (freeze sentinelHeld) rid == some (diffScId, ⟨0⟩))
-  expect "FO-042: the live pop refuses a sentinel holder"
-    (liveReplySpine diffB diffA msg sentinelHeld.state).toOption.isNone
-  expect "FO-042: and the frozen composite refuses it with the same error"
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
+    diffScId unheldSc
+  expect "FO-042 control: a context bound to thread 0 is the unbound word"
+    (SeLe4n.ThreadId.linkCode (some (⟨0⟩ : SeLe4n.ThreadId)) == 0)
+  expect "FO-042 control: the trigger resolves no holder on both surfaces"
+    (SeLe4n.Kernel.replyFrameHeadHolder? unheld.state rid == none
+      && frozenReplyFrameHeadHolder? (freeze unheld) rid == none)
+  expect "FO-042: and the two composites agree on the unheld frame"
     (frozenRunAgrees unitResultAgrees
-      (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze sentinelHeld))
+      (frozenEndpointReplyWithDonationReturn diffB diffA rid msg (freeze unheld))
       (liveWithTaint .reply diffB (SeLe4n.CPtr.ofNat 0)
-        (liveReplySpine diffB diffA msg) sentinelHeld.state))
+        (liveReplySpine diffB diffA msg) unheld.state))
 
 /-- FO-043 (**WS-HP HP8.2**; reversed at WS-ZA ZA6.33): **a MIDDLE frame**, which
 is the only shape on which splicing and severing differ.
@@ -1850,11 +1848,11 @@ private def differentialEndpointReplyMiddleFrameSevers : IO Unit := do
   let chain := diffAddSchedContext (diffAddReply (diffAddReply (diffAddReply
     (diffAddTcb (diffAddTcb (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {})
       caller) server)
-    bottomRid { replyId := bottomRid, callerCode := SeLe4n.ThreadId.optCode (some diffDelegate),
+    bottomRid { replyId := bottomRid, callerCode := SeLe4n.ThreadId.linkCode (some diffDelegate),
                 next := some (.frame midRid) })
-    midRid { replyId := midRid, callerCode := SeLe4n.ThreadId.optCode (some diffA), prev := some bottomRid,
+    midRid { replyId := midRid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), prev := some bottomRid,
              next := some (.frame topRid) })
-    topRid { replyId := topRid, callerCode := SeLe4n.ThreadId.optCode (some diffB), prev := some midRid,
+    topRid { replyId := topRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), prev := some midRid,
              next := some (.head diffScId) })
     diffScId { diffDonatedSc (some topRid) with scReply := some topRid }
   -- The pre-state really is a three-frame stack, on both surfaces.
@@ -1992,7 +1990,7 @@ private def differentialEndpointReplyGivesAnsweredCaller : IO Unit := do
   let bystander : TCB := { diffTcb 65 with scBindingScCode := 0, scBindingOwnerCode := 0 }
   let st := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) caller) server) bystander)
-    rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA), next := some (.head diffScId) })
+    rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.head diffScId) })
     diffScId (diffDonatedSc (some rid))
   expect "FO-044 control: the answered frame heads the donated context"
     (SeLe4n.Kernel.replyFrameHeadHolder? st.state rid == some (diffScId, diffB))
@@ -2114,7 +2112,7 @@ private def differentialTaintedSignalAgrees : IO Unit := do
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some diffA, tail := some diffA })
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      boundTCBCode := SeLe4n.ThreadId.optCode (some diffA) }
+      boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
   let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
   let ist0 := diffAddTcb (diffAddTcb (diffAddNotification
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
@@ -2212,7 +2210,7 @@ private def differentialRemovalGuardRefusalsAgree : IO Unit := do
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let tcbB : TCB :=
     (TCB.setIpcState { diffTcb 63 with
-        queuePrevCode := SeLe4n.ThreadId.optCode (some diffA),
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA),
         queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)),
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let ep : Endpoint :=
@@ -2272,9 +2270,9 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
   -- ── (1) populated boundaries: an EMPTY queue, `pprev = .tcbNext` ──
   let tcbEmptyQ : TCB :=
     (TCB.setIpcState { diffTcb 62 with
-        queuePrevCode := SeLe4n.ThreadId.optCode (some diffB),
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffB),
         queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffB)),
-        queueNextCode := SeLe4n.ThreadId.optCode (some diffB) } (.blockedOnSend diffEpId))
+        queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnSend diffEpId))
   let epEmpty : Endpoint := (Endpoint.ofQueues {} {})
   let istEmpty := diffAddEndpoint (diffAddTcb (mkEmptyIntermediateState ()) tcbEmptyQ) diffEpId epEmpty
   expect "FO-046 control: the guard itself ADMITS an empty queue with a .tcbNext back-pointer"
@@ -2300,7 +2298,7 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let tailNamingIt : TCB :=
     (TCB.setIpcState { diffTcb 63 with
-        queuePrevCode := SeLe4n.ThreadId.optCode (some diffA),
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA),
         queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)),
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let epOneSided : Endpoint :=
@@ -2346,13 +2344,6 @@ private def rawFrozenNeighbourRead (st : FrozenSystemState) (t : SeLe4n.ThreadId
     : Option TCB :=
   st.getTcb? t
 
-/-- `.objectNotFound`, matched rather than compared, for the reason
-`refusesIllegalState` above is. -/
-private def refusesObjectNotFound {α : Type} (r : Except KernelError α) : Bool :=
-  match r with
-  | .error .objectNotFound => true
-  | _ => false
-
 /-- The queue links a TCB carries, as a triple the two surfaces can be compared
 on.  `IntrusiveQueue` membership is what these halves are about, and reading the
 three fields is what says *which* of them moved. -/
@@ -2368,6 +2359,11 @@ private def liveLinksOf (st : SystemState) (t : SeLe4n.ThreadId)
 primitives resolve and write their NEIGHBOURS as the live ones do.**
 
 Four halves, and the fourth is the one no review reported.
+
+Since the sentinel-codes row (WS-SX SX53.3) the first three halves' states
+cannot be written: a queue end or link stores the neighbour's id, `0` naming
+none, so a neighbour at the reserved id is stored as no neighbour.  Those halves
+now pin that the encoding drops it and that both surfaces still agree there.
 
 `frozenQueuePushTail` and `frozenQueueRemove` resolve the thread they are *about*
 through `frozenLookupTcb`, which refuses a reserved id exactly as the live
@@ -2414,7 +2410,7 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   let parked (t : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId)
       (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId) : TCB :=
     (TCB.setIpcState { SeLe4n.Testing.tcbWithSenderFrame (diffTcb t.toNat) msg with
-        queuePrevCode := SeLe4n.ThreadId.optCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.optCode next } (.blockedOnSend epId))
+        queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.linkCode next } (.blockedOnSend epId))
   -- One `IntermediateState` per half, through the **ordinary builder**, so each
   -- is the live state and its own freeze rather than two stores built side by
   -- side.  `Builder.createObject` accepts a reserved `ObjId` — measured rather
@@ -2438,41 +2434,42 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   expect "FO-049 control: ...and BOTH guarded readers refuse it"
     ((frozenLookupTcb (freeze aIst) sentinelTid).isNone
       && (SeLe4n.Kernel.lookupTcb aIst.state sentinelTid).isNone)
-  expect "FO-049: the live enqueue refuses a sentinel TAIL"
-    (refusesObjectNotFound
-      (SeLe4n.Kernel.endpointQueueEnqueue epId false mover aIst.state))
-  expect "FO-049: ...and so does the frozen enqueue, which ACCEPTED it"
-    (refusesObjectNotFound (frozenQueuePushTail epId false mover (freeze aIst)))
+  -- Since the sentinel-codes row a queue end and a queue link store the
+  -- thread's id itself, `0` naming none (`ThreadId.linkCode`), so a neighbour
+  -- at the reserved id cannot be written: it is stored, and read back, as no
+  -- neighbour.  The class these three halves caught (a mirror that accepts a
+  -- reserved neighbour the kernel refuses) is gone by construction; what is
+  -- left to pin is that the encoding drops it and that both surfaces read the
+  -- same queue from the same store.
+  expect "FO-049: an endpoint queue end at the reserved thread is stored as none"
+    (let q := (Endpoint.ofQueues { head := some sentinelTid, tail := some sentinelTid } {}).sendQ
+     q.head.isNone && q.tail.isNone)
+  expect "FO-049: ...and so is a thread link to it"
+    (let t := parked mover (some sentinelTid) (some (.tcbNext sentinelTid)) (some sentinelTid)
+     t.queuePrev.isNone && t.queueNext.isNone)
+  expect "FO-049: the live and frozen enqueue agree on the queue that store reads as empty"
+    ((SeLe4n.Kernel.endpointQueueEnqueue epId false mover aIst.state).toOption.isSome
+      == (frozenQueuePushTail epId false mover (freeze aIst)).toOption.isSome)
 
-  -- ── (2) the REMOVAL's predecessor ──
+  -- ── (2), (3) the REMOVAL's neighbours ──
   let bEp : Endpoint :=
     (Endpoint.ofQueues { head := some sentinelTid, tail := some mover } {})
   let bMover : TCB := parked mover (some sentinelTid) (some (.tcbNext sentinelTid)) none
   let bIst := diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) epId bEp)
     (parked sentinelTid none (some .endpointHead) (some mover))) bMover
-  expect "FO-049 control: the removal's enabling condition ADMITS the predecessor shape"
-    (SeLe4n.Model.dualQueueRemovalEnabled bEp.sendQ mover bMover (.tcbNext sentinelTid))
-  expect "FO-049: the live removal refuses a sentinel PREDECESSOR"
-    (refusesObjectNotFound
-      (SeLe4n.Kernel.endpointQueueRemoveDual epId false mover bIst.state))
-  expect "FO-049: ...and so does the frozen removal, which ACCEPTED that predecessor"
-    (refusesObjectNotFound (frozenQueueRemove epId false mover (freeze bIst)))
-
-  -- ── (3) the REMOVAL's successor ──
+  expect "FO-049: the live and frozen removal agree when the predecessor link names the reserved id"
+    ((SeLe4n.Kernel.endpointQueueRemoveDual epId false mover bIst.state).toOption.isSome
+      == (frozenQueueRemove epId false mover (freeze bIst)).toOption.isSome)
   let cEp : Endpoint :=
     (Endpoint.ofQueues { head := some mover, tail := some sentinelTid } {})
   let cMover : TCB := parked mover none (some .endpointHead) (some sentinelTid)
   let cIst := diffAddTcb (diffAddTcb
     (diffAddEndpoint (mkEmptyIntermediateState ()) epId cEp) cMover)
     (parked sentinelTid (some mover) (some (.tcbNext mover)) none)
-  expect "FO-049 control: ...and the successor shape too, so neither is a guard refusal"
-    (SeLe4n.Model.dualQueueRemovalEnabled cEp.sendQ mover cMover .endpointHead)
-  expect "FO-049: the live removal refuses a sentinel SUCCESSOR"
-    (refusesObjectNotFound
-      (SeLe4n.Kernel.endpointQueueRemoveDual epId false mover cIst.state))
-  expect "FO-049: ...and so does the frozen removal, which ACCEPTED that successor"
-    (refusesObjectNotFound (frozenQueueRemove epId false mover (freeze cIst)))
+  expect "FO-049: ...and when the successor link names it"
+    ((SeLe4n.Kernel.endpointQueueRemoveDual epId false mover cIst.state).toOption.isSome
+      == (frozenQueueRemove epId false mover (freeze cIst)).toOption.isSome)
 
   -- ── (4) the POP promotes its successor ──
   --
@@ -2481,10 +2478,10 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   -- in the store; this one needs only a receive queue two deep.
   let recvHead : TCB :=
     (TCB.setIpcState { diffTcb 62 with
-        queuePrevCode := 0, queuePPrevCode := 1, queueNextCode := SeLe4n.ThreadId.optCode (some diffB) } (.blockedOnReceive diffEpId))
+        queuePrevCode := 0, queuePPrevCode := 1, queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnReceive diffEpId))
   let recvNext : TCB :=
     (TCB.setIpcState { diffTcb 63 with
-        queuePrevCode := SeLe4n.ThreadId.optCode (some diffA), queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)), queueNextCode := 0 } (.blockedOnReceive diffEpId))
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA), queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)), queueNextCode := 0 } (.blockedOnReceive diffEpId))
   let twoDeep : Endpoint :=
     (Endpoint.ofQueues {} { head := some diffA, tail := some diffB })
   let ist := diffAddTcb (diffAddTcb (diffAddTcb
@@ -2634,7 +2631,7 @@ private def differentialSchedContextNotificationLinkAgrees : IO Unit := do
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode
         (SeLe4n.Kernel.SchedContextBinding.bound diffScId), scBindingOwnerCode := 0 }
   let ist2 := diffAddSchedContext (diffAddTcb (mkEmptyIntermediateState ()) boundTcb) diffScId
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some diffA), isActive := true }
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), isActive := true }
   let fs2 := freeze ist2
   let fsCur := { fs2 with scheduler := { fs2.scheduler with current := some diffA } }
   expect "FO-SX8.3 (D18): the frozen unbind refuses the current thread's context"
@@ -2669,18 +2666,18 @@ private def differentialDonatedHolderUnbindAgrees : IO Unit := do
   let lender : TCB := TCB.setIpcState { diffTcb 63 with
     replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply diffEpId (some diffA))
   let reply : SeLe4n.Kernel.Reply :=
-    { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffB),
+    { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffB),
       next := some (SeLe4n.Kernel.ReplyStackLink.head diffScId) }
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some diffA), scReply := some rid,
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), scReply := some rid,
       isActive := true }
   let ist := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
     (mkEmptyIntermediateState ()) holder) lender) rid reply) diffScId sc
   let fu := frozenSchedContextUnbind diffScId.toObjId (freeze ist)
   expect "FO-SX8.3 (D22) control: the frozen holder starts donated, the context heading the stack"
     (frozenDonationShape (freeze ist) rid ==
-      some (diffScId.toObjId.toNat + 1, diffA.toNat + 1, some rid, some (SeLe4n.Kernel.ReplyStackLink.head diffScId)))
+      some (diffScId.toObjId.toNat + 1, diffA.toNat, some rid, some (SeLe4n.Kernel.ReplyStackLink.head diffScId)))
   expect "FO-SX8.3 (D22) DIFFERENTIAL: the unbind of a donated holder agrees"
     (frozenRunAgrees unitResultAgrees fu (liveUnbindAll ist.state))
   expect "FO-SX8.3 (D22): ...succeeds, unbinds the holder and lets go of the stack"
@@ -2721,7 +2718,7 @@ private def liveSchedContextUnbindObjectArms : IO Unit := do
   let ist := diffAddSchedContext
     (diffAddNotification (diffAddTcb (diffAddTcb (mkEmptyIntermediateState ()) boundTcb)
       (diffTcb 63)) diffNotifId ntfn) diffScId
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some diffA), isActive := true }
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), isActive := true }
   match liveBindNotification ist.state with
   | .error _ => expect "FO-SX8.3b control: the notification bind succeeds" false
   | .ok (_, st) =>
@@ -2737,7 +2734,7 @@ private def liveSchedContextUnbindObjectArms : IO Unit := do
           diffNotifId st with
        | .ok (_, st') => liveLinkCodes st' == some (0, 0) &&
            ((st'.getSchedContext? diffScId).map (·.boundThreadCode)) ==
-             some (SeLe4n.ThreadId.optCode (some diffA))
+             some (SeLe4n.ThreadId.linkCode (some diffA))
        | .error _ => false)
     expect "FO-SX8.3b: another thread is refused illegalState"
       (match SeLe4n.Kernel.SchedContextOps.schedContextUnbindThreadObjectOnCore vSc diffB
@@ -2908,7 +2905,7 @@ private def differentialSchedContextBindRefusalsAgree : IO Unit := do
   -- (1) the reservation heads a reply stack.
   let headRid : SeLe4n.ReplyId := ⟨70⟩
   let headReply : SeLe4n.Kernel.Reply :=
-    { replyId := headRid, callerCode := SeLe4n.ThreadId.optCode (some diffB), next := some (.head diffScId) }
+    { replyId := headRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), next := some (.head diffScId) }
   let scHeading : SeLe4n.Kernel.SchedContext :=
     { scId := diffScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
       boundThreadCode := 0, scReply := some headRid, isActive := false }
@@ -2954,9 +2951,9 @@ private def differentialSchedContextBindRefusalsAgree : IO Unit := do
   let ownRid : SeLe4n.ReplyId := ⟨71⟩
   let aboveRid : SeLe4n.ReplyId := ⟨72⟩
   let ownReply : SeLe4n.Kernel.Reply :=
-    { replyId := ownRid, callerCode := SeLe4n.ThreadId.optCode (some diffA), next := some (.frame aboveRid) }
+    { replyId := ownRid, callerCode := SeLe4n.ThreadId.linkCode (some diffA), next := some (.frame aboveRid) }
   let aboveReply : SeLe4n.Kernel.Reply :=
-    { replyId := aboveRid, callerCode := SeLe4n.ThreadId.optCode (some diffB), prev := some ownRid }
+    { replyId := aboveRid, callerCode := SeLe4n.ThreadId.linkCode (some diffB), prev := some ownRid }
   let owedTcb : TCB :=
     (TCB.setIpcState { diffTcb 62 with
       replyObjectCode := SeLe4n.ReplyId.optCode (some ownRid)
@@ -3004,7 +3001,7 @@ private def differentialSchedContextConfigureKeepsOrder : IO Unit := do
   let cfgSc : SeLe4n.Kernel.SchedContext :=
     { scId := cfgScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨100⟩,
       refillHeadPresent := true, refillHeadAmount := 100, refillHeadEligibleAt := 1000,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some diffA) }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA) }
   let ist := diffAddTcb (diffAddTcb
     (diffAddSchedContext (mkEmptyIntermediateState ()) cfgScId cfgSc) boundTcb) peerTcb
   let live := liveSchedContextConfigureState ist.state cfgScId 100 1000 0 0x5A 1
@@ -3052,7 +3049,7 @@ private def differentialSchedContextConfigureResumesBound : IO Unit := do
   let readySc : SeLe4n.Kernel.SchedContext :=
     { scId := cfgScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨100⟩,
       refillHeadPresent := true, refillHeadAmount := 100, refillHeadEligibleAt := 0,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some diffA) }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA) }
   let agrees (ist : IntermediateState) : Bool :=
     match liveSchedContextConfigureState ist.state cfgScId 100 1000 0 0 0,
           (frozenSchedContextConfigure cfgScId.toObjId 100 1000 0 0 0 (freeze ist)).toOption with
@@ -3247,7 +3244,7 @@ private def differentialWakeAtUnqueuedPriorityAgrees : IO Unit := do
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some diffA, tail := some diffA })
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      boundTCBCode := SeLe4n.ThreadId.optCode (some diffA) }
+      boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
   -- Priority 5: `diffTcb 63`, the only runnable thread, is at 0, so nothing put
   -- a bucket here and the wake is the first thing that needs one.
   let parkedServer : TCB := (TCB.setIpcState { diffTcb 62 with priority := ⟨5⟩, queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
@@ -3278,9 +3275,9 @@ private def cancelQueuedSender (n : Nat) (prev next : Option SeLe4n.ThreadId)
   let msg : IpcMessage := { registers := #[⟨word⟩], badge := none }
   TCB.setIpcState (SeLe4n.Testing.tcbWithSenderFrame { diffTcb n with
     threadState := .BlockedSend
-    queuePrevCode := SeLe4n.ThreadId.optCode prev,
+    queuePrevCode := SeLe4n.ThreadId.linkCode prev,
     queuePPrevCode := QueuePPrev.optCode pprev,
-    queueNextCode := SeLe4n.ThreadId.optCode next } msg) (.blockedOnSend diffEpId)
+    queueNextCode := SeLe4n.ThreadId.linkCode next } msg) (.blockedOnSend diffEpId)
 
 private def cancelSenderC : SeLe4n.ThreadId := ⟨66⟩
 private def cancelReceiver : SeLe4n.ThreadId := ⟨67⟩
@@ -3397,14 +3394,14 @@ private def frozenSuspendOfQueuedSenderLeavesQueue : IO Unit := do
 private def cancelTwoWaiters : IntermediateState :=
   let ntfn : Notification :=
     { state := .waiting, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      waitHeadCode := SeLe4n.ThreadId.optCode (some diffA),
-      waitTailCode := SeLe4n.ThreadId.optCode (some diffB) }
+      waitHeadCode := SeLe4n.ThreadId.linkCode (some diffA),
+      waitTailCode := SeLe4n.ThreadId.linkCode (some diffB) }
   let a := TCB.setIpcState { diffTcb 62 with
     threadState := .BlockedNotif
-    ntfnNextCode := SeLe4n.ThreadId.optCode (some diffB) } (.blockedOnNotification diffNotifId)
+    ntfnNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnNotification diffNotifId)
   let b := TCB.setIpcState { diffTcb 63 with
     threadState := .BlockedNotif
-    ntfnPrevCode := SeLe4n.ThreadId.optCode (some diffA) } (.blockedOnNotification diffNotifId)
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode (some diffA) } (.blockedOnNotification diffNotifId)
   diffAddTcb (diffAddTcb (diffAddTcb
     (Builder.createObject (mkEmptyIntermediateState ()) diffNotifId (.notification ntfn)
       (fun _ h => nomatch h) (fun _ h => nomatch h)) a) b)
@@ -3449,9 +3446,9 @@ private def cancelReplyBlockedCaller : IntermediateState :=
     (.blockedOnReply diffEpId (some diffB))
   let server := { diffTcb 63 with
     threadState := .Ready
-    replyWaitersHeadCode := SeLe4n.ThreadId.optCode (some diffA), replyWaitersCount := 1 }
+    replyWaitersHeadCode := SeLe4n.ThreadId.linkCode (some diffA), replyWaitersCount := 1 }
   let reply : SeLe4n.Kernel.Reply :=
-    { replyId := cancelReplyId, callerCode := SeLe4n.ThreadId.optCode (some diffA) }
+    { replyId := cancelReplyId, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   diffAddTcb (diffAddTcb
     (Builder.createObject (mkEmptyIntermediateState ()) cancelReplyId.toObjId (.reply reply)
       (fun _ h => nomatch h) (fun _ h => nomatch h)) caller) server
@@ -3497,12 +3494,12 @@ private def cancelDonatingCaller : IntermediateState :=
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode donated
     scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode donated
     pipBoostCode := SeLe4n.Priority.optCode (some ⟨50⟩)
-    replyWaitersHeadCode := SeLe4n.ThreadId.optCode (some diffA), replyWaitersCount := 1 }
+    replyWaitersHeadCode := SeLe4n.ThreadId.linkCode (some diffA), replyWaitersCount := 1 }
   let sc : SeLe4n.Kernel.SchedContext :=
     { scId := cancelDonatedScId, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-      boundThreadCode := SeLe4n.ThreadId.optCode (some diffB), scReply := some cancelReplyId }
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some diffB), scReply := some cancelReplyId }
   let reply : SeLe4n.Kernel.Reply :=
-    { replyId := cancelReplyId, callerCode := SeLe4n.ThreadId.optCode (some diffA),
+    { replyId := cancelReplyId, callerCode := SeLe4n.ThreadId.linkCode (some diffA),
       next := some (.head cancelDonatedScId) }
   diffAddTcb (diffAddTcb
     (Builder.createObject
@@ -3650,13 +3647,13 @@ private def differentialEndpointReplyPopsUnheldHead : IO Unit := do
   let mkState (own? : Option SeLe4n.SchedContextId) : IntermediateState :=
     let base := diffAddSchedContext (diffAddReply (diffAddTcb (diffAddTcb
       (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId {}) (mkCaller own?)) (diffTcb 65))
-      rid { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some diffA),
+      rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA),
             next := some (.head diffScId) })
       diffScId unheldSc
     match own? with
     | some s => diffAddSchedContext base s
         { scId := s, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-          boundThreadCode := SeLe4n.ThreadId.optCode (some diffA), scReply := none,
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some diffA), scReply := none,
           isActive := true }
     | none => base
   -- ### Half one: the caller holds nothing, so the context is donated back.
@@ -3779,7 +3776,7 @@ private def differentialComparisonHasBite : IO Unit := do
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some diffA, tail := some diffA })
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      boundTCBCode := SeLe4n.ThreadId.optCode (some diffA) }
+      boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
   let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
   let ist := diffAddTcb (diffAddTcb (diffAddNotification
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId ep) diffNotifId ntfn) boundTcb) (diffTcb 63)

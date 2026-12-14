@@ -69,11 +69,11 @@ theorem bootTcbShape_replyView_idle {tcb : TCB} (h : bootTcbShape tcb) :
     tcb.replyView = ReplyView.idle := by
   obtain ⟨-, hIpc, -, -, -, -, -, -, -, -, -, hP, hN, hH, hC, -⟩ := h
   have hP' : tcb.replyWaiterPrevCode = 0 := by
-    rw [← TCB.optCode_replyWaiterPrev, hP]; rfl
+    rw [← TCB.linkCode_replyWaiterPrev, hP]; rfl
   have hN' : tcb.replyWaiterNextCode = 0 := by
-    rw [← TCB.optCode_replyWaiterNext, hN]; rfl
+    rw [← TCB.linkCode_replyWaiterNext, hN]; rfl
   have hH' : tcb.replyWaitersHeadCode = 0 := by
-    rw [← TCB.optCode_replyWaitersHead, hH]; rfl
+    rw [← TCB.linkCode_replyWaitersHead, hH]; rfl
   unfold TCB.replyView ReplyView.idle
   rw [hP', hN', hH', hC]
   simp only [TCB.blockingServer?_eq, hIpc]

@@ -741,8 +741,11 @@ kinds a final delete finalises before it retires them (part 24). -/
   | some .tcb | some .schedContext => true
   | _ => false
 
-/-- **Whether an object names the thread whose code is `c`** (`c = t.val + 1`,
-`SeLe4n.ThreadId.optCode`) by id, on the codes, so nothing is built: a thread
+/-- **Whether an object names the thread whose id is `v`** by id, on the codes,
+so nothing is built.  A queue-end or queue-neighbour link stores the id itself
+(`SeLe4n.ThreadId.linkCode`, `0` naming none, read by `SeLe4n.ThreadId.linkIs`);
+the other links still store `v + 1` (`SeLe4n.ThreadId.optCode`).  It names
+the thread when it is a thread
 linked to it in an endpoint queue, a notification queue, a run queue or a
 reply-waiter queue, heading a reply-waiter queue at it, donated a context it
 owns, or blocked on a reply it answers; an endpoint or a notification whose
@@ -753,22 +756,28 @@ it: a run-queue neighbour code only through a core code naming a core
 (`SchedContextBinding.ofCodes`).  The retire reads none of these: under the
 reachable invariants and the binding pair no object names a retirable thread
 (`threadRetirable.namedByNone`). -/
-@[inline] def objectNamesThread (o : KernelObject) (c : Nat) : Bool :=
+@[inline] def objectNamesThread (o : KernelObject) (v : Nat) : Bool :=
+  let c := v + 1
   match o with
   | .tcb t =>
-    t.queueNextCode == c || t.queuePrevCode == c || t.queuePPrevCode == c + 1 ||
-      t.ntfnNextCode == c || t.ntfnPrevCode == c ||
+    SeLe4n.ThreadId.linkIs t.queueNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.queuePrevCode ⟨v⟩ ||
+      t.queuePPrevCode == c + 1 ||
+      SeLe4n.ThreadId.linkIs t.ntfnNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.ntfnPrevCode ⟨v⟩ ||
       (t.runCoreCode != 0 && t.runCoreCode ≤ Concurrency.numCores &&
         (t.runNextCode == c || t.runPrevCode == c || t.runBucketNextCode == c ||
           t.runBucketPrevCode == c)) ||
-      t.replyWaiterNextCode == c || t.replyWaiterPrevCode == c ||
-      t.replyWaitersHeadCode == c || (t.scBindingScCode != 0 && t.scBindingOwnerCode == c) ||
+      SeLe4n.ThreadId.linkIs t.replyWaiterNextCode ⟨v⟩ ||
+      SeLe4n.ThreadId.linkIs t.replyWaiterPrevCode ⟨v⟩ ||
+      SeLe4n.ThreadId.linkIs t.replyWaitersHeadCode ⟨v⟩ ||
+      (t.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs t.scBindingOwnerCode ⟨v⟩) ||
       t.ipcStateCode == c + 4
   | .endpoint ep =>
-    ep.sendHeadCode == c || ep.sendTailCode == c || ep.recvHeadCode == c || ep.recvTailCode == c
-  | .notification n => n.waitHeadCode == c || n.waitTailCode == c || n.boundTCBCode == c
-  | .reply r => r.callerCode == c
-  | .schedContext sc => sc.boundThreadCode == c
+    SeLe4n.ThreadId.linkIs ep.sendHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.sendTailCode ⟨v⟩ ||
+      SeLe4n.ThreadId.linkIs ep.recvHeadCode ⟨v⟩ || SeLe4n.ThreadId.linkIs ep.recvTailCode ⟨v⟩
+  | .notification n => SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨v⟩ ||
+      SeLe4n.ThreadId.linkIs n.waitTailCode ⟨v⟩ || SeLe4n.ThreadId.linkIs n.boundTCBCode ⟨v⟩
+  | .reply r => SeLe4n.ThreadId.linkIs r.callerCode ⟨v⟩
+  | .schedContext sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨v⟩
   | _ => false
 
 /-- **Whether a thread's own record is quiescent but for its space slots**, so

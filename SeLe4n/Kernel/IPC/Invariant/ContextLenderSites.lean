@@ -155,11 +155,6 @@ theorem schedContextId_eq_of_succ {a b : SeLe4n.SchedContextId} (e : a.val + 1 =
   have hv : b.val = a.val := by omega
   cases a; cases b; simp only at hv; subst hv; rfl
 
-/-- Two successor codes that agree name the same thread. -/
-theorem threadId_eq_of_succ {a b : SeLe4n.ThreadId} (e : a.val + 1 = b.val + 1) : b = a := by
-  have hv : b.val = a.val := by omega
-  cases a; cases b; simp only at hv; subst hv; rfl
-
 /-- **A rebinding store's grow**: the thread record at `t0` written with the
 binding a pop hands back (`donationReturnBinding`), every other slot's binding
 words unchanged, given the thread's and the next owner's labels. -/
@@ -180,11 +175,12 @@ theorem bindingViewsGrow_returnBinding {ctx : LabelingContext} {st st' : SystemS
         rw [schedContextId_eq_of_succ hs] <;> exact hT)
     (fun s o hs ho => by
       cases hN : n? with
-      | none => simp only [hN, donationReturnBinding, SchedContextBinding.ownerCode] at ho; omega
+      | none =>
+        simp [hN, donationReturnBinding, SchedContextBinding.ownerCode, SeLe4n.ThreadId.linkIs] at ho
       | some o' =>
         simp only [hN, donationReturnBinding, SchedContextBinding.scCode,
           SchedContextBinding.ownerCode] at hs ho
-        rw [schedContextId_eq_of_succ hs, threadId_eq_of_succ ho]; exact hNew o' hN)
+        rw [schedContextId_eq_of_succ hs, SeLe4n.ThreadId.eq_of_linkIs_val ho]; exact hNew o' hN)
 
 /-- **A context's thread word written to `t`** at its slot, every other slot's
 binding words unchanged: the grow, given `t`'s label. -/
@@ -198,8 +194,8 @@ theorem bindingViewsGrow_storeReturnContext {ctx : LabelingContext} {st st' : Sy
   bindingViewsGrow_of_schedContextSlot
     (fun x hx => by rw [storeObject_objects_ne st st' _ x _ hx hInv h])
     (storeObject_objects_eq st st' _ _ hInv h) (fun t' ht => by
-      simp only [donationReturnSchedContext, SeLe4n.ThreadId.optCode] at ht
-      rw [threadId_eq_of_succ ht]; exact hT)
+      simp only [donationReturnSchedContext, SeLe4n.ThreadId.linkCode] at ht
+      rw [SeLe4n.ThreadId.eq_of_linkIs_val ht]; exact hT)
 
 /-- **The unheld pop carries equal lending labels**, given the owner's and the
 next owner's labels. -/
@@ -268,7 +264,7 @@ theorem keepDonatedSchedContext_preserves_lendingLabelsEqual {ctx : LabelingCont
   obtain ⟨sc, head?, ht, s1, s2, -, hSc, hBound, -, hH, hS1, hS2, -, hS3⟩ :=
     keepDonatedSchedContext_ok_storeChainGuarded h
   have hHolder : ctx.threadLabelOf holder = ctx.objectLabelOf scId.toObjId :=
-    hInv.2.2.1 scId sc holder hSc ((SeLe4n.ThreadId.ofOptCode_eq_some_iff _ _).mp hBound)
+    hInv.2.2.1 scId sc holder hSc ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hBound)
   have hI1 := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
   have hI2 := storeDonationHeadPop_preserves_objects_invExt hI1 hS2
   have hA := (contextStackLinksShrink_storeHeadBelow hObjInv hSc hH rfl hS1).trans
@@ -417,7 +413,7 @@ theorem returnDonatedSchedContextInPlace_preserves_lendingLabelsEqual {ctx : Lab
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
       st.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable st holder owner
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode st r)) = true)
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r)) = true)
     (hRecip : donationRecipientAcceptable st owner = true)
     (hORes : owner.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : st.getTcb? owner = some ot) (hHT : st.getTcb? holder = some ht)

@@ -614,6 +614,14 @@ theorem lookupTcb_some_not_reserved
   rw [if_pos hRes] at h
   cases h
 
+/-- A thread `lookupTcb` resolves is never the reserved id, so a link written to
+it reads back as written (`ThreadId.linkNorm_of_ne`). -/
+theorem lookupTcb_some_link_ne
+    {st : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
+    (h : lookupTcb st tid = some tcb) : tid ≠ ⟨0⟩ := by
+  intro he; cases he
+  exact lookupTcb_some_not_reserved st _ tcb h rfl
+
 /-- WS-RR RR3.12: the converse of `lookupTcb_some_objects` — a TCB in the object
 store at a non-reserved tid resolves through `lookupTcb`. -/
 theorem lookupTcb_of_objects_of_not_reserved
@@ -896,7 +904,7 @@ theorem recordReplyStasher_eq_insert_of_slot {S : SystemState} {rid : SeLe4n.Rep
     {r : Reply} (h : replySlotInPlace S rid.toObjId r) (recv : SeLe4n.ThreadId) :
     S.recordReplyStasher (rid.val + 1) recv =
       { S with objects :=
-          S.objects.insert rid.toObjId (.reply { r with stasherCode := recv.val + 1 }) } := by
+          S.objects.insert rid.toObjId (.reply { r with stasherCode := recv.val }) } := by
   have h1 := SystemState.recordReplyStasher_of_reply S rid recv h.2.2
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using h.2.1)] at h1
   injection h1 with h2
@@ -1089,7 +1097,7 @@ theorem storeTcbIpcStateAndMessage_fromTcb_eq_state (st : SystemState) (tid : Se
 def storeTcbNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId)
     (prev next : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
   modifyTcb st tid (fun tcb => { tcb with
-    ntfnPrevCode := SeLe4n.ThreadId.optCode prev, ntfnNextCode := SeLe4n.ThreadId.optCode next })
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode prev, ntfnNextCode := SeLe4n.ThreadId.linkCode next })
 
 /-- WS-ZA ZA4.4: `modifyTcb` at an optional thread; no thread, no write. -/
 def modifyTcbOpt (st : SystemState) (target? : Option SeLe4n.ThreadId) (f : TCB → TCB) :
@@ -1102,7 +1110,7 @@ def modifyTcbOpt (st : SystemState) (target? : Option SeLe4n.ThreadId) (f : TCB 
 neighbour, no write: an empty notification queue has no tail to link from. -/
 def relinkNtfnNext (st : SystemState) (target? next : Option SeLe4n.ThreadId) :
     Except KernelError SystemState :=
-  modifyTcbOpt st target? (fun tcb => { tcb with ntfnNextCode := SeLe4n.ThreadId.optCode next })
+  modifyTcbOpt st target? (fun tcb => { tcb with ntfnNextCode := SeLe4n.ThreadId.linkCode next })
 
 /-- WS-ZA ZA4.4: the thread behind `tid` in its notification queue, read from
 `tid`'s own link; none when `tid` resolves to no TCB. -/
@@ -1111,18 +1119,29 @@ def ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n.Th
   | some tcb => tcb.ntfnNext
   | none => none
 
-/-- WS-ZA ZA4.7: `ntfnSuccessor?` as its code (`ThreadId.optCode`). -/
+/-- WS-ZA ZA4.7: `ntfnSuccessor?` as its link word (`ThreadId.linkCode`). -/
 @[inline] def ntfnSuccessorCode (st : SystemState) (tid : SeLe4n.ThreadId) : Nat :=
   match lookupTcb st tid with
   | some tcb => tcb.ntfnNextCode
   | none => 0
 
-theorem optCode_ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) :
-    SeLe4n.ThreadId.optCode (ntfnSuccessor? st tid) = ntfnSuccessorCode st tid := by
+theorem linkCode_ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) :
+    SeLe4n.ThreadId.linkCode (ntfnSuccessor? st tid) = ntfnSuccessorCode st tid := by
   unfold ntfnSuccessor? ntfnSuccessorCode
   split
-  · exact SeLe4n.ThreadId.optCode_ofOptCode _
+  · exact SeLe4n.ThreadId.linkCode_ofLinkCode _
   · rfl
+
+/-- The successor read from a thread's link names no reserved id. -/
+@[simp] theorem ntfnSuccessor?_ne_reserved (st : SystemState) (tid : SeLe4n.ThreadId) :
+    ntfnSuccessor? st tid ≠ some ⟨0⟩ := by
+  unfold ntfnSuccessor?; split
+  · exact TCB.ntfnNext_ne_reserved _
+  · simp
+
+@[simp] theorem linkNorm_ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) :
+    SeLe4n.ThreadId.linkNorm (ntfnSuccessor? st tid) = ntfnSuccessor? st tid :=
+  SeLe4n.ThreadId.linkNorm_of_ne _ (ntfnSuccessor?_ne_reserved st tid)
 
 /-- WS-ZA ZA4.4: close the gap a waiter leaves in its notification's intrusive
 queue -- the predecessor's next link and the successor's previous link each skip
@@ -1133,18 +1152,18 @@ def unlinkNtfnNeighbours (st : SystemState) (prev next : Option SeLe4n.ThreadId)
     SystemState :=
   let st2 := match prev with
     | some p => st.updateTcb p (fun t => { t with
-        ntfnNextCode := SeLe4n.ThreadId.optCode next })
+        ntfnNextCode := SeLe4n.ThreadId.linkCode next })
     | none => st
   match next with
   | some n => st2.updateTcb n (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.optCode prev })
+      ntfnPrevCode := SeLe4n.ThreadId.linkCode prev })
   | none => st2
 
 /-- WS-ZA ZA4.4: a thread leaving its notification queue keeps no queue links. -/
 def clearNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   st.updateTcb tid (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-    ntfnNextCode := SeLe4n.ThreadId.optCode none })
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+    ntfnNextCode := SeLe4n.ThreadId.linkCode none })
 
 /-- WS-ZA ZA4.4: the TCB writes of a head leaving its notification queue (a
 signal's wake): the old head drops both of its links, and the successor, which
@@ -1155,19 +1174,22 @@ def detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
   unlinkNtfnNeighbours (clearNtfnLinks st head) none next
 
 /-- `detachNtfnHead` with the successor given as its code
-(`ThreadId.optCode`), so the compiled wake builds no `some` cell for it. -/
+(`ThreadId.linkCode`), so the compiled wake builds no `some` cell for it. -/
 def detachNtfnHeadCode (st : SystemState) (head : SeLe4n.ThreadId) (nextCode : Nat) :
     SystemState :=
   match nextCode with
   | 0 => clearNtfnLinks st head
-  | k + 1 => (clearNtfnLinks st head).updateTcb ⟨k⟩ (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.optCode none })
+  | k => (clearNtfnLinks st head).updateTcb ⟨k⟩ (fun t => { t with
+      ntfnPrevCode := SeLe4n.ThreadId.linkCode none })
 
 /-- The code-taking detach is the detach. -/
 theorem detachNtfnHead_eq_code (st : SystemState) (head : SeLe4n.ThreadId)
-    (next : Option SeLe4n.ThreadId) :
-    detachNtfnHead st head next = detachNtfnHeadCode st head (SeLe4n.ThreadId.optCode next) := by
-  cases next <;> rfl
+    (next : Option SeLe4n.ThreadId) (hNext : next ≠ some ⟨0⟩) :
+    detachNtfnHead st head next = detachNtfnHeadCode st head (SeLe4n.ThreadId.linkCode next) := by
+  rcases next with _ | ⟨_ | k⟩
+  · rfl
+  · exact absurd rfl hNext
+  · rfl
 
 /-- WS-UC UC3: the notification-link writes never shrink the object store. -/
 @[simp] theorem le_unlinkNtfnNeighbours_objects_capacity {n : Nat} (st : SystemState)
@@ -1455,8 +1477,8 @@ theorem detachNtfnHead_head {st : SystemState} {head : SeLe4n.ThreadId}
     ∃ t', (detachNtfnHead st head next).objects[head.toObjId]? = some (.tcb t') ∧
       t'.ipcState = t.ipcState ∧ t'.ntfnPrev = none ∧ t'.ntfnNext = none := by
   have h1 := updateTcb_objects_self_of_tcb (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-    ntfnNextCode := SeLe4n.ThreadId.optCode none }) hInv hT
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv hT
   refine ⟨{ t with ntfnPrevCode := 0, ntfnNextCode := 0 }, ?_, rfl, rfl, rfl⟩
   unfold detachNtfnHead clearNtfnLinks unlinkNtfnNeighbours
   cases next with
@@ -1476,16 +1498,16 @@ theorem detachNtfnHead_successor {st : SystemState} {head b : SeLe4n.ThreadId}
     ∃ tb', (detachNtfnHead st head (some b)).objects[b.toObjId]? = some (.tcb tb') ∧
       tb'.ipcState = tb.ipcState ∧ tb'.ntfnPrev = none ∧ tb'.ntfnNext = tb.ntfnNext := by
   have hInv1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-    ntfnNextCode := SeLe4n.ThreadId.optCode none }) hInv
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   have h1 : (clearNtfnLinks st head).objects[b.toObjId]? = some (.tcb tb) := by
     unfold clearNtfnLinks
     rw [SystemState.updateTcb_objects_ne _ _ _ _
       (fun e => hbh (SeLe4n.ThreadId.toObjId_injective _ _ e).symm) hInv]
     exact hT
-  exact ⟨{ tb with ntfnPrevCode := SeLe4n.ThreadId.optCode none },
+  exact ⟨{ tb with ntfnPrevCode := SeLe4n.ThreadId.linkCode none },
     updateTcb_objects_self_of_tcb (fun t => { t with
-      ntfnPrevCode := SeLe4n.ThreadId.optCode none }) hInv1 h1, rfl, rfl, rfl⟩
+      ntfnPrevCode := SeLe4n.ThreadId.linkCode none }) hInv1 h1, rfl, rfl, rfl⟩
 /-- **Audit IPC-5 (`v0.36.49`)**: a committed `modifyTcb` is one lookup that
 found a TCB and one `storeObject` of `f` applied to it.  Every frame below — and
 so every per-writer frame — is read off this. -/
@@ -1505,6 +1527,12 @@ theorem modifyTcb_ok_decompose {st st' : SystemState} {tid : SeLe4n.ThreadId}
       simp only [hS, Except.ok.injEq] at h
       subst h
       exact ⟨tcb, rfl, hS⟩
+
+/-- A thread a successful `modifyTcb` writes is never the reserved id. -/
+theorem modifyTcb_ok_link_ne {st st' : SystemState} {t : SeLe4n.ThreadId}
+    {f : TCB → TCB} (h : modifyTcb st t f = .ok st') : t ≠ ⟨0⟩ := by
+  obtain ⟨tcb, hL, -⟩ := modifyTcb_ok_decompose h
+  exact lookupTcb_some_link_ne hL
 
 /-- **Audit IPC-5**: a TCB field write leaves the scheduler alone. -/
 theorem modifyTcb_scheduler_eq {st st' : SystemState} {tid : SeLe4n.ThreadId}
@@ -2086,7 +2114,7 @@ theorem donationPushFrame?_ok_of_linked (st0 st : SystemState)
     (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (donor : TCB)
     (hObjInv : st0.objects.invExt)
     (hLink : SystemState.linkCallerReply caller rid st0 = .ok ((), st))
-    (hDonor : st.getTcb? caller = some donor) :
+    (hDonor : st.getTcb? caller = some donor) (hc : caller ≠ ⟨0⟩) :
     ∃ r : Reply, st.getReply? rid = some r ∧ r.caller = some caller ∧
       donationPushFrame? st donor = .ok (rid, r) := by
   have hPre : ∃ r0 : Reply, st0.getReply? rid = some r0 ∧ r0.isFree = true := by
@@ -2110,12 +2138,13 @@ theorem donationPushFrame?_ok_of_linked (st0 st : SystemState)
     SystemState.linkCallerReply_replyObject_some st0 caller rid hObjInv st hLink
   rw [hDonor] at hT'
   cases hT'
-  refine ⟨_, hR, by simp, ?_⟩
+  refine ⟨_, hR, by simp [hc], ?_⟩
   unfold donationPushFrame?
   rw [hRO]
   simp only []
   rw [hR]
-  simp [hP0, hN0]
+  have hv : caller.val ≠ 0 := fun e => hc (by cases caller; simp_all)
+  simp [hP0, hN0, SeLe4n.ThreadId.linkCode, SeLe4n.ThreadId.ofLinkCode, hv]
 
 /-- WS-OD (`v0.35.4`): **the two Reply writes of the donation push.**  seL4's
 `reply_push`, stack half: the pushed frame records the frame below it (`prev :=
@@ -2854,7 +2883,7 @@ def donateSchedContext
         -- donor beyond its holder's `.donated scId owner`, as seL4-MCS's
         -- `schedContext_donate` records none: the pop gives the context to the
         -- caller its frame answers.
-        let sc' := { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+        let sc' := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                              scReply := some pushRid }
         match storeObject clientScId.toObjId (.schedContext sc') st with
         | .error e => .error e
@@ -2928,7 +2957,7 @@ theorem donateSchedContext_ok_storeChain
       lookupTcb st clientTid = some donorTcb ∧
       donationPushFrame? st donorTcb = .ok (pushRid, pushReply) ∧
       storeObject clientScId.toObjId
-        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+        (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                                  scReply := some pushRid }) st
         = .ok ((), s1) ∧
       storeDonationFramePush clientScId pushRid pushReply sc.scReply s1 = .ok s2 ∧
@@ -2965,7 +2994,7 @@ theorem donateSchedContext_ok_storeChain
             case some => intro h; cases h
             simp only []
             cases hS1 : storeObject clientScId.toObjId
-                (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid),
+                (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
                                          scReply := some pushRid }) st with
             | error _ => intro h; cases h
             | ok p1 =>
@@ -3110,7 +3139,7 @@ theorem donateSchedContext_ok_pushedHead
       -- `_ok_storeChain` and inherits its standard, that a component the
       -- description does not mention is a write no consumer can reason about.
       st'.getSchedContext? clientScId =
-        some { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid } ∧
+        some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } ∧
       st'.getReply? pushRid =
         some { pushReply with prev := sc.scReply, next := some (.head clientScId) } := by
   obtain ⟨sc, donorTcb, clientTcb, serverTcb, pushRid, pushReply, s1, s2, s3, s4,
@@ -3130,7 +3159,7 @@ theorem donateSchedContext_ok_pushedHead
     exact (SystemState.getReply?_eq_some_iff st pushRid pushReply).mp hRepPre
   -- Both readings are written by their own store and framed by the other three.
   have hSc1 : s1.getSchedContext? clientScId
-      = some { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid } := by
+      = some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } := by
     rw [SystemState.getSchedContext?_eq_some_iff,
       storeObject_objects_eq st s1 clientScId.toObjId _ hObjInv hS1]
   have hSc2 := storeDonationFramePush_getSchedContext?_eq hInv1 hRep1 hS2 clientScId
@@ -3179,6 +3208,16 @@ stack rather than in the binding graph. -/
     (outer : SeLe4n.ThreadId) :
     donationReturnBinding scId (some outer) = .donated scId outer := rfl
 
+/-- The binding a stored return reads back as: the owner as a stored link reads
+(`SeLe4n.ThreadId.linkNorm`), so an owner named by the reserved id reads as
+none. -/
+theorem ofCodes_donationReturnBinding (scId : SeLe4n.SchedContextId)
+    (n : Option SeLe4n.ThreadId) :
+    SchedContextBinding.ofCodes (donationReturnBinding scId n).scCode
+        (donationReturnBinding scId n).ownerCode =
+      donationReturnBinding scId (SeLe4n.ThreadId.linkNorm n) := by
+  rcases n with _ | ⟨_ | k⟩ <;> rfl
+
 /-- **WS-RR RR8: the SchedContext record a donation pop stores.**
 
 `donationReturnBinding`'s counterpart on the other side of the pop's first write.
@@ -3216,7 +3255,7 @@ partition with nothing to reconcile. -/
 @[inline] def donationReturnSchedContext (sc : SchedContext)
     (originalOwner : SeLe4n.ThreadId) (nextHead? : Option SeLe4n.ReplyId) : SchedContext :=
   { sc with
-      boundThreadCode := SeLe4n.ThreadId.optCode (some originalOwner),
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner),
       scReply := nextHead? }
 
 @[simp] theorem donationReturnSchedContext_scReply (sc : SchedContext)
@@ -3571,6 +3610,21 @@ def replyStackOuterCaller? (st : SystemState) (scId : SeLe4n.SchedContextId) :
             match b.caller with
             | none => .error .illegalState
             | some outer => .ok (some outer)
+
+/-- The outer caller the reply stack names is read off a reply's caller word,
+so it never names the reserved thread id 0. -/
+theorem replyStackOuterCaller?_linkNorm {st : SystemState} {s : SeLe4n.SchedContextId}
+    {n : Option SeLe4n.ThreadId} (h : replyStackOuterCaller? st s = .ok n) :
+    SeLe4n.ThreadId.linkNorm n = n := by
+  unfold replyStackOuterCaller? at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (cases h; rfl)
+    | (cases h
+       rename_i hC
+       rw [← hC, Reply.caller_mk]
+       exact SeLe4n.ThreadId.linkNorm_ofLinkCode _)
 
 /-- WS-OD OD3.4: **the resolver is inert on a context that heads no stack.**
 
@@ -8202,7 +8256,9 @@ theorem tcb_donationReturnBinding_scId? (scId : SeLe4n.SchedContextId) (n : Opti
         scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId n),
         scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId n) } :
       TCB).schedContextBinding.scId? = some scId := by
-  cases n <;> rfl
+  cases n with
+  | none => rfl
+  | some o => exact SchedContextBinding.scId?_ofCodes_succ scId.val o.val
 
 /-- **The held pop moves no thread onto a context**: a thread bound to a context
 after it was bound to the same context before (the holder keeps the context its
@@ -9298,7 +9354,7 @@ theorem returnDonatedSchedContext_eq_legacy_of_none
       (if sc.boundThread != some serverTid then .error (.invalidArgument 0)
        else
          match storeObject scId.toObjId
-             (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some originalOwner) }) st with
+             (.schedContext { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner) }) st with
          | .error e => .error e
          | .ok ((), st1) =>
            match lookupTcb st1 originalOwner with
@@ -9319,8 +9375,8 @@ theorem returnDonatedSchedContext_eq_legacy_of_none
                      st3 originalOwner) serverTid)) := by
   have hSame : donationReturnSchedContext sc originalOwner
       ((none : Option (SeLe4n.ReplyId × Reply)).bind (fun p => p.2.prev))
-      = { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some originalOwner) } := by
-    show ({ sc with boundThreadCode := SeLe4n.ThreadId.optCode (some originalOwner),
+      = { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner) } := by
+    show ({ sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some originalOwner),
                     scReply := (none : Option SeLe4n.ReplyId) } : SchedContext) = _
     rw [← hNoHead]
   unfold returnDonatedSchedContext SystemState.getSchedContext?
@@ -9560,7 +9616,7 @@ theorem returnDonatedSchedContext_tcb_binding_cases
     (k : SeLe4n.ObjId) (t' : TCB) (hk : st'.objects[k]? = some (.tcb t')) :
     (k = serverTid.toObjId → t'.schedContextBinding = .unbound) ∧
     (k ≠ serverTid.toObjId → k = originalOwner.toObjId →
-      t'.schedContextBinding = donationReturnBinding scId newOwner?) ∧
+      t'.schedContextBinding = donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∧
     (k ≠ serverTid.toObjId → k ≠ originalOwner.toObjId →
       ∃ t0, st.objects[k]? = some (.tcb t0) ∧
         t0.schedContextBinding = t'.schedContextBinding) := by
@@ -9585,7 +9641,7 @@ theorem returnDonatedSchedContext_tcb_binding_cases
     have hStored : s3.objects[originalOwner.toObjId]? = _ :=
       storeObject_objects_eq' s2 _ _ _ hInv2 hS3
     rw [← KernelObject.tcb.inj (Option.some.inj (hStored.symm.trans h3))]
-    exact SeLe4n.Kernel.SchedContextBinding.ofCodes_codes _
+    exact ofCodes_donationReturnBinding scId newOwner?
   · intro hKs hKo
     have h3 : s3.objects[k]? = some (.tcb t') :=
       (storeObject_objects_ne s3 s4 serverTid.toObjId k _ hKs hInv3 hS4).symm.trans h4
@@ -10212,7 +10268,11 @@ theorem returnDonatedSchedContext_post_boundThread
   obtain ⟨sc, _head?, _hPre, hPost⟩ :=
     returnDonatedSchedContext_post_getSchedContext? st st' serverTid scId originalOwner hObjInv
       newOwner? h
-  exact ⟨_, hPost, rfl⟩
+  have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId
+    originalOwner newOwner? h
+  refine ⟨_, hPost, ?_⟩
+  show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some originalOwner)) = some originalOwner
+  exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hR (by cases Option.some.inj e; rfl)
 
 /-- WS-OD OD3.1: **the pop is a pop** — after the donation return, the context's
 reply-stack head is the reply *below* the one it consumed.
@@ -10512,7 +10572,7 @@ code, so nothing is built. -/
     (waiter : SeLe4n.ThreadId) : Bool :=
   match st.getNotification? notificationId with
   | some ntfn =>
-      ntfn.boundTCBCode != 0 && ntfn.boundTCBCode != SeLe4n.ThreadId.optCode (some waiter)
+      ntfn.boundTCBCode != 0 && ntfn.boundTCBCode != waiter.val
   | none => false
 
 /-- Block on a notification or consume its pending badge.
@@ -11172,7 +11232,7 @@ theorem linkNtfnWaiter_tcb_backward {st st' : SystemState} {waiter : SeLe4n.Thre
   obtain ⟨st3, h3, h4⟩ := linkNtfnWaiter_ok_cases h
   have hI3 := modifyTcb_preserves_objects_invExt hObjInv h3
   have hLinks : ∀ t : TCB, tcbNtfnLinkRewrite { t with
-      ntfnPrevCode := SeLe4n.ThreadId.optCode tail, ntfnNextCode := SeLe4n.ThreadId.optCode none } t :=
+      ntfnPrevCode := SeLe4n.ThreadId.linkCode tail, ntfnNextCode := SeLe4n.ThreadId.linkCode none } t :=
     fun t => ⟨_, _, rfl⟩
   have hBack3 : ∀ (k : SeLe4n.ObjId) (tz : TCB), st'.objects[k]? = some (.tcb tz) →
       ∃ ty, st3.objects[k]? = some (.tcb ty) ∧ tcbNtfnLinkRewrite tz ty := by
@@ -11231,11 +11291,11 @@ theorem linkNtfnWaiter_objects {st st' : SystemState} {waiter : SeLe4n.ThreadId}
     (hNe : ∀ t, tail = some t → t ≠ waiter) :
     (∃ tw, st.objects[waiter.toObjId]? = some (.tcb tw) ∧
       st'.objects[waiter.toObjId]? = some (.tcb { tw with
-        ntfnPrevCode := SeLe4n.ThreadId.optCode tail,
-        ntfnNextCode := SeLe4n.ThreadId.optCode none })) ∧
+        ntfnPrevCode := SeLe4n.ThreadId.linkCode tail,
+        ntfnNextCode := SeLe4n.ThreadId.linkCode none })) ∧
     (∀ t, tail = some t → ∃ tt, st.objects[t.toObjId]? = some (.tcb tt) ∧
       st'.objects[t.toObjId]? = some (.tcb { tt with
-        ntfnNextCode := SeLe4n.ThreadId.optCode (some waiter) })) ∧
+        ntfnNextCode := SeLe4n.ThreadId.linkCode (some waiter) })) ∧
     (∀ x, x ≠ waiter.toObjId → (∀ t, tail = some t → x ≠ t.toObjId) →
       st'.objects[x]? = st.objects[x]?) := by
   obtain ⟨st3, h3, hR⟩ := linkNtfnWaiter_ok_cases h

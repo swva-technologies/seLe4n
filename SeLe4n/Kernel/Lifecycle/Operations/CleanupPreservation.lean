@@ -410,20 +410,20 @@ can only become `none` from a `.waiting` state it then corrects to `.idle`, and
 an `.idle` or `.active` notification has no head to replace. -/
 theorem notificationQueueWellFormed_unlink (notif : Notification)
     (head' tail' : Option SeLe4n.ThreadId)
-    (hHead : notif.waitHead = none → head' = none)
+    (hHead : notif.waitHead = none → head' = none) (hHead0 : head' ≠ some ⟨0⟩)
     (hWF : notificationQueueWellFormed notif) :
     notificationQueueWellFormed
       { notif with
-          waitHeadCode := SeLe4n.ThreadId.optCode head'
-          waitTailCode := SeLe4n.ThreadId.optCode tail'
+          waitHeadCode := SeLe4n.ThreadId.linkCode head'
+          waitTailCode := SeLe4n.ThreadId.linkCode tail'
           state := if notif.state = .waiting ∧ head'.isNone then .idle else notif.state } := by
   have hPB : ∀ st hc tc, (Notification.mk st hc tc notif.hasPendingBadge notif.pendingWord
       notif.pendingWord_cleared notif.boundTCBCode
       notif.taintTag0 notif.taintTag1 notif.taintTag2 notif.taintTag3 notif.taintTag4 notif.taintTag5 notif.taintTag6 notif.taintTag7 notif.taintCount notif.taintSaturated notif.schedContextCode).pendingBadge = notif.pendingBadge := fun _ _ _ => rfl
-  have hWH : ∀ st tc, (Notification.mk st (SeLe4n.ThreadId.optCode head') tc
+  have hWH : ∀ st tc, (Notification.mk st (SeLe4n.ThreadId.linkCode head') tc
       notif.hasPendingBadge notif.pendingWord notif.pendingWord_cleared
       notif.boundTCBCode notif.taintTag0 notif.taintTag1 notif.taintTag2 notif.taintTag3 notif.taintTag4 notif.taintTag5 notif.taintTag6 notif.taintTag7 notif.taintCount notif.taintSaturated notif.schedContextCode).waitHead = head' :=
-    fun _ _ => SeLe4n.ThreadId.ofOptCode_optCode head'
+    fun _ _ => SeLe4n.ThreadId.ofLinkCode_linkCode head' hHead0
   unfold notificationQueueWellFormed at hWF ⊢
   rw [hPB, hWH]
   cases hState : notif.state with
@@ -545,7 +545,7 @@ theorem removeFromNotificationWaitQueue_reach (st : SystemState) (tid : SeLe4n.T
           (if notif.waitHead = some tid then tcb.ntfnNext else notif.waitHead)
           (if tcb.ntfnNext.isSome then notif.waitTail
             else if notif.waitHead = some tid then none else tcb.ntfnPrev)
-          (fun h => by simp [h])
+          (fun h => by simp [h]) (by split <;> simp)
         have h1 := ntfnUnlinkReach_rewriteNotification hInv oid notif _ hN'
           (by rfl) (by rfl) hW (by rfl) (SystemState.rewriteAdmissible_notification hN _)
         exact ntfnUnlinkReach_unlinkNtfnNeighbours
@@ -600,7 +600,7 @@ theorem unlinkNtfnNeighbours_objects_off (s : SystemState)
     | some n => exact SystemState.updateTcb_objects_ne _ n _ k (hN n rfl) hInv
   | some p =>
     have hInv2 := SystemState.updateTcb_preserves_objects_invExt s p
-      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.optCode next }) hInv
+      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
     cases next with
     | none => exact SystemState.updateTcb_objects_ne _ p _ k (hP p rfl) hInv
     | some n =>
@@ -3404,9 +3404,11 @@ theorem returnDonatedSchedContext_rebinds {st st' : SystemState}
   obtain ⟨sc0, hSc0, hB⟩ := returnDonatedSchedContext_ok_implies_sc_bound st st' serverTid
     scId originalOwner newOwner? h
   rw [hSc] at hSc0; cases hSc0
+  have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId
+    originalOwner newOwner? h
   refine ⟨sc, _, hSc, hB, hSc', ?_, rfl⟩
-  simp [donationReturnSchedContext, SchedContext.boundThread, SeLe4n.ThreadId.optCode,
-    SeLe4n.ThreadId.ofOptCode]
+  show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some originalOwner)) = some originalOwner
+  exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hR (by cases Option.some.inj e; rfl)
 
 /-- The hand-back from a server that is not suspended is a stage: the context's
 holder is not suspended after unless it was not before

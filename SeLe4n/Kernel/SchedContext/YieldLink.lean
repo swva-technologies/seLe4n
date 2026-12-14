@@ -13,8 +13,9 @@ WS-ZA ZA6.6.  seL4-MCS links a thread that has yielded to a scheduling context
 with that context: the thread's `tcbYieldTo` names the context and the
 context's `scYieldFrom` names the thread.  Here both ends are codes in the
 objects' own fields (`TCB.yieldToCode`, `SchedContext.yieldFromCode`: `0` for
-no link, `n + 1` for the object `n`), as `boundThreadCode` holds a binding, so a
-link is written and cleared without a `some` cell.
+no link, `n + 1` for the object `n`), as `boundThreadCode` holds a binding (there
+the thread's id itself, `0` for none), so a link is written and cleared without
+a `some` cell.
 
 - `cancelYieldTo` is seL4-MCS's `schedContext_cancelYieldTo`: both ends
   cleared, the context's then the thread's.  It runs on the yielder's suspend

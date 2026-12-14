@@ -777,7 +777,7 @@ theorem donationChainWitness_pop_wellFormed
     (owner : SeLe4n.ThreadId) {s1 s2 : SystemState}
     (hS1 : storeObject donationChainWitnessContext.toObjId
       (.schedContext { witnessChainSchedContext with
-          boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := some donationChainWitnessOuter })
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := some donationChainWitnessOuter })
       donationChainWitness = .ok ((), s1))
     (hPop : storeDonationHeadPop donationChainWitnessContext
       (some (donationChainWitnessInner, witnessChainInnerReply)) s1 = .ok s2) :
@@ -799,7 +799,7 @@ theorem donationChainWitness_pop_chain
     (owner : SeLe4n.ThreadId) {s1 s2 : SystemState}
     (hS1 : storeObject donationChainWitnessContext.toObjId
       (.schedContext { witnessChainSchedContext with
-          boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := some donationChainWitnessOuter })
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := some donationChainWitnessOuter })
       donationChainWitness = .ok ((), s1))
     (hPop : storeDonationHeadPop donationChainWitnessContext
       (some (donationChainWitnessInner, witnessChainInnerReply)) s1 = .ok s2) :
@@ -1245,7 +1245,7 @@ private def runDelegatedReplyRecvFootprintChecks : IO Unit := do
   let base : SystemState := { (default : SystemState) with
     objects := (((default : SystemState).objects.insert replier.toObjId
         (mkTcb replier .ready)).insert epId (.endpoint { })).insert rid.toObjId
-        (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some prevCaller) }) }
+        (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) }) }
   let stOwn : SystemState := { base with
     objects := base.objects.insert prevCaller.toObjId
       (mkTcb prevCaller (.blockedOnReply epId (some replier))) }

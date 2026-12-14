@@ -143,7 +143,7 @@ def maxWaiterCode (st : SystemState) : Nat → Nat → Nat → Nat
   | 0, _, acc => acc
   | n + 1, c, acc =>
     if c = 0 then acc else
-    match st.objectEntry? (⟨c - 1⟩ : ThreadId).toObjId with
+    match st.objectEntry? (⟨c⟩ : ThreadId).toObjId with
     | some e => match e with
       | .tcb t => maxWaiterCode st n t.replyWaiterNextCode (Nat.max acc (t.boostedPriority.val + 1))
       | _ => acc
@@ -194,14 +194,15 @@ private theorem cmwpFoldBody_code (st : SystemState) (a : Nat) (w : ThreadId) (t
   | succ k => simp [SeLe4n.Priority.ofOptCode, Nat.succ_max_succ]
 
 private theorem maxWaiterCode_eq_fold (st : SystemState) :
-    ∀ (n : Nat) (cur : Option ThreadId) (a : Nat),
+    ∀ (n : Nat) (cur : Option ThreadId) (a : Nat), cur ≠ some ⟨0⟩ →
       (st.replyWaitersWalk n cur).foldl (cmwpFoldBody st) (SeLe4n.Priority.ofOptCode a) =
-        SeLe4n.Priority.ofOptCode (maxWaiterCode st n (ThreadId.optCode cur) a)
-  | 0, _, _ => rfl
-  | _ + 1, none, _ => rfl
-  | n + 1, some w, a => by
-    simp only [SystemState.replyWaitersWalk, List.foldl_cons, maxWaiterCode, ThreadId.optCode,
-      Nat.add_one_ne_zero, if_false, Nat.add_sub_cancel]
+        SeLe4n.Priority.ofOptCode (maxWaiterCode st n (ThreadId.linkCode cur) a)
+  | 0, _, _, _ => rfl
+  | _ + 1, none, _, _ => rfl
+  | n + 1, some w, a, hw => by
+    have hv : w.val ≠ 0 := fun e => hw (by cases w; simp_all)
+    simp only [SystemState.replyWaitersWalk, List.foldl_cons, maxWaiterCode, ThreadId.linkCode,
+      hv, if_false]
     have hE := objectEntry?_tcb_match st w
       (fun t => maxWaiterCode st n t.replyWaiterNextCode (Nat.max a (t.boostedPriority.val + 1))) a
     simp only at hE
@@ -213,8 +214,9 @@ private theorem maxWaiterCode_eq_fold (st : SystemState) :
       cases n <;> rfl
     | some t =>
       simp only [Option.bind_some]
-      rw [cmwpFoldBody_code st a w t hT, maxWaiterCode_eq_fold st n t.replyWaiterNext]
-      simp only [TCB.replyWaiterNext, SeLe4n.ThreadId.optCode_ofOptCode]
+      rw [cmwpFoldBody_code st a w t hT,
+        maxWaiterCode_eq_fold st n t.replyWaiterNext _ (TCB.replyWaiterNext_ne_reserved t)]
+      simp only [TCB.linkCode_replyWaiterNext]
 
 @[csimp] theorem computeMaxWaiterPriority_eq_impl :
     @computeMaxWaiterPriority = @computeMaxWaiterPriorityImpl := by
@@ -231,8 +233,8 @@ private theorem maxWaiterCode_eq_fold (st : SystemState) :
   | some ts =>
     simp only
     rw [show (none : Option SeLe4n.Priority) = SeLe4n.Priority.ofOptCode 0 from rfl,
-      maxWaiterCode_eq_fold]
-    simp only [TCB.replyWaitersHead, SeLe4n.ThreadId.optCode_ofOptCode]
+      maxWaiterCode_eq_fold st _ _ _ (TCB.replyWaitersHead_ne_reserved ts)]
+    simp only [TCB.linkCode_replyWaitersHead]
 
 
 /-- The boost's stored code is the walk's code. -/

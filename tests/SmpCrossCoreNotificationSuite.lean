@@ -725,7 +725,7 @@ private def stBoundMidQueue? : Option SystemState :=
     (BootstrapBuilder.empty
       |>.withObject nId (.notification
           { state := .idle, 
-            boundTCBCode := SeLe4n.ThreadId.optCode (some boundTid) })
+            boundTCBCode := SeLe4n.ThreadId.linkCode (some boundTid) })
       |>.withObject epId (.endpoint {})
       |>.withObject signallerTid.toObjId (.tcb (mkTcb 501 40 none))
       |>.withObject queueA.toObjId (.tcb (mkTcb 505 30 none))

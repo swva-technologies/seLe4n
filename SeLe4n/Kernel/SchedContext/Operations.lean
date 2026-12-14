@@ -1274,7 +1274,7 @@ def schedContextBind (vScId : ValidObjId) (vThreadId : ValidThreadId) : Kernel U
             -- head ready; one not yet released leaves the context postponed on
             -- its thread's home core's release queue (the placement below).
             let scR := sc.releaseReadyHead st.machine.timer
-            let updatedSc := { scR with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }
+            let updatedSc := { scR with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
             -- Write both updated objects (`v0.35.71`): the SchedContext under the
             -- witness its own lookup carries, then the TCB through the typed
             -- rewrite over the rewritten state -- its lookup is re-resolved
@@ -1348,7 +1348,7 @@ bound, and a parked runnable thread is placed on its home core. -/
     | some tcb =>
       let scIdTyped : SchedContextId := ⟨vScId.val.toNat⟩
       let scR := sc.releaseReadyHead st.machine.timer
-      let updatedSc := { scR with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }
+      let updatedSc := { scR with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
       let st1 := st.rewriteObject vScId.val (KernelObject.schedContext updatedSc)
         (SystemState.rewriteAdmissible_schedContext hSc updatedSc)
       let st2 := st1.updateTcb vThreadId.val fun t =>
@@ -1404,7 +1404,7 @@ placement reads the written state only (`schedContextBindPerform_eq_impl`). -/
       let runnable := tcb.isRunnable
       let scIdTyped : SchedContextId := ⟨vScId.val.toNat⟩
       let st1 := st.updateSchedContext (SchedContextId.ofObjId vScId.val) fun s =>
-        { s.releaseReadyHead now with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }
+        { s.releaseReadyHead now with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
       let st2 := st1.updateTcb vThreadId.val fun t =>
         { t with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
       let bindHome := determineTargetCore st2 vThreadId.val
@@ -1507,7 +1507,7 @@ theorem schedContextBindPerform_of_donateAdmitted (st : SystemState) (vScId : Va
       tcb.schedContextBinding = .unbound ∧
       schedContextBindPerform st vScId vThreadId =
         (let scR := sc.releaseReadyHead st.machine.timer
-         let updatedSc := { scR with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }
+         let updatedSc := { scR with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
          let st1 := st.rewriteObject vScId.val (KernelObject.schedContext updatedSc)
            (SystemState.rewriteAdmissible_schedContext hSc updatedSc)
          let st2 := st1.updateTcb vThreadId.val fun t =>
@@ -1873,8 +1873,9 @@ theorem schedContextUnbind_of_admitted (st : SystemState) (vScId : ValidObjId)
         | zero => rfl
         | succ k =>
           exfalso
-          have : sc.boundThread = some ⟨k⟩ := by
-            show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = _; rw [hc]; rfl
+          have : sc.boundThread = some ⟨k + 1⟩ := by
+            show SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = _
+            rw [hc]; simp [SeLe4n.ThreadId.ofLinkCode]
           rw [hB] at this; cases this
       simp [h0] at h
     | some tid =>
@@ -1908,7 +1909,7 @@ across a write and each is written in its slot
   | some sc =>
     match sc.boundThreadCode with
     | 0 => st
-    | k + 1 =>
+    | k@(_ + 1) =>
       let tid : SeLe4n.ThreadId := ⟨k⟩
       let scIdTyped : SchedContextId := ⟨vScId.val.toNat⟩
       let clear := fun (s : SchedContext) =>
@@ -1944,12 +1945,12 @@ across a write and each is written in its slot
     simp only [Option.map_none] at hVal
     simp only [← hVal]
   · simp only [hS]
-    have hB : sc.boundThread = SeLe4n.ThreadId.ofOptCode sc.boundThreadCode := rfl
+    have hB : sc.boundThread = SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode := rfl
     rw [hB]
     rcases hC : sc.boundThreadCode with _ | k
     · rfl
-    · simp only [SeLe4n.ThreadId.ofOptCode]
-      cases hT : st.getTcb? (⟨k⟩ : SeLe4n.ThreadId) with
+    · simp only [SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, ↓reduceIte]
+      cases hT : st.getTcb? (⟨k + 1⟩ : SeLe4n.ThreadId) with
       | none =>
         dsimp only
         have hS' : st.getSchedContext? (SchedContextId.ofObjId vScId.val) = some sc := hS
@@ -2580,7 +2581,7 @@ def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreI
     | some sc =>
       match sc.boundThreadCode with
       | 0 => .error .illegalState
-      | k + 1 =>
+      | k@(_ + 1) =>
         if k == caller.val then .error .illegalState
         else
           match st.getTcb? ⟨k⟩ with
@@ -2604,7 +2605,7 @@ def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreI
     | some sc =>
       match sc.boundThreadCode with
       | 0 => false
-      | k + 1 =>
+      | k@(_ + 1) =>
         if k == caller.val then false
         else
           match st.getTcb? ⟨k⟩ with
@@ -2626,7 +2627,7 @@ def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreI
     | some sc =>
       match sc.boundThreadCode with
       | 0 => st
-      | k + 1 => yieldToBound st c s caller ⟨k⟩
+      | k@(_ + 1) => yieldToBound st c s caller ⟨k⟩
 
 theorem schedContextYieldToOnCore_of_admitted (st : SystemState) (s : SeLe4n.SchedContextId)
     (c : Concurrency.CoreId) (h : schedContextYieldToAdmitted st s c = true) :
@@ -2645,10 +2646,10 @@ theorem schedContextYieldToOnCore_of_admitted (st : SystemState) (s : SeLe4n.Sch
       | zero => simp [hk] at h
       | succ k =>
         simp only [hk] at h ⊢
-        by_cases hne : (k == caller.val) = true
+        by_cases hne : (k + 1 == caller.val) = true
         · simp [hne] at h
         · simp only [hne, Bool.false_eq_true, ↓reduceIte] at h ⊢
-          cases hT : st.getTcb? ⟨k⟩ with
+          cases hT : st.getTcb? ⟨k + 1⟩ with
           | none => simp [hT] at h
           | some tT =>
             simp only [hT] at h ⊢
@@ -2666,7 +2667,7 @@ within the caller's, the caller holding no yield link. -/
 theorem schedContextYieldToOnCore_ok {s : SeLe4n.SchedContextId} {c : Concurrency.CoreId}
     {st st' : SystemState} (h : schedContextYieldToOnCore s c st = .ok st') :
     ∃ caller sc t tT cT, st.scheduler.currentOnCore c = some caller ∧
-      st.getSchedContext? s = some sc ∧ sc.boundThreadCode = t.val + 1 ∧ t ≠ caller ∧
+      st.getSchedContext? s = some sc ∧ SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true ∧ t ≠ caller ∧
       st.getTcb? t = some tT ∧ st.getTcb? caller = some cT ∧
       tT.priority.val ≤ cT.maxControlledPriority.val ∧ cT.yieldToCode = 0 ∧
       st' = yieldToBound st c s caller t := by
@@ -2696,7 +2697,8 @@ theorem schedContextYieldToOnCore_ok {s : SeLe4n.SchedContextId} {c : Concurrenc
                 · cases h
                 · rename_i hY
                   cases h
-                  refine ⟨caller, sc, ⟨k⟩, tT, cT, hC, hS, hk, fun e => hne ?_, hT, hCT,
+                  refine ⟨caller, sc, ⟨k.succ⟩, tT, cT, hC, hS,
+                    by simp [SeLe4n.ThreadId.linkIs, hk], fun e => hne ?_, hT, hCT,
                     Nat.le_of_not_lt (by simpa using hP), by simpa using hY, rfl⟩
                   rw [← e]; simp
 

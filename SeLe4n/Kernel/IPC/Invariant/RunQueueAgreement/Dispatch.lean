@@ -129,8 +129,8 @@ theorem queueLinks_carried {A B : SystemState}
     have hp : t'.queuePrevCode = t.queuePrevCode := congrArg Prod.fst e'
     have hn : t'.queueNextCode = t.queueNextCode := congrArg Prod.snd e'
     refine ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mp h0, ?_, ?_⟩
-    · show SeLe4n.ThreadId.ofOptCode _ = SeLe4n.ThreadId.ofOptCode _; rw [hp]
-    · show SeLe4n.ThreadId.ofOptCode _ = SeLe4n.ThreadId.ofOptCode _; rw [hn]
+    · show SeLe4n.ThreadId.ofLinkCode _ = SeLe4n.ThreadId.ofLinkCode _; rw [hp]
+    · show SeLe4n.ThreadId.ofLinkCode _ = SeLe4n.ThreadId.ofLinkCode _; rw [hn]
 
 /-- A `queueNext` path after a step that keeps every thread's links was there
 before. -/

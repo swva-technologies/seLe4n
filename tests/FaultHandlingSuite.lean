@@ -1996,7 +1996,7 @@ where the handler is about to answer its caller. -/
 private def withHandlerBoundSignal (st : SystemState) : SystemState :=
   let st1 : SystemState := { st with objects := st.objects.insert ntfnHandler (.notification
     { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNat 0x66,
-      boundTCBCode := SeLe4n.ThreadId.optCode (some handler) }) }
+      boundTCBCode := SeLe4n.ThreadId.linkCode (some handler) }) }
   st1.updateTcb handler fun t =>
     { t with boundNotificationCode := SeLe4n.ObjId.optCode (some ntfnHandler) }
 
@@ -2079,7 +2079,7 @@ domain (a scheduling context holds neither, as in seL4-MCS); those are the
 TCB's. -/
 private def faulterSc : SchedContext :=
   { scId := scFaulter, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some faulter), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some faulter), isActive := true }
 
 /-- `stFault`'s two-thread core, with the faulter **bound** to a reservation. -/
 private def stFaultBound : SystemState :=
@@ -2643,7 +2643,7 @@ private def stBoundSignal : SystemState :=
       |>.withObject vsRoot (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
       |>.withObject ntfnBound (.notification
           { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNat 0x55,
-            boundTCBCode := SeLe4n.ThreadId.optCode (some faulter) })
+            boundTCBCode := SeLe4n.ThreadId.linkCode (some faulter) })
       |>.withObject faulter.toObjId (.tcb { mkTcb 1121 40 none none with
           boundNotificationCode := SeLe4n.ObjId.optCode (some ntfnBound) })
       |>.build)

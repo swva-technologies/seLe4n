@@ -1704,7 +1704,7 @@ theorem linkCallerReply_determineTargetCore_eq (st st' : SystemState)
         simp only [hGetR] at hLink
         split at hLink
         · exact storeObject_reply_determineTargetCore_eq st st1 rid.toObjId r
-            { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } x
+            { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } x
             ((SystemState.getReply?_eq_some_iff st rid r).mp hGetR) hObjInv hLink
         · simp at hLink
     cases hT : st1.getTcb? caller with
@@ -2033,7 +2033,7 @@ theorem linkCallerReply_getSchedContext?_eq (st st' : SystemState)
         simp only [hGetR] at hLink
         split at hLink
         · exact storeObject_reply_getSchedContext?_eq st st1 rid.toObjId r
-            { r with callerCode := SeLe4n.ThreadId.optCode (some caller) } scId
+            { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) } scId
             ((SystemState.getReply?_eq_some_iff st rid r).mp hGetR) hObjInv hLink
         · simp at hLink
     cases hT : st1.getTcb? caller with

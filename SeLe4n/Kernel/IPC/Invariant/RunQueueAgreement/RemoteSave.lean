@@ -154,7 +154,7 @@ theorem settleResidencyOnCore_holdsOnlyCurrentOn (st : SystemState) (c : CoreId)
   rw [PriorityInheritance.settleResidencyOnCore_resident] at h
   rw [PriorityInheritance.settleResidencyOnCore_currentOnCore]
   split at h
-  · exact h
+  · exact ThreadId.of_linkNorm_eq_some h
   · cases h
 
 /-- The activation writes the core's bank and a TCB, never a slot or a record. -/

@@ -133,7 +133,7 @@ theorem runEnqueueAdmitted_keepsSendCaps (st : SystemState) (c : CoreId) (t : Se
 
 theorem unlinkReplyWaiter_keepsSendCaps (st : SystemState) (w s : SeLe4n.ThreadId) :
     objectsKeepSendCaps (st.unlinkReplyWaiter w s) st := by
-  unfold unlinkReplyWaiter; dsimp only
+  unfold unlinkReplyWaiter; dsimp only; simp only [SeLe4n.Model.SystemState.updateTcbAtLink_eq_code]
   exact .trans (mapTcbInPlace_keepsSendCaps _ _ (fun _ => rfl))
     (.trans (mapTcbInPlace_keepsSendCaps _ _ (fun _ => rfl))
       (.trans (updateTcbAtCode_keepsSendCaps _ _ (fun _ => rfl))
@@ -336,12 +336,12 @@ theorem storePopHead_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeL
     (next : Option SeLe4n.ThreadId) :
     storePopHead (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) epId isReceiveQ head next =
       (storePopHead st epId isReceiveQ head next).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
-  have hF : ∀ o, popEndpoint isReceiveQ (ThreadId.optCode next)
+  have hF : ∀ o, popEndpoint isReceiveQ (ThreadId.linkCode next)
       (KernelObject.mapTcb (TCB.withMessageSlots ρ μ π) o) =
       KernelObject.mapTcb (TCB.withMessageSlots ρ μ π)
-        (popEndpoint isReceiveQ (ThreadId.optCode next) o) := fun o => by
+        (popEndpoint isReceiveQ (ThreadId.linkCode next) o) := fun o => by
     cases o <;> try rfl
-    generalize ThreadId.optCode next = k
+    generalize ThreadId.linkCode next = k
     cases isReceiveQ <;> cases k <;> rfl
   unfold storePopHead
   cases next with

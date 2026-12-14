@@ -1466,7 +1466,7 @@ private def censusWitnessCallerLink (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId)
     SeLe4n.Model.Kernel Unit := fun st =>
   match st.getReply? rid with
   | some r => SeLe4n.Model.storeObject rid.toObjId
-      (.reply { r with callerCode := SeLe4n.ThreadId.optCode (some c) }) st
+      (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some c) }) st
   | none => .error .replyCapInvalid
 
 /-- ...and one delegated to a helper that builds the record (`replyWithCaller`),

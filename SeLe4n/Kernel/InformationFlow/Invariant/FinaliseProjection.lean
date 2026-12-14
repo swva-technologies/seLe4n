@@ -987,7 +987,7 @@ theorem finaliseReplyCallerCancel_objectIndexFacts (s : SystemState) (c : SeLe4n
   rotate_left
   · exact ⟨hInv, hIdx⟩
   next hG =>
-  have hC := beq_iff_eq.mp ((Bool.and_eq_true _ _).mp hG).1
+  have hC := ((Bool.and_eq_true _ _).mp hG).1
   obtain ⟨r1, t1, hX1, -, hT1, hF1, hNH1, -, hE⟩ :=
     finaliseCutReplyCaller_eq hInv hX hC hT ((Bool.and_eq_true _ _).mp hG).2
   rw [hE]
@@ -1057,12 +1057,12 @@ theorem unlinkNtfnNeighbours_hidden (ctx : LabelingContext) (observer : IfObserv
     | some b => exact hStep s b _ hInv (hN b rfl)
   | some p =>
     obtain ⟨h1, i1⟩ := hStep s p (fun t => { t with
-      ntfnNextCode := SeLe4n.ThreadId.optCode next }) hInv (hP p rfl)
+      ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv (hP p rfl)
     cases next with
     | none => exact ⟨h1, i1⟩
     | some b =>
       obtain ⟨h2, i2⟩ := hStep _ b (fun t => { t with
-        ntfnPrevCode := SeLe4n.ThreadId.optCode (some p) }) i1 (hN b rfl)
+        ntfnPrevCode := SeLe4n.ThreadId.linkCode (some p) }) i1 (hN b rfl)
       exact ⟨h1.trans h2, i2⟩
 
 /-- **A notification waiter's in-place cancel is invisible** when the
@@ -1175,7 +1175,7 @@ theorem finaliseReplyCallerCancel_binding {s : SystemState} {c : SeLe4n.ThreadId
   rotate_left
   · exact ⟨hInv, t, hT, rfl⟩
   next hG =>
-  have hC := beq_iff_eq.mp ((Bool.and_eq_true _ _).mp hG).1
+  have hC := ((Bool.and_eq_true _ _).mp hG).1
   obtain ⟨r1, t1, hX1, -, hT1, hF1, hNH1, -, hE⟩ :=
     finaliseCutReplyCaller_eq hInv hX hC hT ((Bool.and_eq_true _ _).mp hG).2
   rw [hE]
@@ -1293,7 +1293,7 @@ theorem finaliseReplyCallerCancel_hidden (ctx : LabelingContext) (observer : IfO
   rotate_left
   · rfl
   next hG =>
-  have hC := beq_iff_eq.mp ((Bool.and_eq_true _ _).mp hG).1
+  have hC := ((Bool.and_eq_true _ _).mp hG).1
   obtain ⟨r1, t1, hX1, -, hT1, hF1, hNH1, -, hE⟩ :=
     finaliseCutReplyCaller_eq hInv hX hC hT ((Bool.and_eq_true _ _).mp hG).2
   rw [hE]
@@ -1649,8 +1649,8 @@ thread (the deschedule takes it off its core's run queue). -/
 def schedContextFinaliseHidden (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (x : SeLe4n.ObjId) : Prop :=
   ∀ sc, st.getObject? x = some (.schedContext sc) → sc.boundThreadCode ≠ 0 →
-    objectObservable ctx observer (⟨sc.boundThreadCode - 1⟩ : SeLe4n.ThreadId).toObjId = false ∧
-      threadObservable ctx observer ⟨sc.boundThreadCode - 1⟩ = false
+    objectObservable ctx observer (⟨sc.boundThreadCode⟩ : SeLe4n.ThreadId).toObjId = false ∧
+      threadObservable ctx observer ⟨sc.boundThreadCode⟩ = false
 
 /-- ...so what the context's finalisation writes stays hidden after it: the
 context in its slot is the pre-state's. -/
@@ -1867,7 +1867,7 @@ boost revert's are threads on the caller's blocking chain, which
 def replyFinaliseHidden (ctx : LabelingContext) (observer : IfObserver)
     (st : SystemState) (x : SeLe4n.ObjId) : Prop :=
   (∀ r, st.getObject? x = some (.reply r) → r.callerCode ≠ 0 →
-    threadObservable ctx observer (⟨r.callerCode - 1⟩ : SeLe4n.ThreadId) = false) ∧
+    threadObservable ctx observer (⟨r.callerCode⟩ : SeLe4n.ThreadId) = false) ∧
   (∀ (tid : SeLe4n.ThreadId) (t : TCB), st.getTcb? tid = some t →
     t.pendingReceiveReplyCode = x.val + 1 → objectObservable ctx observer tid.toObjId = false) ∧
   (∀ r sc, st.getObject? x = some (.reply r) → r.next = some (.head sc) →
@@ -2149,10 +2149,10 @@ theorem finaliseReply_hidden (ctx : LabelingContext) (observer : IfObserver)
           obtain ⟨-, hOwed, -, -⟩ := finaliseReply_armPremises hInv hFull hLc hX hT hF
           have hHigh := hH.1 r hX (by simpa using h0)
           have hP1 := cancelIpcBlocking_blockedOnReply_preserves_projection ctx observer st
-            ⟨r.callerCode - 1⟩ t ep rt hB hValid hHigh hInv hIdx
+            ⟨r.callerCode⟩ t ep rt hB hValid hHigh hInv hIdx
             (cancelledDonationContextHigh_of_replyHeadHidden ctx observer hX hF
               (fun sc => hH.2.2 r sc hX)) hOwed
-          have hPR : projectState ctx observer (cancelIpcBlockingReclaimed ⟨r.callerCode - 1⟩ t st) =
+          have hPR : projectState ctx observer (cancelIpcBlockingReclaimed ⟨r.callerCode⟩ t st) =
               projectState ctx observer st := by
             unfold cancelIpcBlockingReclaimed
             rw [descheduleUnboundHolder_preserves_projection ctx observer st _ t
@@ -2160,12 +2160,12 @@ theorem finaliseReply_hidden (ctx : LabelingContext) (observer : IfObserver)
                 hHigh), cancelIpcBlockingMigrated_preserves_projection ctx observer _ t st
                 (cancelledDonationContextHigh_of_replyHeadHidden ctx observer hX hF (fun sc => hH.2.2 r sc hX)),
                 hP1]
-          have hI1 := cancelIpcBlockingReclaimed_objects_invExt ⟨r.callerCode - 1⟩ t st
-            (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st ⟨r.callerCode - 1⟩ t hInv)
+          have hI1 := cancelIpcBlockingReclaimed_objects_invExt ⟨r.callerCode⟩ t st
+            (Lifecycle.Suspend.cancelIpcBlocking_preserves_objects_invExt st ⟨r.callerCode⟩ t hInv)
           have hRev : projectState ctx observer
-              (finaliseReplyRevert (cancelIpcBlockingReclaimed ⟨r.callerCode - 1⟩ t st)
+              (finaliseReplyRevert (cancelIpcBlockingReclaimed ⟨r.callerCode⟩ t st)
                 t.blockingServer?) =
-              projectState ctx observer (cancelIpcBlockingReclaimed ⟨r.callerCode - 1⟩ t st) := by
+              projectState ctx observer (cancelIpcBlockingReclaimed ⟨r.callerCode⟩ t st) := by
             unfold finaliseReplyRevert
             cases hS : t.blockingServer? with
             | none => rfl

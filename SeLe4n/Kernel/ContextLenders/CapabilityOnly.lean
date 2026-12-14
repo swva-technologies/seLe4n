@@ -1233,7 +1233,7 @@ the pop's recipient, is a lender on the context's stack
 (`contextLendersLabelsEqual` at the pop's own pre-state). -/
 theorem finaliseReplyUnheldPop (st : SystemState) (x : SeLe4n.ObjId) (r : Reply)
     (c : SeLe4n.ThreadId) (t : TCB) (hInv : st.objects.invExt)
-    (hX : st.getObject? x = some (.reply r)) (hC : r.callerCode = c.val + 1)
+    (hX : st.getObject? x = some (.reply r)) (hC : SeLe4n.ThreadId.linkIs r.callerCode c = true)
     (hAd : replyUnheldPopAdmitted st x r c t = true) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.finaliseReplyUnheldPop st r c) := by
   have hOwner : contextLendersLabelsEqual ctx st → ∀ s, r.next = some (.head s) →
@@ -1256,7 +1256,7 @@ theorem finaliseReplyUnheldPop (st : SystemState) (x : SeLe4n.ObjId) (r : Reply)
         have hRp : st.getReply? rid = some r := by
           rw [SystemState.getReply?_eq_some_iff, hx]
           rw [SystemState.getObject?_eq_getElem] at hX; exact hX
-        exact hL s rid r c (.head hS hR) hRp ((SeLe4n.ThreadId.ofOptCode_eq_some_iff _ _).mpr hC)
+        exact hL s rid r c (.head hS hR) hRp ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hC)
   rcases finaliseReplyUnheldPop_cases st r c with e | ⟨s, n, st1, hN, hO, hP, e⟩ |
       ⟨s, n, st1, hN, -, hO, hP, e⟩ <;> rw [e]
   · exact refl hInv

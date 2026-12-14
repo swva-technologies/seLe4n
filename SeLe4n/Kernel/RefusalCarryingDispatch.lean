@@ -208,16 +208,16 @@ on the endpoint its state names, delivers to that thread. -/
 theorem boundDeliveryTarget?_of_codes (st : SystemState) (nid : SeLe4n.ObjId) (ntfn : Notification)
     (k : Nat) (tcb : TCB) (hN : st.getNotification? nid = some ntfn) (hK0 : ntfn.waitHeadCode = 0)
     (hB : ntfn.boundTCBCode = k + 1)
-    (hTT : st.objects[(⟨k⟩ : SeLe4n.ThreadId).toObjId]? = some (.tcb tcb))
+    (hTT : st.objects[(⟨k + 1⟩ : SeLe4n.ThreadId).toObjId]? = some (.tcb tcb))
     (hSt : tcb.ipcStateCode = 1) :
-    boundDeliveryTarget? st nid = some (⟨k⟩, ⟨tcb.ipcObjectCode⟩) := by
+    boundDeliveryTarget? st nid = some (⟨k + 1⟩, ⟨tcb.ipcObjectCode⟩) := by
   have hBl := (blockedOnQueueSide_ipcState
     (isReceiveQ := true) (endpointId := ⟨tcb.ipcObjectCode⟩) (t := tcb)
     (by simp only [blockedOnQueueSide, ↓reduceIte, hSt, beq_self_eq_true,
       Bool.and_self])).1 rfl
-  have hTg : st.getTcb? ⟨k⟩ = some tcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTT
+  have hTg : st.getTcb? ⟨k + 1⟩ = some tcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTT
   simp only [boundDeliveryTarget?, hN, hK0, ↓reduceIte, Notification.boundTCB, hB,
-    SeLe4n.ThreadId.ofOptCode, hTg, hBl]
+    SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, hTg, hBl]
 
 /-- A signal that the wake refuses returns its own state and error. -/
 theorem sendSignalOnCore_error_state (n : SeLe4n.ObjId)
@@ -430,7 +430,7 @@ other signal takes the general arm. -/
           match st.getNotification? notifId with
           | some ntfn =>
               match ntfn.waitHeadCode with
-              | k + 1 =>
+              | k@(_ + 1) =>
                   if signalWakesInPlace st notifId ⟨k⟩ then
                     .ok ((), maybeDonateSchedContextFast (performSignalWoken st notifId ⟨k⟩
                       (ntfnSuccessorCode st ⟨k⟩) cap.signalBadge executingCore) notifId.val k)
@@ -442,7 +442,7 @@ other signal takes the general arm. -/
           match st.getNotification? notifId with
           | some ntfn =>
               match ntfn.waitHeadCode, ntfn.boundTCBCode with
-              | 0, k + 1 =>
+              | 0, k@(_ + 1) =>
                   match st.getTcb? ⟨k⟩ with
                   | some tcb =>
                       if tcb.ipcStateCode = 1 then
@@ -483,15 +483,15 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
           · next k hK =>
             split
             · next hW =>
-              have hHead : ntfn.waitHead = some ⟨k⟩ := by
-                rw [← Notification.ofOptCode_waitHeadCode, hK]; rfl
-              have hWk : signalWokenThread? st notifId = some ⟨k⟩ := by
+              have hHead : ntfn.waitHead = some ⟨k + 1⟩ := by
+                rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
+              have hWk : signalWokenThread? st notifId = some ⟨k + 1⟩ := by
                 simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
               simp only [notificationSignalBoundCrossCoreDispatchChecked, hFlow,
                 ↓reduceIte, hBound, sendSignalOnCore, notificationSignalBoundOnCore,
                 notificationSignalOnCore_eq_impl, notificationSignalOnCoreImpl, hN, hHead, hW,
                 donateToSignalled, hWk]
-              rw [← optCode_ntfnSuccessor?, ← signalWoken_eq_perform,
+              rw [← linkCode_ntfnSuccessor?, ← signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _),
                 maybeDonateSchedContextFast_eq]
             · rfl
           · rfl
@@ -517,8 +517,8 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
                       have hBT := boundDeliveryTarget?_of_codes st notifId ntfn k tcb hN hK0 hB
                         hTT hSt
                       have hS := notificationSignalBoundOnCore_bound_eq notifId cap.signalBadge
-                        executingCore st ⟨k⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT hG
-                      have hWk : signalWokenThread? st notifId = some ⟨k⟩ := by
+                        executingCore st ⟨k + 1⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT hG
+                      have hWk : signalWokenThread? st notifId = some ⟨k + 1⟩ := by
                         simp only [signalWokenThread?, hBT]
                       simp only [notificationSignalBoundCrossCoreDispatchChecked, hFlow, hBT,
                         hFlow2, ↓reduceIte, sendSignalOnCore, hS, donateToSignalled,

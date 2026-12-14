@@ -314,7 +314,7 @@ theorem updateTcb_grow (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB
     (hT : ∀ (x : TCB) (s : SeLe4n.SchedContextId), st.getTcb? t = some x →
       (f x).scBindingScCode = s.val + 1 → ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId)
     (hO : ∀ (x : TCB) (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId), st.getTcb? t = some x →
-      (f x).scBindingScCode = s.val + 1 → (f x).scBindingOwnerCode = o.val + 1 →
+      (f x).scBindingScCode = s.val + 1 → SeLe4n.ThreadId.linkIs (f x).scBindingOwnerCode o = true →
       ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId) :
     LendersStep ctx st (st.updateTcb t f) := by
   cases hG : st.getTcb? t with
@@ -340,7 +340,7 @@ theorem rewriteObject_schedContext_grow {st : SystemState} {scId : SeLe4n.SchedC
     {sc : SchedContext} (h : st.getSchedContext? scId = some sc) (sc' : SchedContext)
     (hR : sc'.scReply = sc.scReply)
     (hA : st.rewriteAdmissible scId.toObjId (.schedContext sc')) (hInv : st.objects.invExt)
-    (hC : ∀ t : SeLe4n.ThreadId, sc'.boundThreadCode = t.val + 1 →
+    (hC : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.linkIs sc'.boundThreadCode t = true →
       ctx.threadLabelOf t = ctx.objectLabelOf scId.toObjId) :
     LendersStep ctx st (st.rewriteObject scId.toObjId (.schedContext sc') hA) := by
   have hRaw := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp h

@@ -202,8 +202,8 @@ head, `0` for none). -/
 @[inline] def endpointWaitHeadCode (ep : Endpoint) (isReceiveQ : Bool) : Nat :=
   if isReceiveQ then ep.recvHeadCode else ep.sendHeadCode
 
-theorem ofOptCode_endpointWaitHeadCode (ep : Endpoint) (isReceiveQ : Bool) :
-    SeLe4n.ThreadId.ofOptCode (endpointWaitHeadCode ep isReceiveQ) =
+theorem ofLinkCode_endpointWaitHeadCode (ep : Endpoint) (isReceiveQ : Bool) :
+    SeLe4n.ThreadId.ofLinkCode (endpointWaitHeadCode ep isReceiveQ) =
       (endpointWaitQueue ep isReceiveQ).head := by
   unfold endpointWaitHeadCode endpointWaitQueue
   cases isReceiveQ <;> rfl
@@ -232,7 +232,7 @@ theorem storeEndpointWaiterCancelledCode_eq (st : SystemState) (endpointId : SeL
     (isReceiveQ : Bool) (t : SeLe4n.ThreadId) (nextCode : Nat) (faulted : Bool) :
     storeEndpointWaiterCancelledCode st endpointId isReceiveQ t nextCode faulted =
       storeEndpointWaiterCancelled st endpointId isReceiveQ t
-        (SeLe4n.ThreadId.ofOptCode nextCode) faulted := by
+        (SeLe4n.ThreadId.ofLinkCode nextCode) faulted := by
   unfold storeEndpointWaiterCancelledCode storeEndpointWaiterCancelled
     storeEndpointWaiterRestartedCode storeEndpointWaiterRestarted
     storeEndpointWaiterFaultedCode storeEndpointWaiterFaulted
@@ -251,7 +251,7 @@ theorem endpointWaiterCancellableCode_eq (st : SystemState) (endpointId : SeLe4n
     endpointWaiterCancellableCode st endpointId t tcb =
       endpointWaiterCancellable st endpointId t tcb := by
   unfold endpointWaiterCancellableCode endpointWaiterCancellable
-  rw [sendWakesInPlaceCode_eq, TCB.ofOptCode_queueNextCode]
+  rw [sendWakesInPlaceCode_eq, TCB.ofLinkCode_queueNextCode]
 
 /-- `cancelEndpointQueue` as it is compiled: the queue's head and each waiter's
 successor read as codes, so a queue of more than one waiter builds no cell
@@ -264,7 +264,7 @@ def cancelEndpointQueueImpl (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) :
     | some ep =>
       match endpointWaitHeadCode ep isReceiveQ with
       | 0 => st
-      | k + 1 =>
+      | k =>
         match st.getTcb? ⟨k⟩ with
         | some tcb =>
           if endpointWaiterCancellableCode st endpointId ⟨k⟩ tcb then
@@ -287,17 +287,17 @@ def cancelEndpointQueueImpl (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) :
     | none => rfl
     | some ep =>
       dsimp only
-      rw [← ofOptCode_endpointWaitHeadCode]
+      rw [← ofLinkCode_endpointWaitHeadCode]
       cases endpointWaitHeadCode ep isReceiveQ with
       | zero => rfl
       | succ k =>
-        dsimp only [SeLe4n.ThreadId.ofOptCode]
-        cases st.getTcb? ⟨k⟩ with
+        simp only [SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, ↓reduceIte]
+        cases st.getTcb? ⟨k + 1⟩ with
         | none => rfl
         | some tcb =>
           dsimp only
           rw [endpointWaiterCancellableCode_eq, ← TCB.pendingFault_isSome,
-            storeEndpointWaiterCancelledCode_eq, TCB.ofOptCode_queueNextCode, ih]
+            storeEndpointWaiterCancelledCode_eq, TCB.ofLinkCode_queueNextCode, ih]
 
 /-- **seL4's `cancelAllIPC`**: every sender, then every receiver. -/
 def cancelAllIpc (endpointId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
@@ -355,8 +355,8 @@ rewritten where it stands. -/
   | .notification n =>
     let head' := if isHead then next else n.waitHead
     .notification { n with
-      waitHeadCode := SeLe4n.ThreadId.optCode head'
-      waitTailCode := SeLe4n.ThreadId.optCode
+      waitHeadCode := SeLe4n.ThreadId.linkCode head'
+      waitTailCode := SeLe4n.ThreadId.linkCode
         (if next.isSome then n.waitTail else if isHead then none else prev)
       state := if n.state = .waiting ∧ head'.isNone then .idle else n.state }
   | o => o
@@ -549,12 +549,12 @@ checks (the reply stack's head and the frame below it). -/
     | some sc =>
       match sc.boundThreadCode with
       | 0 => false
-      | k + 1 =>
+      | k@(_ + 1) =>
         (match sc.scReply with
          | some rid => rid.val == x.val
          | none => false) &&
         (match st.getTcb? ⟨k⟩ with
-         | some ht => ht.scBindingScCode == s.val + 1 && ht.scBindingOwnerCode == c.val + 1
+         | some ht => ht.scBindingScCode == s.val + 1 && SeLe4n.ThreadId.linkIs ht.scBindingOwnerCode c
          | none => false) &&
         heldPopCommits st ⟨k⟩ s c
     | none => false
@@ -641,7 +641,7 @@ read is `O(1)`. -/
     Bool :=
   match st.getObject? ⟨t.replyObjectCode - 1⟩ with
   | some (.reply r) =>
-    r.callerCode == c.val + 1 && replyCallerCuttable st ⟨t.replyObjectCode - 1⟩ r c t
+    SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerCuttable st ⟨t.replyObjectCode - 1⟩ r c t
   | _ => false
 
 /-- **The removal of the reply the thread `c` waits on, after its head is cut**:
@@ -655,7 +655,7 @@ def finaliseCutReplyCaller (st : SystemState) (c : SeLe4n.ThreadId) : SystemStat
   | some t =>
     match st.getObject? ⟨t.replyObjectCode - 1⟩ with
     | some (.reply r) =>
-      if r.callerCode == c.val + 1 && replyCallerFinalisable st ⟨t.replyObjectCode - 1⟩ r c t then
+      if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerFinalisable st ⟨t.replyObjectCode - 1⟩ r c t then
         finaliseReplyRevert (finaliseReplyCancel st r c t) t.blockingServer?
       else st
     | _ => st
@@ -680,7 +680,7 @@ def finaliseReplyCallerCancel (st : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
     SystemState :=
   match st.getObject? ⟨t.replyObjectCode - 1⟩ with
   | some (.reply r) =>
-    if r.callerCode == c.val + 1 && replyCallerCuttable st ⟨t.replyObjectCode - 1⟩ r c t then
+    if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerCuttable st ⟨t.replyObjectCode - 1⟩ r c t then
       finaliseCutReplyCaller (Lifecycle.Suspend.cutCancelledCallerHead st t) c
     else st
   | _ => st
@@ -724,7 +724,7 @@ def finaliseCutReplyCallerImpl (st : SystemState) (c : SeLe4n.ThreadId) : System
   | some t =>
     match st.getObject? ⟨t.replyObjectCode - 1⟩ with
     | some (.reply r) =>
-      if r.callerCode == c.val + 1 && replyCallerFinalisable st ⟨t.replyObjectCode - 1⟩ r c t then
+      if SeLe4n.ThreadId.linkIs r.callerCode c && replyCallerFinalisable st ⟨t.replyObjectCode - 1⟩ r c t then
         let serverCode := replyCallerServerCode t
         finaliseReplyRevert
           (if replyStackLinkIsHead r.next then cancelHeadReplyCaller st c t
@@ -793,7 +793,7 @@ so the unbind itself reads nothing more. -/
     Bool :=
   t.boundNotificationCode == 0 ||
     ((match st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
-      | some n => n.boundTCBCode == tid.val + 1
+      | some n => SeLe4n.ThreadId.linkIs n.boundTCBCode tid
       | none => false) && unbindNotificationInPlace st tid)
 
 /-- **Whether a final delete may finalise the thread at `x`**, read on the
@@ -833,7 +833,7 @@ consistency names it a waiter of the thread (`replyWaitersConsistent`). -/
     notificationUnbindAdmitted st tid t &&
     (t.scBindingScCode == 0 && t.scBindingOwnerCode == 0 ||
       t.scBindingScCode != 0 && match st.getSchedContext? ⟨t.scBindingScCode - 1⟩ with
-      | some sc => sc.boundThreadCode == x.val + 1
+      | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.val⟩
       | none => false)
   | _ => false
 
@@ -865,21 +865,10 @@ noncomputable def finaliseThreadCancel (st : SystemState) (tid : SeLe4n.ThreadId
     | _ => st
   | none => st
 
-/-- Whether a notification's queue is headed by `t`, read off its head code. -/
-theorem Notification.waitHeadCode_beq (ntfn : Notification) (t : SeLe4n.ThreadId) :
-    (ntfn.waitHeadCode == t.val + 1) = (ntfn.waitHead == some t) := by
-  unfold Notification.waitHead
-  cases hw : ntfn.waitHeadCode with
-  | zero => simp [SeLe4n.ThreadId.ofOptCode]
-  | succ w =>
-    simp only [SeLe4n.ThreadId.ofOptCode]
-    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
-    constructor
-    · intro h
-      have hv : w = t.val := by omega
-      rw [hv]
-    · intro h
-      rw [← Option.some.inj h]
+/-- Whether a notification's queue is headed by `t`, read off its head word. -/
+theorem Notification.waitHeadCode_linkIs (ntfn : Notification) (t : SeLe4n.ThreadId) :
+    SeLe4n.ThreadId.linkIs ntfn.waitHeadCode t = (ntfn.waitHead == some t) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, ← SeLe4n.ThreadId.ofLinkCode_eq_some_iff]; rfl
 
 /-- **`finaliseThreadCancel` as compiled**: the notification cancel is its
 in-place writes (`storeNotificationBlockedCancelled`,
@@ -895,7 +884,7 @@ def finaliseThreadCancelImpl (st : SystemState) (tid : SeLe4n.ThreadId) : System
       match st.getNotification? n with
       | some ntfn =>
         if notificationWaiterCancellable st n tid t then
-          storeNotificationBlockedCancelled st n tid (ntfn.waitHeadCode == tid.val + 1) t.ntfnPrev
+          storeNotificationBlockedCancelled st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid) t.ntfnPrev
             t.ntfnNext
         else st
       | none => st
@@ -917,7 +906,7 @@ def finaliseThreadCancelImpl (st : SystemState) (tid : SeLe4n.ThreadId) : System
       split
       · rename_i ntfn hN
         split
-        · rw [Notification.waitHeadCode_beq]; exact cancelIpcBlocking_notification_inPlace hN hT hB
+        · rw [Notification.waitHeadCode_linkIs]; exact cancelIpcBlocking_notification_inPlace hN hT hB
         · rfl
       · rfl
     all_goals rfl
@@ -981,7 +970,7 @@ def orphanReplyWaiters (x : SeLe4n.ThreadId) : Nat → SystemState → SystemSta
     | some tx =>
       match tx.replyWaitersHeadCode with
       | 0 => st
-      | k + 1 =>
+      | k@(_ + 1) =>
         match st.getTcb? ⟨k⟩ with
         | some t =>
           if k != x.val && replyCallerServerCode t == x.val + 1 then
@@ -1058,7 +1047,7 @@ noncomputable def finaliseThreadUnbindSchedContext (st : SystemState) (tid : SeL
   | some t =>
     if t.scBindingScCode != 0 && t.runCoreCode == 0 && !threadHeldOnSomeCore st tid &&
         (match st.getSchedContext? ⟨t.scBindingScCode - 1⟩ with
-          | some sc => sc.boundThreadCode == tid.val + 1
+          | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode tid
           | none => false) then
       match cancelBoundDonationOnCore st tid { t with scBindingOwnerCode := 0 } with
       | .ok st' => st'
@@ -1077,7 +1066,7 @@ holds the pre-state across its writes. -/
     let scCode := t.scBindingScCode
     if scCode != 0 && t.runCoreCode == 0 && !threadHeldOnSomeCore st tid &&
         (match st.getSchedContext? ⟨scCode - 1⟩ with
-          | some sc => sc.boundThreadCode == tid.val + 1
+          | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode tid
           | none => false) then
       cancelBoundDonationPerform st tid ⟨scCode - 1⟩
     else st
@@ -1101,7 +1090,7 @@ seL4's `schedContext_unbindTCB` leaves it. -/
         | none => false) &&
     (if sc.boundThreadCode == 0 then true
      else
-      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode - 1⟩
+      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode⟩
       match st.getTcb? tid with
       | some t =>
         t.scBindingScCode == x.val + 1 && !isIdleThreadId tid &&
@@ -1126,7 +1115,7 @@ def finaliseSchedContextDeschedule (st : SystemState) (x : SeLe4n.ObjId) : Syste
   | some (.schedContext sc) =>
     if sc.boundThreadCode == 0 then st
     else
-      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode - 1⟩
+      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode⟩
       match st.getTcb? tid with
       | some t =>
         if t.ipcStateCode == 0 && t.ipcObjectCode == 0 then descheduleAtPlacement st tid
@@ -1148,7 +1137,7 @@ noncomputable def finaliseSchedContextUnbind (st : SystemState) (x : SeLe4n.ObjI
   | some (.schedContext sc) =>
     if sc.boundThreadCode == 0 then st
     else
-      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode - 1⟩
+      let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode⟩
       match st.getTcb? tid with
       | some t =>
         if t.scBindingScCode == x.val + 1 then
@@ -1166,7 +1155,7 @@ theorem schedContextBinding_ownerCleared {t : TCB} {x : SeLe4n.ObjId}
     (h : t.scBindingScCode = x.val + 1) :
     ({ t with scBindingOwnerCode := 0 } : TCB).schedContextBinding = .bound ⟨x.val⟩ := by
   unfold TCB.schedContextBinding SchedContextBinding.ofCodes
-  simp only [h]
+  simp [h]
 
 /-- The compiled `finaliseSchedContextUnbind`: the guard names a binding to the
 context, so the reservation arm is the in-place unbind
@@ -1178,7 +1167,7 @@ context, so the reservation arm is the in-place unbind
     let bc := sc.boundThreadCode
     if bc == 0 then st
     else
-      let tid : SeLe4n.ThreadId := ⟨bc - 1⟩
+      let tid : SeLe4n.ThreadId := ⟨bc⟩
       match st.getTcb? tid with
       | some t =>
         if t.scBindingScCode == x.val + 1 then
@@ -1196,7 +1185,7 @@ context, so the reservation arm is the in-place unbind
     simp only
     split
     · rfl
-    · cases st.getTcb? ⟨sc.boundThreadCode - 1⟩ with
+    · cases st.getTcb? ⟨sc.boundThreadCode⟩ with
       | none => rfl
       | some t =>
         simp only
@@ -1396,13 +1385,12 @@ record gives to whether the reply is stashed (`finaliseReplyUnstash_eq_stashedAt
 the named thread blocked receiving (seL4's `thread_state(replyTCB) ==
 ThreadState_BlockedOnReceive`) with this reply as its stash. -/
 def finaliseReplyUnstash (st : SystemState) (x : SeLe4n.ObjId) (r : Reply) : SystemState :=
-  match r.stasherCode with
-  | 0 => st
-  | k + 1 =>
-    match st.getTcb? ⟨k⟩ with
+  if r.stasherCode = 0 then st
+  else
+    match st.getTcb? ⟨r.stasherCode⟩ with
     | some t =>
       if t.ipcStateCode == 1 && t.pendingReceiveReplyCode == x.val + 1 then
-        st.updateTcb ⟨k⟩ TCB.stashCleared
+        st.updateTcb ⟨r.stasherCode⟩ TCB.stashCleared
       else st
     | none => st
 
@@ -1410,13 +1398,13 @@ def finaliseReplyUnstash (st : SystemState) (x : SeLe4n.ObjId) (r : Reply) : Sys
 stash exactly when the record is live. -/
 theorem finaliseReplyUnstash_eq_stashedAt (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) :
     finaliseReplyUnstash st rid.toObjId r =
-      if st.replyStashedAt rid r then st.updateTcb ⟨r.stasherCode - 1⟩ TCB.stashCleared
+      if st.replyStashedAt rid r then st.updateTcb ⟨r.stasherCode⟩ TCB.stashCleared
       else st := by
   unfold finaliseReplyUnstash SystemState.replyStashedAt
-  rcases r.stasherCode with _ | k
-  · rfl
-  · simp only [Nat.add_sub_cancel]
-    cases st.getTcb? ⟨k⟩ with
+  by_cases h0 : r.stasherCode = 0
+  · simp only [h0, if_true, Bool.false_eq_true, if_false]
+  · simp only [h0, if_false]
+    cases st.getTcb? ⟨r.stasherCode⟩ with
     | none => rfl
     | some t => rfl
 
@@ -1428,7 +1416,7 @@ theorem finaliseReplyUnstash_eq_stasherSeen (st : SystemState) (rid : SeLe4n.Rep
     finaliseReplyUnstash st rid.toObjId r =
       match replyStasherSeen st rid r with
       | 0 => st
-      | k + 1 => st.updateTcb ⟨k⟩ TCB.stashCleared := by
+      | k => st.updateTcb ⟨k⟩ TCB.stashCleared := by
   rw [finaliseReplyUnstash_eq_stashedAt]
   unfold replyStasherSeen
   by_cases h : st.replyStashedAt rid r = true
@@ -1581,7 +1569,7 @@ def finaliseReplyUnheld (st : SystemState) (x : SeLe4n.ObjId) (r : Reply) (c : S
   | some (.reply r1) =>
     match st1.getTcb? c with
     | some t1 =>
-      if r1.callerCode == c.val + 1 && replyCallerFinalisable st1 x r1 c t1 then
+      if SeLe4n.ThreadId.linkIs r1.callerCode c && replyCallerFinalisable st1 x r1 c t1 then
         finaliseThreadSuspend (finaliseReplyRevert (finaliseReplyCancel st1 r1 c t1)
           t1.blockingServer?) c
       else st1
@@ -1607,7 +1595,7 @@ noncomputable def finaliseReply (x : SeLe4n.ObjId) (st : SystemState) : SystemSt
   | some (.reply r) =>
     if r.callerCode == 0 then finaliseReplyUnstash st x r
     else
-      let c : SeLe4n.ThreadId := ⟨r.callerCode - 1⟩
+      let c : SeLe4n.ThreadId := ⟨r.callerCode⟩
       match st.getTcb? c with
       | some t =>
         if replyCallerFinalisable st x r c t then
@@ -1648,7 +1636,7 @@ def finaliseReplyImpl (x : SeLe4n.ObjId) (st : SystemState) : SystemState :=
   | some (.reply r) =>
     if r.callerCode == 0 then finaliseReplyUnstash st x r
     else
-      let c : SeLe4n.ThreadId := ⟨r.callerCode - 1⟩
+      let c : SeLe4n.ThreadId := ⟨r.callerCode⟩
       match st.getTcb? c with
       | some t =>
         if replyCallerFinalisable st x r c t then finaliseReplyCaller st r c t
@@ -1658,7 +1646,7 @@ def finaliseReplyImpl (x : SeLe4n.ObjId) (st : SystemState) : SystemState :=
           | some (.reply r1) =>
             match st1.getTcb? c with
             | some t1 =>
-              if r1.callerCode == c.val + 1 && replyCallerFinalisable st1 x r1 c t1 then
+              if SeLe4n.ThreadId.linkIs r1.callerCode c && replyCallerFinalisable st1 x r1 c t1 then
                 finaliseReplyCaller st1 r1 c t1
               else st1
             | none => st1

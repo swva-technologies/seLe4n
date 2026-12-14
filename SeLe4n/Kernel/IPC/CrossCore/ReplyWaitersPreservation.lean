@@ -132,7 +132,7 @@ theorem endpointCallOnCore_preserves_replyWaitersConsistent (endpointId : SeLe4n
                 rw [replyViews_linkReplyWaiter, removeRunnableOnCore_replyViews_eq,
                   linkServerStashedReply_replyViews_eq hI4 hLk, hV4]
                 exact (ReplyViews.linkStep_of_link hC hW0 (hCaller _ hW0) hS0 (hRF _ hS0)
-                  (Ne.symm hne)).consistent hC
+                  (Ne.symm hne) (modifyTcb_ok_link_ne hCS)).consistent hC
       · split
         · exact hC
         · rename_i receiver _tcb st' hPop
@@ -242,7 +242,7 @@ theorem endpointReceiveDualOnCore_preserves_replyWaitersConsistent (endpointId :
                     rw [ReplyViews.setServer_of_server
                       (ReplyViews.serverFree_setServer_ne (Ne.symm hne) hRecv)]
                     exact (ReplyViews.linkStep_of_link hC hW0 (hSF _ hW0) hS0 (hRecv _ hS0)
-                      hne).consistent hC
+                      hne (modifyTcb_ok_link_ne hStore)).consistent hC
                   · exact hC
           · -- A `Call` that links no reply: the caller is readied and made
             -- `Inactive`, waiting on no server, and the receiver readied.

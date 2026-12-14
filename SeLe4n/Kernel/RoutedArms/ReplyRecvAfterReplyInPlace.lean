@@ -582,7 +582,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
     replyRecvReceiveEndpointK ctx root? capAddr tid stA
       (fun d w0 w1 w2 w3 w4 =>
         replyRecvAfterReplyOutcomeW tid root? capAddr replyAddr entryOk d w0 w1 w2 w3 w4
-          (replyRecvRefusalTaintStep (c.val + 1) c tid ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+          (replyRecvRefusalTaintStep c ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
             (replyRecvNothingReceivedArm arm tid executingCore stA)))
       fun epId =>
         let sc := boundSignalTaintCode stA tid
@@ -596,13 +596,13 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
           replyRecvAfterReplyOutcomeW tid root? capAddr replyAddr entryOk e.toDiscriminant
             (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
             (e.payloadWord 4)
-            (replyRecvRefusalTaintStep (c.val + 1) c tid ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+            (replyRecvRefusalTaintStep c ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
               (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
         | .ok (summary, s) =>
-          entryReportPushOk 1 (sendTaintStep (c.val + 1) tid ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
+          entryReportPushOk 1 (joinTaintAt
             (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
               ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
-              (Architecture.stageDeliveredMessage s tid summary.capInfo)))
+              (Architecture.stageDeliveredMessage s tid summary.capInfo)) c.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
   else
     liftReport (entryReportPushOk 1)
       (fun d w0 w1 w2 w3 w4 s =>

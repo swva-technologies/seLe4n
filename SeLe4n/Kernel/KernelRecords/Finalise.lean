@@ -66,15 +66,15 @@ theorem storePopHead (st : SystemState) (e : SeLe4n.ObjId) (q : Bool) (head : Se
     RecordsEndpointFrame st (SeLe4n.Kernel.storePopHead st e q head next) := by
   unfold SeLe4n.Kernel.storePopHead
   dsimp only
-  have F1 := modifyObject st e (f := popEndpoint q (SeLe4n.ThreadId.optCode next)) hInv
+  have F1 := modifyObject st e (f := popEndpoint q (SeLe4n.ThreadId.linkCode next)) hInv
     (fun o => by
       cases o <;> try rfl
       unfold popEndpoint
-      cases q <;> cases SeLe4n.ThreadId.optCode next <;> rfl)
+      cases q <;> cases SeLe4n.ThreadId.linkCode next <;> rfl)
     (fun o => by
       cases o <;> try rfl
       unfold popEndpoint
-      cases q <;> cases SeLe4n.ThreadId.optCode next <;> rfl)
+      cases q <;> cases SeLe4n.ThreadId.linkCode next <;> rfl)
   cases next with
   | none => exact F1.trans (updateTcb _ head (f := tcbOffQueue) F1.invExt (fun _ => rfl)
       fun _ => ⟨rfl, rfl⟩)

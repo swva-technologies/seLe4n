@@ -371,7 +371,7 @@ theorem returnDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
   · rw [hSrv eH] at hB'; cases hB'
   by_cases eC : holder.toObjId = c.toObjId
   · -- The thread the context goes back to: on loan from the outer caller.
-    rw [hOwnB eH eC] at hB'
+    rw [hOwnB eH eC, replyStackOuterCaller?_linkNorm hRes] at hB'
     cases hn : n with
     | none => rw [hn] at hB'; cases hB'
     | some outer =>
@@ -524,13 +524,13 @@ theorem keepDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
     ⟨rfl, ht, -, hb⟩ | ⟨eH, hHpre⟩
   · -- The holder: on loan from the outer caller, where it was on loan before.
     rw [hb] at hB'
-    cases hn : heldPopOwner? ht.schedContextBinding n with
+    cases hn : SeLe4n.ThreadId.linkNorm (heldPopOwner? ht.schedContextBinding n) with
     | none => rw [hn] at hB'; cases hB'
     | some outer =>
       rw [hn] at hB'
       simp only [donationReturnBinding, SchedContextBinding.donated.injEq] at hB'
       obtain ⟨e1, e2⟩ := hB'
-      have hn0 : n = some outer := (heldPopOwner?_some hn).2
+      have hn0 : n = some outer := (heldPopOwner?_some (SeLe4n.ThreadId.of_linkNorm_eq_some hn)).2
       -- The stack had a frame below the head, whose caller is the outer caller.
       cases hHd : head? with
       | none => rw [hNoneOf (Or.inl hHd)] at hn0; cases hn0
@@ -589,7 +589,7 @@ theorem finaliseReplyReturn_keepsLentContextHeads {s : SystemState} {x : SeLe4n.
         (Lifecycle.Suspend.returnDonationToCancelledCaller s c t).objects[holder.toObjId]? =
           some (.tcb ht) → ht.schedContextBinding ≠ .donated sd c := by
   obtain ⟨-, -, -, -, -, hRO, -, -, -⟩ := replyCallerFinalisable_parts hF
-  have hCc : r.callerCode = c.val + 1 :=
+  have hCc : SeLe4n.ThreadId.linkIs r.callerCode c = true :=
     Lifecycle.Suspend.callerCode_of_replyRecordsCaller hX
       (Lifecycle.Suspend.replyRecordsCaller_of_linkage hFull.replyCallerLinkage.1
         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRO)
@@ -620,13 +620,12 @@ theorem finaliseReplyReturn_keepsLentContextHeads {s : SystemState} {x : SeLe4n.
       · rw [hb] at hBind
         rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hTd] at hH0
         obtain rfl : htd = ht0 := KernelObject.tcb.inj (Option.some.inj hH0)
-        rw [hBd] at hBind
+        rw [hBd, heldPopOwner?_donated, replyStackOuterCaller?_linkNorm hResN] at hBind
         cases hn : n with
         | none => rw [hn] at hBind; cases hBind
         | some outer =>
           rw [hn] at hBind
-          simp only [heldPopOwner?_donated, donationReturnBinding,
-            SchedContextBinding.donated.injEq] at hBind
+          simp only [donationReturnBinding, SchedContextBinding.donated.injEq] at hBind
           exact replyStackOuterCaller_ne_headCaller hFull.replyCallerLinkage.1 hX hRN hT hRO
             (hn ▸ hResN) hBind.2
       · exact eH (hFull.donationOwnerUnique holder hd ht htd sd' sd c hH0
@@ -642,7 +641,7 @@ theorem finaliseReplyReturn_keepsLentContextHeads {s : SystemState} {x : SeLe4n.
     by_cases eH : holder.toObjId = hd.toObjId
     · rw [hSrv eH] at hBind; cases hBind
     by_cases eC : holder.toObjId = c.toObjId
-    · rw [hOwnB eH eC] at hBind
+    · rw [hOwnB eH eC, replyStackOuterCaller?_linkNorm hResN] at hBind
       cases hn : n with
       | none => rw [hn] at hBind; cases hBind
       | some outer =>
@@ -665,7 +664,7 @@ link (`replyStackOuterCaller?`), and the head's link is a head link. -/
 theorem finaliseReplyReturn_replyUnheaded {s : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} {t : TCB} (hInv : s.objects.invExt)
     (hX : s.getObject? x = some (.reply r)) (hT : s.getTcb? c = some t)
-    (hF : replyCallerFinalisable s x r c t = true) (hCc : r.callerCode = c.val + 1) :
+    (hF : replyCallerFinalisable s x r c t = true) (hCc : SeLe4n.ThreadId.linkIs r.callerCode c = true) :
     ∃ rR, (Lifecycle.Suspend.returnDonationToCancelledCaller s c t).objects[x]? =
       some (.reply rR) ∧ ∀ sc, rR.next ≠ some (.head sc) := by
   have hXo : s.objects[x]? = some (.reply r) := by rw [← SystemState.getObject?_eq_getElem]; exact hX

@@ -791,7 +791,7 @@ private def donReply : SeLe4n.ReplyId := ⟨844⟩
 
 /-- The client's own SchedContext (priority 60, above the passive server's base). -/
 private def donClientSc : SchedContext :=
-  { scId := scClient, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some donClient), isActive := true }
+  { scId := scClient, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some donClient), isActive := true }
 
 /-- A bound-SC client (prio 60) and a passive `.unbound` server homed on core 1. -/
 private def stDonBase : SystemState :=
@@ -978,7 +978,7 @@ private def scCaller2 : SeLe4n.SchedContextId := SchedContextId.ofNat 847
 private def donCaller2 : SeLe4n.ThreadId := ⟨848⟩
 
 private def donCaller2Sc : SchedContext :=
-  { scId := scCaller2, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some donCaller2), isActive := true }
+  { scId := scCaller2, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some donCaller2), isActive := true }
 
 /-- The queued caller's own reply object -- the frame **WS-OD OD4.1**'s push
 mounts on its context's stack when the receive leg hands that context on.  A
@@ -1136,7 +1136,7 @@ private def runDonationMigrationChecks : IO Unit := do
           objects := (((stCall.objects.insert donDelegate.toObjId (.tcb donDelegateTcb)).insert
             donCaller2.toObjId (.tcb donCaller2Tcb)).insert scCaller2.toObjId
               (.schedContext donCaller2Sc)).insert donCaller2Reply.toObjId
-              (.reply { replyId := donCaller2Reply, callerCode := SeLe4n.ThreadId.optCode (some donCaller2) }) }
+              (.reply { replyId := donCaller2Reply, callerCode := SeLe4n.ThreadId.linkCode (some donCaller2) }) }
       c3 scCaller2 400
     assertBool "pre: the queued caller's SC is queued once on its home core 3"
       (decide (replenishCountFor stCallQ c3 scCaller2 = 1))
@@ -1853,7 +1853,7 @@ private def runDonationChainStructureChecks : IO Unit := do
   assertBool "an inert Reply is well formed"
     (decide (Reply.empty chainHeadReply).wellFormed)
   assertBool "a Reply with a caller may carry both stack links"
-    (decide ({ replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.optCode (some chainCaller),
+    (decide ({ replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.linkCode (some chainCaller),
                next := some (.head chainSc),
                prev := some chainOuterReply } : Reply).wellFormed)
   assertBool "NEGATIVE: a Reply off every stack may not carry a prev link"
@@ -1955,9 +1955,9 @@ private def popStoreShaped (outerTcb : TCB) (head? : Option SeLe4n.ReplyId)
   (BootstrapBuilder.empty
     |>.withObject chainSc.toObjId
         (.schedContext { SchedContext.empty chainSc with
-                           boundThreadCode := SeLe4n.ThreadId.optCode (some popServer), scReply := head? })
+                           boundThreadCode := SeLe4n.ThreadId.linkCode (some popServer), scReply := head? })
     |>.withObject chainHeadReply.toObjId
-        (.reply { replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.optCode (some popClient),
+        (.reply { replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.linkCode (some popClient),
                   next := some (.head chainSc), prev := prev? })
     |>.withObject chainOuterReply.toObjId (.reply outerReply)
     |>.withObject popServer.toObjId
@@ -1974,7 +1974,7 @@ private def popStoreShaped (outerTcb : TCB) (head? : Option SeLe4n.ReplyId)
 to the head, with the outer caller still waiting on it.  It names no context —
 only the head does — which is what makes the pop's lookahead one frame deep. -/
 private def popOuterFrame : Reply :=
-  { replyId := chainOuterReply, callerCode := SeLe4n.ThreadId.optCode (some popOuter),
+  { replyId := chainOuterReply, callerCode := SeLe4n.ThreadId.linkCode (some popOuter),
     next := some (.frame chainHeadReply) }
 
 /-- The pre-state with the outer caller's TCB varied and the frame below the
@@ -2005,10 +2005,10 @@ private def popHeadLinkedTo (up : Option ReplyStackLink) : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject chainSc.toObjId
         (.schedContext { SchedContext.empty chainSc with
-                           boundThreadCode := SeLe4n.ThreadId.optCode (some popServer),
+                           boundThreadCode := SeLe4n.ThreadId.linkCode (some popServer),
                            scReply := some chainHeadReply })
     |>.withObject chainHeadReply.toObjId
-        (.reply { replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.optCode (some popClient), next := up })
+        (.reply { replyId := chainHeadReply, callerCode := SeLe4n.ThreadId.linkCode (some popClient), next := up })
     |>.withObject chainOuterReply.toObjId (.reply popOuterFrame)
     |>.withObject popServer.toObjId
         (.tcb { mkTcb 81 50 none with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated chainSc popClient), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated chainSc popClient) })
@@ -2237,9 +2237,9 @@ private def pushStoreShaped (donorBinding : SchedContextBinding)
   (BootstrapBuilder.empty
     |>.withObject pushSc.toObjId
         (.schedContext { SchedContext.empty pushSc with
-                           boundThreadCode := SeLe4n.ThreadId.optCode (some pushDonor), scReply := some pushOuterReply })
+                           boundThreadCode := SeLe4n.ThreadId.linkCode (some pushDonor), scReply := some pushOuterReply })
     |>.withObject pushOuterReply.toObjId
-        (.reply { replyId := pushOuterReply, callerCode := SeLe4n.ThreadId.optCode (some pushOuter),
+        (.reply { replyId := pushOuterReply, callerCode := SeLe4n.ThreadId.linkCode (some pushOuter),
                   next := some (.head pushSc) })
     |>.withObject pushDonorReply.toObjId (.reply headReply)
     |>.withObject pushDonor.toObjId
@@ -2260,7 +2260,7 @@ private def pushStoreShaped (donorBinding : SchedContextBinding)
 /-- The donor's own reply object, fresh: linked to the donor, on no stack —
 neither link set, which is what `donationPushFrame?` requires of a frame. -/
 private def pushFreshHead : Reply :=
-  { replyId := pushDonorReply, callerCode := SeLe4n.ThreadId.optCode (some pushDonor) }
+  { replyId := pushDonorReply, callerCode := SeLe4n.ThreadId.linkCode (some pushDonor) }
 
 /-- The well-formed depth-2 pre-state. -/
 private def pushStore : SystemState :=
@@ -2643,9 +2643,9 @@ links its reply object *before* `applyCallDonation` runs, so `.bound` **and**
 private def pushOwnerStore : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject pushSc.toObjId
-        (.schedContext { SchedContext.empty pushSc with boundThreadCode := SeLe4n.ThreadId.optCode (some pushOuter) })
+        (.schedContext { SchedContext.empty pushSc with boundThreadCode := SeLe4n.ThreadId.linkCode (some pushOuter) })
     |>.withObject pushOuterReply.toObjId
-        (.reply { replyId := pushOuterReply, callerCode := SeLe4n.ThreadId.optCode (some pushOuter) })
+        (.reply { replyId := pushOuterReply, callerCode := SeLe4n.ThreadId.linkCode (some pushOuter) })
     |>.withObject pushDonorReply.toObjId (.reply pushFreshHead)
     |>.withObject pushDonor.toObjId
         (.tcb { mkTcb 91 40 none with replyObjectCode := SeLe4n.ReplyId.optCode (some pushDonorReply) })
@@ -2872,7 +2872,7 @@ private def loopCaller2Reply : SeLe4n.ReplyId := ⟨863⟩
 
 private def loopCaller2SchedContext : SchedContext :=
   { scId := loopCaller2Sc, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some loopCaller2), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some loopCaller2), isActive := true }
 
 /-- `stDonBase` plus a second, ready client holding its own context and its own
 free Reply object. -/
@@ -3035,7 +3035,7 @@ private def scHandoffServer : SeLe4n.SchedContextId := SchedContextId.ofNat 845
 
 private def handoffServerSc : SchedContext :=
   { scId := scHandoffServer, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some donServer), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some donServer), isActive := true }
 
 /-- `stDonBase` with the server holding its own budget rather than passive. -/
 private def stHandoffActiveBase : SystemState :=
@@ -3190,7 +3190,7 @@ private def depth3ChainFrom (depth1 : SystemState) : Except KernelError SystemSt
       let stReady : SystemState :=
         { depth2 with
             objects := ((depth2.objects.insert depth3Reply.toObjId
-                (.reply { replyId := depth3Reply, callerCode := SeLe4n.ThreadId.optCode (some pushServer) })).insert
+                (.reply { replyId := depth3Reply, callerCode := SeLe4n.ThreadId.linkCode (some pushServer) })).insert
                 depth3Server.toObjId (.tcb (mkTcb 101 25 none))).insert
                 pushServer.toObjId
                 (.tcb (TCB.setIpcState { mkTcb 92 30 none with
@@ -3413,7 +3413,7 @@ private def depth4Chain : Except KernelError SystemState :=
       let stReady : SystemState :=
         { depth3 with
             objects := ((depth3.objects.insert depth4Reply.toObjId
-                (.reply { replyId := depth4Reply, callerCode := SeLe4n.ThreadId.optCode (some depth3Server) })).insert
+                (.reply { replyId := depth4Reply, callerCode := SeLe4n.ThreadId.linkCode (some depth3Server) })).insert
                 depth4Server.toObjId (.tcb (mkTcb 103 20 none))).insert
                 depth3Server.toObjId
                 (.tcb (TCB.setIpcState { mkTcb 101 25 none with
@@ -3716,7 +3716,7 @@ private def stOrphanHeadReplyRecv : SystemState :=
     |>.withObject orphanEp (.endpoint
         (Endpoint.ofQueues ({ head := some orphanSender, tail := some orphanSender } : IntrusiveQueue) {}))
     |>.withObject orphanReply.toObjId (.reply
-        { replyId := orphanReply, callerCode := SeLe4n.ThreadId.optCode (some orphanClient),
+        { replyId := orphanReply, callerCode := SeLe4n.ThreadId.linkCode (some orphanClient),
           next := some (.head orphanSc) })
     |>.withObject orphanClient.toObjId (.tcb (TCB.setIpcState { mkTcb 862 30 (some c1) with
         threadState := .BlockedReply,
@@ -3733,9 +3733,9 @@ private def stOrphanHeadReplyRecv : SystemState :=
     |>.withObject orphanDelegate.toObjId (.tcb { mkTcb 865 25 (some c0) with
         scBindingScCode := 0, scBindingOwnerCode := 0 })
     |>.withObject orphanSc.toObjId (.schedContext { SchedContext.empty orphanSc with
-        boundThreadCode := SeLe4n.ThreadId.optCode (some orphanHolder), scReply := some orphanReply })
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some orphanHolder), scReply := some orphanReply })
     |>.withObject orphanS1Sc.toObjId (.schedContext { SchedContext.empty orphanS1Sc with
-        boundThreadCode := SeLe4n.ThreadId.optCode (some orphanS1) })
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some orphanS1) })
     |>.withRunnable [orphanS1, orphanHolder, orphanDelegate]
     |>.build)
 
@@ -4002,7 +4002,7 @@ private def fpClient2Sc : SeLe4n.SchedContextId := SchedContextId.ofNat 872
 
 private def fpClient2SchedContext : SchedContext :=
   { scId := fpClient2Sc, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some fpClient2), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some fpClient2), isActive := true }
 
 /-- The shape (c) needs: a second endpoint with its own passive server (home core
 3) and a bound client pinned to core 2. -/
@@ -4014,7 +4014,7 @@ private def fpReplyX : SeLe4n.ReplyId := ⟨878⟩
 
 private def fpClientXSchedContext : SchedContext :=
   { scId := fpClientXSc, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some fpClientX), isActive := true }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some fpClientX), isActive := true }
 
 /-- `stFpPassiveBase` before the first client's refill is queued: its context's
 head holds budget, so a server running on it is eligible (seL4-MCS queues only a

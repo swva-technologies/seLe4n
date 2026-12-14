@@ -171,7 +171,7 @@ private def corruptThreadQueueLinks
       .ok {
         st with
         objects := st.objects.insert tid.toObjId
-          (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.optCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.optCode next })
+          (.tcb { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.linkCode next })
       }
   | _ => .error .objectNotFound
 
@@ -1489,8 +1489,8 @@ private def runReplyNextLinkReciprocalChecks : IO Unit := do
           upper.toObjId (.reply u) }
   let check (st : SystemState) : Bool := (replyNextLinkReciprocalChecks ids st).all (·.2)
   -- (1) the reciprocal pair.
-  let lowerR : SeLe4n.Kernel.Reply := { replyId := lower, callerCode := SeLe4n.ThreadId.optCode (some ⟨8⟩), next := some (.frame upper) }
-  let upperR : SeLe4n.Kernel.Reply := { replyId := upper, callerCode := SeLe4n.ThreadId.optCode (some ⟨9⟩), prev := some lower }
+  let lowerR : SeLe4n.Kernel.Reply := { replyId := lower, callerCode := SeLe4n.ThreadId.linkCode (some ⟨8⟩), next := some (.frame upper) }
+  let upperR : SeLe4n.Kernel.Reply := { replyId := upper, callerCode := SeLe4n.ThreadId.linkCode (some ⟨9⟩), prev := some lower }
   let stPair := withReplies lowerR upperR
   expectBool "a reciprocal two-frame stack satisfies the check" (check stPair) true
   -- (2) the counterexample: the upper frame no longer names the lower one.
@@ -4181,7 +4181,7 @@ def runZ8SchedContextNegativeChecks : IO Unit := do
     .objectNotFound
 
   -- Z8-L-05: Bind when SC already has a bound thread (double-bind)
-  let scBound := { sc0 with boundThreadCode := SeLe4n.ThreadId.optCode (some ⟨1⟩) }
+  let scBound := { sc0 with boundThreadCode := SeLe4n.ThreadId.linkCode (some ⟨1⟩) }
   let stBound := { st0 with
     objects := st0.objects.insert scId (.schedContext scBound)
     objectIndexGhost := st0.objectIndexGhost.map (scId :: ·)

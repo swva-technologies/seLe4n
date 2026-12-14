@@ -300,7 +300,7 @@ theorem storeReplyRendezvous_receiveGuard (st : SystemState) (c tid : SeLe4n.Thr
         | succ k =>
           intro hStash
           dsimp only at hStash ⊢
-          rcases hAt (⟨k⟩ : SeLe4n.ThreadId).toObjId with ⟨_, t, h, hc⟩ | ⟨_, h⟩ | h
+          rcases hAt (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId with ⟨_, t, h, hc⟩ | ⟨_, h⟩ | h
           · unfold stasherTestAt SystemState.getTcb?; rw [h]
             simp only [hc, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
@@ -522,7 +522,7 @@ theorem replyRecvDonatedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR⟩
   · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
 
 /-- **The donation pop carries the receive's guard**: on the state a donated
 reply leg and its pop leave, the endpoint is as it was, the server (unbound by
@@ -646,7 +646,7 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
         rw [replyStashedAt_eq_stasherTestAt] at hStash
         show (match rp.consumed.stasherCode with
           | 0 => false
-          | k + 1 => stasherTestAt P (⟨k⟩ : SeLe4n.ThreadId) (rid.val + 1)) = false
+          | k + 1 => stasherTestAt P (⟨k + 1⟩ : SeLe4n.ThreadId) (rid.val + 1)) = false
         rw [Reply.consumed_stasherCode]
         revert hStash
         cases rp.stasherCode with
@@ -654,7 +654,7 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
         | succ k =>
           intro hStash
           dsimp only at hStash ⊢
-          by_cases hkc : (⟨k⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
+          by_cases hkc : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
           · unfold stasherTestAt SystemState.getTcb?
             rw [hkc, hPC]
             have e := congrArg TCB.ipcStateCode ecP
@@ -664,7 +664,7 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
             have e2 : (holdMessage msg tc1).ipcStateCode = tc1.ipcStateCode := rfl
             simp only [e2, hc1, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
-          · by_cases hkr : (⟨k⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
+          · by_cases hkr : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
             · unfold stasherTestAt SystemState.getTcb?; rw [hkr, hPr']
             · rw [stasherTestAt_of_popAgree (hComb _ hkc hkr)]; exact hStash
       simp only [SystemState.replyStashValid]
@@ -873,7 +873,7 @@ theorem replyRecvHeldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
   · simp only [Bool.or_eq_true, beq_iff_eq, replyIsStackBottom, hR,
       Option.isNone_iff_eq_none] at hOwn
     exact hOwn
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
 
 /-- **The held pop carries the receive's guard**: on the state a held reply
 leg and its pop leave, the endpoint is as it was, the server (still `.bound` to
@@ -958,7 +958,7 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     rw [← enqueueAdmits_popView t, e', enqueueAdmits_popView, hA]
     have hU : t.schedContextBinding = .bound scId := by
       unfold TCB.schedContextBinding SchedContextBinding.ofCodes
-      rw [hB0, hB1]
+      rw [hB0, hB1]; rfl
     rw [hU]
     rfl
   · obtain ⟨t', h', e'⟩ := popAgreeAt_tcb (hComb _ hTc' hTr) hR
@@ -996,7 +996,7 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
         rw [replyStashedAt_eq_stasherTestAt] at hStash
         show (match rp.consumed.stasherCode with
           | 0 => false
-          | k + 1 => stasherTestAt P (⟨k⟩ : SeLe4n.ThreadId) (rid.val + 1)) = false
+          | k + 1 => stasherTestAt P (⟨k + 1⟩ : SeLe4n.ThreadId) (rid.val + 1)) = false
         rw [Reply.consumed_stasherCode]
         revert hStash
         cases rp.stasherCode with
@@ -1004,7 +1004,7 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
         | succ k =>
           intro hStash
           dsimp only at hStash ⊢
-          by_cases hkc : (⟨k⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
+          by_cases hkc : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
           · unfold stasherTestAt SystemState.getTcb?
             rw [hkc, hPC]
             have e := congrArg TCB.ipcStateCode ecP
@@ -1014,7 +1014,7 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
             have e2 : (holdMessage msg tc1).ipcStateCode = tc1.ipcStateCode := rfl
             simp only [e2, hc1, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
-          · by_cases hkr : (⟨k⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
+          · by_cases hkr : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
             · unfold stasherTestAt SystemState.getTcb?; rw [hkr, hPr']
             · rw [stasherTestAt_of_popAgree (hComb _ hkc hkr)]; exact hStash
       simp only [SystemState.replyStashValid]
@@ -1253,7 +1253,7 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
         rw [replyStashedAt_eq_stasherTestAt] at hStash
         show (match rp.consumed.stasherCode with
           | 0 => false
-          | k + 1 => stasherTestAt P (⟨k⟩ : SeLe4n.ThreadId) (rid.val + 1)) = false
+          | k + 1 => stasherTestAt P (⟨k + 1⟩ : SeLe4n.ThreadId) (rid.val + 1)) = false
         rw [Reply.consumed_stasherCode]
         revert hStash
         cases rp.stasherCode with
@@ -1261,7 +1261,7 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
         | succ k =>
           intro hStash
           dsimp only at hStash ⊢
-          by_cases hkc : (⟨k⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
+          by_cases hkc : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
           · unfold stasherTestAt SystemState.getTcb?
             rw [hkc, hPC]
             have e := congrArg TCB.ipcStateCode ecP
@@ -1271,7 +1271,7 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
             have e2 : (holdMessage msg tc1).ipcStateCode = tc1.ipcStateCode := rfl
             simp only [e2, hc1, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
-          · by_cases hkr : (⟨k⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
+          · by_cases hkr : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
             · unfold stasherTestAt SystemState.getTcb?; rw [hkr, hPr']
             · rw [stasherTestAt_of_popAgree (hComb _ hkc hkr)]; exact hStash
       simp only [SystemState.replyStashValid]
@@ -1505,7 +1505,7 @@ theorem storeReplyLeg_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
         | succ k =>
           intro hStash
           dsimp only at hStash ⊢
-          rcases hAt (⟨k⟩ : SeLe4n.ThreadId).toObjId with ⟨_, t, h, hc⟩ | ⟨_, h⟩ | h
+          rcases hAt (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId with ⟨_, t, h, hc⟩ | ⟨_, h⟩ | h
           · unfold stasherTestAt SystemState.getTcb?; rw [h]
             simp only [hc, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
@@ -1770,10 +1770,9 @@ theorem replyRecvPopAdmits_of_heldPops {st : SystemState} {c server : SeLe4n.Thr
     split
     · intro e
       apply hOutC
-      unfold SeLe4n.ThreadId.ofOptCode at e
-      split at e
-      · cases e
-      · next k hk => cases e; exact hk
+      have h := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp e
+      simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at h
+      exact h.2
     · simp
   unfold replyRecvPopAdmits replyRecvPopAdmitsCore
   rw [replyRecvCallerFrameIs_of_link hT hRO, hHH]
@@ -1825,7 +1824,7 @@ theorem replyRecvPopAdmits_of_unheldPops {st : SystemState} {c : SeLe4n.ThreadId
     exact h.2.1
   have hHH : replyFrameHeadHolder? st rid = none := by
     unfold replyFrameHeadHolder?; rw [hHC]
-    simp [hSc, SchedContext.boundThread, hBT, SeLe4n.ThreadId.ofOptCode]
+    simp [hSc, SchedContext.boundThread, hBT]
   have hRC := (unheldPopsInPlace_pop st s c hU).1
   unfold replyRecvPopAdmits replyRecvPopAdmitsCore
   rw [replyRecvCallerFrameIs_of_link hT hRO, hHH, hHC]

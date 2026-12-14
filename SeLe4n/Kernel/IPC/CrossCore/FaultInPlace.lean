@@ -275,15 +275,16 @@ stage of the message held in the receiver's TCB. -/
 theorem stageWokenDelivery_performCallRendezvous_held (st : SystemState)
     (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (msg : IpcMessage) (core : CoreId)
-    (hNe : caller ≠ r) :
+    (hNe : caller ≠ r)
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (performCallRendezvous st endpointId caller r next rid msg core) (some r) 0 =
       Architecture.stageDeliveredMessage
         ((PriorityInheritance.propagatePipChainCrossCore
-          (storeCallRendezvousReady st endpointId caller r (ThreadId.optCode next) rid core)
+          (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
           r core).1.mapTcbInPlace r (holdMessage msg)) r 0 := by
   unfold performCallRendezvous
-  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe,
+  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
 
 /-- The message length of the fault a kind code names (`faultMessageLength`). -/
@@ -776,7 +777,7 @@ theorem storeCallRendezvousReady_ready (st : SystemState) (endpointId : SeLe4n.O
   obtain ⟨-, hFr⟩ := popHead_inPlace st endpointId true ep r rt hE hH hT hSG
   unfold storeCallRendezvousReady
   dsimp only
-  rw [TCB.ofOptCode_queueNextCode]
+  rw [TCB.ofLinkCode_queueNextCode]
   generalize storePopHead st endpointId true r rt.queueNext = S1 at hFr
   have hFH1 : S1.objects.findsKey r.toObjId = true := (hFr.keepsFinds _).trans hFH
   have hT2 := updateTcb_getTcb?_self_of_findsKey receiverReady hFr.head_tcb hFH1
@@ -818,7 +819,7 @@ theorem storeCallNoReplyReady_ready (st : SystemState) (endpointId : SeLe4n.ObjI
   obtain ⟨⟨⟨⟨⟨-, -⟩, hFE⟩, -⟩, hFH⟩, -⟩ := hG'
   obtain ⟨-, hFr⟩ := popHead_inPlace st endpointId true ep r rt hE hH hT hG
   unfold storeCallNoReplyReady descheduleInactive storeSendRendezvousReady
-  rw [TCB.ofOptCode_queueNextCode,
+  rw [TCB.ofLinkCode_queueNextCode,
     show storeSendRendezvousWith st endpointId r rt.queueNext receiveReadyTcb =
       (storePopHead st endpointId true r rt.queueNext).updateTcb r receiveReadyTcb from rfl]
   generalize storePopHead st endpointId true r rt.queueNext = S1 at hFr
@@ -857,8 +858,9 @@ theorem performFaultCallNoReplyDelivered_eq (st : SystemState) (endpointId : SeL
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
     (cap : Capability) (f : Fault) (ctx : FaultContext) (core : CoreId)
     (hReady : ipcStateHolds (storeCallNoReplyReady st endpointId caller r false
-      (ThreadId.optCode next) core) r (· = .ready)) :
-    performFaultCallNoReplyDelivered st endpointId caller r (ThreadId.optCode next) cap
+      (ThreadId.linkCode next) core) r (· = .ready))
+    (hNext : next ≠ some ⟨0⟩) :
+    performFaultCallNoReplyDelivered st endpointId caller r (ThreadId.linkCode next) cap
         (ThreadFaultWords.ofFault f ctx).kind (ThreadFaultWords.ofFault f ctx).flag
         (ThreadFaultWords.ofFault f ctx).word0 (ThreadFaultWords.ofFault f ctx).word1
         (ThreadFaultWords.ofFault f ctx).lookup (ThreadFaultWords.ofFault f ctx).ip
@@ -871,7 +873,7 @@ theorem performFaultCallNoReplyDelivered_eq (st : SystemState) (endpointId : SeL
       Architecture.stageWokenDelivery
         (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r next
           (faultMessage f ctx cap.badge)) r core).1 caller false core) (some r) 0 := by
-  rw [storeCallNoReply_eq_hold _ _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
+  rw [storeCallNoReply_eq_hold _ _ _ _ _ _ _ _ hNext, Architecture.stageWokenDelivery_some]
   unfold performFaultCallNoReplyDelivered
   have h := deliverFaultFrame_eq _ r (ThreadFaultWords.ofFault f ctx) f
     (ThreadFaultWords.fault?_ofFault f ctx) cap.badgeWord cap.badged hReady
@@ -934,8 +936,9 @@ theorem performFaultCallDelivered_eq (st : SystemState) (endpointId : SeLe4n.Obj
     (cap : Capability) (f : Fault) (ctx : FaultContext) (core : CoreId)
     (hNe : caller ≠ r)
     (hReady : ipcStateHolds (storeCallRendezvousReady st endpointId caller r
-      (ThreadId.optCode next) rid core) r (· = .ready)) :
-    performFaultCallDelivered st endpointId caller r (ThreadId.optCode next) rid cap
+      (ThreadId.linkCode next) rid core) r (· = .ready))
+    (hNext : next ≠ some ⟨0⟩) :
+    performFaultCallDelivered st endpointId caller r (ThreadId.linkCode next) rid cap
         (ThreadFaultWords.ofFault f ctx).kind (ThreadFaultWords.ofFault f ctx).flag
         (ThreadFaultWords.ofFault f ctx).word0 (ThreadFaultWords.ofFault f ctx).word1
         (ThreadFaultWords.ofFault f ctx).lookup (ThreadFaultWords.ofFault f ctx).ip
@@ -948,7 +951,7 @@ theorem performFaultCallDelivered_eq (st : SystemState) (endpointId : SeLe4n.Obj
       Architecture.stageWokenDelivery
         (performCallRendezvous st endpointId caller r next rid
           (faultMessage f ctx cap.badge) core) (some r) 0 := by
-  rw [stageWokenDelivery_performCallRendezvous_held _ _ _ _ _ _ _ _ hNe]
+  rw [stageWokenDelivery_performCallRendezvous_held _ _ _ _ _ _ _ _ hNe hNext]
   unfold performFaultCallDelivered
   have h := deliverFaultFrame_eq _ r (ThreadFaultWords.ofFault f ctx) f
     (ThreadFaultWords.fault?_ofFault f ctx) cap.badgeWord cap.badged
@@ -963,7 +966,8 @@ held in the receiver's TCB. -/
 theorem stageWokenDelivery_performCallDonating_held (st : SystemState)
     (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId)
-    (msg : IpcMessage) (core : CoreId) (hNe : caller ≠ r) :
+    (msg : IpcMessage) (core : CoreId) (hNe : caller ≠ r)
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome msg core)
         (some r) 0 =
@@ -971,11 +975,11 @@ theorem stageWokenDelivery_performCallDonating_held (st : SystemState)
         ((PriorityInheritance.propagatePipChainCrossCore
           (migrateSchedContextReplenishment
             (donateSchedContextInPlace
-              (storeCallRendezvousReady st endpointId caller r (ThreadId.optCode next) rid core)
+              (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
               caller r scId) scId donorHome doneeHome) r core).1.mapTcbInPlace r
           (holdMessage msg)) r 0 := by
   unfold performCallDonating
-  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe,
+  rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
     migrateSchedContextReplenishment_mapTcbInPlace,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some]
@@ -1004,8 +1008,9 @@ theorem performFaultCallDonatingDelivered_eq (st : SystemState) (endpointId : Se
     (cap : Capability) (f : Fault) (ctx : FaultContext) (core : CoreId)
     (hNe : caller ≠ r)
     (hReady : ipcStateHolds (storeCallRendezvousReady st endpointId caller r
-      (ThreadId.optCode next) rid core) r (· = .ready)) :
-    performFaultCallDonatingDelivered st endpointId caller r (ThreadId.optCode next) rid scId
+      (ThreadId.linkCode next) rid core) r (· = .ready))
+    (hNext : next ≠ some ⟨0⟩) :
+    performFaultCallDonatingDelivered st endpointId caller r (ThreadId.linkCode next) rid scId
         donorHome doneeHome cap
         (ThreadFaultWords.ofFault f ctx).kind (ThreadFaultWords.ofFault f ctx).flag (ThreadFaultWords.ofFault f ctx).word0 (ThreadFaultWords.ofFault f ctx).word1
         (ThreadFaultWords.ofFault f ctx).lookup (ThreadFaultWords.ofFault f ctx).ip (ThreadFaultWords.ofFault f ctx).sp (ThreadFaultWords.ofFault f ctx).lr
@@ -1015,7 +1020,7 @@ theorem performFaultCallDonatingDelivered_eq (st : SystemState) (endpointId : Se
       Architecture.stageWokenDelivery
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome
           (faultMessage f ctx cap.badge) core) (some r) 0 := by
-  rw [stageWokenDelivery_performCallDonating_held _ _ _ _ _ _ _ _ _ _ _ hNe]
+  rw [stageWokenDelivery_performCallDonating_held _ _ _ _ _ _ _ _ _ _ _ hNe hNext]
   have hR := ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ r core)
     (ipcStateHolds.of_carried
       (ipcStateCarried_migrateSchedContextReplenishment _ scId donorHome doneeHome)
@@ -1069,7 +1074,7 @@ theorem callBlock_inPlace_eq (endpointId : SeLe4n.ObjId) (caller : SeLe4n.Thread
     exact hG.1.1.1.1.1
   unfold endpointCallOnCore storeCallBlock
   rw [storeEndpointEnqueueCode_eq]
-  rw [show SeLe4n.ThreadId.ofOptCode ep.sendTailCode = ep.sendQ.tail from rfl]
+  rw [show SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail from rfl]
   simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hH, hEnq]
   generalize storeEndpointEnqueue st endpointId false caller ep.sendQ.tail = S at hT hL ⊢
   have h1 : storeTcbIpcStateAndMessage S caller (.blockedOnCall endpointId) none =
@@ -1187,7 +1192,7 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
         · next hNR =>
           simp only [Bool.and_eq_true] at hNR
           obtain ⟨⟨hNL, hW⟩, hRsv⟩ := hNR
-          rw [sendWakesInPlaceCode_eq, TCB.ofOptCode_queueNextCode] at hW
+          rw [sendWakesInPlaceCode_eq, TCB.ofLinkCode_queueNextCode] at hW
           have hC : (lookupTcb st tid).isSome = true := by
             refine lookupTcb_isSome_of (by simpa using hRsv) ?_
             unfold resolveFaultHandler at hRes
@@ -1207,9 +1212,9 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
           rw [recordPendingFault_eq_words]
           have hIC : CapTransferSummary.capInfo { results := #[] } = 0 := rfl
           have hRdy := storeCallNoReplyReady_ready st tgt.endpoint ep tid r rt false c hE hH hT' hW
-          rw [← TCB.optCode_queueNext] at hRdy
+          rw [← TCB.linkCode_queueNext] at hRdy
           rw [hIC, ← performFaultCallNoReplyDelivered_eq st tgt.endpoint tid r rt.queueNext tgt.cap
-            f ctx c hRdy, faultWordsOf_fields, TCB.optCode_queueNext]
+            f ctx c hRdy (TCB.queueNext_ne_reserved _), faultWordsOf_fields, TCB.linkCode_queueNext]
         split
         · next rid hRid =>
           split
@@ -1226,14 +1231,14 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
               hE hH hT' hRid (by simpa [SendPayload.canLinkReply, SendPayload.grant, SendPayload.grantReply] using hGr) hIn
             unfold faultDeliverOnCore
             simp only [hRes, hEp, Option.bind_some, hH, hD]
-            rw [recordPendingFault_eq_words, ← TCB.optCode_queueNext]
+            rw [recordPendingFault_eq_words, ← TCB.linkCode_queueNext]
             have hIC : CapTransferSummary.capInfo { results := #[] } = 0 := rfl
             have hRdy := storeCallRendezvousReady_ready st tgt.endpoint ep tid r rt rid c hE hH hT'
               ((callWakesInPlace_takesReply hIn).1)
-            rw [← TCB.optCode_queueNext] at hRdy
+            rw [← TCB.linkCode_queueNext] at hRdy
             rw [hIC, ← performFaultCallDelivered_eq st tgt.endpoint tid r rt.queueNext rid tgt.cap
               f ctx c
-              (callTakesReplyInPlace_ne ((callWakesInPlace_takesReply hIn).1)) hRdy,
+              (callTakesReplyInPlace_ne ((callWakesInPlace_takesReply hIn).1)) hRdy (TCB.queueNext_ne_reserved _),
               faultWordsOf_fields]
           · split
             · next hDonGuard =>
@@ -1253,14 +1258,14 @@ theorem faultDeliverHandledWords_eq (st : SystemState) (tid : SeLe4n.ThreadId) (
                 hE hH hT' hRid (by simpa [SendPayload.canLinkReply, SendPayload.grant, SendPayload.grantReply] using hGr) hDon
               unfold faultDeliverOnCore
               simp only [hRes, hEp, Option.bind_some, hH, hD]
-              rw [recordPendingFault_eq_words, ← TCB.optCode_queueNext]
+              rw [recordPendingFault_eq_words, ← TCB.linkCode_queueNext]
               have hIC : CapTransferSummary.capInfo { results := #[] } = 0 := rfl
               have hRdy := storeCallRendezvousReady_ready st tgt.endpoint ep tid r rt rid c hE hH
                 hT' hTR
-              rw [← TCB.optCode_queueNext] at hRdy
+              rw [← TCB.linkCode_queueNext] at hRdy
               rw [hIC, ← performFaultCallDonatingDelivered_eq st tgt.endpoint tid r rt.queueNext rid
                 _ _ _ tgt.cap f ctx c
-                (callTakesReplyInPlace_ne hTR) hRdy,
+                (callTakesReplyInPlace_ne hTR) hRdy (TCB.queueNext_ne_reserved _),
                 faultWordsOf_fields]
             · exact hSpec
         · exact hSpec

@@ -331,7 +331,7 @@ private def tid0 : SeLe4n.ThreadId := ThreadId.ofNat 100
 
 /-- A CBS SchedContext bound to thread `tid0`, budget 100, period 1000, remaining 50. -/
 private def sc0 : SchedContext :=
-  { scId := scId0, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.optCode (some tid0), isActive := true,
+  { scId := scId0, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩, boundThreadCode := SeLe4n.ThreadId.linkCode (some tid0), isActive := true,
     refillTailCount := 0 }
 
 /-- `tid0`'s TCB, bound to `sc0` and pinned (`cpuAffinity`) to core 1. -/
@@ -958,7 +958,7 @@ private def tidDangling : SeLe4n.ThreadId := ThreadId.ofNat 120
 private def scIdDangling : SchedContextId := SchedContextId.ofNat 220
 private def scDangling : SchedContext :=
   { scId := scIdDangling, budget := ⟨100⟩, period := ⟨1000⟩, budgetRemaining := ⟨50⟩,
-    boundThreadCode := SeLe4n.ThreadId.optCode (some tidDangling), isActive := true, refillTailCount := 0 }
+    boundThreadCode := SeLe4n.ThreadId.linkCode (some tidDangling), isActive := true, refillTailCount := 0 }
 private def stDangling : SystemState :=
   let base := (BootstrapBuilder.empty.withObject scIdDangling.toObjId
     (.schedContext scDangling)).build

@@ -378,7 +378,7 @@ theorem ipcBufferReadsAgree_storeReceiveCallReady (st : SystemState)
     ipcBufferReadsAgree (storeReceiveCallReady st endpointId s nextCode receiver rid) st := by
   unfold storeReceiveCallReady
   dsimp only
-  generalize hP : storePopHead st endpointId false s (ThreadId.ofOptCode nextCode) = P
+  generalize hP : storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode) = P
   have a0 : ipcBufferReadsAgree P st := hP ▸ ipcBufferReadsAgree_storePopHead st endpointId false s _
   generalize hQ1 : P.updateTcb s (callCallerTcb endpointId receiver) = Q1
   have a1 : ipcBufferReadsAgree Q1 P := hQ1 ▸
@@ -692,7 +692,7 @@ registers.  No message is built, no thread is woken. -/
 @[noinline] def performReceiveCallNoLinkDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
     (w0 w1 w2 w3 w4 w5 : UInt64) : SystemState :=
-  let X := ((storePopHead st endpointId false s (ThreadId.ofOptCode nextCode)).updateTcb
+  let X := ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady).updateTcb s (TCB.inactiveAfterCall true)
   (X.updateTcb receiver receiverReady).mapTcbInPlace
     receiver (withFrameWords w0 w1 w2 w3 w4 w5)
@@ -808,7 +808,7 @@ theorem receiveCallNoLinkTake_delivered (st : SystemState) (endpointId : SeLe4n.
     unfold writeDeliveredFrameIfReady performReceiveCallNoLinkDelivered
     rw [hYr]
     simp only [receiverReady, TCB.ipcState_setIpcState, ↓reduceIte]
-    rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode, hP, hX]
+    rw [TCB.ofLinkCode_queueNextCode, hP, hX]
 
 /-! ## A receive taking a blocked long sender -/
 
@@ -822,7 +822,7 @@ is built. -/
     (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (core : CoreId)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (w0 w1 w2 w3 : UInt64) :
     SystemState :=
-  let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofOptCode nextCode)).updateTcb
+  let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady) s core).1
   deliverLongSendFrameWords (X.updateTcb receiver receiverReady) receiver len s badgeWord badged 0 w0 w1 w2 w3
 
@@ -950,7 +950,7 @@ theorem receiveTakeLong_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     rw [hS4, hMsg,
       TCB.ipcBadgeView_eq_opt]
     unfold performReceiveDeliveredLong
-    rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode,
+    rw [TCB.ofLinkCode_queueNextCode,
       deliverLongSendFrameWords_eq _ _ SeLe4n.arm64DefaultLayout sTcb.registerContext _ _ _ _ 0 _ hZr
         (by simp only [receiverReady, TCB.ipcState_setIpcState])]
     exact (deliverLongSendFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
@@ -969,7 +969,7 @@ thread is woken. -/
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (w0 w1 w2 w3 : UInt64) : SystemState :=
-  let X := ((storePopHead st endpointId false s (ThreadId.ofOptCode nextCode)).updateTcb
+  let X := ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady).updateTcb s (TCB.inactiveAfterCall true)
   deliverLongSendFrameWords (X.updateTcb receiver receiverReady) receiver len s badgeWord badged 0
     w0 w1 w2 w3
@@ -1092,7 +1092,7 @@ theorem receiveCallNoLinkTakeLong_delivered (st : SystemState) (endpointId : SeL
       (ipcBufferReadsAgree_updateTcb _ receiver receiverReady (fun _ => ⟨rfl, rfl⟩)).trans hAX
     rw [hS4', hMsg, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallNoLinkDeliveredLong
-    rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode, hP, hX,
+    rw [TCB.ofLinkCode_queueNextCode, hP, hX,
       deliverLongSendFrameWords_eq _ _ SeLe4n.arm64DefaultLayout sTcb.registerContext _ _ _ _ 0 _ hYr
         (by simp only [receiverReady, TCB.ipcState_setIpcState])]
     exact (deliverLongSendFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
@@ -1110,7 +1110,7 @@ ready, then the fault delivered in place from the caller's fault words
     (receiver : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
     (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) : SystemState :=
-  let X := ((storePopHead st endpointId false s (ThreadId.ofOptCode nextCode)).updateTcb
+  let X := ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady).updateTcb s (TCB.inactiveAfterCall true)
   deliverFaultFrame (X.updateTcb receiver receiverReady) receiver badgeWord badged k flag w0 w1 lk
     ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
@@ -1210,7 +1210,7 @@ theorem receiveFaultNoLinkTake_delivered (st : SystemState) (endpointId : SeLe4n
       rfl
     rw [hS4', hMsg]
     unfold performFaultReceiveNoLinkDelivered
-    rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode, hP, hX]
+    rw [TCB.ofLinkCode_queueNextCode, hP, hX]
     exact (deliverFaultFrame_eq _ receiver sTcb.faultWords f hf _ _
       ⟨_, hYr, by simp only [receiverReady, TCB.ipcState_setIpcState]⟩).symm
 

@@ -1059,7 +1059,7 @@ structure MachineState where
       entry whose committed state no longer runs the owner there
       (`Architecture.fpReleaseOnCore`).  The trap is lifted exactly while the
       core resumes its owner (`RestoreTarget.user`'s `fpLive`).  WS-ZA
-      ZA6.31: stored as codes (`ThreadId.optCode`), as `residentCode` is, so
+      ZA6.31: stored as link words (`ThreadId.linkCode`, seL4's pointer with 0 for none), as `residentCode` is, so
       the switch records an owner as a scalar and builds no `some` cell;
       `MachineState.fpOwner` is the decoded view. -/
   fpOwnerCode : _root_.Vector Nat numCores :=
@@ -1501,22 +1501,23 @@ theorem MachineState.modifyRegsOnCore_eq (ms : MachineState) (c : CoreId)
 
 /-- **WS-BP BP7.9**: the thread whose FP/SIMD state core `c`'s registers hold. -/
 @[inline] def MachineState.fpOwnerOnCore (ms : MachineState) (c : CoreId) : Option ThreadId :=
-  ThreadId.ofOptCode (ms.fpOwnerCode.get c)
+  ThreadId.ofLinkCode (ms.fpOwnerCode.get c)
 
 /-- Every core's FP/SIMD owner, decoded: the view the proofs read whole; the
 kernel reads one core's slot (`fpOwnerOnCore`). -/
 def MachineState.fpOwner (ms : MachineState) : _root_.Vector (Option ThreadId) numCores :=
-  ms.fpOwnerCode.map ThreadId.ofOptCode
+  ms.fpOwnerCode.map ThreadId.ofLinkCode
 
 /-- **WS-BP BP7.9**: record `t?` as the owner of core `c`'s FP/SIMD registers. -/
 @[inline] def MachineState.setFpOwnerOnCore (ms : MachineState) (c : CoreId)
     (t? : Option ThreadId) : MachineState :=
-  { ms with fpOwnerCode := ms.fpOwnerCode.set c.val (ThreadId.optCode t?) c.isLt }
+  { ms with fpOwnerCode := ms.fpOwnerCode.set c.val (ThreadId.linkCode t?) c.isLt }
 
 @[simp] theorem MachineState.fpOwnerOnCore_setFpOwnerOnCore_self (ms : MachineState)
-    (c : CoreId) (t? : Option ThreadId) : (ms.setFpOwnerOnCore c t?).fpOwnerOnCore c = t? := by
+    (c : CoreId) (t? : Option ThreadId) (h : t? ≠ some ⟨0⟩) :
+    (ms.setFpOwnerOnCore c t?).fpOwnerOnCore c = t? := by
   simp only [MachineState.fpOwnerOnCore, MachineState.setFpOwnerOnCore]
-  rw [SeLe4n.PerCoreVector.get_set_eq ms.fpOwnerCode c _, ThreadId.ofOptCode_optCode]
+  rw [SeLe4n.PerCoreVector.get_set_eq ms.fpOwnerCode c _, ThreadId.ofLinkCode_linkCode _ h]
 
 @[simp] theorem MachineState.fpOwnerOnCore_setFpOwnerOnCore_ne (ms : MachineState)
     (c c' : CoreId) (t? : Option ThreadId) (h : c ≠ c') :
@@ -1527,18 +1528,25 @@ def MachineState.fpOwner (ms : MachineState) : _root_.Vector (Option ThreadId) n
 /-- **PR #904 review (`v0.36.41`)**: the thread whose EL0 context core `c`'s
 registers hold. -/
 @[inline] def MachineState.residentOnCore (ms : MachineState) (c : CoreId) : Option ThreadId :=
-  ThreadId.ofOptCode (ms.residentCode.get c)
+  ThreadId.ofLinkCode (ms.residentCode.get c)
 
 /-- **PR #904 review (`v0.36.41`)**: record `t?` as core `c`'s resident thread. -/
 @[inline] def MachineState.setResidentOnCore (ms : MachineState) (c : CoreId)
     (t? : Option ThreadId) : MachineState :=
-  { ms with residentCode := ms.residentCode.set c.val (ThreadId.optCode t?) c.isLt }
+  { ms with residentCode := ms.residentCode.set c.val (ThreadId.linkCode t?) c.isLt }
 
 @[simp] theorem MachineState.residentOnCore_setResidentOnCore_self (ms : MachineState)
-    (c : CoreId) (t? : Option ThreadId) :
+    (c : CoreId) (t? : Option ThreadId) (h : t? ≠ some ⟨0⟩) :
     (ms.setResidentOnCore c t?).residentOnCore c = t? := by
   simp only [MachineState.residentOnCore, MachineState.setResidentOnCore]
-  rw [SeLe4n.PerCoreVector.get_set_eq ms.residentCode c _, ThreadId.ofOptCode_optCode]
+  rw [SeLe4n.PerCoreVector.get_set_eq ms.residentCode c _, ThreadId.ofLinkCode_linkCode _ h]
+
+/-- The resident recorded, as it reads back: the reserved id reads as none. -/
+theorem MachineState.residentOnCore_setResidentOnCore_self_norm (ms : MachineState)
+    (c : CoreId) (t? : Option ThreadId) :
+    (ms.setResidentOnCore c t?).residentOnCore c = ThreadId.linkNorm t? := by
+  simp only [MachineState.residentOnCore, MachineState.setResidentOnCore, ThreadId.linkNorm]
+  rw [SeLe4n.PerCoreVector.get_set_eq ms.residentCode c _]
 
 @[simp] theorem MachineState.residentOnCore_setResidentOnCore_ne (ms : MachineState)
     (c c' : CoreId) (t? : Option ThreadId) (h : c ≠ c') :
@@ -1630,7 +1638,7 @@ recursion over the residency codes: the compiled residency test, which builds no
 closure and no `some tid`. -/
 def MachineState.residentOnCores (ms : MachineState) (tid : ThreadId) : List CoreId → Bool
   | [] => false
-  | c :: cs => ms.residentCode.get c == tid.val + 1 || ms.residentOnCores tid cs
+  | c :: cs => ThreadId.linkIs (ms.residentCode.get c) tid || ms.residentOnCores tid cs
 
 theorem MachineState.residentOnCores_eq_any (ms : MachineState) (tid : ThreadId)
     (cs : List CoreId) : ms.residentOnCores tid cs = cs.any fun c => ms.residentOnCore c == some tid := by
@@ -1640,7 +1648,7 @@ theorem MachineState.residentOnCores_eq_any (ms : MachineState) (tid : ThreadId)
     simp only [MachineState.residentOnCores, List.any_cons, ih, MachineState.residentOnCore]
     congr 1
     apply Bool.eq_iff_iff.mpr
-    simp only [beq_iff_eq, ThreadId.ofOptCode_eq_some_iff]
+    simp only [beq_iff_eq, ThreadId.ofLinkCode_eq_some_iff]
 
 /-- The compiled residency test (`residentOnCores`). -/
 @[inline] def MachineState.residentOnSomeCoreImpl (ms : MachineState) (tid : ThreadId) : Bool :=
@@ -1665,7 +1673,7 @@ noncomputable def MachineState.releaseThreadOnCore (ms : MachineState) (tid : Th
   let ms1 := match ms.fpOwnerOnCore c with
     | some t => if t.val == tid.val then ms.setFpOwnerOnCore c none else ms
     | none => ms
-  if ms1.residentCode.get c == tid.val + 1 then ms1.setResidentOnCore c none else ms1
+  if ThreadId.linkIs (ms1.residentCode.get c) tid then ms1.setResidentOnCore c none else ms1
 
 /-- The owner half of `releaseThreadOnCore`, out of line, so the record arrives
 owned and the owner table is rewritten in place. -/
@@ -1679,7 +1687,7 @@ owned and the owner table is rewritten in place. -/
 reason. -/
 @[noinline] def MachineState.releaseResidentOnCore (ms : MachineState) (tid : ThreadId)
     (c : CoreId) : MachineState :=
-  if ms.residentCode.get c == tid.val + 1 then ms.setResidentOnCore c none else ms
+  if ThreadId.linkIs (ms.residentCode.get c) tid then ms.setResidentOnCore c none else ms
 
 /-- The compiled `releaseThreadOnCore`: the two halves as calls.  Inlined, the
 owner test's join point carried every field of the record and rebuilt it when
@@ -1736,7 +1744,7 @@ theorem MachineState.releaseThreadOnCore_fpOwnerOnCore (ms : MachineState) (tid 
     (c d : CoreId) :
     (ms.releaseThreadOnCore tid c).fpOwnerOnCore d =
       if d = c ∧ ms.fpOwnerOnCore d = some tid then none else ms.fpOwnerOnCore d := by
-  have hR : ∀ m : MachineState, (if m.residentCode.get c == tid.val + 1 then
+  have hR : ∀ m : MachineState, (if ThreadId.linkIs (m.residentCode.get c) tid then
       m.setResidentOnCore c none else m).fpOwnerOnCore d = m.fpOwnerOnCore d := by
     intro m; split <;> rfl
   unfold MachineState.releaseThreadOnCore
@@ -1782,11 +1790,11 @@ theorem MachineState.releaseThreadOnCore_residentOnCore (ms : MachineState) (tid
   obtain ⟨hR1, hC1⟩ := hF ms
   rw [hM] at hR1 hC1
   rw [← hR1]
-  have hRes : ms1.residentOnCore c = some tid ↔ ms1.residentCode.get c = tid.val + 1 := by
-    simp [MachineState.residentOnCore]
+  have hRes : ms1.residentOnCore c = some tid ↔ ThreadId.linkIs (ms1.residentCode.get c) tid := by
+    simp only [MachineState.residentOnCore, ThreadId.ofLinkCode_eq_some_iff]
   by_cases hd : d = c
   · subst hd
-    by_cases hc : ms1.residentCode.get d = tid.val + 1
+    by_cases hc : ThreadId.linkIs (ms1.residentCode.get d) tid = true
     · simp [hc, hRes.mpr hc]
     · have : ¬ ms1.residentOnCore d = some tid := fun h => hc (hRes.mp h)
       simp [hc, this]

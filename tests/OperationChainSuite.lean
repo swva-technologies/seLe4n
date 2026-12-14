@@ -1176,7 +1176,7 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
       |>.withObject server.toObjId (.tcb { tid := server, priority := ⟨40⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf serverCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
       |>.withObject prevCaller.toObjId (.tcb (TCB.setIpcState { tid := prevCaller, priority := ⟨39⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 8192), replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply epId (some server))))
       |>.withObject nextSender.toObjId (.tcb { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf senderCNode SeLe4n.ObjId.sentinel, ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
-      |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some prevCaller) })
+      |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) })
       |>.withRunnable [server, nextSender]
       |>.buildChecked)
     |> (SeLe4n.Testing.withReceiveSlot · server ⟨serverCNode.toNat + 1000⟩ 0)
@@ -1283,14 +1283,14 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
   let cn : SeLe4n.ObjId := ⟨3550⟩
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      boundTCBCode := server.val + 1, schedContextCode := scId.val + 1 }
+      boundTCBCode := server.val, schedContextCode := scId.val + 1 }
   -- `held` is the context the server holds; the notification's is always 3530.
   let mk (held : SeLe4n.SchedContextId) : SystemState :=
     let scCtx : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scId with
-      boundThreadCode := if held = scId then server.val + 1 else 0,
+      boundThreadCode := if held = scId then server.val else 0,
       notificationCode := ntfnId.val + 1 }
     let scOther : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty otherSc with
-      boundThreadCode := if held = otherSc then server.val + 1 else 0 }
+      boundThreadCode := if held = otherSc then server.val else 0 }
     let srv : TCB :=
       { tid := server, priority := ⟨40⟩, domain := ⟨0⟩,
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
@@ -1305,7 +1305,7 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
       { tid := nextSender, priority := ⟨38⟩, domain := ⟨0⟩,
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
         ipcBuffer := (SeLe4n.VAddr.ofNat 12288) }
-    let reply : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some prevCaller) }
+    let reply : SeLe4n.Kernel.Reply := { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some prevCaller) }
     (BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
       |>.withObject cn (.cnode (SeLe4n.Model.CNode.ofSlots 4 []))
@@ -2969,7 +2969,7 @@ private def chain31SyscallReply : IO Unit := do
       -- caller is the blocked sender, so the live `.reply` dispatch resolves
       -- `getReply? rid → caller = 503`, unblocks that caller, and consumes the link.
       |>.withObject ((SeLe4n.ReplyId.ofNat 505).toObjId) (.reply
-          { (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofNat 505)) with callerCode := SeLe4n.ThreadId.optCode (some ⟨503⟩) })
+          { (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofNat 505)) with callerCode := SeLe4n.ThreadId.linkCode (some ⟨503⟩) })
       |>.withObject epId (.endpoint {})
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
             -- Slot 0: reply cap referencing the Reply object (ReplyId 505)

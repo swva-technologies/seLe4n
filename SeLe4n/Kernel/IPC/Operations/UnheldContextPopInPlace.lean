@@ -53,7 +53,7 @@ states the states on which it is the specification's). -/
           let odom := ot.domain
           let oe := hasSufficientBudget st ot
           let s1 := st.updateSchedContext scId fun s =>
-            { s with boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := rprev }
+            { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := rprev }
           let s2 := s1.modifyObject hr.toObjId
             (SystemState.mapReplyObject fun x => { x with prev := none, next := none })
           let s3 := match rprev with
@@ -81,7 +81,7 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
       st.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable st owner owner
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode st r)) = true)
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r)) = true)
     (hRecip : donationRecipientAcceptable st owner = true)
     (hORes : owner.isReserved = false) (hOT : st.getTcb? owner = some ot)
     (hLsc : storeLeavesIndexAndTypes st scId.toObjId .schedContext = true)
@@ -113,13 +113,13 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
   simp only [hBNe, hOuter, hRecip, hD, hHead, hR, hOT, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, Option.bind_some]
   generalize hk : popOuterCode st r = k at *
-  obtain ⟨hC1, hC2⟩ := donationReturnBinding_ofOptCode_codes scId k
+  obtain ⟨hC1, hC2⟩ := donationReturnBinding_ofLinkCode_codes scId k
   unfold donationReturnSchedContext
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLsc),
     SystemState.updateSchedContext_eq_of_some hSc]
   simp only []
   generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := r.prev }) } :
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := r.prev }) } :
       SystemState) = S1
   have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
     rw [← hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey x _ hFsc hx
@@ -317,7 +317,7 @@ theorem unheldPopsInPlace_pop (st : SystemState) (scId : SeLe4n.SchedContextId)
           rw [this]
     · simpa only [bne_iff_ne, ne_eq] using hBC
   have hOuter : outerCallerAcceptable st c c
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode st rp)) = true := by
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode st rp)) = true := by
     rw [← outerCallerAcceptableCode_eq]
     unfold popOuterCode
     cases hP : rp.prev with

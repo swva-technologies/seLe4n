@@ -1255,7 +1255,7 @@ private def boundNotificationEntry (bound : Nat) : SeLe4n.Platform.Boot.ObjectEn
   { id := ⟨3⟩
     obj := .notification
       { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-        boundTCBCode := bound + 1 }
+        boundTCBCode := bound }
     hSlots := fun _ h => KernelObject.noConfusion h,
     hMappings := fun _ h => KernelObject.noConfusion h }
 
@@ -1312,7 +1312,7 @@ private def bootRefusesCrossLabelNotificationBinding : IO Unit := do
       expect "boot_same_label_binding_admitted"
         (SeLe4n.Kernel.notificationLabelsCoherent st ctx &&
           (match st.getNotification? ⟨3⟩ with
-           | some n => n.boundTCBCode == SeLe4n.Kernel.harnessLowerWitnessIndex + 1
+           | some n => n.boundTCBCode == SeLe4n.Kernel.harnessLowerWitnessIndex
            | none => false))
         "the installed state keeps the binding and is label-coherent"
 
@@ -1358,9 +1358,9 @@ private def bootRefusesUnequalBindingPairs : IO Unit := do
   let pairs : List (String × SeLe4n.Platform.Boot.PlatformConfig) :=
     [ ("thread_bound", cfgOf { witnessTcb upper with scBindingScCode := 4 } sc ntfn),
       ("thread_lent", cfgOf
-          { witnessTcb upper with scBindingScCode := 4, scBindingOwnerCode := lower + 1 } sc ntfn),
+          { witnessTcb upper with scBindingScCode := 4, scBindingOwnerCode := lower } sc ntfn),
       ("context_bound", cfgOf (witnessTcb upper)
-          { sc with boundThreadCode := upper + 1 }
+          { sc with boundThreadCode := upper }
           ntfn),
       ("notification_bound", cfgOf (witnessTcb upper) sc { ntfn with schedContextCode := 4 }) ]
   for (name, cfg) in pairs do
@@ -1997,14 +1997,14 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
         "a context bound to no thread is unbound from its notification, both ends"
   | .error e =>
       failLine "scunbind_no_thread_unbinds_the_notification" s!"unexpected refusal: {repr e}"
-  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt (other.val + 1) (nA.val + 1)) with
+  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt other.val (nA.val + 1)) with
   | .ok ((), st') =>
       expect "scunbind_thread_and_notification" (unlinked st')
         "the context's thread and its notification are both unbound"
   | .error e =>
       failLine "scunbind_thread_and_notification" s!"unexpected refusal: {repr e}"
   expect "scunbind_current_thread_context_refused"
-    (match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt (caller.val + 1) 0) with
+    (match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt caller.val 0) with
      | .error .illegalState => true
      | _ => false)
     "the invoking core's current thread's context is not unbound (seL4 IllegalOperation)"
@@ -2097,7 +2097,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
     "a context already serving a thread is not donated (seL4's guard false)"
   -- Return on a blocking Wait.
   expect "ntfn_return_on_wait_unbinds"
-    (unbound (maybeReturnSchedContext (mkSt (waiter.val + 1) (scId.val + 1)) nA waiter))
+    (unbound (maybeReturnSchedContext (mkSt waiter.val (scId.val + 1)) nA waiter))
     "a waiter holding its notification's context returns it, both links cleared"
   expect "ntfn_return_on_wait_guard_false"
     (((maybeReturnSchedContext (mkSt 0 (otherSc.val + 1)) nA waiter).getTcb? waiter).any
@@ -2107,7 +2107,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
       (waiter.toObjId,
         .tcb { mkTcb 2 with boundNotificationCode := nA.val + 1, scBindingScCode := scId.val + 1 }),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        boundThreadCode := waiter.val + 1, notificationCode := nA.val + 1, isActive := true }),
+        boundThreadCode := waiter.val, notificationCode := nA.val + 1, isActive := true }),
       (nA, .notification ntfn)] none
   let stA' := maybeReturnSchedContext stA nA waiter
   expect "ntfn_return_on_wait_keeps_isActive"
@@ -2115,7 +2115,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
       (fun sc => sc.isActive))
     "the Wait's return clears the two links and keeps isActive"
   -- Return on a blocking receive: the receiver is current and stays so.
-  let stR := mkSt (waiter.val + 1) (scId.val + 1) (some waiter)
+  let stR := mkSt waiter.val (scId.val + 1) (some waiter)
   let stR' := receiveReturnSchedContext true stR waiter
   expect "ntfn_return_on_receive_unbinds_keeps_current"
     (unbound stR' && stR'.scheduler.currentOnCore bootCoreId == stR.scheduler.currentOnCore bootCoreId)
@@ -2162,7 +2162,7 @@ private def notificationDonation_lendsContext : IO Unit := do
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
         notificationCode := nA.val + 1, scReply := head }),
       (rid.toObjId,
-        .reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some lender) }),
+        .reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
       (nA, .notification ntfn)] none
   let bound (st : SystemState) : Bool :=
     (st.getTcb? waiter).any (fun t => decide (t.schedContextBinding = .bound scId)) &&
@@ -2328,7 +2328,7 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
           scBindingOwnerCode := 0 }),
       (scObj, .schedContext (SeLe4n.Kernel.SchedContext.empty scId)),
       (scBObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scBId with
-          boundThreadCode := SeLe4n.ThreadId.optCode (some tgtTid) }),
+          boundThreadCode := SeLe4n.ThreadId.linkCode (some tgtTid) }),
       (cnId, .cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, scCap),
              (SeLe4n.Slot.ofNat 1, Capability.schedControlOf 0),
              (SeLe4n.Slot.ofNat 2, Capability.schedControlOf 1),
@@ -2717,7 +2717,7 @@ private def sd052_endpointReplyRecvOnCore : IO Unit := do
       |>.withObject server.toObjId (.tcb ((mkTcb 1).setIpcState .ready))
       |>.withObject clientA.toObjId
           (.tcb (TCB.setIpcState { mkTcb 2 with replyObjectCode := SeLe4n.ReplyId.optCode (some rid) } (.blockedOnReply epId (some server))))
-      |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some clientA) })
+      |>.withObject rid.toObjId (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA) })
       |>.withRunnable [server]
       |>.build)
   let msg : IpcMessage :=
@@ -2774,12 +2774,12 @@ private def sd052b_replyRecv_donation_switch : IO Unit := do
       -- missing here, which was invisible while the pop read the recorded
       -- server's binding and is what the head-driven trigger reads.
       |>.withObject rid.toObjId
-          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some clientA), next := some (.head scA) })
+          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), next := some (.head scA) })
       |>.withObject scA.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scA with
-            boundThreadCode := SeLe4n.ThreadId.optCode (some server), scReply := some rid })
+            boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := some rid })
       |>.withObject scB.toObjId
-          (.schedContext { SeLe4n.Kernel.SchedContext.empty scB with boundThreadCode := SeLe4n.ThreadId.optCode (some clientB) })
+          (.schedContext { SeLe4n.Kernel.SchedContext.empty scB with boundThreadCode := SeLe4n.ThreadId.linkCode (some clientB) })
       |>.withRunnable [server]
       |>.build)
   -- **WS-HP HP4**: the pop is head-driven, so assert the trigger resolves on the
@@ -2844,10 +2844,10 @@ private def sd052c_replyRecv_delegated_returns_recorded_server_donation : IO Uni
       -- binding with no frame is unreachable, and the head-driven pop reads the
       -- frame rather than the binding.
       |>.withObject rid.toObjId
-          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.optCode (some clientA), next := some (.head scA) })
+          (.reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some clientA), next := some (.head scA) })
       |>.withObject scA.toObjId
           (.schedContext { SeLe4n.Kernel.SchedContext.empty scA with
-            boundThreadCode := SeLe4n.ThreadId.optCode (some server), scReply := some rid })
+            boundThreadCode := SeLe4n.ThreadId.linkCode (some server), scReply := some rid })
       |>.withRunnable [server, delegate]
       |>.build)
   let msg : IpcMessage :=
@@ -3040,10 +3040,10 @@ private def sd053g_bound_notification_wake_clears_stash : IO Unit := do
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint
-          { recvHeadCode := SeLe4n.ThreadId.optCode (some server)
-            recvTailCode := SeLe4n.ThreadId.optCode (some server) })
+          { recvHeadCode := SeLe4n.ThreadId.linkCode (some server)
+            recvTailCode := SeLe4n.ThreadId.linkCode (some server) })
       |>.withObject nId (.notification
-          { state := .idle, boundTCBCode := SeLe4n.ThreadId.optCode (some server) })
+          { state := .idle, boundTCBCode := SeLe4n.ThreadId.linkCode (some server) })
       |>.withObject server.toObjId
           (.tcb (TCB.setIpcState
             { mkTcb 1 with

@@ -728,7 +728,7 @@ theorem endpointCallOnCore_preserves_replyCallerLinkageReciprocal
               show replyCallerLinkageReciprocal (removeRunnableOnCore st5 caller executingCore)
               have hRecip5 : replyCallerLinkageReciprocal st5 :=
                 linkServerStashedReply_establishes_replyCallerLinkageReciprocal st4 st5 caller
-                  pair.1 hObjInv4 hRecip4 hCallerBlk4 hLink
+                  pair.1 (modifyTcb_ok_link_ne hCS) hObjInv4 hRecip4 hCallerBlk4 hLink
               exact replyCallerLinkageReciprocal_of_frame
                 (replyLinkageFrame.of_objectsAgreeOffRunLinks
                   (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore)) hRecip5

@@ -543,7 +543,7 @@ private theorem schedContextBind_ok_char
     ∃ mid : SystemState,
       mid.objectsAgreeOffRunLinks { st with objects := ((st.objects.insert vScId.val
           (.schedContext { sc.releaseReadyHead st.machine.timer with
-                             boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) })).insert
+                             boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert
           vThreadId.val.toObjId
           (.tcb { tcb with
             scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 })) } ∧
@@ -551,7 +551,7 @@ private theorem schedContextBind_ok_char
       (∀ c, mid.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c) ∧
       st' = mid.releasePlace (determineTargetCore { st with objects := ((st.objects.insert vScId.val
           (.schedContext { sc.releaseReadyHead st.machine.timer with
-                             boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) })).insert
+                             boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert
           vThreadId.val.toObjId
           (.tcb { tcb with
             scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 })) } vThreadId.val)
@@ -633,10 +633,10 @@ private theorem schedContextBind_read_frame
   -- writes are invisible to every reading below (WS-ZA ZA4.5).
   obtain ⟨hOff, hSelf, hTgt⟩ := double_insert_read_frame st
     ({ st with objects := st.objects.insert vScId.val (KernelObject.schedContext
-        { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }) })
-    { st with objects := (st.objects.insert vScId.val (KernelObject.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) })).insert vThreadId.val.toObjId (KernelObject.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) }
+        { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) })
+    { st with objects := (st.objects.insert vScId.val (KernelObject.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (KernelObject.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) }
     (SchedContextId.ofObjId vScId.val) sc
-    { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) }
+    { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
     vThreadId.val tcb
     { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }
     hObjInv hScRaw hTcbRaw rfl rfl rfl
@@ -647,7 +647,7 @@ private theorem schedContextBind_read_frame
   · rw [hst] at he
     by_cases hc : c = determineTargetCore { st with objects := ((st.objects.insert vScId.val
           (.schedContext { sc.releaseReadyHead st.machine.timer with
-                             boundThreadCode := SeLe4n.ThreadId.optCode (some vThreadId.val) })).insert
+                             boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert
           vThreadId.val.toObjId
           (.tcb { tcb with
             scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 })) } vThreadId.val
@@ -659,7 +659,8 @@ private theorem schedContextBind_read_frame
   · rw [boundThread_of_schedulerLinks hS, hOff scId hNe]
   · rw [determineTargetCore_of_schedulerLinks hS, hTgt]
   · rw [boundThread_of_schedulerLinks hS, hSelf]
-    simp [SchedContext.boundThread]
+    simp only [Option.map_some, Option.some.injEq]
+    exact SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => vThreadId.property (Option.some.inj e)
 
 /-- **The live `.schedContextBind` arm preserves affinity-consistency** — the
 first of the two theorems whose absence the pre-SM10 audit registered.

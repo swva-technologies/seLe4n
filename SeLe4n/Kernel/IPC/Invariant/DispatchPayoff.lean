@@ -1648,7 +1648,7 @@ private def witnessScFresh : SeLe4n.Kernel.SchedContext :=
   { scId := witnessScId, budget := ⟨1⟩, period := ⟨1⟩, budgetRemaining := ⟨1⟩ }
 
 private def witnessScBound : SeLe4n.Kernel.SchedContext :=
-  { witnessScFresh with boundThreadCode := SeLe4n.ThreadId.optCode (some witnessTid) }
+  { witnessScFresh with boundThreadCode := SeLe4n.ThreadId.linkCode (some witnessTid) }
 
 -- The two retype writes are the pure store (`withObjectStored`, `v0.35.73`):
 -- each key held nothing before, which is exactly the case the store exists
@@ -1979,8 +1979,9 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
         cases hLk
         have hS := SeLe4n.SchedContextId.toObjId_injective _ _ (eq_of_beq hKey)
         subst hS
-        simp [witnessScBound, SchedContext.boundThread] at hB
-        subst hB
+        have hW : witnessScBound.boundThread = some witnessTid :=
+          SeLe4n.ThreadId.ofLinkCode_linkCode (some witnessTid) (by decide)
+        obtain rfl : witnessTid = tid := Option.some.inj (hW.symm.trans hB)
         refine ⟨witnessTcbBound, ?_, .inl ?_⟩
         · rw [witnessSt3_lookup]
           simp [show (witnessScId.toObjId == witnessTid.toObjId) = false from by decide]

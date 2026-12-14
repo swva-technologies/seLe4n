@@ -167,10 +167,8 @@ theorem replyFrameHeadHolder?_holderHidden {st : SystemState} (hBind : bindingLa
   | some sc =>
     rw [hSc] at hBt
     simp only [Option.bind_some] at hBt
-    have hk : sc.boundThreadCode = holder.val + 1 := by
-      have e := SeLe4n.ThreadId.optCode_ofOptCode sc.boundThreadCode
-      rw [show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = some holder from hBt] at e
-      exact e.symm
+    have hk : SeLe4n.ThreadId.linkIs sc.boundThreadCode holder = true := by
+      exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hBt
     unfold threadObservable
     rw [hBind.2.1 scId sc holder ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc) hk]
     unfold objectObservable at hS

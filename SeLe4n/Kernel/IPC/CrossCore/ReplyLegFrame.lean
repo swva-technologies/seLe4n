@@ -215,9 +215,9 @@ thread a Reply records. -/
 theorem replyStashedAt_eq_stasherTestAt (s : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) :
     s.replyStashedAt rid r = (match r.stasherCode with
       | 0 => false
-      | k + 1 => stasherTestAt s (⟨k⟩ : SeLe4n.ThreadId) (rid.val + 1)) := by
+      | k + 1 => stasherTestAt s (⟨k + 1⟩ : SeLe4n.ThreadId) (rid.val + 1)) := by
   unfold SystemState.replyStashedAt stasherTestAt
-  rfl
+  cases r.stasherCode <;> rfl
 
 /-- Objects that agree off their run-queue links agree on the stasher test: it
 reads a thread's state and stash codes, which no run-queue link holds. -/
@@ -428,11 +428,11 @@ theorem storeReceiveBlock_msg (st : SystemState) (epId : SeLe4n.ObjId)
   dsimp only
   rw [modifyObject_msg _ _ _ _ _ _ (fun o => by
     cases o <;> try rfl
-    generalize ThreadId.optCode (ThreadId.ofOptCode tc) = k
+    generalize ThreadId.linkCode (ThreadId.ofLinkCode tc) = k
     cases k <;> rfl)]
   generalize st.modifyObject epId
-    (enqueueEndpoint true tid (ThreadId.optCode (ThreadId.ofOptCode tc))) = s1
-  generalize ThreadId.ofOptCode tc = tail?
+    (enqueueEndpoint true tid (ThreadId.linkCode (ThreadId.ofLinkCode tc))) = s1
+  generalize ThreadId.ofLinkCode tc = tail?
   have key : ∀ s2 : SystemState,
       (storeReplyStasher (((s2.mapTcbInPlace r (TCB.withMessageSlots id (fun _ => some msg) id)).updateTcb tid
         (enqueueLinks tail?)).updateTcb tid

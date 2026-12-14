@@ -314,7 +314,7 @@ private def stLent : SystemState :=
         scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scLent lendOrigin), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scLent lendOrigin) })
     |>.withObject lendOrigin.toObjId (.tcb (mkReadyTcb 231 6 (some core1) .Ready))
     |>.withObject scLent.toObjId (.schedContext { SchedContext.empty scLent with
-        boundThreadCode := SeLe4n.ThreadId.optCode (some lendSrv) })
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some lendSrv) })
     |>.build
   let q := enqueueAllOnCore base core1 [(lendOrigin, ⟨6⟩)]
   { q with scheduler := q.scheduler.setCurrentOnCore core0 (some lendSrv) }
@@ -346,7 +346,7 @@ private def stBound : SystemState :=
   let base := BootstrapBuilder.empty
     |>.withObject boundTid.toObjId (.tcb boundTcb)
     |>.withObject scBound.toObjId (.schedContext { SchedContext.empty scBound with
-        boundThreadCode := SeLe4n.ThreadId.optCode (some boundTid) })
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some boundTid) })
     |>.build
   enqueueAllOnCore base core1 [(boundTid, ⟨6⟩)]
 
@@ -356,7 +356,7 @@ private def stBoundFunded : SystemState :=
   let base := BootstrapBuilder.empty
     |>.withObject boundTid.toObjId (.tcb boundTcb)
     |>.withObject scBound.toObjId (.schedContext { SchedContext.empty scBound with
-        boundThreadCode := SeLe4n.ThreadId.optCode (some boundTid), budget := ⟨1⟩, period := ⟨10⟩, budgetRemaining := ⟨1⟩ })
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some boundTid), budget := ⟨1⟩, period := ⟨10⟩, budgetRemaining := ⟨1⟩ })
     |>.build
   enqueueAllOnCore base core1 [(boundTid, ⟨6⟩)]
 
@@ -408,7 +408,7 @@ private def stBoundCurrent (withSrv : Bool) : SystemState :=
   let base := BootstrapBuilder.empty
     |>.withObject boundTid.toObjId (.tcb { boundTcb with threadState := .Running })
     |>.withObject scBound.toObjId (.schedContext { SchedContext.empty scBound with
-        boundThreadCode := SeLe4n.ThreadId.optCode (some boundTid) })
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some boundTid) })
     |>.withObject srv.toObjId (.tcb (mkReadyTcb 200 5 (some core1) .Ready))
     |>.build
   let withCurrent := { base with scheduler := base.scheduler.setCurrentOnCore core1 (some boundTid) }

@@ -94,7 +94,7 @@ theorem schedContextBindPerform_runQueueStage (st : SystemState) (vScId : SeLe4n
   -- The context written bound (a frame off it: its refills may be
   -- pending off every queue until the placement closes the write).
   have hIns : SystemState.RunQueueFrameStage (· = SchedContextId.ofObjId vScId.val) st
-      (st.rewriteObject vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vTid.val) })
+      (st.rewriteObject vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) })
         (SystemState.rewriteAdmissible_schedContext hSc _)) :=
     SystemState.RunQueueFrameStage.insert rfl rfl rfl
       (fun c => by rw [show st.objects[vScId.val]? = _ from hScRaw]; rfl)
@@ -127,18 +127,21 @@ theorem schedContextBindPerform_runQueueStage (st : SystemState) (vScId : SeLe4n
       have : a = sc := Option.some.inj (ha.symm.trans hSc)
       subst this
       exact hUnb hb
-    have hYs : (st.rewriteObject vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vTid.val) }) (SystemState.rewriteAdmissible_schedContext hSc _)).getSchedContext? ⟨vScId.val.toNat⟩ = some { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vTid.val) } :=
+    have hYs : (st.rewriteObject vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) }) (SystemState.rewriteAdmissible_schedContext hSc _)).getSchedContext? ⟨vScId.val.toNat⟩ = some { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) } :=
       SystemState.rewriteObject_schedContext_getSchedContext?_self st
         (SchedContextId.ofObjId vScId.val) _ (SystemState.rewriteAdmissible_schedContext hSc _) hI
-    have hWF : schedContextWellFormed { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.optCode (some vTid.val) } :=
+    have hWF : schedContextWellFormed { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) } :=
       releaseReadyHead_preserves_schedContextWellFormed sc _ (hS.1 _ sc hs hSc)
+    have hBs : ({ sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) } : SchedContext).boundThread.isSome = true := by
+      show (SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some vTid.val))).isSome = true
+      rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => vTid.property (Option.some.inj e)]; rfl
     split
     · intro hXR
-      exact SystemState.closePlace_facts hYs hN hWF rfl
+      exact SystemState.closePlace_facts hYs hN hWF hBs
         ((SystemState.RefillsKeptOff.markReschedulePendingOnCore _ _ _).trans
           ((SystemState.RefillsKeptOff.runEnqueueOnCore _ _ _ _ _).trans (SystemState.RefillsKeptOff.updateTcb _ _ _ _ (SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hI)))) hXR _
     · intro hXR
-      exact SystemState.closePlace_facts hYs hN hWF rfl
+      exact SystemState.closePlace_facts hYs hN hWF hBs
         (SystemState.RefillsKeptOff.updateTcb _ _ _ _ (SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hI)) hXR _
 
 /-- The bind is its writes under seL4's donation guard
@@ -2056,15 +2059,15 @@ theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
   have hL : SystemState.currentObjOn st c caller.toObjId := ⟨caller, hCur, rfl⟩
   have hA := SystemState.completeYieldFrom_objectsAgreeOffYield st s hInv
   obtain ⟨u, hu, hub⟩ : ∃ u, (completeYieldFrom st s).getSchedContext? s = some u ∧
-      u.boundThreadCode = t.val + 1 := by
+      SeLe4n.ThreadId.linkIs u.boundThreadCode t = true := by
     have e := hA.getSchedContext?_map (·.boundThreadCode) (fun _ => rfl) s
     rw [hS] at e
     cases h1 : (completeYieldFrom st s).getSchedContext? s with
     | none => rw [h1] at e; cases e
-    | some u => rw [h1] at e; exact ⟨u, rfl, (Option.some.inj e).trans hb⟩
+    | some u => rw [h1] at e; exact ⟨u, rfl, by have e' : u.boundThreadCode = sc0.boundThreadCode := Option.some.inj e; rw [e']; exact hb⟩
   have hP := releasePlace_runQueueStage_of_bound (completeYieldFrom st s)
     (determineTargetCore (completeYieldFrom st s) t) s hu
-    (by simp [SchedContext.boundThread, SeLe4n.ThreadId.ofOptCode, hub])
+    (by rw [SchedContext.boundThread, (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hub]; rfl)
   have hAg := SystemState.releasePlace_agree (completeYieldFrom st s)
     (determineTargetCore (completeYieldFrom st s) t) s
   have hCur2 : ((completeYieldFrom st s).releasePlace

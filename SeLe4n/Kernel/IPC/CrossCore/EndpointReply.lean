@@ -874,7 +874,7 @@ match, so no `some` cell is built for either (WS-ZA ZA4.7). -/
 theorem receiveBlocksInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (tailCode replyCode : Nat) :
     receiveBlocksInPlaceCode st endpointId receiver tailCode replyCode =
-      receiveBlocksInPlace st endpointId receiver (SeLe4n.ThreadId.ofOptCode tailCode)
+      receiveBlocksInPlace st endpointId receiver (SeLe4n.ThreadId.ofLinkCode tailCode)
         (SeLe4n.ReplyId.ofOptCode replyCode) := by
   unfold receiveBlocksInPlaceCode receiveBlocksInPlace
   rw [replyStashValidCode_eq, enqueuesInPlaceCode_eq, SeLe4n.ReplyId.optCode_ofOptCode]
@@ -944,7 +944,7 @@ theorem receiveBlock_replySlotInPlace (st : SystemState) (endpointId : SeLe4n.Ob
 /-- The Reply object with its stasher word set to `receiver`; every other
 object as it is. -/
 @[inline] def replyStasherObject (receiver : SeLe4n.ThreadId) : KernelObject → KernelObject
-  | .reply r => .reply { r with stasherCode := receiver.val + 1 }
+  | .reply r => .reply { r with stasherCode := receiver.val }
   | o => o
 
 /-- **The stasher record written in its slot**: the Reply `replyCode` names
@@ -1014,7 +1014,7 @@ theorem receiveBlock_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     revert hB
     cases h : rt.schedContextBinding <;> simp [h]
   unfold endpointReceiveDualOnCore storeReceiveBlock
-  rw [storeEndpointEnqueueCode_eq, Endpoint.ofOptCode_recvTailCode]
+  rw [storeEndpointEnqueueCode_eq, Endpoint.ofLinkCode_recvTailCode]
   simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hS,
     cleanupPreReceiveDonationMigrated_of_no_donation st receiver hNoDon, hEnq]
   generalize storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail = S at hT hF hL hSlot ⊢
@@ -1051,7 +1051,7 @@ theorem receiveBlock_receiver_blocked (st : SystemState) (endpointId : SeLe4n.Ob
     (fun t : TCB => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive endpointId)))
     hE hF hG
   unfold storeReceiveBlock
-  rw [storeEndpointEnqueueCode_eq, Endpoint.ofOptCode_recvTailCode]
+  rw [storeEndpointEnqueueCode_eq, Endpoint.ofLinkCode_recvTailCode]
   generalize storeEndpointEnqueue st endpointId true receiver ep.receiveQ.tail = S at hT hF hSlot ⊢
   let g2 := fun t : TCB => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive endpointId))
   have hT2 := updateTcb_getTcb?_self_of_findsKey g2 hT hF

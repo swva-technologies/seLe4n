@@ -261,7 +261,7 @@ def test_AK8_H_unbind_missing_tcb_no_partial_mutation : IO Bool := do
     { scId := SchedContextId.ofObjId scId
       budget := ⟨100⟩, period := ⟨1000⟩
       budgetRemaining := ⟨100⟩
-      boundThreadCode := SeLe4n.ThreadId.optCode (some danglingTid)
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some danglingTid)
       isActive := true
       refillTailCount := 0 }
   let st := mkFrozenStateWith [(scId, (.schedContext sc))]
@@ -288,7 +288,7 @@ def test_AK8_H_unbind_happy_path : IO Bool := do
     { scId := SchedContextId.ofObjId scId
       budget := ⟨100⟩, period := ⟨1000⟩
       budgetRemaining := ⟨100⟩
-      boundThreadCode := SeLe4n.ThreadId.optCode (some tid)
+      boundThreadCode := SeLe4n.ThreadId.linkCode (some tid)
       isActive := true
       refillTailCount := 0 }
   let tcb : TCB :=

@@ -36,11 +36,11 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) (next : Optio
     (hInv : st.objects.invExt) : chainObjectsKept st (_root_.SeLe4n.Kernel.detachNtfnHead st head next) := by
   unfold _root_.SeLe4n.Kernel.detachNtfnHead unlinkNtfnNeighbours clearNtfnLinks
   have h1 := updateTcb st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-    ntfnNextCode := SeLe4n.ThreadId.optCode none }) hInv
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   have i1 := SystemState.updateTcb_preserves_objects_invExt st head (fun t => { t with
-    ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-    ntfnNextCode := SeLe4n.ThreadId.optCode none }) hInv
+    ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+    ntfnNextCode := SeLe4n.ThreadId.linkCode none }) hInv
   dsimp only
   split
   · exact h1.trans (updateTcb _ _ _ i1)
@@ -129,12 +129,13 @@ theorem schedContextBindPerform {ctx : LabelingContext} (st : SystemState)
         simp only [SchedContextBinding.scCode] at hs
         rw [schedContextId_eq_of_succ (a := (⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId)) hs]
         exact hL)
-      (fun _ _ _ _ _ ho => by simp at ho)
-  have hThr : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.optCode (some vTid.val) = t.val + 1 →
+      (fun _ _ _ _ _ ho => by simp [SeLe4n.ThreadId.linkIs] at ho)
+  have hThr : ∀ t : SeLe4n.ThreadId,
+      SeLe4n.ThreadId.linkIs (SeLe4n.ThreadId.linkCode (some vTid.val)) t = true →
       ctx.threadLabelOf t = ctx.objectLabelOf (SeLe4n.SchedContextId.ofObjId vScId.val).toObjId := by
     intro t ht
-    simp only [SeLe4n.ThreadId.optCode] at ht
-    rw [threadId_eq_of_succ ht]; exact hL
+    simp only [SeLe4n.ThreadId.linkCode] at ht
+    rw [SeLe4n.ThreadId.eq_of_linkIs_val ht]; exact hL
   refine LendersStep.andThen ?_ fun h => of_frame (LendersFrame.releasePlace _ _ _ h)
   split
   · refine ((LendersStep.andThen ?_ fun h => hTcbW _ h).andThen

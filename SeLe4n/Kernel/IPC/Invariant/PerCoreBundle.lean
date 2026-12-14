@@ -328,7 +328,7 @@ def pendingReceiveReplyWellFormed_perCore (st : SystemState) (c : CoreId) : Prop
   (∀ (tid : SeLe4n.ThreadId) (tcb : TCB) (rid : SeLe4n.ReplyId),
     st.getTcb? tid = some tcb → threadHomeCore tcb = c →
     tcb.pendingReceiveReply = some rid →
-    ∃ r, st.getReply? rid = some r ∧ r.stasherCode = tid.val + 1)
+    ∃ r, st.getReply? rid = some r ∧ SeLe4n.ThreadId.linkIs r.stasherCode tid = true)
 
 /-- SM6.D: per-core form of `donationOwnerUnique` (Z7-H').  Restricted on
 the first donation holder of the uniqueness pair. -/

@@ -320,7 +320,8 @@ theorem applyCallDonation_preserves_donationOwnerValid
           ((getTcb?_eq_some_iff st' receiverVtid.val tcb').mpr (hTidR ▸ hTcb'))
         exact (Option.some.inj hx).symm
       rw [hEq] at hBind'
-      simp only [TCB.schedContextBinding, SchedContextBinding.ofCodes_codes] at hBind'
+      simp only [TCB.schedContextBinding] at hBind'
+      rw [SchedContextBinding.ofCodes_codes (.donated scId callerVtid.val) callerVtid.property] at hBind'
       obtain ⟨hScEq, hOwnEq⟩ := SchedContextBinding.donated.inj hBind'
       subst hScEq; subst hOwnEq
       refine ⟨⟨scPost, (getSchedContext?_eq_some_iff st' scId scPost).mp hScPost,
@@ -437,7 +438,9 @@ theorem applyCallDonation_donating_binding
     · rw [hRid] at hTcb'
       have hEq : { rTcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId callerVtid.val), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId callerVtid.val) } = tcb' :=
         Option.some.inj (hRPost.symm.trans hTcb')
-      exact Or.inr (Or.inl ⟨hRid, by rw [← hEq]; simp [TCB.schedContextBinding]⟩)
+      exact Or.inr (Or.inl ⟨hRid, by
+        rw [← hEq]
+        exact SchedContextBinding.ofCodes_codes (.donated scId callerVtid.val) callerVtid.property⟩)
     · exact Or.inr (Or.inr ⟨hCid, hRid, (hOther tid hCid hRid) ▸ hTcb'⟩)
 
 /-- **WS-RR RR2.5**: the call donation preserves `donationOwnerUnique`.
@@ -1180,7 +1183,7 @@ theorem ipcInvariantFull_of_donationReadAgreement_of_except
       ((getTcb?_eq_some_iff st tid ty).mpr hTy) (hPRR ▸ hStash)
     rw [getReply?_eq_some_iff] at hR
     obtain ⟨r', hR', hRec'⟩ := (hRS rid r.stasherCode).mpr ⟨r, hR, rfl⟩
-    exact ⟨r', (getReply?_eq_some_iff _ rid r').mpr hR', hRec'.trans hRec⟩
+    exact ⟨r', (getReply?_eq_some_iff _ rid r').mpr hR', hRec' ▸ hRec⟩
   -- 19. endpointQueueTailBlockedConsistent.
   · intro epId ep tl tcb hEp hTcb
     have hEpPre := (hNT epId (.endpoint ep) (fun _ => by exact KernelObject.noConfusion)
@@ -1561,7 +1564,7 @@ theorem donateSchedContext_rebinds
   have hRaw2 : s3.getTcb? serverTid = some serverTcb :=
     getTcb?_of_lookupTcb s3 serverTid serverTcb hL
   have e1 : s1.getSchedContext? clientScId
-      = some { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some serverTid), scReply := some pushRid } := by
+      = some { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid), scReply := some pushRid } := by
     rw [SystemState.getSchedContext?_eq_some_iff,
       storeObject_objects_eq st s1 clientScId.toObjId _ hObjInv hS1]
   have e2 := storeDonationFramePush_getSchedContext?_eq hInv1 hRep1 hS2 clientScId
@@ -1575,8 +1578,8 @@ theorem donateSchedContext_rebinds
     show s4.getSchedContext? clientScId = _
     rw [e4, e3, e2]
   rw [e1] at hA
-  refine ⟨sc, _, hObj, hBound, hA, ?_, rfl⟩
-  simp [SchedContext.boundThread, SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.ofOptCode]
+  refine ⟨sc, _, hObj, hBound, hA,
+    SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => lookupTcb_some_link_ne hL (Option.some.inj e), rfl⟩
 
 /-- WS-ZA ZA6.6: the donation keeps every yield code: the context is rebound,
 the frame push writes no thread or context, and the threads are stored over
@@ -3693,7 +3696,9 @@ theorem passiveServerHoldsDonatedContext_atCallDepthTwo
     scId owner cTcb rTcb hR hRB hC hCB
   obtain ⟨_, _, _, _, _, _, _, _, hRPost, _, ⟨scPost, hScPost, hBound⟩, _, _⟩ :=
     applyCallDonation_donating_char st st' callerVtid receiverVtid scId hObjInv hSc h
-  exact ⟨⟨_, hRPost, rfl⟩, ⟨scPost, hScPost, hBound⟩⟩
+  exact ⟨⟨_, hRPost,
+    SchedContextBinding.ofCodes_codes (.donated scId callerVtid.val) callerVtid.property⟩,
+    ⟨scPost, hScPost, hBound⟩⟩
 
 /-- **WS-OD OD6.1: and the whole cross-core `.call` hand-off does it too**, with
 the reservation's replenishments moved onto the core that now runs the server.
@@ -3823,17 +3828,18 @@ theorem returnDonatedSchedContext_preserves_schedContextBindingConsistent
     (SystemState.getTcb?_eq_some_iff st serverTid serverTcb).mpr hServerRaw
   -- What the return's binding is, in the two forms the invariant reads it in.
   have hRetNames : ∀ s : SeLe4n.SchedContextId,
-      donationReturnBinding scId newOwner? = .bound s → s = scId := by
+      donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?) = .bound s → s = scId := by
     intro s hs
-    cases newOwner? with
+    generalize SeLe4n.ThreadId.linkNorm newOwner? = n at hs
+    cases n with
     | none =>
       simp only [donationReturnBinding] at hs
       injection hs with hs
       exact hs.symm
     | some outer => exact absurd hs (by simp [donationReturnBinding])
-  have hRetCites : donationReturnBinding scId newOwner? = .bound scId ∨
-      ∃ owner, donationReturnBinding scId newOwner? = .donated scId owner := by
-    cases newOwner? with
+  have hRetCites : donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?) = .bound scId ∨
+      ∃ owner, donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?) = .donated scId owner := by
+    cases SeLe4n.ThreadId.linkNorm newOwner? with
     | none => exact Or.inl rfl
     | some outer => exact Or.inr ⟨outer, rfl⟩
   -- The recipient and the holder are different threads: the pop refuses a
@@ -3869,7 +3875,7 @@ theorem returnDonatedSchedContext_preserves_schedContextBindingConsistent
       -- context is bound to it.
       rw [hXO, hOwnerPost] at hX
       rw [← Option.some.inj hX] at hBoundX
-      have hSId : s = scId := hRetNames s (by simpa using hBoundX)
+      have hSId : s = scId := hRetNames s (by simpa [ofCodes_donationReturnBinding] using hBoundX)
       rw [hSId]
       exact ⟨scPost, (SystemState.getSchedContext?_eq_some_iff st' scId scPost).mp hScPost,
         hXO ▸ hScPostBound⟩
@@ -3900,7 +3906,7 @@ theorem returnDonatedSchedContext_preserves_schedContextBindingConsistent
       refine ⟨{ ownerTcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId newOwner?), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) },
         (SystemState.getTcb?_eq_some_iff st' y _).mp (by rw [hY]; exact hOwnerPost), ?_⟩
       rw [hSS]
-      simpa using hRetCites
+      simpa [ofCodes_donationReturnBinding] using hRetCites
     · rw [hScNe s hSS] at hS
       obtain ⟨tcb0, hT0, hBind0⟩ := hCons.2 s scX
         ((SystemState.getSchedContext?_eq_some_iff st s scX).mp hS) y hBoundY

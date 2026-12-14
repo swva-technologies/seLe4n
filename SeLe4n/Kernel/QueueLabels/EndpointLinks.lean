@@ -109,6 +109,13 @@ theorem tcb_entry {t : SeLe4n.ThreadId} {y : TCB}
     (hN : ∀ u, y.queueNext = some u → ctx.threadLabelOf u = ctx.threadLabelOf t) :
     endpointQueueEntryLabelsAgree ctx t.toObjId (.tcb y) := ⟨hP, hN⟩
 
+/-- A queue's ends labelled are labelled as the endpoint stores them
+(`IntrusiveQueue.linkNorm`: a link naming the reserved id reads as none). -/
+theorem queueEndsLabelled_linkNorm {l : SecurityLabel} {q : IntrusiveQueue}
+    (hq : queueEndsLabelled ctx l q) : queueEndsLabelled ctx l q.linkNorm :=
+  ⟨fun t h => hq.1 t (SeLe4n.ThreadId.of_linkNorm_eq_some h),
+   fun t h => hq.2 t (SeLe4n.ThreadId.of_linkNorm_eq_some h)⟩
+
 /-- **An endpoint with one queue replaced**, the new queue's ends labelled. -/
 theorem endpoint_entry_withQ {e : SeLe4n.ObjId} {ep : Endpoint} (isReceiveQ : Bool)
     {q : IntrusiveQueue} (hOld : endpointQueueEntryLabelsAgree ctx e (.endpoint ep))
@@ -117,9 +124,11 @@ theorem endpoint_entry_withQ {e : SeLe4n.ObjId} {ep : Endpoint} (isReceiveQ : Bo
       (.endpoint (if isReceiveQ then ep.withReceiveQ q else ep.withSendQ q)) := by
   cases isReceiveQ
   · simp only [Bool.false_eq_true, if_false]
-    exact ⟨by simpa using hq, by simpa using hOld.2⟩
+    exact ⟨by rw [Endpoint.sendQ_withSendQ_norm]; exact queueEndsLabelled_linkNorm hq,
+      by simpa using hOld.2⟩
   · simp only [if_true]
-    exact ⟨by simpa using hOld.1, by simpa using hq⟩
+    exact ⟨by simpa using hOld.1,
+      by rw [Endpoint.receiveQ_withReceiveQ_norm]; exact queueEndsLabelled_linkNorm hq⟩
 
 /-- **A thread's three endpoint-queue links written**, each new neighbour of its
 label. -/
@@ -131,7 +140,9 @@ theorem storeTcbQueueLinks {st st' : SystemState} {t : SeLe4n.ThreadId}
     (hP : ∀ u, prev = some u → ctx.threadLabelOf u = ctx.threadLabelOf t)
     (hN : ∀ u, next = some u → ctx.threadLabelOf u = ctx.threadLabelOf t) :
     endpointQueueLabelsAgree ctx st' :=
-  modifyTcb hInv h H fun _ _ => tcb_entry (by simpa using hP) (by simpa using hN)
+  modifyTcb hInv h H fun _ _ => tcb_entry
+    (fun u hu => hP u (tcbWithQueueLinks_queuePrev_eq_some hu))
+    (fun u hu => hN u (tcbWithQueueLinks_queueNext_eq_some hu))
 
 /-- **A removal's boundaries**: an end that named the removed thread moves to
 its neighbour, which carries its label. -/

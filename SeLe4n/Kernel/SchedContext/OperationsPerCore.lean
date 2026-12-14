@@ -78,7 +78,7 @@ read from the context's code, so no `Option` is built for it. -/
   | some sc =>
     match sc.boundThreadCode with
     | 0 => none
-    | k + 1 => Lifecycle.Suspend.runningCoreOf? st ⟨k⟩
+    | k@(_ + 1) => Lifecycle.Suspend.runningCoreOf? st ⟨k⟩
   | none => none
 
 @[csimp] theorem schedContextRunningCore?_eq_impl :
@@ -88,7 +88,7 @@ read from the context's code, so no `Option` is built for it. -/
   cases st.getSchedContext? (SeLe4n.SchedContextId.ofObjId scObjId) with
   | none => rfl
   | some sc =>
-    have hB : sc.boundThread = SeLe4n.ThreadId.ofOptCode sc.boundThreadCode := rfl
+    have hB : sc.boundThread = SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode := rfl
     simp only [hB]
     cases sc.boundThreadCode <;> rfl
 
@@ -278,7 +278,7 @@ theorem schedContextUnbindPerform_of_unbound {st : SystemState} {vScId : SeLe4n.
   unfold schedContextUnbindPerform
   rw [SystemState.getSchedContextWitnessed?_eq_some hS]
   have hB : sc.boundThread = none := by
-    show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = none
+    show SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = none
     rw [h0]; rfl
   simp only [hB]
 
@@ -357,7 +357,7 @@ theorem schedContextUnbindAllOnCore_refuses_current (vScId : SeLe4n.ValidObjId)
     cases hC : sc.boundThreadCode with
     | zero =>
       have hB : sc.boundThread = none := by
-        show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = none
+        show SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = none
         rw [hC]; rfl
       rw [hB] at hR'; cases hR'
     | succ k => simp only [schedContextUnbindOnCore_refuses_current vScId executingCore st hRunning]
@@ -383,7 +383,7 @@ def schedContextUnbindThreadObjectOnCore (vScId : SeLe4n.ValidObjId) (tid : SeLe
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => .error .objectNotFound
   | some sc =>
-    if sc.boundThreadCode == tid.val + 1 then schedContextUnbindOnCore vScId executingCore st
+    if SeLe4n.ThreadId.linkIs sc.boundThreadCode tid then schedContextUnbindOnCore vScId executingCore st
     else .error .illegalState
 
 /-- **Whether the thread unbind-object succeeds**, read before any write. -/
@@ -392,7 +392,7 @@ def schedContextUnbindThreadObjectOnCore (vScId : SeLe4n.ValidObjId) (tid : SeLe
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => false
   | some sc =>
-    sc.boundThreadCode == tid.val + 1 &&
+    SeLe4n.ThreadId.linkIs sc.boundThreadCode tid &&
       !schedContextRunsOn st vScId.val executingCore && schedContextUnbindAdmitted st vScId
 
 /-- **What a successful thread unbind-object did**: the context is bound to the

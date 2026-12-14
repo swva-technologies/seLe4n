@@ -434,10 +434,10 @@ def frozenNotificationSignal (notificationId : SeLe4n.ObjId)
                   -- (the live `detachNtfnHead`).
                   match (frozenStoreTcb waiter
                       (TCB.signalWoken badge { waiterTcb with
-                        ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-                        ntfnNextCode := SeLe4n.ThreadId.optCode none }) st').bind
+                        ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+                        ntfnNextCode := SeLe4n.ThreadId.linkCode none }) st').bind
                       (fun r => (frozenModifyTcbOpt r.2 next
-                        (fun t => { t with ntfnPrevCode := SeLe4n.ThreadId.optCode none })).map
+                        (fun t => { t with ntfnPrevCode := SeLe4n.ThreadId.linkCode none })).map
                         (fun s => ((), s))) with
                   | .error e => .error e
                   | .ok ((), st'') =>
@@ -533,11 +533,11 @@ def frozenNotificationWait (notificationId : SeLe4n.ObjId)
                           (.blockedOnNotification notificationId) none).bind
                           (fun stB => frozenModifyTcbOpt stB (some waiter)
                             (fun t => { t with
-                              ntfnPrevCode := SeLe4n.ThreadId.optCode tail,
-                              ntfnNextCode := SeLe4n.ThreadId.optCode none })) |>.bind
+                              ntfnPrevCode := SeLe4n.ThreadId.linkCode tail,
+                              ntfnNextCode := SeLe4n.ThreadId.linkCode none })) |>.bind
                           (fun stL => frozenModifyTcbOpt stL tail
                             (fun t => { t with
-                              ntfnNextCode := SeLe4n.ThreadId.optCode (some waiter) }))).map
+                              ntfnNextCode := SeLe4n.ThreadId.linkCode (some waiter) }))).map
                           (fun stB => frozenRemoveRunnable stB waiter) with
                       | .error e => .error e
                       | .ok st'' => .ok (none, st'')
@@ -1601,7 +1601,7 @@ def frozenSchedContextBind (scId : SeLe4n.ObjId) (threadId : SeLe4n.ThreadId)
           match tcb.schedContextBinding with
           | .unbound =>
             let scIdTyped : SeLe4n.SchedContextId := ⟨scId.toNat⟩
-            let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some threadId) }
+            let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some threadId) }
             let updatedTcb := { tcb with
               scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SeLe4n.Kernel.SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
             match frozenWithObjectStored st scId (.schedContext updatedSc) with
@@ -1833,10 +1833,10 @@ def frozenUnlinkReplyWaiter (st : FrozenSystemState) (w s : SeLe4n.ThreadId) :
     FrozenSystemState :=
   let pv := match st.getTcb? w with | some t => t.replyWaiterPrevCode | none => 0
   let nx := match st.getTcb? w with | some t => t.replyWaiterNextCode | none => 0
-  let st1 := match SeLe4n.ThreadId.ofOptCode pv with
+  let st1 := match SeLe4n.ThreadId.ofLinkCode pv with
     | some p => frozenMapTcbAt st p fun x => { x with replyWaiterNextCode := nx }
     | none => st
-  let st2 := match SeLe4n.ThreadId.ofOptCode nx with
+  let st2 := match SeLe4n.ThreadId.ofLinkCode nx with
     | some n => frozenMapTcbAt st1 n fun x => { x with replyWaiterPrevCode := pv }
     | none => st1
   let st3 := frozenMapTcbAt st2 s fun x => { x with
@@ -1864,21 +1864,21 @@ def frozenRemoveFromNotificationWaitQueue (st : FrozenSystemState) (tid : SeLe4n
         let tail' := if next.isSome then notif.waitTail
           else if isHead then none else prev
         let notif' : Notification := { notif with
-          waitHeadCode := SeLe4n.ThreadId.optCode head'
-          waitTailCode := SeLe4n.ThreadId.optCode tail'
+          waitHeadCode := SeLe4n.ThreadId.linkCode head'
+          waitTailCode := SeLe4n.ThreadId.linkCode tail'
           state := if notif.state = .waiting ∧ head'.isNone then .idle else notif.state }
         let st1 := frozenRewriteObject st oid (.notification notif')
         let st2 := frozenMapTcbAt st1 tid fun t => { t with
-          ntfnPrevCode := SeLe4n.ThreadId.optCode none,
-          ntfnNextCode := SeLe4n.ThreadId.optCode none }
+          ntfnPrevCode := SeLe4n.ThreadId.linkCode none,
+          ntfnNextCode := SeLe4n.ThreadId.linkCode none }
         let prev' := if isHead then none else prev
         let st3 := match prev' with
           | some p => frozenMapTcbAt st2 p fun t => { t with
-              ntfnNextCode := SeLe4n.ThreadId.optCode next }
+              ntfnNextCode := SeLe4n.ThreadId.linkCode next }
           | none => st2
         match next with
         | some n => frozenMapTcbAt st3 n fun t => { t with
-            ntfnPrevCode := SeLe4n.ThreadId.optCode prev' }
+            ntfnPrevCode := SeLe4n.ThreadId.linkCode prev' }
         | none => st3
       | none => st
     | _ => st

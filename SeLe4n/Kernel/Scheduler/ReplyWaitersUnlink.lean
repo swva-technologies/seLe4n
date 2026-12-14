@@ -44,7 +44,7 @@ theorem chain_congr_links {V V' : ReplyViews} :
 theorem chain_next_mem {V : ReplyViews} :
     ∀ {l : List ThreadId} {p c : Option ThreadId}, V.chain p c l →
       ∀ {w : ThreadId} {vw : ReplyView} {n : ThreadId}, w ∈ l → V w.toObjId = some vw →
-        ThreadId.ofOptCode vw.nextCode = some n → n ∈ l
+        ThreadId.ofLinkCode vw.nextCode = some n → n ∈ l
   | [], _, _, _, _, _, _, hw, _, _ => absurd hw List.not_mem_nil
   | x :: l, _, _, ⟨hc, v, hV, _, hR⟩, w, vw, n, hw, hW, hN => by
     rcases List.mem_cons.mp hw with e | hw'
@@ -56,12 +56,12 @@ theorem chain_next_mem {V : ReplyViews} :
 theorem chain_prev_mem {V : ReplyViews} :
     ∀ {l : List ThreadId} {p c : Option ThreadId}, V.chain p c l →
       ∀ {w : ThreadId} {vw : ReplyView}, w ∈ l → V w.toObjId = some vw → c ≠ some w →
-        ∃ z ∈ l, ThreadId.ofOptCode vw.prevCode = some z
+        ∃ z ∈ l, ThreadId.ofLinkCode vw.prevCode = some z
   | [], _, _, _, _, _, hw, _, _ => absurd hw List.not_mem_nil
   | x :: l, _, _, ⟨hc, v, hV, _, hR⟩, w, vw, hw, hW, hne => by
     rcases List.mem_cons.mp hw with e | hw'
     · subst e; exact absurd hc hne
-    · by_cases hh : ThreadId.ofOptCode v.nextCode = some w
+    · by_cases hh : ThreadId.ofLinkCode v.nextCode = some w
       · cases l with
         | nil => exact absurd hw' List.not_mem_nil
         | cons y r =>
@@ -78,8 +78,8 @@ theorem chain_neighbours {V : ReplyViews} :
     ∀ {l : List ThreadId} {p c : Option ThreadId}, V.chain p c l → l.Nodup →
       (∀ z, p = some z → z ∉ l) →
       ∀ {w : ThreadId} {vw : ReplyView}, w ∈ l → V w.toObjId = some vw →
-        ThreadId.ofOptCode vw.nextCode ≠ some w ∧ ThreadId.ofOptCode vw.prevCode ≠ some w ∧
-        ∀ z, ThreadId.ofOptCode vw.prevCode = some z → ThreadId.ofOptCode vw.nextCode ≠ some z
+        ThreadId.ofLinkCode vw.nextCode ≠ some w ∧ ThreadId.ofLinkCode vw.prevCode ≠ some w ∧
+        ∀ z, ThreadId.ofLinkCode vw.prevCode = some z → ThreadId.ofLinkCode vw.nextCode ≠ some z
   | [], _, _, _, _, _, _, _, hw, _ => absurd hw List.not_mem_nil
   | x :: rest, p, _, ⟨hc, v, hV, hP, hR⟩, hnd, hp, w, vw, hw, hW => by
     have hndx := List.nodup_cons.mp hnd
@@ -100,12 +100,12 @@ structure UnlinkStep (V0 V : ReplyViews) (w s : ThreadId) (vw0 vs0 : ReplyView) 
   hS : V s.toObjId = some { vs0 with
     headCode := if vw0.prevCode = 0 then vw0.nextCode else vs0.headCode,
     count := vs0.count - 1 }
-  hP : ∀ p, ThreadId.ofOptCode vw0.prevCode = some p → ∃ vp, V0 p.toObjId = some vp ∧
+  hP : ∀ p, ThreadId.ofLinkCode vw0.prevCode = some p → ∃ vp, V0 p.toObjId = some vp ∧
     V p.toObjId = some { vp with nextCode := vw0.nextCode }
-  hN : ∀ n, ThreadId.ofOptCode vw0.nextCode = some n → ∃ vn, V0 n.toObjId = some vn ∧
+  hN : ∀ n, ThreadId.ofLinkCode vw0.nextCode = some n → ∃ vn, V0 n.toObjId = some vn ∧
     V n.toObjId = some { vn with prevCode := vw0.prevCode }
-  hO : ∀ y : ThreadId, y ≠ w → y ≠ s → ThreadId.ofOptCode vw0.prevCode ≠ some y →
-    ThreadId.ofOptCode vw0.nextCode ≠ some y → V y.toObjId = V0 y.toObjId
+  hO : ∀ y : ThreadId, y ≠ w → y ≠ s → ThreadId.ofLinkCode vw0.prevCode ≠ some y →
+    ThreadId.ofLinkCode vw0.nextCode ≠ some y → V y.toObjId = V0 y.toObjId
 
 namespace UnlinkStep
 
@@ -120,19 +120,19 @@ theorem off_w (U : UnlinkStep V0 V w s vw0 vs0) {y : ThreadId}
     ∀ v v0, V y.toObjId = some v → V0 y.toObjId = some v0 →
       v.server = v0.server ∧
       (y ≠ s → v.headCode = v0.headCode ∧ v.count = v0.count) ∧
-      (ThreadId.ofOptCode vw0.prevCode ≠ some y → ThreadId.ofOptCode vw0.nextCode ≠ some y →
+      (ThreadId.ofLinkCode vw0.prevCode ≠ some y → ThreadId.ofLinkCode vw0.nextCode ≠ some y →
         v.prevCode = v0.prevCode ∧ v.nextCode = v0.nextCode) := by
   by_cases hys : y = s
   · subst hys
     refine ⟨by rw [U.hS, U.hS0]; simp, fun v v0 hv hv0 => ?_⟩
     rw [U.hS] at hv; rw [U.hS0] at hv0; cases hv; cases hv0
     exact ⟨rfl, fun h => absurd rfl h, fun _ _ => ⟨rfl, rfl⟩⟩
-  by_cases hyp : ThreadId.ofOptCode vw0.prevCode = some y
+  by_cases hyp : ThreadId.ofLinkCode vw0.prevCode = some y
   · obtain ⟨vx, hx0, hx⟩ := U.hP y hyp
     refine ⟨by rw [hx, hx0]; simp, fun v v0 hv hv0 => ?_⟩
     rw [hx] at hv; rw [hx0] at hv0; cases hv; cases hv0
     exact ⟨rfl, fun _ => ⟨rfl, rfl⟩, fun h => absurd hyp h⟩
-  by_cases hyn : ThreadId.ofOptCode vw0.nextCode = some y
+  by_cases hyn : ThreadId.ofLinkCode vw0.nextCode = some y
   · obtain ⟨vx, hx0, hx⟩ := U.hN y hyn
     refine ⟨by rw [hx, hx0]; simp, fun v v0 hv hv0 => ?_⟩
     rw [hx] at hv; rw [hx0] at hv0; cases hv; cases hv0
@@ -173,13 +173,13 @@ theorem waiter_ne_s (hc : V0.consistent) {y : ThreadId} (hy : V0.waiterOf y s) :
 /-- A waiter's neighbours wait on its server. -/
 theorem nb_waiter (hc : V0.consistent) (hW0 : V0 w.toObjId = some vw0) (hWSrv : vw0.server = some s)
     (hS0 : V0 s.toObjId = some vs0) {z : ThreadId}
-    (hz : ThreadId.ofOptCode vw0.prevCode = some z ∨ ThreadId.ofOptCode vw0.nextCode = some z) :
+    (hz : ThreadId.ofLinkCode vw0.prevCode = some z ∨ ThreadId.ofLinkCode vw0.nextCode = some z) :
     V0.waiterOf z s := by
   obtain ⟨l0, hQ0⟩ := hc.1 s vs0 hS0
   have hw : w ∈ l0 := (hQ0.2.2.2 w).mpr ⟨vw0, hW0, hWSrv⟩
   refine (hQ0.2.2.2 z).mp ?_
   rcases hz with hz | hz
-  · by_cases hh : ThreadId.ofOptCode vs0.headCode = some w
+  · by_cases hh : ThreadId.ofLinkCode vs0.headCode = some w
     · cases l0 with
       | nil => exact absurd hw List.not_mem_nil
       | cons a r =>
@@ -196,7 +196,7 @@ started at `w`, in which case at `w`'s successor. -/
 theorem chain_erase (U : UnlinkStep V0 V w s vw0 vs0) (hc : V0.consistent) :
     ∀ {l : List ThreadId} {p c : Option ThreadId}, V0.chain p c l → l.Nodup → w ∈ l →
       (∀ z, p = some z → z ∉ l) → (∀ y ∈ l, V0.waiterOf y s) →
-      V.chain p (if c = some w then ThreadId.ofOptCode vw0.nextCode else c) (l.erase w)
+      V.chain p (if c = some w then ThreadId.ofLinkCode vw0.nextCode else c) (l.erase w)
   | [], _, _, _, _, hw, _, _ => absurd hw List.not_mem_nil
   | x :: rest, p, c, ⟨hcx, vx, hvx, hpx, hR⟩, hnd, hw, hp, hws => by
     have hndx := List.nodup_cons.mp hnd
@@ -223,10 +223,10 @@ theorem chain_erase (U : UnlinkStep V0 V w s vw0 vs0) (hc : V0.consistent) :
         (fun z e => by cases e; exact hndx.1)
         (fun y hy => hws y (List.mem_cons_of_mem _ hy))
       have hxs : x ≠ s := waiter_ne_s hc (hws x (List.mem_cons_self ..))
-      by_cases hnw : ThreadId.ofOptCode vx.nextCode = some w
+      by_cases hnw : ThreadId.ofLinkCode vx.nextCode = some w
       · rw [if_pos hnw] at IH
         -- `w` heads `rest`, so its predecessor is `x`.
-        have hpw : ThreadId.ofOptCode vw0.prevCode = some x := by
+        have hpw : ThreadId.ofLinkCode vw0.prevCode = some x := by
           cases rest with
           | nil => exact absurd hw' List.not_mem_nil
           | cons y r =>
@@ -261,10 +261,10 @@ theorem queue_s (U : UnlinkStep V0 V w s vw0 vs0) (hc : V0.consistent) {l : List
     (fun y hy => queue_waiter hQ hy)
   refine ⟨?_, by rw [List.length_erase_of_mem hw, hQ.2.1], hQ.2.2.1.erase w, fun x => ?_⟩
   · -- `w` heads the queue exactly when it has no predecessor.
-    have hHead : (if ThreadId.ofOptCode vs0.headCode = some w then
-        ThreadId.ofOptCode vw0.nextCode else ThreadId.ofOptCode vs0.headCode) =
-        ThreadId.ofOptCode (if vw0.prevCode = 0 then vw0.nextCode else vs0.headCode) := by
-      by_cases hh : ThreadId.ofOptCode vs0.headCode = some w
+    have hHead : (if ThreadId.ofLinkCode vs0.headCode = some w then
+        ThreadId.ofLinkCode vw0.nextCode else ThreadId.ofLinkCode vs0.headCode) =
+        ThreadId.ofLinkCode (if vw0.prevCode = 0 then vw0.nextCode else vs0.headCode) := by
+      by_cases hh : ThreadId.ofLinkCode vs0.headCode = some w
       · rw [if_pos hh]
         have hPrevZero : vw0.prevCode = 0 := by
           cases l with
@@ -300,8 +300,8 @@ theorem queue_other (U : UnlinkStep V0 V w s vw0 vs0) (hc : V0.consistent) {s' :
       subst e; rw [U.hW0] at hvy; cases hvy; rw [U.hWSrv] at hb
       exact hs' (Option.some.inj hb).symm
     -- `w`'s neighbours wait on `s`, so they are not in `s'`'s queue.
-    have hNb : ∀ z, (ThreadId.ofOptCode vw0.prevCode = some z ∨
-        ThreadId.ofOptCode vw0.nextCode = some z) → z ≠ y := by
+    have hNb : ∀ z, (ThreadId.ofLinkCode vw0.prevCode = some z ∨
+        ThreadId.ofLinkCode vw0.nextCode = some z) → z ≠ y := by
       intro z hz e; subst e
       obtain ⟨v1, hv1, hb1⟩ := nb_waiter hc U.hW0 U.hWSrv U.hS0 hz
       rw [hvy] at hv1; cases hv1; rw [hb] at hb1; exact hs' (Option.some.inj hb1)
@@ -361,8 +361,8 @@ theorem consistent (U : UnlinkStep V0 V w s vw0 vs0) (hc : V0.consistent) : V.co
     | some v0 =>
       obtain ⟨hSv, -, hL⟩ := hRel vy v0 hy hv0
       -- A neighbour of `w` waits on `s`, so it is not blocked on no server.
-      have hNb : ∀ z, (ThreadId.ofOptCode vw0.prevCode = some z ∨
-          ThreadId.ofOptCode vw0.nextCode = some z) → z ≠ y := by
+      have hNb : ∀ z, (ThreadId.ofLinkCode vw0.prevCode = some z ∨
+          ThreadId.ofLinkCode vw0.nextCode = some z) → z ≠ y := by
         intro z hz e; subst e
         obtain ⟨v1, hv1, hb1⟩ := nb_waiter hc U.hW0 U.hWSrv U.hS0 hz
         rw [hv0] at hv1; cases hv1; rw [← hSv, hb] at hb1; cases hb1

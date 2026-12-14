@@ -31,10 +31,10 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model SeLe4n.Kernel.RobinHood
 
 /-- **The end code a removal leaves at one queue boundary**: `endCode`, unless it
-named the removed thread (whose code is `tidCode`), and then `replacement`
-(`queueRemoveBoundary`, on codes). -/
-@[inline] def removedEndCode (endCode tidCode replacement : Nat) : Nat :=
-  if endCode == tidCode then replacement else endCode
+names the removed thread `tid` (`ThreadId.linkIs`), and then `replacement`
+(`queueRemoveBoundary`, on link words). -/
+@[inline] def removedEndCode (endCode : Nat) (tid : SeLe4n.ThreadId) (replacement : Nat) : Nat :=
+  if SeLe4n.ThreadId.linkIs endCode tid then replacement else endCode
 
 /-- The endpoint whose receive queue (`isReceiveQ`) or send queue starts at the
 thread `nextCode` names, its tail kept: the write the removal of a queue's head
@@ -69,8 +69,8 @@ it; the successor inherits its back links; the queue's two ends are written;
 and the thread is unlinked. -/
 @[inline] def storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) : SystemState :=
-  let headCode := removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode
-  let tailCode := removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode
+  let headCode := removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode
+  let tailCode := removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode
   let s1 := match tcb.queuePPrev with
     | some .endpointHead => st.modifyObject endpointId (headAdvancedEndpoint isReceiveQ tcb.queueNextCode)
     | some (.tcbNext p) => st.updateTcb p (queueUnlinkPredecessor tcb)
@@ -115,23 +115,24 @@ building neither the queue record nor any `some` to compare. -/
 @[inline] def dualQueueRemovalEnabledCode (headCode tailCode : Nat) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (pprev : QueuePPrev) : Bool :=
   !(headCode == 0 || tailCode == 0) &&
-    ((tailCode == tid.val + 1) == (tcb.queueNextCode == 0)) &&
+    (SeLe4n.ThreadId.linkIs tailCode tid == (tcb.queueNextCode == 0)) &&
     match pprev with
-    | .endpointHead => headCode == tid.val + 1 && tcb.queuePrevCode == 0
-    | .tcbNext p => !(headCode == tid.val + 1) && tcb.queuePrevCode == p.val + 1
+    | .endpointHead => SeLe4n.ThreadId.linkIs headCode tid && tcb.queuePrevCode == 0
+    | .tcbNext p => !SeLe4n.ThreadId.linkIs headCode tid &&
+        SeLe4n.ThreadId.linkIs tcb.queuePrevCode p
 
 theorem dualQueueRemovalEnabled_ofCodes (headCode tailCode : Nat) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (pprev : QueuePPrev) :
-    dualQueueRemovalEnabled (IntrusiveQueue.mk (SeLe4n.ThreadId.ofOptCode headCode)
-        (SeLe4n.ThreadId.ofOptCode tailCode)) tid tcb pprev =
+    dualQueueRemovalEnabled (IntrusiveQueue.mk (SeLe4n.ThreadId.ofLinkCode headCode)
+        (SeLe4n.ThreadId.ofLinkCode tailCode)) tid tcb pprev =
       dualQueueRemovalEnabledCode headCode tailCode tid tcb pprev := by
-  have hN : ∀ c : Nat, (SeLe4n.ThreadId.ofOptCode c).isNone = (c == 0) := by
+  have hN : ∀ c : Nat, (SeLe4n.ThreadId.ofLinkCode c).isNone = (c == 0) := by
     intro c; cases c <;> rfl
   have hS : ∀ (c : Nat) (t : SeLe4n.ThreadId),
-      decide (SeLe4n.ThreadId.ofOptCode c = some t) = (c == t.val + 1) := by
+      decide (SeLe4n.ThreadId.ofLinkCode c = some t) = SeLe4n.ThreadId.linkIs c t := by
     intro c t
-    rw [Bool.eq_iff_iff, decide_eq_true_iff, beq_iff_eq]
-    exact ThreadId.ofOptCode_eq_some_iff c t
+    rw [Bool.eq_iff_iff, decide_eq_true_iff]
+    exact ThreadId.ofLinkCode_eq_some_iff c t
   unfold dualQueueRemovalEnabled dualQueueRemovalGuard queueTailPairAgrees queueBoundariesEmpty
     dualQueueRemovalEnabledCode
   simp only [hN, TCB.queueNext, TCB.queuePrev]
@@ -161,22 +162,23 @@ codes, so the check builds no queue record and no `some`. -/
          | none => false) &&
   (match tcb.queueNext with
    | none => true
-   | some n => !n.isReserved && n != tid && tcb.queuePrevCode != n.val + 1 &&
+   | some n => !n.isReserved && n != tid && !SeLe4n.ThreadId.linkIs tcb.queuePrevCode n &&
        storeLeavesIndexAndTypes st n.toObjId .tcb && st.objects.findsKey n.toObjId &&
        (st.getTcb? n).isSome)
 
 @[csimp] theorem queueRemoveInPlace_eq_impl : @queueRemoveInPlace = @queueRemoveInPlaceImpl := by
   funext st endpointId isReceiveQ tid ep tcb
   have hQ : (if isReceiveQ then ep.receiveQ else ep.sendQ) =
-      IntrusiveQueue.mk (SeLe4n.ThreadId.ofOptCode (ep.headCodeOf isReceiveQ))
-        (SeLe4n.ThreadId.ofOptCode (ep.tailCodeOf isReceiveQ)) := by
+      IntrusiveQueue.mk (SeLe4n.ThreadId.ofLinkCode (ep.headCodeOf isReceiveQ))
+        (SeLe4n.ThreadId.ofLinkCode (ep.tailCodeOf isReceiveQ)) := by
     cases isReceiveQ <;> rfl
-  have hP : ∀ n : SeLe4n.ThreadId, (tcb.queuePrev != some n) = (tcb.queuePrevCode != n.val + 1) := by
+  have hP : ∀ n : SeLe4n.ThreadId,
+      (tcb.queuePrev != some n) = !SeLe4n.ThreadId.linkIs tcb.queuePrevCode n := by
     intro n
     simp only [bne, TCB.queuePrev]
     congr 1
-    rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]
-    exact ThreadId.ofOptCode_eq_some_iff _ n
+    rw [Bool.eq_iff_iff, beq_iff_eq]
+    exact ThreadId.ofLinkCode_eq_some_iff _ n
   unfold queueRemoveInPlace queueRemoveInPlaceImpl
   simp only [hQ, dualQueueRemovalEnabled_ofCodes, hP]
 
@@ -214,16 +216,15 @@ theorem blockedOnQueueSide_ipcState {isReceiveQ : Bool} {endpointId : SeLe4n.Obj
 
 /-- A removal's end code is the code of the boundary `queueRemoveBoundary`
 leaves. -/
-theorem optCode_removedBoundary (c : Nat) (tid : SeLe4n.ThreadId) (r : Option SeLe4n.ThreadId) :
-    SeLe4n.ThreadId.optCode
-      (if SeLe4n.ThreadId.ofOptCode c = some tid then r else SeLe4n.ThreadId.ofOptCode c) =
-      removedEndCode c (tid.val + 1) (SeLe4n.ThreadId.optCode r) := by
+theorem linkCode_removedBoundary (c : Nat) (tid : SeLe4n.ThreadId) (r : Option SeLe4n.ThreadId) :
+    SeLe4n.ThreadId.linkCode
+      (if SeLe4n.ThreadId.ofLinkCode c = some tid then r else SeLe4n.ThreadId.ofLinkCode c) =
+      removedEndCode c tid (SeLe4n.ThreadId.linkCode r) := by
   unfold removedEndCode
-  by_cases h : c = tid.val + 1
-  · subst h; simp [SeLe4n.ThreadId.ofOptCode]
-  · have hNe : SeLe4n.ThreadId.ofOptCode c ≠ some tid := by
-      intro e; apply h; rw [← SeLe4n.ThreadId.optCode_ofOptCode c, e]; rfl
-    simp only [hNe, ↓reduceIte, SeLe4n.ThreadId.optCode_ofOptCode, beq_iff_eq, h]
+  by_cases h : SeLe4n.ThreadId.linkIs c tid = true
+  · rw [if_pos ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff c tid).mpr h), if_pos h]
+  · rw [if_neg (fun e => h ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff c tid).mp e)), if_neg h,
+      SeLe4n.ThreadId.linkCode_ofLinkCode]
 
 /-- **The ends written are the specification's boundary**: on the endpoint the
 removal started from, `endsSetEndpoint` writes the queue `queueRemoveBoundary`
@@ -231,16 +232,16 @@ computes. -/
 theorem endsSetEndpoint_removed (isReceiveQ : Bool) (ep : Endpoint) (tid : SeLe4n.ThreadId)
     (tcb : TCB) :
     endsSetEndpoint isReceiveQ
-        (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-        (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode)
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode)
         (.endpoint ep) =
       .endpoint (if isReceiveQ then
           ep.withReceiveQ (queueRemoveBoundary (if isReceiveQ then ep.receiveQ else ep.sendQ) tid tcb)
         else ep.withSendQ (queueRemoveBoundary (if isReceiveQ then ep.receiveQ else ep.sendQ) tid tcb)) := by
   cases isReceiveQ <;>
   simp only [endsSetEndpoint, Endpoint.withReceiveQ, Endpoint.withSendQ, queueRemoveBoundary,
-    Endpoint.receiveQ, Endpoint.sendQ, optCode_removedBoundary, TCB.optCode_queueNext,
-    TCB.optCode_queuePrev, Endpoint.headCodeOf, Endpoint.tailCodeOf, Bool.false_eq_true,
+    Endpoint.receiveQ, Endpoint.sendQ, linkCode_removedBoundary, TCB.linkCode_queueNext,
+    TCB.linkCode_queuePrev, Endpoint.headCodeOf, Endpoint.tailCodeOf, Bool.false_eq_true,
     ↓reduceIte]
 
 /-- Writing both ends overwrites an advanced head. -/
@@ -258,15 +259,15 @@ theorem headAdvancedEndpoint_eq (isReceiveQ : Bool) (ep : Endpoint) (tcb : TCB) 
         else ep.withSendQ ⟨tcb.queueNext, (if isReceiveQ then ep.receiveQ else ep.sendQ).tail⟩) := by
   cases isReceiveQ <;>
   simp only [headAdvancedEndpoint, Endpoint.withReceiveQ_head, Endpoint.withSendQ_head,
-    TCB.optCode_queueNext, Bool.false_eq_true, ↓reduceIte]
+    TCB.linkCode_queueNext, Bool.false_eq_true, ↓reduceIte]
 
 /-- **The predecessor's skip is the specification's link store**: the
 predecessor's links rewritten with the removed thread's successor. -/
 theorem tcbWithQueueLinks_predecessor (removed p : TCB) :
     tcbWithQueueLinks p p.queuePrev p.queuePPrev removed.queueNext =
       queueUnlinkPredecessor removed p := by
-  simp only [tcbWithQueueLinks, TCB.optCode_queuePrev, TCB.optCode_queuePPrev,
-    TCB.optCode_queueNext, queueUnlinkPredecessor]
+  simp only [tcbWithQueueLinks, TCB.linkCode_queuePrev, TCB.optCode_queuePPrev,
+    TCB.linkCode_queueNext, queueUnlinkPredecessor]
 
 /-- **The successor's back links are the specification's link store**. -/
 theorem tcbWithQueueLinks_successor (removed n : TCB) {pprev : QueuePPrev}
@@ -274,8 +275,8 @@ theorem tcbWithQueueLinks_successor (removed n : TCB) {pprev : QueuePPrev}
     tcbWithQueueLinks n removed.queuePrev (some pprev) n.queueNext =
       queueUnlinkSuccessor removed n := by
   rw [← hP]
-  simp only [tcbWithQueueLinks, TCB.optCode_queuePrev, TCB.optCode_queuePPrev,
-    TCB.optCode_queueNext, queueUnlinkSuccessor]
+  simp only [tcbWithQueueLinks, TCB.linkCode_queuePrev, TCB.optCode_queuePPrev,
+    TCB.linkCode_queueNext, queueUnlinkSuccessor]
 
 -- ============================================================================
 -- Writes in their slots
@@ -356,8 +357,8 @@ theorem queueRemove_finish {S2 : SystemState} {endpointId : SeLe4n.ObjId} {isRec
     (hLT : storeLeavesIndexAndTypes S2 tid.toObjId .tcb = true)
     (hNe : endpointId ≠ tid.toObjId) :
     let S3 := S2.modifyObject endpointId (endsSetEndpoint isReceiveQ
-      (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-      (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))
+      (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+      (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))
     storeObject endpointId (.endpoint (if isReceiveQ then
           ep.withReceiveQ (queueRemoveBoundary (if isReceiveQ then ep.receiveQ else ep.sendQ) tid tcb)
         else ep.withSendQ (queueRemoveBoundary (if isReceiveQ then ep.receiveQ else ep.sendQ) tid tcb)))
@@ -370,12 +371,12 @@ theorem queueRemove_finish {S2 : SystemState} {endpointId : SeLe4n.ObjId} {isRec
       (∀ x, endpointId ≠ x → tid.toObjId ≠ x →
         (S3.updateTcb tid tcbOffQueue).objects[x]? = S2.objects[x]?) := by
   intro S3
-  have hf := (hCur (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-    (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode)).trans
+  have hf := (hCur (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+    (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode)).trans
     (endsSetEndpoint_removed isReceiveQ ep tid tcb)
   obtain ⟨-, hF3, hG3, -, hL3⟩ := modifyObject_inPlace (endsSetEndpoint isReceiveQ
-      (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-      (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))
+      (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+      (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))
     hE2 hFE (by rw [hf, storeLeavesIndexAndTypes_kind hLE hE2]; rfl)
   have hT3 : S3.getTcb? tid = some tcb :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr ((hG3 _ hNe).trans hT2)
@@ -446,34 +447,34 @@ theorem queueRemove_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isRe
         Except.ok ((), ((match tcb.queueNext with
             | some n => S1.updateTcb n (queueUnlinkSuccessor tcb)
             | none => S1).modifyObject endpointId (endsSetEndpoint isReceiveQ
-              (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-              (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))).updateTcb
+              (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+              (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
             tid tcbOffQueue) ∧
       (((match tcb.queueNext with
             | some n => S1.updateTcb n (queueUnlinkSuccessor tcb)
             | none => S1).modifyObject endpointId (endsSetEndpoint isReceiveQ
-              (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-              (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))).updateTcb
+              (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+              (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
             tid tcbOffQueue).getTcb? tid = some (tcbOffQueue tcb) ∧
       (∀ k, (((match tcb.queueNext with
             | some n => S1.updateTcb n (queueUnlinkSuccessor tcb)
             | none => S1).modifyObject endpointId (endsSetEndpoint isReceiveQ
-              (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-              (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))).updateTcb
+              (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+              (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
             tid tcbOffQueue).objects.findsKey k = st.objects.findsKey k) ∧
       (∀ {id ty}, storeLeavesIndexAndTypes st id ty = true →
         storeLeavesIndexAndTypes (((match tcb.queueNext with
             | some n => S1.updateTcb n (queueUnlinkSuccessor tcb)
             | none => S1).modifyObject endpointId (endsSetEndpoint isReceiveQ
-              (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-              (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))).updateTcb
+              (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+              (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
             tid tcbOffQueue) id ty = true) ∧
       (∀ x, endpointId ≠ x → tid.toObjId ≠ x → (∀ n, tcb.queueNext = some n → n.toObjId ≠ x) →
         (((match tcb.queueNext with
             | some n => S1.updateTcb n (queueUnlinkSuccessor tcb)
             | none => S1).modifyObject endpointId (endsSetEndpoint isReceiveQ
-              (removedEndCode (ep.headCodeOf isReceiveQ) (tid.val + 1) tcb.queueNextCode)
-              (removedEndCode (ep.tailCodeOf isReceiveQ) (tid.val + 1) tcb.queuePrevCode))).updateTcb
+              (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+              (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
             tid tcbOffQueue).objects[x]? = S1.objects[x]?) := by
     intro S1 cur hE1 hCur hF1 hL1 hT1 hN1
     cases hN : tcb.queueNext with

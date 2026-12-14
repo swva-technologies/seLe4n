@@ -78,11 +78,11 @@ def waiterOf (V : ReplyViews) (w s : ThreadId) : Prop :=
 def chain (V : ReplyViews) : Option ThreadId → Option ThreadId → List ThreadId → Prop
   | _, cur, [] => cur = none
   | prev, cur, w :: l => cur = some w ∧ ∃ v, V w.toObjId = some v ∧
-      ThreadId.ofOptCode v.prevCode = prev ∧ chain V (some w) (ThreadId.ofOptCode v.nextCode) l
+      ThreadId.ofLinkCode v.prevCode = prev ∧ chain V (some w) (ThreadId.ofLinkCode v.nextCode) l
 
 /-- `l` is server `s`'s queue, `vs` being `s`'s view. -/
 def queue (V : ReplyViews) (s : ThreadId) (vs : ReplyView) (l : List ThreadId) : Prop :=
-  V.chain none (ThreadId.ofOptCode vs.headCode) l ∧ l.length = vs.count ∧ l.Nodup ∧
+  V.chain none (ThreadId.ofLinkCode vs.headCode) l ∧ l.length = vs.count ∧ l.Nodup ∧
   ∀ w, w ∈ l ↔ V.waiterOf w s
 
 /-- The queues are consistent (module docstring). -/
@@ -156,7 +156,7 @@ theorem ReplyViews.consistent_of_erased {V V' : ReplyViews}
       have hl : l = [] := by
         cases l with
         | nil => rfl
-        | cons u l => rw [hh] at hCh; exact absurd hCh.1 (by simp [ThreadId.ofOptCode])
+        | cons u l => rw [hh] at hCh; exact absurd hCh.1 (by simp [ThreadId.ofLinkCode])
       subst hl
       exact absurd ((hMem w).mpr ⟨vw, hSome _ _ hw, hs⟩) (List.not_mem_nil)
   · exact hc.2.2.1 w vw (hSome _ _ hw) hn
@@ -287,7 +287,7 @@ theorem SystemState.getTcb?_map_replyView (st : SystemState) (w : ThreadId) :
 /-- The successor the walk reads is a function of the views. -/
 theorem SystemState.getTcb?_bind_replyWaiterNext (st : SystemState) (w : ThreadId) :
     (st.getTcb? w).bind TCB.replyWaiterNext =
-      (st.replyViews w.toObjId).bind fun v => ThreadId.ofOptCode v.nextCode := by
+      (st.replyViews w.toObjId).bind fun v => ThreadId.ofLinkCode v.nextCode := by
   rw [← getTcb?_map_replyView]
   cases st.getTcb? w <;> rfl
 

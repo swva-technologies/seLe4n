@@ -395,6 +395,35 @@ def endpointQueuePopHead
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound
 
+/-- The thread a successful pop returns is never the reserved id: the pop looks
+it up with `lookupTcb`, which refuses it. -/
+theorem endpointQueuePopHead_ok_link_ne {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
+    {st st' : SystemState} {popped : SeLe4n.ThreadId} {poppedTcb : TCB}
+    (hPop : endpointQueuePopHead endpointId isReceiveQ st = .ok (popped, poppedTcb, st')) :
+    popped ≠ ⟨0⟩ := by
+  revert hPop
+  unfold endpointQueuePopHead
+  cases st.getObject? endpointId with
+  | none => intro h; cases h
+  | some o =>
+    cases o with
+    | endpoint ep =>
+      simp only []
+      generalize (if isReceiveQ then ep.receiveQ else ep.sendQ) = q
+      cases q.head with
+      | none => intro h; cases h
+      | some tid =>
+        simp only []
+        cases hL : lookupTcb st tid with
+        | none => intro h; cases h
+        | some headTcb =>
+          simp only []
+          repeat' split
+          all_goals first
+            | (intro h; cases h; done)
+            | (intro h; cases h; exact lookupTcb_some_link_ne hL)
+    | _ => intro h; cases h
+
 /-- WS-RR RR2.6: the thread a successful `endpointQueuePopHead` returns **is**
 the queue head it read.  The definition matches on `q.head` and carries that
 binding through every later step, but no consumer could say so: the operation's
@@ -508,6 +537,24 @@ def endpointQueueEnqueue
                         | .ok st2 => storeTcbQueueLinks st2 tid (some tailTid) (some (.tcbNext tailTid)) none
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound
+
+/-- A thread a successful enqueue queues is never the reserved id: the enqueue
+looks it up with `lookupTcb`, which refuses it. -/
+theorem endpointQueueEnqueue_ok_link_ne {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
+    {tid : SeLe4n.ThreadId} {st st' : SystemState}
+    (hEnq : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok st') : tid ≠ ⟨0⟩ := by
+  revert hEnq
+  unfold endpointQueueEnqueue
+  cases st.getObject? endpointId with
+  | none => intro h; cases h
+  | some o =>
+    cases o with
+    | endpoint ep =>
+      simp only []
+      cases hL : lookupTcb st tid with
+      | none => intro h; cases h
+      | some _ => intro _; exact lookupTcb_some_link_ne hL
+    | _ => intro h; cases h
 
 /-- endpointQueuePopHead preserves objects.invExt. -/
 theorem endpointQueuePopHead_preserves_objects_invExt

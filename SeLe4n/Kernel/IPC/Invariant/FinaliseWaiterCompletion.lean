@@ -103,7 +103,7 @@ structure WaiterFrame (st st' : SystemState) (E : SeLe4n.ThreadId → Prop) : Pr
   bwd : ∀ (v : SeLe4n.ThreadId) (t' : TCB), ¬ E v → st'.getTcb? v = some t' →
     ∃ t, st.getTcb? v = some t ∧ TCB.waiterKeyEq t' t
   reply : ∀ (k : SeLe4n.ObjId) (r : Reply), st.getObject? k = some (.reply r) → r.next = none →
-    (∀ e, E e → r.callerCode ≠ e.val + 1) → st'.getObject? k = some (.reply r)
+    (∀ e, E e → SeLe4n.ThreadId.linkIs r.callerCode e = false) → st'.getObject? k = some (.reply r)
 
 namespace WaiterFrame
 
@@ -336,7 +336,7 @@ reply**: it writes `w`'s reply and `w`. -/
 theorem consumeReplyLink (st : SystemState) (w : SeLe4n.ThreadId) (t tw : TCB)
     (hInv : st.objects.invExt) (rid : SeLe4n.ReplyId) (r : Reply)
     (hRO : t.replyObject = some rid) (hR : st.objects[rid.toObjId]? = some (.reply r))
-    (hC : r.callerCode = w.val + 1) (hW : st.getTcb? w = some tw) :
+    (hC : SeLe4n.ThreadId.linkIs r.callerCode w = true) (hW : st.getTcb? w = some tw) :
     WaiterFrame st (Lifecycle.Suspend.consumeReplyLink st w t) (· = w) := by
   rw [Lifecycle.Suspend.consumeReplyLink_some st w t rid hRO]
   have hStep := SystemState.consumeCallerReply_eq_link st w rid
@@ -360,7 +360,7 @@ theorem consumeReplyLink (st : SystemState) (w : SeLe4n.ThreadId) (t tw : TCB)
     exact ht0
   · unfold SystemState.getObject? at hk ⊢
     have hkR : k ≠ rid.toObjId := fun e => by
-      rw [e, hR] at hk; cases hk; exact hc w rfl hC
+      rw [e, hR] at hk; cases hk; rw [hc w rfl] at hC; cases hC
     have hkW : k ≠ w.toObjId := fun e => by rw [e, hWo] at hk; cases hk
     rw [consumeCallerReply_objects_frame st _ w rid hInv hStep k hkR hkW]; exact hk
 
@@ -535,7 +535,7 @@ theorem orphanReplyWaiters_headZero {x : SeLe4n.ThreadId} {n : Nat} {s : SystemS
   show (match s.getTcb? x with
     | some tx => match tx.replyWaitersHeadCode with
       | 0 => s
-      | k + 1 => match s.getTcb? ⟨k⟩ with
+      | k@(_ + 1) => match s.getTcb? ⟨k⟩ with
         | some t => if k != x.val && replyCallerServerCode t == x.val + 1 then
             orphanReplyWaiters x n (orphanReplyWaiter s ⟨k⟩ x) else s
         | none => s
@@ -545,15 +545,16 @@ theorem orphanReplyWaiters_headZero {x : SeLe4n.ThreadId} {n : Nat} {s : SystemS
 /-- The walk at a server headed by another thread waiting on it orphans that
 thread and goes on. -/
 theorem orphanReplyWaiters_headStep {x : SeLe4n.ThreadId} {n k : Nat} {s : SystemState}
-    {tx t : TCB} (hX : s.getTcb? x = some tx) (hH : tx.replyWaitersHeadCode = k + 1)
+    {tx t : TCB} (hX : s.getTcb? x = some tx) (hH : tx.replyWaitersHeadCode = k) (hk0 : k ≠ 0)
     (hT : s.getTcb? ⟨k⟩ = some t) (hk : k ≠ x.val) (hS : replyCallerServerCode t = x.val + 1) :
     orphanReplyWaiters x (n + 1) s = orphanReplyWaiters x n (orphanReplyWaiter s ⟨k⟩ x) := by
   have hG : (k != x.val && replyCallerServerCode t == x.val + 1) = true := by
     simp [hS, hk]
+  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
   show (match s.getTcb? x with
     | some tx => match tx.replyWaitersHeadCode with
       | 0 => s
-      | k + 1 => match s.getTcb? ⟨k⟩ with
+      | k@(_ + 1) => match s.getTcb? ⟨k⟩ with
         | some t => if k != x.val && replyCallerServerCode t == x.val + 1 then
             orphanReplyWaiters x n (orphanReplyWaiter s ⟨k⟩ x) else s
         | none => s
@@ -594,24 +595,21 @@ theorem orphanReplyWaiters_endsAll (x : SeLe4n.ThreadId) :
     cases l with
     | nil =>
       have hH : tx.replyWaitersHeadCode = 0 :=
-        (SeLe4n.ThreadId.ofOptCode_eq_none_iff _).mp hCh
+        (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hCh
       rw [orphanReplyWaiters_headZero hX hH]
       exact ⟨fun v hv => List.not_mem_nil ((hMem v).mpr hv), serverKept.refl s x, fun _ => rfl⟩
     | cons w l' =>
-      have hH : tx.replyWaitersHeadCode = w.val + 1 := by
-        have hc := hCh.1
-        revert hc
-        show SeLe4n.ThreadId.ofOptCode tx.replyWaitersHeadCode = some w → _
-        cases tx.replyWaitersHeadCode with
-        | zero => intro e; cases e
-        | succ k => intro e; cases e; rfl
+      have hc : SeLe4n.ThreadId.ofLinkCode tx.replyWaitersHeadCode = some w := hCh.1
+      have hw0 : tx.replyWaitersHeadCode ≠ 0 := fun e => by rw [e] at hc; cases hc
+      have hH : tx.replyWaitersHeadCode = w.val := by
+        unfold SeLe4n.ThreadId.ofLinkCode at hc; rw [if_neg hw0] at hc; cases hc; rfl
       obtain ⟨t, hT, hsw⟩ := waiterOf_iff.mp ((hMem w).mp (List.mem_cons_self ..))
       have hxw : ¬ x = w := by
         intro e; subst e; rw [hX] at hT; cases hT; exact hNx _ hX hsw
       have hwx : w.val ≠ x.val := fun e => hxw (by cases w; cases x; simp only at e; rw [e])
       have hS : replyCallerServerCode t = x.val + 1 := by
         unfold replyCallerServerCode; rw [hsw]
-      rw [orphanReplyWaiters_headStep hX hH hT hwx hS]
+      rw [orphanReplyWaiters_headStep hX hH (hH ▸ hw0) hT hwx hS]
       have h' := (h.orphan hT hS).1
       have F := WaiterFrame.orphanReplyWaiter s w x
       have hEnd := orphanReplyWaiter_forgets s w x hT

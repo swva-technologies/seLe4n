@@ -787,7 +787,7 @@ def frozenLinkCallerReply (st : FrozenSystemState) (caller : SeLe4n.ThreadId)
       -- docstring records the last time this tree paid for it.
       if r.isFree then
         match frozenWithObjectStored st rid.toObjId
-            (.reply { r with callerCode := SeLe4n.ThreadId.optCode (some caller) }) with
+            (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) with
         | .error e => .error e
         | .ok st1 =>
             match frozenLookupTcb st1 caller with
@@ -1533,9 +1533,9 @@ def frozenQueuePushTailObjects (st : FrozenSystemState)
           let ep' : Endpoint := if isReceiveQ
             then (ep.withReceiveQ q')
             else (ep.withSendQ q')
-          let tailTcb' := { tailTcb with queueNextCode := SeLe4n.ThreadId.optCode (some tid) }
+          let tailTcb' := { tailTcb with queueNextCode := SeLe4n.ThreadId.linkCode (some tid) }
           let tcb' := { tcb with
-            queuePrevCode := SeLe4n.ThreadId.optCode (some tailTid)
+            queuePrevCode := SeLe4n.ThreadId.linkCode (some tailTid)
             queuePPrevCode := QueuePPrev.optCode (some (.tcbNext tailTid))
             queueNextCode := 0 }
           -- All three writes are guaranteed by Phase 1.

@@ -158,12 +158,12 @@ theorem ipcBufferReadsAgree_unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.T
   dsimp only
   generalize st.replyPrevCode w = pv
   generalize st.replyNextCode w = nx
-  have a1 := ipcBufferReadsAgree_updateTcbAtCode st pv
+  have a1 := ipcBufferReadsAgree_updateTcbAtLink st pv
     (fun x => { x with replyWaiterNextCode := nx }) (fun _ => ⟨rfl, rfl⟩)
-  generalize st.updateTcbAtCode pv (fun x => { x with replyWaiterNextCode := nx }) = s1 at a1
-  have a2 := ipcBufferReadsAgree_updateTcbAtCode s1 nx
+  generalize st.updateTcbAtLink pv (fun x => { x with replyWaiterNextCode := nx }) = s1 at a1
+  have a2 := ipcBufferReadsAgree_updateTcbAtLink s1 nx
     (fun x => { x with replyWaiterPrevCode := pv }) (fun _ => ⟨rfl, rfl⟩)
-  generalize s1.updateTcbAtCode nx (fun x => { x with replyWaiterPrevCode := pv }) = s2 at a2
+  generalize s1.updateTcbAtLink nx (fun x => { x with replyWaiterPrevCode := pv }) = s2 at a2
   have a3 := ipcBufferReadsAgree_mapTcbInPlace s2 s (fun x => { x with
     replyWaitersHeadCode := if pv = 0 then nx else x.replyWaitersHeadCode,
     replyWaitersCount := x.replyWaitersCount - 1 }) (fun _ => ⟨rfl, rfl⟩)

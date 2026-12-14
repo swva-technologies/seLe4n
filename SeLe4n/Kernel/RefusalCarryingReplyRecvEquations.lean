@@ -319,7 +319,7 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, (Reply.consumedIsFree_eq rp).symm.trans hFree,
     hStash, hRecR, ?_⟩
   · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
 theorem replyRecvReplyInertW_spec {st : SystemState} {tid c : SeLe4n.ThreadId} {grant : Bool}
@@ -388,7 +388,7 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR, ?_⟩
   · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
 theorem replyRecvUnlinkedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
@@ -449,7 +449,7 @@ theorem replyRecvUnlinkedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt, hA, ?_,
     (SystemState.getReply?_eq_some_iff _ _ _).mp hR, hStash, hRecR, ?_⟩
   · simp only [TCB.replyObject, beq_iff_eq.mp hRO, SeLe4n.ReplyId.ofOptCode]
-  · rw [enqueuesInPlaceCode_eq, Endpoint.ofOptCode_recvTailCode] at hEnq; exact hEnq
+  · rw [enqueuesInPlaceCode_eq, Endpoint.ofLinkCode_recvTailCode] at hEnq; exact hEnq
   · simp only [receiveQueueTailCode, hEp]
 
 /-- **A nonzero arm code admits its arm**, the context the pop returns or
@@ -1264,7 +1264,7 @@ theorem replyRecvReplyLegEdges_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     replyRecvReplyLegEdges st tid decoded =
       match replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps with
       | 0 => []
-      | k + 1 => [{ sink := (⟨k⟩ : SeLe4n.ThreadId).toObjId, source := tid.toObjId }] := by
+      | k + 1 => [{ sink := (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId, source := tid.toObjId }] := by
   have hCR : callerCspaceRoot st tid = tcb.spaceCells[0] := by
     unfold callerCspaceRoot; rw [hTcb]
   have hTcb' : st.getTcb? tid = some tcb :=
@@ -1365,12 +1365,12 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ hT,
             joinTaintAt_toWords_of_decode _ _ hn]
       | some ep =>
-        simp -iota only [Option.bind_some, ← Endpoint.ofOptCode_sendHeadCode]
+        simp -iota only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
         dsimp only
         cases sc <;> cases ep.sendHeadCode <;> cases k <;> intro h hn <;>
           (try dsimp only at h hn ⊢) <;>
           simp only [threadObjOfCode, notifObjOfCode, Nat.add_sub_cancel] at h hn <;>
-          simp [receiveTaintStep, sendTaintStep, SeLe4n.ThreadId.ofOptCode,
+          simp [receiveTaintStep, sendTaintStep, SeLe4n.ThreadId.ofLinkCode,
             applySyscallTaintAfter, syscallRecordsDeclassification, applyOrigination,
             applyTaintStep,
             joinTaintAt_toWords_of_decode _ _ hT, joinTaintAt_toWords_of_decode _ _ h,
@@ -1394,7 +1394,7 @@ theorem replyRecvAnsweringCallerCode_eq (ctx : LabelingContext) (tid : SeLe4n.Th
       | some _ => 0
       | none =>
         match resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
-        | .ok (some (_, c, _, _)) => if replyRecvReplyAnswers ctx st tid c then c.val + 1 else 0
+        | .ok (some (_, c, _, _)) => if replyRecvReplyAnswers ctx st tid c then c.val else 0
         | _ => 0 := by
   unfold replyRecvAnsweringCallerCode
   rw [callerExtraCapsFailK_eq]
@@ -1402,7 +1402,7 @@ theorem replyRecvAnsweringCallerCode_eq (ctx : LabelingContext) (tid : SeLe4n.Th
   | some _ => rfl
   | none =>
     dsimp only
-    rw [resolveReplyRecvK_eq_of st tid _ _ _ _ _ (fun _ c _ _ => c.val + 1)
+    rw [resolveReplyRecvK_eq_of st tid _ _ _ _ _ (fun _ c _ _ => c.val)
       (fun _ _ _ _ _ _ => rfl)]
     cases resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
     | error e => rfl
@@ -1429,7 +1429,7 @@ theorem replyRecvEntryRefusalTaint_eq_step (ctx : LabelingContext) (tid : SeLe4n
   | some _ => rfl
   | none =>
     dsimp only
-    cases resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
+    cases hR : resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
     | error e => rfl
     | ok r =>
       cases r with
@@ -1441,7 +1441,7 @@ theorem replyRecvEntryRefusalTaint_eq_step (ctx : LabelingContext) (tid : SeLe4n
         | false => rfl
         | true =>
           simp -iota only [↓reduceIte]
-          rw [replyRecvRefusalTaint_eq_step]
+          rw [if_neg (resolveReplyRecvReplyR_caller_ne hR), replyRecvRefusalTaint_eq_step]
           cases c with
           | mk cv =>
           congr 1

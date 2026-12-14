@@ -1175,7 +1175,7 @@ theorem bindingFreeObject_of_bootObjectShapeOffLinks {o : KernelObject}
   | schedContext sc =>
     have hB := ((h.2.2.2.2.2.1 sc rfl).2.1 : sc.boundThread = none)
     show sc.boundThreadCode = 0
-    unfold SchedContext.boundThread SeLe4n.ThreadId.ofOptCode at hB
+    unfold SchedContext.boundThread SeLe4n.ThreadId.ofLinkCode at hB
     split at hB
     · assumption
     · cases hB

@@ -93,9 +93,9 @@ theorem tcb_entry {oid : SeLe4n.ObjId} {y : TCB}
 its label. -/
 theorem linksWrite {st : SystemState} {oid : SeLe4n.ObjId} {x : TCB} {p n : Nat}
     (H : notificationLabelsAgree ctx st) (hO : st.objects[oid]? = some (.tcb x))
-    (hP : ∀ u, SeLe4n.ThreadId.ofOptCode p = some u →
+    (hP : ∀ u, SeLe4n.ThreadId.ofLinkCode p = some u →
       ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
-    (hN : ∀ u, SeLe4n.ThreadId.ofOptCode n = some u →
+    (hN : ∀ u, SeLe4n.ThreadId.ofLinkCode n = some u →
       ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid)) :
     notificationEntryLabelsAgree ctx oid (.tcb { x with ntfnPrevCode := p, ntfnNextCode := n }) :=
   ⟨(H oid _ hO).1, hP, hN⟩
@@ -144,18 +144,18 @@ theorem unlinkNtfnNeighbours {st : SystemState} {prev next : Option SeLe4n.Threa
         simp [TCB.ntfnPrev] at hu, (H _ _ hx).2.2⟩
   | some p =>
     have H1 : notificationLabelsAgree ctx
-        (st.updateTcb p (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.optCode next })) :=
+        (st.updateTcb p (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next })) :=
       updateTcb hInv H fun x hx => ⟨(H _ _ hx).1, (H _ _ hx).2.1, fun u hu => by
-        simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofOptCode_optCode] at hu
-        exact (hL p u rfl hu).symm⟩
+        simp only [TCB.ntfnNext] at hu
+        exact (hL p u rfl (SeLe4n.ThreadId.of_linkNorm_eq_some hu)).symm⟩
     have I1 := SystemState.updateTcb_preserves_objects_invExt st p
-      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.optCode next }) hInv
+      (fun t => { t with ntfnNextCode := SeLe4n.ThreadId.linkCode next }) hInv
     cases next with
     | none => exact H1
     | some n =>
       exact updateTcb I1 H1 fun x hx => ⟨(H1 _ _ hx).1, fun u hu => by
-        simp only [TCB.ntfnPrev, SeLe4n.ThreadId.ofOptCode_optCode, Option.some.injEq] at hu
-        subst hu; exact hL _ n rfl rfl, (H1 _ _ hx).2.2⟩
+        simp only [TCB.ntfnPrev] at hu
+        cases SeLe4n.ThreadId.of_linkNorm_eq_some hu; exact hL _ n rfl rfl, (H1 _ _ hx).2.2⟩
 
 end notificationLabelsAgree
 
@@ -178,8 +178,9 @@ theorem detachNtfnHead (st : SystemState) (h : SeLe4n.ThreadId) (next : Option S
 theorem detachNtfnHeadCode (st : SystemState) (h : SeLe4n.ThreadId) (c : Nat)
     (hInv : st.objects.invExt) :
     NtfnLabelsKept st (_root_.SeLe4n.Kernel.detachNtfnHeadCode st h c) := by
-  have := detachNtfnHead st h (SeLe4n.ThreadId.ofOptCode c) hInv
-  rwa [detachNtfnHead_eq_code, SeLe4n.ThreadId.optCode_ofOptCode] at this
+  have := detachNtfnHead st h (SeLe4n.ThreadId.ofLinkCode c) hInv
+  rwa [detachNtfnHead_eq_code _ _ _ (SeLe4n.ThreadId.ofLinkCode_ne_reserved c),
+    SeLe4n.ThreadId.linkCode_ofLinkCode] at this
 
 end NtfnLabelsKept
 
@@ -200,14 +201,14 @@ theorem linkNtfnWaiter {st st' : SystemState} {w : SeLe4n.ThreadId} {tail : Opti
     rw [h3] at h
     have I3 := modifyTcb_preserves_objects_invExt hInv h3
     have H3 : notificationLabelsAgree ctx st3 := modifyTcb hInv h3 H fun _ hx =>
-      linksWrite H hx (fun u hu => by simpa using hL u (by simpa using hu)) (by simp)
+      linksWrite H hx (fun u hu => by simpa using hL u (SeLe4n.ThreadId.of_linkNorm_eq_some hu)) (by simp)
     unfold relinkNtfnNext modifyTcbOpt at h
     cases tail with
     | none => cases h; exact H3
     | some t =>
       exact modifyTcb I3 h H3 fun x hx => ⟨(H3 _ _ hx).1, (H3 _ _ hx).2.1, fun u hu => by
-        simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofOptCode_optCode, Option.some.injEq] at hu
-        subst hu; exact (hL t rfl).symm⟩
+        simp only [TCB.ntfnNext] at hu
+        cases SeLe4n.ThreadId.of_linkNorm_eq_some hu; exact (hL t rfl).symm⟩
 
 end notificationLabelsAgree
 
@@ -238,25 +239,25 @@ theorem removeFromNotificationWaitQueue (st : SystemState) (t : SeLe4n.ThreadId)
         have gN : ∀ u, tcb.ntfnNext = some u → notificationFlowGate ctx oid u = true :=
           fun u hu => notificationLabelsAgree.gate_of_label hG (hNx u hu)
         have H1 := notificationLabelsAgree.insert (o := .notification { notif with
-            waitHeadCode := SeLe4n.ThreadId.optCode
+            waitHeadCode := SeLe4n.ThreadId.linkCode
               (if notif.waitHead = some t then tcb.ntfnNext else notif.waitHead)
-            waitTailCode := SeLe4n.ThreadId.optCode (if tcb.ntfnNext.isSome then notif.waitTail
+            waitTailCode := SeLe4n.ThreadId.linkCode (if tcb.ntfnNext.isSome then notif.waitTail
               else if notif.waitHead = some t then none else tcb.ntfnPrev)
             state := if notif.state = .waiting ∧
                 (if notif.waitHead = some t then tcb.ntfnNext else notif.waitHead).isNone
               then .idle else notif.state }) hInv H (notificationLabelsAgree.ntfn_entry hB
             (fun u hu => by
-              change SeLe4n.ThreadId.ofOptCode (SeLe4n.ThreadId.optCode
-                (if notif.waitHead = some t then tcb.ntfnNext else notif.waitHead)) = some u at hu
-              rw [SeLe4n.ThreadId.ofOptCode_optCode] at hu
+              change SeLe4n.ThreadId.linkNorm
+                (if notif.waitHead = some t then tcb.ntfnNext else notif.waitHead) = some u at hu
+              replace hu := SeLe4n.ThreadId.of_linkNorm_eq_some hu
               by_cases hc : notif.waitHead = some t
               · rw [if_pos hc] at hu; exact gN u hu
               · rw [if_neg hc] at hu; exact hH u hu)
             (fun u hu => by
-              change SeLe4n.ThreadId.ofOptCode (SeLe4n.ThreadId.optCode
+              change SeLe4n.ThreadId.linkNorm
                 (if tcb.ntfnNext.isSome then notif.waitTail
-                  else if notif.waitHead = some t then none else tcb.ntfnPrev)) = some u at hu
-              rw [SeLe4n.ThreadId.ofOptCode_optCode] at hu
+                  else if notif.waitHead = some t then none else tcb.ntfnPrev) = some u at hu
+              replace hu := SeLe4n.ThreadId.of_linkNorm_eq_some hu
               by_cases hc : tcb.ntfnNext.isSome = true
               · rw [if_pos hc] at hu; exact hTl u hu
               · rw [if_neg hc] at hu

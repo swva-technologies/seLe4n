@@ -804,9 +804,11 @@ theorem endpointQueuePopHead_preserves_endpointQueueNoDup
                         have hTcbObj : st.objects[headTid.toObjId]? = some (.tcb tcb) :=
                           lookupTcb_some_objects st headTid tcb hLookup
                         have ⟨nextTcbPre, hNextObj, hNextPrev⟩ := hLinkInt.1 headTid tcb hTcbObj nextTid hNext
+                        have hNN : some nextTid ≠ some ⟨0⟩ := hNext ▸ TCB.queueNext_ne_reserved tcb
                         cases isReceiveQ with
                         | true =>
-                          simp only [↓reduceIte, Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ] at hHead ⊢
+                          simp only [↓reduceIte, Endpoint.sendQ_withReceiveQ, Endpoint.receiveQ_withReceiveQ,
+                            hNN, Endpoint.receiveQ_tail_ne_reserved, ne_eq, not_false_eq_true] at hHead ⊢
                           -- Target = receiveQ (head → nextTid), opposite = sendQ (unchanged)
                           cases hOppHead : ep.sendQ.head with
                           | none => left; rfl
@@ -821,7 +823,8 @@ theorem endpointQueuePopHead_preserves_endpointQueueNoDup
                         | false =>
                           -- Target = sendQ (head → nextTid), opposite = receiveQ (unchanged)
                           -- Reduce `if false = true then ... else ...`
-                          simp only [if_neg (show ¬(false = true) from by decide), Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ] at hHead ⊢
+                          simp only [if_neg (show ¬(false = true) from by decide), Endpoint.sendQ_withSendQ, Endpoint.receiveQ_withSendQ,
+                            hNN, Endpoint.sendQ_tail_ne_reserved, ne_eq, not_false_eq_true] at hHead ⊢
                           cases hOppHead : ep.receiveQ.head with
                           | none => right; left; rfl
                           | some oppTid =>

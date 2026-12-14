@@ -171,7 +171,7 @@ theorem storeTcbQueueLinks_preserves_queueNextBlockingConsistent
     queueNextBlockingConsistent st' := by
   have hFrame : ∀ x, x ≠ tid.toObjId → st'.objects[x]? = st.objects[x]? :=
     fun x hNe => storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev next x hNe hObjInv hStep
-  have hStored := storeTcbQueueLinks_stored_queueNext st st' tid prev pprev next hObjInv hStep
+  have hStored := storeTcbQueueLinks_stored_queueNext_norm st st' tid prev pprev next hObjInv hStep
   obtain ⟨tcb', hTcb', hQN'⟩ := hStored
   have hIpcBack := storeTcbQueueLinks_tcb_ipcState_backward st st' tid prev pprev next hObjInv hStep
   intro a b tcbA tcbB hA hB hN
@@ -198,6 +198,7 @@ theorem storeTcbQueueLinks_preserves_queueNextBlockingConsistent
       rw [hEqA] at hA; rw [hTcb'] at hA
       have hTcbEq : tcb' = tcbA := by cases Option.some.inj hA; rfl
       rw [← hTcbEq, hQN'] at hN
+      replace hN := SeLe4n.ThreadId.of_linkNorm_eq_some hN
       show queueNextBlockingMatch tcbA.ipcState tcbB.ipcState
       rw [← hIpcA]; exact hNewLink b origA tcbB hN hOrigA hB
   · -- a ≠ target
@@ -939,6 +940,7 @@ theorem endpointQueueEnqueue_preserves_queueNextBlockingConsistent
               | none => simp [hLookupTail]
               | some tailTcb =>
                 simp only [hLookupTail]
+                have hTailNe := lookupTcb_some_link_ne hLookupTail
                 cases hStore : storeObject endpointId _ st with
                 | error e => simp
                 | ok pair =>
@@ -1644,13 +1646,14 @@ theorem endpointQueueEnqueue_enqueued_queuePrev
             have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
             obtain ⟨tcb', hTcb', hPrev'⟩ :=
               storeTcbQueueLinks_stored_queuePrev pair.2 st' tid none (some QueuePPrev.endpointHead)
-                none hInv1 hStep
+                none hInv1 hStep (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
             exact ⟨tcb', hTcb', hPrev'⟩
         | some tailTid =>
           cases hLookupTail : lookupTcb st tailTid with
           | none => simp [hLookupTail]
           | some tailTcb =>
             simp only [hLookupTail]
+            have hTailNe := lookupTcb_some_link_ne hLookupTail
             cases hStore : storeObject endpointId _ st with
             | error e => simp
             | ok pair =>
@@ -1664,7 +1667,7 @@ theorem endpointQueueEnqueue_enqueued_queuePrev
                 have hInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ tailTid _ _ _ hInv1 hLink1
                 obtain ⟨tcb', hTcb', hPrev'⟩ :=
                   storeTcbQueueLinks_stored_queuePrev st2 st' tid (some tailTid)
-                    (some (QueuePPrev.tcbNext tailTid)) none hInv2 hStep
+                    (some (QueuePPrev.tcbNext tailTid)) none hInv2 hStep (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
                 exact ⟨tcb', hTcb', hPrev'⟩
 
 open SeLe4n.Model.SystemState in
@@ -1697,12 +1700,13 @@ theorem endpointQueueEnqueue_enqueued_queueNext_none
             simp only []; intro hStep
             have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
             exact storeTcbQueueLinks_stored_queueNext pair.2 st' tid none
-              (some QueuePPrev.endpointHead) none hInv1 hStep
+              (some QueuePPrev.endpointHead) none hInv1 hStep (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
         | some tailTid =>
           cases hLookupTail : lookupTcb st tailTid with
           | none => simp [hLookupTail]
           | some tailTcb =>
             simp only [hLookupTail]
+            have hTailNe := lookupTcb_some_link_ne hLookupTail
             cases hStore : storeObject endpointId _ st with
             | error e => simp
             | ok pair =>
@@ -1715,7 +1719,7 @@ theorem endpointQueueEnqueue_enqueued_queueNext_none
                 have hInv1 := storeObject_preserves_objects_invExt' st endpointId _ pair hObjInv hStore
                 have hInv2 := storeTcbQueueLinks_preserves_objects_invExt _ _ tailTid _ _ _ hInv1 hLink1
                 exact storeTcbQueueLinks_stored_queueNext st2 st' tid (some tailTid)
-                  (some (QueuePPrev.tcbNext tailTid)) none hInv2 hStep
+                  (some (QueuePPrev.tcbNext tailTid)) none hInv2 hStep (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
 
 open SeLe4n.Model.SystemState in
 /-- After `endpointQueueEnqueue`, the enqueued thread is the **tail** of the target queue
@@ -1761,12 +1765,13 @@ theorem endpointQueueEnqueue_enqueued_is_tail
               storeTcbQueueLinks_preserves_objects_ne pair.2 st' tid none
                 (some QueuePPrev.endpointHead) none endpointId hNeTid hInv1 hStep
             rw [hEpSt', hEpPair]
-            refine ⟨_, rfl, ?_, ?_⟩ <;> (by_cases hR : isReceiveQ <;> simp [hR])
+            refine ⟨_, rfl, ?_, ?_⟩ <;> (by_cases hR : isReceiveQ <;> simp [hR, lookupTcb_some_link_ne hLookup])
         | some tailTid =>
           cases hLookupTail : lookupTcb st tailTid with
           | none => simp [hLookupTail]
           | some tailTcb =>
             simp only [hLookupTail]
+            have hTailNe := lookupTcb_some_link_ne hLookupTail
             cases hStore : storeObject endpointId _ st with
             | error e => simp
             | ok pair =>
@@ -1790,7 +1795,7 @@ theorem endpointQueueEnqueue_enqueued_is_tail
                   storeTcbQueueLinks_preserves_objects_ne st2 st' tid _ _ _ endpointId
                     hNeTid hInv2 hStep
                 rw [hEpSt', hEpSt2, hEpPair]
-                refine ⟨_, rfl, ?_, ?_⟩ <;> (by_cases hR : isReceiveQ <;> simp [hR])
+                refine ⟨_, rfl, ?_, ?_⟩ <;> (by_cases hR : isReceiveQ <;> simp [hR, lookupTcb_some_link_ne hLookup])
 
 -- ============================================================================
 -- Section: frame family for `queueNextTargetBlocked` (Finding F-2 Slice 2c).
@@ -1969,7 +1974,7 @@ theorem storeTcbQueueLinks_preserves_queueNextTargetBlocked
   have hFrame : ∀ x, x ≠ tid.toObjId → st'.objects[x]? = st.objects[x]? :=
     fun x hNe => storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev next x hNe hObjInv hStep
   obtain ⟨tcb', hTcb', hQN'⟩ :=
-    storeTcbQueueLinks_stored_queueNext st st' tid prev pprev next hObjInv hStep
+    storeTcbQueueLinks_stored_queueNext_norm st st' tid prev pprev next hObjInv hStep
   have hIpcBack := storeTcbQueueLinks_tcb_ipcState_backward st st' tid prev pprev next hObjInv hStep
   intro a b tcbA tcbB hA hB hN
   by_cases hEqA : a.toObjId = tid.toObjId
@@ -1987,6 +1992,7 @@ theorem storeTcbQueueLinks_preserves_queueNextTargetBlocked
       rw [hEqA] at hA; rw [hTcb'] at hA
       have hTcbEq : tcb' = tcbA := by cases Option.some.inj hA; rfl
       rw [← hTcbEq, hQN'] at hN
+      replace hN := SeLe4n.ThreadId.of_linkNorm_eq_some hN
       rw [hFrame b.toObjId hEqB] at hB
       have hLink := hNewLink b origA tcbB hN hOrigA hB
       rw [hIpcA] at hLink
@@ -2500,7 +2506,7 @@ theorem endpointQueuePopHead_popped_queuePrev_none
               | ok st3 =>
                 simp only [Except.ok.injEq, Prod.mk.injEq]
                 rintro ⟨rfl, _, rfl⟩
-                exact storeTcbQueueLinks_stored_queuePrev pair.2 st3 headTid none none none hInv1 hFinal
+                exact storeTcbQueueLinks_stored_queuePrev pair.2 st3 headTid none none none hInv1 hFinal (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
             | some nextTid =>
               simp only []
               cases hLookupNext : lookupTcb pair.2 nextTid with
@@ -2517,7 +2523,7 @@ theorem endpointQueuePopHead_popped_queuePrev_none
                   | ok st3 =>
                     simp only [Except.ok.injEq, Prod.mk.injEq]
                     rintro ⟨rfl, _, rfl⟩
-                    exact storeTcbQueueLinks_stored_queuePrev st2 st3 headTid none none none hInv2 hFinal
+                    exact storeTcbQueueLinks_stored_queuePrev st2 st3 headTid none none none hInv2 hFinal (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
 
 /-- `storeTcbReceiveComplete` (sets `tid` `.ready`) preserves `queueNextTargetBlocked` provided `tid`
 has no incoming `queueNext` link (`hNoIncoming`).  `tid` becomes a `.ready` *source* (its outgoing
@@ -2820,7 +2826,7 @@ theorem storeTcbQueueLinks_preserves_endpointQueueLinksOnlyBlocked
   have hFrame : ∀ x, x ≠ tid.toObjId → st'.objects[x]? = st.objects[x]? :=
     fun x hNe => storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev next x hNe hObjInv hStep
   obtain ⟨tcb', hTcb', hQN'⟩ :=
-    storeTcbQueueLinks_stored_queueNext st st' tid prev pprev next hObjInv hStep
+    storeTcbQueueLinks_stored_queueNext_norm st st' tid prev pprev next hObjInv hStep
   intro y tcbY hY hN
   by_cases hEq : y.toObjId = tid.toObjId
   · obtain ⟨orig, hOrig, hIpc⟩ :=
@@ -2828,7 +2834,7 @@ theorem storeTcbQueueLinks_preserves_endpointQueueLinksOnlyBlocked
     rw [hEq] at hY hOrig
     rw [hTcb'] at hY; cases hY
     rw [← hIpc]
-    exact hNew (hQN' ▸ hN) orig hOrig
+    exact hNew (fun h => hN (by rw [hQN', h]; rfl)) orig hOrig
   · rw [hFrame _ hEq] at hY
     exact hInv y tcbY hY hN
 
@@ -3073,7 +3079,7 @@ theorem endpointQueuePopHead_popped_queueNext_none
               | ok st3 =>
                 simp only [Except.ok.injEq, Prod.mk.injEq]
                 rintro ⟨rfl, _, rfl⟩
-                exact storeTcbQueueLinks_stored_queueNext pair.2 st3 headTid none none none hInv1 hFinal
+                exact storeTcbQueueLinks_stored_queueNext pair.2 st3 headTid none none none hInv1 hFinal (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
             | some nextTid =>
               simp only []
               cases hLookupNext : lookupTcb pair.2 nextTid with
@@ -3090,7 +3096,7 @@ theorem endpointQueuePopHead_popped_queueNext_none
                   | ok st3 =>
                     simp only [Except.ok.injEq, Prod.mk.injEq]
                     rintro ⟨rfl, _, rfl⟩
-                    exact storeTcbQueueLinks_stored_queueNext st2 st3 headTid none none none hInv2 hFinal
+                    exact storeTcbQueueLinks_stored_queueNext st2 st3 headTid none none none hInv2 hFinal (by first | (simp; done) | assumption | (simp only [ne_eq, Option.some.injEq]; assumption))
 
 -- ============================================================================
 -- Section: an endpoint with empty queues has no thread blocked on it.

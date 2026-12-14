@@ -389,7 +389,7 @@ private def row_revocationRequired_retype_inUse_reply : KernelErrorRejection :=
     runScenario   := fun _ =>
       let target : ObjId := ObjId.ofNat 505
       let inUse : KernelObject :=
-        .reply { replyId := ⟨505⟩, callerCode := SeLe4n.ThreadId.optCode (some ⟨2⟩) }
+        .reply { replyId := ⟨505⟩, callerCode := SeLe4n.ThreadId.linkCode (some ⟨2⟩) }
       runUnit (SeLe4n.Kernel.lifecyclePreRetypeCleanup (default : SystemState) target inUse
         (.reply { replyId := ⟨999⟩ })) }
 

@@ -354,7 +354,7 @@ private def replyPendingStateOf (cn : SeLe4n.Model.CNode) : SystemState :=
           ipcBuffer := SeLe4n.VAddr.ofNat 8192,
           threadState := .Running })
     |>.withObject replyRid.toObjId (.reply
-        { replyId := replyRid, callerCode := SeLe4n.ThreadId.optCode (some callerTid) })
+        { replyId := replyRid, callerCode := SeLe4n.ThreadId.linkCode (some callerTid) })
     |>.build
   { base with scheduler := base.scheduler.setCurrentOnCore core1 (some peerTid) }
 
@@ -2093,11 +2093,11 @@ back, when `holds`, and the context serves no thread otherwise.  The context is
 private def withNotificationContext (st : SystemState) (holder : SeLe4n.ThreadId)
     (holds : Bool) : SystemState :=
   let sc : SchedContext := { SeLe4n.Kernel.SchedContext.empty ntfnScId with
-    boundThreadCode := if holds then holder.val + 1 else 0,
+    boundThreadCode := if holds then holder.val else 0,
     notificationCode := ntfnId.val + 1, isActive := true }
   let st1 := { st with objects := st.objects.insert ntfnScId.toObjId (.schedContext sc) }
   let bindNtfn (n : Notification) : Notification :=
-    { n with boundTCBCode := holder.val + 1, schedContextCode := ntfnScId.val + 1 }
+    { n with boundTCBCode := holder.val, schedContextCode := ntfnScId.val + 1 }
   let st2 := match st1.getNotification? ntfnId with
     | some n => { st1 with objects := st1.objects.insert ntfnId (.notification (bindNtfn n)) }
     | none => st1
@@ -2109,7 +2109,7 @@ private def withNotificationContext (st : SystemState) (holder : SeLe4n.ThreadId
 private def withOwnContext (st : SystemState) (tid : SeLe4n.ThreadId)
     (s : SeLe4n.SchedContextId) : SystemState :=
   let sc : SchedContext := { SeLe4n.Kernel.SchedContext.empty s with
-    boundThreadCode := tid.val + 1, isActive := true }
+    boundThreadCode := tid.val, isActive := true }
   let st1 := { st with objects := st.objects.insert s.toObjId (.schedContext sc) }
   st1.updateTcb tid fun t => { t with scBindingScCode := s.val + 1, scBindingOwnerCode := 0 }
 

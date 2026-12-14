@@ -233,7 +233,7 @@ link in its slot whatever the cores. -/
      storeLeavesIndexAndTypes st (SeLe4n.SchedContextId.toObjId ⟨k⟩) .schedContext &&
      st.objects.findsKey (SeLe4n.SchedContextId.toObjId ⟨k⟩) &&
      (match st.getSchedContext? ⟨k⟩ with
-      | some sc => sc.boundThreadCode == caller.val + 1 &&
+      | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode caller &&
           (match sc.scReply with
            | none => true
            | some old => old != rid &&
@@ -295,7 +295,7 @@ specification does, out of line. -/
     (badge : Option SeLe4n.Badge)
     (core : Concurrency.CoreId) : SystemState :=
   Architecture.stageWokenDelivery
-    (performCallDonating st endpointId caller r (ThreadId.ofOptCode nextCode) rid scId donorHome
+    (performCallDonating st endpointId caller r (ThreadId.ofLinkCode nextCode) rid scId donorHome
       doneeHome { registers := Architecture.regMessageBody layout rf len, badge := badge } core)
     (some r) 0
 
@@ -321,16 +321,17 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) (hNe : caller ≠ r)
-    (hSz : Architecture.regMessageLength layout len ≤ 4) :
+    (hSz : Architecture.regMessageLength layout len ≤ 4)
+    (hNext : next ≠ some ⟨0⟩) :
     Architecture.stageWokenDelivery
         (performCallDonating st endpointId caller r next rid scId donorHome doneeHome
           { registers := Architecture.regMessageBody layout rf len,
             badge := SeLe4n.Badge.opt badgeWord badged } core)
         (some r) 0 =
-      performCallDonatingDelivered st endpointId caller r (ThreadId.optCode next) rid scId
+      performCallDonatingDelivered st endpointId caller r (ThreadId.linkCode next) rid scId
         donorHome doneeHome layout rf len badgeWord badged core := by
   unfold performCallDonating performCallDonatingDelivered
-  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe,
+  rw [Architecture.regMessageFrameW_eq, storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ (Ne.symm hNe),
     migrateSchedContextReplenishment_mapTcbInPlace,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
@@ -356,11 +357,11 @@ theorem callRendezvousDonatingDelivered_eq (st : SystemState) (endpointId : SeLe
   unfold callRendezvousDonatingDelivered
   split
   · next hSz =>
-    rw [← TCB.optCode_queueNext]
+    rw [← TCB.linkCode_queueNext]
     exact (stageWokenDelivery_performCallDonating _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-       (callTakesReplyInPlace_ne hG.1) hSz).symm
+       (callTakesReplyInPlace_ne hG.1) hSz (TCB.queueNext_ne_reserved _)).symm
   · unfold callDonatingStaged
-    rw [← TCB.optCode_queueNext, SeLe4n.ThreadId.ofOptCode_optCode]
+    rw [TCB.ofLinkCode_queueNextCode]
 
 /-- **The donating call dispatch, in place**: under
 `callDonatesInPlace`, a call that finds a passive server and transfers no
@@ -416,7 +417,7 @@ theorem callDispatch_donating_inPlace (st : SystemState)
     | none => rw [h] at hScM; cases hScM
     | some sc => exact ⟨sc, rfl⟩
   rw [hSc] at hScM
-  simp only [Bool.and_eq_true, beq_iff_eq] at hScM
+  simp only [Bool.and_eq_true] at hScM
   obtain ⟨hBT, hOldM⟩ := hScM
   obtain ⟨hEq, hF1, hF2, hF3, hF4, hF5, rt', hTr', hbr'⟩ :=
     callRendezvous_inPlace_facts st endpointId ep caller r rt rid payload msg core hM hE hH hT hRid hGr
@@ -434,15 +435,16 @@ theorem callDispatch_donating_inPlace (st : SystemState)
   have hSc' : st'.getSchedContext? ⟨k⟩ = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (hF3 _ _ (fun _ h => by cases h) (fun _ h => by cases h) hScR hScO)
-  have hB : sc.boundThread = some caller := by
-    show SeLe4n.ThreadId.ofOptCode sc.boundThreadCode = some caller
-    rw [hBT]; rfl
+  have hB : sc.boundThread = some caller :=
+    (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBT
   have hC' : lookupTcb st' caller = some ct' := by
     unfold lookupTcb; simp only [hCRes, Bool.false_eq_true, ↓reduceIte, hTc']
-  have hCaller : ({ rp with callerCode := SeLe4n.ThreadId.optCode (some caller) } : Reply).caller
+  have hCaller : ({ rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) } : Reply).caller
       ≠ none := by
-    show SeLe4n.ThreadId.ofOptCode (SeLe4n.ThreadId.optCode (some caller)) ≠ none
-    rw [SeLe4n.ThreadId.ofOptCode_optCode]; exact Option.some_ne_none _
+    show SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some caller)) ≠ none
+    rw [SeLe4n.ThreadId.ofLinkCode_linkCode _
+      (fun e => lookupTcb_some_link_ne hC' (Option.some.inj e))]
+    exact Option.some_ne_none _
   have hNe : sc.scReply ≠ some rid := by
     revert hOldM
     cases sc.scReply with

@@ -77,7 +77,7 @@ the specification's). -/
             let hdom := ht.domain
             let he := hasSufficientBudget st ht
             let s1 := st.updateSchedContext scId fun s =>
-              { s with boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := rprev }
+              { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := rprev }
             let s2 := s1.modifyObject hr.toObjId
               (SystemState.mapReplyObject fun x => { x with prev := none, next := none })
             let s3 := match rprev with
@@ -93,11 +93,14 @@ the specification's). -/
 
 /-- The binding the pop gives `owner`, as codes: its context, owed to the caller
 `k` frames up (`0` at the bottom). -/
-theorem donationReturnBinding_ofOptCode_codes (scId : SeLe4n.SchedContextId) (k : Nat) :
-    SchedContextBinding.scCode (donationReturnBinding scId (SeLe4n.ThreadId.ofOptCode k)) =
+theorem donationReturnBinding_ofLinkCode_codes (scId : SeLe4n.SchedContextId) (k : Nat) :
+    SchedContextBinding.scCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) =
         scId.val + 1 ∧
-      SchedContextBinding.ownerCode (donationReturnBinding scId (SeLe4n.ThreadId.ofOptCode k)) = k := by
-  cases k <;> exact ⟨rfl, rfl⟩
+      SchedContextBinding.ownerCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) = k := by
+  unfold SeLe4n.ThreadId.ofLinkCode
+  split
+  · next h => exact ⟨rfl, h.symm⟩
+  · exact ⟨rfl, rfl⟩
 
 /-- The resolver of the outer caller answers the caller one frame below the
 head, whose code `popOuterCode` reads. -/
@@ -108,7 +111,7 @@ theorem replyStackOuterCaller?_of_head (st : SystemState) (scId : SeLe4n.SchedCo
     (hBelow : ∀ b, r.prev = some b → ∃ bR, st.getReply? b = some bR ∧
       bR.next = some (.frame hr) ∧ bR.callerCode ≠ 0) :
     donationHeadOf? st scId sc = .ok (some (hr, r)) ∧
-      replyStackOuterCaller? st scId = .ok (SeLe4n.ThreadId.ofOptCode (popOuterCode st r)) := by
+      replyStackOuterCaller? st scId = .ok (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r)) := by
   have hD : donationHeadOf? st scId sc = .ok (some (hr, r)) := by
     unfold donationHeadOf?
     rw [hHead]
@@ -124,7 +127,7 @@ theorem replyStackOuterCaller?_of_head (st : SystemState) (scId : SeLe4n.SchedCo
     simp only [hB, hBN, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Reply.caller]
     cases hc : bR.callerCode with
     | zero => exact absurd hc hBC
-    | succ k => rfl
+    | succ k => simp [SeLe4n.ThreadId.ofLinkCode]
 
 /-- **The donation pop, in place**: on a state whose checks all pass — the
 context held by `holder` and heading a stack at `hr`, the frame below (if any)
@@ -143,7 +146,7 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
       st.objects.findsKey b.toObjId = true)
     (hOuter : outerCallerAcceptable st holder owner
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode st r)) = true)
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r)) = true)
     (hRecip : donationRecipientAcceptable st owner = true)
     (hORes : owner.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : st.getTcb? owner = some ot) (hHT : st.getTcb? holder = some ht)
@@ -187,13 +190,13 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   simp only [hBNe, hOuter, hRecip, hD, hHead, hR, hOT, hHT, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, Option.bind_some]
   generalize hk : popOuterCode st r = k at *
-  obtain ⟨hC1, hC2⟩ := donationReturnBinding_ofOptCode_codes scId k
+  obtain ⟨hC1, hC2⟩ := donationReturnBinding_ofLinkCode_codes scId k
   unfold donationReturnSchedContext
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLsc),
     SystemState.updateSchedContext_eq_of_some hSc]
   simp only []
   generalize hS1 : ({ st with objects := st.objects.insert scId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.optCode (some owner), scReply := r.prev }) } :
+    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := r.prev }) } :
       SystemState) = S1
   have hO1 : ∀ x, scId.toObjId ≠ x → S1.objects[x]? = st.objects[x]? := fun x hx => by
     rw [← hS1]; exact ObjectStore.getElem?_insert_ne_of_findsKey x _ hFsc hx
@@ -365,22 +368,24 @@ the stack), read off codes so the test builds nothing. -/
 @[inline] def outerCallerAcceptableCode (st : SystemState) (server c : SeLe4n.ThreadId) :
     Nat → Bool
   | 0 => true
-  | o + 1 => o != c.val && o != server.val && outerTestAt st ⟨o⟩
+  | o => o != c.val && o != server.val && outerTestAt st ⟨o⟩
 
 theorem outerCallerAcceptableCode_eq (st : SystemState) (server c : SeLe4n.ThreadId) (k : Nat) :
     outerCallerAcceptableCode st server c k =
-      outerCallerAcceptable st server c (SeLe4n.ThreadId.ofOptCode k) := by
+      outerCallerAcceptable st server c (SeLe4n.ThreadId.ofLinkCode k) := by
   cases k with
   | zero => rfl
-  | succ o =>
+  | succ j =>
+    generalize ho : j + 1 = o
+    have hoNz : o ≠ 0 := by omega
     have h1 : ((⟨o⟩ : SeLe4n.ThreadId) != c) = (o != c.val) := by
       apply Bool.eq_iff_iff.mpr
       cases c; simp only [bne_iff_ne, ne_eq, SeLe4n.ThreadId.mk.injEq]
     have h2 : ((⟨o⟩ : SeLe4n.ThreadId) != server) = (o != server.val) := by
       apply Bool.eq_iff_iff.mpr
       cases server; simp only [bne_iff_ne, ne_eq, SeLe4n.ThreadId.mk.injEq]
-    simp only [outerCallerAcceptableCode, outerCallerAcceptable, SeLe4n.ThreadId.ofOptCode, h1, h2,
-      outerTestAt]
+    simp only [outerCallerAcceptableCode, outerCallerAcceptable, SeLe4n.ThreadId.ofLinkCode, hoNz,
+      if_false, h1, h2, outerTestAt]
     cases st.getTcb? ⟨o⟩ with
     | none => rfl
     | some t =>
@@ -425,7 +430,7 @@ Every read is a code, so the test builds nothing. -/
           (match sc.scReply with
            | some h => h.val == rid.val
            | none => false) &&
-          sc.boundThreadCode == server.val + 1 &&
+          SeLe4n.ThreadId.linkIs sc.boundThreadCode server &&
           (match rp.prev with
            | none => true
            | some b =>
@@ -504,8 +509,7 @@ theorem replyPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
       intro e
       have : h = rid := by cases h; cases rid; simp only [beq_iff_eq] at e; subst e; rfl
       rw [this]
-  have hB : sc.boundThread = some server := by
-    unfold SchedContext.boundThread; rw [beq_iff_eq.mp hBT]; rfl
+  have hB : sc.boundThread = some server := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBT
   have hBelow : ∀ b, rp.prev = some b → b ≠ rid ∧ (∃ bR, st.getReply? b = some bR ∧
       bR.next = some (.frame rid) ∧ bR.callerCode ≠ 0) ∧
       storeLeavesIndexAndTypes st b.toObjId .reply = true ∧
@@ -536,7 +540,7 @@ theorem replyPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
           rw [this]
     · simpa only [bne_iff_ne, ne_eq] using hBC
   have hOuter : outerCallerAcceptable st server c
-      (SeLe4n.ThreadId.ofOptCode (popOuterCode st rp)) = true := by
+      (SeLe4n.ThreadId.ofLinkCode (popOuterCode st rp)) = true := by
     rw [← outerCallerAcceptableCode_eq]
     unfold popOuterCode
     cases hP : rp.prev with

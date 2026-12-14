@@ -831,7 +831,7 @@ theorem finaliseReplyCallerCancel_quiets {s : SystemState} {x : SeLe4n.ThreadId}
   split at hA
   · rename_i r hR
     rw [if_pos hA]
-    have hC := beq_iff_eq.mp ((Bool.and_eq_true _ _).mp hA).1
+    have hC := ((Bool.and_eq_true _ _).mp hA).1
     have hG := ((Bool.and_eq_true _ _).mp hA).2
     obtain ⟨r1, t1', -, -, hX1, hG1, -, -, hE⟩ := finaliseCutReplyCaller_eq hInv hR hC hX hG
     rw [hE]
@@ -998,7 +998,7 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     | nil => rfl
     | cons w _ => exact absurd ((hMem w).mp (List.mem_cons_self ..)) (hW w)
   subst hl
-  have hHd : t.replyWaitersHeadCode = 0 := (SeLe4n.ThreadId.ofOptCode_eq_none_iff _).mp hCh
+  have hHd : t.replyWaitersHeadCode = 0 := (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hCh
   have hRO : t.replyObjectCode = 0 := by
     cases hc : t.replyObjectCode with
     | zero => rfl
@@ -1020,8 +1020,8 @@ theorem readyThread_unlinked {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
     | some sc =>
       have := (hTB x t sc hTo hb).2
       rw [hR] at this; exact this.elim
-  exact ⟨(SeLe4n.ThreadId.ofOptCode_eq_none_iff _).mp hN.2,
-    (SeLe4n.ThreadId.ofOptCode_eq_none_iff _).mp hN.1, hPN.2, hPN.1, hHd, hRO, hPR, hT⟩
+  exact ⟨(SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.2,
+    (SeLe4n.ThreadId.ofLinkCode_eq_none_iff _).mp hN.1, hPN.2, hPN.1, hHd, hRO, hPR, hT⟩
 
 -- ============================================================================
 -- The context unbind clears the binding
@@ -1038,7 +1038,7 @@ theorem finaliseThreadUnbindSchedContext_self {s : SystemState} {x : SeLe4n.Thre
     (hHeld : threadHeldOnSomeCore s x = false)
     (hOwn : t.scBindingScCode = 0 → t.scBindingOwnerCode = 0)
     (hBd : t.scBindingScCode ≠ 0 → ∃ sc, s.getSchedContext? ⟨t.scBindingScCode - 1⟩ = some sc ∧
-      sc.boundThreadCode = x.val + 1) :
+      SeLe4n.ThreadId.linkIs sc.boundThreadCode x = true) :
     (finaliseThreadUnbindSchedContext s x).getTcb? x =
         some { t with scBindingScCode := 0, scBindingOwnerCode := 0 } ∧
       (∀ y : SeLe4n.ThreadId, y.toObjId ≠ x.toObjId →

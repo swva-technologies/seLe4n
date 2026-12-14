@@ -300,9 +300,7 @@ theorem ntfnUnlinkSlotRel_bindingCodes {o o' : Option KernelObject}
     (h : ntfnUnlinkSlotRel o o') : notificationBindingCodes o' = notificationBindingCodes o := by
   rcases h with rfl | ⟨n, n', rfl, rfl, -, hT, -⟩ | ⟨t, t', rfl, rfl, np, nn, rfl⟩
   · rfl
-  · have e := congrArg SeLe4n.ThreadId.optCode hT
-    simp only [Notification.boundTCB, SeLe4n.ThreadId.optCode_ofOptCode] at e
-    simp only [notificationBindingCodes, KernelObject.bindingCodes, e]
+  · simp only [notificationBindingCodes, KernelObject.bindingCodes, hT]
   · rfl
 
 /-- The composite moves no notification-binding code. -/
