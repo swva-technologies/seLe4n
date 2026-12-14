@@ -1376,7 +1376,7 @@ private def sr048_stallWaitsForTheRemoteSave : IO Unit := do
   let st0 := residentMigrantState
   -- The HAL record: core 1 last decided the thread; every other core what
   -- the committed state runs.
-  let decided := st0.scheduler.currentCode.set core1.val (100 + 1) core1.isLt
+  let decided := st0.scheduler.currentCode.set core1.val 100 core1.isLt
   expect "SR-048 the stall set holds core 1, the core the commit took the thread off"
     (SeLe4n.Kernel.Concurrency.stallsOn decided core0 st0 core1)
   expect "SR-048 ...and no core whose committed thread is the one it decided"

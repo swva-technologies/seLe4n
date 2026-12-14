@@ -136,9 +136,10 @@ structure SchedulerState where
       `runQueue` (`SystemState.runQueueRefined`). -/
   runQueueEnds : Vector SeLe4n.Kernel.RunQueueEnds numCores :=
     Vector.replicate numCores SeLe4n.Kernel.RunQueueEnds.empty
-  /-- WS-ZA ZA4.7: each core's current thread as its code
-      (`SeLe4n.ThreadId.optCode`: `0` for none, `t + 1` for `t`), so a switch
-      writes a scalar into the core's slot rather than a fresh `some` cell.
+  /-- WS-ZA ZA4.7: each core's current thread as a link word
+      (`SeLe4n.ThreadId.linkCode`: `0` for none, the thread's id otherwise, as
+      seL4 stores `ksCurThread`), so a switch writes a scalar into the core's
+      slot rather than a fresh `some` cell, and reading it makes no arithmetic.
       `current` and `currentOnCore` are the derived views. -/
   currentCode : Vector Nat numCores :=
     Vector.replicate numCores 0
@@ -221,11 +222,17 @@ namespace SchedulerState
 
 /-- Per-core current-thread of `s` on core `c`. -/
 @[inline] def currentOnCore (s : SchedulerState) (c : CoreId) : Option SeLe4n.ThreadId :=
-  SeLe4n.ThreadId.ofOptCode (s.currentCode.get c)
+  SeLe4n.ThreadId.ofLinkCode (s.currentCode.get c)
 /-- Every core's current thread, decoded: the view the proofs read whole
 (WS-ZA ZA4.7); the kernel reads one core's slot (`currentOnCore`). -/
 def current (s : SchedulerState) : Vector (Option SeLe4n.ThreadId) numCores :=
-  s.currentCode.map SeLe4n.ThreadId.ofOptCode
+  s.currentCode.map SeLe4n.ThreadId.ofLinkCode
+
+/-- Core `c` runs thread `t` exactly when its link word names `t`: the compiled
+comparison, made with no arithmetic. -/
+theorem currentOnCore_eq_some_iff (s : SchedulerState) (c : CoreId) (t : SeLe4n.ThreadId) :
+    s.currentOnCore c = some t ↔ SeLe4n.ThreadId.linkIs (s.currentCode.get c) t = true :=
+  SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _
 
 theorem current_get (s : SchedulerState) (c : CoreId) :
     s.current.get c = s.currentOnCore c := by
@@ -281,11 +288,13 @@ so the get-after-set reductions (`set…OnCore_…OnCore_*` below) match
 syntactically.  Single-core operations write `bootCoreId`'s slot; SM5
 cross-core operations write the target core's slot. -/
 
-/-- Write core `c`'s current-thread slot, as its code; inlined so a known
-`some tid` is stored as `tid + 1` with no cell built. -/
+/-- Write core `c`'s current-thread slot, as its link word; inlined so a known
+`some tid` is stored as `tid` with no cell built.  The reserved id `⟨0⟩` names
+no thread, and a write of it reads back as none
+(`setCurrentOnCore_currentOnCore_self`). -/
 @[inline] def setCurrentOnCore (s : SchedulerState) (c : CoreId) (v : Option SeLe4n.ThreadId) :
     SchedulerState :=
-  { s with currentCode := s.currentCode.set c.val (SeLe4n.ThreadId.optCode v) c.isLt }
+  { s with currentCode := s.currentCode.set c.val (SeLe4n.ThreadId.linkCode v) c.isLt }
 /-- Write core `c`'s run-queue slot. -/
 def setRunQueueOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.RunQueue) :
     SchedulerState := { s with runQueue := s.runQueue.map (·.set c.val v c.isLt) }
@@ -380,8 +389,8 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
     (hRC   : ∀ c : CoreId, s₁.releaseCountOnCore c = s₂.releaseCountOnCore c) :
     s₁ = s₂ := by
   have h1 : s₁.currentCode = s₂.currentCode := PerCoreVector.ext fun c => by
-    have h := congrArg SeLe4n.ThreadId.optCode (hCur c)
-    simpa only [currentOnCore, SeLe4n.ThreadId.optCode_ofOptCode] using h
+    have h := congrArg SeLe4n.ThreadId.linkCode (hCur c)
+    simpa only [currentOnCore, SeLe4n.ThreadId.linkCode_ofLinkCode] using h
   have h2 : s₁.runQueue = s₂.runQueue := SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRQ c)
   have h3 : s₁.replenishQueue = s₂.replenishQueue :=
     SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRepl c)
@@ -407,8 +416,16 @@ post-write reads reduce automatically; the cross-field lemmas hold for
 every pair of cores (the fields are independent `Vector`s). -/
 
 @[simp] theorem setCurrentOnCore_currentOnCore_self (s : SchedulerState) (c : CoreId) (v : Option SeLe4n.ThreadId) :
-    (s.setCurrentOnCore c v).currentOnCore c = v := by
-  simp [SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore]
+    (s.setCurrentOnCore c v).currentOnCore c = SeLe4n.ThreadId.linkNorm v := by
+  simp [SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore, SeLe4n.ThreadId.linkNorm]
+/-- A current thread as read back is already in its stored form. -/
+@[simp] theorem linkNorm_currentOnCore (s : SchedulerState) (c : CoreId) :
+    SeLe4n.ThreadId.linkNorm (s.currentOnCore c) = s.currentOnCore c :=
+  SeLe4n.ThreadId.linkNorm_ofLinkCode _
+/-- Writing a thread off the reserved id reads back as that thread. -/
+theorem setCurrentOnCore_currentOnCore_some (s : SchedulerState) (c : CoreId) (t : SeLe4n.ThreadId)
+    (h : t ≠ ⟨0⟩) : (s.setCurrentOnCore c (some t)).currentOnCore c = some t := by
+  rw [setCurrentOnCore_currentOnCore_self, SeLe4n.ThreadId.linkNorm_some _ h]
 @[simp] theorem setRunQueueOnCore_runQueueOnCore_self (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.RunQueue) :
     (s.setRunQueueOnCore c v).runQueueOnCore c = v := by
   simp [SchedulerState.setRunQueueOnCore, SchedulerState.runQueueOnCore, SeLe4n.Erased.out_map]
@@ -2153,7 +2170,7 @@ theorem default_state_perCoreInitialized (c : CoreId) :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     first
     | exact PerCoreVector.replicate_get _ _ c
-    | (show SeLe4n.ThreadId.ofOptCode ((Vector.replicate numCores 0).get c) = none
+    | (show SeLe4n.ThreadId.ofLinkCode ((Vector.replicate numCores 0).get c) = none
        rw [PerCoreVector.replicate_get]; rfl)
     | (simp only [SchedulerState.runQueueOnCore]
        show (SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.RunQueue.empty)).out.get c = _

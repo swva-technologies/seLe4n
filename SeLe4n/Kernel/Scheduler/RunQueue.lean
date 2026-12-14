@@ -1056,6 +1056,10 @@ noncomputable def rotateToBack (rq : RunQueue) (tid : ThreadId) : RunQueue :=
 @[simp] theorem mem_iff_contains {rq : RunQueue} {tid : ThreadId} :
     tid ∈ rq ↔ rq.contains tid = true := Iff.rfl
 
+/-- A queued thread is no reserved id, so it can be stored in a link word. -/
+theorem ne_reserved_of_mem {rq : RunQueue} {t : ThreadId} (h : t ∈ rq) : t ≠ ⟨0⟩ :=
+  fun e => rq.ne_zero_of_contains h (by rw [e])
+
 theorem contains_false_of_not_mem {rq : RunQueue} {tid : ThreadId}
     (h : ¬(tid ∈ rq)) : rq.contains tid = false := by
   cases hc : rq.contains tid <;> simp_all

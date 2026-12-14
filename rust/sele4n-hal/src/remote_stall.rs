@@ -280,13 +280,14 @@ pub fn stall_if_changed_in(
 }
 
 /// A recorded current-thread id (`ffi::NO_CURRENT_THREAD` for none) as the
-/// Lean thread code: `0` for none, `tid + 1` for thread `tid`.
+/// Lean thread link word: `0` for none, the thread's id otherwise.  No thread
+/// has the reserved id `0`, so the two never alias.
 #[must_use]
 pub const fn recorded_code(recorded: u64) -> u64 {
     if recorded == crate::ffi::NO_CURRENT_THREAD {
         0
     } else {
-        recorded.wrapping_add(1)
+        recorded
     }
 }
 
@@ -626,8 +627,8 @@ mod tests {
     #[test]
     fn recorded_codes_match_the_lean_thread_codes() {
         assert_eq!(recorded_code(crate::ffi::NO_CURRENT_THREAD), 0);
-        assert_eq!(recorded_code(0), 1);
-        assert_eq!(recorded_code(41), 42);
+        assert_eq!(recorded_code(1), 1);
+        assert_eq!(recorded_code(41), 41);
     }
 }
 

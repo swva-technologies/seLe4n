@@ -330,26 +330,26 @@ theorem setCurrentThread_preserves_projection
     simp only [projectCurrent, SchedulerState.setCurrentOnCore_currentOnCore_self]
     cases hCur : st.scheduler.currentOnCore bootCoreId with
     | none =>
-      cases hTid : tid with
+      cases hTid : SeLe4n.ThreadId.linkNorm tid with
       | none => rfl
-      | some t => simp [hTidHigh t hTid]
+      | some t => simp [hTidHigh t (SeLe4n.ThreadId.of_linkNorm_eq_some hTid)]
     | some t =>
       have := hCurrentHigh t hCur; simp [this]
-      cases hTid : tid with
+      cases hTid : SeLe4n.ThreadId.linkNorm tid with
       | none => rfl
-      | some t' => simp [hTidHigh t' hTid]
+      | some t' => simp [hTidHigh t' (SeLe4n.ThreadId.of_linkNorm_eq_some hTid)]
   · -- machineRegs: both return none since non-observable
     simp only [projectMachineRegs, SchedulerState.setCurrentOnCore_currentOnCore_self]
     cases hCur : st.scheduler.currentOnCore bootCoreId with
     | none =>
-      cases hTid : tid with
+      cases hTid : SeLe4n.ThreadId.linkNorm tid with
       | none => rfl
-      | some t => simp [hTidHigh t hTid]
+      | some t => simp [hTidHigh t (SeLe4n.ThreadId.of_linkNorm_eq_some hTid)]
     | some t =>
       have := hCurrentHigh t hCur; simp [this]
-      cases hTid : tid with
+      cases hTid : SeLe4n.ThreadId.linkNorm tid with
       | none => rfl
-      | some t' => simp [hTidHigh t' hTid]
+      | some t' => simp [hTidHigh t' (SeLe4n.ThreadId.of_linkNorm_eq_some hTid)]
 
 /-- WS-H12b: Removing a non-observable thread from the run queue preserves projection.
 The `RunQueue.remove` operation only drops the given thread; since it's non-observable,

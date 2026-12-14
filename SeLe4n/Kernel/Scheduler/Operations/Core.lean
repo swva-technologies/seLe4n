@@ -1088,7 +1088,8 @@ def dispatchIdleOnCore (st : SystemState) (c : CoreId) : SystemState :=
 /-- WS-SM SM5.E: dispatching idle sets core `c`'s current thread to the idle thread. -/
 @[simp] theorem dispatchIdleOnCore_currentOnCore (st : SystemState) (c : CoreId) :
     (dispatchIdleOnCore st c).scheduler.currentOnCore c = some (idleThreadId c) := by
-  simp only [dispatchIdleOnCore, SchedulerState.setCurrentOnCore_currentOnCore_self]
+  simp only [dispatchIdleOnCore, SchedulerState.setCurrentOnCore_currentOnCore_self,
+    SeLe4n.ThreadId.linkNorm_some _ (idleThreadId_ne_reserved c)]
 
 /-- WS-SM SM5.E: dispatching idle touches the object store only in the run-queue
 links its dequeue rewrites (WS-ZA ZA4.5). -/
@@ -3287,7 +3288,7 @@ theorem threadPlacedOnSomeCore_dispatch_ne (st : SystemState) (c : CoreId)
       = threadPlacedOnSomeCore st u := by
   have hCur' : ∀ c' : CoreId,
       ((st.runRemoveOnCore c tid).scheduler.setCurrentOnCore c (some tid)).currentOnCore c' =
-      if c' = c then some tid else st.scheduler.currentOnCore c' := by
+      if c' = c then SeLe4n.ThreadId.linkNorm (some tid) else st.scheduler.currentOnCore c' := by
     intro c'
     by_cases hc : c' = c
     · subst hc
@@ -3313,7 +3314,8 @@ theorem threadPlacedOnSomeCore_dispatch_ne (st : SystemState) (c : CoreId)
   · rintro (⟨c', hc'⟩ | ⟨c', hc'⟩)
     · rw [hCur' c'] at hc'
       by_cases hc : c' = c
-      · subst hc; rw [if_pos rfl] at hc'; exact absurd (Option.some.inj hc').symm hu
+      · subst hc; rw [if_pos rfl] at hc'
+        exact absurd (Option.some.inj (SeLe4n.ThreadId.of_linkNorm_eq_some hc')).symm hu
       · rw [if_neg hc] at hc'; exact Or.inl ⟨c', hc'⟩
     · exact Or.inr ⟨c', ((hQ' c' u).mp hc').1⟩
   · rintro (⟨c', hc'⟩ | ⟨c', hc'⟩)
@@ -3325,15 +3327,15 @@ theorem threadPlacedOnSomeCore_dispatch_ne (st : SystemState) (c : CoreId)
     · exact Or.inr ⟨c', (hQ' c' u).mpr ⟨hc', fun _ => hu⟩⟩
 
 /-- **WS-RR RR8.12 (Cut 4)**: and the dispatched thread is placed, because it is
-now current.  No hypothesis: the step *is* the placement. -/
+now current, being no reserved id: the step *is* the placement. -/
 theorem threadPlacedOnSomeCore_dispatch_self (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId) :
+    (tid : SeLe4n.ThreadId) (h0 : tid ≠ ⟨0⟩) :
     threadPlacedOnSomeCore
       { st.runRemoveOnCore c tid with scheduler :=
           (st.runRemoveOnCore c tid).scheduler.setCurrentOnCore c (some tid) } tid
       = true := by
   rw [threadPlacedOnSomeCore_eq_true_iff]
-  exact Or.inl ⟨c, SchedulerState.setCurrentOnCore_currentOnCore_self _ _ _⟩
+  exact Or.inl ⟨c, SchedulerState.setCurrentOnCore_currentOnCore_some _ _ _ h0⟩
 
 /-- The dispatch step: dequeue `tid` from core `c` and make it current there.
 
@@ -3342,7 +3344,7 @@ bookkeeping.  `hOutgoing` says the thread this dispatch displaces is queued
 somewhere, and `hActive` that the dispatched thread is not one the state
 classifies `.Inactive`. -/
 theorem threadInactiveFlagConsistent_dispatch (st : SystemState) (c : CoreId)
-    (tid : SeLe4n.ThreadId)
+    (tid : SeLe4n.ThreadId) (h0 : tid ≠ ⟨0⟩)
     (hOutgoing : ∀ u, u ≠ tid → isIdleThreadId u = false →
       st.scheduler.currentOnCore c = some u → threadQueuedOnSomeCore st u = true)
     (hActive : ∀ tcb, st.getTcb? tid = some tcb →
@@ -3357,7 +3359,7 @@ theorem threadInactiveFlagConsistent_dispatch (st : SystemState) (c : CoreId)
       ⟨t0, h0, TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hE,
         TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hE⟩)
     (fun u hu hI => threadPlacedOnSomeCore_dispatch_ne st c tid u hu (hOutgoing u hu hI))
-    (threadPlacedOnSomeCore_dispatch_self st c tid) hActive h
+    (threadPlacedOnSomeCore_dispatch_self st c tid h0) hActive h
 
 
 /-- The relation reads only the object store and the scheduler slots, so a
@@ -3446,12 +3448,14 @@ re-enqueue happen at all: without it the displaced thread is stranded off every
 queue.  `hActive` says the state does not classify the incoming thread
 `.Inactive`, which the run-queue selection establishes and which a dispatch of a
 suspended thread would violate.  Neither can be dropped: they are the two ways
-this relation breaks. -/
+this relation breaks.  The incoming thread is no reserved id (`hTidNZ`): the
+reserved id names no thread, and a core's slot cannot hold it. -/
 theorem switchToThreadOnCore_preserves_threadInactiveFlagConsistent
     (st st' : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt)
     (hCurrentValid : ∀ u, st.scheduler.currentOnCore c = some u → (st.getTcb? u).isSome)
     (hCurrentNZ : ∀ u, st.scheduler.currentOnCore c = some u → u.val ≠ 0)
+    (hTidNZ : tid ≠ ⟨0⟩)
     (hActive : ∀ tcb, st.getTcb? tid = some tcb →
       inferThreadState st tid tcb ≠ .Inactive)
     (hStep : switchToThreadOnCore st c tid = .ok st')
@@ -3490,7 +3494,7 @@ theorem switchToThreadOnCore_preserves_threadInactiveFlagConsistent
         exact hActive tcb₀ ((SystemState.getTcb?_eq_some_iff st tid tcb₀).mpr hPre)
           ((inferThreadState_eq_inactive_iff st tid tcb₀).mpr hInactive)
       have hDispatch := threadInactiveFlagConsistent_dispatch
-        (preemptCurrentOnCore st c tid) c tid hOutgoing hActiveP hP
+        (preemptCurrentOnCore st c tid) c tid hTidNZ hOutgoing hActiveP hP
       refine threadInactiveFlagConsistent_congr _ _ ?_ ?_ hDispatch
       · exact restoreIncomingContextOnCoreUnlessCurrent_objects _ _ _
       · rw [restoreIncomingContextOnCoreUnlessCurrent_scheduler]
@@ -3598,6 +3602,7 @@ theorem switchToThreadOnCore_preserves_threadPlacedOnSomeCore
   by_cases hu : u = tid
   · subst hu
     exact threadPlacedOnSomeCore_dispatch_self (preemptCurrentOnCore st c u) c u
+      (fun e => hu0 (congrArg SeLe4n.ThreadId.val e))
   · rw [threadPlacedOnSomeCore_dispatch_ne (preemptCurrentOnCore st c tid) c tid u hu ?_,
       preemptCurrentOnCore_threadPlacedOnSomeCore _ _ _ _ hObjInv]
     · exact h
@@ -3689,7 +3694,7 @@ theorem switchToThreadOnCore_preserves_not_dispatchable_onCore
   · show (((preemptCurrentOnCore st c tid).runRemoveOnCore c tid).scheduler.setCurrentOnCore
           c (some tid)).currentOnCore c ≠ some u
     rw [SchedulerState.setCurrentOnCore_currentOnCore_self]
-    intro h; exact hu (Option.some.inj h).symm
+    intro h; exact hu (Option.some.inj (SeLe4n.ThreadId.of_linkNorm_eq_some h)).symm
 
 /-- `v0.35.158`: placement is the resolver's `isSome` — the classification's
 Boolean and `placedCoreOf?`'s witness are one question, so a consumer holding
@@ -3978,7 +3983,7 @@ def affinityRunningElsewhere (st : SystemState) (tid : SeLe4n.ThreadId) (home : 
     List CoreId → Bool
   | [] => false
   | c :: cs =>
-    (st.scheduler.currentCode.get c == tid.val + 1 && c != home)
+    (SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid && c != home)
     || affinityRunningElsewhere st tid home cs
 
 theorem affinityRunningElsewhere_eq (st : SystemState) (tid : SeLe4n.ThreadId) (home : CoreId)
@@ -4233,7 +4238,7 @@ noncomputable def setAffinityPerform (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- Whether core `c` runs `tid`, read off the core's thread code, so the test
 builds no `some` and no equality closure (`runsOnCoreCode_iff`). -/
 @[inline] def runsOnCoreCode (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) : Bool :=
-  st.scheduler.currentCode.get c == tid.val + 1
+  SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid
 
 theorem runsOnCoreCode_iff (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
     runsOnCoreCode st c tid = true ↔ st.scheduler.currentOnCore c = some tid := by
@@ -4496,7 +4501,7 @@ theorem vacateForAffinityChange_currentOnCore (st : SystemState) (tid : SeLe4n.T
   · rename_i h
     simp only [SchedulerState.markReschedulePendingOnCore_currentOnCore]
     by_cases hc : c = oldCore
-    · subst hc; rw [SchedulerState.setCurrentOnCore_currentOnCore_self, if_pos ⟨rfl, h⟩]
+    · subst hc; rw [SchedulerState.setCurrentOnCore_currentOnCore_self, if_pos ⟨rfl, h⟩]; rfl
     · rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc),
         if_neg (fun h' => hc h'.1)]
   · rename_i h

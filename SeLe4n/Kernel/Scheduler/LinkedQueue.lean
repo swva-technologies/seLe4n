@@ -348,6 +348,18 @@ def walk (nx : ThreadId → Nat) : Nat → Nat → List ThreadId
 @[simp] theorem walk_zero_code (nx : ThreadId → Nat) (n : Nat) : walk nx n 0 = [] := by
   cases n <;> simp [walk]
 
+/-- A walk stops at the empty word, so it visits no reserved id. -/
+theorem ne_zero_of_mem_walk {nx : ThreadId → Nat} :
+    ∀ {n c : Nat} {t : ThreadId}, t ∈ walk nx n c → t.val ≠ 0
+  | 0, _, _, h => by simp [walk] at h
+  | n + 1, c, t, h => by
+    unfold walk at h
+    split at h
+    · simp at h
+    · rcases List.mem_cons.mp h with e | h'
+      · subst e; assumption
+      · exact ne_zero_of_mem_walk h'
+
 theorem walk_succ_code (nx : ThreadId → Nat) (n : Nat) {x : ThreadId} (hx : x.val ≠ 0) :
     walk nx (n + 1) (code x) = x :: walk nx n (nx x) := by
   simp only [walk, code, if_neg hx]

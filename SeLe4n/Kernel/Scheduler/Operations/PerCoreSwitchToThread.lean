@@ -404,12 +404,13 @@ theorem switchToThreadOnCore_ok_of_admits (st : SystemState) (c : CoreId)
   rw [if_pos hAff]
   exact ⟨_, rfl⟩
 
-/-- WS-SM SM5.B.1 (plan §3.2, Theorem 3.2.1): on success the new current thread
-of core `c` is `tid`. -/
-theorem switchToThreadOnCore_sets_current (st : SystemState) (c : CoreId)
+/-- WS-SM SM5.B.1 (plan §3.2, Theorem 3.2.1), as stored: on success core `c`'s
+slot holds `tid`'s link word, which reads back as `tid` off the reserved id
+(`switchToThreadOnCore_sets_current`). -/
+theorem switchToThreadOnCore_sets_current_norm (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (st' : SystemState)
     (h : switchToThreadOnCore st c tid = .ok st') :
-    st'.scheduler.currentOnCore c = some tid := by
+    st'.scheduler.currentOnCore c = SeLe4n.ThreadId.linkNorm (some tid) := by
   unfold switchToThreadOnCore at h
   cases hTcb : st.getTcb? tid with
   | none => simp [hTcb] at h
@@ -420,6 +421,14 @@ theorem switchToThreadOnCore_sets_current (st : SystemState) (c : CoreId)
       subst h
       exact SchedulerState.setCurrentOnCore_currentOnCore_self _ _ _
     · rw [if_neg hAff] at h; simp at h
+
+/-- WS-SM SM5.B.1 (plan §3.2, Theorem 3.2.1): on success the new current thread
+of core `c` is `tid`, which no reserved id is. -/
+theorem switchToThreadOnCore_sets_current (st : SystemState) (c : CoreId)
+    (tid : SeLe4n.ThreadId) (st' : SystemState) (h0 : tid ≠ ⟨0⟩)
+    (h : switchToThreadOnCore st c tid = .ok st') :
+    st'.scheduler.currentOnCore c = some tid := by
+  rw [switchToThreadOnCore_sets_current_norm st c tid st' h, SeLe4n.ThreadId.linkNorm_some _ h0]
 
 /-- WS-SM SM5.B.5 (plan §3.2): dequeue-on-dispatch — after the switch the new
 current thread of core `c` is *not* simultaneously in core `c`'s run queue. -/
@@ -552,7 +561,9 @@ theorem switchToThreadOnCore_establishes_queueCurrentConsistentOnCore
     (h : switchToThreadOnCore st c tid = .ok st') :
     queueCurrentConsistentOnCore st'.scheduler c := by
   unfold queueCurrentConsistentOnCore
-  rw [switchToThreadOnCore_sets_current st c tid st' h]
+  rw [switchToThreadOnCore_sets_current_norm st c tid st' h]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
   exact switchToThreadOnCore_runQueueOnCore_excludes_current st c tid st' h
 
 /-- WS-SM SM5.B (object frame): the switch's entire object-store footprint,
@@ -708,7 +719,9 @@ theorem switchToThreadOnCore_establishes_currentThreadValidOnCore
     (h : switchToThreadOnCore st c tid = .ok st') :
     currentThreadValidOnCore st' c := by
   unfold currentThreadValidOnCore
-  rw [switchToThreadOnCore_sets_current st c tid st' h]
+  rw [switchToThreadOnCore_sets_current_norm st c tid st' h]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
   -- Goal: `∃ tcb, st'.getTcb? tid = some tcb`.
   -- A successful switch requires `tid` to resolve to a TCB in the pre-state
   -- (the `getTcb? tid = none` arm is the `.error .schedulerInvariantViolation`
@@ -805,7 +818,9 @@ theorem switchToThreadOnCore_establishes_contextMatchesCurrentOnCore
   -- `st'.getTcb? tid = some tidTcb` (incoming framed) and `regsOnCore c = tidTcb.regContext`.
   obtain ⟨t', hgt, hE⟩ := switchToThreadOnCore_getTcb?_incoming st c tid st' tidTcb hTcb hInv h
   unfold contextMatchesCurrentOnCore
-  rw [switchToThreadOnCore_sets_current st c tid st' h]
+  rw [switchToThreadOnCore_sets_current_norm st c tid st' h]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
   simp only [hgt]
   rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hE]
   by_cases hself : st.scheduler.currentOnCore c = some tid

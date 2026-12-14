@@ -1936,7 +1936,7 @@ theorem deferResidentElsewhere_current_not_elsewhere (st : SystemState) (c : Cor
       cases hS : switchToThreadOnCore (restoreIncomingContextOnCore st c t) c (idleThreadId c) with
       | ok st' =>
         rw [hS] at hCur; simp only at hCur
-        rw [switchToThreadOnCore_sets_current _ c _ st' hS] at hCur
+        rw [switchToThreadOnCore_sets_current _ c _ st' (idleThreadId_ne_reserved c) hS] at hCur
         cases hCur
         rw [isIdleThreadId_idleThreadId] at hIdle; cases hIdle
       | error e =>

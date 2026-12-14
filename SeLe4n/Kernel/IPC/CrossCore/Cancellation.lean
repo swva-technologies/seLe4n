@@ -3453,7 +3453,7 @@ its pair or `some`. -/
 @[inline] def currentEffectivePrioCode (st : SystemState) (ec : CoreId) : Nat :=
   match st.scheduler.currentCode.get ec with
   | 0 => 0
-  | k + 1 =>
+  | k@(_ + 1) =>
     match st.getTcb? ⟨k⟩ with
     | some t => t.boostedPriority.val + 1
     | none => 0
@@ -3465,8 +3465,8 @@ def currentDeboostedFromCode (post : SystemState) (ec : CoreId) (curCode prioCod
   match prioCode, curCode with
   | 0, _ => false
   | _ + 1, 0 => false
-  | p + 1, k + 1 =>
-    post.scheduler.currentCode.get ec == k + 1 &&
+  | p + 1, k@(_ + 1) =>
+    post.scheduler.currentCode.get ec == k &&
       (match post.getTcb? ⟨k⟩ with
        | some t => decide (t.boostedPriority.val < p)
        | none => false)
@@ -3480,13 +3480,13 @@ theorem currentDeboostedFrom_eq_code (st post : SystemState) (ec : CoreId) :
   cases hc : st.scheduler.currentCode.get ec with
   | zero => rfl
   | succ k =>
-    simp only [SeLe4n.ThreadId.ofOptCode]
-    cases hT : st.getTcb? ⟨k⟩ with
+    simp only [SeLe4n.ThreadId.ofLinkCode, Nat.succ_ne_zero, ↓reduceIte]
+    cases hT : st.getTcb? ⟨k + 1⟩ with
     | none => rfl
     | some t =>
       unfold currentDeboostedFrom currentDeboostedFromCode
       simp only [resolveEffectivePrioDeadline_eq, TCB.boostedPriority]
-      rw [currentOnCore_beq_some]
+      rw [currentOnCore_beq_some, SeLe4n.ThreadId.linkIs_succ]
       rfl
 
 -- ============================================================================

@@ -1385,7 +1385,7 @@ theorem projectState_scheduler_current_cleared_when_high
     have hLHS : projectCurrent ctx observer
         { st with scheduler := st.scheduler.setCurrentOnCore bootCoreId none } = none := by
       simp only [projectCurrent, SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore,
-        PerCoreVector.get_set_eq, SeLe4n.ThreadId.ofOptCode_optCode]
+        PerCoreVector.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
     rw [hLHS]; unfold projectCurrent
     cases hSome : (st.scheduler.currentOnCore bootCoreId) with
     | none => rfl
@@ -1396,7 +1396,7 @@ theorem projectState_scheduler_current_cleared_when_high
     have hLHS : projectMachineRegs ctx observer
         { st with scheduler := st.scheduler.setCurrentOnCore bootCoreId none } = none := by
       simp only [projectMachineRegs, SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore,
-        PerCoreVector.get_set_eq, SeLe4n.ThreadId.ofOptCode_optCode]
+        PerCoreVector.get_set_eq, SeLe4n.ThreadId.linkCode_none, SeLe4n.ThreadId.ofLinkCode_zero]
     rw [hLHS]; unfold projectMachineRegs
     cases hSome : (st.scheduler.currentOnCore bootCoreId) with
     | none => rfl

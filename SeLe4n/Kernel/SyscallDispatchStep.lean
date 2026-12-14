@@ -196,8 +196,8 @@ theorem syscallDispatchCrossCoreStep_drains_physicalWrites (ctx : LabelingContex
   obtain ⟨outcome, st', h⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx execCore syscallId
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   refine ⟨outcome, st', h, ?_, ?_⟩ <;> rw [syscallDispatchCrossCoreStep_of_ok h]
-  · simp
-  · exact SystemState.toList_drainedPhysicalWrites _
+  · exact Architecture.clearPhysicalWrites_pending _
+  · dsimp only; exact SystemState.toList_drainedPhysicalWrites _
 
 /-- **WS-ZA ZA3.1 (the target is the committed state's)**: the restore target
 the step reports is the one its committed state names for the executing core.
@@ -220,7 +220,7 @@ theorem syscallDispatchCrossCoreStep_restoreTarget (ctx : LabelingContext)
   rfl
 
 /-- WS-ZA ZA4.7: the step's commit record with its current thread as its code
-(`SeLe4n.ThreadId.optCode`), the form the words step hands the entry: a scalar
+(`SeLe4n.ThreadId.linkCode`), the form the words step hands the entry: a scalar
 crosses the entry's effects where an optional thread would be a cell. -/
 @[inline] def currentAsCode :
     (PerCoreFlags × List CoreId × List Architecture.TlbInvalidation × (Nat × Nat) ×
@@ -229,7 +229,7 @@ crosses the entry's effects where an optional thread would be a cell. -/
     (PerCoreFlags × List CoreId × List Architecture.TlbInvalidation × (Nat × Nat) ×
       List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Nat)
-  | (a, b, c, d, e, f, g, h) => (a, b, c, d, e, f, g, SeLe4n.ThreadId.optCode h)
+  | (a, b, c, d, e, f, g, h) => (a, b, c, d, e, f, g, SeLe4n.ThreadId.linkCode h)
 
 /-- **The local successor on the caller's code** (0 for none), as the compiled
 step reads it: the caller's presence tested on its code, so the step builds no
@@ -243,7 +243,7 @@ step reads it: the caller's presence tested on its code, so the step builds no
 theorem scheduleLocalSuccessorFromCode_eq (callerCode : Nat) (post : SystemState)
     (execCore : CoreId) :
     scheduleLocalSuccessorFromCode callerCode post execCore =
-      PriorityInheritance.scheduleLocalSuccessorFrom (SeLe4n.ThreadId.ofOptCode callerCode)
+      PriorityInheritance.scheduleLocalSuccessorFrom (SeLe4n.ThreadId.ofLinkCode callerCode)
         post execCore := by
   rw [PriorityInheritance.scheduleLocalSuccessorFrom_eq_impl]
   unfold scheduleLocalSuccessorFromCode PriorityInheritance.scheduleLocalSuccessorFromImpl
@@ -316,9 +316,9 @@ theorem syscallDispatchCrossCoreStepWords_eq (ctx : LabelingContext)
   simp only [dropReturnedContextCallerOfCode_eq, contextReturnableAtEntryOfCode_eq,
     scheduleLocalSuccessorFromCode_eq,
     Architecture.stageCallerReturnFor_eq_words, SchedulerState.currentOnCore,
-    currentAsCode, SeLe4n.ThreadId.optCode_ofOptCode,
+    currentAsCode, SeLe4n.ThreadId.linkCode_ofLinkCode,
     Architecture.shootdownPostedOpsTaking_eq, Architecture.shootdownPostedOpsOfOne_eq,
     Architecture.shootdownPostedTargetsOne_eq]
-  rfl
+  simp only [reschedulePendingSnapshot, Architecture.shootdownRoundWindowFrom]
 
 end SeLe4n.Kernel

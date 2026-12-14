@@ -439,11 +439,18 @@ theorem switchToThreadOnCore_runQueueSwitchStage {st st' : SystemState} {c : Con
         · exact hne ((hD.current c' tid hc').1 c hq).2.symm
         · exact hne ((hD.current c tid hc).2.1 c' hc')
         · subst hI; exact hne (hD.idleHome c c' hc')
+      have hTid0 : tid ≠ ⟨0⟩ := by
+        rcases hSel hRf with hq | hc | hI
+        · exact RunQueue.ne_reserved_of_mem
+            (RunQueue.mem_iff_contains.mpr (by rw [← (hRf c).queuedOn]; exact hq))
+        · intro h; subst h; unfold SchedulerState.currentOnCore at hc
+          exact SeLe4n.ThreadId.ofLinkCode_ne_reserved _ hc
+        · subst hI; exact Kernel.idleThreadId_ne_reserved c
       refine SystemState.currentDequeuedUniqueExcept_of_dispatch (c := c) (new := some tid) hD he
         (fun c' => ?_) (fun t ht => ?_) (fun c0 h0 => ?_) (fun c' x hq => ?_) (hM hInv)
       · rw [hS]
         by_cases hc : c' = c
-        · subst hc; simp
+        · subst hc; simp [SeLe4n.ThreadId.linkNorm_some _ hTid0]
         · rw [if_neg hc, SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]
           unfold SchedulerState.currentOnCore
           rw [SystemState.runRemoveOnCore_current]
@@ -1485,7 +1492,8 @@ theorem scheduleEffectiveOnCore_runQueueDispatchStage {st st' : SystemState}
             (by simp; rfl) (by simp; rfl) (fun c' => ?_) (fun hRf => .inl ?_)
             (by simp only [restoreIncomingContextOnCore_scheduler]; rfl)
         · by_cases hc : c' = c
-          · subst hc; simp
+          · subst hc
+            simp [SeLe4n.ThreadId.linkNorm_some _ (chooseThreadEffectiveOnCore_some_ne_reserved _ _ _ hChoose)]
           · rw [if_neg hc]
             simp only [SchedulerState.clearReschedulePendingOnCore_currentOnCore]
             rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)]

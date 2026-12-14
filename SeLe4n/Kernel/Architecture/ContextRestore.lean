@@ -211,7 +211,7 @@ the writes. -/
     (c : CoreId) (tag w0 w1 w2 w3 w4 w5 : UInt64) : SystemState :=
   if tag = 0 then
     match callerCode with
-    | k + 1 =>
+    | k@(_ + 1) =>
       let tid : SeLe4n.ThreadId := ⟨k⟩
       -- The current-thread test reads `post` before either write, so the
       -- writes find the state exclusive.
@@ -224,22 +224,22 @@ the writes. -/
     | 0 => post
   else if tag = 4 then
     match callerCode with
-    | k + 1 =>
+    | k@(_ + 1) =>
       let tid : SeLe4n.ThreadId := ⟨k⟩
       if (post.scheduler.currentOnCore c).isEqSome tid then rewindCurrentCallerToSvc post c tid
       else rewindCallerToSvc post tid
     | 0 => post
   else post
 
-theorem stageCallerReturnFor_eq_words (caller? : Option SeLe4n.ThreadId) (post : SystemState)
+theorem stageCallerReturnFor_eq_words (callerCode : Nat) (post : SystemState)
     (c : CoreId) (o : SyscallOutcome) :
-    stageCallerReturnFor caller? post c o =
-      stageCallerReturnWords (SeLe4n.ThreadId.optCode caller?) post c o.words.1 o.words.2.1 o.words.2.2.1
+    stageCallerReturnFor (SeLe4n.ThreadId.ofLinkCode callerCode) post c o =
+      stageCallerReturnWords callerCode post c o.words.1 o.words.2.1 o.words.2.2.1
         o.words.2.2.2.1 o.words.2.2.2.2.1 o.words.2.2.2.2.2.1 o.words.2.2.2.2.2.2 := by
   rw [stageCallerReturnFor_eq_impl]
-  cases o <;> cases caller? <;>
+  cases o <;> cases callerCode <;>
     simp only [stageCallerReturnForImpl, stageCallerReturnWords, SyscallOutcome.words,
-      SeLe4n.ThreadId.optCode,
+      SeLe4n.ThreadId.ofLinkCode, Nat.succ_ne_zero,
       SyscallOutcome.tagWord, SyscallOutcome.mailboxFrame, ↓reduceIte, stageCurrentCallerReturn,
       writeReturnFrameToTcb, SeLe4n.Model.TCB.withReturnFrame, stageFrameRegs,
       SeLe4n.RegisterFile.stageReturnFrame, stageReturnWords,

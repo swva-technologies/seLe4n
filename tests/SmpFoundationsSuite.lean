@@ -398,7 +398,7 @@ example (coreId : UInt64) :
           SeLe4n.Kernel.Concurrency.releaseSwitchedFpOwnerOnCore c
           SeLe4n.Platform.FFI.restoreTrapFrameParts kind context tableBase asid
           SeLe4n.Kernel.Concurrency.recordCommittedCurrentThreadHw
-            (some (c, SeLe4n.ThreadId.ofOptCode code))) :=
+            (some (c, SeLe4n.ThreadId.ofLinkCode code))) :=
   SeLe4n.Kernel.secondaryKernelMain_def coreId
 -- Concrete-instance checks at each secondary context id (1, 2, 3) and
 -- the boot-core context id (0): the seam identity holds at every core.

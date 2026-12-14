@@ -919,7 +919,7 @@ left them (ZA5.2): writing the slot's own value back rebuilt it from a
 decoded `Option`, and the scheduler record with it. -/
 def runDescheduleOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     SystemState :=
-  if st.scheduler.currentCode.get c == t.val + 1 then
+  if SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) t then
     let st' := st.runRemoveOnCore c t
     { st' with
         scheduler := SchedulerState.markReschedulePendingOnCoreIf
@@ -930,15 +930,14 @@ def runDescheduleOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId
     @runDescheduleOnCore = @runDescheduleOnCoreImpl := by
   funext st c t
   unfold runDescheduleOnCore runDescheduleOnCoreImpl
-  by_cases h : st.scheduler.currentCode.get c = t.val + 1
-  · have hs : st.scheduler.currentOnCore c = some t := by
-      simp [SchedulerState.currentOnCore, h]
-    simp [h, hs]
-  · have hs : (st.scheduler.currentOnCore c = some t) = False := by
-      simp [SchedulerState.currentOnCore, h]
-    have hb : (st.scheduler.currentOnCore c == some t) = false := by
-      simp [SchedulerState.currentOnCore, h]
-    have hd : (st.scheduler.currentCode.get c == t.val + 1) = false := by simp [h]
+  by_cases hs : st.scheduler.currentOnCore c = some t
+  · have hl := (SchedulerState.currentOnCore_eq_some_iff _ _ _).mp hs
+    simp [hs, hl]
+  · have hd : SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) t = false := by
+      cases h' : SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) t
+      · rfl
+      · exact absurd ((SchedulerState.currentOnCore_eq_some_iff _ _ _).mpr h') hs
+    have hb : (st.scheduler.currentOnCore c == some t) = false := by simp [hs]
     simp only [hs, hb, hd, if_false, Bool.false_eq_true]
     have hc : (st.runRemoveOnCore c t).scheduler.currentCode = st.scheduler.currentCode := by
       rw [runRemoveOnCore_scheduler]; rfl
@@ -949,7 +948,7 @@ def runDescheduleOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId
       simp only [SchedulerState.markReschedulePendingOnCoreIf,
         SchedulerState.setReschedulePendingOnCore, SchedulerState.reschedulePendingOnCore,
         SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore, Bool.or_false,
-        SeLe4n.ThreadId.optCode_ofOptCode, ← hc]
+        SeLe4n.ThreadId.linkCode_ofLinkCode, ← hc]
       have h1 : st'.scheduler.currentCode.set c.val (st'.scheduler.currentCode.get c) c.isLt =
           st'.scheduler.currentCode := by
         apply Vector.ext; intro i hi
@@ -1376,7 +1375,8 @@ theorem RunQueueStage.runDescheduleOnCore (st : SystemState) (c : CoreId)
         rw [SchedulerState.setCurrentOnCore_currentOnCore_self] at h'
         split at h'
         · cases h'
-        · simpa only [SchedulerState.currentOnCore, runRemoveOnCore_current] using h'
+        · simpa only [SchedulerState.currentOnCore, runRemoveOnCore_current,
+            SeLe4n.ThreadId.linkNorm_ofLinkCode] using h'
       · rwa [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc)] at h'))
 
 theorem runEnqueueOnCore_current (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
@@ -1476,8 +1476,9 @@ theorem runDescheduleOnCore_currentOnCore (st : SystemState) (c : CoreId) (t : S
   · subst hc
     rw [SchedulerState.setCurrentOnCore_currentOnCore_self]
     by_cases h : st.scheduler.currentOnCore c' = some t
-    · rw [if_pos h, if_pos ⟨rfl, h⟩]
+    · rw [if_pos h, if_pos ⟨rfl, h⟩]; rfl
     · rw [if_neg h, if_neg (fun h' => h h'.2)]
+      exact SchedulerState.linkNorm_currentOnCore _ _
   · rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc),
       if_neg (fun h => hc h.1)]
     simp only [SchedulerState.currentOnCore, runRemoveOnCore_current]
@@ -1498,7 +1499,7 @@ theorem runDescheduleOnCore_currentOnCore_of_current (st : SystemState) (c : Cor
   simp only [SchedulerState.markReschedulePendingOnCoreIf_currentOnCore]
   by_cases hc : c' = c
   · subst hc
-    rw [SchedulerState.setCurrentOnCore_currentOnCore_self, if_pos hCur, if_pos rfl]
+    rw [SchedulerState.setCurrentOnCore_currentOnCore_self, if_pos hCur, if_pos rfl]; rfl
   · rw [SchedulerState.setCurrentOnCore_currentOnCore_ne _ _ _ _ (Ne.symm hc), if_neg hc]
     simp only [SchedulerState.currentOnCore, runRemoveOnCore_current]
 

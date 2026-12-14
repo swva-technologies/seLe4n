@@ -178,7 +178,7 @@ def perCoreRescheduleEntry (coreId : UInt64) : BaseIO Unit :=
     Platform.FFI.completeIcacheMaintenance icache
     Concurrency.releaseSwitchedFpOwnerOnCore c
     Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-    Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))
+    Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))
 
 /-- **WS-SM SM5.C.5** structural marker: `perCoreRescheduleEntry` unfolds to
 the atomic commit of the bracketed reschedule step followed by the HAL
@@ -221,7 +221,7 @@ theorem perCoreRescheduleEntry_def (coreId : UInt64) :
         Platform.FFI.completeIcacheMaintenance icache
         Concurrency.releaseSwitchedFpOwnerOnCore c
         Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) :=
+        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) :=
   rfl
 
 end SeLe4n.Kernel

@@ -293,7 +293,9 @@ theorem switchToThreadOnCore_contextMatches_of_ne {st st' : SystemState} {c : Co
   obtain ⟨tidTcb, hTcb⟩ := hPre
   obtain ⟨t', hgt, hE⟩ := switchToThreadOnCore_getTcb?_incoming st c tid st' tidTcb hTcb hInv h
   unfold contextMatchesCurrentOnCore
-  rw [switchToThreadOnCore_sets_current st c tid st' h]
+  rw [switchToThreadOnCore_sets_current_norm st c tid st' h]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
   simp only [hgt]
   rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hE,
     switchToThreadOnCore_machine_regsOnCore_self st c tid st' tidTcb hTcb hInv hself h]
@@ -322,14 +324,15 @@ theorem handleRescheduleSgiOnCore_currentFreeOrMatched {e : CoreId} {base s s' :
     · split at h
       · rename_i sSw hSw
         rw [Except.ok.injEq] at h; subst h
-        have hC := switchToThreadOnCore_sets_current _ _ _ sSw hSw
+        have hC := switchToThreadOnCore_sets_current_norm _ _ _ sSw hSw
         show currentFreeOrMatched e base sSw
         intro t ht
         rw [hC] at ht
+        have ht' := SeLe4n.ThreadId.of_linkNorm_eq_some ht
         by_cases hself : s.scheduler.currentOnCore e = some t
         · exact .inl (hF t hself)
         · exact .inr (switchToThreadOnCore_contextMatches_of_ne hInv
-            (by rw [Option.some.inj ht]; exact hself) hSw)
+            (by rw [Option.some.inj ht']; exact hself) hSw)
       · split at h
         · rw [Except.ok.injEq] at h; subst h
           exact fun _ _ => .inr (dropCurrentOnCore_contextMatchesCurrentOnCore s e)

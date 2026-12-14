@@ -721,8 +721,13 @@ is answered.  A receiver whose buffer does not resolve has none read. -/
 reads them): a sender's three `caps_or_badges` words, adjacent in its IPC
 buffer, so one page, captured into the core's buffer from pair `idx` as one
 run when its message-info word `msgInfo` names an extra capability; the next
-free pair is answered.  A sender whose buffer does not resolve has none read. -/
-@[inline] def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
+free pair is answered.  A sender whose buffer does not resolve has none read.
+Out of line: the entry calls it for its caller and for the sender a receive
+takes, so one copy serves both, and the constants it reads belong to a function
+the entry reaches.  Inlined, the compiler hoisted those constants under this
+declaration's name, which then outlived the inlining in the linked image.  Its
+arguments and answer are scalars, so the call builds nothing. -/
+def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
     (idx : Nat) : BaseIO Nat :=
   if (msgInfo >>> 7) &&& 0x3 == 0 then pure idx else
   match Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
@@ -1047,7 +1052,7 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
   -- when the syscall vacated the core), and a syscall that left the core
   -- vacated clears the mirror rather than leaving it naming a blocked caller.
   Concurrency.recordCommittedCurrentThreadHw
-    (some (execCore, SeLe4n.ThreadId.ofOptCode rest.2.2.2.2.2.2.2))
+    (some (execCore, SeLe4n.ThreadId.ofLinkCode rest.2.2.2.2.2.2.2))
   -- WS-RA: the export's scalar return is the outcome tag (0 = the mailbox
   -- frame is the caller's return; 1 = the caller blocked, no frame; 2 = the
   -- caller faulted at the seam, no frame — PR #887 review round 5; since WS-BP
@@ -1104,7 +1109,7 @@ theorem syscallDispatchCrossCoreEntry_def :
         Platform.FFI.restoreTrapFrameParts restoreKind restoreContext restoreTableBase
           restoreAsid
         Concurrency.recordCommittedCurrentThreadHw
-          (some (execCore, SeLe4n.ThreadId.ofOptCode rest.2.2.2.2.2.2.2))
+          (some (execCore, SeLe4n.ThreadId.ofLinkCode rest.2.2.2.2.2.2.2))
         pure tag) := rfl
 
 /-- **WS-SM SM8.B** (PR #861 review rounds 39/41): the gating argument's

@@ -478,7 +478,8 @@ theorem removeRunnable_preserves_projection
   have hCur : projectCurrent ctx observer (removeRunnable st tid) = projectCurrent ctx observer st := by
     simp only [projectCurrent, hS,
       SchedulerState.markReschedulePendingOnCoreIf_currentOnCore,
-      SchedulerState.setCurrentOnCore_currentOnCore_self]
+      SchedulerState.setCurrentOnCore_currentOnCore_self, SeLe4n.ThreadId.linkNorm_ite,
+      SeLe4n.ThreadId.linkNorm_none, SchedulerState.linkNorm_currentOnCore]
     cases hC : st.scheduler.currentOnCore bootCoreId with
     | none => simp
     | some x =>
@@ -510,7 +511,8 @@ theorem removeRunnable_preserves_projection
     rw [hD]
     simp only [projectMachineRegs, hS,
       SchedulerState.markReschedulePendingOnCoreIf_currentOnCore,
-      SchedulerState.setCurrentOnCore_currentOnCore_self]
+      SchedulerState.setCurrentOnCore_currentOnCore_self, SeLe4n.ThreadId.linkNorm_ite,
+      SeLe4n.ThreadId.linkNorm_none, SchedulerState.linkNorm_currentOnCore]
     cases hC : st.scheduler.currentOnCore bootCoreId with
     | none => simp
     | some x =>

@@ -1074,7 +1074,7 @@ pub extern "C" fn ffi_per_core_current_thread(core_id: u64) -> u64 {
 
 /// The remote-core stall's check of one core (seL4's `remoteTCBStall`):
 /// called by every committing entry after its commit, under the kernel-entry
-/// lock, once per other core with the thread code (`0` none, `tid + 1`) the
+/// lock, once per other core with the thread link word (`0` none, else the id) the
 /// committed state runs there.  When that is not what the core last decided
 /// to run (its `PER_CPU_CURRENT_THREAD` record), the commit took a thread off
 /// it: the core is asked to reschedule before it next returns to EL0 and,

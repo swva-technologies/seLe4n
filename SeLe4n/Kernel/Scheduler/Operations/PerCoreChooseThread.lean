@@ -1338,6 +1338,30 @@ theorem chooseThreadEffectiveOnCore_eq_some_imp_walks_some
       subst h
       exact ⟨tp, td, rfl⟩
 
+/-- The chosen thread is no reserved id: it is read off a walk of the run-queue
+links, which stops at the empty word. -/
+theorem chooseThreadEffectiveOnCore_some_ne_reserved
+    (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
+    (h : chooseThreadEffectiveOnCore st c = .ok (some tid)) : tid ≠ ⟨0⟩ := by
+  obtain ⟨p, d, hW⟩ := chooseThreadEffectiveOnCore_eq_some_imp_walks_some st c tid h
+  unfold chooseBestInWalksEffective at hW
+  have hMem : tid ∈ st.runMaxBucketWalk c ∨ tid ∈ st.runQueueWalk c := by
+    cases hMax : chooseBestRunnableInDomainEffective st (st.runMaxBucketWalk c)
+        (st.scheduler.activeDomainOnCore c) none with
+    | error e => rw [hMax] at hW; simp at hW
+    | ok val =>
+      cases val with
+      | some r =>
+        rw [hMax] at hW
+        simp only [Except.ok.injEq, Option.some.injEq] at hW
+        rw [hW] at hMax
+        exact Or.inl (chooseBestRunnableEffective_result_props st _ _ tid p d hMax).1
+      | none =>
+        rw [hMax] at hW
+        exact Or.inr (chooseBestRunnableEffective_result_props st _ _ tid p d hW).1
+  intro e; subst e
+  rcases hMem with hm | hm <;> exact SeLe4n.Kernel.LinkedQueue.ne_zero_of_mem_walk hm rfl
+
 /-- ...and, where the links agree with the queue, of the queue's own scan. -/
 theorem chooseThreadEffectiveOnCore_eq_some_imp_bucket_some
     (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)

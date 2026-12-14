@@ -92,13 +92,13 @@ theorem switchToThreadOnCore_delivers_readReturnFrame (st : SystemState) (c : Co
     (tid : SeLe4n.ThreadId) (tcb : TCB) (st' : SystemState)
     (hInv : st.objects.invExt) (hTcb : st.getTcb? tid = some tcb)
     (hNe : st.scheduler.currentOnCore c ≠ some tid)
-    (hIdle : isIdleThreadId tid = false)
+    (hIdle : isIdleThreadId tid = false) (h0 : tid ≠ ⟨0⟩)
     (h : switchToThreadOnCore st c tid = .ok st') :
     (restoreTargetOnCore st' c).deliveredFrame? = some (readReturnFrame st tid) := by
   have hSame := switchToThreadOnCore_getTcb?_ne_current st c tid tid st' hInv hNe h
   rw [hTcb] at hSame
   obtain ⟨t', h', hE⟩ := TCB.exists_of_map_withoutRunLinks_eq hSame
-  have hCur := switchToThreadOnCore_sets_current st c tid st' h
+  have hCur := switchToThreadOnCore_sets_current st c tid st' h0 h
   rw [restoreTargetOnCore_deliveredFrame st' c tid t' hCur hIdle h']
   simp only [readReturnFrame, h', hTcb, TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hE]
 
@@ -109,13 +109,13 @@ theorem switchToThreadOnCore_delivers_context (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (st' : SystemState)
     (hInv : st.objects.invExt) (hTcb : st.getTcb? tid = some tcb)
     (hNe : st.scheduler.currentOnCore c ≠ some tid)
-    (hIdle : isIdleThreadId tid = false)
+    (hIdle : isIdleThreadId tid = false) (h0 : tid ≠ ⟨0⟩)
     (h : switchToThreadOnCore st c tid = .ok st') :
     (restoreTargetOnCore st' c).context = tcb.registerContext := by
   have hSame := switchToThreadOnCore_getTcb?_ne_current st c tid tid st' hInv hNe h
   rw [hTcb] at hSame
   obtain ⟨t', h', hE⟩ := TCB.exists_of_map_withoutRunLinks_eq hSame
-  have hCur := switchToThreadOnCore_sets_current st c tid st' h
+  have hCur := switchToThreadOnCore_sets_current st c tid st' h0 h
   rw [restoreTargetOnCore_user st' c tid t' hCur hIdle h']
   exact TCB.proj_eq_of_withoutRunLinks_eq TCB.registerContext hE
 
@@ -127,7 +127,7 @@ theorem restoreToReadyCancelled_then_switch_resumes_at_restartPc
     (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) (tcb : TCB) (st' : SystemState)
     (hInv : st.objects.invExt) (hTcb : st.getTcb? tid = some tcb)
     (hNe : (restoreToReadyCancelled st tid).scheduler.currentOnCore c ≠ some tid)
-    (hIdle : isIdleThreadId tid = false)
+    (hIdle : isIdleThreadId tid = false) (h0 : tid ≠ ⟨0⟩)
     (h : switchToThreadOnCore (restoreToReadyCancelled st tid) c tid = .ok st') :
     (restoreTargetOnCore st' c).context.pc = tcb.restartPc ∧
       (restoreTargetOnCore st' c).deliveredFrame? = some (readReturnFrame st tid) := by
@@ -136,9 +136,9 @@ theorem restoreToReadyCancelled_then_switch_resumes_at_restartPc
   have hT' : (restoreToReadyCancelled st tid).getTcb? tid = some tcb.restoredToRestart := by
     rw [restoreToReadyCancelled_tcb st tid hInv, hTcb]; rfl
   refine ⟨?_, ?_⟩
-  · rw [switchToThreadOnCore_delivers_context _ c tid _ st' hInv' hT' hNe hIdle h]
+  · rw [switchToThreadOnCore_delivers_context _ c tid _ st' hInv' hT' hNe hIdle h0 h]
     rfl
-  · rw [switchToThreadOnCore_delivers_readReturnFrame _ c tid _ st' hInv' hT' hNe hIdle h]
+  · rw [switchToThreadOnCore_delivers_readReturnFrame _ c tid _ st' hInv' hT' hNe hIdle h0 h]
     simp only [readReturnFrame, hT', hTcb]
     rfl
 
@@ -187,11 +187,11 @@ theorem abortPendingIpcOnEndpoint_then_switch_delivers_timeoutFrame
     (hStep : abortPendingIpcOnEndpoint epId isRecvQ tid st = .ok st')
     (hTcb : st'.getTcb? tid = some tcb)
     (hNe : st'.scheduler.currentOnCore c ≠ some tid)
-    (hIdle : isIdleThreadId tid = false)
+    (hIdle : isIdleThreadId tid = false) (h0 : tid ≠ ⟨0⟩)
     (h : switchToThreadOnCore st' c tid = .ok st'') :
     (restoreTargetOnCore st'' c).deliveredFrame? = some timeoutFrame := by
   rw [switchToThreadOnCore_delivers_readReturnFrame st' c tid tcb st''
-      (abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hStep) hTcb hNe hIdle h,
+      (abortPendingIpcOnEndpoint_preserves_objects_invExt _ _ _ _ _ hInv hStep) hTcb hNe hIdle h0 h,
     abortPendingIpcOnEndpoint_readReturnFrame epId isRecvQ tid st st' hInv hStep]
 
 end SeLe4n.Kernel

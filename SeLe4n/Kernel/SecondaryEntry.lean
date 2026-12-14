@@ -174,7 +174,7 @@ theorem secondaryKernelMain_def (coreId : UInt64) :
         Platform.FFI.completeIcacheMaintenance icache
         Concurrency.releaseSwitchedFpOwnerOnCore c
         Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) :=
+        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) :=
   rfl
 
 end SeLe4n.Kernel

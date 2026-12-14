@@ -175,7 +175,7 @@ def perCoreTimerTickEntry (coreId : UInt64) : BaseIO Unit :=
     Platform.FFI.completeIcacheMaintenance icache
     Concurrency.releaseSwitchedFpOwnerOnCore c
     Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-    Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))
+    Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))
 
 /-- **WS-SM SM5.I** structural marker: `perCoreTimerTickEntry` unfolds to the
 bracketed-step-then-shadow-advance-then-fire-SGIs driver.  Pins the entry's body
@@ -222,7 +222,7 @@ theorem perCoreTimerTickEntry_def (coreId : UInt64) :
         Platform.FFI.completeIcacheMaintenance icache
         Concurrency.releaseSwitchedFpOwnerOnCore c
         Platform.FFI.restoreTrapFrameParts kind context tableBase asid
-        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofOptCode code))) :=
+        Concurrency.recordCommittedCurrentThreadHw (some (c, SeLe4n.ThreadId.ofLinkCode code))) :=
   rfl
 
 end SeLe4n.Kernel

@@ -184,9 +184,6 @@ field stored as a code and read through `ofOptCode` has exactly the values the
   | zero => simp [ofOptCode]
   | succ k => cases t; simp [ofOptCode]
 
-theorem optCode_injective {a b : Option ThreadId} (h : optCode a = optCode b) : a = b := by
-  rw [← ofOptCode_optCode a, h, ofOptCode_optCode]
-
 /-- A link to a thread as one word, as seL4 stores a pointer: `0` for none (the
 reserved id, `isReserved`, never names a thread), the id itself otherwise.  The
 link is read and written with no arithmetic, so a compiled read of a stored link
@@ -238,9 +235,23 @@ theorem linkNorm_of_ne (o : Option ThreadId) (h : o ≠ some ⟨0⟩) : linkNorm
 @[simp] theorem linkNorm_ofLinkCode (n : Nat) : linkNorm (ofLinkCode n) = ofLinkCode n := by
   simp [linkNorm]
 
+/-- A stored thread reads back as itself or, at the reserved id, as none. -/
+theorem linkNorm_some_cases (t : ThreadId) : linkNorm (some t) = none ∨ linkNorm (some t) = some t := by
+  rcases t with ⟨_ | k⟩
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+@[simp] theorem linkNorm_ite (p : Prop) [Decidable p] (a b : Option ThreadId) :
+    linkNorm (if p then a else b) = if p then linkNorm a else linkNorm b := by
+  split <;> rfl
+
 /-- Whether link word `n` names thread `t`: present and equal to its id,
 compared with no arithmetic. -/
 @[inline] def linkIs (n : Nat) (t : ThreadId) : Bool := n != 0 && n == t.val
+
+/-- Against a thread off the reserved id the link test is a plain comparison. -/
+theorem linkIs_succ (n k : Nat) : linkIs n ⟨k + 1⟩ = (n == k + 1) := by
+  unfold linkIs; cases n <;> simp
 
 theorem ofLinkCode_eq_some_iff (n : Nat) (t : ThreadId) :
     ofLinkCode n = some t ↔ linkIs n t = true := by

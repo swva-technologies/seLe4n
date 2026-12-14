@@ -156,11 +156,17 @@ def contextSwitchState (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile
     The contract validates that the combined register-file load + scheduler
     update is admissible. For the RPi5 production contract, this succeeds
     when the loaded registers match the new thread's TCB context
-    (`registerContextStablePred`). -/
+    (`registerContextStablePred`).
+
+    Thread id 0 is the reserved "no thread" link value (the scheduler's
+    current word stores the id itself, 0 = none, as seL4 stores NULL), so a
+    switch to it is refused as an invalid context before the contract is
+    consulted: no switch can name a thread the current word cannot hold. -/
 def adapterContextSwitch
     (contract : RuntimeBoundaryContract)
     (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile) : Kernel Unit :=
   fun st =>
+    if newTid.val = 0 then .error (mapAdapterError .invalidContext) else
     let st' := contextSwitchState newTid newRegs st
     letI : Decidable (contract.registerContextStable st st') :=
       contract.registerContextStableDecidable st st'
@@ -173,11 +179,12 @@ def adapterContextSwitch
 theorem adapterContextSwitch_error_unsupportedBinding
     (contract : RuntimeBoundaryContract)
     (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile)
-    (st : SystemState)
+    (st : SystemState) (h0 : newTid ≠ ⟨0⟩)
     (hReject : ¬ contract.registerContextStable st (contextSwitchState newTid newRegs st)) :
     adapterContextSwitch contract newTid newRegs st =
       .error (mapAdapterError .unsupportedBinding) := by
-  simp [adapterContextSwitch, hReject]
+  have hv : newTid.val ≠ 0 := fun h => h0 (by cases newTid; simp_all)
+  simp [adapterContextSwitch, hReject, hv]
 
 theorem adapterReadMemory_ok_returns_machine_byte
     (contract : RuntimeBoundaryContract)

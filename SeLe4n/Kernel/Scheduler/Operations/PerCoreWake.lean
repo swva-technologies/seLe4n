@@ -882,7 +882,8 @@ theorem handleRescheduleSgiOnCore_switches_current (st : SystemState) (c : CoreI
     subst h
     rw [SystemState.clearReschedulePendingOnCore_scheduler,
       SchedulerState.clearReschedulePendingOnCore_currentOnCore]
-    exact switchToThreadOnCore_sets_current st c tid sSw hSw
+    exact switchToThreadOnCore_sets_current st c tid sSw
+      (chooseThreadEffectiveOnCore_some_ne_reserved st c tid hc) hSw
 
 /-- WS-SM SM5.C.5 (preservation): the SGI handler preserves the RobinHood
 object-store invariant — the idle and keep-current branches are the identity,
@@ -1265,7 +1266,8 @@ theorem handleRescheduleSgiOnCore_preserves_currentThreadInActiveDomainOnCore
         obtain ⟨tidTcb, hTcb⟩ := hPre
         have hDomEq : tidTcb.domain = st.scheduler.activeDomainOnCore c :=
           chooseThreadEffectiveOnCore_respects_activeDomain st c tid tidTcb hChoose hTcb
-        have hCur := switchToThreadOnCore_sets_current st c tid sSw hSwitch
+        have hCur := switchToThreadOnCore_sets_current st c tid sSw
+          (chooseThreadEffectiveOnCore_some_ne_reserved st c tid hChoose) hSwitch
         have hAct := switchToThreadOnCore_activeDomainOnCore_eq st c tid sSw c hSwitch
         obtain ⟨tcb', hg, hdom⟩ :=
           switchToThreadOnCore_getTcb?_domain st c tid tid tidTcb sSw hInv hTcb hSwitch

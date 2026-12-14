@@ -85,6 +85,14 @@ theorem idleThreadId_ne {c₁ c₂ : CoreId}
     (h : c₁ ≠ c₂) : idleThreadId c₁ ≠ idleThreadId c₂ :=
   fun hEq => h (idleThreadId_injective hEq)
 
+/-- No idle thread is the reserved id, so a core running its idle thread holds a
+link word that names it. -/
+@[simp] theorem idleThreadId_ne_reserved (c : CoreId) : idleThreadId c ≠ ⟨0⟩ := by
+  intro h
+  have := congrArg SeLe4n.ThreadId.val h
+  simp only [idleThreadId, SeLe4n.ThreadId.ofNat, idleThreadIdBase] at this
+  omega
+
 /-- **WS-SM SM4.G**: distinct cores get distinct idle-thread `ObjId`s
     (the object-store key form of `idleThreadId_ne`). -/
 theorem idleThreadId_toObjId_ne {c₁ c₂ : CoreId}

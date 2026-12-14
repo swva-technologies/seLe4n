@@ -148,9 +148,11 @@ theorem scheduleEffectiveOnCore_current_isSome {st st' : SystemState} {c : CoreI
     unfold idleFallbackOnCore
     rw [if_pos (by rw [idleDispatchableOnCore_saveOutgoingContextOnCore st c hInv]; exact hIdle)]
     simp
-  · split at h
+  · rename_i tid hC
+    split at h
     · split at h
-      · cases h; simp
+      · cases h
+        simp [SeLe4n.ThreadId.linkNorm_some _ (chooseThreadEffectiveOnCore_some_ne_reserved st c tid hC)]
       · cases h
     · cases h
 
@@ -170,7 +172,7 @@ theorem scheduleEffectiveOnCore_idle_only_when_none {st st' : SystemState} {c : 
     split at h
     · split at h
       · cases h
-        simp at hIdle
+        simp [SeLe4n.ThreadId.linkNorm_some _ (chooseThreadEffectiveOnCore_some_ne_reserved st c tid hC)] at hIdle
         subst hIdle
         have hMem := chooseThreadEffectiveOnCore_some_mem_runQueueOnCore st c _ hR hC
         rw [RunQueue.mem_toList_iff_mem, RunQueue.mem_iff_contains, ← hR.queuedOn] at hMem

@@ -149,13 +149,16 @@ theorem scheduleEffectiveOnCore_currentNone_imp_chooseEffectiveNone (st : System
   split at hEff
   · exact absurd hEff (by simp)
   · rename_i heq; exact heq
-  · exfalso
+  · rename_i tid hC
+    exfalso
     split at hEff
     · split at hEff
       · simp only [Except.ok.injEq] at hEff
         subst hEff
         rw [SchedulerState.clearReschedulePendingOnCore_currentOnCore,
-          SchedulerState.setCurrentOnCore_currentOnCore_self] at hcur
+          SchedulerState.setCurrentOnCore_currentOnCore_self,
+          SeLe4n.ThreadId.linkNorm_some _
+            (chooseThreadEffectiveOnCore_some_ne_reserved st c tid hC)] at hcur
         exact absurd hcur (by simp)
       · exact absurd hEff (by simp)
     · exact absurd hEff (by simp)

@@ -933,7 +933,7 @@ theorem idleFallbackOnCore_establishes_currentThreadValidOnCore (st : SystemStat
       obtain ⟨t', h', _⟩ := (dispatchIdleOnCore_objectsAgreeOffRunLinks st c).getTcb?_some hres
       exact ⟨t', h'⟩
   · unfold currentThreadValidOnCore
-    simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
+    simp only [SchedulerState.setCurrentOnCore_currentOnCore_self, SeLe4n.ThreadId.linkNorm_none]
 
 /-- WS-SM SM5.E: the idle fallback establishes dequeue-on-dispatch consistency —
 the idle arm dequeues idle before making it current; the `none` arm is vacuous. -/
@@ -945,7 +945,7 @@ theorem idleFallbackOnCore_establishes_queueCurrentConsistentOnCore (st : System
     simp only [dispatchIdleOnCore_currentOnCore, dispatchIdleOnCore_runQueueOnCore]
     exact RunQueue.not_mem_remove_toList _ (idleThreadId c)
   · unfold queueCurrentConsistentOnCore
-    simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
+    simp only [SchedulerState.setCurrentOnCore_currentOnCore_self, SeLe4n.ThreadId.linkNorm_none]
 
 /-- WS-SM SM5.E: the idle fallback establishes current-in-active-domain — the idle
 arm's domain matches (the `idleDispatchableOnCore` gate checks it); the `none` arm
@@ -965,7 +965,7 @@ theorem idleFallbackOnCore_establishes_currentThreadInActiveDomainOnCore (st : S
       rw [hres] at hd; simp only [Bool.and_eq_true] at hd
       simp only [h', TCB.proj_eq_of_withoutRunLinks_eq TCB.domain hE]; simpa using hd.1
   · unfold currentThreadInActiveDomainOnCore
-    simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
+    simp only [SchedulerState.setCurrentOnCore_currentOnCore_self, SeLe4n.ThreadId.linkNorm_none]
 
 /-- WS-SM SM5.I (the register-bank payoff, idle case): dispatching idle
 **establishes** `contextMatchesCurrentOnCore` — core `c`'s bank holds the (just
@@ -998,7 +998,7 @@ theorem idleFallbackOnCore_establishes_contextMatchesCurrentOnCore (st : SystemS
   · rename_i hd
     exact dispatchIdleOnCore_establishes_contextMatchesCurrentOnCore st c hd
   · unfold contextMatchesCurrentOnCore
-    simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
+    simp only [SchedulerState.setCurrentOnCore_currentOnCore_self, SeLe4n.ThreadId.linkNorm_none]
 
 /-- WS-SM SM5.D.5 (preservation): the per-core budget-aware reschedule preserves
 the object-store invariant (save-outgoing insert + restore-incoming register-only
@@ -1739,7 +1739,8 @@ theorem scheduleEffectiveOnCore_establishes_currentThreadValidOnCore (st : Syste
         · simp only [Except.ok.injEq] at hStep; subst hStep
           unfold currentThreadValidOnCore
           simp only [SchedulerState.clearReschedulePendingOnCore_currentOnCore,
-            SchedulerState.setCurrentOnCore_currentOnCore_self]
+            SchedulerState.setCurrentOnCore_currentOnCore_self,
+            SeLe4n.ThreadId.linkNorm_some _ (chooseThreadEffectiveOnCore_some_ne_reserved st c tid hCh)]
           exact scheduleEffectiveOnCore_getTcb?_isSome st c _ tid hInv hCopy ⟨tcb, hTcb⟩
         · simp at hStep
 
@@ -1801,6 +1802,7 @@ theorem scheduleEffectiveOnCore_establishes_queueCurrentConsistentOnCore (st : S
           simp only [SchedulerState.clearReschedulePendingOnCore_currentOnCore,
             SchedulerState.clearReschedulePendingOnCore_runQueueOnCore,
             SchedulerState.setCurrentOnCore_currentOnCore_self,
+            SeLe4n.ThreadId.linkNorm_some _ (chooseThreadEffectiveOnCore_some_ne_reserved st c tid hCh),
             SchedulerState.setCurrentOnCore_runQueueOnCore, restoreIncomingContextOnCore_scheduler, SystemState.runRemoveOnCore_scheduler,
             SchedulerState.setRunQueueOnCore_runQueueOnCore_self]
           rw [saveOutgoingContextOnCore_scheduler]
@@ -1824,6 +1826,9 @@ theorem restoreThenSetCurrent_establishes_contextMatchesCurrentOnCore
           (restoreIncomingContextOnCore stDeq c tid).scheduler.setCurrentOnCore c (some tid) } c := by
   unfold contextMatchesCurrentOnCore
   simp only [SchedulerState.setCurrentOnCore_currentOnCore_self]
+  rcases SeLe4n.ThreadId.linkNorm_some_cases tid with e | e <;> rw [e]
+  · trivial
+  dsimp only
   -- `getTcb? tid` is read through the scheduler-only record update + the
   -- object-preserving restore, so it resolves to `deqTcb` (from `hTcb`, typed).
   have hgt : ({ restoreIncomingContextOnCore stDeq c tid with
@@ -2640,7 +2645,9 @@ theorem scheduleEffectiveOnCore_establishes_currentThreadInActiveDomainOnCore (s
         · rename_i hcond
           simp only [Except.ok.injEq] at hStep
           have hcur : st'.scheduler.currentOnCore c = some tid := by
-            rw [← hStep]; simp [SchedulerState.setCurrentOnCore_currentOnCore_self]
+            rw [← hStep]
+            simp [SchedulerState.setCurrentOnCore_currentOnCore_self,
+              chooseThreadEffectiveOnCore_some_ne_reserved st c tid hCh]
           have hact : st'.scheduler.activeDomainOnCore c = st.scheduler.activeDomainOnCore c := by
             rw [← hStep]
             simp only [SchedulerState.clearReschedulePendingOnCore_activeDomainOnCore,
