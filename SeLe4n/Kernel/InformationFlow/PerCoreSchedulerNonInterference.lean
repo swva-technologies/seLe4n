@@ -1251,7 +1251,7 @@ def activationContextHidden (ctx : LabelingContext) (observer : IfObserver) (st 
     (c : CoreId) : Prop :=
   ∀ tid t k, st.scheduler.currentOnCore c = some tid → st.getTcb? tid = some t →
     t.yieldToCode = k + 1 →
-    objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false
+    objectObservable ctx observer (⟨k + 1⟩ : SeLe4n.SchedContextId).toObjId = false
 
 /-- **The completion's hidden write**: the yielder's link and saved registers
 (erased by the projection) and the hidden context it yielded to. -/
@@ -1291,7 +1291,7 @@ def activationRead (st : SystemState) (c : CoreId) :
     | some t =>
       match t.yieldToCode with
       | 0 => none
-      | k + 1 => some (tid, k, (st.getSchedContext? ⟨k⟩).map (·.consumedReading.toUInt64))
+      | k@(_ + 1) => some (tid, k, (st.getSchedContext? ⟨k⟩).map (·.consumedReading.toUInt64))
     | none => none
   | none => none
 
@@ -1318,7 +1318,7 @@ theorem activateThreadOnCore_eq_read (st : SystemState) (c : CoreId) :
       | succ k =>
         dsimp only
         unfold completeCurrentYield
-        cases hS : st.getSchedContext? ⟨k⟩ with
+        cases hS : st.getSchedContext? ⟨k + 1⟩ with
         | none => rfl
         | some sc => rfl
 
@@ -1496,8 +1496,8 @@ theorem setYieldLink_lowEquivalent (st : SystemState) (s : SeLe4n.SchedContextId
   unfold setYieldLink
   exact lowEquivalent_smp_of_projectedObjectsWrite
     ((projectedObjectsWrite.updateSchedContext st s
-        (fun sc => { sc with yieldFromCode := caller.val + 1 }) hInv (fun _ => rfl)).trans
-      (projectedObjectsWrite.updateTcb _ caller (fun t => { t with yieldToCode := s.val + 1 })
+        (fun sc => { sc with yieldFromCode := caller.val }) hInv (fun _ => rfl)).trans
+      (projectedObjectsWrite.updateTcb _ caller (fun t => { t with yieldToCode := s.val })
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) (fun _ => rfl)))
 
 /-- **The requeue of a hidden target** on its home core is invisible. -/

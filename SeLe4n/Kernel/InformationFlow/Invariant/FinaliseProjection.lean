@@ -290,7 +290,7 @@ theorem cancelYieldTo (s : SystemState) (t : SeLe4n.ThreadId) (hInv : s.objects.
   · split
     · exact refl s
     · rename_i k _
-      exact (updateSchedContext s ⟨k⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv
+      exact (updateSchedContext s ⟨k + 1⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv
         (fun _ => rfl)).trans (updateTcb _ t TCB.yieldCleared
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) (fun _ => rfl))
   · exact refl s
@@ -305,7 +305,7 @@ theorem cancelYieldFrom (s : SystemState) (c : SeLe4n.SchedContextId)
     · exact refl s
     · rename_i k _
       exact (updateSchedContext s c SeLe4n.Kernel.SchedContext.yieldCleared hInv
-        (fun _ => rfl)).trans (updateTcb _ ⟨k⟩ TCB.yieldCleared
+        (fun _ => rfl)).trans (updateTcb _ ⟨k + 1⟩ TCB.yieldCleared
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) (fun _ => rfl))
   · exact refl s
 
@@ -329,7 +329,7 @@ theorem completeYieldFrom (s : SystemState) (c : SeLe4n.SchedContextId)
   · split
     · exact refl s
     · rename_i k _
-      exact (setConsumed s c ⟨k⟩ hInv hX).trans
+      exact (setConsumed s c ⟨k + 1⟩ hInv hX).trans
         (cancelYieldFrom _ c (SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv))
   · exact refl s
 
@@ -350,7 +350,7 @@ theorem completeHeldYield (s : SystemState) (held : Nat)
 yielder's end. -/
 theorem completeYieldTo (s : SystemState) (y : SeLe4n.ThreadId) (hInv : s.objects.invExt)
     (hX : ∀ t k, s.getTcb? y = some t → t.yieldToCode = k + 1 →
-      objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false) :
+      objectObservable ctx observer (⟨k + 1⟩ : SeLe4n.SchedContextId).toObjId = false) :
     projectedObjectsWrite ctx observer s (SeLe4n.Kernel.completeYieldTo s y) := by
   unfold SeLe4n.Kernel.completeYieldTo
   split
@@ -358,7 +358,7 @@ theorem completeYieldTo (s : SystemState) (y : SeLe4n.ThreadId) (hInv : s.object
     split
     · exact refl s
     · rename_i k hY
-      exact (setConsumed s ⟨k⟩ y hInv (hX t k hT hY)).trans
+      exact (setConsumed s ⟨k + 1⟩ y hInv (hX t k hT hY)).trans
         (cancelYieldTo _ y (SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv))
   · exact refl s
 
@@ -2484,7 +2484,7 @@ theorem activateThreadOnCore_preserves_projection (ctx : LabelingContext)
     (observer : IfObserver) (s : SystemState) (c : CoreId) (hInv : s.objects.invExt)
     (hX : ∀ tid t k, s.scheduler.currentOnCore c = some tid → s.getTcb? tid = some t →
       t.yieldToCode = k + 1 →
-      objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false)
+      objectObservable ctx observer (⟨k + 1⟩ : SeLe4n.SchedContextId).toObjId = false)
     (hR : c = Concurrency.bootCoreId → ∀ tid, s.scheduler.currentOnCore c = some tid →
       threadObservable ctx observer tid = false) :
     projectState ctx observer (activateThreadOnCore s c) = projectState ctx observer s := by

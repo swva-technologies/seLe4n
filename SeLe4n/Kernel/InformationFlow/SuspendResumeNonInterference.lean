@@ -242,7 +242,7 @@ theorem cancelYieldTo_preserves_projection_of_hidden (st : SystemState) (t : SeL
     · rfl
     · rename_i k _
       have hW := projectedObjectsWrite.updateSchedContext (ctx := ctx) (observer := observer) st
-        ⟨k⟩ SchedContext.yieldCleared hInv
+        ⟨k + 1⟩ SchedContext.yieldCleared hInv
         (fun x => by simp [projectKernelObject, SchedContext.yieldCleared])
       exact (updateTcb_high_preserves_projection ctx observer _ t _ hT
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)).trans hW.projection

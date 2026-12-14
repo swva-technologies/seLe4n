@@ -1991,14 +1991,17 @@ target at its band's head — each current on no core when enqueued, the caller
 having left its slot and the target homed on `c` — and `c`'s reschedule. -/
 theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : SystemState)
     (c : Concurrency.CoreId) (s : SeLe4n.SchedContextId) (caller t : SeLe4n.ThreadId)
-    (pC pT : SeLe4n.Priority) (hL : L caller.toObjId)
+    (pC pT : SeLe4n.Priority) (hs : s.val ≠ 0) (hL : L caller.toObjId)
     (hCur : st.scheduler.currentOnCore c = some caller)
     (hRun : st.runnable t) (hHome : st.homedOn t c)
     (hClear : st.objects.invExt → ∃ sc x, st.getSchedContext? s = some sc ∧
       sc.yieldFromCode = 0 ∧ st.getTcb? caller = some x ∧ x.yieldToCode = 0) :
     SystemState.RunQueueEntryStageOn L st (SchedContextOps.yieldToLink st c s caller t pC pT) := by
   refine SystemState.RunQueueEntryStageOn.of_invExt fun hInv => ?_
-  have hY := SystemState.setYieldLink_runQueueEntryStageOn st s caller hL hClear
+  have hc : caller.val ≠ 0 := fun e =>
+    SeLe4n.ThreadId.ofLinkCode_ne_reserved (st.scheduler.currentCode.get c)
+      (show st.scheduler.currentOnCore c = some ⟨0⟩ by rw [hCur]; cases caller; cases e; rfl)
+  have hY := SystemState.setYieldLink_runQueueEntryStageOn st s caller hs hc hL hClear
   have hM : SystemState.StateMono st (setYieldLink st s caller) :=
     SystemState.StateMono.of_stateFields fun u =>
       (SystemState.setYieldLink_objectsAgreeOffYield st s caller hInv).getTcb?_map _ (t := u)
@@ -2062,6 +2065,7 @@ theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
     {c : Concurrency.CoreId} {st st' : SystemState}
     (h : SchedContextOps.schedContextYieldToOnCore s c st = .ok st') :
     SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st c) st st' := by
+  have hs0 := SchedContextOps.schedContextYieldToOnCore_ok_ne_reserved h
   obtain ⟨caller, sc0, t, -, cT0, hCur, hS, hb, hNe, -, hC, -, hY, rfl⟩ :=
     SchedContextOps.schedContextYieldToOnCore_ok h
   refine SystemState.RunQueueEntryStageOn.of_invExt fun hInv => ?_
@@ -2131,7 +2135,7 @@ theorem schedContextYieldToOnCore_runQueueEntryStage {s : SeLe4n.SchedContextId}
               Classical.not_not] at hLink
             have hc : home = c := Fin.ext hLink.1
             subst hc
-            exact yieldToLink_runQueueEntryStageOn st2 home s caller t _ _ hL hCur2 hRunT
+            exact yieldToLink_runQueueEntryStageOn st2 home s caller t _ _ hs0 hL hCur2 hRunT
               hHome2 (fun _ => ⟨sc, cT, hSc, hF2 sc hSc, hCT, hY2 cT hCT⟩)
         · exact hSet _
 

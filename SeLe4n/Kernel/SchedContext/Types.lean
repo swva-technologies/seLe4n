@@ -347,8 +347,8 @@ structure SchedContext where
       refill view (`SchedContext.refillView`): no refill invariant reads it. -/
   consumed : Nat := 0
   /-- WS-ZA ZA6.6: **the thread that has yielded to this context**, seL4-MCS's
-      `sc->scYieldFrom`, as a code (`SeLe4n.ThreadId.optCode`; `0` is none),
-      read through `SchedContext.yieldFrom`.  The thread names the context back
+      `sc->scYieldFrom`: the thread's id itself, `0` for none (as seL4's
+      `NULL`; id `0` is the reserved sentinel).  The thread names the context back
       (`TCB.yieldToCode`, `tcb->tcbYieldTo`); the two ends agree kernel-wide
       (`SystemState.yieldLinksAgree`).  A plain number in the context's own
       slot, as `boundThreadCode` holds a binding.  Outside the refill view. -/

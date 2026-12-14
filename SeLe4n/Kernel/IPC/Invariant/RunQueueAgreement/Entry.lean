@@ -214,7 +214,7 @@ theorem objYieldCodes_fst_zero_of_getTcb? {st : SystemState} {tid : SeLe4n.Threa
     cases hF : (objYieldCodes st.objects[tid.toObjId]?).1 with
     | zero => rfl
     | succ n =>
-      obtain ⟨t, hT', -⟩ := getTcb?_of_objYieldCodes_fst hF
+      obtain ⟨t, hT', -⟩ := getTcb?_of_objYieldCodes_fst hF (Nat.succ_ne_zero n)
       rw [SeLe4n.ThreadId.toObjId_injective _ _ (SeLe4n.ThreadId.toObjId_ofObjId _), hT] at hT'
       cases hT'
 

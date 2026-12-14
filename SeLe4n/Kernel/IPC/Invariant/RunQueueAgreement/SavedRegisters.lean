@@ -234,10 +234,10 @@ thread a context names as its yielder holds a yield-to code. -/
 theorem yieldCode_of_yieldFrom {st : SystemState} {s : SeLe4n.SchedContextId}
     {sc : SchedContext} {k : Nat} (hA : st.yieldLinksAgree)
     (hS : st.getSchedContext? s = some sc) (hC : sc.yieldFromCode = k + 1) :
-    (objYieldCodes st.objects[(⟨k⟩ : SeLe4n.ThreadId).toObjId]?).1 ≠ 0 := by
-  have h := (hA (⟨k⟩ : SeLe4n.ThreadId).toObjId s.toObjId).mpr
-    (by rw [objYieldCodes_of_getSchedContext? hS]; exact hC)
-  rw [h]; exact Nat.succ_ne_zero _
+    (objYieldCodes st.objects[(⟨k + 1⟩ : SeLe4n.ThreadId).toObjId]?).1 ≠ 0 := by
+  have h := (hA (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId s.toObjId).mpr
+    ⟨by rw [objYieldCodes_of_getSchedContext? hS]; exact hC, Nat.succ_ne_zero _⟩
+  rw [h.1]; exact h.2
 
 /-- A thread linked now was linked at `base`, when no step since set a yield-to
 code (`YieldToCodesUnset`, the run-queue stage's `live` field). -/
@@ -254,7 +254,7 @@ register. -/
 theorem completeYieldFrom_savedRegsKeptExcept {st : SystemState} {s : SeLe4n.SchedContextId}
     (hInv : st.objects.invExt) :
     savedRegsKeptExcept (fun t => ∃ sc k, st.getSchedContext? s = some sc ∧
-      sc.yieldFromCode = k + 1 ∧ t = ⟨k⟩) st (completeYieldFrom st s) := by
+      sc.yieldFromCode = k + 1 ∧ t = ⟨k + 1⟩) st (completeYieldFrom st s) := by
   intro t hW
   unfold completeYieldFrom
   split
@@ -262,26 +262,26 @@ theorem completeYieldFrom_savedRegsKeptExcept {st : SystemState} {s : SeLe4n.Sch
     split
     · rfl
     · rename_i k hC
-      have hNe : t ≠ ⟨k⟩ := fun h => hW ⟨sc, k, hS, hC, h⟩
+      have hNe : t ≠ ⟨k + 1⟩ := fun h => hW ⟨sc, k, hS, hC, h⟩
       have hInv1 := SystemState.updateSchedContext_preserves_objects_invExt st s
         SchedContext.updateConsumed hInv
       unfold setConsumed cancelYieldFrom
       simp only [hS]
-      have hS1 : ((st.updateSchedContext s SchedContext.updateConsumed).updateTcb ⟨k⟩
+      have hS1 : ((st.updateSchedContext s SchedContext.updateConsumed).updateTcb ⟨k + 1⟩
           (TCB.withConsumedMsg · sc.consumedReading.toUInt64 false)).getSchedContext? s =
           some (SchedContext.updateConsumed sc) := by
         rw [SystemState.updateTcb_getSchedContext? _ _ _ hInv1,
           SystemState.updateSchedContext_getSchedContext?_self _ _ _ hInv, hS]; rfl
       have hC1 : (SchedContext.updateConsumed sc).yieldFromCode = k + 1 := hC
       simp only [hS1, hC1]
-      have hInv2 := SystemState.updateTcb_preserves_objects_invExt _ ⟨k⟩
+      have hInv2 := SystemState.updateTcb_preserves_objects_invExt _ ⟨k + 1⟩
         (TCB.withConsumedMsg · sc.consumedReading.toUInt64 false) hInv1
       have hInv3 := SystemState.updateSchedContext_preserves_objects_invExt _ s
         SchedContext.yieldCleared hInv2
       rw [savedRegs_updateTcb_ne hInv3 hNe]
       unfold SystemState.savedRegs
       rw [SystemState.updateSchedContext_getTcb? _ _ _ hInv2]
-      rw [show ((st.updateSchedContext s SchedContext.updateConsumed).updateTcb ⟨k⟩
+      rw [show ((st.updateSchedContext s SchedContext.updateConsumed).updateTcb ⟨k + 1⟩
           (TCB.withConsumedMsg · sc.consumedReading.toUInt64 false)).getTcb? t =
           (st.updateSchedContext s SchedContext.updateConsumed).getTcb? t from
         SystemState.updateTcb_getTcb?_ne _ _ _ hInv1 t
@@ -296,7 +296,7 @@ the saved registers of the context's recorded yielder alone
 theorem completeYieldFrom_savedRegsKeptOffCore {e : CoreId} {base st : SystemState}
     {s : SeLe4n.SchedContextId} (hInv : st.objects.invExt)
     (hFree : ∀ sc k, st.getSchedContext? s = some sc → sc.yieldFromCode = k + 1 →
-      offCoreFree e base ⟨k⟩)
+      offCoreFree e base ⟨k + 1⟩)
     (hK : currentKeptOffCore e base (completeYieldFrom st s))
     (hR : residentKeptOffCore e base (completeYieldFrom st s)) :
     savedRegsKeptOffCore e st (completeYieldFrom st s) :=

@@ -2563,8 +2563,9 @@ comes before any write, and each of seL4's is refused as its
 (`sc->scTcb != NULL`), its thread is not the caller, its thread's priority is
 within the caller's maximum controlled priority (`tcbMCP`), and the caller has
 no pending yield (`tcbYieldTo == NULL`).  A core with no current thread has no
-caller (`.illegalState`, as `yieldOnCore`), a capability naming no context
-names nothing to yield to (`.invalidCapability`), and a bound thread or a
+caller (`.illegalState`, as `yieldOnCore`), a capability naming no context, or
+the reserved id `0` that the yield link's `0` stands for (seL4's `NULL`), names
+nothing to yield to (`.invalidCapability`), and a bound thread or a
 caller with no TCB is `.objectNotFound`, which a kernel whose bindings name
 threads never meets. -/
 def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreId)
@@ -2572,6 +2573,7 @@ def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreI
   match st.scheduler.currentOnCore c with
   | none => .error .illegalState
   | some caller =>
+    if s.val == 0 then .error (.invalidCapability 0) else
     match st.getSchedContext? s with
     | none => .error (.invalidCapability 0)
     | some sc =>
@@ -2596,6 +2598,7 @@ def schedContextYieldToOnCore (s : SeLe4n.SchedContextId) (c : Concurrency.CoreI
   match st.scheduler.currentOnCore c with
   | none => false
   | some caller =>
+    if s.val == 0 then false else
     match st.getSchedContext? s with
     | none => false
     | some sc =>
@@ -2634,6 +2637,9 @@ theorem schedContextYieldToOnCore_of_admitted (st : SystemState) (s : SeLe4n.Sch
   | none => simp [hC] at h
   | some caller =>
     simp only [hC] at h ⊢
+    by_cases hs0 : (s.val == 0) = true
+    · simp [hs0] at h
+    simp only [hs0, Bool.false_eq_true, ↓reduceIte] at h ⊢
     cases hS : st.getSchedContext? s with
     | none => simp [hS] at h
     | some sc =>
@@ -2673,6 +2679,8 @@ theorem schedContextYieldToOnCore_ok {s : SeLe4n.SchedContextId} {c : Concurrenc
   · rename_i caller hC
     split at h
     · cases h
+    split at h
+    · cases h
     · rename_i sc hS
       split at h
       · cases h
@@ -2697,5 +2705,16 @@ theorem schedContextYieldToOnCore_ok {s : SeLe4n.SchedContextId} {c : Concurrenc
                     by simp [SeLe4n.ThreadId.linkIs, hk], fun e => hne ?_, hT, hCT,
                     Nat.le_of_not_lt (by simpa using hP), by simpa using hY, rfl⟩
                   rw [← e]; simp
+
+/-- A yieldTo that succeeds names a context at a nonzero id: the yield link it
+sets stores that id, `0` being its none. -/
+theorem schedContextYieldToOnCore_ok_ne_reserved {s : SeLe4n.SchedContextId}
+    {c : Concurrency.CoreId} {st st' : SystemState}
+    (h : schedContextYieldToOnCore s c st = .ok st') : s.val ≠ 0 := by
+  intro e
+  unfold schedContextYieldToOnCore at h
+  split at h
+  · cases h
+  · simp [e] at h
 
 end SeLe4n.Kernel.SchedContextOps

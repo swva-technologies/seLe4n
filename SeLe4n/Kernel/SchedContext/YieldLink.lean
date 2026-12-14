@@ -12,10 +12,11 @@ import SeLe4n.Model.State
 WS-ZA ZA6.6.  seL4-MCS links a thread that has yielded to a scheduling context
 with that context: the thread's `tcbYieldTo` names the context and the
 context's `scYieldFrom` names the thread.  Here both ends are codes in the
-objects' own fields (`TCB.yieldToCode`, `SchedContext.yieldFromCode`: `0` for
-no link, `n + 1` for the object `n`), as `boundThreadCode` holds a binding (there
-the thread's id itself, `0` for none), so a link is written and cleared without
-a `some` cell.
+objects' own fields (`TCB.yieldToCode`, `SchedContext.yieldFromCode`: the
+other end's id itself, `0` for no link, as seL4's `NULL`), as `boundThreadCode`
+holds a binding, so a link is written and cleared without a `some` cell.  Id `0`
+is the reserved sentinel, so no link names it: the yieldTo invocation refuses a
+context at id `0` and its caller is a current thread, never id `0`.
 
 - `cancelYieldTo` is seL4-MCS's `schedContext_cancelYieldTo`: both ends
   cleared, the context's then the thread's.  It runs on the yielder's suspend
@@ -115,7 +116,7 @@ def yieldToContextOf? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n
   | some t =>
     match t.yieldToCode with
     | 0 => none
-    | k + 1 => some ⟨k⟩
+    | k@(_ + 1) => some ⟨k⟩
   | none => none
 
 /-- **seL4-MCS's `schedContext_cancelYieldTo`**: a thread linked to the context
@@ -127,7 +128,7 @@ def cancelYieldTo (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   | some t =>
     match t.yieldToCode with
     | 0 => st
-    | k + 1 => (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared
+    | k@(_ + 1) => (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared
   | none => st
 
 /-- **seL4-MCS's `setConsumed`**: the consumed time of context `s` — at most a
@@ -155,7 +156,7 @@ def completeYieldTo (st : SystemState) (yielder : SeLe4n.ThreadId) : SystemState
   | some t =>
     match t.yieldToCode with
     | 0 => st
-    | k + 1 => cancelYieldTo (setConsumed st ⟨k⟩ yielder) yielder
+    | k@(_ + 1) => cancelYieldTo (setConsumed st ⟨k⟩ yielder) yielder
   | none => st
 
 /-- **A context's end of the cancel**: a context naming a yielder has both
@@ -170,7 +171,7 @@ def cancelYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId) : SystemState
   | some sc =>
     match sc.yieldFromCode with
     | 0 => st
-    | k + 1 => (st.updateSchedContext s SchedContext.yieldCleared).updateTcb ⟨k⟩ TCB.yieldCleared
+    | k@(_ + 1) => (st.updateSchedContext s SchedContext.yieldCleared).updateTcb ⟨k⟩ TCB.yieldCleared
   | none => st
 
 /-- **The completion of the yield a context records** (seL4-MCS's
@@ -186,7 +187,7 @@ def completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId) : SystemSta
   | some sc =>
     match sc.yieldFromCode with
     | 0 => st
-    | k + 1 => cancelYieldFrom (setConsumed st s ⟨k⟩) s
+    | k@(_ + 1) => cancelYieldFrom (setConsumed st s ⟨k⟩) s
   | none => st
 
 /-- **The link seL4-MCS's `invokeSchedContext_YieldTo` sets** on its linked
@@ -198,8 +199,8 @@ yield, and the context's earlier yield is completed first), so the link it sets
 is the only one either end holds. -/
 def setYieldLink (st : SystemState) (s : SeLe4n.SchedContextId) (caller : SeLe4n.ThreadId) :
     SystemState :=
-  (st.updateSchedContext s (fun sc => { sc with yieldFromCode := caller.val + 1 })).updateTcb
-    caller (fun t => { t with yieldToCode := s.val + 1 })
+  (st.updateSchedContext s (fun sc => { sc with yieldFromCode := caller.val })).updateTcb
+    caller (fun t => { t with yieldToCode := s.val })
 
 /-- **The completion half of seL4-MCS's `unbindFromSC`**: once a thread is
 unbound from the context it held, the yield that context records is completed

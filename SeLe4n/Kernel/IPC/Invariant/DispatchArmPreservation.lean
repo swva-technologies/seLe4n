@@ -5199,16 +5199,16 @@ theorem cancelYieldTo_preserves_ipcInvariantFull (st : SystemState) (tid : SeLe4
     split
     · exact hInv
     · rename_i k _
-      have hInv1 : ipcInvariantFull (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared) := by
-        cases hS : st.getSchedContext? ⟨k⟩ with
+      have hInv1 : ipcInvariantFull (st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared) := by
+        cases hS : st.getSchedContext? ⟨k + 1⟩ with
         | none => rw [SystemState.updateSchedContext_eq_self_of_none hS]; exact hInv
         | some sc =>
           rw [SystemState.updateSchedContext_eq_of_some hS]
-          exact insertObjects_schedContextContentUpdate_preserves_ipcInvariantFull st ⟨k⟩ sc _
+          exact insertObjects_schedContextContentUpdate_preserves_ipcInvariantFull st ⟨k + 1⟩ sc _
             hObjInv hInv ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) rfl
-      have hO1 := SystemState.updateSchedContext_preserves_objects_invExt st ⟨k⟩
+      have hO1 := SystemState.updateSchedContext_preserves_objects_invExt st ⟨k + 1⟩
         SchedContext.yieldCleared hObjInv
-      have hT1 : (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared).getTcb? tid = some t := by
+      have hT1 : (st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared).getTcb? tid = some t := by
         rw [SystemState.updateSchedContext_getTcb? _ _ _ hObjInv]; exact hT
       rw [SystemState.updateTcb_eq_of_some hT1]
       exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull _ tid t _ hO1 hInv1
