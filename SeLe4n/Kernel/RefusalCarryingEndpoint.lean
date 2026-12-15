@@ -4715,8 +4715,8 @@ empty frame).  The frame decides only the words; how the sender is handled is
 decided by its state, as the specification decides it: a plain sender is made
 ready (`performReceiveDelivered`), a caller linked to the reply object is
 blocked on it (`performReceiveCallDelivered`, or
-`performReceiveCallDonatingDelivered` where the take donates its SchedContext
-to a passive receiver in place), and a caller linked to no reply is left
+`performReceiveCallDonatingDelivered` where its call lends its SchedContext to
+the receiver, `callLendsNothing`), and a caller linked to no reply is left
 `Inactive` (`performReceiveCallNoLinkDelivered`). -/
 @[inline] def endpointReceiveTakeShortG {β : Type} (done : SystemState → β)
     (fallback : SystemState → β) (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
@@ -4730,15 +4730,16 @@ to a passive receiver in place), and a caller linked to no reply is left
   else
     match SeLe4n.ReplyId.ofLinkCode replyCode with
     | some rid =>
-      if callerLinksReply sTcb true && tid != s && callLendsNothing st tid sTcb then
-        done (performReceiveCallDelivered st epId s sTcb.queueNextCode tid rid
-          executingCore sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge)
-          sTcb.ipcBadged)
-      else if receiveCallDonatesInPlace st epId tid s sTcb rid then
-        done (performReceiveCallDonatingDelivered st epId s sTcb.queueNextCode tid rid
-          ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
-          (determineTargetCore st tid) executingCore sTcb.registerContext len
-          (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+      if callerLinksReply sTcb true && tid != s then
+        if callLendsNothing st tid sTcb then
+          done (performReceiveCallDelivered st epId s sTcb.queueNextCode tid rid
+            executingCore sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge)
+            sTcb.ipcBadged)
+        else
+          done (performReceiveCallDonatingDelivered st epId s sTcb.queueNextCode tid rid
+            ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
+            (determineTargetCore st tid) executingCore sTcb.registerContext len
+            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
       else if callerLinksNoReply sTcb true then
         let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
           len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -5138,6 +5139,9 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
     endpointReceiveTakeShortG (fun s => .ok ((), s))
         (endpointReceiveRendezvousR epId tid replyCode executingCore) epId tid replyCode
         executingCore st s sTcb len = .ok (u, S) := by
+  have hRx : ∃ rt, st.getTcb? tid = some rt := by
+    obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
+    exact receiveDual_ok_receiverTcb hEp hH hD
   rw [← h]
   have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
   have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
@@ -5162,41 +5166,49 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
       split
       · next hG =>
         simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hG
-        obtain ⟨⟨hNC, hRS⟩, hDN⟩ := hG
-        rw [h]
-        unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
-        rw [hRid] at h
-        split at h
-        · rename_i S1 d summary sgi h1
+        obtain ⟨hNC, hRS⟩ := hG
+        split
+        · next hDN =>
+          rw [h]
+          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          rw [hRid] at h
           split at h
+          · rename_i S1 d summary sgi h1
+            split at h
+            · cases h
+            · rename_i S2 h2
+              cases h
+              rw [receiveCallTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d sTcb
+                len summary sgi hE hH hT' hNC hRS hDN hS h1 h2]
           · cases h
-          · rename_i S2 h2
-            cases h
-            rw [receiveCallTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d sTcb
-              len summary sgi hE hH hT' hNC hRS hDN hS h1 h2]
-        · cases h
+        · next hDL =>
+          rw [h]
+          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          rw [hRid] at h
+          split at h
+          · rename_i S1 d summary sgi h1
+            split at h
+            · cases h
+            · rename_i S2 h2
+              cases h
+              rw [receiveCallDonatingTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
+                sTcb len summary sgi hE hH hT' hNC hRS (by simpa using hDL) hRx hS h1 h2]
+          · cases h
       · split
         · next hG =>
-          obtain ⟨h1, h2, h3, -, -⟩ := receiveCallDonatingTake_delivered st epId ep tid rid
-            executingCore s sTcb len hE hH hT' hG hS
-          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-          simp only [hRid, h1, h2, CapTransferSummary.capInfo_empty]
-          rw [h3]
-        · split
-          · next hG =>
-            rw [h]
-            unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          rw [h]
+          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          split at h
+          · rename_i S1 d summary sgi h1
             split at h
-            · rename_i S1 d summary sgi h1
-              split at h
-              · cases h
-              · rename_i S2 h2
-                cases h
-                rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
-                  receiveCallNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d
-                    sTcb len summary sgi hE hH hT' (by rw [hRid]; exact hG) hS h1 h2]
             · cases h
-          · rfl
+            · rename_i S2 h2
+              cases h
+              rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
+                receiveCallNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d
+                  sTcb len summary sgi hE hH hT' (by rw [hRid]; exact hG) hS h1 h2]
+          · cases h
+        · rfl
     · next hRid =>
       split
       · next hG =>

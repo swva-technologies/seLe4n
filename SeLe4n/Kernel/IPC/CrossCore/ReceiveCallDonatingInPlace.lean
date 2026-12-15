@@ -257,3 +257,223 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
       Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallDonatingDelivered
     rw [Architecture.regMessageFrameW_eq]
+
+/-- **A store at a key holding an object of the same kind passes the store
+check**: the kind is kept and no VSpace root is written. -/
+theorem storeLeavesIndexAndTypes_of_getElem? {st : SystemState} {id : SeLe4n.ObjId}
+    {o : KernelObject} (ho : st.objects[id]? = some o) (hv : o.objectType ≠ .vspaceRoot) :
+    storeLeavesIndexAndTypes st id o.objectType = true := by
+  unfold storeLeavesIndexAndTypes storeKeepsKind
+  rw [ho]
+  simp [hv]
+
+/-- **A donation that succeeds is the in-place donation**: every check the
+specification makes on the way passed, and each slot the in-place writes ask
+for holds an object of the kind written (`storeLeavesIndexAndTypes_of_getElem?`),
+so the success is `donateSchedContextInPlace`'s state, asking no guard. -/
+theorem donateSchedContext_ok_eq {st S : SystemState} {client server : SeLe4n.ThreadId}
+    {scId : SeLe4n.SchedContextId}
+    (h : donateSchedContext st client server scId = .ok S) :
+    S = donateSchedContextInPlace st client server scId := by
+  have h0 := h
+  unfold donateSchedContext at h
+  split at h
+  · rename_i sc hSc
+    split at h
+    · cases h
+    · rename_i hBN
+      have hB : sc.boundThread = some client := by simpa using hBN
+      split at h
+      · cases h
+      · rename_i donor hC
+        split at h
+        · cases h
+        · rename_i rid pr hPF
+          split at h
+          · cases h
+          · rename_i hRef
+            obtain ⟨hNe, hOldR, hSv⟩ := donationPushRefusal?_none_facts hRef
+            obtain ⟨hRO, hR, hPrev, hNext, hCaller⟩ : donor.replyObject = some rid ∧
+                st.getReply? rid = some pr ∧ pr.prev = none ∧ pr.next = none ∧
+                pr.caller ≠ none := by
+              unfold donationPushFrame? at hPF
+              split at hPF
+              · cases hPF
+              · rename_i r0 hr0
+                split at hPF
+                · cases hPF
+                · rename_i pr0 hPr
+                  split at hPF
+                  · cases hPF
+                  · rename_i hL
+                    split at hPF
+                    · cases hPF
+                    · rename_i hCl
+                      cases hPF
+                      simp only [Bool.or_eq_true, Option.isSome_iff_ne_none, not_or,
+                        ne_eq, Decidable.not_not] at hL
+                      simp only [Option.isNone_iff_eq_none] at hCl
+                      exact ⟨hr0, hPr, hL.1, hL.2, hCl⟩
+            obtain ⟨srv, hS⟩ := Option.isSome_iff_exists.mp hSv
+            have hSRes : server.isReserved = false := by
+              unfold lookupTcb at hS; cases h : server.isReserved <;> simp_all
+            have hST : st.getTcb? server = some srv := by
+              unfold lookupTcb at hS; rw [hSRes] at hS; exact hS
+            have hCRes : client.isReserved = false := by
+              unfold lookupTcb at hC; cases h : client.isReserved <;> simp_all
+            have hCT : st.getTcb? client = some donor := by
+              unfold lookupTcb at hC; rw [hCRes] at hC; exact hC
+            have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
+            have hRO' := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
+            have hCO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hCT
+            have hSO := (SystemState.getTcb?_eq_some_iff _ _ _).mp hST
+            have e := donateSchedContext_eq_inPlace st client server scId sc donor srv rid pr
+              hSc hB hC hRO hR hPrev hNext hCaller hNe
+              (fun old hO => by
+                obtain ⟨oR, hOR⟩ := Option.isSome_iff_exists.mp (hOldR old hO)
+                have hOO := (SystemState.getReply?_eq_some_iff _ _ _).mp hOR
+                exact ⟨⟨oR, hOR⟩, storeLeavesIndexAndTypes_of_getElem? hOO (by simp [KernelObject.objectType]),
+                  ObjectStore.findsKey_of_getElem? hOO⟩)
+              hST hSRes (storeLeavesIndexAndTypes_of_getElem? hScO (by simp [KernelObject.objectType]))
+              (ObjectStore.findsKey_of_getElem? hScO)
+              (storeLeavesIndexAndTypes_of_getElem? hRO' (by simp [KernelObject.objectType]))
+              (ObjectStore.findsKey_of_getElem? hRO')
+              (storeLeavesIndexAndTypes_of_getElem? hCO (by simp [KernelObject.objectType]))
+              (ObjectStore.findsKey_of_getElem? hCO)
+              (storeLeavesIndexAndTypes_of_getElem? hSO (by simp [KernelObject.objectType]))
+            rw [e] at h0
+            exact (Except.ok.inj h0).symm
+  · cases h
+
+/-- **The rendezvous donation that succeeds, where it lends, is the in-place
+lend**: the donation of the resolved context followed by the replenishment
+migration between the two threads' home cores. -/
+theorem applyRendezvousCallDonation_ok_lend {X Y : SystemState}
+    {receiver donor : SeLe4n.ThreadId} {scS : SeLe4n.SchedContextId}
+    (hDon : callDonationSchedContext? X donor receiver = some scS)
+    (h : applyRendezvousCallDonation X receiver donor = .ok Y) :
+    Y = migrateSchedContextReplenishment (donateSchedContextInPlace X donor receiver scS) scS
+      (determineTargetCore X donor) (determineTargetCore X receiver) := by
+  obtain ⟨donorV, receiverV, hDv, hRv, hCore⟩ :=
+    applyRendezvousCallDonation_ok_decompose X Y receiver donor h
+  obtain ⟨st', hA, harm⟩ := applyCallDonationOnCore_ok_decompose X Y donorV receiverV _ _ hCore
+  subst hDv hRv
+  rcases harm with ⟨hNone, _⟩ | ⟨scId', hSome, hEq⟩
+  · exact absurd (hDon.symm.trans hNone) (by simp)
+  · obtain rfl : scId' = scS := Option.some.inj (hSome.symm.trans hDon)
+    rw [applyCallDonation_eq_donate_of_donation X donorV receiverV scId' hSome] at hA
+    rw [hEq, donateSchedContext_ok_eq hA]
+
+/-- **A call that lends lends the caller's context**: where the donation is not
+nothing, the receiver is unbound and the caller's binding word names the
+context it lends. -/
+theorem donationOfBindings_of_lends {ct rt : TCB} (h : callDonatesNothing ct rt = false) :
+    donationOfBindings (some rt.schedContextBinding) (some ct.schedContextBinding) =
+      some ⟨ct.scBindingScCode⟩ := by
+  have hr : rt.schedContextBinding = .unbound ∧ ct.schedContextBinding ≠ .unbound := by
+    unfold callDonatesNothing at h; revert h
+    cases rt.schedContextBinding <;> cases ct.schedContextBinding <;> simp
+  rw [hr.1]
+  show ct.schedContextBinding.scId? = _
+  have h0 : ct.scBindingScCode ≠ 0 := fun e => hr.2 (by
+    show SchedContextBinding.ofCodes _ _ = _
+    rw [e]; rfl)
+  exact SchedContextBinding.scId?_ofCodes_of_ne_zero _ h0
+
+/-- **The donating take that succeeds, delivered**: as
+`receiveCallTake_delivered_ok` for a caller whose call lends its context to the
+receiver (`callLendsNothing` false), asking only the caller's shape, that the
+receiver is another thread that has a TCB, and a short frame.  Each write the
+specification made succeeded, so the take is the written take
+(`receiveCallTake_ok_eq`) and the donation is the in-place lend
+(`applyRendezvousCallDonation_ok_lend`); no slot guard is asked. -/
+theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.ObjId)
+    (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (core : CoreId)
+    (s d : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat)
+    (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hDL : callLendsNothing st receiver sTcb = false)
+    (hRx : ∃ rt, st.getTcb? receiver = some rt)
+    (hS : BlockedSenderShort st endpointId s sTcb len)
+    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+      (S1, .ok (d, summary, sgi)))
+    (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
+    Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
+      performReceiveCallDonatingDelivered st endpointId s sTcb.queueNextCode receiver rid
+        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
+        core sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged := by
+  have hEp : st.getEndpoint? endpointId = some ep :=
+    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
+  have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hSnd : receiveRendezvousSender? st endpointId = some s := by
+    simp only [receiveRendezvousSender?, hEp, Option.bind_some, hH]
+  have hReq : receiveCapRequest st endpointId = none := by
+    unfold receiveCapRequest
+    rw [hSnd]
+    simp only [hTs]
+    exact hS.1
+  unfold endpointReceiveDualWithCapsOnCore at h1
+  simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
+  split at h1
+  · cases h1
+  · rename_i S0 d0 sgi0 hDual
+    have hTC : receiveTransferCaps none endpointId (receiverCapTarget? st receiver) S0 =
+        .ok ({ results := #[] }, S0) := rfl
+    rw [hTC] at h1
+    simp only [Prod.mk.injEq, Except.ok.injEq] at h1
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+      receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
+    subst hS0
+    have hSRes : d0.isReserved = false := by
+      unfold lookupTcb at hP; cases h : d0.isReserved <;> simp_all
+    have hIpc := receiveCallTakeState_callerBlocked st endpointId d0 sTcb receiver rid t0
+      (getTcb?_of_lookupTcb _ _ _ hP) hRS
+    have hBs := receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid d0
+    have hBr := receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid receiver
+    obtain ⟨rt, hRTo, hDN⟩ : ∃ rt, st.getTcb? receiver = some rt ∧
+        callDonatesNothing sTcb rt = false := by
+      obtain ⟨rt, hrt⟩ := hRx
+      unfold callLendsNothing at hDL
+      rw [hrt] at hDL
+      exact ⟨rt, hrt, hDL⟩
+    obtain ⟨x, hx, hxI⟩ := Option.map_eq_some_iff.mp hIpc
+    generalize hTdef : receiveCallTakeState st endpointId d0 sTcb receiver rid = T at *
+    have hCall : rendezvousDequeuedCall T d0 = true := by
+      unfold rendezvousDequeuedCall
+      simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+    have hDonId : callDonationSchedContext? T d0 receiver = some ⟨sTcb.scBindingScCode⟩ := by
+      rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
+      simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRTo, hTs,
+        Option.map_some]
+      exact donationOfBindings_of_lends hDN
+    unfold applyReceiveRendezvousHandoff at h2
+    rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall] at h2
+    simp only [hCall, ↓reduceIte] at h2
+    split at h2
+    · cases h2
+    · rename_i Y hY
+      have e2 := Except.ok.inj h2
+      subst e2
+      have hYe := applyRendezvousCallDonation_ok_lend hDonId hY
+      subst hYe
+      rw [← hTdef, receiveCallTakeState_determineTargetCore,
+        receiveCallTakeState_determineTargetCore, CapTransferSummary.capInfo_empty]
+      unfold applyReceiverPipHandoff
+      rw [receiveCallTakeState_eq_hold _ _ _ _ _ _,
+        donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ hRS,
+        migrateSchedContextReplenishment_mapTcbInPlace,
+        propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      have hSz : (blockedSenderMessage (storePopHead st endpointId false d0 sTcb.queueNext) d0
+          sTcb).registers.size ≤ 4 := by
+        rw [hS.2]
+        simp only [Architecture.regMessageBody_size, Architecture.regMessageLength]
+        have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+        omega
+      rw [stageDeliveredMessage_holdMessage _ _ _ hSz, hS.2,
+        Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
+      unfold performReceiveCallDonatingDelivered
+      rw [Architecture.regMessageFrameW_eq]
+

@@ -1055,6 +1055,32 @@ theorem receiveCallTakeState_bindings (st : SystemState) (endpointId : SeLe4n.Ob
     getTcb?_modifyObject_replyWithCaller, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl)]
   exact getTcb?_storePopHead_map _ _ _ _ _ _ _ (by intro _; rfl) (by intro _; rfl)
 
+/-- **The linked take keeps every thread's home core**: no write of the take
+moves a thread's affinity. -/
+theorem receiveCallTakeState_cpuAffinity (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (r : SeLe4n.ThreadId) :
+    ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? r).map
+        TCB.cpuAffinity = (st.getTcb? r).map TCB.cpuAffinity := by
+  unfold receiveCallTakeState
+  rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.cpuAffinity
+    ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _).getTcb? r),
+    getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl), getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
+    getTcb?_modifyObject_replyWithCaller, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl)]
+  exact getTcb?_storePopHead_map _ _ _ _ _ _ _ (by intro _; rfl) (by intro _; rfl)
+
+/-- The linked take leaves every thread's target core where it was. -/
+theorem receiveCallTakeState_determineTargetCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (r : SeLe4n.ThreadId) :
+    determineTargetCore (receiveCallTakeState st endpointId s sTcb receiver rid) r =
+      determineTargetCore st r := by
+  have h := receiveCallTakeState_cpuAffinity st endpointId s sTcb receiver rid r
+  unfold determineTargetCore
+  revert h
+  cases (receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? r <;>
+    cases st.getTcb? r <;> simp_all
+
 /-- **The linked take leaves its caller blocked on the reply** when the
 receiver is another thread. -/
 theorem receiveCallTakeState_callerBlocked (st : SystemState) (endpointId : SeLe4n.ObjId)
