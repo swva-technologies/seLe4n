@@ -827,6 +827,15 @@ theorem storeLeavesIndexAndTypes_of_getTcb? {st : SystemState} {tid : SeLe4n.Thr
   rw [(SystemState.getTcb?_eq_some_iff st tid t).mp hT]
   rfl
 
+/-- A TCB write that succeeds found the thread: an unreserved thread stored
+in the table. -/
+theorem modifyTcb_ok_lookup {st s : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
+    (h : modifyTcb st tid f = .ok s) : ∃ t, lookupTcb st tid = some t := by
+  unfold modifyTcb at h
+  cases hL : lookupTcb st tid with
+  | none => rw [hL] at h; cases h
+  | some t => exact ⟨t, rfl⟩
+
 /-- **A TCB write that succeeds is `updateTcb`**: the write looked the thread
 up, and a store over a present thread changes only `objects`. -/
 theorem modifyTcb_ok_eq {st s : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}

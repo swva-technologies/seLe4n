@@ -6817,7 +6817,7 @@ Every kernel object has a decidable well-formedness predicate:
   (`storeSendBlock`), and the receive that takes a capability-free message
   writes the frame's words into the receiver's registers in place
   (`performReceiveDelivered`), proven equal to the general arm
-  (`endpointReceiveTakeR_eq`).  The send itself takes only what its
+  (`endpointReceiveTakeR_of_ok`).  The send itself takes only what its
   capability contributes (`SendPayload`: badge and grant right, or a fault
   message) and reads its words from its own frame on both arms
   (`sendPayloadMessage`), as seL4's `sendIPC` does, so the two arrival orders

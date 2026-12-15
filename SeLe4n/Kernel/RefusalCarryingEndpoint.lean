@@ -4686,10 +4686,12 @@ noncomputable def endpointReceiveRendezvousR (epId : SeLe4n.ObjId) (tid : SeLe4n
 
 /-- WS-ZA ZA4.7: the checked receive arm's rendezvous.  A receive that takes a
 sender blocked by a capability-free send (`registerRoutedSyscall` of its saved
-frame), not delivering a fault, whose writes all stay in their slots
-(`receiveTakesInPlace`), takes it in place: the six words of the delivered
-frame are read from the sender's saved registers before any write and written
-into the receiver's (`performReceiveDelivered`, `receiveTake_delivered`).  A
+frame), not delivering a fault and not a caller, takes it in place: the six
+words of the delivered frame are read from the sender's saved registers before
+any write and written into the receiver's (`performReceiveDelivered`,
+`receiveTake_delivered_ok`).  That arm asks no in-place guard: the take runs
+only once the leg's refusal reads `none`, so the specification succeeds and
+each of its writes is the written one.  A
 caller blocked by a capability-free call whose SchedContext the take donates to
 a passive receiver (`receiveCallDonatesInPlace`) is taken, donated and
 delivered in place, both home cores read off the pre-state
@@ -4699,7 +4701,7 @@ caller the receive links to no reply -- its cap grants neither `Grant` nor
 `Inactive` in place, as seL4's `receiveIPC` (`receiveCallNoLinkTakesInPlace`,
 `performReceiveCallNoLinkDelivered`, `receiveCallNoLinkTake_delivered`).  Any
 other rendezvous goes through the specification
-(`endpointReceiveTakeR_eq`). -/
+(`endpointReceiveTakeR_of_ok`). -/
 @[inline] def endpointReceiveTakeG {β : Type} (done : SystemState → β) (fallback : SystemState → β)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
     (executingCore : Concurrency.CoreId) (st : SystemState) : β :=
@@ -4738,7 +4740,8 @@ other rendezvous goes through the specification
               (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
               SeLe4n.arm64DefaultLayout sTcb.registerContext with
           | .send _ mi =>
-            if !sTcb.ipcFaultSend && receiveTakesInPlace st epId tid s sTcb then
+            if !sTcb.ipcFaultSend &&
+                (match sTcb.ipcState with | .blockedOnCall _ => false | _ => true) then
               let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
                 mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
               done (performReceiveDelivered st epId s sTcb.queueNextCode tid executingCore
@@ -4960,11 +4963,12 @@ noncomputable def endpointReceiveTakeR (epId : SeLe4n.ObjId) (tid : SeLe4n.Threa
     (fun s => endpointReceiveRendezvousR epId tid replyCode executingCore s)
     epId tid replyCode executingCore st
 
-theorem endpointReceiveTakeR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) :
-    endpointReceiveTakeR epId tid replyCode executingCore =
-      endpointReceiveRendezvousR epId tid replyCode executingCore := by
-  funext st
+theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) (u : Unit)
+    (s : SystemState)
+    (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, s)) :
+    endpointReceiveTakeR epId tid replyCode executingCore st = .ok (u, s) := by
+  rw [← h]
   unfold endpointReceiveTakeR endpointReceiveTakeG
   dsimp (config := { zeta := false }) only
   simp only [← Architecture.RegisterDecode.registerRoutedSyscall_default]
@@ -5021,19 +5025,25 @@ theorem endpointReceiveTakeR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
             · rfl
         split
         · next capAddr mi hR =>
-          split
-          · next hG =>
+          by_cases hG : (!sTcb.ipcFaultSend &&
+              (match sTcb.ipcState with | .blockedOnCall _ => false | _ => true)) = true
+          · rw [if_pos hG]
             simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
-            obtain ⟨hF, hG⟩ := hG
-            obtain ⟨h1, h2, h3⟩ := receiveTake_delivered st epId ep tid
-              (SeLe4n.ReplyId.ofLinkCode replyCode)
-              executingCore s sTcb capAddr mi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
-              hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hG hR hF
-            rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
-            unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-            simp only [h1, h2, CapTransferSummary.capInfo_empty]
-            rw [h3]
-          · rfl
+            obtain ⟨hF, hNC⟩ := hG
+            rw [h]
+            unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+            split at h
+            · rename_i S1 d summary sgi h1
+              split at h
+              · cases h
+              · rename_i S2 h2
+                cases h
+                rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
+                  receiveTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d sTcb capAddr mi
+                    summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
+                    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hR hF h1 h2]
+            · cases h
+          · rw [if_neg hG]
         · next capAddr mi hR =>
           split
           · next hG =>
@@ -5343,7 +5353,7 @@ theorem endpointReceiveTakeR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
 
 /-- **The receive's endpoint leg**: the blocking receive written in place when
 it may be (`receiveBlocksFast`), the rendezvous otherwise
-(`endpointReceiveTakeR`), every refusal carrying the state it was handed.  A
+(`endpointReceiveRendezvousR`), every refusal carrying the state it was handed.  A
 specification form: the arms run `endpointReceiveLegC`, its refusal read first
 (`endpointReceiveLegC_eq`). -/
 noncomputable def endpointReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
@@ -5352,7 +5362,7 @@ noncomputable def endpointReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.Thread
     if receiveBlocksFast st epId tid replyCode then
       .ok ((), removeRunnableOnCore
         (storeReceiveBlock st epId tid (receiveQueueTailCode st epId) replyCode) tid executingCore)
-    else endpointReceiveTakeR epId tid replyCode executingCore st
+    else endpointReceiveRendezvousR epId tid replyCode executingCore st
 
 /-- **The compiled leg is the leg**: the endpoint receive and its hand-off, on
 any state. -/
@@ -5415,7 +5425,7 @@ theorem endpointReceiveLegR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
           unfold Architecture.stageDeliveredMessage
           simp only [hT, hB, reduceCtorEq, ↓reduceIte]
         | _ => simp only [SystemState.getTcb?, hR] at hO; cases hO
-  · rw [if_neg hF, endpointReceiveTakeR_eq]
+  · rw [if_neg hF]
     unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
     simp only [SeLe4n.ReplyId.ofLinkCode_linkCode _ hRid0]
     rcases endpointReceiveDualWithCapsOnCore epId tid rid
@@ -5479,7 +5489,10 @@ theorem endpointReceiveLegR_ok_state (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadI
   unfold endpointReceiveLegR endpointReceiveLegW
   split
   · intro u s h; cases h; rfl
-  · unfold endpointReceiveTakeR endpointReceiveTakePerform
+  · intro u s h
+    have hT := endpointReceiveTakeR_of_ok epId tid replyCode executingCore st u s h
+    revert hT
+    unfold endpointReceiveTakeR endpointReceiveTakePerform
     exact endpointReceiveTakeG_rel
       (fun (r : Except (KernelError × SystemState) (Unit × SystemState)) (w : SystemState) =>
         ∀ u s, r = Except.ok (u, s) → s = w)
@@ -5489,7 +5502,7 @@ theorem endpointReceiveLegR_ok_state (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadI
       (fun s => endpointReceiveRendezvousW epId tid replyCode executingCore s)
       (fun s u s' h => by cases h; rfl)
       (fun s => endpointReceiveRendezvousR_ok_state epId tid replyCode executingCore s)
-      epId tid replyCode executingCore st
+      epId tid replyCode executingCore st u s
 
 /-- **The leg, checks first**: it refuses as `receiveLegRefusal?` reads on the
 state it is handed, carrying that state, and otherwise answers the written leg,
