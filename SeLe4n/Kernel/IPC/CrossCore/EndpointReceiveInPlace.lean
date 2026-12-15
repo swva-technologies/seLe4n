@@ -1022,6 +1022,8 @@ theorem receiveCallTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
           cases sTcb.ipcCanGrant <;> cases sTcb.ipcCanGrantReply <;> simp)] at h
     split at h
     · cases h
+    split at h
+    · cases h
     · rename_i S2 hS2
       split at h
       · cases h
@@ -1371,7 +1373,8 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
     fun h => storeLeaves_of_agree hA (hL5 h),
     fun k o hnt hne hq hk => hA.get_of_not_tcb hnt (hOk5 k o hnt hne hq hk),
     fun rp' hrp' => ?_, ?_, ?_, ?_⟩
-  · unfold SystemState.linkCallerReply SystemState.linkReply
+  · rw [if_neg (fun e => hRS (eq_of_beq e).symm)]
+    unfold SystemState.linkCallerReply SystemState.linkReply
     simp only [hRp2, hFree, ↓reduceIte, hStR, hT3s, hRO3, hSt4, hM5]
   · rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.ipcState (hA.getTcb? s), hX_s]
     exact congrArg some (TCB.ipcState_setIpcState { tcbOffQueue sTcb with pendingMessage := none }

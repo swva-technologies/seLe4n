@@ -925,6 +925,8 @@ theorem endpointReceiveDualOnCore_preserves_lendingLabelsEqual {ctx : LabelingCo
           split
           · split
             · exact hFlow
+            split
+            · exact hFlow
             · rename_i st2 hS2
               have hK2 := hK1.trans (chainObjectsKept.storeTcbIpcStateAndMessage hI1 hS2)
               have hI2 := storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ hI1 hS2

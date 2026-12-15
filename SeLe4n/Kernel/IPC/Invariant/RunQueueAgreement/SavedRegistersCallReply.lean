@@ -565,6 +565,8 @@ theorem endpointReceiveDualOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
         · split
           · split
             · exact U (.refl hInv)
+            split
+            · exact U (.refl hInv)
             · rename_i st2 hBlk
               have h2 := h1.trans (savedRegsUnwritten.of_storeTcbIpcStateAndMessage h1.2 hBlk)
               split

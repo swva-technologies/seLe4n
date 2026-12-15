@@ -743,6 +743,11 @@ def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.Thr
               -- Call answered by nothing (`callRendezvousLinks` on the send side).
               if senderWasCall then
                 if (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome then
+                  -- A caller linked to the receiver's own reply is the receiver
+                  -- itself: a thread running a receive is queued on no endpoint,
+                  -- so seL4's `receiveIPC` never meets it.  It is refused, fail
+                  -- closed, rather than linking a thread as its own server.
+                  if sender == receiver then (st, .error .illegalState) else
                   match storeTcbIpcStateAndMessage st' sender
                       (.blockedOnReply endpointId (some receiver)) none with
                   | .error e => (st, .error e)
@@ -4209,6 +4214,9 @@ theorem endpointReceiveDualOnCore_preserves_objects_invExt
         split
         · by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
           · rw [if_pos hLk]
+            by_cases hAlias : (sender == receiver) = true
+            · rw [if_pos hAlias]; exact hObjInv
+            rw [if_neg hAlias]
             -- The dequeued sender was a `Call`: re-block it on reply, link, deliver.
             cases hS1 : storeTcbIpcStateAndMessage st' sender
                 (.blockedOnReply endpointId (some receiver)) none with
@@ -4332,6 +4340,9 @@ theorem endpointReceiveDualOnCore_objects_capacity_le
         split
         · by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
           · rw [if_pos hLk]
+            by_cases hAlias : (sender == receiver) = true
+            · rw [if_pos hAlias]; exact Nat.le_refl _
+            rw [if_neg hAlias]
             cases hS1 : storeTcbIpcStateAndMessage st' sender
                 (.blockedOnReply endpointId (some receiver)) none with
             | error e => simp only; exact Nat.le_refl _
@@ -4481,6 +4492,9 @@ theorem endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
         · rw [if_pos hLk]
+          by_cases hAlias : (popTid == receiver) = true
+          · rw [if_pos hAlias]; rfl
+          rw [if_neg hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId (some receiver)) none with
@@ -4632,6 +4646,9 @@ theorem endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
         · rw [if_pos hLk]
+          by_cases hAlias : (popTid == receiver) = true
+          · rw [if_pos hAlias]; rfl
+          rw [if_neg hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId (some receiver)) none with
@@ -4788,6 +4805,9 @@ theorem endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
         · rw [if_pos hLk]
+          by_cases hAlias : (popTid == receiver) = true
+          · rw [if_pos hAlias]; exact sameSchedContextBindings.refl st
+          rw [if_neg hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId (some receiver)) none with
@@ -4967,6 +4987,8 @@ theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous (epId : SeL
       rw [if_pos rfl]
       by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
       · rw [if_pos hLk]
+        split
+        · rfl
         split
         · rfl
         · next st2 hIpc =>

@@ -574,6 +574,8 @@ theorem endpointReceiveDualOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.O
           split
           · split
             · exact hRefl
+            split
+            · exact hRefl
             · rename_i st2 hBlk
               have hF2 := hF1.trans (storeTcbIpcStateAndMessage_keyFrame hF1.2.2 hBlk)
               split

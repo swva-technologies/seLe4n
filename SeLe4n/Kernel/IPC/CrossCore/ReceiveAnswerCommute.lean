@@ -984,7 +984,10 @@ theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n
     split
     · simp only [↓reduceIte]
       split
-      · rw [storeTcbIpcStateAndMessage_answer r ρ μ κ Za sender _ _ hs]
+      · by_cases hA : (sender == tid) = true
+        · rw [if_pos hA, if_pos hA]
+        rw [if_neg hA, if_neg hA]
+        rw [storeTcbIpcStateAndMessage_answer r ρ μ κ Za sender _ _ hs]
         cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k (some tid)) none with
         | error e => rfl
         | ok Zb =>

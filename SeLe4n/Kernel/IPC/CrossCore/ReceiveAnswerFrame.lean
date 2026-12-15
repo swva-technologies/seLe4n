@@ -524,7 +524,9 @@ theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId
     split
     · simp only [↓reduceIte]
       split
-      · cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k (some tid)) none with
+      · split
+        · exact .refl _
+        cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k (some tid)) none with
         | error e => exact .refl _
         | ok Zb =>
           have hF2 := hF1.trans (storeTcbIpcStateAndMessage_answerReadsKept c Za Zb _ _ _ hs h2)

@@ -206,6 +206,9 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
         · by_cases hLk :
               ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
           · rw [if_pos hLk] at hStep
+            by_cases hAlias : (sender == receiver) = true
+            · rw [if_pos hAlias] at hStep; cases hStep
+            rw [if_neg hAlias] at hStep
             cases hIpc : storeTcbIpcStateAndMessage st1 sender
                 (.blockedOnReply endpointId (some receiver)) none with
             | error e => rw [hIpc] at hStep; cases hStep

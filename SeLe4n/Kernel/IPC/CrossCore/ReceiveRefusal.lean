@@ -360,7 +360,8 @@ theorem storeTcbIpcStateAndMessage_refusal_of_kinds {sx st : SystemState} (k : k
 set_option compiler.extract_closed false in
 /-- **The refusal `endpointReceiveDualOnCore` answers**, read off the state it
 is handed.  The rendezvous: the pop's refusal, then (a granting caller and a
-supplied reply) the reply link's, then whether the receiver is a thread.  The
+supplied reply) whether the caller is the receiver itself, the reply link's,
+then whether the receiver is a thread.  The
 block path: the cleanup's refusal, the enqueue's, then the reply stash's.  Each
 read after a write asks what that write kept (`replyReadsKept`, `kindsAgree`,
 `receiveReadsKept`).  With `unbound` the receiver is read as holding no
@@ -383,6 +384,7 @@ cleanup refuses nothing. -/
                     if (lookupTcb st receiver).isSome then none else some .objectNotFound
                   if ipcStateIsCall senderTcb.ipcState &&
                       (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome then
+                    if sender == receiver then some .illegalState else
                     match replyId with
                     | some rid =>
                         match linkCallerReplyRefusal? sender rid st with
@@ -442,6 +444,9 @@ theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
             cases replyId with
             | none => simp at hG
             | some rid =>
+              by_cases hA : (s' == receiver) = true
+              · rw [if_pos hA, if_pos hA]; rfl
+              rw [if_neg hA, if_neg hA]
               rw [storeTcbIpcStateAndMessage_eq_stored hT1]
               dsimp only
               have kS := kindsAgree_storedState (o := .tcb (TCB.setIpcState { t1 with pendingMessage := none }
