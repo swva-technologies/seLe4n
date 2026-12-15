@@ -143,6 +143,21 @@ theorem receiveTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (ep :
       (hL3 hLR)
   rw [hM4]
 
+/-- The sender a receive takes is no caller: seL4's `receiveIPC` makes it ready
+and wakes it. -/
+@[inline] def senderNotCaller (sTcb : TCB) : Bool :=
+  match sTcb.ipcState with
+  | .blockedOnCall _ => false
+  | _ => true
+
+/-- The caller a receive takes is linked to no reply: its cap grants neither
+`Grant` nor `GrantReply`, or the receive supplies no reply object.  seL4's
+`receiveIPC` then leaves it `Inactive`. -/
+@[inline] def callerLinksNoReply (sTcb : TCB) (suppliesReply : Bool) : Bool :=
+  match sTcb.ipcState with
+  | .blockedOnCall _ => !((sTcb.ipcCanGrant || sTcb.ipcCanGrantReply) && suppliesReply)
+  | _ => false
+
 /-- **A receive that takes a blocked plain sender and succeeds wrote the take
 in place**: the sender popped, made ready and woken, then the receiver made
 ready holding the sender's message, each write in the specification's order.
@@ -154,7 +169,7 @@ theorem receiveTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId} {ep :
     {s d : SeLe4n.ThreadId} {sTcb : TCB} {sgi : Option (CoreId × SgiKind)}
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendQ.head = some s)
     (hT : st.getTcb? s = some sTcb)
-    (hNC : (match sTcb.ipcState with | .blockedOnCall _ => true | _ => false) = false)
+    (hNC : senderNotCaller sTcb = true)
     (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
     let P := storePopHead st endpointId false s sTcb.queueNext
     let W := wakeThread (P.updateTcb s receiverReady) s core
@@ -176,7 +191,7 @@ theorem receiveTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId} {ep :
     subst hs
     rw [hT] at hT'; cases hT'
     subst hP'
-    rw [if_neg (by revert hNC; cases sTcb.ipcState <;> simp)] at h
+    rw [if_neg (by revert hNC; unfold senderNotCaller; cases sTcb.ipcState <;> simp)] at h
     split at h
     · cases h
     · rename_i S2 hS2
@@ -478,7 +493,7 @@ theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.O
     (mi : MessageInfo) (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hNC : (match sTcb.ipcState with | .blockedOnCall _ => false | _ => true) = true)
+    (hNC : senderNotCaller sTcb = true)
     (hR : Architecture.RegisterDecode.registerRoutedSyscall
       (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
       SeLe4n.arm64DefaultLayout
@@ -514,7 +529,7 @@ theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.O
     simp only [Prod.mk.injEq, Except.ok.injEq] at h1
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
     obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, ⟨rt, hW⟩⟩ := receiveTake_ok_eq (receiver := receiver) hEp hH hTs
-      (by revert hNC; cases sTcb.ipcState <;> simp) hDual
+      hNC hDual
     have hMsg := (blockedSender_of_routedSend (storePopHead st endpointId false d0 sTcb.queueNext)
       d0 sTcb capAddr mi hR hF).2
     rw [CapTransferSummary.capInfo_empty]
@@ -999,6 +1014,51 @@ def receiveCallNoLinkTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
       (TCB.inactiveAfterCall true)).updateTcb receiver
     (callReceiverTcb (blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext)
       s sTcb))
+
+/-- **A receive that takes a caller it links to no reply and succeeds wrote
+the no-link take in place**: no in-place guard is asked, as
+`receiveTake_ok_eq`. -/
+theorem receiveCallNoLinkTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
+    {ep : Endpoint} {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
+    {core : CoreId} {s d : SeLe4n.ThreadId} {sTcb : TCB} {sgi : Option (CoreId × SgiKind)}
+    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendQ.head = some s)
+    (hT : st.getTcb? s = some sTcb)
+    (hNC : callerLinksNoReply sTcb replyId.isSome = true)
+    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    d = s ∧ sgi = none ∧ S = receiveCallNoLinkTakeState st endpointId s sTcb receiver ∧
+      (∃ t, lookupTcb (storePopHead st endpointId false s sTcb.queueNext) s = some t) ∧
+      (∃ rt, lookupTcb (((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
+        receiverReady).updateTcb s (TCB.inactiveAfterCall true)) receiver = some rt) := by
+  unfold endpointReceiveDualOnCore at h
+  rw [hE] at h
+  simp only [hH] at h
+  split at h
+  · cases h
+  · rename_i s' t' P' hPop
+    obtain ⟨hT', hP'⟩ := popHead_ok_eq hPop
+    have hs : s' = s := by
+      have := popHead_ok_head ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hPop
+      simp only [Bool.false_eq_true, ↓reduceIte, hH] at this
+      exact (Option.some.inj this).symm
+    subst hs
+    rw [hT] at hT'; cases hT'
+    subst hP'
+    rw [if_pos (by revert hNC; unfold callerLinksNoReply; cases sTcb.ipcState <;> simp),
+      if_neg (by
+        revert hNC; unfold callerLinksNoReply; cases sTcb.ipcState <;>
+          cases sTcb.ipcCanGrant <;> cases sTcb.ipcCanGrantReply <;> cases replyId <;> simp)] at h
+    split at h
+    · cases h
+    · rename_i S2 hS2
+      split at h
+      · rename_i S4 hS4
+        cases h
+        have l2 := modifyTcb_ok_lookup hS2
+        have l4 := modifyTcb_ok_lookup hS4
+        have e2 := modifyTcb_ok_eq hS2
+        subst e2
+        exact ⟨rfl, rfl, modifyTcb_ok_eq hS4, l2, l4⟩
+      · cases h
 
 /-- **The receive's no-link take, in place**: under
 `receiveCallNoLinkTakesInPlace`, the specification's receive pops the caller in

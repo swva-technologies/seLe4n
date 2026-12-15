@@ -4740,8 +4740,7 @@ other rendezvous goes through the specification
               (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
               SeLe4n.arm64DefaultLayout sTcb.registerContext with
           | .send _ mi =>
-            if !sTcb.ipcFaultSend &&
-                (match sTcb.ipcState with | .blockedOnCall _ => false | _ => true) then
+            if !sTcb.ipcFaultSend && senderNotCaller sTcb then
               let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
                 mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
               done (performReceiveDelivered st epId s sTcb.queueNextCode tid executingCore
@@ -4799,14 +4798,14 @@ other rendezvous goes through the specification
                   ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
                   (determineTargetCore st tid) executingCore sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-              else if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb true then
+              else if !sTcb.ipcFaultSend && callerLinksNoReply sTcb true then
                 let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
                   mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                 done (performReceiveCallNoLinkDelivered st epId s sTcb.queueNextCode tid
                   f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
               else fallback st
             | none =>
-              if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb false then
+              if !sTcb.ipcFaultSend && callerLinksNoReply sTcb false then
                 let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
                   mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                 done (performReceiveCallNoLinkDelivered st epId s sTcb.queueNextCode tid
@@ -5025,8 +5024,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
             · rfl
         split
         · next capAddr mi hR =>
-          by_cases hG : (!sTcb.ipcFaultSend &&
-              (match sTcb.ipcState with | .blockedOnCall _ => false | _ => true)) = true
+          by_cases hG : (!sTcb.ipcFaultSend && senderNotCaller sTcb) = true
           · rw [if_pos hG]
             simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
             obtain ⟨hF, hNC⟩ := hG
@@ -5152,28 +5150,38 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                 · next hG =>
                   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
                   obtain ⟨hF, hG⟩ := hG
-                  obtain ⟨h1, h2, h3⟩ := receiveCallNoLinkTake_delivered st epId ep tid
-                    (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb capAddr mi
-                    ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF hR
-                  rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
-                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-                  simp only [h1, h2, CapTransferSummary.capInfo_empty]
-                  rw [h3]
+                  rw [h]
+                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                  split at h
+                  · rename_i S1 d summary sgi h1
+                    split at h
+                    · cases h
+                    · rename_i S2 h2
+                      cases h
+                      rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
+                        receiveCallNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d sTcb
+                          capAddr mi summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
+                          ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF hR h1 h2]
+                  · cases h
                 · rfl
           · next hRid =>
             split
             · next hG =>
               simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
               obtain ⟨hF, hG⟩ := hG
-              obtain ⟨h1, h2, h3⟩ := receiveCallNoLinkTake_delivered st epId ep tid
-                (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb capAddr mi
-                ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF hR
-              rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
-              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-              simp only [h1, h2, CapTransferSummary.capInfo_empty]
-              rw [h3]
+              rw [h]
+              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+              split at h
+              · rename_i S1 d summary sgi h1
+                split at h
+                · cases h
+                · rename_i S2 h2
+                  cases h
+                  rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
+                    receiveCallNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d sTcb
+                      capAddr mi summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
+                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF hR h1 h2]
+              · cases h
             · rfl
         · next capAddr mi hR =>
           simp only [routedLength_eq hR]
