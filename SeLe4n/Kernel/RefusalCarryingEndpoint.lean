@@ -4861,7 +4861,7 @@ Any other rendezvous goes through the specification
                       sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
-                  | none => fallback st
+                  | none => done st
               else if overflowWordsRead st s then
                 match st.getTcb? tid with
                 | some rt =>
@@ -4875,7 +4875,7 @@ Any other rendezvous goes through the specification
                     sTcb.spaceCells[2] sTcb.ipcBuffer sTcb.spaceCells[0]
                     (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                     rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
-                | none => fallback st
+                | none => done st
               else fallback st
             else fallback st
           | .transferring .call _ _ =>
@@ -4901,7 +4901,7 @@ Any other rendezvous goes through the specification
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
                   else fallback st
-                | none => fallback st
+                | none => done st
               else if !sTcb.ipcFaultSend && callerLinksNoReply sTcb true then
                 match st.getTcb? tid with
                 | some rt =>
@@ -4929,7 +4929,7 @@ Any other rendezvous goes through the specification
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
                   else fallback st
-                | none => fallback st
+                | none => done st
               else fallback st
             | none =>
               if !sTcb.ipcFaultSend && callerLinksNoReply sTcb false then
@@ -4959,12 +4959,12 @@ Any other rendezvous goes through the specification
                       (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
                   else fallback st
-                | none => fallback st
+                | none => done st
               else fallback st
           | _ => fallback st
-        | none => fallback st
+        | none => done st
       | none => done (receiveBlockW st epId tid replyCode executingCore)
-    | none => fallback st
+    | none => done st
 
 /-- Any relation the in-place results and the fallbacks keep, the take keeps:
 each arm of `endpointReceiveTakeG` is `done` of a written state or `fallback`
@@ -5001,6 +5001,35 @@ theorem endpointReceiveRendezvousR_ok_dual {epId : SeLe4n.ObjId} {tid : SeLe4n.T
     | (S0, .ok (d0, sgi0)), _ => exact ⟨S0, d0, sgi0, rfl⟩
     | (_, .error _), hD => simp at hD
   · cases h
+
+/-- **A receive that succeeds on a waiting sender found the receiver a
+thread**: its refusal (`dualReceiveRefusal?`) asks the receiver's TCB on every
+rendezvous arm, so a receive that succeeded read one. -/
+theorem receiveDual_ok_receiverTcb {st S : SystemState} {endpointId : SeLe4n.ObjId}
+    {ep : Endpoint} {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
+    {core : Concurrency.CoreId} {s d : SeLe4n.ThreadId}
+    {sgi : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendQ.head = some s)
+    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    ∃ rt, st.getTcb? receiver = some rt := by
+  obtain ⟨t, ht, hRs⟩ := receiveDual_ok_senderTcb hE hH h
+  have hLs : lookupTcb st s = some t := by
+    simp only [lookupTcb, hRs, Bool.false_eq_true, ↓reduceIte, ht]
+  have hr := endpointReceiveDualOnCore_refusal endpointId receiver replyId core st
+  rw [h] at hr
+  simp only [refusalOf] at hr
+  unfold dualReceiveRefusal? at hr
+  simp only [hE, hH, hLs] at hr
+  have hRv : (lookupTcb st receiver).isSome = true := by
+    cases hN : (lookupTcb st receiver).isSome
+    case true => rfl
+    exfalso
+    revert hr
+    simp only [hN, Bool.false_eq_true, ↓reduceIte]
+    repeat' split
+    all_goals simp
+  obtain ⟨rt, hrt⟩ := Option.isSome_iff_exists.mp hRv
+  exact ⟨rt, getTcb?_of_lookupTcb _ _ _ hrt⟩
 
 /-- **A blocking receive through the specification that succeeds is the
 written block** (`receiveBlockW`): the WithCaps receive installs nothing, the
@@ -5062,6 +5091,19 @@ noncomputable def endpointReceiveTakeR (epId : SeLe4n.ObjId) (tid : SeLe4n.Threa
   fun st => endpointReceiveTakeG (fun s => .ok ((), s))
     (fun s => endpointReceiveRendezvousR epId tid replyCode executingCore s)
     epId tid replyCode executingCore st
+
+/-- **A rendezvous on a receiver that is no thread never succeeds**
+(`receiveDual_ok_receiverTcb`): the take's arms that find none answer anything. -/
+theorem receiveTake_noReceiver {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {replyCode : Nat}
+    {core : Concurrency.CoreId} {st S : SystemState} {u : Unit} {ep : Endpoint}
+    {s : SeLe4n.ThreadId}
+    (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
+    (h : endpointReceiveRendezvousR epId tid replyCode core st = .ok (u, S))
+    (hN : st.getTcb? tid = none) : False := by
+  obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
+  obtain ⟨rt, hrt⟩ := receiveDual_ok_receiverTcb hEp hH hD
+  rw [hrt] at hN
+  cases hN
 
 theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) (u : Unit)
@@ -5363,7 +5405,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                   unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
                   simp only [h1, h2]
                   rw [h3]
-                · rfl
+                · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
             · next hLong =>
               have hGt : 4 < mi.length := by simp only [decide_eq_true_eq] at hLong; omega
               split
@@ -5385,7 +5427,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                   unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
                   simp only [h1, h2]
                   rw [h3]
-                · rfl
+                · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
               · rfl
           · rw [if_neg hG]
         · next capAddr mi hR =>
@@ -5430,7 +5472,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                     simp only [hRid, h1, h2]
                     rw [h3]
                   · rfl
-              · rfl
+              · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
             · split
               · next hG =>
                   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
@@ -5467,7 +5509,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                         simp only [h1, h2]
                         rw [h3]
                       · rfl
-                  · rfl
+                  · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
               · rfl
           · next hRid =>
             split
@@ -5506,13 +5548,23 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                       simp only [h1, h2]
                       rw [h3]
                     · rfl
-                · rfl
+                · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
             · rfl
         all_goals rfl
-      · rfl
+      · next hT =>
+        exfalso
+        obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
+        obtain ⟨t, ht, -⟩ := receiveDual_ok_senderTcb hEp hH hD
+        rw [ht] at hT
+        simp at hT
     · next hH =>
       rw [h, receiveBlockW_of_ok hEp hH h]
-  · rfl
+  · next hEp =>
+    exfalso
+    obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
+    obtain ⟨ep, he⟩ := receiveDual_ok_endpoint hD
+    rw [he] at hEp
+    cases hEp
 
 /-- **The receive's endpoint leg**: the blocking receive written in place when
 it may be (`receiveBlocksFast`), the rendezvous otherwise

@@ -283,6 +283,42 @@ one (`callDonatesNothing`). -/
   | some rt => callDonatesNothing sTcb rt
   | none => false
 
+/-- **A receive that succeeds on a waiting sender found it a thread**: the pop
+of the send queue's head looks its TCB up, so a head naming no thread refuses. -/
+theorem receiveDual_ok_senderTcb {st S : SystemState} {endpointId : SeLe4n.ObjId}
+    {ep : Endpoint} {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
+    {core : CoreId} {s d : SeLe4n.ThreadId} {sgi : Option (CoreId × SgiKind)}
+    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendQ.head = some s)
+    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    ∃ t, st.getTcb? s = some t ∧ s.isReserved = false := by
+  unfold endpointReceiveDualOnCore at h
+  simp only [hE, hH] at h
+  split at h
+  · simp at h
+  · rename_i sender senderTcb st' hPop
+    have hO : st.getObject? endpointId = some (.endpoint ep) :=
+      (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
+    have hh := popHead_ok_head hO hPop
+    simp only [Bool.false_eq_true, ↓reduceIte, hH, Option.some.injEq] at hh
+    subst hh
+    have hNe := endpointQueuePopHead_ok_link_ne hPop
+    refine ⟨_, (popHead_ok_eq hPop).1, ?_⟩
+    revert hNe
+    rcases s with ⟨_ | n⟩
+    · intro hNe; exact absurd rfl hNe
+    · intro _; rfl
+
+/-- **A receive on no endpoint refuses**. -/
+theorem receiveDual_ok_endpoint {st S : SystemState} {endpointId : SeLe4n.ObjId}
+    {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
+    {core : CoreId} {d : SeLe4n.ThreadId} {sgi : Option (CoreId × SgiKind)}
+    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    ∃ ep, st.getEndpoint? endpointId = some ep := by
+  unfold endpointReceiveDualOnCore at h
+  split at h
+  · exact ⟨_, by assumption⟩
+  · split at h <;> simp at h
+
 /-- **A receive that takes a blocked plain sender and succeeds wrote the take
 in place**: the sender popped, made ready and woken, then the receiver made
 ready holding the sender's message, each write in the specification's order.
