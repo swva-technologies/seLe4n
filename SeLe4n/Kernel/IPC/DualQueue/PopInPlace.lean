@@ -306,4 +306,95 @@ theorem popHead_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiv
             updateTcb_get?_ne_of_findsKey g hTn1 hFn1 (hNx' n rfl)]
           exact hG1 x hEx }⟩
 
+
+/-- **A pop that succeeds is the pop written in place**: the head it returns is
+the thread stored at the head, and the state it leaves is `storePopHead`'s.  No
+guard is asked: every store the pop makes is over a present object of the
+same kind, so it changes only `objects`, and the writes run in the
+specification's order, so a successor that aliases the head is written as the
+specification writes it. -/
+theorem popHead_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {st s : SystemState}
+    {head : SeLe4n.ThreadId} {ht : TCB}
+    (hPop : endpointQueuePopHead endpointId isReceiveQ st = .ok (head, ht, s)) :
+    st.getTcb? head = some ht ∧
+      s = storePopHead st endpointId isReceiveQ head ht.queueNext := by
+  unfold endpointQueuePopHead at hPop
+  cases hO : st.getObject? endpointId with
+  | none => rw [hO] at hPop; cases hPop
+  | some o =>
+    rw [hO] at hPop
+    cases o with
+    | endpoint ep =>
+      simp only [] at hPop
+      generalize hq : (if isReceiveQ then ep.receiveQ else ep.sendQ) = q at hPop
+      cases hH : q.head with
+      | none => rw [hH] at hPop; cases hPop
+      | some tid =>
+        rw [hH] at hPop; simp only [] at hPop
+        cases hL : lookupTcb st tid with
+        | none => rw [hL] at hPop; cases hPop
+        | some t =>
+          rw [hL] at hPop; simp only [] at hPop
+          have hE : st.objects[endpointId]? = some (.endpoint ep) := hO
+          have hLE : ∀ e : Endpoint, storeLeavesIndexAndTypes st endpointId
+              (KernelObject.endpoint e).objectType = true := fun _ => by
+            unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hE]; rfl
+          rw [storeObject_eq_of_leaves (hLE _)] at hPop
+          simp only [] at hPop
+          have hR : tid.isReserved = false := by
+            unfold lookupTcb at hL; cases h : tid.isReserved <;> simp_all
+          have hT : st.getTcb? tid = some t := by
+            unfold lookupTcb at hL; simpa only [hR, Bool.false_eq_true, ↓reduceIte] using hL
+          cases hN : t.queueNext with
+          | none =>
+            rw [hN] at hPop; simp only [] at hPop
+            split at hPop
+            · cases hPop
+            · rename_i st3 hQ
+              cases hPop
+              refine ⟨hT, ?_⟩
+              rw [modifyTcb_ok_eq hQ]
+              unfold storePopHead
+              simp only [SystemState.modifyObject, ObjectStore.modify_of_getElem? hE]
+              have hOff : (fun tcb => tcbWithQueueLinks tcb none none none) = tcbOffQueue :=
+                rfl
+              rw [hN, hOff]
+              subst hq; cases isReceiveQ <;> rfl
+          | some n =>
+            rw [hN] at hPop; simp only [] at hPop
+            split at hPop
+            · cases hPop
+            · rename_i st2 h2
+              split at h2
+              · cases h2
+              · rename_i nt hLn
+                split at hPop
+                · cases hPop
+                · rename_i st3 hQ
+                  cases hPop
+                  refine ⟨hT, ?_⟩
+                  rw [modifyTcb_ok_eq hQ, modifyTcb_ok_eq h2]
+                  have hRn : n.isReserved = false := by
+                    unfold lookupTcb at hLn; cases h : n.isReserved <;> simp_all
+                  unfold lookupTcb at hLn
+                  simp only [hRn, Bool.false_eq_true, ↓reduceIte] at hLn
+                  have hOff : (fun tcb => tcbWithQueueLinks tcb none none none) = tcbOffQueue :=
+                    rfl
+                  rw [hOff, SystemState.updateTcb_eq_of_some hLn]
+                  unfold storePopHead
+                  have hEp : popEndpoint isReceiveQ (ThreadId.linkCode (some n)) (.endpoint ep) =
+                      .endpoint (if isReceiveQ then ep.withReceiveQ ⟨some n, q.tail⟩
+                        else ep.withSendQ ⟨some n, q.tail⟩) := by
+                    subst hq
+                    cases isReceiveQ
+                    · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.withSendQ_head]
+                      rcases n with ⟨_ | _⟩ <;>
+                        first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRn
+                    · simp only [↓reduceIte, Endpoint.withReceiveQ_head]
+                      rcases n with ⟨_ | _⟩ <;>
+                        first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRn
+                  simp only [hN, SystemState.modifyObject, ObjectStore.modify_of_getElem? hE, hEp]
+                  rw [SystemState.updateTcb_eq_of_some (t := nt) hLn, tcbAsQueueHead_eq]
+    | _ => cases hPop
+
 end SeLe4n.Kernel
