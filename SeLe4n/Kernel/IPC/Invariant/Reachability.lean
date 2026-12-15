@@ -1013,19 +1013,25 @@ theorem passiveObjectQuiescent.namedByNone {st : SystemState} (h : ipcReachable 
   | tcb t =>
     have hT : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb t) := hK
     unfold objectNamesById
-    simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
-    refine ⟨⟨⟨?_, fun hc => ?_⟩, ?_⟩, ?_⟩
+    simp only [Bool.or_eq_false_iff]
+    refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
     · cases hn : ipcCodesName t.ipcObjectCode t.ipcStateCode x with
       | false => rfl
       | true =>
         rcases ipcCodesName_true hn with hq | hb
         · exact absurd hq (passiveObjectQuiescent_notQueuedOn hQ h.objects_invExt hI hT)
         · rw [h.notificationWaiterConsistent.waitedOn_not_quiescent hT hb] at hQ; cases hQ
-    · have hB := (hI.notificationBindingReciprocal k).1 x.val (by
-        simp [notificationBindingCodes, KernelObject.bindingCodes, hK, hc])
-      have hC := passiveObjectQuiescent_bindingCodes (passiveObjectQuiescent.passive hQ) hQ
-      have hB' : (notificationBindingCodes st.objects[x]?).2 = k.val + 1 := hB
-      rw [hC] at hB'; simp at hB'
+    · cases hc : SeLe4n.ObjId.linkIs t.boundNotificationCode x with
+      | false => rfl
+      | true =>
+        simp only [SeLe4n.ObjId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hc
+        have hx : x.val ≠ 0 := hc.2 ▸ hc.1
+        have hB := (hI.notificationBindingReciprocal k).1 x.val (by
+          simp [notificationBindingCodes, KernelObject.bindingCodes, hK, hc.2, hx,
+            SeLe4n.ObjId.ofLinkCode, SeLe4n.ObjId.optCode])
+        have hC := passiveObjectQuiescent_bindingCodes (passiveObjectQuiescent.passive hQ) hQ
+        have hB' : (notificationBindingCodes st.objects[x]?).2 = k.val + 1 := hB
+        rw [hC] at hB'; simp at hB'
     · cases hc : SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ with
       | false => rfl
       | true =>

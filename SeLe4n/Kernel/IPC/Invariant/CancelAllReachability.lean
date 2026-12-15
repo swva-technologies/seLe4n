@@ -1796,7 +1796,7 @@ theorem notificationCancel {s : SystemState} {n : SeLe4n.ObjId} {ntfn : Notifica
 /-- The unbind carries it, and frames every budget. -/
 theorem unbind {s : SystemState} {n : SeLe4n.ObjId} {ntfn : Notification} {t : SeLe4n.ThreadId}
     (h : finaliseStepInvariant s) (hN : s.getNotification? n = some ntfn)
-    (hCode : boundNotificationCodeOf s t = n.val + 1) (hIn : unbindNotificationInPlace s t = true) :
+    (hCode : boundNotificationCodeOf s t = n.val) (hIn : unbindNotificationInPlace s t = true) :
     finaliseStepInvariant (storeUnbindNotification s t n) ∧
       timeoutBudgetFrame s (storeUnbindNotification s t n) :=
   have r := storeUnbindNotification_preserves_reachableParts s n ntfn t h.2.1 hN h.2.2.1

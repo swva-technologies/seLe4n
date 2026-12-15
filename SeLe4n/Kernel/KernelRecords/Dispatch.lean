@@ -53,7 +53,7 @@ theorem RecordsFrame.schedContextBindNotification {vScId : SeLe4n.ValidObjId}
   obtain ⟨h1, hEq⟩ := bindNotificationSchedLink_eq hS hN hInv
   rw [hEq]
   have F := RecordsFrame.updateSchedContext st (SeLe4n.SchedContextId.ofObjId vScId.val)
-    (fun sc => { sc with notificationCode := n.val + 1 }) hInv
+    (fun sc => { sc with notificationCode := n.val }) hInv
   exact F.trans (RecordsFrame.insert F.invExt (by rw [h1]; rfl))
 
 

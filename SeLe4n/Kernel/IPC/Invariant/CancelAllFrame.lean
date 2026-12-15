@@ -98,7 +98,7 @@ theorem cancelNotificationQueue_closed (P : SystemState → Prop) (notificationI
 theorem unbindMaybeNotification_closed (P : SystemState → Prop) (notificationId : SeLe4n.ObjId)
     (hStep : ∀ (s : SystemState) (n : Notification) (t : SeLe4n.ThreadId), P s →
       s.getNotification? notificationId = some n → n.boundTCB = some t →
-      boundNotificationCodeOf s t = notificationId.val + 1 →
+      boundNotificationCodeOf s t = notificationId.val →
       unbindNotificationInPlace s t = true →
       P (storeUnbindNotification s t notificationId))
     (st : SystemState) (h : P st) : P (unbindMaybeNotification notificationId st) := by
@@ -109,8 +109,8 @@ theorem unbindMaybeNotification_closed (P : SystemState → Prop) (notificationI
     · next t hB =>
       split
       · next hC =>
-        simp only [Bool.and_eq_true, beq_iff_eq] at hC
-        exact hStep st n t h hN hB hC.1 hC.2
+        simp only [Bool.and_eq_true, SeLe4n.ObjId.linkIs, bne_iff_ne, ne_eq, beq_iff_eq] at hC
+        exact hStep st n t h hN hB hC.1.2 hC.2
       · exact h
     · exact h
   · exact h
@@ -154,7 +154,7 @@ def FinaliseUnbindStep (P : SystemState → Prop) : Prop :=
   ∀ (notificationId : SeLe4n.ObjId) (s : SystemState) (n : Notification)
     (t : SeLe4n.ThreadId), P s →
     s.getNotification? notificationId = some n → n.boundTCB = some t →
-    boundNotificationCodeOf s t = notificationId.val + 1 →
+    boundNotificationCodeOf s t = notificationId.val →
     unbindNotificationInPlace s t = true →
     P (storeUnbindNotification s t notificationId)
 
@@ -1002,11 +1002,11 @@ theorem threadFinaliseAdmitted_notificationUnbind {st : SystemState} {x : SeLe4n
 /-- **An admitted unbind of a bound thread finds its notification.** -/
 theorem notificationUnbindAdmitted_notification {st : SystemState} {tid : SeLe4n.ThreadId}
     {t : TCB} (hG : notificationUnbindAdmitted st tid t = true) (h0 : t.boundNotificationCode ≠ 0) :
-    ∃ n, st.getNotification? ⟨t.boundNotificationCode - 1⟩ = some n := by
+    ∃ n, st.getNotification? ⟨t.boundNotificationCode⟩ = some n := by
   unfold notificationUnbindAdmitted at hG
   simp only [Bool.or_eq_true, beq_iff_eq, h0, false_or, Bool.and_eq_true] at hG
   revert hG
-  cases st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+  cases st.getNotification? ⟨t.boundNotificationCode⟩ with
   | none => intro hG; cases hG.1
   | some n => intro _; exact ⟨n, rfl⟩
 
@@ -1031,13 +1031,13 @@ theorem finaliseThreadUnbindNotification_closed (P : SystemState → Prop)
     rcases hG with hz | ⟨hB, hIn⟩
     · exact absurd hz h0
     · revert hB
-      cases hN : st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+      cases hN : st.getNotification? ⟨t.boundNotificationCode⟩ with
       | none => intro hB; cases hB
       | some n =>
         intro hB
         refine hUnbind _ st n tid h hN ?_ ?_ hIn
         · exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hB
-        · rw [hc]; simp only; omega
+        · rw [hc]
 
 /-- **A property the notification and endpoint cancels and the reply cancel keep
 holds after `finaliseThreadCancel`.** -/

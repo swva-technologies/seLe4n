@@ -104,29 +104,47 @@ instance : ToString ObjId where
 /-- H-06/WS-E3: An identifier is valid (non-sentinel) when its raw value is nonzero. -/
 def valid (id : ObjId) : Prop := id.val ≠ 0
 
-/-- An optional object as one scalar: `0` for `none`, `o + 1` for `some o`
-(`ThreadId.optCode`'s twin), so a field stored as a code holds no `some`
-cell. -/
+/-- An optional object as one scalar that tells the reserved id from none: `0`
+for `none`, `o + 1` for `some o` (`ThreadId.optCode`'s twin).  The kernel stores
+object links as the id itself (`ofLinkCode`); this code is the proof-side
+reading the binding reciprocity states its codes in
+(`KernelObject.bindingCodes`). -/
 @[inline] def optCode : Option ObjId → Nat
   | none => 0
   | some o => o.val + 1
 
-/-- The optional object a code stands for; inverse of `optCode`. -/
-@[inline] def ofOptCode : Nat → Option ObjId
-  | 0 => none
-  | k + 1 => some ⟨k⟩
-
-@[simp] theorem ofOptCode_optCode (o : Option ObjId) : ofOptCode (optCode o) = o := by
-  cases o <;> rfl
-
-@[simp] theorem optCode_ofOptCode (n : Nat) : optCode (ofOptCode n) = n := by
-  cases n <;> rfl
-
-@[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
-
 @[simp] theorem optCode_none : optCode none = 0 := rfl
 
 theorem optCode_some (o : ObjId) : optCode (some o) = o.val + 1 := rfl
+
+/-- The object a link word stands for, as seL4 stores a pointer: none at `0`
+(the reserved id, `isReserved`, never names an object), the object with that
+id otherwise.  The word is read with no arithmetic (`ThreadId.ofLinkCode`'s
+twin). -/
+@[inline] def ofLinkCode (n : Nat) : Option ObjId :=
+  if n = 0 then none else some ⟨n⟩
+
+@[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
+
+@[simp] theorem ofLinkCode_eq_none_iff (n : Nat) : ofLinkCode n = none ↔ n = 0 := by
+  unfold ofLinkCode; split <;> simp_all
+
+theorem ofLinkCode_eq_some_iff (n : Nat) (o : ObjId) :
+    ofLinkCode n = some o ↔ n = o.val ∧ n ≠ 0 := by
+  rcases o with ⟨k⟩
+  unfold ofLinkCode
+  by_cases h : n = 0
+  · subst h; simp
+  · rw [if_neg h]; simp [h]
+
+/-- Two link words standing for one object are the same word. -/
+theorem ofLinkCode_inj {a b : Nat} (h : ofLinkCode a = ofLinkCode b) : a = b := by
+  unfold ofLinkCode at h
+  by_cases ha : a = 0 <;> by_cases hb : b = 0 <;> simp_all
+
+/-- Whether link word `n` names object `o`: present and equal to its id,
+compared with no arithmetic. -/
+@[inline] def linkIs (n : Nat) (o : ObjId) : Bool := n != 0 && n == o.val
 
 end ObjId
 

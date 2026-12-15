@@ -3993,7 +3993,8 @@ theorem RunQueueStage.insert_freshContext {st st' : SystemState} {k : SeLe4n.Obj
     RunQueueStage st st' :=
   (RunQueueFrameStage.insert hO hQ hE (fun c => by rw [hNone]; rfl)
     (by rw [hNone]; exact objStateMono_nonTcb rfl rfl) hC hR
-    (by rw [hNone]; simp only [objYieldCodes, hY]) (by rw [hNone]; simp only [Kernel.objNotificationLinkCodes, hNt])
+    (by rw [hNone]; simp only [objYieldCodes, hY]) (by rw [hNone]; simp only [Kernel.objNotificationLinkCodes,
+      hNt, SeLe4n.ObjId.ofLinkCode_zero, SeLe4n.ObjId.optCode_none])
     hS hRes).withRefills
     fun _ _ hI _ hRel _ _ _ h4 => refillsSoundExcept_close_unbound h4
       (fun a ha => by

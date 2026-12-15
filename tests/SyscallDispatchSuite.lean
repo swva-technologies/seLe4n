@@ -2024,7 +2024,7 @@ private def finalise_clears_notification_link : IO Unit := do
       schedContextCode := code }
   let st : SystemState := mkState [
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        notificationCode := nA.val + 1 }),
+        notificationCode := nA.val }),
       (nA, .notification (ntfn (scId.val + 1))),
       (nB, .notification (ntfn (scId.val + 1)))]
   let scCode (s : SystemState) : Nat :=
@@ -2071,9 +2071,9 @@ private def notificationDonation_seL4_semantics : IO Unit := do
       SystemState :=
     mkState [
       (waiter.toObjId,
-        .tcb { mkTcb 2 with boundNotificationCode := nA.val + 1, scBindingScCode := tcbSc }),
+        .tcb { mkTcb 2 with boundNotificationCode := nA.val, scBindingScCode := tcbSc }),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        boundThreadCode := scThread, notificationCode := nA.val + 1 }),
+        boundThreadCode := scThread, notificationCode := nA.val }),
       (otherSc, .schedContext (SeLe4n.Kernel.SchedContext.empty
         (SeLe4n.SchedContextId.ofObjId otherSc))),
       (nA, .notification ntfn)] current
@@ -2105,9 +2105,9 @@ private def notificationDonation_seL4_semantics : IO Unit := do
     "a waiter holding another context keeps it (seL4's guard false)"
   let stA := mkState [
       (waiter.toObjId,
-        .tcb { mkTcb 2 with boundNotificationCode := nA.val + 1, scBindingScCode := scId.val + 1 }),
+        .tcb { mkTcb 2 with boundNotificationCode := nA.val, scBindingScCode := scId.val + 1 }),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        boundThreadCode := waiter.val, notificationCode := nA.val + 1, isActive := true }),
+        boundThreadCode := waiter.val, notificationCode := nA.val, isActive := true }),
       (nA, .notification ntfn)] none
   let stA' := maybeReturnSchedContext stA nA waiter
   expect "ntfn_return_on_wait_keeps_isActive"
@@ -2157,10 +2157,10 @@ private def notificationDonation_lendsContext : IO Unit := do
       schedContextCode := scId.val + 1 }
   let mkSt (head : Option SeLe4n.ReplyId) : SystemState :=
     mkState [
-      (waiter.toObjId, .tcb { mkTcb 2 with boundNotificationCode := nA.val + 1 }),
+      (waiter.toObjId, .tcb { mkTcb 2 with boundNotificationCode := nA.val }),
       (lender.toObjId, .tcb (mkTcb 5)),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        notificationCode := nA.val + 1, scReply := head }),
+        notificationCode := nA.val, scReply := head }),
       (rid.toObjId,
         .reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
       (nA, .notification ntfn)] none

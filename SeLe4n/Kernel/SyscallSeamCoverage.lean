@@ -928,7 +928,7 @@ theorem receiveCompletion_receiverBoundNotification?_eq {ctx : LabelingContext}
     rw [hT] at hSig
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hSig
     obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hSig.1.1
-    simp only [Option.bind_some, TCB.boundNotification, hk, SeLe4n.ObjId.ofOptCode]
+    simp only [Option.bind_some, TCB.boundNotification, hk, SeLe4n.ObjId.ofLinkCode]
     rfl
 
 /-- **seL4-MCS `receiveIPC`'s `completeSignal` writes a notification the
@@ -973,16 +973,17 @@ theorem replyRecv_boundCode_of_completes {ctx : LabelingContext}
     | none =>
       rw [hO] at hB
       simp only [notificationBindingCodes, KernelObject.bindingCodes, Prod.mk.injEq] at hB
-      exact absurd hB.1 hc
+      exact absurd (boundNotificationBindingCode_eq_zero hB.1) hc
     | some o =>
       rw [hO] at hB
       cases o <;> simp only [notificationBindingCodes, KernelObject.bindingCodes,
         Prod.mk.injEq] at hB
       all_goals first
-        | exact absurd hB.1 hc
+        | exact absurd (boundNotificationBindingCode_eq_zero hB.1) hc
         | skip
       rename_i t
-      exact ⟨t, t1, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO, rfl, hB.1.symm, hc⟩
+      exact ⟨t, t1, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO, rfl,
+        (boundNotificationBindingCode_inj hB.1).symm, hc⟩
 
 /-- **The reply-receive's donation core is the receiver's home core** whenever
 the receive completes a signal (`replyRecv_boundCode_of_completes`). -/
@@ -1029,7 +1030,7 @@ theorem replyRecvDonationContext_superset {ctx : LabelingContext}
   unfold receiverBoundNotification at hN
   rw [hT1] at hN
   obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hc
-  simp only [Option.bind_some, TCB.boundNotification, hE, hk, SeLe4n.ObjId.ofOptCode,
+  simp only [Option.bind_some, TCB.boundNotification, hE, hk, SeLe4n.ObjId.ofLinkCode,
     ↓reduceIte] at hN ⊢
   exact hN
 
@@ -1140,7 +1141,7 @@ theorem replyRecvReturnContext_superset {st S : SystemState} {tid : SeLe4n.Threa
   by_cases hc : t1.boundNotificationCode = 0
   · simp [hc] at hRet
   simp only [hc, ↓reduceIte] at hRet
-  have hN : notificationContext? S ⟨t1.boundNotificationCode - 1⟩ = some s := by
+  have hN : notificationContext? S ⟨t1.boundNotificationCode⟩ = some s := by
     unfold signalReturnContext? at hRet
     split at hRet
     · exact hRet
@@ -1154,20 +1155,20 @@ theorem replyRecvReturnContext_superset {st S : SystemState} {tid : SeLe4n.Threa
     | none =>
       rw [hO] at hB
       simp only [notificationBindingCodes, KernelObject.bindingCodes, Prod.mk.injEq] at hB
-      exact absurd hB.1 hc
+      exact absurd (boundNotificationBindingCode_eq_zero hB.1) hc
     | some o =>
       rw [hO] at hB
       cases o <;> simp only [notificationBindingCodes, KernelObject.bindingCodes,
         Prod.mk.injEq] at hB
       all_goals first
-        | exact absurd hB.1 hc
+        | exact absurd (boundNotificationBindingCode_eq_zero hB.1) hc
         | skip
       rename_i t
-      exact ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO, hB.1.symm⟩
+      exact ⟨t, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO, (boundNotificationBindingCode_inj hB.1).symm⟩
   unfold Concurrency.boundSignalDonationContext? Concurrency.receiverBoundNotification?
   rw [hT]
   obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hc
-  simp only [Option.bind_some, TCB.boundNotification, hE, hk, SeLe4n.ObjId.ofOptCode,
+  simp only [Option.bind_some, TCB.boundNotification, hE, hk, SeLe4n.ObjId.ofLinkCode,
     ↓reduceIte] at hN ⊢
   exact hN
 

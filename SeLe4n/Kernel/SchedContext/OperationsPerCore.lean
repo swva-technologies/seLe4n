@@ -440,7 +440,7 @@ def schedContextUnbindNotificationObject (vScId : SeLe4n.ValidObjId) (ntfnId : S
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => .error .objectNotFound
   | some sc =>
-    if sc.notificationCode == ntfnId.val + 1 then
+    if SeLe4n.ObjId.linkIs sc.notificationCode ntfnId then
       .ok ((), unbindSchedContextNotification st (SeLe4n.SchedContextId.ofObjId vScId.val))
     else .error .illegalState
 
@@ -449,7 +449,7 @@ def schedContextUnbindNotificationObject (vScId : SeLe4n.ValidObjId) (ntfnId : S
     (vScId : SeLe4n.ValidObjId) (ntfnId : SeLe4n.ObjId) : Bool :=
   match st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => false
-  | some sc => sc.notificationCode == ntfnId.val + 1
+  | some sc => SeLe4n.ObjId.linkIs sc.notificationCode ntfnId
 
 /-- **What a successful notification unbind-object did**: the notification
 unbind, admitted. -/

@@ -343,11 +343,11 @@ theorem notificationWaiterCancel_preserves_ipcInvariantFull
 theorem storeUnbindNotification_preserves_ipcInvariantFull
     (st : SystemState) (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hCode : boundNotificationCodeOf st t = notificationId.val + 1)
+    (hCode : boundNotificationCodeOf st t = notificationId.val)
     (hIn : unbindNotificationInPlace st t = true) :
     ipcInvariantFull (storeUnbindNotification st t notificationId) := by
   have hSpec := unbindNotification_of_inPlace st t hIn
-  rw [hCode, Nat.add_sub_cancel] at hSpec
+  rw [hCode] at hSpec
   exact unbindNotification_preserves_ipcInvariantFull _ _ _ hObjInv hInv hSpec
 
 /-- **A context's release of its holder keeps the bundle**: the per-core unbind

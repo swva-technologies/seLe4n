@@ -677,7 +677,7 @@ under the reachable invariants (`passiveObjectQuiescent.namedByNone`). -/
 @[inline] def objectNamesById (o : KernelObject) (x : SeLe4n.ObjId) : Bool :=
   match o with
   | .tcb t =>
-    ipcCodesName t.ipcObjectCode t.ipcStateCode x || t.boundNotificationCode == x.val + 1 ||
+    ipcCodesName t.ipcObjectCode t.ipcStateCode x || SeLe4n.ObjId.linkIs t.boundNotificationCode x ||
       SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ || SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩
   | .reply r =>
     (match r.prev with | some p => p.toObjId == x | none => false) ||

@@ -673,7 +673,7 @@ theorem schedContextBindNotification_keyFrame {vScId : SeLe4n.ValidObjId}
   rw [hEq]
   have k1 : capabilityKeyFrame st
       (st.updateSchedContext (SeLe4n.SchedContextId.ofObjId vScId.val)
-        (fun sc => { sc with notificationCode := n.val + 1 })) := by
+        (fun sc => { sc with notificationCode := n.val })) := by
     rw [SystemState.updateSchedContext_eq_of_some hS]
     exact capabilityKeyFrame_insert hInv (by rw [hSraw]; rfl)
   exact k1.trans (capabilityKeyFrame_insert k1.2.2 (by rw [h1]; rfl))

@@ -356,7 +356,8 @@ structure SchedContext where
       slot, as `boundThreadCode` holds a binding.  Outside the refill view. -/
   yieldFromCode : Nat := 0
   /-- **The notification this context is bound to** (seL4-MCS's
-      `scNotification`), as its code (`SeLe4n.ObjId.optCode`; `0` is none),
+      `scNotification`), as the notification's id itself, `0` for none (as
+      seL4's `NULL`; the reserved id names no object and a bind refuses it),
       read through `SchedContext.notification`.  The notification names the
       context back (`Notification.schedContextCode`, seL4-MCS's
       `ntfnSchedContext`).  A plain number in the context's own slot, as
@@ -380,10 +381,10 @@ Reducible, so a record update that leaves the code alone reads the old value by
 
 /-- The notification this context is bound to, read from its code.  Reducible,
 so a record update that leaves the code alone reads the old value by `rfl`.
-Written as `notificationCode := SeLe4n.ObjId.optCode n`. -/
+Written as `notificationCode := n.val` (`0` for none). -/
 @[reducible, inline] def SchedContext.notification (sc : SchedContext) :
     Option SeLe4n.ObjId :=
-  SeLe4n.ObjId.ofOptCode sc.notificationCode
+  SeLe4n.ObjId.ofLinkCode sc.notificationCode
 
 /-- WS-ZA ZA6.5: the context with `t` more consumed time (seL4-MCS's
 `sc->scConsumed += consumed` in `chargeBudget`).  One field written, so a

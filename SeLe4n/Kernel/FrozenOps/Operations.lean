@@ -1637,7 +1637,7 @@ def frozenSchedContextBindNotification (scId ntfnId : SeLe4n.ObjId) : FrozenKern
       | some (.notification n) =>
         if n.schedContextCode != 0 then .error .illegalState else
         match frozenWithObjectStored st scId
-            (.schedContext { sc with notificationCode := ntfnId.toNat + 1 }) with
+            (.schedContext { sc with notificationCode := ntfnId.toNat }) with
         | .error e => .error e
         | .ok st1 =>
           match frozenWithObjectStored st1 ntfnId
@@ -1658,7 +1658,7 @@ def frozenUnbindSchedContextNotification (st : FrozenSystemState) (scId : SeLe4n
   | some (.schedContext sc) =>
     match sc.notificationCode with
     | 0 => .ok st
-    | k + 1 =>
+    | k@(_ + 1) =>
       let ntfnId : SeLe4n.ObjId := ⟨k⟩
       let ntfn? := match st.getObject? ntfnId with
         | some (.notification n) => if n.schedContextCode == scId.toNat + 1 then some n else none

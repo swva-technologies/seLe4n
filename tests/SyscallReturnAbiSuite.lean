@@ -2094,7 +2094,7 @@ private def withNotificationContext (st : SystemState) (holder : SeLe4n.ThreadId
     (holds : Bool) : SystemState :=
   let sc : SchedContext := { SeLe4n.Kernel.SchedContext.empty ntfnScId with
     boundThreadCode := if holds then holder.val else 0,
-    notificationCode := ntfnId.val + 1, isActive := true }
+    notificationCode := ntfnId.val, isActive := true }
   let st1 := { st with objects := st.objects.insert ntfnScId.toObjId (.schedContext sc) }
   let bindNtfn (n : Notification) : Notification :=
     { n with boundTCBCode := holder.val, schedContextCode := ntfnScId.val + 1 }
@@ -2102,7 +2102,7 @@ private def withNotificationContext (st : SystemState) (holder : SeLe4n.ThreadId
     | some n => { st1 with objects := st1.objects.insert ntfnId (.notification (bindNtfn n)) }
     | none => st1
   st2.updateTcb holder fun t => { t with
-    boundNotificationCode := ntfnId.val + 1,
+    boundNotificationCode := ntfnId.val,
     scBindingScCode := if holds then ntfnScId.val + 1 else 0, scBindingOwnerCode := 0 }
 
 /-- `st` with `tid` holding context `s` of its own, the context naming it back. -/

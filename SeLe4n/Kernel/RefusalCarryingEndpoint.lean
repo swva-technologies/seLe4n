@@ -5803,14 +5803,14 @@ theorem receiveTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       cases st.getEndpoint? epId with
       | none =>
         cases sc <;> intro _ hn <;>
-          simp only [notifObjOfCode, Nat.add_sub_cancel] at hn <;>
+          simp only [notifObjOfCode] at hn <;>
           simp [receiveTaintStep, applySyscallTaintAfter, syscallRecordsDeclassification,
             applyOrigination, applyTaintStep,
             joinTaintAt_toWords_of_decode _ _ hn]
       | some ep =>
         simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
         cases sc <;> cases ep.sendHeadCode <;> intro h hn <;>
-          simp only [threadObjOfCode, notifObjOfCode, Nat.add_sub_cancel] at h hn <;>
+          simp only [threadObjOfCode, notifObjOfCode] at h hn <;>
           simp [receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, applySyscallTaintAfter,
             syscallRecordsDeclassification, applyOrigination, 
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ h,

@@ -1125,7 +1125,7 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : Nat) (st : SystemS
               (notificationWaiterCancellable_blocked hC)).invExt)).invExt⟩)
     (fun n s _ t h _ _ hCode hIn => by
       have hSpec := unbindNotification_of_inPlace s t hIn
-      rw [hCode, Nat.add_sub_cancel] at hSpec
+      rw [hCode] at hSpec
       exact stepCoversInv_trans h.1 (unbindNotification_keyFrame _ _ _ h.2 hSpec).stepCoversInv)
     (fun s t _ h _ _ _ _ =>
       have d := descheduleAtPlacement_stepCovers e s t h.2

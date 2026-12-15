@@ -220,7 +220,7 @@ its code names; `⟨0⟩` for a thread with none, which a receive never reads
 @[inline] def receiverBoundNotification (st : SystemState) (tid : SeLe4n.ThreadId) :
     SeLe4n.ObjId :=
   match st.getTcb? tid with
-  | some t => ⟨t.boundNotificationCode - 1⟩
+  | some t => ⟨t.boundNotificationCode⟩
   | none => ⟨0⟩
 
 /-- **The context bound to notification `n`**, if any. -/
@@ -1011,7 +1011,7 @@ def receiveReturnSchedContext (blocks : Bool) (st : SystemState) (tid : SeLe4n.T
     match st.getTcb? tid with
     | some t =>
       if t.boundNotificationCode = 0 then st
-      else maybeReturnSchedContext st ⟨t.boundNotificationCode - 1⟩ tid
+      else maybeReturnSchedContext st ⟨t.boundNotificationCode⟩ tid
     | none => st
   else st
 
@@ -1110,7 +1110,7 @@ whose bound notification's context is its own (`signalReturnGuard`). -/
   blocks &&
     (match st.getTcb? tid with
      | some t => t.boundNotificationCode != 0 &&
-         signalReturnGuard st ⟨t.boundNotificationCode - 1⟩ tid
+         signalReturnGuard st ⟨t.boundNotificationCode⟩ tid
      | none => false)
 
 /-- **Where it does not fire the receive's return writes nothing.** -/
@@ -1132,7 +1132,7 @@ theorem receiveReturnSchedContext_of_fires_false {blocks : Bool} {st : SystemSta
       by_cases h0 : t.boundNotificationCode = 0
       · simp only [h0, ↓reduceIte]
       · simp only [h0, ↓reduceIte]
-        have hG : signalReturnGuard st ⟨t.boundNotificationCode - 1⟩ tid = false := by
+        have hG : signalReturnGuard st ⟨t.boundNotificationCode⟩ tid = false := by
           simpa [h0] using h
         exact maybeReturnSchedContext_of_guard_false hG
 
@@ -1210,7 +1210,7 @@ def receiveReturnContextAt? (blocks : Bool) (st : SystemState) (receiver : SeLe4
   if blocks then
     match st.getTcb? receiver with
     | some t => if t.boundNotificationCode = 0 then none
-        else signalReturnContext? st ⟨t.boundNotificationCode - 1⟩ receiver
+        else signalReturnContext? st ⟨t.boundNotificationCode⟩ receiver
     | none => none
   else none
 
@@ -1229,7 +1229,7 @@ def receiveReturnNotificationContext? (st : SystemState) (receiver : SeLe4n.Thre
   if Syscall.wordReceiveBlocks (callerSyscallWord st receiver) then
     match st.getTcb? receiver with
     | some t => if t.boundNotificationCode = 0 then none
-        else notificationContext? st ⟨t.boundNotificationCode - 1⟩
+        else notificationContext? st ⟨t.boundNotificationCode⟩
     | none => none
   else none
 
@@ -1520,7 +1520,7 @@ theorem receiveReturnSchedContext_getEndpoint? (blocks : Bool) (st : SystemState
     match st.getTcb? ⟨tCode⟩ with
     | some t =>
       if t.boundNotificationCode = 0 then st
-      else maybeReturnSchedContextFast st (t.boundNotificationCode - 1) tCode
+      else maybeReturnSchedContextFast st t.boundNotificationCode tCode
     | none => st
   else st
 
@@ -1532,7 +1532,7 @@ theorem receiveReturnSchedContextFast_eq (blocks : Bool) (st : SystemState)
   split
   · show (match st.getTcb? tid with
       | some t => if t.boundNotificationCode = 0 then st
-        else maybeReturnSchedContextFast st (t.boundNotificationCode - 1) tid.val
+        else maybeReturnSchedContextFast st t.boundNotificationCode tid.val
       | none => st) = _
     split
     · split

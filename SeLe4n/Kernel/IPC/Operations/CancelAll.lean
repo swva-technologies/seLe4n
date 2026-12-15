@@ -464,7 +464,7 @@ def unbindMaybeNotification (notificationId : SeLe4n.ObjId) (st : SystemState) :
   | some n =>
     match n.boundTCB with
     | some t =>
-      if boundNotificationCodeOf st t == notificationId.val + 1 && unbindNotificationInPlace st t then
+      if SeLe4n.ObjId.linkIs (boundNotificationCodeOf st t) notificationId && unbindNotificationInPlace st t then
         storeUnbindNotification st t notificationId
       else st
     | none => st
@@ -792,7 +792,7 @@ so the unbind itself reads nothing more. -/
 @[inline] def notificationUnbindAdmitted (st : SystemState) (tid : SeLe4n.ThreadId) (t : TCB) :
     Bool :=
   t.boundNotificationCode == 0 ||
-    ((match st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+    ((match st.getNotification? ⟨t.boundNotificationCode⟩ with
       | some n => SeLe4n.ThreadId.linkIs n.boundTCBCode tid
       | none => false) && unbindNotificationInPlace st tid)
 
@@ -1029,7 +1029,7 @@ notification bound back to the thread and the unbind in place
 (`notificationUnbindAdmitted`). -/
 def finaliseThreadUnbindNotification (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
   let c := boundNotificationCodeOf st tid
-  if c == 0 then st else storeUnbindNotification st tid ⟨c - 1⟩
+  if c == 0 then st else storeUnbindNotification st tid ⟨c⟩
 
 /-- **Unbind a thread being finalised from the scheduling context it holds**
 (seL4-MCS's `unbindFromSC`, `schedContext_unbindTCB` on `tcb->tcbSchedContext`):

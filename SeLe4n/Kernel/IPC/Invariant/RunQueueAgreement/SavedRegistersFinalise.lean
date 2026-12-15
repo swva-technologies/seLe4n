@@ -756,7 +756,7 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
   · intro n s _ t h _ _ hCode hIn
     have R := h.1; have L := h.2.1
     have hSpec := unbindNotification_of_inPlace s t hIn
-    rw [hCode, Nat.add_sub_cancel] at hSpec
+    rw [hCode] at hSpec
     exact step h (readyEntry_stage R (unbindNotification_runQueueStage hSpec))
       (L.of_frame (storeUnbindNotification_preserves_ipcInvariantFull s n t L.2.1 L.1 hCode hIn)
         (FinaliseFrame.storeUnbindNotification s t n L.2.1))

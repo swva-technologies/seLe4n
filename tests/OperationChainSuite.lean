@@ -1288,13 +1288,13 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
   let mk (held : SeLe4n.SchedContextId) : SystemState :=
     let scCtx : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scId with
       boundThreadCode := if held = scId then server.val else 0,
-      notificationCode := ntfnId.val + 1 }
+      notificationCode := ntfnId.val }
     let scOther : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty otherSc with
       boundThreadCode := if held = otherSc then server.val else 0 }
     let srv : TCB :=
       { tid := server, priority := ⟨40⟩, domain := ⟨0⟩,
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
-        ipcBuffer := (SeLe4n.VAddr.ofNat 4096), boundNotificationCode := ntfnId.val + 1,
+        ipcBuffer := (SeLe4n.VAddr.ofNat 4096), boundNotificationCode := ntfnId.val,
         scBindingScCode := held.val + 1 }
     let caller : TCB := TCB.setIpcState
       { tid := prevCaller, priority := ⟨39⟩,

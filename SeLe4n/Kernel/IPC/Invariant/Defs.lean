@@ -5646,6 +5646,21 @@ theorem notDonationOwner_of_notBlockedOnReply {st st' : SystemState} {x : SeLe4n
 -- Notification binding reciprocity
 -- ============================================================================
 
+/-- A bound-notification word's reciprocity code (`KernelObject.bindingCodes`)
+is `0` exactly for the word `0`. -/
+theorem boundNotificationBindingCode_eq_zero {n : Nat}
+    (h : SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode n) = 0) : n = 0 := by
+  by_cases hn : n = 0
+  · exact hn
+  · simp [SeLe4n.ObjId.ofLinkCode, hn, SeLe4n.ObjId.optCode] at h
+
+/-- Two bound-notification words with one reciprocity code are one word. -/
+theorem boundNotificationBindingCode_inj {a b : Nat}
+    (h : SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode a) =
+      SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode b)) : a = b := by
+  by_cases ha : a = 0 <;> by_cases hb : b = 0 <;>
+    simp_all [SeLe4n.ObjId.ofLinkCode, SeLe4n.ObjId.optCode]
+
 /-- **The two notification-binding codes a slot holds**: a thread's
 bound-notification code (`TCB.boundNotificationCode`) and a notification's
 bound thread (`Notification.boundTCB`, as `SeLe4n.ThreadId.optCode`), each
@@ -5808,10 +5823,11 @@ theorem of_kindPreservingWrite {st st' : SystemState} (h : kindPreservingWrite s
 /-- A thread's bound notification is a notification that names it back. -/
 theorem tcb {st : SystemState} (h : notificationBindingReciprocal st)
     {k : SeLe4n.ObjId} {t : TCB} {c : Nat}
-    (hT : st.objects[k]? = some (.tcb t)) (hc : t.boundNotificationCode = c + 1) :
+    (hT : st.objects[k]? = some (.tcb t)) (hc : t.boundNotification = some ⟨c⟩) :
     ∃ n : Notification, st.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some (.notification n) ∧
       SeLe4n.ThreadId.optCode n.boundTCB = k.val + 1 := by
-  have hB := (h k).1 c (by rw [hT]; exact hc)
+  have hB := (h k).1 c (by
+    rw [hT]; show SeLe4n.ObjId.optCode t.boundNotification = c + 1; rw [hc]; rfl)
   revert hB
   cases hO : st.objects[(⟨c⟩ : SeLe4n.ObjId)]? with
   | none => intro hB; simp [notificationBindingCodes] at hB
@@ -5825,14 +5841,17 @@ theorem notification {st : SystemState} (h : notificationBindingReciprocal st)
     (hN : st.objects[k]? = some (.notification n))
     (hc : SeLe4n.ThreadId.optCode n.boundTCB = c + 1) :
     ∃ t : TCB, st.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some (.tcb t) ∧
-      t.boundNotificationCode = k.val + 1 := by
+      t.boundNotificationCode = k.val := by
   have hB := (h k).2 c (by rw [hN]; exact hc)
   revert hB
   cases hO : st.objects[(⟨c⟩ : SeLe4n.ObjId)]? with
   | none => intro hB; simp [notificationBindingCodes] at hB
   | some o =>
     cases o <;> intro hB <;> simp [notificationBindingCodes, KernelObject.bindingCodes] at hB
-    exact ⟨_, rfl, hB⟩
+    refine ⟨_, rfl, ?_⟩
+    revert hB
+    unfold SeLe4n.ObjId.ofLinkCode
+    split <;> simp_all [SeLe4n.ObjId.optCode]
 
 /-- **One write that keeps its slot's binding view** keeps every slot's. -/
 theorem codes_of_single_write {st st' : SystemState} {x : SeLe4n.ObjId}

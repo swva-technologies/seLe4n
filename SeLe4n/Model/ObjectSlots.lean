@@ -482,13 +482,14 @@ def untyped? (o : KernelObject) : Option UntypedObject :=
   | .untyped u => some u
   | _ => none
 
-/-- The notification-binding codes an object holds: a thread's bound-notification
-code and a notification's bound thread (`Notification.boundTCB`, as
-`SeLe4n.ThreadId.optCode`), each `id + 1` or `0`; every other kind holds
-neither.  The part of the store the notification binding reciprocity reads. -/
+/-- The notification-binding codes an object holds: a thread's bound
+notification (`TCB.boundNotification`, as `SeLe4n.ObjId.optCode`) and a
+notification's bound thread (`Notification.boundTCB`, as
+`SeLe4n.ThreadId.optCode`), each `id + 1` or `0`, so the reciprocity's statement
+tells the reserved id from none; every other kind holds neither.  The part of the store the notification binding reciprocity reads. -/
 @[inline] def bindingCodes (o : KernelObject) : Nat × Nat :=
   match o with
-  | .tcb t => (t.boundNotificationCode, 0)
+  | .tcb t => (SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode t.boundNotificationCode), 0)
   | .notification n => (0, SeLe4n.ThreadId.optCode n.boundTCB)
   | _ => (0, 0)
 

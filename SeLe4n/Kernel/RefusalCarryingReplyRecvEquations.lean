@@ -1362,7 +1362,7 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       cases st.getEndpoint? epId with
       | none =>
         cases sc <;> cases k <;> intro _ hn <;> (try dsimp only at hn ⊢) <;>
-          simp only [notifObjOfCode, Nat.add_sub_cancel] at hn <;>
+          simp only [notifObjOfCode] at hn <;>
           simp [receiveTaintStep, sendTaintStep, applySyscallTaintAfter,
             syscallRecordsDeclassification, applyOrigination, 
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ hT,
@@ -1372,7 +1372,7 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
         dsimp only
         cases sc <;> cases ep.sendHeadCode <;> cases k <;> intro h hn <;>
           (try dsimp only at h hn ⊢) <;>
-          simp only [threadObjOfCode, notifObjOfCode, Nat.add_sub_cancel] at h hn <;>
+          simp only [threadObjOfCode, notifObjOfCode] at h hn <;>
           simp [receiveTaintStep, sendTaintStep, SeLe4n.ThreadId.ofLinkCode,
             applySyscallTaintAfter, syscallRecordsDeclassification, applyOrigination,
             applyTaintStep,

@@ -555,18 +555,18 @@ theorem senderTaintEdges_content_only (st : SystemState) (tid : SeLe4n.ThreadId)
       | some receiver => [{ sink := receiver.toObjId, source := tid.toObjId }]
       | none => [] := rfl
 
-/-- The notification a receive's bound-signal edge names, as a code: `k + 1`
-for the notification `⟨k⟩` bound to the receiver while it holds a word, `0`
-when there is none (`boundSignalTaintEdges`).  One reading for the plan and
+/-- The notification a receive's bound-signal edge names, as a code: the id of
+the notification bound to the receiver while it holds a word, `0` when there is
+none (`boundSignalTaintEdges`).  One reading for the plan and
 for the compiled taint step, which captures that notification's words. -/
 @[inline] def boundSignalTaintCode (st : SystemState) (tid : SeLe4n.ThreadId) : Nat :=
   match st.getTcb? tid with
   | some t =>
       match t.boundNotificationCode with
       | 0 => 0
-      | k + 1 =>
+      | k@(_ + 1) =>
           match st.getNotification? ⟨k⟩ with
-          | some ntfn => if ntfn.hasPendingBadge then k + 1 else 0
+          | some ntfn => if ntfn.hasPendingBadge then k else 0
           | none => 0
   | none => 0
 
@@ -581,7 +581,7 @@ reason (a clear the arm did not earn would drop provenance). -/
 def boundSignalTaintEdges (st : SystemState) (tid : SeLe4n.ThreadId) : List TaintFlowEdge :=
   match boundSignalTaintCode st tid with
   | 0 => []
-  | k + 1 => [{ sink := tid.toObjId, source := ⟨k⟩ }]
+  | k@(_ + 1) => [{ sink := tid.toObjId, source := ⟨k⟩ }]
 
 /-- WS-SM SM9.D.8: **a receiver's edges** — `.receive` and `.replyRecv`.
 
@@ -1886,9 +1886,10 @@ reads.  The code is the id, so nothing is subtracted. -/
   (⟨code⟩ : SeLe4n.ThreadId).toObjId
 
 /-- The object of the notification a bound-signal code names
-(`boundSignalTaintCode`'s `k + 1` for the notification `⟨k⟩`); for the code `0`,
-naming none, the object `⟨0⟩`, which a step taking that code never reads. -/
-@[inline] def notifObjOfCode (code : Nat) : SeLe4n.ObjId := ⟨code - 1⟩
+(`boundSignalTaintCode`: the notification's own id, `0` naming none); for the
+code `0`, the object `⟨0⟩`, which a step taking that code never reads.  The code
+is the id, so nothing is subtracted. -/
+@[inline] def notifObjOfCode (code : Nat) : SeLe4n.ObjId := ⟨code⟩
 
 /-- The send's taint step, without the plan: the sender's words `wT`, captured
 before the arm, join the taint words of the receiver the link word `headCode`

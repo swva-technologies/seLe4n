@@ -910,7 +910,7 @@ theorem finaliseUnbindStep_runQueueEntryStage (st : SystemState) :
     FinaliseUnbindStep (SystemState.RunQueueEntryStage st) :=
   fun n s _ t h _ _ hCode hIn => by
     have hSpec := unbindNotification_of_inPlace s t hIn
-    rw [hCode, Nat.add_sub_cancel] at hSpec
+    rw [hCode] at hSpec
     exact h.trans (unbindNotification_runQueueStage hSpec).entry
 
 /-- The finalisation's notification cancel is a run-queue stage. -/

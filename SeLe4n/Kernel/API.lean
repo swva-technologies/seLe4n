@@ -7091,10 +7091,10 @@ and the notification's label flows to the receiver's. -/
   match st.getTcb? tid with
   | some t =>
       t.boundNotificationCode != 0 &&
-      (match st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+      (match st.getNotification? ⟨t.boundNotificationCode⟩ with
        | some ntfn => ntfn.pendingBadge.isSome
        | none => false) &&
-      notificationFlowGate ctx ⟨t.boundNotificationCode - 1⟩ tid
+      notificationFlowGate ctx ⟨t.boundNotificationCode⟩ tid
   | none => false
 
 /-- **seL4's `completeSignal` on the receiver**: the bound notification's word
@@ -7229,7 +7229,7 @@ theorem completeSignalArm_consumes {ctx : LabelingContext} {tid : SeLe4n.ThreadI
         rw [hT] at hSig hI
         simp only [Bool.and_eq_true] at hSig
         obtain ⟨⟨_, hPend⟩, _⟩ := hSig
-        cases hN : st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+        cases hN : st.getNotification? ⟨t.boundNotificationCode⟩ with
         | none => rw [hN] at hPend; cases hPend
         | some ntfn =>
           rw [hN] at hPend
@@ -7294,8 +7294,8 @@ theorem receiveCompletesSignal_eq_views (ctx : LabelingContext) (st : SystemStat
     receiveCompletesSignal ctx st tid =
       match tcbBoundNotificationCodeOf? st.objects[tid.toObjId]? with
       | some c =>
-          c != 0 && (notificationPendingOf? st.objects[(⟨c - 1⟩ : SeLe4n.ObjId)]?).getD false &&
-            notificationFlowGate ctx ⟨c - 1⟩ tid
+          c != 0 && (notificationPendingOf? st.objects[(⟨c⟩ : SeLe4n.ObjId)]?).getD false &&
+            notificationFlowGate ctx ⟨c⟩ tid
       | none => false := by
   unfold receiveCompletesSignal SystemState.getTcb? SystemState.getNotification?
   cases h : st.objects[tid.toObjId]? with
@@ -7304,7 +7304,7 @@ theorem receiveCompletesSignal_eq_views (ctx : LabelingContext) (st : SystemStat
     cases k <;> try rfl
     rename_i t
     simp only [tcbBoundNotificationCodeOf?]
-    cases h' : st.objects[(⟨t.boundNotificationCode - 1⟩ : SeLe4n.ObjId)]? with
+    cases h' : st.objects[(⟨t.boundNotificationCode⟩ : SeLe4n.ObjId)]? with
     | none => rfl
     | some k' => cases k' <;> rfl
 
@@ -7337,13 +7337,13 @@ theorem receiveCompletesSignal_lowEquivalent (ctx : LabelingContext)
   cases tcbBoundNotificationCodeOf? st₂.objects[tid.toObjId]? with
   | none => rfl
   | some c =>
-    by_cases hF : notificationFlowGate ctx ⟨c - 1⟩ tid = true
-    · have hNO : objectObservable ctx observer ⟨c - 1⟩ = true :=
+    by_cases hF : notificationFlowGate ctx ⟨c⟩ tid = true
+    · have hNO : objectObservable ctx observer ⟨c⟩ = true :=
         securityFlowsTo_trans _ _ _ (notificationFlowGate_forward hF) hThreadObs
-      have hN : notificationPendingOf? st₁.objects[(⟨c - 1⟩ : SeLe4n.ObjId)]? =
-          notificationPendingOf? st₂.objects[(⟨c - 1⟩ : SeLe4n.ObjId)]? := by
+      have hN : notificationPendingOf? st₁.objects[(⟨c⟩ : SeLe4n.ObjId)]? =
+          notificationPendingOf? st₂.objects[(⟨c⟩ : SeLe4n.ObjId)]? := by
         rw [← notificationPendingOf?_project ctx observer,
-          ← notificationPendingOf?_project ctx observer (st₂.objects[(⟨c - 1⟩ : SeLe4n.ObjId)]?),
+          ← notificationPendingOf?_project ctx observer (st₂.objects[(⟨c⟩ : SeLe4n.ObjId)]?),
           hObj _ hNO]
       simp only [hN]
     · simp only [Bool.not_eq_true] at hF
@@ -9013,14 +9013,14 @@ theorem applySyscallTaint_receiveLegPlan (sA : SystemState) (tid : SeLe4n.Thread
   cases sA.getEndpoint? epId with
   | none =>
     cases sc <;> intro hn _ <;>
-      simp only [notifObjOfCode, Nat.add_sub_cancel] at hn <;>
+      simp only [notifObjOfCode] at hn <;>
       simp [receiveTaintStep, planOriginationTags, applyOrigination, applyTaintStep,
         joinTaintAt_toWords_of_decode _ _ hn]
   | some ep =>
     generalize sA.taintWordsAt (threadObjOfCode ep.sendHeadCode) = wS
     simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
     cases sc <;> cases ep.sendHeadCode <;> intro hn h <;>
-      simp only [threadObjOfCode, notifObjOfCode, Nat.add_sub_cancel] at h hn <;>
+      simp only [threadObjOfCode, notifObjOfCode] at h hn <;>
       simp [receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags, applyOrigination,
         applyTaintStep, joinTaintAt_toWords_of_decode _ _ h, joinTaintAt_toWords_of_decode _ _ hn]
 

@@ -198,7 +198,7 @@ private def bNtfnState (pending : Bool) : SystemState :=
   bState [
     (bWaiter.toObjId, .tcb (bTcb 2)),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val + 1 }),
+      notificationCode := bNtfn.val }),
     (bNtfn, .notification (bNtfnObject pending))]
 
 private def bHolds (st : SystemState) : Bool :=
@@ -406,10 +406,10 @@ private def bCheckReceiveReturns : Bool :=
   let st := bState [
     (bEp, .endpoint {}),
     (bWaiter.toObjId, .tcb { bTcb 2 with
-      boundNotificationCode := bNtfn.val + 1,
+      boundNotificationCode := bNtfn.val,
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound bScId) }),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val + 1, boundThreadCode := bWaiter.val }),
+      notificationCode := bNtfn.val, boundThreadCode := bWaiter.val }),
     (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.val })]
   let returned := SeLe4n.Kernel.receiveReturnSchedContext true st bWaiter
   match SeLe4n.Kernel.endpointReceiveDualOnCore bEp bWaiter none bootCoreId returned with

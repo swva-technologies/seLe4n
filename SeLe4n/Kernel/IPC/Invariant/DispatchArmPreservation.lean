@@ -327,16 +327,7 @@ theorem TCB.boundNotificationCode_eq_zero {t : TCB} (h : t.boundNotification.isS
     t.boundNotificationCode = 0 := by
   cases hc : t.boundNotificationCode with
   | zero => rfl
-  | succ k => simp [TCB.boundNotification, hc, SeLe4n.ObjId.ofOptCode] at h
-
-/-- A bound notification is the code's object. -/
-theorem TCB.boundNotificationCode_eq_succ {t : TCB} {nid : SeLe4n.ObjId}
-    (h : t.boundNotification = some nid) : t.boundNotificationCode = nid.val + 1 := by
-  cases hc : t.boundNotificationCode with
-  | zero => simp [TCB.boundNotification, hc, SeLe4n.ObjId.ofOptCode] at h
-  | succ k =>
-    simp only [TCB.boundNotification, hc, SeLe4n.ObjId.ofOptCode, Option.some.injEq] at h
-    rw [← h]
+  | succ k => simp [TCB.boundNotification, hc, SeLe4n.ObjId.ofLinkCode] at h
 
 /-- `.tcbBindNotification`: the bind writes the notification's bound-thread code
 and the thread's bound-notification code — fields only the reciprocity reads —
@@ -388,14 +379,19 @@ theorem bindNotification_preserves_ipcInvariantFull
             have hNBR : notificationBindingReciprocal st' :=
               notificationBindingReciprocal.of_bindCodes hInv.notificationBindingReciprocal hNeIds
                 (by rw [hTraw]; simp only [notificationBindingCodes, KernelObject.bindingCodes,
-                  TCB.boundNotificationCode_eq_zero hFree.1.2])
+                  TCB.boundNotificationCode_eq_zero hFree.1.2, SeLe4n.ObjId.ofLinkCode_zero,
+                  SeLe4n.ObjId.optCode_none])
                 (by
                   rw [hNraw]
                   have h0 : ntfn.boundTCB = none :=
-                    Option.not_isSome_iff_eq_none.mp (by simp [hFree.1.1])
+                    Option.not_isSome_iff_eq_none.mp (by simp [hFree.1.1.2])
                   simp only [notificationBindingCodes, KernelObject.bindingCodes, h0,
                     SeLe4n.ThreadId.optCode_none])
-                (by rw [hAt2]; rfl)
+                (by
+                  rw [hAt2]
+                  have hn : nid.val ≠ 0 := by simpa using hFree.1.1.1
+                  simp [notificationBindingCodes, KernelObject.bindingCodes, SeLe4n.ObjId.ofLinkCode,
+                    hn, SeLe4n.ObjId.optCode])
                 (by
                   rw [hNe2 _ (Ne.symm hNeIds), hAt1]
                   show (0, SeLe4n.ThreadId.optCode (SeLe4n.ThreadId.ofLinkCode
@@ -428,9 +424,8 @@ theorem unbindNotification_preserves_ipcInvariantFull
       · contradiction
       · rename_i st1 hStore1
         have hTraw := lookupTcb_some_objects st tcbId tcb hT
-        have hCode := TCB.boundNotificationCode_eq_succ hBound
         obtain ⟨n0, hN0, hN0c⟩ :=
-          hInv.notificationBindingReciprocal.tcb hTraw (c := nid.val) hCode
+          hInv.notificationBindingReciprocal.tcb hTraw (c := nid.val) hBound
         have hNraw : st.objects[nid]? = some (.notification n0) := hN0
         have hNeIds : tcbId.toObjId ≠ nid := by
           intro hEq
@@ -463,8 +458,10 @@ theorem unbindNotification_preserves_ipcInvariantFull
             have hNBR : notificationBindingReciprocal st' :=
               notificationBindingReciprocal.of_unbindCodes hInv.notificationBindingReciprocal
                 (t := tcbId.toObjId) (n := nid)
-                (by rw [hTraw]; simp only [notificationBindingCodes, KernelObject.bindingCodes,
-                  hCode])
+                (by
+                  rw [hTraw]
+                  show (SeLe4n.ObjId.optCode tcb.boundNotification, 0) = _
+                  rw [hBound]; rfl)
                 (by rw [hNraw]; simp only [notificationBindingCodes, KernelObject.bindingCodes,
                   hN0c])
                 (by rw [hNe2 _ hNeIds, hAt1]; rfl)
