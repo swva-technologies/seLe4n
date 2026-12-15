@@ -101,18 +101,6 @@ theorem storeTcbIpcStateAndMessage_refusal (st : SystemState) (tid : SeLe4n.Thre
   | none => unfold modifyTcb; rw [h]; rfl
   | some t => rw [modifyTcb_eq_stored _ h]; rfl
 
-/-- A thread store keeps every id's kind. -/
-theorem storeTcbIpcStateAndMessage_kindsAgree {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {s : ThreadIpcState} {m : Option IpcMessage}
-    (h : storeTcbIpcStateAndMessage st tid s m = .ok st') : kindsAgree st' st := by
-  unfold storeTcbIpcStateAndMessage at h
-  cases hT : lookupTcb st tid with
-  | none => unfold modifyTcb at h; rw [hT] at h; cases h
-  | some t =>
-    rw [modifyTcb_eq_stored _ hT] at h
-    cases h
-    exact kindsAgree_storedState (o0 := .tcb t) (lookupTcb_some_objects _ _ _ hT) rfl
-
 /-! ## What the reply link reads
 
 The rendezvous links a dequeued caller to the receive's reply object after the
@@ -218,13 +206,6 @@ theorem endpointQueuePopHead_replyReadsKept {eid : SeLe4n.ObjId} {isRecv : Bool}
                 split at hMid
                 · cases hMid
                 · next hLink => exact ((hQ hFinal).trans (hQ hMid)).trans (hV1 _)
-
-/-- A thread store keeps what the reply link reads. -/
-theorem storeTcbIpcStateAndMessage_replyReadsKept {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {s : ThreadIpcState} {m : Option IpcMessage}
-    (h : storeTcbIpcStateAndMessage st tid s m = .ok st') : replyReadsKept st' st :=
-  modifyTcb_replyReadsKept (f := fun tcb => TCB.setIpcState { tcb with pendingMessage := m } s)
-    (fun _ => rfl) h
 
 /-- **The reply link's refusal is read alike** on two states agreeing on what
 the link reads. -/

@@ -440,22 +440,6 @@ theorem lookupTcb (h : handoffReadsKept s' s) (t : SeLe4n.ThreadId) :
           (simp only [handoffView] at hx; cases hx; rfl)
   · rfl
 
-theorem getSchedContext? (h : handoffReadsKept s' s) (id : SeLe4n.SchedContextId) :
-    s'.getSchedContext? id = s.getSchedContext? id := by
-  have hx := h id.toObjId
-  unfold SystemState.getSchedContext?
-  cases h1 : s'.objects[id.toObjId]? with
-  | none => rw [h1] at hx; cases h2 : s.objects[id.toObjId]? <;> simp_all
-  | some o' =>
-    cases h2 : s.objects[id.toObjId]? with
-    | none => rw [h1, h2] at hx; cases hx
-    | some o =>
-      rw [h1, h2] at hx
-      simp only [Option.map_some, Option.some.injEq] at hx
-      cases o' <;> cases o <;> first | rfl | (simp only [handoffView] at hx; cases hx; done) |
-        (simp only [handoffView, Sum.inl.injEq, Sum.inr.injEq] at hx; rw [hx]) |
-        (simp only [handoffView] at hx; cases hx; rfl)
-
 theorem getReply? (h : handoffReadsKept s' s) (id : SeLe4n.ReplyId) :
     s'.getReply? id = s.getReply? id := by
   have hx := h id.toObjId
@@ -640,20 +624,6 @@ theorem agreeUnder_scView_of_handoff {s' s : SystemState} (h : handoffReadsKept 
       cases o' <;> cases o <;> first | rfl | (simp only [handoffView] at hx; cases hx; done) |
         (simp only [handoffView, Sum.inl.injEq, Sum.inr.injEq] at hx; rw [hx]) |
         (simp only [handoffView] at hx; cases hx; rfl)
-
-theorem agreeUnder_scView.kinds {s' s : SystemState} (h : agreeUnder scView s' s) :
-    kindsAgree s' s := by
-  intro x
-  have hx := h x
-  cases h1 : s'.objects[x]? with
-  | none => rw [h1] at hx; cases h2 : s.objects[x]? <;> simp_all
-  | some o' =>
-    cases h2 : s.objects[x]? with
-    | none => rw [h1, h2] at hx; cases hx
-    | some o =>
-      rw [h1, h2] at hx
-      simp only [Option.map_some, Option.some.injEq] at hx ⊢
-      cases o' <;> cases o <;> first | rfl | (simp only [scView] at hx; cases hx)
 
 theorem agreeUnder_scView.getSchedContext? {s' s : SystemState} (h : agreeUnder scView s' s)
     (id : SeLe4n.SchedContextId) : s'.getSchedContext? id = s.getSchedContext? id := by

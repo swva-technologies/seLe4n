@@ -1183,6 +1183,14 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.endpointReceiveDual
   , `SeLe4n.Kernel.endpointReceiveDualChecked
   , `SeLe4n.Kernel.endpointReceiveDualWithCaps
+  -- The receive leg's specification forms (WS-SX SX53.3, checks first): the
+  -- arms run `endpointReceiveLegC`, the leg's refusal read on the state it is
+  -- handed (`receiveLegRefusalCode?`) before the out-of-line take
+  -- (`endpointReceiveTakePerform`), proven equal to these
+  -- (`endpointReceiveLegC_eq`, `endpointReceiveLegR_checked`).
+  , `SeLe4n.Kernel.endpointReceiveLegR
+  , `SeLe4n.Kernel.endpointReceiveRendezvousR
+  , `SeLe4n.Kernel.endpointReceiveTakeR
   , `SeLe4n.Kernel.endpointReply
   , `SeLe4n.Kernel.endpointReplyChecked
   , `SeLe4n.Kernel.endpointReplyRecv

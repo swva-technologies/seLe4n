@@ -4670,7 +4670,7 @@ arms' fallbacks into it. -/
 WithCaps receive, the rendezvous hand-off, then the receiver's message staged
 (the woken plain sender is only made ready: seL4 writes none of its
 registers). -/
-@[inline] def endpointReceiveRendezvousR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+noncomputable def endpointReceiveRendezvousR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (replyCode : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
       match endpointReceiveDualWithCapsOnCoreCode epId tid replyCode
@@ -4954,7 +4954,7 @@ theorem endpointReceiveTakeG_rel {β₁ β₂ : Type} (R : β₁ → β₂ → P
 
 /-- The take as a refusal-carrying step: the in-place arms answer their written
 state, every other rendezvous goes through `endpointReceiveRendezvousR`. -/
-@[inline] def endpointReceiveTakeR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+noncomputable def endpointReceiveTakeR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (replyCode : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st => endpointReceiveTakeG (fun s => .ok ((), s))
     (fun s => endpointReceiveRendezvousR epId tid replyCode executingCore s)
@@ -5341,10 +5341,12 @@ theorem endpointReceiveTakeR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     · rfl
   · rfl
 
-/-- **The receive's endpoint leg, compiled**: the blocking receive written in
-place when it may be (`receiveBlocksFast`), the rendezvous otherwise
-(`endpointReceiveTakeR`), every refusal carrying the state it was handed. -/
-@[inline] def endpointReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+/-- **The receive's endpoint leg**: the blocking receive written in place when
+it may be (`receiveBlocksFast`), the rendezvous otherwise
+(`endpointReceiveTakeR`), every refusal carrying the state it was handed.  A
+specification form: the arms run `endpointReceiveLegC`, its refusal read first
+(`endpointReceiveLegC_eq`). -/
+noncomputable def endpointReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
     (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
     if receiveBlocksFast st epId tid replyCode then
