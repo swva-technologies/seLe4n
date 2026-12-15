@@ -296,4 +296,95 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
       (ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ receiver core)
         (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 sTcb rt hRTo hRS))).symm
 
+/-- **The receive's take of a queued fault from a thread that is no caller,
+delivered**: the sender popped, made ready and woken (`performReceiveDelivered`'s
+take), the receiver made ready, then the fault delivered in place from the
+sender's fault words (`deliverFaultFrame`), read before any write. -/
+@[noinline] def performFaultReceiveSenderDelivered (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (receiver : SeLe4n.ThreadId) (core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool)
+    (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
+    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) : SystemState :=
+  let X := (wakeThread ((storePopHead st endpointId false s
+    (ThreadId.ofLinkCode nextCode)).updateTcb s receiverReady) s core).1
+  deliverFaultFrame (X.updateTcb receiver receiverReady) receiver badgeWord badged k flag w0 w1
+    lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
+
+/-- **The fault take of a thread that is no caller that succeeds,
+delivered**: as `receiveTake_delivered_ok` for a sender holding a decoded
+fault (`ipcFaultSend`), asking only that it is no caller and that the
+specification succeeded (`receiveTake_ok_take`); the receiver may be the
+sender. -/
+theorem receiveFaultSenderTake_delivered_ok (st S1 S2 : SystemState)
+    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (receiver : SeLe4n.ThreadId)
+    (replyId : Option SeLe4n.ReplyId) (core : CoreId) (s d : SeLe4n.ThreadId) (sTcb : TCB)
+    (f : Fault) (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : senderNotCaller sTcb = true)
+    (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
+    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
+      (S1, .ok (d, summary, sgi)))
+    (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
+    Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
+      performFaultReceiveSenderDelivered st endpointId s sTcb.queueNextCode receiver core
+        (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind sTcb.faultFlag
+        sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr
+        sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
+        sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 := by
+  have hEp : st.getEndpoint? endpointId = some ep :=
+    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
+  have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hSnd : receiveRendezvousSender? st endpointId = some s := by
+    simp only [receiveRendezvousSender?, hEp, Option.bind_some, hH]
+  have hReq : receiveCapRequest st endpointId = none := by
+    unfold receiveCapRequest
+    rw [hSnd]
+    simp only [hTs, blockedSenderCapRequest, hF, ↓reduceIte]
+  unfold endpointReceiveDualWithCapsOnCore at h1
+  simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
+  split at h1
+  · cases h1
+  · rename_i S0 d0 sgi0 hDual
+    have hTC : receiveTransferCaps none endpointId (receiverCapTarget? st receiver) S0 =
+        .ok ({ results := #[] }, S0) := rfl
+    rw [hTC] at h1
+    simp only [Prod.mk.injEq, Except.ok.injEq] at h1
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
+    obtain ⟨hTake, hDQ, rt, hWr⟩ := receiveTake_ok_take st S0 endpointId ep receiver replyId
+      core s d0 sTcb sgi0 hE hH hT hNC hDual
+    rw [hDual] at hTake
+    simp only [Prod.mk.injEq, Except.ok.injEq] at hTake
+    obtain ⟨rfl, rfl, -⟩ := hTake
+    rw [applyReceiveRendezvousHandoff_of_no_call _ _ _ _ hDQ] at h2
+    have e2 := Except.ok.inj h2
+    subst e2
+    rw [CapTransferSummary.capInfo_empty]
+    generalize hP : storePopHead st endpointId false d0 sTcb.queueNext = P at *
+    generalize hW : (wakeThread (P.updateTcb d0 receiverReady) d0 core).1 = W at *
+    have hS4 : W.updateTcb receiver (callReceiverTcb (blockedSenderMessage P d0 sTcb)) =
+        (W.updateTcb receiver receiverReady).mapTcbInPlace receiver
+          (holdMessage (blockedSenderMessage P d0 sTcb)) := by
+      rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
+        SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_mapTcbInPlace,
+        holdMessage_receiverReady]
+    have hYr : (W.updateTcb receiver receiverReady).getTcb? receiver =
+        some (receiverReady rt) := by
+      rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
+        SystemState.mapTcbInPlace_getTcb?_self, hWr]
+      rfl
+    have hMsg : blockedSenderMessage P d0 sTcb =
+        faultMessage f sTcb.faultWords.context
+          (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
+      unfold blockedSenderMessage blockedSenderMessageOf
+      rw [if_pos hF, TCB.pendingFault]
+      unfold ThreadFaultWords.decode
+      rw [hf]
+      rfl
+    rw [hS4, hMsg]
+    unfold performFaultReceiveSenderDelivered
+    rw [TCB.ofLinkCode_queueNextCode, hP, hW]
+    exact (deliverFaultFrame_eq _ receiver sTcb.faultWords f hf _ _
+      ⟨receiverReady rt, hYr, by simp only [receiverReady, TCB.ipcState_setIpcState]⟩).symm
+
 end SeLe4n.Kernel

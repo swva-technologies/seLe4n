@@ -662,3 +662,120 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
       unfold performReceiveCallDonatingDeliveredLong
       exact (deliverLongSendFrame_eq _ _ receiver d0 SeLe4n.arm64DefaultLayout
         sTcb.registerContext mi.length _ _ 0 hAX.words hSz (by omega)).symm
+
+/-- **The receive's take of a queued fault that lends, delivered**:
+`performFaultReceiveDelivered` with the caller's context lent to the receiver
+in place between the caller's link and the receiver's priority walk. -/
+@[noinline] def performFaultReceiveDonatingDelivered (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
+    (donorHome doneeHome core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
+    (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
+    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) : SystemState :=
+  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
+      (migrateSchedContextReplenishment (donateSchedContextInPlace
+        (storeReceiveCallReady st endpointId s nextCode receiver rid) s receiver scId) scId
+        donorHome doneeHome) receiver core).1 receiver
+    badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
+
+/-- **The donating fault take that succeeds, delivered**: as
+`receiveFaultTake_delivered_ok` for a caller whose call lends its context to
+the receiver (`callLendsNothing` false); the lend moves no thread's IPC state,
+so the receiver is still ready when the fault is written. -/
+theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
+    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (core : CoreId) (s d : SeLe4n.ThreadId) (sTcb : TCB) (f : Fault)
+    (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hDL : callLendsNothing st receiver sTcb = false)
+    (hRx : ∃ rt, st.getTcb? receiver = some rt)
+    (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
+    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+      (S1, .ok (d, summary, sgi)))
+    (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
+    Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
+      performFaultReceiveDonatingDelivered st endpointId s sTcb.queueNextCode receiver rid
+        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
+        core (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind sTcb.faultFlag
+        sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr
+        sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
+        sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 := by
+  have hEp : st.getEndpoint? endpointId = some ep :=
+    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
+  have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hSnd : receiveRendezvousSender? st endpointId = some s := by
+    simp only [receiveRendezvousSender?, hEp, Option.bind_some, hH]
+  have hReq : receiveCapRequest st endpointId = none := by
+    unfold receiveCapRequest
+    rw [hSnd]
+    simp only [hTs, blockedSenderCapRequest, hF, ↓reduceIte]
+  unfold endpointReceiveDualWithCapsOnCore at h1
+  simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
+  split at h1
+  · cases h1
+  · rename_i S0 d0 sgi0 hDual
+    have hTC : receiveTransferCaps none endpointId (receiverCapTarget? st receiver) S0 =
+        .ok ({ results := #[] }, S0) := rfl
+    rw [hTC] at h1
+    simp only [Prod.mk.injEq, Except.ok.injEq] at h1
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+      receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
+    subst hS0
+    have hSRes : d0.isReserved = false := by
+      unfold lookupTcb at hP; cases h : d0.isReserved <;> simp_all
+    have hIpc := receiveCallTakeState_callerBlocked st endpointId d0 sTcb receiver rid t0
+      (getTcb?_of_lookupTcb _ _ _ hP) hRS
+    have hBs := receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid d0
+    have hBr := receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid receiver
+    obtain ⟨rt, hRTo, hDN⟩ : ∃ rt, st.getTcb? receiver = some rt ∧
+        callDonatesNothing sTcb rt = false := by
+      obtain ⟨rt, hrt⟩ := hRx
+      unfold callLendsNothing at hDL
+      rw [hrt] at hDL
+      exact ⟨rt, hrt, hDL⟩
+    obtain ⟨x, hx, hxI⟩ := Option.map_eq_some_iff.mp hIpc
+    generalize hTdef : receiveCallTakeState st endpointId d0 sTcb receiver rid = T at *
+    have hCall : rendezvousDequeuedCall T d0 = true := by
+      unfold rendezvousDequeuedCall
+      simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+    have hDonId : callDonationSchedContext? T d0 receiver = some ⟨sTcb.scBindingScCode⟩ := by
+      rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
+      simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRTo, hTs,
+        Option.map_some]
+      exact donationOfBindings_of_lends hDN
+    unfold applyReceiveRendezvousHandoff at h2
+    rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall] at h2
+    simp only [hCall, ↓reduceIte] at h2
+    split at h2
+    · cases h2
+    · rename_i Y hY
+      have e2 := Except.ok.inj h2
+      subst e2
+      have hYe := applyRendezvousCallDonation_ok_lend hDonId hY
+      subst hYe
+      rw [← hTdef, receiveCallTakeState_determineTargetCore,
+        receiveCallTakeState_determineTargetCore, CapTransferSummary.capInfo_empty]
+      unfold applyReceiverPipHandoff
+      rw [receiveCallTakeState_eq_hold _ _ _ _ _ _,
+        donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ hRS,
+        migrateSchedContextReplenishment_mapTcbInPlace,
+        propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      have hMsg : blockedSenderMessage (storePopHead st endpointId false d0 sTcb.queueNext) d0
+          sTcb = faultMessage f sTcb.faultWords.context
+            (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
+        unfold blockedSenderMessage blockedSenderMessageOf
+        rw [if_pos hF, TCB.pendingFault]
+        unfold ThreadFaultWords.decode
+        rw [hf]
+        rfl
+      rw [hMsg]
+      unfold performFaultReceiveDonatingDelivered
+      exact (deliverFaultFrame_eq _ receiver sTcb.faultWords f hf _ _
+        (ipcStateHolds.of_carried (propagatePipChainCrossCore_ipcStateCarried _ receiver core)
+          (ipcStateHolds.of_carried (ipcStateCarried_migrateSchedContextReplenishment _ _ _ _)
+            (ipcStateHolds.of_carried (donateSchedContextInPlace_ipcStateCarried _ _ _ _)
+              (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 sTcb rt hRTo
+                hRS))))).symm
