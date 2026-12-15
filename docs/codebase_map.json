@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel8",
-      "commit_sha": "7eff3b82e9ee12a32b53895c0ac1ef8f137b6a07",
-      "tree_sha": "9ae92ab114d5aa069993a1145880013d84eee286",
-      "committed_at_utc": "2026-12-15T13:28:40+00:00"
+      "commit_sha": "3fc34c34e42185f63c04f03bd3c2a4c240caabe9",
+      "tree_sha": "905722161ecdcc6460f22ef67dae03c146ca571d",
+      "committed_at_utc": "2026-12-15T15:01:02+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "93b9971dbbc5a2f1e73cc0fb9adb2ca428707bd2c3c9c27b0354b074d303225b"
+    "source_digest": "dfb96259f3dbe628736cdb1e2dff24a202cb050ab192bfb640e51f5b1dbd7b44"
   },
   "summary": {
     "module_count": 856,
-    "declaration_count": 42634
+    "declaration_count": 42636
   },
   "readme_sync": {
     "version": "0.37.155",
     "lean_toolchain": "v4.28.0",
     "production_files": 782,
-    "production_loc": 754064,
+    "production_loc": 754082,
     "test_files": 74,
     "test_loc": 97159,
-    "proved_theorem_lemma_decls": 28322,
+    "proved_theorem_lemma_decls": 28324,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -155791,6 +155791,7 @@
             "SeLe4n.Kernel.donationPushRefusal?",
             "SeLe4n.Kernel.linkedDonationRefusal?",
             "SeLe4n.Kernel.lookupTcb",
+            "SeLe4n.Kernel.not_isEqSome_eq_bne",
             "SeLe4n.Kernel.receiveRendezvousDonationRefusal?",
             "SeLe4n.Kernel.rendezvousDequeuedCall",
             "SeLe4n.Model.SystemState",
@@ -155810,7 +155811,7 @@
           "kind": "theorem",
           "name": "handoffReadsKept_of_offRunLinks",
           "full_name": "SeLe4n.Kernel.handoffReadsKept_of_offRunLinks",
-          "line": 370,
+          "line": 371,
           "called": [
             "SeLe4n.Kernel.handoffReadsKept",
             "SeLe4n.Model.KernelObject",
@@ -155827,7 +155828,7 @@
           "kind": "theorem",
           "name": "wakeThread_handoffReadsKept_of_ready",
           "full_name": "SeLe4n.Kernel.wakeThread_handoffReadsKept_of_ready",
-          "line": 391,
+          "line": 392,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.determineTargetCore",
@@ -155853,7 +155854,7 @@
           "kind": "def",
           "name": "tcbHandoffReads",
           "full_name": "SeLe4n.Kernel.tcbHandoffReads",
-          "line": 417,
+          "line": 418,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Model.TCB",
@@ -155868,7 +155869,7 @@
           "kind": "theorem",
           "name": "lookupTcb",
           "full_name": "SeLe4n.Kernel.handoffReadsKept.lookupTcb",
-          "line": 423,
+          "line": 424,
           "called": [
             "SeLe4n.Kernel.handoffReadsKept",
             "SeLe4n.Kernel.handoffView",
@@ -155885,7 +155886,7 @@
           "kind": "theorem",
           "name": "getReply?",
           "full_name": "SeLe4n.Kernel.handoffReadsKept.getReply?",
-          "line": 443,
+          "line": 444,
           "called": [
             "SeLe4n.Kernel.handoffReadsKept",
             "SeLe4n.Kernel.handoffView",
@@ -155899,7 +155900,7 @@
           "kind": "theorem",
           "name": "receiveRendezvousDonationRefusal?_of_notReply",
           "full_name": "SeLe4n.Kernel.receiveRendezvousDonationRefusal?_of_notReply",
-          "line": 462,
+          "line": 463,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.receiveRendezvousDonationRefusal?",
@@ -155912,7 +155913,7 @@
           "kind": "def",
           "name": "handoffRefusal?",
           "full_name": "SeLe4n.Kernel.handoffRefusal?",
-          "line": 482,
+          "line": 483,
           "called": [
             "SeLe4n.Kernel.ipcStateIsCall",
             "SeLe4n.Kernel.linkedDonationRefusal?",
@@ -155929,7 +155930,7 @@
           "kind": "theorem",
           "name": "lookupTcb_storedState_self",
           "full_name": "SeLe4n.Kernel.lookupTcb_storedState_self",
-          "line": 503,
+          "line": 504,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.lookupTcb_storedState_tcb",
@@ -155944,7 +155945,7 @@
           "kind": "theorem",
           "name": "donationRefusal_blocked",
           "full_name": "SeLe4n.Kernel.donationRefusal_blocked",
-          "line": 512,
+          "line": 513,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.handoffReadsKept",
@@ -155963,7 +155964,7 @@
           "kind": "theorem",
           "name": "notReply_of_handoffReadsKept",
           "full_name": "SeLe4n.Kernel.notReply_of_handoffReadsKept",
-          "line": 530,
+          "line": 531,
           "called": [
             "SeLe4n.Kernel.handoffReadsKept",
             "SeLe4n.Kernel.lookupTcb",
@@ -155976,7 +155977,7 @@
           "kind": "theorem",
           "name": "notReply_storedState_self",
           "full_name": "SeLe4n.Kernel.notReply_storedState_self",
-          "line": 545,
+          "line": 546,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.lookupTcb_storedState_self",
@@ -155992,7 +155993,7 @@
           "kind": "theorem",
           "name": "notReply_storedState_other",
           "full_name": "SeLe4n.Kernel.notReply_storedState_other",
-          "line": 552,
+          "line": 553,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.lookupTcb_storedState_tcb",
@@ -156009,7 +156010,7 @@
           "kind": "theorem",
           "name": "notReply_storedState",
           "full_name": "SeLe4n.Kernel.notReply_storedState",
-          "line": 565,
+          "line": 566,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.notReply_storedState_other",
@@ -156027,7 +156028,7 @@
           "kind": "theorem",
           "name": "storeTcbIpcStateAndMessage_notReply",
           "full_name": "SeLe4n.Kernel.storeTcbIpcStateAndMessage_notReply",
-          "line": 576,
+          "line": 577,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.modifyTcb",
@@ -156044,7 +156045,7 @@
           "kind": "abbrev",
           "name": "agreeUnder",
           "full_name": "SeLe4n.Kernel.agreeUnder",
-          "line": 590,
+          "line": 591,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.SystemState",
@@ -156055,7 +156056,7 @@
           "kind": "theorem",
           "name": "agreeUnder.trans",
           "full_name": "SeLe4n.Kernel.agreeUnder.trans",
-          "line": 593,
+          "line": 594,
           "called": [
             "SeLe4n.Kernel.agreeUnder",
             "SeLe4n.Model.KernelObject",
@@ -156066,7 +156067,7 @@
           "kind": "theorem",
           "name": "agreeUnder_storedState",
           "full_name": "SeLe4n.Kernel.agreeUnder_storedState",
-          "line": 597,
+          "line": 598,
           "called": [
             "SeLe4n.Kernel.agreeUnder",
             "SeLe4n.Kernel.storedState",
@@ -156080,7 +156081,7 @@
           "kind": "def",
           "name": "scView",
           "full_name": "SeLe4n.Kernel.scView",
-          "line": 608,
+          "line": 609,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Model.KernelObject",
@@ -156092,7 +156093,7 @@
           "kind": "theorem",
           "name": "agreeUnder_scView_of_handoff",
           "full_name": "SeLe4n.Kernel.agreeUnder_scView_of_handoff",
-          "line": 612,
+          "line": 613,
           "called": [
             "SeLe4n.Kernel.agreeUnder",
             "SeLe4n.Kernel.handoffReadsKept",
@@ -156105,7 +156106,7 @@
           "kind": "theorem",
           "name": "agreeUnder_scView.getSchedContext?",
           "full_name": "SeLe4n.Kernel.agreeUnder_scView.getSchedContext?",
-          "line": 628,
+          "line": 629,
           "called": [
             "SeLe4n.Kernel.agreeUnder",
             "SeLe4n.Kernel.scView",
@@ -156119,7 +156120,7 @@
           "kind": "theorem",
           "name": "updateTcb_handoffReadsKept",
           "full_name": "SeLe4n.Kernel.updateTcb_handoffReadsKept",
-          "line": 645,
+          "line": 646,
           "called": [
             "SeLe4n.Kernel.handoffReadsKept",
             "SeLe4n.Kernel.handoffView",
@@ -156140,7 +156141,7 @@
           "kind": "theorem",
           "name": "linkCallerReply_ok_eq",
           "full_name": "SeLe4n.Kernel.linkCallerReply_ok_eq",
-          "line": 663,
+          "line": 664,
           "called": [
             "SeLe4n.Kernel.getReply?_some_objects",
             "SeLe4n.Kernel.getTcb?_storedState_nonTcb",
@@ -156161,7 +156162,7 @@
           "kind": "theorem",
           "name": "getReply?_storedState_self",
           "full_name": "SeLe4n.Kernel.getReply?_storedState_self",
-          "line": 694,
+          "line": 695,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.storedState",
@@ -156176,7 +156177,7 @@
           "kind": "theorem",
           "name": "isReserved_of_lookupTcb",
           "full_name": "SeLe4n.Kernel.isReserved_of_lookupTcb",
-          "line": 701,
+          "line": 702,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Model.SystemState",
@@ -156189,7 +156190,7 @@
           "kind": "theorem",
           "name": "storeTcbIpcStateAndMessage_ok_eq",
           "full_name": "SeLe4n.Kernel.storeTcbIpcStateAndMessage_ok_eq",
-          "line": 708,
+          "line": 709,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.modifyTcb",
@@ -156208,7 +156209,7 @@
           "kind": "theorem",
           "name": "linkedHandoff_donationRefusal",
           "full_name": "SeLe4n.Kernel.linkedHandoff_donationRefusal",
-          "line": 718,
+          "line": 719,
           "called": [
             "SeLe4n.Kernel.Reply.isFree_iff",
             "SeLe4n.Kernel.agreeUnder",
@@ -156263,7 +156264,7 @@
           "kind": "theorem",
           "name": "endpointReceiveDualOnCore_donationRefusal",
           "full_name": "SeLe4n.Kernel.endpointReceiveDualOnCore_donationRefusal",
-          "line": 824,
+          "line": 825,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -158296,6 +158297,7 @@
           "called": [
             "SeLe4n.Kernel.linkedDonationRefusal?",
             "SeLe4n.Kernel.lookupTcb",
+            "SeLe4n.Kernel.not_isEqSome_eq_bne",
             "SeLe4n.Kernel.receiveReadsKept",
             "SeLe4n.Kernel.replyReadsKept",
             "SeLe4n.Kernel.scDonationReads",
@@ -158311,7 +158313,7 @@
           "kind": "theorem",
           "name": "handoffRefusal?_returned",
           "full_name": "SeLe4n.Kernel.handoffRefusal?_returned",
-          "line": 270,
+          "line": 271,
           "called": [
             "SeLe4n.Kernel.handoffRefusal?",
             "SeLe4n.Kernel.ipcStateIsCall",
@@ -158337,7 +158339,7 @@
           "kind": "theorem",
           "name": "schedContextReturnLinks_objects_eq",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks_objects_eq",
-          "line": 318,
+          "line": 319,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.markCandidacyGainFor_objects",
@@ -158364,7 +158366,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_of_fires",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_of_fires",
-          "line": 342,
+          "line": 343,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.SchedContext.boundThread",
@@ -158389,7 +158391,7 @@
           "kind": "theorem",
           "name": "agreeUnder_objects_insert",
           "full_name": "SeLe4n.Kernel.agreeUnder_objects_insert",
-          "line": 397,
+          "line": 398,
           "called": [
             "SeLe4n.Kernel.agreeUnder",
             "SeLe4n.Model.KernelObject",
@@ -158403,7 +158405,7 @@
           "kind": "theorem",
           "name": "agreeUnder_of_offReleaseLinks",
           "full_name": "SeLe4n.Kernel.agreeUnder_of_offReleaseLinks",
-          "line": 408,
+          "line": 409,
           "called": [
             "SeLe4n.Kernel.agreeUnder",
             "SeLe4n.Model.KernelObject",
@@ -158416,7 +158418,7 @@
           "kind": "theorem",
           "name": "receiveLegRefusal?_returned",
           "full_name": "SeLe4n.Kernel.receiveLegRefusal?_returned",
-          "line": 417,
+          "line": 418,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment_agree",
             "SeLe4n.Kernel.agreeUnder_objects_insert",
@@ -282871,13 +282873,20 @@
     {
       "module": "SeLe4n.Kernel.IPC.Operations.DonationRefusal",
       "path": "SeLe4n/Kernel/IPC/Operations/DonationRefusal.lean",
-      "declaration_count": 48,
+      "declaration_count": 49,
       "declarations": [
+        {
+          "kind": "theorem",
+          "name": "not_isEqSome_eq_bne",
+          "full_name": "SeLe4n.Kernel.not_isEqSome_eq_bne",
+          "line": 25,
+          "called": []
+        },
         {
           "kind": "theorem",
           "name": "storedState_getElem?",
           "full_name": "SeLe4n.Kernel.storedState_getElem?",
-          "line": 23,
+          "line": 29,
           "called": [
             "SeLe4n.Kernel.storedState",
             "SeLe4n.Model.KernelObject",
@@ -282891,7 +282900,7 @@
           "kind": "theorem",
           "name": "storedState_kind",
           "full_name": "SeLe4n.Kernel.storedState_kind",
-          "line": 29,
+          "line": 35,
           "called": [
             "SeLe4n.Kernel.storedState",
             "SeLe4n.Model.KernelObject",
@@ -282906,7 +282915,7 @@
           "kind": "theorem",
           "name": "getTcb?_isSome_iff_kind",
           "full_name": "SeLe4n.Kernel.getTcb?_isSome_iff_kind",
-          "line": 39,
+          "line": 45,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.KernelObject.objectType",
@@ -282920,7 +282929,7 @@
           "kind": "theorem",
           "name": "getReply?_isSome_iff_kind",
           "full_name": "SeLe4n.Kernel.getReply?_isSome_iff_kind",
-          "line": 46,
+          "line": 52,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.KernelObject.objectType",
@@ -282934,7 +282943,7 @@
           "kind": "theorem",
           "name": "lookupTcb_isSome_iff_kind",
           "full_name": "SeLe4n.Kernel.lookupTcb_isSome_iff_kind",
-          "line": 53,
+          "line": 59,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Model.SystemState",
@@ -282947,7 +282956,7 @@
           "kind": "abbrev",
           "name": "kindsAgree",
           "full_name": "SeLe4n.Kernel.kindsAgree",
-          "line": 58,
+          "line": 64,
           "called": [
             "SeLe4n.Model.KernelObject.objectType",
             "SeLe4n.Model.SystemState",
@@ -282958,7 +282967,7 @@
           "kind": "theorem",
           "name": "kindsAgree.trans",
           "full_name": "SeLe4n.Kernel.kindsAgree.trans",
-          "line": 61,
+          "line": 67,
           "called": [
             "SeLe4n.Kernel.kindsAgree",
             "SeLe4n.Model.SystemState"
@@ -282968,7 +282977,7 @@
           "kind": "theorem",
           "name": "kindsAgree_storedState",
           "full_name": "SeLe4n.Kernel.kindsAgree_storedState",
-          "line": 64,
+          "line": 70,
           "called": [
             "SeLe4n.Kernel.kindsAgree",
             "SeLe4n.Kernel.storedState",
@@ -282983,7 +282992,7 @@
           "kind": "theorem",
           "name": "kindsAgree.lookupTcb",
           "full_name": "SeLe4n.Kernel.kindsAgree.lookupTcb",
-          "line": 68,
+          "line": 74,
           "called": [
             "SeLe4n.Kernel.getTcb?_isSome_iff_kind",
             "SeLe4n.Kernel.kindsAgree",
@@ -282997,7 +283006,7 @@
           "kind": "theorem",
           "name": "kindsAgree.getReply?",
           "full_name": "SeLe4n.Kernel.kindsAgree.getReply?",
-          "line": 73,
+          "line": 79,
           "called": [
             "SeLe4n.Kernel.getReply?_isSome_iff_kind",
             "SeLe4n.Kernel.kindsAgree",
@@ -283011,7 +283020,7 @@
           "kind": "theorem",
           "name": "lookupTcb_isSome_storedState",
           "full_name": "SeLe4n.Kernel.lookupTcb_isSome_storedState",
-          "line": 78,
+          "line": 84,
           "called": [
             "SeLe4n.Kernel.kindsAgree_storedState",
             "SeLe4n.Kernel.lookupTcb",
@@ -283027,7 +283036,7 @@
           "kind": "theorem",
           "name": "getReply?_storedState_nonReply",
           "full_name": "SeLe4n.Kernel.getReply?_storedState_nonReply",
-          "line": 85,
+          "line": 91,
           "called": [
             "SeLe4n.Kernel.storedState",
             "SeLe4n.Model.KernelObject",
@@ -283044,7 +283053,7 @@
           "kind": "theorem",
           "name": "getReply?_some_objects",
           "full_name": "SeLe4n.Kernel.getReply?_some_objects",
-          "line": 97,
+          "line": 103,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.SystemState",
@@ -283057,14 +283066,14 @@
           "kind": "def",
           "name": "refusalOf",
           "full_name": "SeLe4n.Kernel.refusalOf",
-          "line": 105,
+          "line": 111,
           "called": []
         },
         {
           "kind": "def",
           "name": "returnDonatedRefusal?",
           "full_name": "SeLe4n.Kernel.returnDonatedRefusal?",
-          "line": 114,
+          "line": 120,
           "called": [
             "SeLe4n.Kernel.donationHeadOf?",
             "SeLe4n.Kernel.donationRecipientAcceptable",
@@ -283082,7 +283091,7 @@
           "kind": "theorem",
           "name": "returnDonatedSchedContext_refusal",
           "full_name": "SeLe4n.Kernel.returnDonatedSchedContext_refusal",
-          "line": 137,
+          "line": 143,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ownerCode",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -283119,7 +283128,7 @@
           "kind": "theorem",
           "name": "lookupTcb_storedState_nonTcb",
           "full_name": "SeLe4n.Kernel.lookupTcb_storedState_nonTcb",
-          "line": 276,
+          "line": 282,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.lookupTcb_storeObject_nonTcb",
@@ -283135,7 +283144,7 @@
           "kind": "def",
           "name": "keepDonatedRefusal?",
           "full_name": "SeLe4n.Kernel.keepDonatedRefusal?",
-          "line": 287,
+          "line": 293,
           "called": [
             "SeLe4n.Kernel.donationHeadOf?",
             "SeLe4n.Kernel.heldPopOuter?",
@@ -283153,7 +283162,7 @@
           "kind": "theorem",
           "name": "keepDonatedSchedContext_refusal",
           "full_name": "SeLe4n.Kernel.keepDonatedSchedContext_refusal",
-          "line": 309,
+          "line": 315,
           "called": [
             "SeLe4n.Kernel.donationHeadOf?",
             "SeLe4n.Kernel.donationSeverSchedContext",
@@ -283165,6 +283174,7 @@
             "SeLe4n.Kernel.kindsAgree",
             "SeLe4n.Kernel.kindsAgree_storedState",
             "SeLe4n.Kernel.lookupTcb_storedState_nonTcb",
+            "SeLe4n.Kernel.not_isEqSome_eq_bne",
             "SeLe4n.Kernel.outerCallerAcceptable",
             "SeLe4n.Kernel.refusalOf",
             "SeLe4n.Kernel.storeDonationHeadClear_some",
@@ -283186,7 +283196,7 @@
           "kind": "def",
           "name": "popHeldReplyHeadRefusal?",
           "full_name": "SeLe4n.Kernel.popHeldReplyHeadRefusal?",
-          "line": 412,
+          "line": 419,
           "called": [
             "SeLe4n.Kernel.donationRecipientAcceptable",
             "SeLe4n.Kernel.keepDonatedRefusal?",
@@ -283202,7 +283212,7 @@
           "kind": "theorem",
           "name": "popHeldReplyHead_refusal",
           "full_name": "SeLe4n.Kernel.popHeldReplyHead_refusal",
-          "line": 420,
+          "line": 427,
           "called": [
             "SeLe4n.Kernel.keepDonatedSchedContextResolved",
             "SeLe4n.Kernel.keepDonatedSchedContext_refusal",
@@ -283220,7 +283230,7 @@
           "kind": "def",
           "name": "cleanupPreReceiveRefusal?",
           "full_name": "SeLe4n.Kernel.cleanupPreReceiveRefusal?",
-          "line": 437,
+          "line": 444,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.popHeldReplyHeadRefusal?",
@@ -283233,7 +283243,7 @@
           "kind": "theorem",
           "name": "cleanupPreReceiveDonationChecked_refusal",
           "full_name": "SeLe4n.Kernel.cleanupPreReceiveDonationChecked_refusal",
-          "line": 446,
+          "line": 453,
           "called": [
             "SeLe4n.Kernel.cleanupPreReceiveDonationChecked",
             "SeLe4n.Kernel.cleanupPreReceiveRefusal?",
@@ -283247,7 +283257,7 @@
           "kind": "def",
           "name": "donateRefusal?",
           "full_name": "SeLe4n.Kernel.donateRefusal?",
-          "line": 462,
+          "line": 469,
           "called": [
             "SeLe4n.Kernel.donationPushFrame?",
             "SeLe4n.Kernel.donationPushRefusal?",
@@ -283264,7 +283274,7 @@
           "kind": "theorem",
           "name": "donationPushFrame?_reply",
           "full_name": "SeLe4n.Kernel.donationPushFrame?_reply",
-          "line": 485,
+          "line": 492,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.donationPushFrame?",
@@ -283278,7 +283288,7 @@
           "kind": "theorem",
           "name": "donateSchedContext_refusal",
           "full_name": "SeLe4n.Kernel.donateSchedContext_refusal",
-          "line": 498,
+          "line": 505,
           "called": [
             "SeLe4n.Kernel.donateRefusal?",
             "SeLe4n.Kernel.donateSchedContext",
@@ -283306,7 +283316,7 @@
           "kind": "def",
           "name": "callDonationRefusal?",
           "full_name": "SeLe4n.Kernel.callDonationRefusal?",
-          "line": 601,
+          "line": 608,
           "called": [
             "SeLe4n.Kernel.donateRefusal?",
             "SeLe4n.Kernel.lookupTcb",
@@ -283319,7 +283329,7 @@
           "kind": "theorem",
           "name": "applyCallDonation_refusal",
           "full_name": "SeLe4n.Kernel.applyCallDonation_refusal",
-          "line": 616,
+          "line": 623,
           "called": [
             "SeLe4n.Kernel.applyCallDonation",
             "SeLe4n.Kernel.callDonationRefusal?",
@@ -283334,7 +283344,7 @@
           "kind": "theorem",
           "name": "applyCallDonationOnCore_refusal",
           "full_name": "SeLe4n.Kernel.applyCallDonationOnCore_refusal",
-          "line": 641,
+          "line": 648,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.applyCallDonationOnCore",
@@ -283349,7 +283359,7 @@
           "kind": "def",
           "name": "receiveRendezvousDonationRefusal?",
           "full_name": "SeLe4n.Kernel.receiveRendezvousDonationRefusal?",
-          "line": 654,
+          "line": 661,
           "called": [
             "SeLe4n.Kernel.callDonationRefusal?",
             "SeLe4n.Kernel.rendezvousDequeuedCall",
@@ -283363,7 +283373,7 @@
           "kind": "theorem",
           "name": "applyReceiveRendezvousDonation_refusal",
           "full_name": "SeLe4n.Kernel.applyReceiveRendezvousDonation_refusal",
-          "line": 662,
+          "line": 669,
           "called": [
             "SeLe4n.Kernel.applyCallDonationOnCore_refusal",
             "SeLe4n.Kernel.applyReceiveRendezvousDonation",
@@ -283379,7 +283389,7 @@
           "kind": "def",
           "name": "receiveView",
           "full_name": "SeLe4n.Kernel.receiveView",
-          "line": 686,
+          "line": 693,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.KernelObject.objectType",
@@ -283390,7 +283400,7 @@
           "kind": "abbrev",
           "name": "receiveReadsKept",
           "full_name": "SeLe4n.Kernel.receiveReadsKept",
-          "line": 692,
+          "line": 699,
           "called": [
             "SeLe4n.Kernel.receiveView",
             "SeLe4n.Model.SystemState",
@@ -283401,7 +283411,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept.refl",
           "full_name": "SeLe4n.Kernel.receiveReadsKept.refl",
-          "line": 695,
+          "line": 702,
           "called": [
             "SeLe4n.Kernel.receiveReadsKept",
             "SeLe4n.Model.SystemState"
@@ -283411,7 +283421,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept.trans",
           "full_name": "SeLe4n.Kernel.receiveReadsKept.trans",
-          "line": 697,
+          "line": 704,
           "called": [
             "SeLe4n.Kernel.receiveReadsKept",
             "SeLe4n.Model.SystemState"
@@ -283421,7 +283431,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept_storedState",
           "full_name": "SeLe4n.Kernel.receiveReadsKept_storedState",
-          "line": 700,
+          "line": 707,
           "called": [
             "SeLe4n.Kernel.receiveReadsKept",
             "SeLe4n.Kernel.receiveView",
@@ -283436,7 +283446,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept_of_objects_eq",
           "full_name": "SeLe4n.Kernel.receiveReadsKept_of_objects_eq",
-          "line": 709,
+          "line": 716,
           "called": [
             "SeLe4n.Kernel.receiveReadsKept",
             "SeLe4n.Model.SystemState"
@@ -283446,7 +283456,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept_of_offReleaseLinks",
           "full_name": "SeLe4n.Kernel.receiveReadsKept_of_offReleaseLinks",
-          "line": 712,
+          "line": 719,
           "called": [
             "SeLe4n.Kernel.receiveReadsKept",
             "SeLe4n.Model.KernelObject.withoutRelease",
@@ -283458,7 +283468,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept.kinds",
           "full_name": "SeLe4n.Kernel.receiveReadsKept.kinds",
-          "line": 726,
+          "line": 733,
           "called": [
             "SeLe4n.Kernel.kindsAgree",
             "SeLe4n.Kernel.receiveReadsKept",
@@ -283470,7 +283480,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept.getEndpoint?",
           "full_name": "SeLe4n.Kernel.receiveReadsKept.getEndpoint?",
-          "line": 739,
+          "line": 746,
           "called": [
             "SeLe4n.Kernel.receiveReadsKept",
             "SeLe4n.Kernel.receiveView",
@@ -283484,7 +283494,7 @@
           "kind": "def",
           "name": "tcbOffBinding",
           "full_name": "SeLe4n.Kernel.tcbOffBinding",
-          "line": 756,
+          "line": 763,
           "called": [
             "SeLe4n.Model.TCB"
           ]
@@ -283493,7 +283503,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept.lookupTcb_off",
           "full_name": "SeLe4n.Kernel.receiveReadsKept.lookupTcb_off",
-          "line": 758,
+          "line": 765,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.receiveReadsKept",
@@ -283511,7 +283521,7 @@
           "kind": "theorem",
           "name": "enqueueRefusal?_of_receiveReadsKept",
           "full_name": "SeLe4n.Kernel.enqueueRefusal?_of_receiveReadsKept",
-          "line": 781,
+          "line": 788,
           "called": [
             "SeLe4n.Kernel.enqueueRefusal?",
             "SeLe4n.Kernel.lookupTcb",
@@ -283533,7 +283543,7 @@
           "kind": "theorem",
           "name": "receiveReadsKept_markKeyChangeFrom",
           "full_name": "SeLe4n.Kernel.receiveReadsKept_markKeyChangeFrom",
-          "line": 812,
+          "line": 819,
           "called": [
             "SeLe4n.Kernel.markKeyChangeFrom",
             "SeLe4n.Kernel.markKeyChangeFrom_objects",
@@ -283547,7 +283557,7 @@
           "kind": "theorem",
           "name": "storeDonationHeadPop_receiveReadsKept",
           "full_name": "SeLe4n.Kernel.storeDonationHeadPop_receiveReadsKept",
-          "line": 817,
+          "line": 824,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.getReply?_some_objects",
@@ -283568,7 +283578,7 @@
           "kind": "theorem",
           "name": "returnDonatedSchedContext_receiveReadsKept",
           "full_name": "SeLe4n.Kernel.returnDonatedSchedContext_receiveReadsKept",
-          "line": 845,
+          "line": 852,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ownerCode",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -283592,7 +283602,7 @@
           "kind": "theorem",
           "name": "keepDonatedSchedContext_receiveReadsKept",
           "full_name": "SeLe4n.Kernel.keepDonatedSchedContext_receiveReadsKept",
-          "line": 889,
+          "line": 896,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ownerCode",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -283616,7 +283626,7 @@
           "kind": "theorem",
           "name": "cleanupPreReceiveDonationChecked_receiveReadsKept",
           "full_name": "SeLe4n.Kernel.cleanupPreReceiveDonationChecked_receiveReadsKept",
-          "line": 927,
+          "line": 934,
           "called": [
             "SeLe4n.Kernel.cleanupPreReceiveDonationChecked",
             "SeLe4n.Kernel.keepDonatedSchedContextResolved",
@@ -396804,7 +396814,7 @@
     {
       "module": "SeLe4n.Kernel.RefusalCarryingEndpoint",
       "path": "SeLe4n/Kernel/RefusalCarryingEndpoint.lean",
-      "declaration_count": 171,
+      "declaration_count": 172,
       "declarations": [
         {
           "kind": "theorem",
@@ -400789,6 +400799,19 @@
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "receiveLegRefusalCode?_eq",
+          "full_name": "SeLe4n.Kernel.receiveLegRefusalCode?_eq",
+          "line": 5529,
+          "called": [
+            "SeLe4n.Kernel.receiveLegRefusal?",
+            "SeLe4n.Kernel.receiveLegRefusalCode?",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.ObjId",
             "SeLe4n.ReplyId.ofLinkCode",
             "SeLe4n.ThreadId"
           ]
@@ -400797,7 +400820,7 @@
           "kind": "def",
           "name": "endpointReceiveLegC",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegC",
-          "line": 5532,
+          "line": 5541,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveTakePerform",
@@ -400815,7 +400838,7 @@
           "kind": "theorem",
           "name": "endpointReceiveLegC_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegC_eq",
-          "line": 5543,
+          "line": 5552,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegC",
@@ -400823,7 +400846,7 @@
             "SeLe4n.Kernel.endpointReceiveLegR_checked",
             "SeLe4n.Kernel.endpointReceiveLegW",
             "SeLe4n.Kernel.receiveBlocksFast",
-            "SeLe4n.Kernel.receiveLegRefusalCode?",
+            "SeLe4n.Kernel.receiveLegRefusalCode?_eq",
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId"
@@ -400833,7 +400856,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_receiveBlocksFast",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_receiveBlocksFast",
-          "line": 5559,
+          "line": 5569,
           "called": [
             "SeLe4n.Kernel.receiveBlocksFast",
             "SeLe4n.Kernel.receiveBlocksInPlaceCode_eq",
@@ -400853,7 +400876,7 @@
           "kind": "def",
           "name": "receiveBlockAfterReturn",
           "full_name": "SeLe4n.Kernel.receiveBlockAfterReturn",
-          "line": 5595,
+          "line": 5605,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.removeRunnableOnCore",
@@ -400867,14 +400890,13 @@
           "kind": "def",
           "name": "receiveReturnedLegRefusal?",
           "full_name": "SeLe4n.Kernel.receiveReturnedLegRefusal?",
-          "line": 5604,
+          "line": 5614,
           "called": [
-            "SeLe4n.Kernel.receiveLegRefusal?",
+            "SeLe4n.Kernel.receiveLegRefusalCode?",
             "SeLe4n.Kernel.receiveReturnFires",
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId",
-            "SeLe4n.ReplyId.ofLinkCode",
             "SeLe4n.ThreadId"
           ]
         },
@@ -400882,7 +400904,7 @@
           "kind": "def",
           "name": "endpointReceiveReturnedRendezvousPerform",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedRendezvousPerform",
-          "line": 5613,
+          "line": 5623,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegW",
@@ -400896,7 +400918,7 @@
           "kind": "def",
           "name": "endpointReceiveReturnedRendezvousR",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedRendezvousR",
-          "line": 5624,
+          "line": 5634,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveReturnedRendezvousPerform",
@@ -400911,7 +400933,7 @@
           "kind": "theorem",
           "name": "endpointReceiveReturnedRendezvousR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedRendezvousR_eq",
-          "line": 5633,
+          "line": 5643,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegR",
@@ -400919,6 +400941,7 @@
             "SeLe4n.Kernel.endpointReceiveReturnedRendezvousPerform",
             "SeLe4n.Kernel.endpointReceiveReturnedRendezvousR",
             "SeLe4n.Kernel.receiveLegRefusal?_returned",
+            "SeLe4n.Kernel.receiveLegRefusalCode?_eq",
             "SeLe4n.Kernel.receiveReturnFires",
             "SeLe4n.Kernel.receiveReturnSchedContextFast",
             "SeLe4n.Kernel.receiveReturnSchedContextFast_eq",
@@ -400933,7 +400956,7 @@
           "kind": "def",
           "name": "endpointReceiveReturnedLegR",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedLegR",
-          "line": 5654,
+          "line": 5665,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveReturnedRendezvousR",
@@ -400950,7 +400973,7 @@
           "kind": "theorem",
           "name": "endpointReceiveReturnedLegR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedLegR_eq",
-          "line": 5663,
+          "line": 5674,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegR",
@@ -400970,7 +400993,7 @@
           "kind": "def",
           "name": "endpointReceiveResolvedR",
           "full_name": "SeLe4n.Kernel.endpointReceiveResolvedR",
-          "line": 5685,
+          "line": 5696,
           "called": [
             "SeLe4n.Kernel.Architecture.nbRecvFailedTransfer",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -400993,7 +401016,7 @@
           "kind": "def",
           "name": "endpointReceiveReplyResolvedR",
           "full_name": "SeLe4n.Kernel.endpointReceiveReplyResolvedR",
-          "line": 5711,
+          "line": 5722,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401010,7 +401033,7 @@
           "kind": "theorem",
           "name": "endpointReceiveReplyResolvedR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveReplyResolvedR_eq",
-          "line": 5718,
+          "line": 5729,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401047,7 +401070,7 @@
           "kind": "def",
           "name": "replySlotBusyHolderCode",
           "full_name": "SeLe4n.Kernel.replySlotBusyHolderCode",
-          "line": 5761,
+          "line": 5772,
           "called": [
             "SeLe4n.Kernel.busyReplyHolderCode",
             "SeLe4n.Kernel.capTargetsReservedKernelObject",
@@ -401061,7 +401084,7 @@
           "kind": "def",
           "name": "receiveHolderFlowCode",
           "full_name": "SeLe4n.Kernel.receiveHolderFlowCode",
-          "line": 5774,
+          "line": 5785,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.securityFlowsTo",
@@ -401072,7 +401095,7 @@
           "kind": "def",
           "name": "receiveArmHolderCode",
           "full_name": "SeLe4n.Kernel.receiveArmHolderCode",
-          "line": 5785,
+          "line": 5796,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.LabelingContext",
@@ -401089,7 +401112,7 @@
           "kind": "theorem",
           "name": "receiveArmHolderCode_eq",
           "full_name": "SeLe4n.Kernel.receiveArmHolderCode_eq",
-          "line": 5795,
+          "line": 5806,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.LabelingContext",
@@ -401116,7 +401139,7 @@
           "kind": "def",
           "name": "cancelReceiveArmBusyReply",
           "full_name": "SeLe4n.Kernel.cancelReceiveArmBusyReply",
-          "line": 5833,
+          "line": 5844,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401132,7 +401155,7 @@
           "kind": "def",
           "name": "receiveArmReport",
           "full_name": "SeLe4n.Kernel.receiveArmReport",
-          "line": 5843,
+          "line": 5854,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401149,7 +401172,7 @@
           "kind": "def",
           "name": "endpointReceiveCheckedArmR",
           "full_name": "SeLe4n.Kernel.endpointReceiveCheckedArmR",
-          "line": 5858,
+          "line": 5869,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401167,7 +401190,7 @@
           "kind": "theorem",
           "name": "endpointReceiveCheckedArmR_eq_resolved",
           "full_name": "SeLe4n.Kernel.endpointReceiveCheckedArmR_eq_resolved",
-          "line": 5876,
+          "line": 5887,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401195,7 +401218,7 @@
           "kind": "theorem",
           "name": "endpointReceiveCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveCheckedArmR_eq",
-          "line": 5907,
+          "line": 5918,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401224,7 +401247,7 @@
           "kind": "def",
           "name": "receiveTaintSourceCode",
           "full_name": "SeLe4n.Kernel.receiveTaintSourceCode",
-          "line": 5948,
+          "line": 5959,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.SystemState",
@@ -401235,7 +401258,7 @@
           "kind": "def",
           "name": "receiveTaintSignalCode",
           "full_name": "SeLe4n.Kernel.receiveTaintSignalCode",
-          "line": 5959,
+          "line": 5970,
           "called": [
             "SeLe4n.Kernel.boundSignalTaintCode",
             "SeLe4n.Model.Capability",
@@ -401247,7 +401270,7 @@
           "kind": "theorem",
           "name": "receiveTaintStep_eq",
           "full_name": "SeLe4n.Kernel.receiveTaintStep_eq",
-          "line": 5965,
+          "line": 5976,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.decode",
@@ -401286,7 +401309,7 @@
           "kind": "def",
           "name": "receiveOperandArmThenTaintR",
           "full_name": "SeLe4n.Kernel.receiveOperandArmThenTaintR",
-          "line": 6015,
+          "line": 6026,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401312,7 +401335,7 @@
           "kind": "def",
           "name": "receiveOperandReport",
           "full_name": "SeLe4n.Kernel.receiveOperandReport",
-          "line": 6038,
+          "line": 6049,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401331,7 +401354,7 @@
           "kind": "theorem",
           "name": "receiveOperandArmThenTaintR_eq",
           "full_name": "SeLe4n.Kernel.receiveOperandArmThenTaintR_eq",
-          "line": 6050,
+          "line": 6061,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -401372,7 +401395,7 @@
           "kind": "def",
           "name": "dispatchReceiveCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchReceiveCheckedR",
-          "line": 6101,
+          "line": 6112,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -401388,7 +401411,7 @@
           "kind": "theorem",
           "name": "dispatchReceiveCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchReceiveCheckedR_eq",
-          "line": 6107,
+          "line": 6118,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -426214,14 +426237,14 @@
           "kind": "def",
           "name": "entryReportCode",
           "full_name": "SeLe4n.Kernel.entryReportCode",
-          "line": 37,
+          "line": 39,
           "called": []
         },
         {
           "kind": "def",
           "name": "entryReportError",
           "full_name": "SeLe4n.Kernel.entryReportError",
-          "line": 41,
+          "line": 43,
           "called": [
             "SeLe4n.Kernel.entryReportCode",
             "SeLe4n.Model.KernelError",
@@ -426232,7 +426255,7 @@
           "kind": "theorem",
           "name": "entryReportError_lt",
           "full_name": "SeLe4n.Kernel.entryReportError_lt",
-          "line": 44,
+          "line": 46,
           "called": [
             "SeLe4n.Kernel.entryReportBase",
             "SeLe4n.Kernel.entryReportCode",
@@ -426246,7 +426269,7 @@
           "kind": "def",
           "name": "entryReportPushOk",
           "full_name": "SeLe4n.Kernel.entryReportPushOk",
-          "line": 52,
+          "line": 54,
           "called": [
             "SeLe4n.Kernel.entryReportOk",
             "SeLe4n.Model.SystemState",
@@ -426257,7 +426280,7 @@
           "kind": "def",
           "name": "entryReportPushError",
           "full_name": "SeLe4n.Kernel.entryReportPushError",
-          "line": 57,
+          "line": 59,
           "called": [
             "SeLe4n.Kernel.entryReportError",
             "SeLe4n.Model.KernelError",
@@ -426270,7 +426293,7 @@
           "kind": "def",
           "name": "entryReportGeneral",
           "full_name": "SeLe4n.Kernel.entryReportGeneral",
-          "line": 63,
+          "line": 65,
           "called": [
             "SeLe4n.Kernel.entryReportPushError",
             "SeLe4n.Kernel.entryReportPushOk",
@@ -426282,7 +426305,7 @@
           "kind": "def",
           "name": "entryReportResolved",
           "full_name": "SeLe4n.Kernel.entryReportResolved",
-          "line": 72,
+          "line": 74,
           "called": [
             "SeLe4n.Kernel.entryReportPushError",
             "SeLe4n.Kernel.entryReportPushOk",
@@ -426294,7 +426317,7 @@
           "kind": "def",
           "name": "entryReportLookup",
           "full_name": "SeLe4n.Kernel.entryReportLookup",
-          "line": 82,
+          "line": 84,
           "called": [
             "SeLe4n.Kernel.entryReportPushError",
             "SeLe4n.Model.KernelError",
@@ -426305,7 +426328,7 @@
           "kind": "def",
           "name": "liftReport",
           "full_name": "SeLe4n.Kernel.liftReport",
-          "line": 87,
+          "line": 89,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.KernelError.payloadWord",
@@ -426317,7 +426340,7 @@
           "kind": "def",
           "name": "entryReportOutcomeW",
           "full_name": "SeLe4n.Kernel.entryReportOutcomeW",
-          "line": 100,
+          "line": 102,
           "called": [
             "SeLe4n.MachineState",
             "SeLe4n.Model.SystemState",
@@ -426329,7 +426352,7 @@
           "kind": "def",
           "name": "entryReportOutcome",
           "full_name": "SeLe4n.Kernel.entryReportOutcome",
-          "line": 123,
+          "line": 125,
           "called": [
             "SeLe4n.Kernel.entryReportOutcomeW",
             "SeLe4n.Model.KernelError",
@@ -426342,7 +426365,7 @@
           "kind": "theorem",
           "name": "liftReport_ofPayloadWords",
           "full_name": "SeLe4n.Kernel.liftReport_ofPayloadWords",
-          "line": 136,
+          "line": 138,
           "called": [
             "SeLe4n.Kernel.liftReport",
             "SeLe4n.Model.KernelError",
@@ -426355,7 +426378,7 @@
           "kind": "theorem",
           "name": "entryReportError_div",
           "full_name": "SeLe4n.Kernel.entryReportError_div",
-          "line": 145,
+          "line": 147,
           "called": [
             "SeLe4n.Kernel.entryReportCode",
             "SeLe4n.Kernel.entryReportError",
@@ -426368,7 +426391,7 @@
           "kind": "theorem",
           "name": "entryReportOutcomeW_pushError",
           "full_name": "SeLe4n.Kernel.entryReportOutcomeW_pushError",
-          "line": 151,
+          "line": 153,
           "called": [
             "SeLe4n.Kernel.entryReportError",
             "SeLe4n.Kernel.entryReportError_div",
@@ -426389,7 +426412,7 @@
           "kind": "theorem",
           "name": "entryReportOutcomeW_general",
           "full_name": "SeLe4n.Kernel.entryReportOutcomeW_general",
-          "line": 175,
+          "line": 177,
           "called": [
             "SeLe4n.Kernel.entryReportBase",
             "SeLe4n.Kernel.entryReportGeneral",
@@ -426408,7 +426431,7 @@
           "kind": "theorem",
           "name": "entryReportOutcomeW_resolved",
           "full_name": "SeLe4n.Kernel.entryReportOutcomeW_resolved",
-          "line": 190,
+          "line": 192,
           "called": [
             "SeLe4n.Kernel.entryReportBase",
             "SeLe4n.Kernel.entryReportOk",
@@ -426427,7 +426450,7 @@
           "kind": "theorem",
           "name": "entryReportOutcomeW_lookup",
           "full_name": "SeLe4n.Kernel.entryReportOutcomeW_lookup",
-          "line": 206,
+          "line": 208,
           "called": [
             "SeLe4n.Kernel.entryReportLookup",
             "SeLe4n.Kernel.entryReportOutcomeW",
@@ -426442,7 +426465,7 @@
           "kind": "theorem",
           "name": "entryReportOutcome_general",
           "full_name": "SeLe4n.Kernel.entryReportOutcome_general",
-          "line": 217,
+          "line": 219,
           "called": [
             "SeLe4n.Kernel.entryReportGeneral",
             "SeLe4n.Kernel.entryReportOutcome",
@@ -426456,7 +426479,7 @@
           "kind": "theorem",
           "name": "entryReportOutcome_resolved",
           "full_name": "SeLe4n.Kernel.entryReportOutcome_resolved",
-          "line": 225,
+          "line": 227,
           "called": [
             "SeLe4n.Kernel.entryReportOutcome",
             "SeLe4n.Kernel.entryReportOutcomeW_resolved",
@@ -426470,7 +426493,7 @@
           "kind": "theorem",
           "name": "entryReportOutcome_lookup",
           "full_name": "SeLe4n.Kernel.entryReportOutcome_lookup",
-          "line": 233,
+          "line": 235,
           "called": [
             "SeLe4n.Kernel.entryReportLookup",
             "SeLe4n.Kernel.entryReportOutcome",
@@ -426484,7 +426507,7 @@
           "kind": "def",
           "name": "entryReportPushLookupAtW",
           "full_name": "SeLe4n.Kernel.entryReportPushLookupAtW",
-          "line": 246,
+          "line": 248,
           "called": [
             "SeLe4n.Kernel.entryReportError",
             "SeLe4n.Model.SystemState",
@@ -426495,7 +426518,7 @@
           "kind": "def",
           "name": "entryReportLookupAt",
           "full_name": "SeLe4n.Kernel.entryReportLookupAt",
-          "line": 252,
+          "line": 254,
           "called": [
             "SeLe4n.Kernel.entryReportPushLookupAtW",
             "SeLe4n.Model.LookupFault",
@@ -426507,7 +426530,7 @@
           "kind": "def",
           "name": "entryReportLookupAtW",
           "full_name": "SeLe4n.Kernel.entryReportLookupAtW",
-          "line": 259,
+          "line": 261,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.entryReportPushLookupAtW",
@@ -426519,7 +426542,7 @@
           "kind": "theorem",
           "name": "entryReportLookupAtW_eq",
           "full_name": "SeLe4n.Kernel.entryReportLookupAtW_eq",
-          "line": 265,
+          "line": 267,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.entryReportLookupAt",
@@ -426533,7 +426556,7 @@
           "kind": "theorem",
           "name": "entryReportOutcomeW_lookupAt",
           "full_name": "SeLe4n.Kernel.entryReportOutcomeW_lookupAt",
-          "line": 270,
+          "line": 272,
           "called": [
             "SeLe4n.Kernel.entryReportError",
             "SeLe4n.Kernel.entryReportError_div",
@@ -426550,7 +426573,7 @@
           "kind": "theorem",
           "name": "entryReportOutcome_lookupAt",
           "full_name": "SeLe4n.Kernel.entryReportOutcome_lookupAt",
-          "line": 287,
+          "line": 289,
           "called": [
             "SeLe4n.Kernel.entryReportLookupAt",
             "SeLe4n.Kernel.entryReportOutcome",
@@ -426565,7 +426588,7 @@
           "kind": "theorem",
           "name": "LookupFault.words_beq_iff",
           "full_name": "SeLe4n.Kernel.LookupFault.words_beq_iff",
-          "line": 297,
+          "line": 299,
           "called": [
             "SeLe4n.Model.LookupFault",
             "SeLe4n.Model.LookupFault.ofWords_word",
@@ -426576,7 +426599,7 @@
           "kind": "def",
           "name": "replyLookupFailsWith",
           "full_name": "SeLe4n.Kernel.replyLookupFailsWith",
-          "line": 311,
+          "line": 313,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.callerCspaceRoot",
@@ -426590,7 +426613,7 @@
           "kind": "theorem",
           "name": "replyLookupFailsWith_eq",
           "full_name": "SeLe4n.Kernel.replyLookupFailsWith_eq",
-          "line": 316,
+          "line": 318,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.LookupFault.words_beq_iff",
@@ -426608,7 +426631,7 @@
           "kind": "def",
           "name": "replyLookupRefusalW",
           "full_name": "SeLe4n.Kernel.replyLookupRefusalW",
-          "line": 347,
+          "line": 349,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.replyLookupFailsWith",
@@ -426622,7 +426645,7 @@
           "kind": "theorem",
           "name": "liftReport_replyLookupRefusalW",
           "full_name": "SeLe4n.Kernel.liftReport_replyLookupRefusalW",
-          "line": 358,
+          "line": 360,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.callerCspaceRoot",
@@ -426642,7 +426665,7 @@
           "kind": "def",
           "name": "entryReportPushErrorW",
           "full_name": "SeLe4n.Kernel.entryReportPushErrorW",
-          "line": 391,
+          "line": 393,
           "called": [
             "SeLe4n.Kernel.entryReportCode",
             "SeLe4n.Model.SystemState",
@@ -426653,7 +426676,7 @@
           "kind": "theorem",
           "name": "liftReport_entryReportResolved",
           "full_name": "SeLe4n.Kernel.liftReport_entryReportResolved",
-          "line": 396,
+          "line": 398,
           "called": [
             "SeLe4n.Kernel.entryReportPushErrorW",
             "SeLe4n.Kernel.entryReportPushOk",
@@ -426665,7 +426688,7 @@
           "kind": "def",
           "name": "noCapRefusalW",
           "full_name": "SeLe4n.Kernel.noCapRefusalW",
-          "line": 408,
+          "line": 410,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.KernelError.payloadWord",
@@ -426677,7 +426700,7 @@
           "kind": "theorem",
           "name": "noCapRefusalW_eq",
           "full_name": "SeLe4n.Kernel.noCapRefusalW_eq",
-          "line": 438,
+          "line": 440,
           "called": [
             "SeLe4n.Kernel.liftReport",
             "SeLe4n.Kernel.noCapRefusal",
@@ -426690,7 +426713,7 @@
           "kind": "def",
           "name": "entryReportLookupFor",
           "full_name": "SeLe4n.Kernel.entryReportLookupFor",
-          "line": 465,
+          "line": 467,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.entryReportLookup",
@@ -426703,7 +426726,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedK_congr_lookup",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedK_congr_lookup",
-          "line": 475,
+          "line": 477,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -426721,7 +426744,7 @@
           "kind": "def",
           "name": "dispatchOperandCheckedKW",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedKW",
-          "line": 504,
+          "line": 506,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -426748,7 +426771,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedKW_eq",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedKW_eq",
-          "line": 532,
+          "line": 534,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -426770,7 +426793,7 @@
           "kind": "theorem",
           "name": "entryReportLookupFor_invalidCapability",
           "full_name": "SeLe4n.Kernel.entryReportLookupFor_invalidCapability",
-          "line": 562,
+          "line": 564,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.entryReportLookup",
@@ -426782,7 +426805,7 @@
           "kind": "theorem",
           "name": "entryReportLookupAtW_eq_for",
           "full_name": "SeLe4n.Kernel.entryReportLookupAtW_eq_for",
-          "line": 566,
+          "line": 568,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.entryReportLookupAtW",
@@ -426796,7 +426819,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedKW_report",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedKW_report",
-          "line": 575,
+          "line": 577,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -426824,7 +426847,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedKW_reportReply",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedKW_reportReply",
-          "line": 589,
+          "line": 591,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -426857,7 +426880,7 @@
           "kind": "theorem",
           "name": "dispatchOperandCheckedK_map",
           "full_name": "SeLe4n.Kernel.dispatchOperandCheckedK_map",
-          "line": 611,
+          "line": 613,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",

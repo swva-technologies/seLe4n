@@ -363,7 +363,7 @@ read after a write asks what that write kept (`replyReadsKept`, `kindsAgree`,
 `receiveReadsKept`).  With `unbound` the receiver is read as holding no
 context, as it is after seL4's return (`maybeReturnSchedContext`), so its
 cleanup refuses nothing. -/
-def dualReceiveRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+@[inline] def dualReceiveRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (st : SystemState) (unbound : Bool := false) :
     Option KernelError :=
   match st.getEndpoint? endpointId with

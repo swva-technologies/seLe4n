@@ -22,7 +22,7 @@ open SeLe4n.Model
 
 /-- **The refusal the receive leg answers**, read off the state it is handed:
 the receive's, else the hand-off donation's. -/
-def receiveLegRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+@[inline] def receiveLegRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (st : SystemState) (unbound : Bool := false) :
     Option KernelError :=
   match dualReceiveRefusal? endpointId receiver replyId st unbound with

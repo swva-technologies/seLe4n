@@ -193,6 +193,7 @@ theorem linkedDonationRefusal?_returned {R S : SystemState} (hR : receiveReadsKe
     (hSS : (S.getSchedContext? s).map (·.boundThread) = some (some receiver)) :
     linkedDonationRefusal? R sender receiver rid = linkedDonationRefusal? S sender receiver rid true := by
   unfold linkedDonationRefusal?
+  simp only [not_isEqSome_eq_bne]
   cases sender.toValid? with
   | none => cases receiver.toValid? <;> rfl
   | some _ =>

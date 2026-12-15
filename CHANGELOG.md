@@ -3,13 +3,15 @@
 The receive path's first checks-first part (the owner's card of 2026-12-13,
 "Checks-first, continuations as fallback"), rebased onto the sentinel link
 codes, plus one more sentinel-row fix. Census bignum sites 7,502 → 6,810,
-fresh 1,014 → 975; state holds 2,361 → 2,053. One new bignum row
+fresh 1,014 → 970; state holds 2,361 → 2,053. One new bignum row
 (`entryReportCode`, 3 sites, accepted on the owner's card of 2026-12-15) that
 leaves with the fixed-width words row; every other pin shrinks.
 
 - **Entry report code out of line.** `entryReportCode kind d = kind + 4 *
   (d + 1)` is one `@[noinline]` function, so the report word is computed in
-  one place instead of at about 500 inlined sites.
+  one place instead of at about 500 inlined sites. It is never extracted, so a
+  call with literal arguments stays a call rather than a constant built at
+  boot.
 - **Refusals read before writes.** Each step of the receive leg gets a refusal
   reader over the state it is handed, proved to answer exactly as the step
   refuses: the dual-queue pop and enqueue and the reply link
@@ -20,7 +22,12 @@ leaves with the fixed-width words row; every other pin shrinks.
   (`receiveLeg_refusal`, `ReceiveLegRefusal.lean`) and the leg after seL4's
   context return, read off the entry state (`receiveLegRefusal?_returned`,
   `ReceiveReturnRefusal.lean`). Each reader is unconditional: frame lemmas
-  show what each write keeps of what the later steps read.
+  show what each write keeps of what the later steps read. The compiled
+  readers allocate nothing: they test a link against an id with
+  `Option.isEqSome` instead of building `some id` to compare
+  (`not_isEqSome_eq_bne` reads it back in the proofs), and the leg's reader
+  takes the reply as its code, split once on 0
+  (`receiveLegRefusalCode?_eq`).
 - **The compiled receive leg checks first.** `endpointReceiveLegR_checked`:
   the leg refuses as `receiveLegRefusal?` reads, carrying the state it was
   handed, and otherwise answers the written leg

@@ -20,6 +20,12 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
+/-- A compiled reader tests `o = some x` with `Option.isEqSome`, which builds
+no `some x` to compare against; proofs read it back as the comparison. -/
+theorem not_isEqSome_eq_bne {α : Type} [BEq α] (o : Option α) (x : α) :
+    (!o.isEqSome x) = (o != some x) := by
+  cases o <;> rfl
+
 theorem storedState_getElem? (st : SystemState) (k : SeLe4n.ObjId) (o : KernelObject)
     (id : SeLe4n.ObjId) :
     (storedState k o st).objects[id]? = if k == id then some o else st.objects[id]? := by
@@ -288,7 +294,7 @@ def keepDonatedRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (newOwner? : Option SeLe4n.ThreadId) : Option KernelError :=
   match st.getSchedContext? scId with
   | some sc =>
-    if sc.boundThread != some holder then some (.invalidArgument 0)
+    if !sc.boundThread.isEqSome holder then some (.invalidArgument 0)
     else if !outerCallerAcceptable st holder holder (heldPopOuter? st holder newOwner?) then
       some (.invalidArgument 0)
     else
@@ -303,7 +309,7 @@ def keepDonatedRefusal? (st : SystemState) (holder : SeLe4n.ThreadId)
       else
       match lookupTcb st holder with
       | none => some .objectNotFound
-      | some ht => if ht.schedContextBinding.scId? != some scId then some (.invalidArgument 0) else none
+      | some ht => if !ht.schedContextBinding.scId?.isEqSome scId then some (.invalidArgument 0) else none
   | none => some .objectNotFound
 
 theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.ThreadId)
@@ -311,6 +317,7 @@ theorem keepDonatedSchedContext_refusal (st : SystemState) (holder : SeLe4n.Thre
     refusalOf (keepDonatedSchedContext st holder scId newOwner?) =
       keepDonatedRefusal? st holder scId newOwner? := by
   unfold keepDonatedSchedContext keepDonatedRefusal?
+  simp only [not_isEqSome_eq_bne]
   cases hSc : st.getSchedContext? scId with
   | none => rfl
   | some sc =>

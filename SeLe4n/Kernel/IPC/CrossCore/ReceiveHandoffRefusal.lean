@@ -270,7 +270,7 @@ def linkedDonationRefusal? (st : SystemState) (sender receiver : SeLe4n.ThreadId
           | some scId =>
             match st.getSchedContext? scId with
             | some sc =>
-              if sc.boundThread != some sender then some (.invalidArgument 0)
+              if !sc.boundThread.isEqSome sender then some (.invalidArgument 0)
               else
                 match sc.scReply with
                 | some old =>
@@ -301,6 +301,7 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
       linkedDonationRefusal? st sender receiver rid := by
   obtain ⟨e, t, hI⟩ := hSI
   unfold receiveRendezvousDonationRefusal? linkedDonationRefusal?
+  simp only [not_isEqSome_eq_bne]
   have hCall : rendezvousDequeuedCall sF sender = true := by
     unfold rendezvousDequeuedCall; rw [hS]; dsimp only; rw [hI]
   rw [if_pos hCall]
@@ -479,7 +480,7 @@ theorem receiveRendezvousDonationRefusal?_of_notReply {sF : SystemState}
 rendezvous that links a granting caller other than the receiver to the receive's
 reply object donates (`linkedDonationRefusal?`); every other receive leaves the
 dequeued thread off a reply, and the hand-off refuses nothing. -/
-def handoffRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+@[inline] def handoffRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (st : SystemState) (unbound : Bool := false) :
     Option KernelError :=
   match st.getEndpoint? endpointId with

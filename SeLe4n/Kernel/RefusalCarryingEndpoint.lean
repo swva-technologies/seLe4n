@@ -5521,8 +5521,17 @@ theorem endpointReceiveLegR_checked (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
 /-- The leg's refusal, read on the state it is handed, the reply object given
 as its code.  Out of line with words: a query. -/
 @[noinline] def receiveLegRefusalCode? (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (st : SystemState) : Option KernelError :=
-  receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofLinkCode replyCode) st
+    (replyCode : Nat) (st : SystemState) (unbound : Bool := false) : Option KernelError :=
+  if replyCode = 0 then receiveLegRefusal? epId tid none st unbound
+  else receiveLegRefusal? epId tid (some ⟨replyCode⟩) st unbound
+
+/-- The code-taking reader is the leg's refusal at the reply the code links. -/
+theorem receiveLegRefusalCode?_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (st : SystemState) (unbound : Bool) :
+    receiveLegRefusalCode? epId tid replyCode st unbound =
+      receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
+  unfold receiveLegRefusalCode? SeLe4n.ReplyId.ofLinkCode
+  split <;> rfl
 
 /-- **The compiled leg, checks first**: the block written in place where it may
 be (it never refuses); otherwise the leg's refusal read first
@@ -5548,7 +5557,8 @@ theorem endpointReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (re
   · unfold endpointReceiveLegC endpointReceiveLegR
     rw [if_pos hF, if_pos hF]
   · rw [endpointReceiveLegR_checked]
-    unfold endpointReceiveLegC endpointReceiveLegW receiveLegRefusalCode?
+    unfold endpointReceiveLegC endpointReceiveLegW
+    rw [receiveLegRefusalCode?_eq]
     simp only [hF, Bool.false_eq_true, ↓reduceIte]
 
 /-- **A receive that blocks in place still does after the return**: seL4-MCS's
@@ -5603,7 +5613,7 @@ arm is handed, the receiver read as holding no context where the return fires
 (`receiveLegRefusal?_returned`).  Out of line: it reads, and writes nothing. -/
 @[noinline] def receiveReturnedLegRefusal? (blocks : Bool) (epId : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (replyCode : Nat) (st : SystemState) : Option KernelError :=
-  receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofLinkCode replyCode) st (receiveReturnFires blocks st tid)
+  receiveLegRefusalCode? epId tid replyCode st (receiveReturnFires blocks st tid)
 
 /-- **The return and the receive leg, written**: run only once the leg's
 refusal reads `none`, so the state is handed to the return alone.  Out of line:
@@ -5641,6 +5651,7 @@ theorem endpointReceiveReturnedRendezvousR_eq (blocks : Bool) (epId : SeLe4n.Obj
   rw [endpointReceiveLegR_checked, receiveReturnSchedContextFast_eq, receiveLegRefusal?_returned]
   unfold endpointReceiveReturnedRendezvousR receiveReturnedLegRefusal?
     endpointReceiveReturnedRendezvousPerform
+  rw [receiveLegRefusalCode?_eq]
   rw [receiveReturnSchedContextFast_eq]
   cases receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofLinkCode replyCode) st
     (receiveReturnFires blocks st tid) <;> rfl
