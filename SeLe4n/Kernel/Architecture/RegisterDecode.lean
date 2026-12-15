@@ -1376,6 +1376,11 @@ no message info. -/
   let w := SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg &&& 0x7F
   (if w ≤ 120 then w else 120).toNat
 
+/-- `routedLength` read out of line, for a reader whose arm is reached from
+more than one decode path: inlined there, the compiler shares the length with
+the decoded message info and builds that record to carry it into the arm. -/
+@[noinline] def routedLengthW (rf : SeLe4n.RegisterFile) : Nat := routedLength rf
+
 /-- The length a decoded message info carries is the frame's `routedLength`. -/
 theorem routedLength_of_decodeWord {rf : SeLe4n.RegisterFile} {mi : MessageInfo}
     (h : Architecture.RegisterDecode.decodeMsgInfoWord

@@ -1190,6 +1190,7 @@ def nonExecutedTransitionsPlain : List Name :=
   -- (`endpointReceiveLegC_eq`, `endpointReceiveLegR_checked`).
   , `SeLe4n.Kernel.endpointReceiveLegR
   , `SeLe4n.Kernel.endpointReceiveRendezvousR
+  , `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode
   , `SeLe4n.Kernel.endpointReceiveTakeR
   , `SeLe4n.Kernel.endpointReply
   , `SeLe4n.Kernel.endpointReplyChecked

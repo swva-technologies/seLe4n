@@ -5103,10 +5103,11 @@ theorem resolveRecvReplyK_eq {α : Type} (st : SystemState) (tid : SeLe4n.Thread
       | .ok r => onOk (SeLe4n.ReplyId.linkCode r) :=
   resolveRecvReplyRootK_eq st tid _ canReply replyAddr onErr onOk
 
-/-- The WithCaps receive on the reply object's link code (`0` = none): the
-option the specification takes is built here, once, rather than at each of the
-arms' fallbacks into it. -/
-@[noinline] def endpointReceiveDualWithCapsOnCoreCode (epId : SeLe4n.ObjId)
+/-- The WithCaps receive on the reply object's link code (`0` = none), the
+specification the rendezvous is stated over.  No kernel entry runs it: every
+take is written in place (`endpointReceiveTakePerform`, proven equal where it
+succeeds by `endpointReceiveTakeR_of_ok`). -/
+noncomputable def endpointReceiveDualWithCapsOnCoreCode (epId : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
     (st : SystemState) :
     SystemState × Except KernelError
@@ -5464,10 +5465,10 @@ Any other rendezvous goes through the specification
           | .send _ mi =>
             endpointReceiveTakeShortG done epId tid replyCode executingCore st s sTcb
               mi.length
-          | .sendLong _ mi | .callLong _ mi =>
+          | .sendLong _ _ | .callLong _ _ =>
             if overflowWordsRead st s then
               endpointReceiveTakeLongG done epId tid replyCode executingCore st s sTcb
-                mi.length
+                (routedLengthW sTcb.registerContext)
             else
               endpointReceiveTakeShortG done epId tid replyCode executingCore st s sTcb 4
           | .call _ mi =>
@@ -5475,7 +5476,7 @@ Any other rendezvous goes through the specification
               mi.length
           | .transferring _ _ _ =>
             endpointReceiveTakeCapsG done epId tid replyCode executingCore st s sTcb
-              (routedLength sTcb.registerContext)
+              (routedLengthW sTcb.registerContext)
           | _ => done st
         | none => done st
       | none => done (receiveBlockW st epId tid replyCode executingCore)
@@ -6134,6 +6135,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
         · next capAddr mi hR =>
           split
           · next hOk =>
+            rw [show routedLengthW sTcb.registerContext = _ from routedLength_eq_long (.inl hR)]
             exact (endpointReceiveTakeLongG_of_ok hEp hH hT (.inl hR) hF0 hOk h).trans h.symm
           · next hUn =>
             exact (endpointReceiveTakeShortG_of_ok hEp hH hT
@@ -6141,6 +6143,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
         · next capAddr mi hR =>
           split
           · next hOk =>
+            rw [show routedLengthW sTcb.registerContext = _ from routedLength_eq_long (.inr hR)]
             exact (endpointReceiveTakeLongG_of_ok hEp hH hT (.inr hR) hF0 hOk h).trans h.symm
           · next hUn =>
             exact (endpointReceiveTakeShortG_of_ok hEp hH hT
@@ -6149,7 +6152,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
           exact (endpointReceiveTakeShortG_of_ok hEp hH hT (BlockedSenderShort.of_routedCall hR hF0) h).trans
             h.symm
         · next sid capAddr mi hR =>
-          rw [routedLength_eq hR]
+          rw [show routedLengthW sTcb.registerContext = _ from routedLength_eq hR]
           exact (endpointReceiveTakeCapsG_of_ok hEp hH hT hR hF0 h).trans h.symm
         all_goals first
           | rfl
