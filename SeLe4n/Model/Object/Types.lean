@@ -1439,6 +1439,26 @@ object with the reply target whose `ThreadId.optCode` is `c`. -/
   | 3 => .blockedOnCall ⟨obj⟩
   | c + 4 => .blockedOnReply ⟨obj⟩ (SeLe4n.ThreadId.ofOptCode c)
 
+/-- `ofCodes` as the kernel runs it: the state word is tested against each
+literal (`Nat.decEq`) and the reply target is read with one subtraction.  The
+specification's `c + 4` pattern compiles to four chained `Nat.sub`s, each a
+bignum-capable site. -/
+@[inline] def ofCodesImpl (obj state : Nat) : ThreadIpcState :=
+  match state with
+  | 0 => match obj with
+    | 0 => .ready
+    | o + 1 => .blockedOnSend ⟨o⟩
+  | 1 => .blockedOnReceive ⟨obj⟩
+  | 2 => .blockedOnNotification ⟨obj⟩
+  | 3 => .blockedOnCall ⟨obj⟩
+  | 4 => .blockedOnReply ⟨obj⟩ none
+  | _ => .blockedOnReply ⟨obj⟩ (some ⟨state - 5⟩)
+
+@[csimp] theorem ofCodes_eq_impl : @ofCodes = @ofCodesImpl := by
+  funext obj state
+  rcases state with _ | _ | _ | _ | _ | k
+  all_goals rfl
+
 @[simp] theorem ofCodes_codes (s : ThreadIpcState) :
     ofCodes s.objectCode s.stateCode = s := by
   cases s <;> simp [ofCodes, objectCode, stateCode]
@@ -1534,6 +1554,20 @@ are each a heap cell, the code is a scalar. -/
   | 0 => none
   | 1 => some .endpointHead
   | k + 2 => some (.tcbNext ⟨k⟩)
+
+/-- `ofOptCode` as the kernel runs it: the code is tested against each literal
+and the thread read with one subtraction, where the `k + 2` pattern compiles to
+two chained `Nat.sub`s. -/
+@[inline] def ofOptCodeImpl (n : Nat) : Option QueuePPrev :=
+  match n with
+  | 0 => none
+  | 1 => some .endpointHead
+  | _ => some (.tcbNext ⟨n - 2⟩)
+
+@[csimp] theorem ofOptCode_eq_impl : @ofOptCode = @ofOptCodeImpl := by
+  funext n
+  rcases n with _ | _ | k
+  all_goals rfl
 
 @[simp] theorem ofOptCode_optCode (o : Option QueuePPrev) : ofOptCode (optCode o) = o := by
   rcases o with _ | _ | _ <;> rfl
