@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.155` (`lakefile.toml`) |
+| **Package version** | `0.37.156` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
 | **Production LoC** | 754,082 across 782 Lean files |
 | **Test LoC** | 97,159 across 74 Lean test suites |
@@ -6261,6 +6261,17 @@ the receive's three steps (`cleanupPreReceiveDonationMigratedChecked`,
 (`endpointReceiveDualOnCoreChecked`, taking a plain sender, a call sender and
 a blocking receiver in place, and running the specification where its check
 fails), each under an unconditional `@[csimp]` equality to its specification.
+Since `v0.37.156` (SX53.3) the receive arm never runs the receive's
+specification: its take (`endpointReceiveTakePerform`) writes every shape in
+place (a plain, call or fault sender, short or long, with or without a
+capability transfer, lending or not, and the block), and each arm is proved
+equal to the specification wherever the specification succeeds
+(`endpointReceiveTakeR_of_ok`), which is every state the take runs on, since
+the arm reads the leg's refusal first. A linked caller that is the receiver
+itself is refused (`illegalState`). The take has no fallback, and
+`SpecificationDispatchUnreached` checks that the receive arm reaches none of
+the receive's five specification forms; the reply-receive arm still reaches
+them.
 The answer's commutation toolkit is SX30, its rest and the answer-first
 equality SX31, and the caller's answer in the reply step SX32; the refusals in seL4's order, a
 refused reply's receive still running and a refused receive keeping the reply,

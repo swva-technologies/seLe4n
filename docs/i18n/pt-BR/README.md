@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Segurança" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.155-blue" alt="Versão" />
+  <img src="https://img.shields.io/badge/version-0.37.156-blue" alt="Versão" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="Licença" /></a>
 </p>
@@ -165,7 +165,7 @@ apontam para ela.
 
 | Atributo | Valor |
 |----------|-------|
-| **Versão** | `0.37.155` |
+| **Versão** | `0.37.156` |
 | **Toolchain Lean** | `v4.28.0` |
 | **LoC Lean de produção** | 754.082 em 782 arquivos |
 | **LoC Lean de testes** | 97.159 em 74 suítes de testes |
