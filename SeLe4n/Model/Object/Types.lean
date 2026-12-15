@@ -1992,9 +1992,11 @@ structure TCB where
   /-- R7-D/L-06: Object ID of the bound notification object.
       In seL4, a thread may bind one notification object. Signals on the bound
       notification can wake the thread when it is waiting on an endpoint.
-      `none` = no bound notification.  WS-ZA ZA5.2: stored as its scalar code
-      (`SeLe4n.ObjId.optCode`) and read through the view `TCB.boundNotification`,
-      so a bind writes no `some` cell. -/
+      `none` = no bound notification.  WS-ZA ZA5.2: stored as one word, as
+      seL4 stores the pointer: the notification's id, `0` for none (the
+      reserved id names no object; a bind refuses it), read through the view
+      `TCB.boundNotification` (`SeLe4n.ObjId.ofLinkCode`), so a bind writes no
+      `some` cell and a read makes no arithmetic. -/
   boundNotificationCode : Nat := 0
   /-- WS-Z Z1-J: Scheduling context binding. Determines whether this thread
       uses legacy TCB scheduling fields or a first-class SchedContext object.
@@ -2587,9 +2589,9 @@ slot is empty. -/
 
 /-- WS-ZA ZA5.2: the bound notification, read from its code.  Reducible, so a
 record update that leaves the code alone reads the old value by `rfl`.  Written
-as `boundNotificationCode := SeLe4n.ObjId.optCode n`. -/
+as `boundNotificationCode := n.val` (`0` for none). -/
 @[reducible, inline] def TCB.boundNotification (t : TCB) : Option SeLe4n.ObjId :=
-  SeLe4n.ObjId.ofOptCode t.boundNotificationCode
+  SeLe4n.ObjId.ofLinkCode t.boundNotificationCode
 
 /-- WS-ZA ZA5.2: the thread's scheduling-context binding, read from its two
 codes.  Reducible, so a record update that leaves both codes alone reads the old
@@ -3608,10 +3610,8 @@ theorem TCB.ext {a b : TCB}
     rw [← SeLe4n.ReplyId.linkCode_ofLinkCode a.pendingReceiveReplyCode,
       ← SeLe4n.ReplyId.linkCode_ofLinkCode b.pendingReceiveReplyCode]
     exact congrArg _ hPendReply
-  have hBnC : a.boundNotificationCode = b.boundNotificationCode := by
-    rw [← SeLe4n.ObjId.optCode_ofOptCode a.boundNotificationCode,
-      ← SeLe4n.ObjId.optCode_ofOptCode b.boundNotificationCode]
-    exact congrArg _ hBn
+  have hBnC : a.boundNotificationCode = b.boundNotificationCode :=
+    SeLe4n.ObjId.ofLinkCode_inj hBn
   have hPipC : a.pipBoostCode = b.pipBoostCode := by
     rw [← SeLe4n.Priority.optCode_ofOptCode a.pipBoostCode,
       ← SeLe4n.Priority.optCode_ofOptCode b.pipBoostCode]
@@ -4487,8 +4487,7 @@ structure Notification where
   /-- Tainted by everything. -/
   taintSaturated : Bool := false
   /-- **The scheduling context bound to this notification** (seL4-MCS's
-      `ntfnSchedContext`), as its code (`SeLe4n.SchedContextId.optCode`; `0`
-      is none), read through `Notification.schedContext`.  The context names
+      `ntfnSchedContext`), as the context's id (`0` is none), read through `Notification.schedContext`.  The context names
       the notification back (`SchedContext.notificationCode`, seL4-MCS's
       `scNotification`).  `SchedContext_Bind` on a notification capability sets
       both ends and `SchedContext_Unbind` (or finalising either object) clears
@@ -4502,10 +4501,11 @@ structure Notification where
 
 /-- The scheduling context bound to the notification, read from its code.
 Reducible, so a record update that leaves the code alone reads the old value by
-`rfl`.  Written as `schedContextCode := SeLe4n.SchedContextId.optCode s`. -/
+`rfl`.  The code is the context's id, `0` for none (the reserved id is never
+linked), written `schedContextCode := s.val`. -/
 @[reducible, inline] def Notification.schedContext (n : Notification) :
     Option SeLe4n.SchedContextId :=
-  SeLe4n.SchedContextId.ofOptCode n.schedContextCode
+  SeLe4n.SchedContextId.ofLinkCode n.schedContextCode
 
 /-- WS-ZA ZA5.11: the notification's taint words. -/
 @[inline] def Notification.taintWords (n : Notification) : SeLe4n.Kernel.TaintWords :=

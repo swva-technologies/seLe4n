@@ -347,7 +347,7 @@ theorem replyUnheldPopsInPlace_pop (st : SystemState) (c : SeLe4n.ThreadId)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hG : replyUnheldPopsInPlace st c rid = true) :
     ∃ rp scId, st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.next = some (.head scId) ∧
-      replyHeadContextCode st rid = scId.val + 1 ∧
+      replyHeadContextCode st rid = scId.val ∧
       c.isReserved = false ∧
       storeLeavesIndexAndTypes st c.toObjId .tcb = true ∧
       st.objects.findsKey c.toObjId = true ∧
@@ -532,13 +532,13 @@ theorem replyTransferChecked_unheld_inPlace (ctx : LabelingContext) (st : System
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyUnheldDelivered st c rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performReplyUnheldDelivered st c rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) layout rf len badgeWord badged) := by
   replace hMsg := hMsg.symm
   obtain ⟨rp, scId, hRp, hN, hCode, hCRes, hLC, hFC, hLR, hFR, -, hPop⟩ :=
     replyUnheldPopsInPlace_pop st c rid msg ct hT hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
     rw [← hMsg, Architecture.regMessageBody_size]; exact hSz

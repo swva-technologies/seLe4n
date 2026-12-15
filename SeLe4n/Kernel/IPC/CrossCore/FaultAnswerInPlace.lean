@@ -126,14 +126,14 @@ theorem faultReplyTransferChecked_donated_inPlace (ctx : LabelingContext) (st : 
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
         st keep =
-      .ok ((), performFaultReplyDonatedAnswer st c server rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performFaultReplyDonatedAnswer st c server rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) core ct.faultKind mi.label ct.faultIp ct.faultSp ct.faultLr
         ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7
         layout rf (min mi.length layout.msgRegs.size) keep) := by
   obtain ⟨rp, scId, _, hRp, hN, _, _, _, hCode, hCRes, hNe, hLC, hFC, hLR, hFR, hDon, _⟩ :=
     replyPopsInPlace_donation st c server rid IpcMessage.empty ct hT hSRes hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   obtain ⟨hEq, _⟩ := replyOnCore_eq_store st replier c server ct ep rid rp IpcMessage.empty core
     (by simp [IpcMessage.empty]) hT hIpc hRO hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -196,14 +196,14 @@ theorem faultReplyTransferChecked_unheld_inPlace (ctx : LabelingContext) (st : S
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
         st keep =
-      .ok ((), performFaultReplyUnheldAnswer st c rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performFaultReplyUnheldAnswer st c rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) ct.faultKind mi.label ct.faultIp ct.faultSp ct.faultLr
         ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7
         layout rf (min mi.length layout.msgRegs.size)) := by
   obtain ⟨rp, scId, hRp, hN, hCode, hCRes, hLC, hFC, hLR, hFR, -, hPop⟩ :=
     replyUnheldPopsInPlace_pop st c rid IpcMessage.empty ct hT hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st replier c none ct ep rid rp IpcMessage.empty core
     (by simp [IpcMessage.empty]) hT hIpc hRO hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)

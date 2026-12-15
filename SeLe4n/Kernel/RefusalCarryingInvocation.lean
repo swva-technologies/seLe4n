@@ -1011,7 +1011,7 @@ refusal is read where it is, never rebuilt. -/
     match cap.target with
     | .object tcbObjId =>
       let notificationId : SeLe4n.ObjId :=
-        ⟨boundNotificationCodeOf st (SeLe4n.ThreadId.ofNat tcbObjId.toNat) - 1⟩
+        ⟨boundNotificationCodeOf st (SeLe4n.ThreadId.ofNat tcbObjId.toNat)⟩
       RefusalCarrying.ofCheckedRefusing
         (unbindNotificationAdmitted st (SeLe4n.ThreadId.ofNat tcbObjId.toNat))
         (fun st => storeUnbindNotification st (SeLe4n.ThreadId.ofNat tcbObjId.toNat)

@@ -98,7 +98,7 @@ theorem cancelNotificationQueue_closed (P : SystemState → Prop) (notificationI
 theorem unbindMaybeNotification_closed (P : SystemState → Prop) (notificationId : SeLe4n.ObjId)
     (hStep : ∀ (s : SystemState) (n : Notification) (t : SeLe4n.ThreadId), P s →
       s.getNotification? notificationId = some n → n.boundTCB = some t →
-      boundNotificationCodeOf s t = notificationId.val + 1 →
+      boundNotificationCodeOf s t = notificationId.val →
       unbindNotificationInPlace s t = true →
       P (storeUnbindNotification s t notificationId))
     (st : SystemState) (h : P st) : P (unbindMaybeNotification notificationId st) := by
@@ -109,8 +109,8 @@ theorem unbindMaybeNotification_closed (P : SystemState → Prop) (notificationI
     · next t hB =>
       split
       · next hC =>
-        simp only [Bool.and_eq_true, beq_iff_eq] at hC
-        exact hStep st n t h hN hB hC.1 hC.2
+        simp only [Bool.and_eq_true, SeLe4n.ObjId.linkIs, bne_iff_ne, ne_eq, beq_iff_eq] at hC
+        exact hStep st n t h hN hB hC.1.2 hC.2
       · exact h
     · exact h
   · exact h
@@ -154,7 +154,7 @@ def FinaliseUnbindStep (P : SystemState → Prop) : Prop :=
   ∀ (notificationId : SeLe4n.ObjId) (s : SystemState) (n : Notification)
     (t : SeLe4n.ThreadId), P s →
     s.getNotification? notificationId = some n → n.boundTCB = some t →
-    boundNotificationCodeOf s t = notificationId.val + 1 →
+    boundNotificationCodeOf s t = notificationId.val →
     unbindNotificationInPlace s t = true →
     P (storeUnbindNotification s t notificationId)
 
@@ -173,7 +173,7 @@ context's own. -/
 def FinaliseScReleaseStep (P : SystemState → Prop) : Prop :=
   ∀ (s s' : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB) (sc : SchedContext)
     (x : SeLe4n.ObjId), P s →
-    s.getTcb? t = some tcb → tcb.scBindingScCode = x.val + 1 →
+    s.getTcb? t = some tcb → SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.val⟩ = true →
     s.getSchedContext? ⟨x.val⟩ = some sc → SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true →
     cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 }
       = .ok s' → P s'
@@ -388,11 +388,16 @@ theorem replyHeadPopCommits_head {st : SystemState} {x : SeLe4n.ObjId} {r : Repl
             subst hR; exact hRp
           · show SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = _
             rw [hB]; simp [SeLe4n.ThreadId.ofLinkCode]
-          · unfold TCB.schedContextBinding SchedContextBinding.ofCodes
+          · obtain ⟨hSv, hS0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hS
+            unfold TCB.schedContextBinding SchedContextBinding.ofCodes
             simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hO
             obtain ⟨hNz, hEq⟩ := hO
             rw [hEq] at hNz
-            rw [hS, hEq]
+            obtain ⟨m, hm⟩ := Nat.exists_eq_add_one_of_ne_zero hS0
+            obtain ⟨v⟩ := s
+            simp only at hSv
+            rw [hm] at hSv; subst hSv
+            rw [hm, hEq]
             simp only [hNz, ↓reduceIte]
 
 /-- **What a finalised reply's cancel hands back**: nothing, for a reply heading
@@ -634,7 +639,6 @@ theorem finaliseSchedContextUnbind_closed (P : SystemState → Prop) (hRel : Fin
       · rename_i t hT
         split
         · rename_i hG
-          simp only [beq_iff_eq] at hG
           have hS := hG
           split
           · rename_i s' hOk
@@ -727,7 +731,8 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
        else
         match st.getTcb? ⟨sc0.boundThreadCode⟩ with
         | some t =>
-          t.scBindingScCode == x.val + 1 && !isIdleThreadId ⟨sc0.boundThreadCode⟩ &&
+          SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.val⟩ &&
+            !isIdleThreadId ⟨sc0.boundThreadCode⟩ &&
           ((t.ipcStateCode == 0 && t.ipcObjectCode == 0) ||
             (t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadCurrentOnSomeCore st ⟨sc0.boundThreadCode⟩))
         | none => false) = true := by
@@ -753,7 +758,7 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
   | none => rw [hT] at hB; cases hB
   | some t =>
   rw [hT] at hB
-  simp only [Bool.and_eq_true, beq_iff_eq] at hB
+  simp only [Bool.and_eq_true] at hB
   obtain ⟨⟨hS, -⟩, -⟩ := hB
   have hT1 := hD.getTcb? tid
   rw [hT] at hT1
@@ -762,11 +767,13 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
   | some t' =>
   rw [hT1'] at hT1
   simp only [Option.map_some, Option.some.injEq] at hT1
-  have hS' : t'.scBindingScCode = x.val + 1 := by
-    rw [← hS]; exact TCB.proj_eq_of_withoutRunLinks_eq (·.scBindingScCode) hT1
+  have hS' : SeLe4n.SchedContextId.linkIs t'.scBindingScCode ⟨x.val⟩ = true := by
+    have e : t'.scBindingScCode = t.scBindingScCode :=
+      TCB.proj_eq_of_withoutRunLinks_eq (·.scBindingScCode) hT1
+    rw [e]; exact hS
   rw [hT1'] at hSc
   dsimp only at hSc
-  rw [if_pos (show (t'.scBindingScCode == x.val + 1) = true by simp [hS'])] at hSc
+  rw [if_pos hS'] at hSc
   have hBind := schedContextBinding_ownerCleared (t := t') hS'
   rw [cancelBoundDonationOnCore_of_bound _ _ _ _ hBind] at hSc
   dsimp only at hSc
@@ -1002,11 +1009,11 @@ theorem threadFinaliseAdmitted_notificationUnbind {st : SystemState} {x : SeLe4n
 /-- **An admitted unbind of a bound thread finds its notification.** -/
 theorem notificationUnbindAdmitted_notification {st : SystemState} {tid : SeLe4n.ThreadId}
     {t : TCB} (hG : notificationUnbindAdmitted st tid t = true) (h0 : t.boundNotificationCode ≠ 0) :
-    ∃ n, st.getNotification? ⟨t.boundNotificationCode - 1⟩ = some n := by
+    ∃ n, st.getNotification? ⟨t.boundNotificationCode⟩ = some n := by
   unfold notificationUnbindAdmitted at hG
   simp only [Bool.or_eq_true, beq_iff_eq, h0, false_or, Bool.and_eq_true] at hG
   revert hG
-  cases st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+  cases st.getNotification? ⟨t.boundNotificationCode⟩ with
   | none => intro hG; cases hG.1
   | some n => intro _; exact ⟨n, rfl⟩
 
@@ -1031,13 +1038,13 @@ theorem finaliseThreadUnbindNotification_closed (P : SystemState → Prop)
     rcases hG with hz | ⟨hB, hIn⟩
     · exact absurd hz h0
     · revert hB
-      cases hN : st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+      cases hN : st.getNotification? ⟨t.boundNotificationCode⟩ with
       | none => intro hB; cases hB
       | some n =>
         intro hB
         refine hUnbind _ st n tid h hN ?_ ?_ hIn
         · exact (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hB
-        · rw [hc]; simp only; omega
+        · rw [hc]
 
 /-- **A property the notification and endpoint cancels and the reply cancel keep
 holds after `finaliseThreadCancel`.** -/
@@ -1083,7 +1090,7 @@ theorem finaliseThreadUnbindSchedContext_closed (P : SystemState → Prop)
   unfold finaliseThreadUnbindSchedContext
   split
   · rename_i t hT
-    cases hM : s.getSchedContext? ⟨t.scBindingScCode - 1⟩ with
+    cases hM : s.getSchedContext? ⟨t.scBindingScCode⟩ with
     | none => simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte]; exact h4
     | some sc =>
       simp only
@@ -1092,8 +1099,8 @@ theorem finaliseThreadUnbindSchedContext_closed (P : SystemState → Prop)
         simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hG
         split
         · rename_i s' hOk
-          exact hRel s s' tid t sc ⟨t.scBindingScCode - 1⟩ h4 hT
-            (by show _ = _ - 1 + 1; omega) hM hG.2 hOk
+          exact hRel s s' tid t sc ⟨t.scBindingScCode⟩ h4 hT
+            ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨rfl, hG.1.1.1⟩) hM hG.2 hOk
         · exact h4
       · exact h4
   · exact h4

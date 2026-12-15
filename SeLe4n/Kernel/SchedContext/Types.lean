@@ -356,7 +356,8 @@ structure SchedContext where
       slot, as `boundThreadCode` holds a binding.  Outside the refill view. -/
   yieldFromCode : Nat := 0
   /-- **The notification this context is bound to** (seL4-MCS's
-      `scNotification`), as its code (`SeLe4n.ObjId.optCode`; `0` is none),
+      `scNotification`), as the notification's id itself, `0` for none (as
+      seL4's `NULL`; the reserved id names no object and a bind refuses it),
       read through `SchedContext.notification`.  The notification names the
       context back (`Notification.schedContextCode`, seL4-MCS's
       `ntfnSchedContext`).  A plain number in the context's own slot, as
@@ -380,10 +381,10 @@ Reducible, so a record update that leaves the code alone reads the old value by
 
 /-- The notification this context is bound to, read from its code.  Reducible,
 so a record update that leaves the code alone reads the old value by `rfl`.
-Written as `notificationCode := SeLe4n.ObjId.optCode n`. -/
+Written as `notificationCode := n.val` (`0` for none). -/
 @[reducible, inline] def SchedContext.notification (sc : SchedContext) :
     Option SeLe4n.ObjId :=
-  SeLe4n.ObjId.ofOptCode sc.notificationCode
+  SeLe4n.ObjId.ofLinkCode sc.notificationCode
 
 /-- WS-ZA ZA6.5: the context with `t` more consumed time (seL4-MCS's
 `sc->scConsumed += consumed` in `chargeBudget`).  One field written, so a
@@ -1068,17 +1069,18 @@ theorem ownScId?_eq_some_iff (b : SchedContextBinding)
 
 /-! WS-ZA ZA5.2: a binding as two scalar codes, the form the TCB stores it in
 (`TCB.scBindingScCode`, `TCB.scBindingOwnerCode`): a constructor with a payload
-is a heap cell, so a store of `.bound scId` allocated on every bind.  The context
-code is `0` for `unbound` and the context's id plus one otherwise; the owner code
-is the donation's original owner as a link word (`SeLe4n.ThreadId.linkCode`: the
-owner's id itself), `0` for any other binding, so a donation records the caller's
-id with no arithmetic, as seL4 stores the pointer. -/
+is a heap cell, so a store of `.bound scId` allocated on every bind.  Both words
+are links as seL4 stores a pointer: the context word is the context's id itself,
+`0` for `unbound` (the reserved id `0` is never bound: binds take a valid id,
+`ValidObjId`), and the owner word is the donation's original owner's id
+(`SeLe4n.ThreadId.linkCode`), `0` for any other binding.  A binding is written
+and read with no arithmetic. -/
 
 /-- The context word of the binding's code. -/
 @[inline] def scCode : SchedContextBinding → Nat
   | .unbound => 0
-  | .bound s => s.val + 1
-  | .donated s _ => s.val + 1
+  | .bound s => s.val
+  | .donated s _ => s.val
 
 /-- The owner word of the binding's code. -/
 @[inline] def ownerCode : SchedContextBinding → Nat
@@ -1089,51 +1091,78 @@ id with no arithmetic, as seL4 stores the pointer. -/
 @[inline] def ofCodes (sc owner : Nat) : SchedContextBinding :=
   match sc with
   | 0 => .unbound
-  | s + 1 => if owner = 0 then .bound ⟨s⟩ else .donated ⟨s⟩ ⟨owner⟩
+  | s@(_ + 1) => if owner = 0 then .bound ⟨s⟩ else .donated ⟨s⟩ ⟨owner⟩
 
-/-- Whether the binding's codes read back as it: every binding but a donation
-owed to the reserved id `⟨0⟩`, which no thread is (`ofCodes_codes`). -/
-@[inline] def ownerNamed : SchedContextBinding → Prop
-  | .donated _ o => o ≠ ⟨0⟩
-  | _ => True
+/-- Whether the binding's codes read back as it: every binding that names no
+reserved id `⟨0⟩`, which no context and no thread is (`ofCodes_codes`). -/
+@[inline] def codesNamed : SchedContextBinding → Prop
+  | .unbound => True
+  | .bound s => s ≠ ⟨0⟩
+  | .donated s o => s ≠ ⟨0⟩ ∧ o ≠ ⟨0⟩
 
-theorem ofCodes_codes (b : SchedContextBinding) (h : b.ownerNamed) :
+theorem ofCodes_codes (b : SchedContextBinding) (h : b.codesNamed) :
     ofCodes b.scCode b.ownerCode = b := by
-  rcases b with _ | _ | ⟨_, ⟨_ | k⟩⟩
-  · rfl
+  rcases b with _ | ⟨⟨_ | k⟩⟩ | ⟨⟨_ | k⟩, ⟨_ | j⟩⟩
   · rfl
   · exact absurd rfl h
   · rfl
+  · exact absurd rfl h.1
+  · exact absurd rfl h.1
+  · exact absurd rfl h.2
+  · rfl
 
-@[simp] theorem ofCodes_codes_bound (s : SchedContextId) :
-    ofCodes (bound s).scCode (bound s).ownerCode = bound s := rfl
 @[simp] theorem ofCodes_codes_unbound :
     ofCodes unbound.scCode unbound.ownerCode = unbound := rfl
 
 /-- A donation read from codes: the context word names its context and the owner
 word links its owner. -/
 theorem ofCodes_eq_donated {sc owner : Nat} {s : SchedContextId} {o : SeLe4n.ThreadId}
-    (h : ofCodes sc owner = .donated s o) : sc = s.val + 1 ∧ SeLe4n.ThreadId.linkIs owner o = true := by
+    (h : ofCodes sc owner = .donated s o) :
+    SchedContextId.linkIs sc s = true ∧ SeLe4n.ThreadId.linkIs owner o = true := by
   unfold ofCodes at h
   split at h
   · cases h
   · split at h
     · cases h
-    · next hO => cases h; exact ⟨rfl, by simp [SeLe4n.ThreadId.linkIs, hO]⟩
+    · next k hO => cases h; exact ⟨by simp [SchedContextId.linkIs], by simp [SeLe4n.ThreadId.linkIs, hO]⟩
 
 /-- A binding read from codes whose context word names a context runs on it,
 whatever its owner word. -/
-@[simp] theorem scId?_ofCodes_succ (s owner : Nat) : (ofCodes (s + 1) owner).scId? = some ⟨s⟩ := by
-  show (if owner = 0 then bound ⟨s⟩ else donated ⟨s⟩ ⟨owner⟩).scId? = _
+@[simp] theorem scId?_ofCodes_succ (s owner : Nat) :
+    (ofCodes (s + 1) owner).scId? = some ⟨s + 1⟩ := by
+  show (if owner = 0 then bound ⟨s + 1⟩ else donated ⟨s + 1⟩ ⟨owner⟩).scId? = _
   split <;> rfl
+
+/-- A binding read from codes runs on the context its nonzero word names. -/
+theorem scId?_ofCodes_of_ne_zero {sc : Nat} (owner : Nat) (h : sc ≠ 0) :
+    (ofCodes sc owner).scId? = some ⟨sc⟩ := by
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero h
+  exact scId?_ofCodes_succ k owner
+
+/-- A binding read from codes names context `s` exactly when its context word
+links `s`: context word `0` reads as unbound, so no binding read from codes
+names context `0`. -/
+theorem scId?_ofCodes_eq_some_iff (sc owner : Nat) (s : SchedContextId) :
+    (ofCodes sc owner).scId? = some s ↔ SchedContextId.linkIs sc s = true := by
+  rw [SchedContextId.linkIs_iff]
+  cases sc with
+  | zero => simp [ofCodes, scId?]
+  | succ k =>
+    rw [scId?_ofCodes_succ]
+    constructor
+    · intro h; cases h; exact ⟨rfl, Nat.succ_ne_zero _⟩
+    · rintro ⟨e, -⟩; cases s; simp only at e; subst e; rfl
+
+/-- No binding read from codes names context `0`. -/
+theorem scId?_ofCodes_val_ne_zero {sc owner : Nat} {s : SchedContextId}
+    (h : (ofCodes sc owner).scId? = some s) : s.val ≠ 0 :=
+  ((SchedContextId.linkIs_iff sc s).mp ((scId?_ofCodes_eq_some_iff sc owner s).mp h)).1 ▸
+    ((SchedContextId.linkIs_iff sc s).mp ((scId?_ofCodes_eq_some_iff sc owner s).mp h)).2
 
 @[simp] theorem ownerCode_bound (s : SchedContextId) : (bound s).ownerCode = 0 := rfl
 @[simp] theorem ownerCode_unbound : unbound.ownerCode = 0 := rfl
 @[simp] theorem scCode_unbound : unbound.scCode = 0 := rfl
-
-/-- A `.bound` binding's codes read back as that binding once its owner word has
-been simplified to `0` (`ownerCode_bound`). -/
-@[simp] theorem ofCodes_scCode_bound (s : SchedContextId) : ofCodes (bound s).scCode 0 = bound s := rfl
+@[simp] theorem scCode_bound (s : SchedContextId) : (bound s).scCode = s.val := rfl
 
 @[simp] theorem ofCodes_zero (owner : Nat) : ofCodes 0 owner = .unbound := rfl
 
@@ -1146,7 +1175,7 @@ been simplified to `0` (`ownerCode_bound`). -/
 the context word names a context: the one case the owner word is read in. -/
 theorem ownerCode_ofCodes_succ (s owner : Nat) :
     (ofCodes (s + 1) owner).ownerCode = owner := by
-  show (if owner = 0 then bound ⟨s⟩ else donated ⟨s⟩ ⟨owner⟩).ownerCode = owner
+  show (if owner = 0 then bound ⟨s + 1⟩ else donated ⟨s + 1⟩ ⟨owner⟩).ownerCode = owner
   split
   · next h => exact h.symm
   · rfl

@@ -463,7 +463,7 @@ theorem replyRecvBlockArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (h : replyRecvBlockArmCode st epId tid c rid ≠ 0) :
     ∃ (ct rt : TCB) (ep : Endpoint) (rp : Reply),
       (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid)).Admits
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c rid ct rt rp ∧
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c rid ct rt rp ∧
       st.objects[c.toObjId]? = some (.tcb ct) ∧ ct.replyObject = some rid ∧
       st.objects[epId]? = some (.endpoint ep) ∧ ep.sendQ.head = none ∧
       st.objects[tid.toObjId]? = some (.tcb rt) ∧
@@ -580,7 +580,7 @@ theorem replyRecvCapsArmR_inPlace (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
     replyRecvCapsArmR epId tid c rid badge grant layout rf len label executingCore st =
       .ok ((), performReplyRecvArmCapsDelivered
         (ReplyRecvArm.ofCode (replyRecvBlockArmCode st epId tid c rid))
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st c tid rid epId
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st c tid rid epId
         (receiveQueueTailCode st epId) layout rf len badge executingCore stcb.spaceCells[2]
         stcb.ipcBuffer stcb.spaceCells[0] (routedExtraCaps stcb.registerContext) ct.spaceCells[2]
         ct.ipcBuffer ct.spaceCells[0]) := by
@@ -594,7 +594,7 @@ theorem replyRecvTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     (h : replyRecvTakeArmCode st epId tid c rid ≠ 0) :
     ∃ (ct : TCB) (rp : Reply) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB),
       (ReplyRecvArm.ofCode (replyRecvTakeArmCode st epId tid c rid)).LegAdmits
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c rid ct ∧
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c rid ct ∧
       st.objects[c.toObjId]? = some (.tcb ct) ∧ ct.replyObject = some rid ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
       st.getEndpoint? epId = some ep ∧ ep.sendQ.head = some s ∧ st.getTcb? s = some sTcb ∧
@@ -616,7 +616,7 @@ theorem replyRecvTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
       exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
     have fin : ∀ arm : ReplyRecvArm, arm.legGuard st tid c rid ct = true →
         ∃ (ct' : TCB) (rp : Reply) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB),
-          arm.LegAdmits ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c
+          arm.LegAdmits ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c
             rid ct' ∧
           st.objects[c.toObjId]? = some (.tcb ct') ∧ ct'.replyObject = some rid ∧
           st.objects[rid.toObjId]? = some (.reply rp) ∧
@@ -755,7 +755,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     ∃ (ct : TCB) (rp : Reply) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB)
       (capAddr : SeLe4n.CPtr) (mi : MessageInfo),
       (ReplyRecvArm.ofCode (replyRecvCallTakeArmCode st epId tid c rid)).LegAdmits
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c rid ct ∧
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c rid ct ∧
       (ReplyRecvArm.ofCode (replyRecvCallTakeArmCode st epId tid c rid)).CallAdmitsAt
         (replyRecvCallLendsOfCode (replyRecvCallTakeArmCode st epId tid c rid)) st epId tid
         s sTcb rid ∧
@@ -786,7 +786,7 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
         arm.CallAdmitsAt lends st epId tid s sTcb rid →
         ∃ (ct' : TCB) (rp : Reply) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB)
           (capAddr : SeLe4n.CPtr) (mi : MessageInfo),
-          arm.LegAdmits ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c
+          arm.LegAdmits ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c
             rid ct' ∧
           arm.CallAdmitsAt lends st epId tid s sTcb rid ∧
           st.objects[c.toObjId]? = some (.tcb ct') ∧ ct'.replyObject = some rid ∧
@@ -1362,7 +1362,7 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       cases st.getEndpoint? epId with
       | none =>
         cases sc <;> cases k <;> intro _ hn <;> (try dsimp only at hn ⊢) <;>
-          simp only [notifObjOfCode, Nat.add_sub_cancel] at hn <;>
+          simp only [notifObjOfCode] at hn <;>
           simp [receiveTaintStep, sendTaintStep, applySyscallTaintAfter,
             syscallRecordsDeclassification, applyOrigination, 
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ hT,
@@ -1372,7 +1372,7 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
         dsimp only
         cases sc <;> cases ep.sendHeadCode <;> cases k <;> intro h hn <;>
           (try dsimp only at h hn ⊢) <;>
-          simp only [threadObjOfCode, notifObjOfCode, Nat.add_sub_cancel] at h hn <;>
+          simp only [threadObjOfCode, notifObjOfCode] at h hn <;>
           simp [receiveTaintStep, sendTaintStep, SeLe4n.ThreadId.ofLinkCode,
             applySyscallTaintAfter, syscallRecordsDeclassification, applyOrigination,
             applyTaintStep,

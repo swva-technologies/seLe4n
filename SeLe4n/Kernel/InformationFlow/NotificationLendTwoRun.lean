@@ -569,9 +569,10 @@ theorem schedContextDonateAdmitted_pair {s₁ s₂ : SystemState} (vS : SeLe4n.V
       st.getTcb? vT.val = some tcb →
       tcb.scBindingScCode ≠ 0 → scWordShown ctx observer tcb.scBindingScCode = true := by
     intro st hB tcb h hne
-    obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hne
-    have e := hB.1 _ tcb ⟨k⟩ ((SystemState.getTcb?_eq_some_iff _ _ _).mp h) hk
-    rw [hk, show k.succ = (SeLe4n.SchedContextId.mk k).val + 1 from rfl, scWordShown_val_succ]
+    have e := hB.1 _ tcb ⟨tcb.scBindingScCode⟩ ((SystemState.getTcb?_eq_some_iff _ _ _).mp h)
+      ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨rfl, hne⟩)
+    rw [show tcb.scBindingScCode = (SeLe4n.SchedContextId.mk tcb.scBindingScCode).val from rfl,
+      scWordShown_val _ _ _ hne]
     unfold objectObservable; rw [← e]; exact hT
   have hkS := hL.slot hS
   have hkT := hL.slot hTo
@@ -659,9 +660,10 @@ theorem notificationContext?_pair {s₁ s₂ : SystemState} {n : SeLe4n.ObjId}
   | some m₁ =>
     rw [hN₁] at hC
     simp only [Option.bind_some] at hC
-    have hW₁ : m₁.schedContextCode = c.val + 1 := by
-      have := congrArg SeLe4n.SchedContextId.optCode hC
-      simpa [Notification.schedContext] using this
+    have hc := (SeLe4n.SchedContextId.ofLinkCode_eq_some_iff _ _).mp hC
+    have hc0 : c.val ≠ 0 := by rw [← hc.2]; exact hc.1
+    have hW₁ : SeLe4n.SchedContextId.linkIs m₁.schedContextCode c = true :=
+      (SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨hc.2, hc.1⟩
     have hO₁ := (SystemState.getNotification?_eq_some_iff _ _ _).mp hN₁
     have hCo : objectObservable ctx observer c.toObjId = true := by
       unfold objectObservable; rw [hE]; exact hT
@@ -679,14 +681,14 @@ theorem notificationContext?_pair {s₁ s₂ : SystemState} {n : SeLe4n.ObjId}
       cases y <;> simp [KernelObject.objectType] at hTy
       rename_i m₂
       have hw := ntfn_word_of_project hk
-      rw [hW₁, scWordShown_val_succ, hCo, if_pos rfl] at hw
-      have hW₂ : m₂.schedContextCode = c.val + 1 := by
+      rw [hc.2, scWordShown_val _ _ _ hc0, hCo, if_pos rfl] at hw
+      have hW₂ : m₂.schedContextCode = c.val := by
         by_cases hs : scWordShown ctx observer m₂.schedContextCode = true
         · rw [if_pos hs] at hw; exact hw.symm
-        · rw [if_neg hs] at hw; cases hw
+        · rw [if_neg hs] at hw; exact absurd hw hc0
       rw [(SystemState.getNotification?_eq_some_iff _ _ _).mpr hO₂]
-      simp only [Option.bind_some, Notification.schedContext, hW₂]
-      rfl
+      simp only [Option.bind_some, Notification.schedContext, hW₂,
+        SeLe4n.SchedContextId.ofLinkCode_val c hc0]
 
 /-! ### The lend, in two runs -/
 

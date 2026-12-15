@@ -121,7 +121,7 @@ theorem cleanupPreReceiveDonationMigrated_preserves_projection {st st' : SystemS
           rw [hB] at hD
           cases hD
           exact hBind.threadContextHidden (lookupTcb_some_objects _ _ _ hLk)
-            (TCB.scBindingScCode_of_donated hB) hReceiverHigh
+            (TCB.scBindingScCode_linkIs_of_donated hB) hReceiverHigh
     exact (lowEquivalent_smp_of_releaseEdit
       (migrateSchedContextReplenishment_releaseOnlyWrite _ scId _ _)
       (releaseWriteAt.migrateSchedContextReplenishment _ scId _ _) hS bootCoreId).trans hP
@@ -982,7 +982,7 @@ theorem callDonationSchedContext?_hidden {st : SystemState} (hBind : bindingLabe
     · split at h
       · rename_i cTcb hL
         exact hBind.threadContextHidden (lookupTcb_some_objects _ _ _ hL)
-          (TCB.scBindingScCode_of_names h) hC
+          ((SeLe4n.Kernel.SchedContextBinding.scId?_ofCodes_eq_some_iff _ _ _).mp h) hC
       · cases h
     · cases h
   · cases h

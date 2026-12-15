@@ -487,7 +487,7 @@ theorem receiveReturnSchedContext_getTcb?_self_of_fires {st : SystemState}
     unfold signalReturnGuard at hG
     unfold maybeReturnSchedContext
     revert hG
-    cases st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+    cases st.getNotification? ⟨t.boundNotificationCode⟩ with
     | none => intro hG; cases hG
     | some ntfn =>
       dsimp only

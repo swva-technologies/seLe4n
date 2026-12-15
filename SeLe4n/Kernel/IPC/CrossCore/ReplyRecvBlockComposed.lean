@@ -715,12 +715,12 @@ theorem replyRecvAnsweringOnCore_donated_inPlace
           (descheduleAtPlacement (removeRunnableOnCore (storeReceiveBlock
             (receiveReturnSchedContext true (replyRecvFaultFirst answer
               (popDonationSettledInPlace (storeReplyRendezvous st c tid rid msg) c tid
-                ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)) c) tid) epId tid
+                ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c) tid) epId tid
             ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) tid) tid core).1 c 0) ∧
       ∃ x, (removeRunnableOnCore (storeReceiveBlock
             (receiveReturnSchedContext true (replyRecvFaultFirst answer
               (popDonationSettledInPlace (storeReplyRendezvous st c tid rid msg) c tid
-                ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)) c) tid) epId tid
+                ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c) tid) epId tid
             ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core).getTcb? tid = some x ∧
         x.ipcState = .blockedOnReceive epId := by
   have hRid : rid ≠ ⟨0⟩ := TCB.replyObject_ne_reserved hRO
@@ -728,8 +728,8 @@ theorem replyRecvAnsweringOnCore_donated_inPlace
     _, hPop⟩ := replyPopsInPlace_donation st c tid rid msg ct hT hSRes hG
   rw [hRp] at hRp'
   cases hRp'
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
     hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -944,7 +944,7 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (agreeAt_of_not_tcb (hView _ hSc' hSr) (fun _ e => by cases e) hScO)
   obtain ⟨rtT, hRtT, eRtT⟩ := agreeAt_tcb (hView _ hTc' hTr) hR
   have hHeadC : rp.consumed = { rp with callerCode := 0 } := Reply.consumed_of_head rp scId hNext
-  obtain ⟨⟨t, hPt', hB0, hB1, _⟩, hPr'⟩ := keepDonatedSchedContextInPlace_exact T tid scId sc rid
+  obtain ⟨⟨t, hPt', -, hB1, _⟩, hPr'⟩ := keepDonatedSchedContextInPlace_exact T tid scId sc rid
     rp.consumed rtT hScT hHead ((SystemState.getReply?_eq_some_iff _ _ _).mpr hTR)
     ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hRtT)
     (fun b hb => hBelow b (by rw [hHeadC] at hb; exact hb))
@@ -966,11 +966,14 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     cases h'
     unfold receiveBlockAdmits
     rw [← enqueueAdmits_popView t, e', enqueueAdmits_popView, hA]
-    have hU : t.schedContextBinding = .bound scId := by
-      unfold TCB.schedContextBinding SchedContextBinding.ofCodes
-      rw [hB0, hB1]; rfl
-    rw [hU]
-    rfl
+    have hU : ∀ a b, t.schedContextBinding ≠ .donated a b := by
+      intro a b e
+      have h2 := (SchedContextBinding.ofCodes_eq_donated (sc := t.scBindingScCode)
+        (owner := t.scBindingOwnerCode) e).2
+      rw [hB1] at h2; simp [SeLe4n.ThreadId.linkIs] at h2
+    cases hb : t.schedContextBinding with
+    | donated a b => exact absurd hb (hU a b)
+    | _ => rfl
   · obtain ⟨t', h', e'⟩ := popAgreeAt_tcb (hComb _ hTc' hTr) hR
     rw [hPt'] at h'
     cases h'
@@ -1063,12 +1066,12 @@ theorem replyRecvAnsweringOnCore_held_inPlace
           (removeRunnableOnCore (storeReceiveBlock
             (receiveReturnSchedContext true (replyRecvFaultFirst answer
               (keepDonatedSchedContextInPlace (storeReplyRendezvous st c tid rid msg) tid
-                ⟨replyHeadContextCode st rid - 1⟩) c) tid) epId tid
+                ⟨replyHeadContextCode st rid⟩) c) tid) epId tid
             ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) tid core).1 c 0) ∧
       ∃ x, (removeRunnableOnCore (storeReceiveBlock
             (receiveReturnSchedContext true (replyRecvFaultFirst answer
               (keepDonatedSchedContextInPlace (storeReplyRendezvous st c tid rid msg) tid
-                ⟨replyHeadContextCode st rid - 1⟩) c) tid) epId tid
+                ⟨replyHeadContextCode st rid⟩) c) tid) epId tid
             ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core).getTcb? tid = some x ∧
         x.ipcState = .blockedOnReceive epId := by
   have hRid : rid ≠ ⟨0⟩ := TCB.replyObject_ne_reserved hRO
@@ -1076,8 +1079,8 @@ theorem replyRecvAnsweringOnCore_held_inPlace
     hLR, hFR, _, hPop⟩ := replyHeldPopsInPlace_pop st c tid rid msg ct hT hG
   rw [hRp] at hRp'
   cases hRp'
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
     hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -1328,14 +1331,14 @@ theorem replyRecvAnsweringOnCore_unheld_inPlace
           (removeRunnableOnCore (storeReceiveBlock
             (receiveReturnSchedContext true (replyRecvFaultFirst answer
               (SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace
-                (storeReplyLeg st c rid msg) c ⟨replyHeadContextCode st rid - 1⟩)
-                (determineTargetCore st c) ⟨replyHeadContextCode st rid - 1⟩) c) tid) epId tid
+                (storeReplyLeg st c rid msg) c ⟨replyHeadContextCode st rid⟩)
+                (determineTargetCore st c) ⟨replyHeadContextCode st rid⟩) c) tid) epId tid
             ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core) tid core).1 c 0) ∧
       ∃ x, (removeRunnableOnCore (storeReceiveBlock
             (receiveReturnSchedContext true (replyRecvFaultFirst answer
               (SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace
-                (storeReplyLeg st c rid msg) c ⟨replyHeadContextCode st rid - 1⟩)
-                (determineTargetCore st c) ⟨replyHeadContextCode st rid - 1⟩) c) tid) epId tid
+                (storeReplyLeg st c rid msg) c ⟨replyHeadContextCode st rid⟩)
+                (determineTargetCore st c) ⟨replyHeadContextCode st rid⟩) c) tid) epId tid
             ep.recvTailCode (SeLe4n.ReplyId.linkCode (some rid))) tid core).getTcb? tid = some x ∧
         x.ipcState = .blockedOnReceive epId := by
   have hRid : rid ≠ ⟨0⟩ := TCB.replyObject_ne_reserved hRO
@@ -1350,8 +1353,8 @@ theorem replyRecvAnsweringOnCore_unheld_inPlace
   injection hN2 with hN2
   injection hN2 with hN2
   subst hN2
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st tid c none ct ep0 rid rp msg core hSz hT hIpc hRO
     hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -2069,16 +2072,16 @@ def Admits : ReplyRecvArm → SeLe4n.SchedContextId → CoreId → SystemState �
   | .donated, scId, home, st, tid, c, rid, ct, rt, _ =>
       (∃ ep0, ct.ipcState = .blockedOnReply ep0 (some tid)) ∧ tid.isReserved = false ∧
       replyPopsInPlace st c ct.scBindingScCode tid rid = true ∧ enqueueAdmits rt = true ∧
-      scId = ⟨replyHeadContextCode st rid - 1⟩ ∧ home = determineTargetCore st c
+      scId = ⟨replyHeadContextCode st rid⟩ ∧ home = determineTargetCore st c
   | .held, scId, _, st, tid, c, rid, ct, rt, rp =>
       (∃ ep0, ct.ipcState = .blockedOnReply ep0 (some tid)) ∧ tid.isReserved = false ∧
       replyHeldPopsInPlace st c ct.scBindingScCode tid rid = true ∧
       (rt.scBindingOwnerCode = 0 ∨ rp.prev = none) ∧
-      enqueueAdmits rt = true ∧ scId = ⟨replyHeadContextCode st rid - 1⟩
+      enqueueAdmits rt = true ∧ scId = ⟨replyHeadContextCode st rid⟩
   | .unheld, scId, home, st, tid, c, rid, ct, rt, _ =>
       (∃ ep0, ct.ipcState = .blockedOnReply ep0 none) ∧
       replyUnheldPopsInPlace st c rid = true ∧ tid ≠ c ∧ receiveBlockAdmits rt = true ∧
-      scId = ⟨replyHeadContextCode st rid - 1⟩ ∧ home = determineTargetCore st c
+      scId = ⟨replyHeadContextCode st rid⟩ ∧ home = determineTargetCore st c
   | .unlinked, _, _, st, tid, c, rid, ct, rt, _ =>
       (∃ ep0, ct.ipcState = .blockedOnReply ep0 none) ∧
       replyUnlinkedInPlace st c rid = true ∧ tid ≠ c ∧ receiveBlockAdmits rt = true
@@ -2600,7 +2603,7 @@ theorem replyRecvOnCore_held_transfer (st : SystemState) (epId : SeLe4n.ObjId)
     {summary : CapTransferSummary} {S2 : SystemState}
     (hXf : replyTransferCaps st tid c grant
       (keepDonatedSchedContextInPlace (storeReplyRendezvous st c tid rid msg) tid
-        ⟨replyHeadContextCode st rid - 1⟩) = .ok (summary, S2))
+        ⟨replyHeadContextCode st rid⟩) = .ok (summary, S2))
     (hE2 : S2.objects[epId]? = some (.endpoint ep)) {rt2 : TCB}
     (hR2 : S2.objects[tid.toObjId]? = some (.tcb rt2)) (hA2 : receiveBlockAdmits rt2 = true)
     (hG2 : receiveBlocksInPlace S2 epId tid ep.receiveQ.tail (some rid) = true) (hNeTC : tid ≠ c) :
@@ -2614,8 +2617,8 @@ theorem replyRecvOnCore_held_transfer (st : SystemState) (epId : SeLe4n.ObjId)
     hLR, hFR, _, hPop⟩ := replyHeldPopsInPlace_pop st c tid rid msg ct hT hG
   rw [hRp] at hRp'
   cases hRp'
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc] at hXf
   obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
     hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -2747,8 +2750,8 @@ theorem ReplyRecvArm.receiveGuard (arm : ReplyRecvArm)
       replyPopsInPlace_donation st c tid rid msg ct hT hSRes hG
     rw [hRp] at hRp'
     cases hRp'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId' := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId' := by
+      rw [hCode]
     show (popDonationSettledInPlace (storeReplyRendezvous st c tid rid msg) c tid _ _).objects[epId]? =
       _ ∧ _
     rw [hSc]
@@ -2760,8 +2763,8 @@ theorem ReplyRecvArm.receiveGuard (arm : ReplyRecvArm)
       -⟩ := replyHeldPopsInPlace_pop st c tid rid msg ct hT hG
     rw [hRp] at hRp'
     cases hRp'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId' := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId' := by
+      rw [hCode]
     show (keepDonatedSchedContextInPlace (storeReplyRendezvous st c tid rid msg) tid _).objects[epId]?
       = _ ∧ _
     rw [hSc]
@@ -2777,8 +2780,8 @@ theorem ReplyRecvArm.receiveGuard (arm : ReplyRecvArm)
     cases hRp''
     rw [hN] at hN'
     cases hN'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId' := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId' := by
+      rw [hCode]
     show (SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace
       (storeReplyLeg st c rid msg) c _) _ _).objects[epId]? = _ ∧ _
     rw [hSc]

@@ -506,7 +506,7 @@ theorem stepCoversInv_trans {e : CoreId} {a b d : SystemState} (h₁ : stepCover
 
 /-- A binding that names a scheduling context carries its code. -/
 theorem SchedContextBinding.scCode_of_scId? {b : SchedContextBinding} {sc : SeLe4n.SchedContextId}
-    (h : b.scId? = some sc) : b.scCode = sc.val + 1 := by
+    (h : b.scId? = some sc) : b.scCode = sc.val := by
   cases b with
   | unbound => cases h
   | bound s => cases h; rfl
@@ -531,11 +531,15 @@ theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder 
   | some o =>
     cases o with
     | schedContext s =>
-      have hN : objectNamesSchedContext (.tcb x) (sc.toObjId.val + 1) = true := by
+      have hN : objectNamesSchedContext (.tcb x) ⟨sc.toObjId.val⟩ = true := by
         have hc := SchedContextBinding.scCode_of_scId? hsc
         rw [SeLe4n.Kernel.SchedContextBinding.scCode_ofCodes] at hc
-        simp only [objectNamesSchedContext, Bool.or_eq_true, beq_iff_eq]
-        exact .inl hc
+        simp only [objectNamesSchedContext, Bool.or_eq_true]
+        have h0 : x.scBindingScCode ≠ 0 := fun e => by
+          unfold TCB.schedContextBinding at hsc
+          rw [e] at hsc
+          simp [SchedContextBinding.ofCodes, SchedContextBinding.scId?] at hsc
+        exact .inl ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨hc, h0⟩)
       rw [retireFinalObject_schedContext ec target recorder st hObjInv hS
         (schedContextRetirable_false_of_tcbNamed hL.binding hI.donationOwnerValid hL.budgets
           hk hN)]
@@ -1125,7 +1129,7 @@ theorem finaliseFinalObject_stepCovers (e : CoreId) (target : Nat) (st : SystemS
               (notificationWaiterCancellable_blocked hC)).invExt)).invExt⟩)
     (fun n s _ t h _ _ hCode hIn => by
       have hSpec := unbindNotification_of_inPlace s t hIn
-      rw [hCode, Nat.add_sub_cancel] at hSpec
+      rw [hCode] at hSpec
       exact stepCoversInv_trans h.1 (unbindNotification_keyFrame _ _ _ h.2 hSpec).stepCoversInv)
     (fun s t _ h _ _ _ _ =>
       have d := descheduleAtPlacement_stepCovers e s t h.2

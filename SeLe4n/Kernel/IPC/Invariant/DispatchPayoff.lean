@@ -1644,6 +1644,10 @@ private def witnessTcbFresh : TCB :=
 private def witnessTcbBound : TCB :=
   { witnessTcbFresh with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound witnessScId), scBindingOwnerCode := 0 }
 
+/-- The witness thread's binding words read back as bound to the witness context. -/
+private theorem witnessScId_bound :
+    SeLe4n.Kernel.SchedContextBinding.ofCodes witnessScId.val 0 = .bound witnessScId := rfl
+
 private def witnessScFresh : SeLe4n.Kernel.SchedContext :=
   { scId := witnessScId, budget := ⟨1⟩, period := ⟨1⟩, budgetRemaining := ⟨1⟩ }
 
@@ -1944,7 +1948,7 @@ private theorem witnessSt3_noLoans :
   · cases hLk
   · split at hLk
     · cases hLk
-      simp [witnessTcbBound, witnessTcbFresh]
+      simp [witnessTcbBound, witnessTcbFresh, TCB.schedContextBinding, witnessScId_bound]
     · cases hLk
 
 /-- **The witness state's scheduling links**: its one thread holds no budget
@@ -1966,7 +1970,7 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
           cases hLk
           have hT := SeLe4n.ThreadId.toObjId_injective _ _ (eq_of_beq hKey)
           subst hT
-          simp [witnessTcbBound, witnessTcbFresh, TCB.schedContextBinding] at hB
+          simp [witnessTcbBound, witnessTcbFresh, TCB.schedContextBinding, witnessScId_bound] at hB
           subst hB
           refine ⟨witnessScBound, ?_, rfl⟩
           rw [witnessSt3_lookup]
@@ -1985,7 +1989,7 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
         refine ⟨witnessTcbBound, ?_, .inl ?_⟩
         · rw [witnessSt3_lookup]
           simp [show (witnessScId.toObjId == witnessTid.toObjId) = false from by decide]
-        · simp [witnessTcbBound, witnessTcbFresh, TCB.schedContextBinding]
+        · simp [witnessTcbBound, witnessTcbFresh, TCB.schedContextBinding, witnessScId_bound]
     · split at hLk <;> cases hLk
   · rw [hQ] at hMem; simp [SeLe4n.Kernel.ReplenishQueue.empty] at hMem
   · rw [hQ] at hMem; simp [SeLe4n.Kernel.ReplenishQueue.empty] at hMem
@@ -2020,7 +2024,7 @@ theorem syscallDispatchQuiescence_inhabited :
     syscallDispatchQuiescence witnessDecoded witnessTid Concurrency.bootCoreId witnessGate witnessCap
       witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnly,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecoded] at hSy
@@ -2159,7 +2163,7 @@ theorem syscallDispatchQuiescence_inhabited_signal :
     syscallDispatchQuiescence witnessDecodedSignal witnessTid Concurrency.bootCoreId witnessGateSignal
       witnessCapTcbObject witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlySignal,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedSignal] at hSy
@@ -2328,7 +2332,7 @@ theorem syscallDispatchQuiescence_inhabited_send :
     syscallDispatchQuiescence witnessDecoded witnessTid Concurrency.bootCoreId witnessGate
       witnessCapEndpoint witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecoded,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecoded] at hSy
@@ -2380,7 +2384,7 @@ theorem syscallDispatchQuiescence_inhabited_receive :
     syscallDispatchQuiescence witnessDecodedRecv witnessTid Concurrency.bootCoreId witnessGateRecv
       witnessCapEndpoint witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecodedRecv,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedRecv] at hSy
@@ -2416,7 +2420,7 @@ theorem syscallDispatchQuiescence_inhabited_receive :
       -- one TCB the witness store holds is `.bound`, never a donation's owner.
       intro s sTcb sc0 hs
       rw [witnessSt3_getTcb_unique s sTcb hs]
-      simp [witnessTcbBound, witnessTcbFresh]
+      simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]
   · intro rid r callerTid hSy
     simp [witnessDecodedRecv] at hSy
   · intro notifId hSy
@@ -2454,7 +2458,7 @@ theorem syscallDispatchQuiescence_inhabited_call :
     syscallDispatchQuiescence witnessDecodedCall witnessTid Concurrency.bootCoreId witnessGateCall
       witnessCapEndpoint witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecodedCall,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedCall] at hSy
@@ -2517,7 +2521,7 @@ theorem syscallDispatchQuiescence_inhabited_mint :
     syscallDispatchQuiescence witnessDecodedMint witnessTid Concurrency.bootCoreId witnessGateMint
       witnessCap witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyMint,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     have hWords : Architecture.SyscallArgDecode.decodeCSpaceMintArgs witnessDecodedMint
@@ -2578,7 +2582,7 @@ private theorem syscallDispatchQuiescence_inhabited_declassifySignal :
     syscallDispatchQuiescence witnessDecodedDeclassifySignal witnessTid Concurrency.bootCoreId
       witnessGateDeclassifySignal witnessCapTcbObject witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyDeclassifySignal,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedDeclassifySignal] at hSy
@@ -2811,7 +2815,7 @@ theorem syscallDispatchQuiescence_inhabited_reply :
     syscallDispatchQuiescence witnessDecodedReply witnessTid Concurrency.bootCoreId witnessGateReply
       witnessCapReply witnessSt4 := by
   refine ⟨witnessReachable4, witnessCapOnlyReply,
-    ⟨witnessTcbBound, witnessSt4_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt4_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedReply] at hSy
@@ -2877,7 +2881,7 @@ theorem syscallDispatchQuiescence_inhabited_bind :
     syscallDispatchQuiescence witnessDecodedBind witnessTid Concurrency.bootCoreId witnessGateBind
       witnessCap witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlyBind,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedBind] at hSy
@@ -2937,7 +2941,7 @@ theorem syscallDispatchQuiescence_inhabited_suspend :
     syscallDispatchQuiescence witnessDecodedSuspend witnessTid Concurrency.bootCoreId
       witnessGateSuspend witnessCapTcbObject witnessSt3 := by
   refine ⟨witnessReachable3, witnessCapOnlySuspend,
-    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh]⟩,
+    ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro args hSy hDec
     simp [witnessDecodedSuspend] at hSy

@@ -747,7 +747,7 @@ def schedContext_retired_on_own_links : IO Unit := do
   let holder : TCB :=
     { tid := ⟨521⟩, priority := ⟨0⟩, domain := ⟨0⟩,
       spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
-      scBindingScCode := scId.val + 1 }
+      scBindingScCode := scId.val }
   let stOf (t : TCB) (sc : SeLe4n.Kernel.SchedContext) : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty |>.withObject ⟨521⟩ (.tcb t)
       |>.withObject scId.toObjId (.schedContext sc) |>.build)

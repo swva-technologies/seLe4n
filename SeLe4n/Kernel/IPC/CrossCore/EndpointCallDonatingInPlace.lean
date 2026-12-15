@@ -230,7 +230,7 @@ link in its slot whatever the cores. -/
   rt.scBindingScCode == 0 &&
   (match ct.scBindingScCode with
    | 0 => false
-   | k + 1 =>
+   | k@(_ + 1) =>
      storeLeavesIndexAndTypes st (SeLe4n.SchedContextId.toObjId ⟨k⟩) .schedContext &&
      st.objects.findsKey (SeLe4n.SchedContextId.toObjId ⟨k⟩) &&
      (match st.getSchedContext? ⟨k⟩ with
@@ -255,7 +255,7 @@ link in its slot whatever the cores. -/
 /-- The context a caller runs on, read off its binding's code. -/
 @[inline] def callerScId (st : SystemState) (caller : SeLe4n.ThreadId) : SeLe4n.SchedContextId :=
   match st.getTcb? caller with
-  | some ct => ⟨ct.scBindingScCode - 1⟩
+  | some ct => ⟨ct.scBindingScCode⟩
   | none => ⟨0⟩
 
 /-- The donating call's state after the server's priority walk: the
@@ -413,8 +413,8 @@ theorem callDispatch_donating_inPlace (st : SystemState)
   rw [hk] at hDR
   simp only [Bool.and_eq_true] at hDR
   obtain ⟨⟨hLsc, hFsc⟩, hScM⟩ := hDR
-  obtain ⟨sc, hSc⟩ : ∃ sc, st.getSchedContext? ⟨k⟩ = some sc := by
-    cases h : st.getSchedContext? ⟨k⟩ with
+  obtain ⟨sc, hSc⟩ : ∃ sc, st.getSchedContext? ⟨k + 1⟩ = some sc := by
+    cases h : st.getSchedContext? ⟨k + 1⟩ with
     | none => rw [h] at hScM; cases hScM
     | some sc => exact ⟨sc, rfl⟩
   rw [hSc] at hScM
@@ -429,11 +429,11 @@ theorem callDispatch_donating_inPlace (st : SystemState)
     at hEq hF1 hF2 hF3 hR' hTc' hTr'
   have hRpO : st.objects[rid.toObjId]? = some (.reply rp) :=
     (SystemState.getReply?_eq_some_iff _ _ _).mp hRp0
-  have hScO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext sc) :=
+  have hScO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext sc) :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
-  have hScR : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ rid.toObjId := fun h => by
+  have hScR : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ rid.toObjId := fun h => by
     rw [h, hRpO] at hScO; cases hScO
-  have hSc' : st'.getSchedContext? ⟨k⟩ = some sc :=
+  have hSc' : st'.getSchedContext? ⟨k + 1⟩ = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (hF3 _ _ (fun _ h => by cases h) (fun _ h => by cases h) hScR hScO)
   have hB : sc.boundThread = some caller :=
@@ -466,11 +466,11 @@ theorem callDispatch_donating_inPlace (st : SystemState)
         (hF3 _ _ (fun _ h => by cases h) (fun _ h => by cases h) hON
           ((SystemState.getReply?_eq_some_iff _ _ _).mp hoR))⟩,
       hF2 hOL, (hF1 _).trans hOF⟩
-  have hDon := donateSchedContext_eq_inPlace st' caller r ⟨k⟩ sc ct' rt' rid _ hSc' hB hC' hro'
+  have hDon := donateSchedContext_eq_inPlace st' caller r ⟨k + 1⟩ sc ct' rt' rid _ hSc' hB hC' hro'
     hR' hRpPrev hRpNext hCaller hNe hOld hTr' hRRes (hF2 hLsc) ((hF1 _).trans hFsc) (hF2 hLR)
     ((hF1 _).trans hFR) (hF2 hLC) ((hF1 _).trans hFC) (hF2 hLH)
   have hRT : st.getTcb? r = some rt := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hDonId : callDonationSchedContext? st' caller r = some ⟨k⟩ := by
+  have hDonId : callDonationSchedContext? st' caller r = some ⟨k + 1⟩ := by
     rw [callDonationSchedContext?_eq_bindings]
     simp only [lookupTcb, hRRes, hCRes, Bool.false_eq_true, ↓reduceIte, hTr', hTc',
       Option.map_some, hb', hbr']
@@ -479,8 +479,8 @@ theorem callDispatch_donating_inPlace (st : SystemState)
       ct.scBindingOwnerCode)) = _
     rw [hRB, hk]
     cases ct.scBindingOwnerCode <;> rfl
-  have hScId : callerScId st caller = ⟨k⟩ := by
-    unfold callerScId; rw [hCo]; dsimp only; rw [hk]; rfl
+  have hScId : callerScId st caller = ⟨k + 1⟩ := by
+    unfold callerScId; rw [hCo]; dsimp only; rw [hk]
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff caller).mpr hCRes)

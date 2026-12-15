@@ -938,13 +938,13 @@ an unbound context. -/
 theorem finaliseScRelease_preserves_schedContextLinkInvariant {s s' : SystemState}
     {t : SeLe4n.ThreadId} {tcb : TCB} {sc : SchedContext} {x : SeLe4n.ObjId}
     (hInv : s.objects.invExt) (hI : schedContextLinkInvariant s)
-    (hT : s.getTcb? t = some tcb) (hS : tcb.scBindingScCode = x.val + 1)
+    (hT : s.getTcb? t = some tcb)
+    (hS : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.val⟩ = true)
     (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hB : SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true)
     (hOk : cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 }
       = .ok s') : schedContextLinkInvariant s' := by
   have hBind : ({ tcb with scBindingOwnerCode := 0 } : TCB).schedContextBinding =
-      .bound ⟨x.val⟩ := by
-    unfold TCB.schedContextBinding; simp only [hS]; rfl
+      .bound ⟨x.val⟩ := schedContextBinding_ownerCleared hS
   generalize hId : (⟨x.val⟩ : SeLe4n.SchedContextId) = scId at hBind hSc
   obtain ⟨hTSelf, hTNe⟩ := cancelBoundDonationOnCore_getTcb? s s' t _ scId hBind hInv hOk
   obtain ⟨hSSelf, hSNe⟩ := cancelBoundDonationOnCore_getSchedContext? s s' t _ scId hBind hInv hOk
@@ -952,8 +952,7 @@ theorem finaliseScRelease_preserves_schedContextLinkInvariant {s s' : SystemStat
   have hBt : sc.boundThread = some t :=
     (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hB
   have hScId : (TCB.schedContextBinding tcb).scId? = some scId := by
-    subst hId; unfold TCB.schedContextBinding; rw [hS]
-    cases tcb.scBindingOwnerCode <;> rfl
+    subst hId; exact (SchedContextBinding.scId?_ofCodes_eq_some_iff _ _ _).mpr hS
   -- The budgets and affinities: two slot rewrites keeping them.
   have hAux : schedAuxAgree s s' := by
     have h1 := schedAuxAgree.updateSchedContext s scId
@@ -1078,6 +1077,7 @@ theorem keepDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
   have hGht : ht.schedContextBinding.scId? = some scId := by
     obtain ⟨ht0, h0, hG0, _⟩ := keepDonatedSchedContext_holder hInv h
     rw [hHt] at h0; cases h0; exact hG0
+  have hZ := keepDonatedSchedContext_ok_scId_ne_zero h
   refine ⟨fun tid tcb hT => ?_, ⟨fun tid tcb hT s hBd => ?_, fun s sc1 hS1 tid hb => ?_⟩,
     fun c s0 n hMem => ?_⟩
   · obtain ⟨t0, h0, c, o, rfl⟩ := (keepDonatedSchedContext_donationPopFrame hInv h).tcbBack _ tcb hT
@@ -1086,7 +1086,7 @@ theorem keepDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
     · rw [e, hHt'] at hT; cases hT
       have hBd' : donationReturnBinding scId
           (SeLe4n.ThreadId.linkNorm (heldPopOwner? ht.schedContextBinding newOwner?)) = .bound s := by
-        rw [← hBd]; exact (ofCodes_donationReturnBinding _ _).symm
+        rw [← hBd]; exact (ofCodes_donationReturnBinding _ _ hZ).symm
       have hs : s = scId := by
         revert hBd'
         generalize SeLe4n.ThreadId.linkNorm (heldPopOwner? ht.schedContextBinding newOwner?) = o
@@ -1104,7 +1104,7 @@ theorem keepDonatedSchedContext_preserves_schedLinks {st st' : SystemState}
       rw [hBt] at hb'; cases hb'
       refine ⟨_, hHt', ?_⟩
       obtain rfl := SeLe4n.SchedContextId.toObjId_injective _ _ es
-      have hS := ofCodes_donationReturnBinding s (heldPopOwner? ht.schedContextBinding newOwner?)
+      have hS := ofCodes_donationReturnBinding s (heldPopOwner? ht.schedContextBinding newOwner?) hZ
       cases hN : SeLe4n.ThreadId.linkNorm (heldPopOwner? ht.schedContextBinding newOwner?) with
       | none => rw [hN] at hS; exact Or.inl hS
       | some o => rw [hN] at hS; exact Or.inr ⟨o, hS⟩
@@ -1469,6 +1469,7 @@ theorem returnUnheldSchedContext_preserves_schedContextLinkInvariant {st st' : S
     rw [‹donationRecipientAcceptable st owner = true›] at e
     revert e; cases ot0.schedContextBinding <;> simp [BEq.beq]
   have hBd := donationReturnBinding_stored ot0 scId newOwner?
+    (returnUnheldSchedContext_ok_scId_ne_zero h)
   have hPostBt : ∀ nh, (donationReturnSchedContext sc owner nh).boundThread
       = some owner := by
     intro nh
@@ -1643,15 +1644,8 @@ theorem ownerCleared_preserves_schedContextLinkInvariant (s : SystemState)
   have hRel : ∀ k, schedReleaseOf (s.objects.insert holder.toObjId
       (.tcb { ht with scBindingOwnerCode := 0 }))[k]? = schedReleaseOf s.objects[k]? :=
     proj_insert_eq schedReleaseOf hInv (by rw [hPre]; rfl)
-  have hCode : ht.scBindingScCode = scId.val + 1 := by
-    have hb' := hb
-    unfold TCB.schedContextBinding SchedContextBinding.ofCodes at hb'
-    split at hb'
-    · cases hb'
-    · rename_i k hk
-      split at hb'
-      · cases hb'
-      · cases hb'; exact hk
+  have hCode : SeLe4n.SchedContextId.linkIs ht.scBindingScCode ⟨scId.toObjId.val⟩ = true :=
+    (SchedContextBinding.ofCodes_eq_donated hb).1
   have hBound : ({ ht with scBindingOwnerCode := 0 } : TCB).schedContextBinding = .bound scId :=
     schedContextBinding_ownerCleared (x := scId.toObjId) hCode
   obtain ⟨sc0, hS0, hB0⟩ : ∃ sc0, s.getSchedContext? scId = some sc0 ∧ sc0.boundThread = some holder := by
@@ -1877,7 +1871,8 @@ theorem retireFinalObject_tcb_named (ec : CoreId) (target recorder : Nat)
   rcases retireFinalObject_tcb_kept_or_quiescent ec target recorder st hInv h with e | ⟨-, -, -, hQ, -⟩
   · rw [e, h]
   · have hc := (threadQuiescent_codes hQ).2.2.2.2.2.2.2.2.2.2.2.2.2.1
-    rw [TCB.scBindingScCode_of_names hb] at hc; cases hc
+    rw [TCB.scBindingScCode_of_names hb] at hc
+    exact absurd hc (SchedContextBinding.scId?_ofCodes_val_ne_zero hb)
 
 /-- **The final-delete retire keeps every queued context bound**: the scheduler
 is kept, and a context the retire erases is bound to no thread, so a context a

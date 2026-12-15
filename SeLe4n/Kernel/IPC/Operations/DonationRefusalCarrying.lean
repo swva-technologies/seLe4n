@@ -282,7 +282,7 @@ def returnUnheldSchedContextR (scId : SeLe4n.SchedContextId) (owner : SeLe4n.Thr
     (newOwner? : Option SeLe4n.ThreadId) : RefusalCarryingStep := fun st =>
   match st.getSchedContext? scId with
   | some sc =>
-    if sc.boundThreadCode != 0 then .error (.illegalState, st)
+    if scId.val == 0 || sc.boundThreadCode != 0 then .error (.illegalState, st)
     else
     if !outerCallerAcceptable st owner owner newOwner? then .error (.invalidArgument 0, st)
     else
@@ -314,6 +314,13 @@ theorem returnUnheldSchedContextR_eq (scId : SeLe4n.SchedContextId) (owner : SeL
   unfold returnUnheldSchedContextR returnUnheldSchedContext
   simp only [SystemState.storeObject_eq_withObjectStored, ← storeDonationHeadPopR_eq,
     markKeyChangeFrom_eq_of]
+  cases st.getSchedContext? scId with
+  | none => rfl
+  | some sc =>
+  simp only []
+  cases hb : (sc.boundThreadCode != 0) <;> cases hz : (scId.val == 0) <;>
+    simp only [Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
+      refusalCarrying_mapError_error]
   repeat' (first | rfl | (split <;> (try (rename_i h; simp only [h, refusalCarrying_mapError_error,
       refusalCarrying_mapError_ok]))))
 

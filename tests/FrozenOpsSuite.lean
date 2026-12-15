@@ -2610,7 +2610,7 @@ private def differentialSchedContextNotificationLinkAgrees : IO Unit := do
     (frozenRunAgrees unitResultAgrees fb lb)
   expect "FO-SX8.3: the frozen bind links both ends"
     (match fb with
-     | .ok (_, fs) => frozenLinkCodes fs == some (diffNotifId.toNat + 1, diffScId.toObjId.toNat + 1)
+     | .ok (_, fs) => frozenLinkCodes fs == some (diffNotifId.toNat, diffScId.toObjId.toNat)
      | .error _ => false)
   match fb, lb with
   | .ok (_, fs), .ok (_, ls) =>
@@ -2677,7 +2677,7 @@ private def differentialDonatedHolderUnbindAgrees : IO Unit := do
   let fu := frozenSchedContextUnbind diffScId.toObjId (freeze ist)
   expect "FO-SX8.3 (D22) control: the frozen holder starts donated, the context heading the stack"
     (frozenDonationShape (freeze ist) rid ==
-      some (diffScId.toObjId.toNat + 1, diffA.toNat, some rid, some (SeLe4n.Kernel.ReplyStackLink.head diffScId)))
+      some (diffScId.toObjId.toNat, diffA.toNat, some rid, some (SeLe4n.Kernel.ReplyStackLink.head diffScId)))
   expect "FO-SX8.3 (D22) DIFFERENTIAL: the unbind of a donated holder agrees"
     (frozenRunAgrees unitResultAgrees fu (liveUnbindAll ist.state))
   expect "FO-SX8.3 (D22): ...succeeds, unbinds the holder and lets go of the stack"
@@ -2723,7 +2723,7 @@ private def liveSchedContextUnbindObjectArms : IO Unit := do
   | .error _ => expect "FO-SX8.3b control: the notification bind succeeds" false
   | .ok (_, st) =>
     expect "FO-SX8.3b control: both ends linked"
-      (liveLinkCodes st == some (diffNotifId.toNat + 1, diffScId.toObjId.toNat + 1))
+      (liveLinkCodes st == some (diffNotifId.toNat, diffScId.toObjId.toNat))
     expect "FO-SX8.3b: another notification is refused illegalState"
       (match SeLe4n.Kernel.SchedContextOps.schedContextUnbindNotificationObject vSc
           ⟨diffNotifId.val + 1⟩ st with
@@ -2746,7 +2746,7 @@ private def liveSchedContextUnbindObjectArms : IO Unit := do
           bootCoreId st with
        | .ok (st', _) =>
            ((st'.getSchedContext? diffScId).map (·.boundThreadCode)) == some 0 &&
-             liveLinkCodes st' == some (diffNotifId.toNat + 1, diffScId.toObjId.toNat + 1)
+             liveLinkCodes st' == some (diffNotifId.toNat, diffScId.toObjId.toNat)
        | .error _ => false)
     let stCur := { st with scheduler := st.scheduler.setCurrentOnCore bootCoreId (some diffA) }
     expect "FO-SX8.3b (D18): the executing core's current thread is refused illegalState"

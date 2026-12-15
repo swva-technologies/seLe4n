@@ -68,10 +68,10 @@ theorem schedContextBindNotification_preserves_projection {st st' : SystemState}
           unfold bindNotificationSchedLink
           have h1 := hiddenObjectsWrite.updateSchedContext (ctx := ctx) (observer := observer) st
             (SeLe4n.SchedContextId.ofObjId vScId.val)
-            (fun sc => { sc with notificationCode := ntfnId.val + 1 }) hObjInv hScHigh
+            (fun sc => { sc with notificationCode := ntfnId.val }) hObjInv hScHigh
           have hInv1 := SystemState.updateSchedContext_preserves_objects_invExt st
             (SeLe4n.SchedContextId.ofObjId vScId.val)
-            (fun sc => { sc with notificationCode := ntfnId.val + 1 }) hObjInv
+            (fun sc => { sc with notificationCode := ntfnId.val }) hObjInv
           exact (h1.trans (hiddenObjectsWrite.modifyObject _ ntfnId _ hInv1 hNtfnHigh)).projection
 
 /-- **The live `.schedContextBind` arm is invisible** when its context is

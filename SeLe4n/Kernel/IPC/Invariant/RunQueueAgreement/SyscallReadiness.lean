@@ -993,7 +993,7 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
       readyEntry_stage h (notificationWaiterCancel_runQueueStage s n t tcb hT hC))
     (fun n s _ t h _ _ hCode hIn => by
       have hSpec := unbindNotification_of_inPlace s t hIn
-      rw [hCode, Nat.add_sub_cancel] at hSpec
+      rw [hCode] at hSpec
       exact readyEntry_stage h (unbindNotification_runQueueStage hSpec))
     (fun s t _ h _ _ _ _ => readyEntry_stage h (descheduleAt_runQueueStage s t _))
     (fun _ _ _ _ _ _ h _ _ _ _ hOk => readyEntry_stage h (cancelBoundDonationOnCore_runQueueStage hOk))
@@ -1830,21 +1830,21 @@ theorem replyTransferOnCoreChecked_keeps_receiveCompletesSignal {ctx : LabelingC
     | none =>
       rw [hO] at hB
       simp only [notificationBindingCodes, KernelObject.bindingCodes, Prod.mk.injEq] at hB
-      exact absurd hB.1.symm hC
+      exact absurd (boundNotificationBindingCode_eq_zero hB.1.symm) hC
     | some o =>
       rw [hO] at hB
       cases o <;> simp only [notificationBindingCodes, KernelObject.bindingCodes,
         Prod.mk.injEq] at hB
       all_goals first
-        | exact absurd hB.1.symm hC
-        | exact ⟨_, rfl, hB.1⟩
+        | exact absurd (boundNotificationBindingCode_eq_zero hB.1.symm) hC
+        | exact ⟨_, rfl, boundNotificationBindingCode_inj hB.1⟩
   have hT1 : st1.getTcb? tid = some t' := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO
   have hReady1 : t'.ipcState = .ready :=
     hKeep tid (fun h => h) (fun x hx => by rw [hT] at hx; cases hx; exact hReady) t' hT1
   -- the notification survives unchanged
-  have hNt : st1.getNotification? ⟨t.boundNotificationCode - 1⟩ =
-      st.getNotification? ⟨t.boundNotificationCode - 1⟩ := by
-    cases hn : st.getNotification? ⟨t.boundNotificationCode - 1⟩ with
+  have hNt : st1.getNotification? ⟨t.boundNotificationCode⟩ =
+      st.getNotification? ⟨t.boundNotificationCode⟩ := by
+    cases hn : st.getNotification? ⟨t.boundNotificationCode⟩ with
     | none => rw [hn] at hN; simp at hN
     | some n =>
       exact (SystemState.getNotification?_eq_some_iff _ _ _).mpr

@@ -71,7 +71,6 @@ theorem finaliseSchedContextUnbind_keeps {s : SystemState} {x : SeLe4n.ObjId}
   rotate_left
   · exact hId _ rfl
   rename_i hG
-  simp only [beq_iff_eq] at hG
   have hBind := schedContextBinding_ownerCleared (t := t) hG
   have hOk := cancelBoundDonationOnCore_of_bound s tid { t with scBindingOwnerCode := 0 }
     _ hBind

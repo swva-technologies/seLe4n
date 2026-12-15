@@ -46,6 +46,8 @@ def returnUnheldSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
   | some sc =>
     if sc.boundThreadCode != 0 then .error .illegalState
     else
+    if scId.val == 0 then .error .illegalState
+    else
     if !outerCallerAcceptable st owner owner newOwner? then .error (.invalidArgument 0)
     else
     if !donationRecipientAcceptable st owner then .error (.invalidArgument 0)
@@ -126,7 +128,8 @@ def unheldSeverCommits (st : SystemState) (scId : SeLe4n.SchedContextId) : Bool 
     | some sc => sc.boundThreadCode == 0
 
 /-- **Whether the unheld pop commits, read on the state it runs on**: the
-reply-stack resolver answers, the context is bound to no thread, the outer
+reply-stack resolver answers, the context is no reserved id `0` and is bound to
+no thread, the outer
 caller and the recipient are acceptable, and the recipient is a stored thread.
 Each read is `O(1)`. -/
 def unheldReturnCommits (st : SystemState) (scId : SeLe4n.SchedContextId)
@@ -137,7 +140,7 @@ def unheldReturnCommits (st : SystemState) (scId : SeLe4n.SchedContextId)
     match st.getSchedContext? scId with
     | none => false
     | some sc =>
-      sc.boundThreadCode == 0 &&
+      scId.val != 0 && sc.boundThreadCode == 0 &&
         outerCallerAcceptable st owner owner newOwner? &&
         donationRecipientAcceptable st owner &&
         (lookupTcb st owner).isSome
@@ -198,6 +201,10 @@ theorem returnUnheldSchedContext_ok_storeChain
       | succ _ => simp only [bne_iff_ne, ne_eq, Nat.add_one_ne_zero, not_false_eq_true, ↓reduceIte]; intro h; cases h
       | zero =>
       simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      cases hZ : (scId.val == 0) with
+      | true => simp only [↓reduceIte]; intro h; cases h
+      | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
       cases hOuterOk : outerCallerAcceptable st owner owner newOwner? with
       | false => simp only [Bool.not_false, if_true]; intro h; cases h
       | true =>
@@ -238,6 +245,19 @@ theorem returnUnheldSchedContext_ok_storeChain
                   hL1, by rw [← hS3], rfl⟩
     | _ => intro h; cases h
 
+/-- **The unheld pop's context is never the reserved id `0`**: the pop refuses
+it, since the binding it would write reads `0` as none. -/
+theorem returnUnheldSchedContext_ok_scId_ne_zero {st st' : SystemState}
+    {scId : SeLe4n.SchedContextId} {owner : SeLe4n.ThreadId} {newOwner? : Option SeLe4n.ThreadId}
+    (h : returnUnheldSchedContext st scId owner newOwner? = .ok st') : scId.val ≠ 0 := by
+  intro hz
+  unfold returnUnheldSchedContext at h
+  cases hS : st.getSchedContext? scId with
+  | none => rw [hS] at h; cases h
+  | some sc =>
+    rw [hS] at h
+    by_cases hb : (sc.boundThreadCode != 0) = true <;> simp [hb, hz] at h
+
 /-- **The unheld pop commits on every state `unheldReturnCommits` admits**
 (checks before writes): the admission is the pop's whole refusal surface,
 decided on its pre-state. -/
@@ -257,10 +277,12 @@ theorem returnUnheldSchedContextResolved_ok_of_commits {st : SystemState}
     | some sc =>
       rw [hSc] at h
       simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨⟨hB, hOut⟩, hRcp⟩, hOw⟩ := h
+      obtain ⟨⟨⟨⟨hZ, hB⟩, hOut⟩, hRcp⟩, hOw⟩ := h
+      have hZ' : (scId.val == 0) = false := by simpa using hZ
       unfold returnUnheldSchedContext
       rw [hSc]
-      simp only [hB, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hOut, hRcp, Bool.not_true]
+      simp only [hZ', hB, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hOut,
+        hRcp, Bool.not_true]
       have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
       have hHead : ∃ head?, donationHeadOf? st scId sc = .ok head? ∧
           ∀ rid r, head? = some (rid, r) →

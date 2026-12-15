@@ -35,14 +35,15 @@ to no notification and a notification bound to no context linked together
 theorem bindNotificationSchedLink_runQueueStage {st : SystemState}
     {s : SeLe4n.SchedContextId} {n : SeLe4n.ObjId} {sc : SchedContext} {ntfn : Notification}
     (hS : st.getSchedContext? s = some sc) (hS0 : sc.notificationCode = 0)
-    (hN : st.getNotification? n = some ntfn) (hN0 : ntfn.schedContextCode = 0) :
+    (hN : st.getNotification? n = some ntfn) (hN0 : ntfn.schedContextCode = 0)
+    (hn : n.val ≠ 0) (hs : s.val ≠ 0) :
     RunQueueStage st (bindNotificationSchedLink st s n) := by
   have hI1 : st.objects.invExt → (st.updateSchedContext s
-      (fun sc => { sc with notificationCode := n.val + 1 })).objects.invExt := fun hInv =>
+      (fun sc => { sc with notificationCode := n.val })).objects.invExt := fun hInv =>
     SystemState.updateSchedContext_preserves_objects_invExt st s _ hInv
   refine runQueueStage_of_objectsAgreeOffNotificationLinks (fun hInv => ?_) (fun hInv => ?_)
     (fun hInv => ?_) (fun hInv => ?_)
-    (fun hInv => bindNotificationSchedLink_preserves_notificationLinksAgree st s n hInv hS hS0 hN hN0)
+    (fun hInv => bindNotificationSchedLink_preserves_notificationLinksAgree st s n hInv hS hS0 hN hN0 hn hs)
   all_goals obtain ⟨h1, hEq⟩ := bindNotificationSchedLink_eq hS hN hInv
   · rw [hEq]
     exact (objectsAgreeOffNotificationLinks.notificationLinkInsert h1 _ (hI1 hInv)).trans
@@ -55,8 +56,10 @@ theorem schedContextBindNotification_runQueueStage {vScId : SeLe4n.ValidObjId}
     {n : SeLe4n.ObjId} {st st' : SystemState}
     (h : schedContextBindNotification vScId n st = .ok ((), st')) : RunQueueStage st st' := by
   obtain ⟨hA, rfl⟩ := schedContextBindNotification_ok_admitted h
-  obtain ⟨_, _, hS, hS0, hN, hN0⟩ := schedContextBindNotificationAdmitted_facts hA
-  exact bindNotificationSchedLink_runQueueStage hS hS0 hN hN0
+  obtain ⟨_, _, hS, hS0, hN, hN0, hn⟩ := schedContextBindNotificationAdmitted_facts hA
+  exact bindNotificationSchedLink_runQueueStage hS hS0 hN hN0 hn
+    (fun e => vScId.property (by cases hv : vScId.val; simp_all [SeLe4n.SchedContextId.ofObjId,
+      SeLe4n.ObjId.toNat, SeLe4n.ObjId.sentinel]))
 
 /-- **The bind writes a context's slot and a notification's slot alone**: every
 other slot is as it was, and neither written slot is or becomes a thread. -/
@@ -72,7 +75,7 @@ theorem schedContextBindNotification_slots {vScId : SeLe4n.ValidObjId}
   have hSraw := (SystemState.getSchedContext?_eq_some_iff st _ sc).mp hS
   have hNraw := (SystemState.getNotification?_eq_some_iff st n ntfn).mp hN
   have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st
-    (SeLe4n.SchedContextId.ofObjId vScId.val) (fun sc => { sc with notificationCode := n.val + 1 }) hInv
+    (SeLe4n.SchedContextId.ofObjId vScId.val) (fun sc => { sc with notificationCode := n.val }) hInv
   intro oid
   rw [hEq]
   by_cases hn : oid = n

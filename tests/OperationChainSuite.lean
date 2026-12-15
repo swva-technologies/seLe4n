@@ -1283,19 +1283,19 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
   let cn : SeLe4n.ObjId := ⟨3550⟩
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      boundTCBCode := server.val, schedContextCode := scId.val + 1 }
+      boundTCBCode := server.val, schedContextCode := scId.val }
   -- `held` is the context the server holds; the notification's is always 3530.
   let mk (held : SeLe4n.SchedContextId) : SystemState :=
     let scCtx : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty scId with
       boundThreadCode := if held = scId then server.val else 0,
-      notificationCode := ntfnId.val + 1 }
+      notificationCode := ntfnId.val }
     let scOther : SeLe4n.Kernel.SchedContext := { SeLe4n.Kernel.SchedContext.empty otherSc with
       boundThreadCode := if held = otherSc then server.val else 0 }
     let srv : TCB :=
       { tid := server, priority := ⟨40⟩, domain := ⟨0⟩,
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
-        ipcBuffer := (SeLe4n.VAddr.ofNat 4096), boundNotificationCode := ntfnId.val + 1,
-        scBindingScCode := held.val + 1 }
+        ipcBuffer := (SeLe4n.VAddr.ofNat 4096), boundNotificationCode := ntfnId.val,
+        scBindingScCode := held.val }
     let caller : TCB := TCB.setIpcState
       { tid := prevCaller, priority := ⟨39⟩,
         domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cn SeLe4n.ObjId.sentinel,
@@ -1341,7 +1341,7 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
     (SeLe4n.Kernel.endpointReplyRecvOnCore epId server rid prevCaller replyMsg
       false bootCoreId (mk otherSc))
   expect "replyRecv return: a server holding another context keeps it"
-    ((stG.getTcb? server).any (fun t => t.scBindingScCode == otherSc.val + 1) &&
+    ((stG.getTcb? server).any (fun t => SeLe4n.SchedContextId.linkIs t.scBindingScCode otherSc) &&
       (stG.getSchedContext? otherSc).any (fun sc => decide (sc.boundThread = some server)))
 
 /-- SCN-IPC-CAP-TRANSFER-NO-DUPLICATE (PR #873 round 8): **a receive that

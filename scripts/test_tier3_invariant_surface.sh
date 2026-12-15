@@ -4450,7 +4450,7 @@ run_check "INVARIANT" rg -n '^theorem threadIpcCancelAdmitted_after_unbind($|[ (
 # The notification unbind runs first, on the state the admission reads, so it
 # reads no guard of its own: the admission reads the binding back and the
 # unbind in place (`notificationUnbindAdmitted`).
-run_check "INVARIANT" rg -n -U 'def finaliseThreadUnbindNotification \(st : SystemState\) \(tid : SeLe4n\.ThreadId\) : SystemState :=\n  let c := boundNotificationCodeOf st tid\n  if c == 0 then st else storeUnbindNotification st tid ⟨c - 1⟩$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U 'def finaliseThreadUnbindNotification \(st : SystemState\) \(tid : SeLe4n\.ThreadId\) : SystemState :=\n  let c := boundNotificationCodeOf st tid\n  if c == 0 then st else storeUnbindNotification st tid ⟨c⟩$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^    notificationUnbindAdmitted st tid t &&$' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_check "INVARIANT" rg -n '^theorem finaliseThreadUnbindNotification_readsKept($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/FinaliseAdmissionCarried.lean
 run_check "INVARIANT" rg -n '^theorem finaliseThreadCancel_carries($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/FinaliseAdmissionCarried.lean
@@ -5113,7 +5113,7 @@ run_check "INVARIANT" rg -n -U '   \| some rp => rp\.next\.isNone && rp\.prev\.i
 # The thread admission's last clause is the binding's own reciprocity (a thread
 # naming no context names no lender); it scans no other object for origins
 # naming the thread.
-run_check "INVARIANT" rg -n -U '    \(t\.scBindingScCode == 0 && t\.scBindingOwnerCode == 0 \|\|\n      t\.scBindingScCode != 0 && match st\.getSchedContext\? ⟨t\.scBindingScCode - 1⟩ with\n      \| some sc => SeLe4n\.ThreadId\.linkIs sc\.boundThreadCode ⟨x\.val⟩\n      \| none => false\)\n  \| _ => false' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U '    \(t\.scBindingScCode == 0 && t\.scBindingOwnerCode == 0 \|\|\n      t\.scBindingScCode != 0 && match st\.getSchedContext\? ⟨t\.scBindingScCode⟩ with\n      \| some sc => SeLe4n\.ThreadId\.linkIs sc\.boundThreadCode ⟨x\.val⟩\n      \| none => false\)\n  \| _ => false' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_negative_check "INVARIANT" rg -n 'originsNameNone|replyPopClearedOrigin' SeLe4n/
 run_check "INVARIANT" rg -n -U '^  runReplyWaiterFinaliseChecks\n  runContextlessStackChecks$' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n -U 'def finaliseThreadSuspend [^\n]*\n  match st\.getTcb\? tid with\n  \| some t =>\n    if t\.ipcStateCode == 0 && t\.ipcObjectCode == 0 &&\n        \(t\.threadState != \.Inactive \|\| t\.pendingMessage\.isSome\) && !isIdleThreadId tid then\n      \(descheduleAtPlacement st tid\)\.updateTcb tid finalisedSuspendMark' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
@@ -6495,7 +6495,7 @@ run_check "INVARIANT" rg -n 'an NBWait on an endpoint no sender waits on returns
 # completes it (`completeSignal`) before the endpoint is consulted, gated on the
 # notification -> receiver flow; the compiled arm takes the wait's consumption,
 # and a denied flow decides nothing the receiver can observe.
-run_check "INVARIANT" rg -n -U '^      notificationFlowGate ctx ⟨t\.boundNotificationCode - 1⟩ tid\n  \| none => false$' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n -U '^      notificationFlowGate ctx ⟨t\.boundNotificationCode⟩ tid\n  \| none => false$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '^        if receiveCompletesSignal ctx st tid then\n          completeSignalArm ctx tid \(receiverBoundNotification st tid\) executingCore st\n        else\n([ \t]*(--[^\n]*)?\n)*        if receiveFindsNothing ' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '^    if receiveCompletesSignal ctx st tid then\n      notificationWaitGatedR ctx tid \(receiverBoundNotification st tid\) executingCore st\n    else\n([ \t]*(--[^\n]*)?\n)*    if receiveFindsNothing ' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^theorem notificationWaitGatedR_eq($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingDispatch.lean
@@ -8880,7 +8880,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^def notificationWaitCrossCoreDispatch
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def notificationSignalBoundCrossCoreDispatchChecked[^\n]*(\n([ \t][^\n]*)?)*        if notificationFlowGate ctx notificationId receiver then" SeLe4n/Kernel/IPC/CrossCore/NotificationBindDispatch.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def notificationWaitGatedR[^\n]*(\n([ \t][^\n]*)?)*        if notificationFlowGate ctx notifId tid then" SeLe4n/Kernel/RefusalCarryingDispatch.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def waitFindsNothing[^\n]*(\n([ \t][^\n]*)?)*  notificationFlowGate ctx notifId tid &&" SeLe4n/Kernel/API.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def receiveCompletesSignal[^\n]*(\n([ \t][^\n]*)?)*      notificationFlowGate ctx ⟨t\.boundNotificationCode - 1⟩ tid" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def receiveCompletesSignal[^\n]*(\n([ \t][^\n]*)?)*      notificationFlowGate ctx ⟨t\.boundNotificationCode⟩ tid" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def dispatchCapabilityOnlyChecked[^\n]*(\n([ \t][^\n]*)?)*    \| \.object tcbObjId => tcbBindNotificationArm \(bindNotificationChecked ctx\) tid xc tcbObjId" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def dispatchCapabilityOnly \([^\n]*(\n([ \t][^\n]*)?)*      tcbBindNotificationArm bindNotification tid decoded\.msgInfo\.extraCaps tcbObjId" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "if ntfnCap\.hasRight \.read then\n[^\n]*\n[^\n]*\n *if notificationFlowGate ctx notifId \(SeLe4n\.ThreadId\.ofNat tcbObjId\.toNat\) then" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
@@ -11064,7 +11064,7 @@ run_check "INVARIANT" rg -n '^theorem schedContextBind_preserves_projection($|[ 
 # never the unbind's (which would clear `isActive` and the donation origin).
 run_check "INVARIANT" rg -n '^def maybeReturnSchedContext($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
 run_check "INVARIANT" rg -n '^        if schedContextReturnAdmitted st vS vT then schedContextReturnPerform st vS tid$' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
-run_check "INVARIANT" rg -n '^        schedContextReturnPerform st ⟨⟨sCode - 1⟩, hS⟩ ⟨tCode⟩$' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
+run_check "INVARIANT" rg -n '^      schedContextReturnPerform st ⟨⟨sCode⟩, hS⟩ ⟨tCode⟩$' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
 run_negative_check "INVARIANT" rg -n 'schedContextUnbindPerform' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
 run_check "INVARIANT" rg -n '^theorem maybeReturnSchedContext_runSlots($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
 # The return's guard compiles on the link codes, so asking it allocates nothing.
@@ -13330,7 +13330,7 @@ run_check "INVARIANT" rg -n -U '      else match ntfnCap\.target with\n        \
 run_check "INVARIANT" rg -n '^        \| \.ok notifId => bind notifId \(SeLe4n\.ThreadId\.ofNat tcbObjId\.toNat\) st$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^            \| \.ok notifId => bindNotificationChecked ctx notifId \(SeLe4n\.ThreadId\.ofNat tcbObjId\.toNat\) st$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_check "INVARIANT" rg -n -U '                    match st\.getNotification\? notifId with\n                    \| none => \.error \(\.illegalState, st\)\n                    \| some _ =>\n                      if ntfnCap\.hasRight \.read then$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n '^            if ntfn\.boundTCB\.isSome \|\| tcb\.boundNotification\.isSome \|\| ntfn\.waitHeadCode != 0 then$' SeLe4n/Kernel/IPC/Operations/NotificationBind.lean
+run_check "INVARIANT" rg -n -U '^            if notificationId\.val == 0 \|\| ntfn\.boundTCB\.isSome \|\| tcb\.boundNotification\.isSome \|\|\n                ntfn\.waitHeadCode != 0 then$' SeLe4n/Kernel/IPC/Operations/NotificationBind.lean
 run_negative_check "INVARIANT" rg -n 'bindNotificationCapNumber' SeLe4n tests
 run_negative_check "INVARIANT" rg -n 'ntfnCap\.hasRight \.write|notificationCPtr, requiredRight := \.write' SeLe4n
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def irqHandlerSetNotificationArgsOf [^\n]*\n[^\n]*\n  match callerExtraCapAddr\? st tid xc 0 with\n  \| none => \.error \.truncatedMessage" SeLe4n/Kernel/API.lean'

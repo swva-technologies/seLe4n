@@ -122,7 +122,7 @@ the server unbound).  Read off the codes, so the test builds nothing. -/
     (rid : SeLe4n.ReplyId) : Bool :=
   match ct.scBindingScCode with
   | 0 => false
-  | k + 1 =>
+  | k@(_ + 1) =>
     storeLeavesIndexAndTypes st (SeLe4n.SchedContextId.toObjId ⟨k⟩) .schedContext &&
     st.objects.findsKey (SeLe4n.SchedContextId.toObjId ⟨k⟩) &&
     (match st.getSchedContext? ⟨k⟩ with
@@ -241,7 +241,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
     (hRt : (st.getTcb? tid).isSome = true)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c)
-    (hG : receiveCallDonatesPastPop st epId tid s sTcb rid (scId.val + 1) = true) :
+    (hG : receiveCallDonatesPastPop st epId tid s sTcb rid scId.val = true) :
     P.objects[epId]? = some (.endpoint ep) ∧
       ∃ sTcbP, P.objects[s.toObjId]? = some (.tcb sTcbP) ∧ SenderWordsKept sTcbP sTcb ∧
         sTcbP.scBindingScCode = sTcb.scBindingScCode ∧
@@ -277,19 +277,19 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   rw [hk] at hCtx'
   simp only [Bool.and_eq_true] at hCtx'
   obtain ⟨⟨hLsc, hFsc⟩, hScM⟩ := hCtx'
-  obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k⟩ = some scs := by
-    cases h : st.getSchedContext? ⟨k⟩ with
+  obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k + 1⟩ = some scs := by
+    cases h : st.getSchedContext? ⟨k + 1⟩ with
     | none => rw [h] at hScM; cases hScM
     | some scs => exact ⟨scs, rfl⟩
   rw [hScs] at hScM
   simp only [Bool.and_eq_true] at hScM
-  have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext scs) :=
+  have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext scs) :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScs
-  have hkc : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ c.toObjId := fun e => by
+  have hkc : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ c.toObjId := fun e => by
     rw [e, hT] at hScsO; cases hScsO
-  have hkr : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ rid.toObjId := fun e => by
+  have hkr : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ rid.toObjId := fun e => by
     rw [e, hRp] at hScsO; cases hScsO
-  have hkS : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ scId.toObjId := fun e => by
+  have hkS : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ scId.toObjId := fun e => by
     have := SeLe4n.SchedContextId.toObjId_injective _ _ e
     subst this
     rw [hk] at hPopNe
@@ -329,7 +329,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   have hsT : T.objects[s.toObjId]? = some (.tcb sTcb1) := by rw [hHold _ hsc]; exact hS1o
   have hsR := returnDonatedSchedContextInPlace_keepsAt T tid c scId hsT
     (fun _ _ => ⟨hsc, hst⟩) (fun _ e => by cases e) (fun _ e => by cases e)
-  have hkT : T.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext scs) := by
+  have hkT : T.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext scs) := by
     rw [hHold _ hkc]; exact agreeAt_of_not_tcb (hAg _ hkc hkr) (fun _ e => by cases e) hScsO
   have hkR := returnDonatedSchedContextInPlace_keepsAt T tid c scId hkT
     (fun _ e => by cases e) (fun _ _ => hkS) (fun _ e => by cases e)
@@ -349,11 +349,11 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
       (P.objects[x]?).map popFieldsView = (st.objects[x]?).map popFieldsView :=
     fun x hx hy => (hF.2.2.2 x).trans (popAgreeAt_of_runLinks (hView x hx hy))
   obtain ⟨tcP, hPC, _⟩ := popAgreeAt_tcb (hF.2.2.2 c.toObjId) hTC
-  obtain ⟨scP, hkP, ekP⟩ : ∃ scP, P.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? =
+  obtain ⟨scP, hkP, ekP⟩ : ∃ scP, P.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? =
       some (.schedContext scP) ∧ scP.withoutRelease = scs.withoutRelease := by
-    have e := hAgS (SeLe4n.SchedContextId.toObjId ⟨k⟩)
+    have e := hAgS (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)
     rw [hkR] at e
-    cases e' : P.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? with
+    cases e' : P.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? with
     | none => rw [e'] at e; cases e
     | some o =>
       rw [e'] at e
@@ -418,7 +418,7 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   have hPtG : P.getTcb? tid = some t := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPt'
   have hPrG : P.getReply? rid = some { rp.consumed with prev := none, next := none } :=
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr'
-  have hkPG : P.getSchedContext? ⟨k⟩ = some scP :=
+  have hkPG : P.getSchedContext? ⟨k + 1⟩ = some scP :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hkP
   have hBT : scP.boundThreadCode = scs.boundThreadCode := by
     have := congrArg SchedContext.boundThreadCode ekP
@@ -858,19 +858,19 @@ theorem storeReplyRendezvous_callTakeGuard (st : SystemState) (c tid : SeLe4n.Th
     rw [hk] at hCtx'
     simp only [Bool.and_eq_true] at hCtx'
     obtain ⟨⟨hLsc, hFsc⟩, hScM⟩ := hCtx'
-    obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k⟩ = some scs := by
-      cases h : st.getSchedContext? ⟨k⟩ with
+    obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k + 1⟩ = some scs := by
+      cases h : st.getSchedContext? ⟨k + 1⟩ with
       | none => rw [h] at hScM; cases hScM
       | some scs => exact ⟨scs, rfl⟩
     rw [hScs] at hScM
     simp only [Bool.and_eq_true] at hScM
-    have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext scs) :=
+    have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext scs) :=
       (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScs
-    have hkc : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ c.toObjId := fun e => by
+    have hkc : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ c.toObjId := fun e => by
       rw [e, hT] at hScsO; cases hScsO
-    have hkr : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ rid.toObjId := fun e => by
+    have hkr : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ rid.toObjId := fun e => by
       rw [e, hRp] at hScsO; cases hScsO
-    have hkT : T.getSchedContext? ⟨k⟩ = some scs := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
+    have hkT : T.getSchedContext? ⟨k + 1⟩ = some scs := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (agreeAt_of_not_tcb (hView _ hkc hkr) (fun _ e => by cases e) hScsO)
     have hLscT := hSL hLsc
     have hFscT := (hKF _).trans hFsc
@@ -984,21 +984,21 @@ theorem receiveReturnSchedContext_callDonationGuard (T : SystemState) (epId : Se
     cases h : sTcb.scBindingScCode with
     | zero => simp only [callerContextReady, h, Bool.false_eq_true] at hCx
     | succ k => exact ⟨k, rfl⟩
-  obtain ⟨sc, hScT, hBTs⟩ : ∃ sc, T.getSchedContext? ⟨k⟩ = some sc ∧
+  obtain ⟨sc, hScT, hBTs⟩ : ∃ sc, T.getSchedContext? ⟨k + 1⟩ = some sc ∧
       SeLe4n.ThreadId.linkIs sc.boundThreadCode s = true := by
     have h := hCx
     unfold callerContextReady at h
     rw [hk] at h
     simp only [Bool.and_eq_true] at h
     obtain ⟨-, hM⟩ := h
-    cases e : T.getSchedContext? ⟨k⟩ with
+    cases e : T.getSchedContext? ⟨k + 1⟩ with
     | none => rw [e] at hM; cases hM
     | some sc =>
       rw [e] at hM
       simp only [Bool.and_eq_true] at hM
       exact ⟨sc, rfl, hM.1⟩
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScT
-  have hkT : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ tid.toObjId := fun e => by
+  have hkT : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ tid.toObjId := fun e => by
     rw [e, hRtO] at hScO; cases hScO
   have hAgK := receiveReturnSchedContext_agreeOff true T tid _ hkT (fun sc0 h => by
     rw [hScO] at h; cases h
@@ -1006,7 +1006,7 @@ theorem receiveReturnSchedContext_callDonationGuard (T : SystemState) (epId : Se
     exact hst (Option.some.inj
       (((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hBTs).symm.trans e)))
   obtain ⟨sc', hScO', hW⟩ := withoutRelease_map_eq_sc hAgK hScO
-  have hScR : (receiveReturnSchedContext true T tid).getSchedContext? ⟨k⟩ = some sc' :=
+  have hScR : (receiveReturnSchedContext true T tid).getSchedContext? ⟨k + 1⟩ = some sc' :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hScO'
   have hBT : sc'.boundThreadCode = sc.boundThreadCode := by
     have := congrArg SchedContext.boundThreadCode hW; exact this
@@ -1275,19 +1275,19 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     rw [hk] at hCtx'
     simp only [Bool.and_eq_true] at hCtx'
     obtain ⟨⟨hLsc, hFsc⟩, hScM⟩ := hCtx'
-    obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k⟩ = some scs := by
-      cases h : st.getSchedContext? ⟨k⟩ with
+    obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k + 1⟩ = some scs := by
+      cases h : st.getSchedContext? ⟨k + 1⟩ with
       | none => rw [h] at hScM; cases hScM
       | some scs => exact ⟨scs, rfl⟩
     rw [hScs] at hScM
     simp only [Bool.and_eq_true] at hScM
-    have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext scs) :=
+    have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext scs) :=
       (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScs
-    have hkc : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ c.toObjId := fun e => by
+    have hkc : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ c.toObjId := fun e => by
       rw [e, hT] at hScsO; cases hScsO
-    have hkr : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ rid.toObjId := fun e => by
+    have hkr : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ rid.toObjId := fun e => by
       rw [e, hRp] at hScsO; cases hScsO
-    have hkT : T.getSchedContext? ⟨k⟩ = some scs := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
+    have hkT : T.getSchedContext? ⟨k + 1⟩ = some scs := (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (agreeAt_of_not_tcb (hView _ hkc hkr) (fun _ e => by cases e) hScsO)
     have hLscT := hSL hLsc
     have hFscT := (hKF _).trans hFsc

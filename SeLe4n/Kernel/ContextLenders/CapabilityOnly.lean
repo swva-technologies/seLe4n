@@ -497,7 +497,7 @@ theorem LendersStep.schedContextBindNotification {ctx : LabelingContext}
   obtain ⟨h1, hEq⟩ := bindNotificationSchedLink_eq hS hN hInv
   rw [hEq]
   have F := LendersFrame.updateSchedContext st (SeLe4n.SchedContextId.ofObjId vScId.val)
-    (fun sc => { sc with notificationCode := n.val + 1 }) (fun _ => rfl) hInv
+    (fun sc => { sc with notificationCode := n.val }) (fun _ => rfl) hInv
   refine (LendersStep.of_frame F).andThen fun h' => ?_
   refine LendersStep.of_insert h' rfl (by rw [h1]; rfl) (by rw [h1]; rfl) (by rw [h1]; rfl)
     (bindingViewsGrow_of_notificationSlot (fun x hx => ?_) (by
@@ -505,8 +505,8 @@ theorem LendersStep.schedContextBindNotification {ctx : LabelingContext}
       (fun s hs => ?_))
     (ObjectStore.invExt_insert _ _ _ h')
   · rw [ObjectStore.getElem?_insert_ne _ _ hx h']
-  · have e : s = SeLe4n.SchedContextId.ofObjId vScId.val := by
-      cases s; simp only [SeLe4n.SchedContextId.ofObjId] at hs ⊢; congr; omega
+  · have e : s = SeLe4n.SchedContextId.ofObjId vScId.val :=
+      SeLe4n.SchedContextId.eq_of_linkIs_val hs
     subst e; exact hL
 
 namespace LendersFrame

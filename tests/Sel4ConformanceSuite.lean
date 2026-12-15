@@ -187,10 +187,10 @@ private def bNtfn : SeLe4n.ObjId := ⟨80⟩
 private def bNtfnObject : Bool → Notification
   | true =>
     { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNatMasked 7,
-      schedContextCode := bScId.val + 1 }
+      schedContextCode := bScId.val }
   | false =>
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := bScId.val + 1 }
+      schedContextCode := bScId.val }
 
 /-- A notification lending context 60, with or without a pending badge, and
 waiter 2 holding no context. -/
@@ -198,7 +198,7 @@ private def bNtfnState (pending : Bool) : SystemState :=
   bState [
     (bWaiter.toObjId, .tcb (bTcb 2)),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val + 1 }),
+      notificationCode := bNtfn.val }),
     (bNtfn, .notification (bNtfnObject pending))]
 
 private def bHolds (st : SystemState) : Bool :=
@@ -406,17 +406,17 @@ private def bCheckReceiveReturns : Bool :=
   let st := bState [
     (bEp, .endpoint {}),
     (bWaiter.toObjId, .tcb { bTcb 2 with
-      boundNotificationCode := bNtfn.val + 1,
+      boundNotificationCode := bNtfn.val,
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound bScId) }),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val + 1, boundThreadCode := bWaiter.val }),
+      notificationCode := bNtfn.val, boundThreadCode := bWaiter.val }),
     (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.val })]
   let returned := SeLe4n.Kernel.receiveReturnSchedContext true st bWaiter
   match SeLe4n.Kernel.endpointReceiveDualOnCore bEp bWaiter none bootCoreId returned with
   | (st', .ok _) =>
     bHolds st && bHoldsNothing st' &&
       (st'.getTcb? bWaiter).any (fun t => decide (t.ipcState = .blockedOnReceive bEp)) &&
-      (st'.getNotification? bNtfn).any (fun n => n.schedContextCode == bScId.val + 1)
+      (st'.getNotification? bNtfn).any (fun n => n.schedContextCode == bScId.val)
   | (_, .error _) => false
 
 /-- Lender 3 called server 4 and lent it context 61 through reply 63, so its

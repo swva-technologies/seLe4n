@@ -90,14 +90,14 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
           receiver s core =
         .ok (applyReceiverPipHandoff (migrateSchedContextReplenishment
           (donateSchedContextInPlace (receiveCallTakeState st endpointId s sTcb receiver rid)
-            s receiver ⟨sTcb.scBindingScCode - 1⟩) ⟨sTcb.scBindingScCode - 1⟩
+            s receiver ⟨sTcb.scBindingScCode⟩) ⟨sTcb.scBindingScCode⟩
           (determineTargetCore st s) (determineTargetCore st receiver)) receiver core) ∧
       Architecture.stageDeliveredMessage (applyReceiverPipHandoff (migrateSchedContextReplenishment
             (donateSchedContextInPlace (receiveCallTakeState st endpointId s sTcb receiver rid)
-              s receiver ⟨sTcb.scBindingScCode - 1⟩) ⟨sTcb.scBindingScCode - 1⟩
+              s receiver ⟨sTcb.scBindingScCode⟩) ⟨sTcb.scBindingScCode⟩
             (determineTargetCore st s) (determineTargetCore st receiver)) receiver core) receiver 0 =
         performReceiveCallDonatingDelivered st endpointId s sTcb.queueNextCode receiver rid
-          ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s) (determineTargetCore st receiver)
+          ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
           core sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
           sTcb.ipcBadged ∧
       rendezvousDequeuedCall (receiveCallTakeState st endpointId s sTcb receiver rid) s = true ∧
@@ -105,7 +105,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
           receiver s =
         .ok (migrateSchedContextReplenishment
           (donateSchedContextInPlace (receiveCallTakeState st endpointId s sTcb receiver rid)
-            s receiver ⟨sTcb.scBindingScCode - 1⟩) ⟨sTcb.scBindingScCode - 1⟩
+            s receiver ⟨sTcb.scBindingScCode⟩) ⟨sTcb.scBindingScCode⟩
           (determineTargetCore st s) (determineTargetCore st receiver)) := by
   have hG' := hG
   simp only [receiveCallDonatesInPlace, Bool.and_eq_true] at hG'
@@ -139,24 +139,24 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   rw [hk] at hDR
   simp only [Bool.and_eq_true] at hDR
   obtain ⟨⟨hLsc, hFsc⟩, hScM⟩ := hDR
-  obtain ⟨sc, hSc⟩ : ∃ sc, st.getSchedContext? ⟨k⟩ = some sc := by
-    cases h : st.getSchedContext? ⟨k⟩ with
+  obtain ⟨sc, hSc⟩ : ∃ sc, st.getSchedContext? ⟨k + 1⟩ = some sc := by
+    cases h : st.getSchedContext? ⟨k + 1⟩ with
     | none => rw [h] at hScM; cases hScM
     | some sc => exact ⟨sc, rfl⟩
   rw [hSc] at hScM
   simp only [Bool.and_eq_true] at hScM
   obtain ⟨hBT, hOldM⟩ := hScM
-  have hScId : (⟨sTcb.scBindingScCode - 1⟩ : SeLe4n.SchedContextId) = ⟨k⟩ := by rw [hk]; rfl
+  have hScId : (⟨sTcb.scBindingScCode⟩ : SeLe4n.SchedContextId) = ⟨k + 1⟩ := by rw [hk]
   rw [hScId]
   generalize hT' : receiveCallTakeState st endpointId s sTcb receiver rid = T at *
   have hR' := hF4 rp hRp0
   have hRpO : st.objects[rid.toObjId]? = some (.reply rp) :=
     (SystemState.getReply?_eq_some_iff _ _ _).mp hRp0
-  have hScO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext sc) :=
+  have hScO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext sc) :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
-  have hScR : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ rid.toObjId := fun h => by
+  have hScR : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ rid.toObjId := fun h => by
     rw [h, hRpO] at hScO; cases hScO
-  have hSc' : T.getSchedContext? ⟨k⟩ = some sc :=
+  have hSc' : T.getSchedContext? ⟨k + 1⟩ = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (hF3 _ _ (fun _ h => by cases h) (fun _ h => by cases h) hScR hScO)
   have hB : sc.boundThread = some s :=
@@ -190,10 +190,10 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
           ((SystemState.getReply?_eq_some_iff _ _ _).mp hoR))⟩,
       hF2 hOL, (hF1 _).trans hOF⟩
   obtain ⟨rt', hTr', hbr'⟩ := Option.map_eq_some_iff.mp (hBr.trans (by rw [hRTo]; rfl))
-  have hDon := donateSchedContext_eq_inPlace T s receiver ⟨k⟩ sc ct' rt' rid _ hSc' hB hC' hro'
+  have hDon := donateSchedContext_eq_inPlace T s receiver ⟨k + 1⟩ sc ct' rt' rid _ hSc' hB hC' hro'
     hR' hRpPrev hRpNext hCaller hNe hOld hTr' hRRes (hF2 hLsc) ((hF1 _).trans hFsc) (hF2 hLQ)
     ((hF1 _).trans hFQ) (hF2 hLH) ((hF1 _).trans hFH) (hF2 hLR)
-  have hDonId : callDonationSchedContext? T s receiver = some ⟨k⟩ := by
+  have hDonId : callDonationSchedContext? T s receiver = some ⟨k + 1⟩ := by
     rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
     simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRTo, hTs,
       Option.map_some]
@@ -213,7 +213,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   have hsv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hsv
   have hrv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hrv
   have hDonE : applyRendezvousCallDonation T receiver s =
-      .ok (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k⟩) ⟨k⟩
+      .ok (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k + 1⟩) ⟨k + 1⟩
         (determineTargetCore st s) (determineTargetCore st receiver)) := by
     unfold applyRendezvousCallDonation
     simp only [hsv, hrv]
@@ -238,8 +238,8 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   · unfold applyReceiveRendezvousHandoff
     rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall, hDonE]
     simp only [hCall, ↓reduceIte]
-  · obtain ⟨x1, hx1, e1⟩ := donateSchedContextInPlace_ipcStateCarried T s receiver ⟨k⟩ s x hx
-    have hx2 : (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k⟩) ⟨k⟩
+  · obtain ⟨x1, hx1, e1⟩ := donateSchedContextInPlace_ipcStateCarried T s receiver ⟨k + 1⟩ s x hx
+    have hx2 : (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k + 1⟩) ⟨k + 1⟩
         (determineTargetCore st s) (determineTargetCore st receiver)).getTcb? s = some x1 :=
       (migrateSchedContextReplenishment_getTcb? _ _ _ _ _).trans hx1
     obtain ⟨x', hx', hxI'⟩ := propagatePipChainCrossCore_ipcStateCarried _ receiver core s x1

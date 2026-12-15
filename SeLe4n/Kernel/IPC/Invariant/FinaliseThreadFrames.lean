@@ -1034,7 +1034,7 @@ theorem finaliseThreadUnbindSchedContext_self {s : SystemState} {x : SeLe4n.Thre
     (hInv : s.objects.invExt) (hX : s.getTcb? x = some t) (hRun : t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores)
     (hHeld : threadHeldOnSomeCore s x = false)
     (hOwn : t.scBindingScCode = 0 → t.scBindingOwnerCode = 0)
-    (hBd : t.scBindingScCode ≠ 0 → ∃ sc, s.getSchedContext? ⟨t.scBindingScCode - 1⟩ = some sc ∧
+    (hBd : t.scBindingScCode ≠ 0 → ∃ sc, s.getSchedContext? ⟨t.scBindingScCode⟩ = some sc ∧
       SeLe4n.ThreadId.linkIs sc.boundThreadCode x = true) :
     (finaliseThreadUnbindSchedContext s x).getTcb? x =
         some { t with scBindingScCode := 0, scBindingOwnerCode := 0 } ∧
@@ -1056,8 +1056,8 @@ theorem finaliseThreadUnbindSchedContext_self {s : SystemState} {x : SeLe4n.Thre
     subst h0; subst hO; rfl
   · obtain ⟨sc, hSc, hB⟩ := hBd h0
     rw [if_pos (by simp [h0, hRun, hHeld, hSc, hB])]
-    have hBind := schedContextBinding_ownerCleared (t := t) (x := ⟨t.scBindingScCode - 1⟩)
-      (by show _ = _ - 1 + 1; omega)
+    have hBind := schedContextBinding_ownerCleared (t := t) (x := ⟨t.scBindingScCode⟩)
+      ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨rfl, h0⟩)
     have hOk := cancelBoundDonationOnCore_of_bound s x _ _ hBind
     rw [hOk]
     dsimp only

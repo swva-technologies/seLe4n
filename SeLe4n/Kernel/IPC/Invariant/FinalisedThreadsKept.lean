@@ -383,8 +383,12 @@ theorem threadHoldsShrink.descheduleAtPlacement (s : SystemState) (t : SeLe4n.Th
 /-- **The notification unbind keeps every quiescent thread**: it writes the
 thread it unbinds, which is bound and so not quiescent, and a notification. -/
 theorem quiescentThreadsKept.unbindStep (s : SystemState) (n : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
-    (hInv : s.objects.invExt) (hCode : boundNotificationCodeOf s t = n.val + 1) :
+    (hInv : s.objects.invExt) (hIn : unbindNotificationInPlace s t = true) :
     quiescentThreadsKept s (storeUnbindNotification s t n) := by
+  have h0 : boundNotificationCodeOf s t ≠ 0 := by
+    unfold unbindNotificationInPlace at hIn
+    simp only [Bool.and_eq_true, bne_iff_ne] at hIn
+    exact hIn.1.1.1.1.2
   refine .of_self (w := t) ?_ (fun u hu => threadLinksQuiescent_false_of_boundNotification ?_)
   · unfold storeUnbindNotification
     exact (quiescentKeptOff.updateTcb (E := (· = t)) s t _ hInv rfl).trans
@@ -394,7 +398,7 @@ theorem quiescentThreadsKept.unbindStep (s : SystemState) (n : SeLe4n.ObjId) (t 
           | tcb w => exact (ho w rfl).elim
           | notification _ => intro hc; cases hc
           | _ => exact ho t'))
-  · simp only [boundNotificationCodeOf, hu] at hCode; rw [hCode]; omega
+  · simp only [boundNotificationCodeOf, hu] at h0; omega
 
 theorem threadHoldsShrink.unbindStep (s : SystemState) (n : SeLe4n.ObjId) (t : SeLe4n.ThreadId) :
     threadHoldsShrink s (storeUnbindNotification s t n) :=
@@ -838,12 +842,12 @@ theorem quiescentKeptOff.cancelBoundDonationOnCore (s s' : SystemState) (t : SeL
 is bound to the context, so not quiescent. -/
 theorem quiescentThreadsKept.scReleaseStep (s s' : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
     (x : SeLe4n.ObjId) (hInv : s.objects.invExt) (hT : s.getTcb? t = some tcb)
-    (hB : tcb.scBindingScCode = x.val + 1)
+    (hB : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.val⟩ = true)
     (h : cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 } = .ok s') :
     quiescentThreadsKept s s' :=
   .of_self (quiescentKeptOff.cancelBoundDonationOnCore s s' t _ hInv h) (fun u hu => by
     rw [hT] at hu; cases hu
-    exact threadLinksQuiescent_false_of_scBinding (by rw [hB]; omega))
+    exact threadLinksQuiescent_false_of_scBinding ((SeLe4n.SchedContextId.linkIs_iff _ _).mp hB).2)
 
 /-- **The context release takes no new hold.** -/
 theorem threadHoldsShrink.scReleaseStep (s s' : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
@@ -1270,7 +1274,7 @@ theorem finaliseThread_keepsFinalised (x : SeLe4n.ObjId) (st : SystemState) (h :
     (fun n s nt t h hN hB hCode hIn =>
       ⟨⟨(h.1.1.unbind hN hCode hIn).1,
         finaliseUnbindStep_runQueueEntryStage st n s nt t h.1.2.1 hN hB hCode hIn,
-        h.1.2.2.1.trans (quiescentThreadsKept.unbindStep s n t h.2.1 hCode),
+        h.1.2.2.1.trans (quiescentThreadsKept.unbindStep s n t h.2.1 hIn),
         h.1.2.2.2.trans (threadHoldsShrink.unbindStep s n t)⟩,
        (FinaliseFrame.storeUnbindNotification s t n h.2.1).invExt,
        (SchedLinkFrame.storeUnbindNotification s t n h.2.1).preserves h.2.2⟩)

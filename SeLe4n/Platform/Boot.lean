@@ -1008,7 +1008,7 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
     SeLe4n.Kernel.isIdleThreadId tid ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[0]) ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[1]) ||
-    (SeLe4n.ObjId.ofOptCode boundNotificationCode).any SeLe4n.Kernel.isIdleObjId ||
+    (SeLe4n.ObjId.ofLinkCode boundNotificationCode).any SeLe4n.Kernel.isIdleObjId ||
     (SeLe4n.ThreadId.ofLinkCode queueNextCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode queuePrevCode).any SeLe4n.Kernel.isIdleThreadId ||
     (match QueuePPrev.ofOptCode queuePPrevCode with
@@ -7128,11 +7128,12 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     | some o =>
       cases o with
       | notification n =>
-        show (n.schedContextCode, 0) = (0, 0)
-        rw [((hShape _ _ hO).2.1 n rfl).2.2.2.2]
+        show (SeLe4n.SchedContextId.optCode (SeLe4n.SchedContextId.ofLinkCode n.schedContextCode), 0) =
+          (0, 0)
+        rw [((hShape _ _ hO).2.1 n rfl).2.2.2.2]; rfl
       | schedContext sc =>
-        show (0, sc.notificationCode) = (0, 0)
-        rw [((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.2.2.2.2.2]
+        show (0, SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode sc.notificationCode)) = (0, 0)
+        rw [((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.2.2.2.2.2]; rfl
       | _ => rfl
   -- Compose all 23 components
   exact ⟨h1, hCapBundle, ⟨h1.1, hCapBundle, hIpcFull⟩, hCouplingBundle,

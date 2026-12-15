@@ -5646,6 +5646,21 @@ theorem notDonationOwner_of_notBlockedOnReply {st st' : SystemState} {x : SeLe4n
 -- Notification binding reciprocity
 -- ============================================================================
 
+/-- A bound-notification word's reciprocity code (`KernelObject.bindingCodes`)
+is `0` exactly for the word `0`. -/
+theorem boundNotificationBindingCode_eq_zero {n : Nat}
+    (h : SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode n) = 0) : n = 0 := by
+  by_cases hn : n = 0
+  · exact hn
+  · simp [SeLe4n.ObjId.ofLinkCode, hn, SeLe4n.ObjId.optCode] at h
+
+/-- Two bound-notification words with one reciprocity code are one word. -/
+theorem boundNotificationBindingCode_inj {a b : Nat}
+    (h : SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode a) =
+      SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode b)) : a = b := by
+  by_cases ha : a = 0 <;> by_cases hb : b = 0 <;>
+    simp_all [SeLe4n.ObjId.ofLinkCode, SeLe4n.ObjId.optCode]
+
 /-- **The two notification-binding codes a slot holds**: a thread's
 bound-notification code (`TCB.boundNotificationCode`) and a notification's
 bound thread (`Notification.boundTCB`, as `SeLe4n.ThreadId.optCode`), each
@@ -5808,10 +5823,11 @@ theorem of_kindPreservingWrite {st st' : SystemState} (h : kindPreservingWrite s
 /-- A thread's bound notification is a notification that names it back. -/
 theorem tcb {st : SystemState} (h : notificationBindingReciprocal st)
     {k : SeLe4n.ObjId} {t : TCB} {c : Nat}
-    (hT : st.objects[k]? = some (.tcb t)) (hc : t.boundNotificationCode = c + 1) :
+    (hT : st.objects[k]? = some (.tcb t)) (hc : t.boundNotification = some ⟨c⟩) :
     ∃ n : Notification, st.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some (.notification n) ∧
       SeLe4n.ThreadId.optCode n.boundTCB = k.val + 1 := by
-  have hB := (h k).1 c (by rw [hT]; exact hc)
+  have hB := (h k).1 c (by
+    rw [hT]; show SeLe4n.ObjId.optCode t.boundNotification = c + 1; rw [hc]; rfl)
   revert hB
   cases hO : st.objects[(⟨c⟩ : SeLe4n.ObjId)]? with
   | none => intro hB; simp [notificationBindingCodes] at hB
@@ -5825,14 +5841,17 @@ theorem notification {st : SystemState} (h : notificationBindingReciprocal st)
     (hN : st.objects[k]? = some (.notification n))
     (hc : SeLe4n.ThreadId.optCode n.boundTCB = c + 1) :
     ∃ t : TCB, st.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some (.tcb t) ∧
-      t.boundNotificationCode = k.val + 1 := by
+      t.boundNotificationCode = k.val := by
   have hB := (h k).2 c (by rw [hN]; exact hc)
   revert hB
   cases hO : st.objects[(⟨c⟩ : SeLe4n.ObjId)]? with
   | none => intro hB; simp [notificationBindingCodes] at hB
   | some o =>
     cases o <;> intro hB <;> simp [notificationBindingCodes, KernelObject.bindingCodes] at hB
-    exact ⟨_, rfl, hB⟩
+    refine ⟨_, rfl, ?_⟩
+    revert hB
+    unfold SeLe4n.ObjId.ofLinkCode
+    split <;> simp_all [SeLe4n.ObjId.optCode]
 
 /-- **One write that keeps its slot's binding view** keeps every slot's. -/
 theorem codes_of_single_write {st st' : SystemState} {x : SeLe4n.ObjId}
@@ -7264,7 +7283,8 @@ theorem returnDonatedSchedContext_tcb_schedContextBinding_backward
     (hTcb' : st'.objects[tid]? = some (.tcb tcb')) :
     (tid = serverTid.toObjId → tcb'.schedContextBinding = .unbound) ∧
     (tid ≠ serverTid.toObjId → tid = originalOwner.toObjId →
-      tcb'.schedContextBinding = donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∧
+      tcb'.schedContextBinding = if scId.val = 0 then .unbound
+        else donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∧
     (tid ≠ serverTid.toObjId → tid ≠ originalOwner.toObjId →
       ∃ tcb, st.objects[tid]? = some (.tcb tcb) ∧
         tcb.schedContextBinding = tcb'.schedContextBinding) :=
@@ -7320,7 +7340,9 @@ theorem returnDonatedSchedContext_preserves_donationBudgetTransfer
       tcb.schedContextBinding.scId? = some scId'' → scId'' = scId := by
     intro tid tcb hObj hNeS hEqO hB
     rw [(returnDonatedSchedContext_tcb_schedContextBinding_backward st st' serverTid scId originalOwner
-      hObjInv newOwner? h tid.toObjId tcb hObj).2.1 hNeS hEqO, donationReturnBinding_scId?] at hB
+      hObjInv newOwner? h tid.toObjId tcb hObj).2.1 hNeS hEqO,
+      if_neg (SchedContextBinding.scId?_ofCodes_val_ne_zero hServerScId),
+      donationReturnBinding_scId?] at hB
     exact (Option.some.inj hB).symm
   by_cases hO1 : tid1.toObjId = originalOwner.toObjId
   · have hEqScId := hOwnerScId tid1 tcb1 h1 hNS1 hO1 hB1
@@ -7379,7 +7401,8 @@ theorem keepDonatedSchedContext_tcb_split (hObjInv : st.objects.invExt)
   · have eX := SeLe4n.ThreadId.toObjId_injective _ _ e
     subst eX
     rw [hHt'] at hX; cases hX
-    exact Or.inl ⟨rfl, ht, hO, ofCodes_donationReturnBinding _ _⟩
+    exact Or.inl ⟨rfl, ht, hO,
+      ofCodes_donationReturnBinding _ _ (keepDonatedSchedContext_ok_scId_ne_zero h)⟩
   · exact Or.inr ⟨fun h => e (h ▸ rfl), tBwd _ _ e hX⟩
 
 /-- The binding the held pop writes names the context it keeps. -/
@@ -7492,7 +7515,7 @@ theorem keepDonatedSchedContext_preserves_donationOwnerValid (hObjInv : st.objec
         (SchedContextBinding.scCode (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)))
         (SchedContextBinding.ownerCode
           (donationReturnBinding scId (heldPopOwner? ht.schedContextBinding newOwner?)))).isDonated = false
-      rw [ofCodes_donationReturnBinding, hb]; rfl
+      rw [ofCodes_donationReturnBinding _ _ (keepDonatedSchedContext_ok_scId_ne_zero h), hb]; rfl
     · exact ⟨⟨x, cFwd _ _ hsNe hx, hxB⟩, oT, tFwd _ _ hoE hoT, hoU, hoR⟩
 
 end HeldPopDonationFacts
@@ -7636,7 +7659,11 @@ theorem returnDonatedSchedContext_establishes_donationOwnerValid_of_except
   by_cases hTidO : tid.toObjId = originalOwner.toObjId
   · exact returnDonatedSchedContext_donationOwnerValid_at_target st st' serverTid scId
       originalOwner hObjInv newOwner? hOuter h tid tcb scId' owner' hTcb
-      (hBack.2.1 hTidNS hTidO) hBinding hTidO
+      (by
+        have e := hBack.2.1 hTidNS hTidO
+        split at e
+        · rw [e] at hBinding; cases hBinding
+        · exact e) hBinding hTidO
   have hTidNO : tid.toObjId ≠ originalOwner.toObjId := hTidO
   obtain ⟨tcb0, hTcb0, hBind0⟩ := hBack.2.2 hTidNS hTidNO
   have hBind0' : tcb0.schedContextBinding = .donated scId' owner' := hBind0.trans hBinding
@@ -7767,6 +7794,8 @@ theorem returnDonatedSchedContext_preserves_donationOwnerUnique
     by_cases hO : tid.toObjId = originalOwner.toObjId
     · refine Or.inr ⟨SeLe4n.ThreadId.toObjId_injective tid originalOwner hO, ?_⟩
       have hT := hBack.2.1 hNS hO
+      split at hT
+      · rw [hT] at hB; cases hB
       cases hN : SeLe4n.ThreadId.linkNorm newOwner? with
       | none => rw [hN, donationReturnBinding_none] at hT; rw [hT] at hB; cases hB
       | some outer =>

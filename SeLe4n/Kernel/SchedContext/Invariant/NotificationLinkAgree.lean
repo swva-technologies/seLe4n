@@ -32,11 +32,14 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- The notification-link codes a slot holds: a notification's link to its
-context first, a context's link to its notification second; `0` for none and
-for every other object. -/
+context first, a context's link to its notification second, each read back
+from its link word and restated as an `optCode` (`id + 1`, `0` for none and for
+every other object), so the statement tells the reserved id from none. -/
 def objNotificationLinkCodes : Option KernelObject → Nat × Nat
-  | some (.notification n) => (n.schedContextCode, 0)
-  | some (.schedContext sc) => (0, sc.notificationCode)
+  | some (.notification n) =>
+    (SeLe4n.SchedContextId.optCode (SeLe4n.SchedContextId.ofLinkCode n.schedContextCode), 0)
+  | some (.schedContext sc) =>
+    (0, SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode sc.notificationCode))
   | _ => (0, 0)
 
 /-- One of a slot's two codes is `0`: a slot holds a notification or a
@@ -349,23 +352,28 @@ theorem bindNotificationSchedLink_preserves_notificationLinksAgree (st : SystemS
     {sc : SchedContext} {ntfn : Notification}
     (hS : st.getSchedContext? s = some sc) (hS0 : sc.notificationCode = 0)
     (hN : st.getNotification? n = some ntfn) (hN0 : ntfn.schedContextCode = 0)
-    (h : notificationLinksAgree st) :
+    (hn : n.val ≠ 0) (hs : s.val ≠ 0) (h : notificationLinksAgree st) :
     notificationLinksAgree (bindNotificationSchedLink st s n) := by
   obtain ⟨-, e⟩ := bindNotificationSchedLink_eq hS hN hInv
   have hSraw := (SystemState.getSchedContext?_eq_some_iff st s sc).mp hS
   have hNraw := (SystemState.getNotification?_eq_some_iff st n ntfn).mp hN
   have hNe : s.toObjId ≠ n := by intro e; rw [e, hNraw] at hSraw; cases hSraw
   have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st s
-    (fun sc => { sc with notificationCode := n.val + 1 }) hInv
+    (fun sc => { sc with notificationCode := n.val }) hInv
   have hObj : (bindNotificationSchedLink st s n).objects =
-      (st.updateSchedContext s (fun sc => { sc with notificationCode := n.val + 1 })).objects.insert n
-        (.notification { ntfn with schedContextCode := s.val + 1 }) := by rw [e]
+      (st.updateSchedContext s (fun sc => { sc with notificationCode := n.val })).objects.insert n
+        (.notification { ntfn with schedContextCode := s.val }) := by rw [e]
   refine notificationLinksAgree_of_link h (a := n) (b := s.toObjId)
-    (by rw [hNraw]; exact hN0) (by rw [hSraw]; exact hS0) ?_ ?_ ?_
-  · rw [hObj, ObjectStore.getElem?_insert_self _ _ _ hI1, hNraw]; rfl
+    (by rw [hNraw]; simp [objNotificationLinkCodes, hN0, SeLe4n.SchedContextId.optCode])
+    (by rw [hSraw]; simp [objNotificationLinkCodes, hS0, SeLe4n.ObjId.optCode]) ?_ ?_ ?_
+  · rw [hObj, ObjectStore.getElem?_insert_self _ _ _ hI1, hNraw]
+    simp [objNotificationLinkCodes, SeLe4n.SchedContextId.ofLinkCode_val s hs,
+      SeLe4n.SchedContextId.optCode, SeLe4n.SchedContextId.toObjId, SeLe4n.SchedContextId.toNat,
+      SeLe4n.ObjId.ofNat]
   · rw [hObj, objects_insert_ne _ _ (Ne.symm hNe) hI1,
       SystemState.updateSchedContext_eq_of_some hS]
-    rw [objects_withObjects, ObjectStore.getElem?_insert_self _ _ _ hInv, hSraw]; rfl
+    rw [objects_withObjects, ObjectStore.getElem?_insert_self _ _ _ hInv, hSraw]
+    simp [objNotificationLinkCodes, SeLe4n.ObjId.ofLinkCode, hn, SeLe4n.ObjId.optCode]
   · intro k hkn hks
     rw [hObj, objects_insert_ne _ _ (Ne.symm hkn) hI1,
       SystemState.updateSchedContext_objects_ne _ _ _ _ (Ne.symm hks) hInv]
@@ -376,8 +384,10 @@ theorem schedContextBindNotification_preserves_notificationLinksAgree {st st' : 
     (hStep : schedContextBindNotification vScId n st = .ok ((), st'))
     (h : notificationLinksAgree st) : notificationLinksAgree st' := by
   obtain ⟨hA, rfl⟩ := schedContextBindNotification_ok_admitted hStep
-  obtain ⟨sc, ntfn, hS, hS0, hN, hN0⟩ := schedContextBindNotificationAdmitted_facts hA
-  exact bindNotificationSchedLink_preserves_notificationLinksAgree st _ n hInv hS hS0 hN hN0 h
+  obtain ⟨sc, ntfn, hS, hS0, hN, hN0, hn⟩ := schedContextBindNotificationAdmitted_facts hA
+  exact bindNotificationSchedLink_preserves_notificationLinksAgree st _ n hInv hS hS0 hN hN0 hn
+    (fun e => vScId.property (by cases hv : vScId.val; simp_all [SeLe4n.SchedContextId.ofObjId,
+      SeLe4n.ObjId.toNat, SeLe4n.ObjId.sentinel])) h
 
 /-- **`schedContext_unbindNtfn` keeps the agreement**: under it, a context naming
 a notification is named back, so the unbind clears both ends. -/
@@ -394,36 +404,39 @@ theorem unbindSchedContextNotification_preserves_notificationLinksAgree (st : Sy
     | succ k =>
       simp only []
       have hSraw := (SystemState.getSchedContext?_eq_some_iff st s sc).mp hS
-      have hk : (objNotificationLinkCodes st.objects[(⟨k⟩ : SeLe4n.ObjId)]?).1 =
+      have hk : (objNotificationLinkCodes st.objects[(⟨k + 1⟩ : SeLe4n.ObjId)]?).1 =
           s.toObjId.val + 1 :=
-        (h ⟨k⟩ s.toObjId).mpr (by rw [hSraw]; simp [objNotificationLinkCodes, hC])
-      obtain ⟨ntfn, hNraw, hNc⟩ : ∃ ntfn, st.objects[(⟨k⟩ : SeLe4n.ObjId)]? =
-          some (.notification ntfn) ∧ ntfn.schedContextCode = s.val + 1 := by
-        cases hO : st.objects[(⟨k⟩ : SeLe4n.ObjId)]? with
+        (h ⟨k + 1⟩ s.toObjId).mpr (by
+          rw [hSraw]; simp [objNotificationLinkCodes, hC, SeLe4n.ObjId.ofLinkCode,
+            SeLe4n.ObjId.optCode])
+      obtain ⟨ntfn, hNraw, hNc⟩ : ∃ ntfn, st.objects[(⟨k + 1⟩ : SeLe4n.ObjId)]? =
+          some (.notification ntfn) ∧ SeLe4n.SchedContextId.linkIs ntfn.schedContextCode s = true := by
+        cases hO : st.objects[(⟨k + 1⟩ : SeLe4n.ObjId)]? with
         | none => rw [hO] at hk; exact absurd hk (by simp [objNotificationLinkCodes])
         | some o =>
           rw [hO] at hk
           cases o with
-          | notification ntfn => exact ⟨ntfn, rfl, hk⟩
+          | notification ntfn =>
+            exact ⟨ntfn, rfl, (SeLe4n.SchedContextId.optCode_ofLinkCode_eq_succ_iff _ _).mp hk⟩
           | _ => exact absurd hk (by simp [objNotificationLinkCodes])
-      have hNames : notificationNamesSchedContext st ⟨k⟩ s = true := by
+      have hNames : notificationNamesSchedContext st ⟨k + 1⟩ s = true := by
         unfold notificationNamesSchedContext
-        rw [(SystemState.getNotification?_eq_some_iff st ⟨k⟩ ntfn).mpr hNraw]
+        rw [(SystemState.getNotification?_eq_some_iff st ⟨k + 1⟩ ntfn).mpr hNraw]
         simp [hNc]
       rw [hNames]
       simp only [↓reduceIte]
-      have hNe : s.toObjId ≠ ⟨k⟩ := by intro e; rw [e, hNraw] at hSraw; cases hSraw
+      have hNe : s.toObjId ≠ ⟨k + 1⟩ := by intro e; rw [e, hNraw] at hSraw; cases hSraw
       have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st s
         (fun c => { c with notificationCode := 0 }) hInv
       have h1 : (st.updateSchedContext s (fun c => { c with notificationCode := 0 })).objects[
-          (⟨k⟩ : SeLe4n.ObjId)]? = some (.notification ntfn) := by
+          (⟨k + 1⟩ : SeLe4n.ObjId)]? = some (.notification ntfn) := by
         rw [SystemState.updateSchedContext_objects_ne _ _ _ _ hNe hInv]; exact hNraw
       have hObj : ((st.updateSchedContext s (fun c => { c with notificationCode := 0 })).modifyObject
-          ⟨k⟩ (mapNotificationSchedContext 0)).objects =
-          (st.updateSchedContext s (fun c => { c with notificationCode := 0 })).objects.insert ⟨k⟩
+          ⟨k + 1⟩ (mapNotificationSchedContext 0)).objects =
+          (st.updateSchedContext s (fun c => { c with notificationCode := 0 })).objects.insert ⟨k + 1⟩
             (.notification { ntfn with schedContextCode := 0 }) := by
         rw [modifyObject_mapNotificationSchedContext_eq h1 0]
-      refine notificationLinksAgree_of_unlink h (a := ⟨k⟩) (b := s.toObjId) hk ?_ ?_ ?_
+      refine notificationLinksAgree_of_unlink h (a := ⟨k + 1⟩) (b := s.toObjId) hk ?_ ?_ ?_
       · rw [hObj, ObjectStore.getElem?_insert_self _ _ _ hI1, hNraw]; rfl
       · rw [hObj, objects_insert_ne _ _ (Ne.symm hNe) hI1,
           SystemState.updateSchedContext_eq_of_some hS]

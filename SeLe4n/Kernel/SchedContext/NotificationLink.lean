@@ -38,8 +38,8 @@ any other object as it is. -/
 and `n` names `s`, each in its slot. -/
 def bindNotificationSchedLink (st : SystemState) (s : SeLe4n.SchedContextId)
     (n : SeLe4n.ObjId) : SystemState :=
-  (st.updateSchedContext s (fun sc => { sc with notificationCode := n.val + 1 })).modifyObject n
-    (mapNotificationSchedContext (s.val + 1))
+  (st.updateSchedContext s (fun sc => { sc with notificationCode := n.val })).modifyObject n
+    (mapNotificationSchedContext s.val)
 
 /-- **Whether context `s`'s clear reaches notification `n`**: the notification
 present and naming `s` back.  A clear read from the context's end clears the
@@ -48,7 +48,7 @@ holds. -/
 @[inline] def notificationNamesSchedContext (st : SystemState) (n : SeLe4n.ObjId)
     (s : SeLe4n.SchedContextId) : Bool :=
   match st.getNotification? n with
-  | some ntfn => ntfn.schedContextCode == s.val + 1
+  | some ntfn => SeLe4n.SchedContextId.linkIs ntfn.schedContextCode s
   | none => false
 
 /-- **seL4-MCS's `schedContext_unbindNtfn`**, read from the context's end: the
@@ -64,7 +64,7 @@ def unbindSchedContextNotification (st : SystemState) (s : SeLe4n.SchedContextId
   | some sc =>
     match sc.notificationCode with
     | 0 => st
-    | k + 1 =>
+    | k@(_ + 1) =>
       let clearN := notificationNamesSchedContext st ⟨k⟩ s
       let st1 := st.updateSchedContext s (fun c => { c with notificationCode := 0 })
       if clearN then st1.modifyObject ⟨k⟩ (mapNotificationSchedContext 0) else st1
@@ -74,7 +74,9 @@ set_option compiler.extract_closed false in
 /-- **seL4-MCS's `decodeSchedContext_Bind` and `invokeSchedContext_Bind` on a
 notification capability**: refused `illegalState` (seL4's `IllegalOperation`)
 when the context is already bound to a notification or the notification to a
-context; otherwise both ends are linked (`bindNotificationSchedLink`). -/
+context, and when the notification's id is the reserved `0` (the link word
+stores the id, `0` for none, so the reserved id is never linked); otherwise both
+ends are linked (`bindNotificationSchedLink`). -/
 def schedContextBindNotification (vScId : SeLe4n.ValidObjId) (ntfnId : SeLe4n.ObjId) :
     Kernel Unit :=
   fun st =>
@@ -85,7 +87,7 @@ def schedContextBindNotification (vScId : SeLe4n.ValidObjId) (ntfnId : SeLe4n.Ob
       match st.getNotification? ntfnId with
       | none => .error .objectNotFound
       | some ntfn =>
-        if ntfn.schedContextCode != 0 then .error .illegalState else
+        if ntfnId.val == 0 || ntfn.schedContextCode != 0 then .error .illegalState else
         .ok ((), bindNotificationSchedLink st (SeLe4n.SchedContextId.ofObjId vScId.val) ntfnId)
 
 /-- **Whether `schedContextBindNotification` succeeds**: the context and the
@@ -98,7 +100,7 @@ notification present, each bound to no notification or context. -/
     if sc.notificationCode != 0 then false else
     match st.getNotification? ntfnId with
     | none => false
-    | some ntfn => ntfn.schedContextCode == 0
+    | some ntfn => ntfnId.val != 0 && ntfn.schedContextCode == 0
 
 /-- An admitted bind succeeds with the link written on both ends. -/
 theorem schedContextBindNotification_of_admitted (st : SystemState) (vScId : SeLe4n.ValidObjId)
@@ -118,8 +120,8 @@ theorem schedContextBindNotification_of_admitted (st : SystemState) (vScId : SeL
       | none => simp [hN] at h
       | some ntfn =>
         simp only [hN] at h ⊢
-        have h0 : ntfn.schedContextCode = 0 := by simpa using h
-        simp [h0]
+        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
+        simp [h.1, h.2]
 
 /-- A bind that succeeds was admitted, and wrote the link on both ends. -/
 theorem schedContextBindNotification_ok_admitted {st st' : SystemState}
@@ -140,11 +142,14 @@ theorem schedContextBindNotification_ok_admitted {st st' : SystemState}
       | none => simp [hN] at h
       | some ntfn =>
         simp only [hN] at h ⊢
-        by_cases h0 : (ntfn.schedContextCode != 0) = true
-        · simp [h0] at h
+        by_cases h0 : (ntfnId.val == 0 || ntfn.schedContextCode != 0) = true
+        · simp only [h0, ↓reduceIte] at h; cases h
         · simp only [h0, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq,
             true_and] at h
-          exact ⟨by simpa using h0, h.symm⟩
+          simp only [Bool.or_eq_true, beq_iff_eq, bne_iff_ne, ne_eq, not_or,
+            Decidable.not_not] at h0
+          refine ⟨?_, h.symm⟩
+          simp [h0.1, h0.2]
 
 /-- **The notification's link written in its slot** is the insert of the
 notification with that link. -/
@@ -156,14 +161,15 @@ theorem modifyObject_mapNotificationSchedContext_eq {st : SystemState} {n : SeLe
   rw [ObjectStore.modify_of_getElem? h]
   rfl
 
-/-- **What an admitted bind reads**: the context bound to no notification and
-the notification bound to no context. -/
+/-- **What an admitted bind reads**: the context bound to no notification, the
+notification bound to no context, and the notification's id not the reserved
+`0`. -/
 theorem schedContextBindNotificationAdmitted_facts {st : SystemState}
     {vScId : SeLe4n.ValidObjId} {ntfnId : SeLe4n.ObjId}
     (h : schedContextBindNotificationAdmitted st vScId ntfnId = true) :
     ∃ sc ntfn, st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) = some sc ∧
       sc.notificationCode = 0 ∧ st.getNotification? ntfnId = some ntfn ∧
-      ntfn.schedContextCode = 0 := by
+      ntfn.schedContextCode = 0 ∧ ntfnId.val ≠ 0 := by
   unfold schedContextBindNotificationAdmitted at h
   cases hS : st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vScId.val) with
   | none => simp [hS] at h
@@ -175,8 +181,8 @@ theorem schedContextBindNotificationAdmitted_facts {st : SystemState}
       cases hN : st.getNotification? ntfnId with
       | none => simp [hN] at h
       | some ntfn =>
-        simp only [hN] at h
-        exact ⟨sc, ntfn, rfl, by simpa using hC, rfl, by simpa using h⟩
+        simp only [hN, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
+        exact ⟨sc, ntfn, rfl, by simpa using hC, rfl, h.2, h.1⟩
 
 /-- **The bind's two writes as two inserts**: the context's link rewritten in its
 slot, then the notification's, which the first write leaves where it was. -/
@@ -184,11 +190,11 @@ theorem bindNotificationSchedLink_eq {st : SystemState} {s : SeLe4n.SchedContext
     {n : SeLe4n.ObjId} {sc : SchedContext} {ntfn : Notification}
     (hS : st.getSchedContext? s = some sc) (hN : st.getNotification? n = some ntfn)
     (hInv : st.objects.invExt) :
-    let st1 := st.updateSchedContext s (fun sc => { sc with notificationCode := n.val + 1 })
+    let st1 := st.updateSchedContext s (fun sc => { sc with notificationCode := n.val })
     st1.objects[n]? = some (.notification ntfn) ∧
       bindNotificationSchedLink st s n =
         { st1 with
-          objects := st1.objects.insert n (.notification { ntfn with schedContextCode := s.val + 1 }) } := by
+          objects := st1.objects.insert n (.notification { ntfn with schedContextCode := s.val }) } := by
   intro st1
   have hSraw := (SystemState.getSchedContext?_eq_some_iff st s sc).mp hS
   have hNraw := (SystemState.getNotification?_eq_some_iff st n ntfn).mp hN
@@ -225,22 +231,22 @@ theorem unbindSchedContextNotification_shape (st : SystemState) (s : SeLe4n.Sche
     | succ k =>
       refine Or.inr ⟨sc, rfl, ?_⟩
       simp only []
-      cases hN : notificationNamesSchedContext st ⟨k⟩ s with
+      cases hN : notificationNamesSchedContext st ⟨k + 1⟩ s with
       | false => exact Or.inl rfl
       | true =>
         right
         unfold notificationNamesSchedContext at hN
-        cases hG : st.getNotification? ⟨k⟩ with
+        cases hG : st.getNotification? ⟨k + 1⟩ with
         | none => rw [hG] at hN; cases hN
         | some ntfn =>
           have hSraw := (SystemState.getSchedContext?_eq_some_iff st s sc).mp hS
-          have hNraw := (SystemState.getNotification?_eq_some_iff st ⟨k⟩ ntfn).mp hG
-          have hNe : s.toObjId ≠ ⟨k⟩ := by
+          have hNraw := (SystemState.getNotification?_eq_some_iff st ⟨k + 1⟩ ntfn).mp hG
+          have hNe : s.toObjId ≠ ⟨k + 1⟩ := by
             intro e; rw [e, hNraw] at hSraw; cases hSraw
-          have h1 : (st.updateSchedContext s (fun c => { c with notificationCode := 0 })).objects[(⟨k⟩ : SeLe4n.ObjId)]? =
+          have h1 : (st.updateSchedContext s (fun c => { c with notificationCode := 0 })).objects[(⟨k + 1⟩ : SeLe4n.ObjId)]? =
               some (.notification ntfn) := by
             rw [SystemState.updateSchedContext_objects_ne _ _ _ _ hNe hInv]; exact hNraw
-          exact ⟨⟨k⟩, ntfn, h1, by
+          exact ⟨⟨k + 1⟩, ntfn, h1, by
             simp only [↓reduceIte]
             exact modifyObject_mapNotificationSchedContext_eq h1 0⟩
 
@@ -350,7 +356,7 @@ link (`SchedContext.notificationCode`), read in place. -/
 @[inline] def schedContextNamesNotification (st : SystemState) (s : SeLe4n.SchedContextId)
     (n : SeLe4n.ObjId) : Bool :=
   match st.getSchedContext? s with
-  | some sc => sc.notificationCode == n.val + 1
+  | some sc => SeLe4n.ObjId.linkIs sc.notificationCode n
   | none => false
 
 /-- **seL4-MCS's `schedContext_maybeUnbindNtfn`**, read from the notification's
@@ -366,7 +372,7 @@ def unbindNotificationSchedContext (st : SystemState) (n : SeLe4n.ObjId) : Syste
   | some ntfn =>
     match ntfn.schedContextCode with
     | 0 => st
-    | k + 1 =>
+    | k@(_ + 1) =>
       if schedContextNamesNotification st ⟨k⟩ n then unbindSchedContextNotification st ⟨k⟩
       else st
   | none => st

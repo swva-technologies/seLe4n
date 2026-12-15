@@ -327,16 +327,7 @@ theorem TCB.boundNotificationCode_eq_zero {t : TCB} (h : t.boundNotification.isS
     t.boundNotificationCode = 0 := by
   cases hc : t.boundNotificationCode with
   | zero => rfl
-  | succ k => simp [TCB.boundNotification, hc, SeLe4n.ObjId.ofOptCode] at h
-
-/-- A bound notification is the code's object. -/
-theorem TCB.boundNotificationCode_eq_succ {t : TCB} {nid : SeLe4n.ObjId}
-    (h : t.boundNotification = some nid) : t.boundNotificationCode = nid.val + 1 := by
-  cases hc : t.boundNotificationCode with
-  | zero => simp [TCB.boundNotification, hc, SeLe4n.ObjId.ofOptCode] at h
-  | succ k =>
-    simp only [TCB.boundNotification, hc, SeLe4n.ObjId.ofOptCode, Option.some.injEq] at h
-    rw [← h]
+  | succ k => simp [TCB.boundNotification, hc, SeLe4n.ObjId.ofLinkCode] at h
 
 /-- `.tcbBindNotification`: the bind writes the notification's bound-thread code
 and the thread's bound-notification code — fields only the reciprocity reads —
@@ -388,14 +379,19 @@ theorem bindNotification_preserves_ipcInvariantFull
             have hNBR : notificationBindingReciprocal st' :=
               notificationBindingReciprocal.of_bindCodes hInv.notificationBindingReciprocal hNeIds
                 (by rw [hTraw]; simp only [notificationBindingCodes, KernelObject.bindingCodes,
-                  TCB.boundNotificationCode_eq_zero hFree.1.2])
+                  TCB.boundNotificationCode_eq_zero hFree.1.2, SeLe4n.ObjId.ofLinkCode_zero,
+                  SeLe4n.ObjId.optCode_none])
                 (by
                   rw [hNraw]
                   have h0 : ntfn.boundTCB = none :=
-                    Option.not_isSome_iff_eq_none.mp (by simp [hFree.1.1])
+                    Option.not_isSome_iff_eq_none.mp (by simp [hFree.1.1.2])
                   simp only [notificationBindingCodes, KernelObject.bindingCodes, h0,
                     SeLe4n.ThreadId.optCode_none])
-                (by rw [hAt2]; rfl)
+                (by
+                  rw [hAt2]
+                  have hn : nid.val ≠ 0 := by simpa using hFree.1.1.1
+                  simp [notificationBindingCodes, KernelObject.bindingCodes, SeLe4n.ObjId.ofLinkCode,
+                    hn, SeLe4n.ObjId.optCode])
                 (by
                   rw [hNe2 _ (Ne.symm hNeIds), hAt1]
                   show (0, SeLe4n.ThreadId.optCode (SeLe4n.ThreadId.ofLinkCode
@@ -428,9 +424,8 @@ theorem unbindNotification_preserves_ipcInvariantFull
       · contradiction
       · rename_i st1 hStore1
         have hTraw := lookupTcb_some_objects st tcbId tcb hT
-        have hCode := TCB.boundNotificationCode_eq_succ hBound
         obtain ⟨n0, hN0, hN0c⟩ :=
-          hInv.notificationBindingReciprocal.tcb hTraw (c := nid.val) hCode
+          hInv.notificationBindingReciprocal.tcb hTraw (c := nid.val) hBound
         have hNraw : st.objects[nid]? = some (.notification n0) := hN0
         have hNeIds : tcbId.toObjId ≠ nid := by
           intro hEq
@@ -463,8 +458,10 @@ theorem unbindNotification_preserves_ipcInvariantFull
             have hNBR : notificationBindingReciprocal st' :=
               notificationBindingReciprocal.of_unbindCodes hInv.notificationBindingReciprocal
                 (t := tcbId.toObjId) (n := nid)
-                (by rw [hTraw]; simp only [notificationBindingCodes, KernelObject.bindingCodes,
-                  hCode])
+                (by
+                  rw [hTraw]
+                  show (SeLe4n.ObjId.optCode tcb.boundNotification, 0) = _
+                  rw [hBound]; rfl)
                 (by rw [hNraw]; simp only [notificationBindingCodes, KernelObject.bindingCodes,
                   hN0c])
                 (by rw [hNe2 _ hNeIds, hAt1]; rfl)
@@ -2038,7 +2035,10 @@ theorem schedContextBindPerform_preserves_ipcInvariantFull
     sc { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
     hInv hPreT hAtT2 hPreS hAtS2 hFrame2
     rfl rfl rfl rfl rfl rfl rfl rfl
-    (Or.inl ⟨hUnbound, rfl, hFree,
+    (Or.inl ⟨hUnbound,
+      SeLe4n.Kernel.SchedContextBinding.ofCodes_codes (.bound _) (by
+        obtain ⟨⟨n⟩, hn⟩ := vScId
+        intro e; cases e; exact hn rfl), hFree,
       SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => vThreadId.property (Option.some.inj e),
       hNoOther⟩)
   -- The release placement at the bind's end writes release links
@@ -3983,7 +3983,7 @@ theorem erasedTargetDetached_of_threadRetirable {st : SystemState} {x : SeLe4n.O
 
 /-- A binding read off its codes names the context its context word names. -/
 theorem TCB.scBindingScCode_of_names {t : TCB} {s : SeLe4n.SchedContextId}
-    (h : t.schedContextBinding.scId? = some s) : t.scBindingScCode = s.val + 1 := by
+    (h : t.schedContextBinding.scId? = some s) : t.scBindingScCode = s.val := by
   unfold TCB.schedContextBinding at h
   generalize t.scBindingScCode = c at h ⊢
   generalize t.scBindingOwnerCode = o at h
@@ -3992,11 +3992,12 @@ theorem TCB.scBindingScCode_of_names {t : TCB} {s : SeLe4n.SchedContextId}
   | succ c => rw [SchedContextBinding.scId?_ofCodes_succ] at h; cases h; rfl
 
 /-- ...and a context word names the context the binding read off it names. -/
-theorem TCB.schedContextBinding_scId?_of_code {t : TCB} {n : Nat}
-    (h : t.scBindingScCode = n + 1) : t.schedContextBinding.scId? = some ⟨n⟩ := by
+theorem TCB.schedContextBinding_scId?_of_code {t : TCB} {s : SeLe4n.SchedContextId}
+    (h : SeLe4n.SchedContextId.linkIs t.scBindingScCode s = true) :
+    t.schedContextBinding.scId? = some s := by
+  obtain ⟨e, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp h
   unfold TCB.schedContextBinding
-  rw [h]
-  cases t.scBindingOwnerCode <;> rfl
+  rw [SchedContextBinding.scId?_ofCodes_of_ne_zero _ h0, e]
 
 /-- **The thread-side half of the binding pair is a consequence**: a thread's
 own context names it by the binding pair, and a context lent to it names it by
@@ -4029,16 +4030,16 @@ theorem schedContextRetirable.tcbNamesNone {st : SystemState} {x : SeLe4n.ObjId}
     (h : schedContextRetirable st x = true) (hC : schedContextBindingConsistent st)
     (hD : donationOwnerValid st) (hB : allTimeoutBudgetsNone st)
     {k : SeLe4n.ObjId} {t : TCB} (hK : st.objects[k]? = some (.tcb t)) :
-    objectNamesSchedContext (.tcb t) (x.val + 1) = false := by
+    objectNamesSchedContext (.tcb t) ⟨x.val⟩ = false := by
   obtain ⟨sc, hS, -⟩ := schedContextRetirable_parts h
   have hT : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb t) := hK
   simp only [objectNamesSchedContext, hB _ _ hT, Bool.or_false]
-  cases hc : (t.scBindingScCode == x.val + 1) with
+  cases hc : (SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.val⟩) with
   | false => rfl
   | true =>
     exfalso
     obtain ⟨sc', hS', hb⟩ := schedContextBindingBidirectional_of_consistent hC hD _ t _ hT
-      (TCB.schedContextBinding_scId?_of_code (beq_iff_eq.mp hc))
+      (TCB.schedContextBinding_scId?_of_code hc)
     have hx : (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x := rfl
     rw [hx, hS] at hS'; cases hS'
     rw [schedContextRetirable_boundThread h hS] at hb; cases hb
@@ -4048,7 +4049,7 @@ read backwards). -/
 theorem schedContextRetirable_false_of_tcbNamed {st : SystemState} {x k : SeLe4n.ObjId}
     {t : TCB} (hC : schedContextBindingConsistent st) (hD : donationOwnerValid st)
     (hB : allTimeoutBudgetsNone st) (hK : st.objects[k]? = some (.tcb t))
-    (hN : objectNamesSchedContext (.tcb t) (x.val + 1) = true) :
+    (hN : objectNamesSchedContext (.tcb t) ⟨x.val⟩ = true) :
     schedContextRetirable st x = false := by
   cases hR : schedContextRetirable st x with
   | false => rfl

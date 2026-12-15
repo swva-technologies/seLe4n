@@ -140,6 +140,7 @@ theorem keepDonatedSchedContext_establishes_ipcInvariantFull_of_except
   rw [hHP] at hHt'
   have hAgree := keepDonatedSchedContext_donationReadAgreement hObjInv h
   have hBd := donationReturnBinding_stored pTcb scId newOwner?
+    (keepDonatedSchedContext_ok_scId_ne_zero h)
   have split : ∀ (X : SeLe4n.ThreadId) (t : TCB), st'.objects[X.toObjId]? = some (.tcb t) →
       (X = holder ∧ t.schedContextBinding =
         donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∨

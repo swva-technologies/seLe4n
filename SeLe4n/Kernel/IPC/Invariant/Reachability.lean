@@ -1013,19 +1013,25 @@ theorem passiveObjectQuiescent.namedByNone {st : SystemState} (h : ipcReachable 
   | tcb t =>
     have hT : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb t) := hK
     unfold objectNamesById
-    simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
-    refine ⟨⟨⟨?_, fun hc => ?_⟩, ?_⟩, ?_⟩
+    simp only [Bool.or_eq_false_iff]
+    refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
     · cases hn : ipcCodesName t.ipcObjectCode t.ipcStateCode x with
       | false => rfl
       | true =>
         rcases ipcCodesName_true hn with hq | hb
         · exact absurd hq (passiveObjectQuiescent_notQueuedOn hQ h.objects_invExt hI hT)
         · rw [h.notificationWaiterConsistent.waitedOn_not_quiescent hT hb] at hQ; cases hQ
-    · have hB := (hI.notificationBindingReciprocal k).1 x.val (by
-        simp [notificationBindingCodes, KernelObject.bindingCodes, hK, hc])
-      have hC := passiveObjectQuiescent_bindingCodes (passiveObjectQuiescent.passive hQ) hQ
-      have hB' : (notificationBindingCodes st.objects[x]?).2 = k.val + 1 := hB
-      rw [hC] at hB'; simp at hB'
+    · cases hc : SeLe4n.ObjId.linkIs t.boundNotificationCode x with
+      | false => rfl
+      | true =>
+        simp only [SeLe4n.ObjId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hc
+        have hx : x.val ≠ 0 := hc.2 ▸ hc.1
+        have hB := (hI.notificationBindingReciprocal k).1 x.val (by
+          simp [notificationBindingCodes, KernelObject.bindingCodes, hK, hc.2, hx,
+            SeLe4n.ObjId.ofLinkCode, SeLe4n.ObjId.optCode])
+        have hC := passiveObjectQuiescent_bindingCodes (passiveObjectQuiescent.passive hQ) hQ
+        have hB' : (notificationBindingCodes st.objects[x]?).2 = k.val + 1 := hB
+        rw [hC] at hB'; simp at hB'
     · cases hc : SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ with
       | false => rfl
       | true =>
@@ -1293,7 +1299,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
         simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at g
         obtain ⟨hScNz, hOwnNz, hOwnEq⟩ := g
         obtain ⟨s0, hs0⟩ := Nat.exists_eq_succ_of_ne_zero hScNz
-        have hb : u.schedContextBinding = .donated ⟨s0⟩ (SeLe4n.ThreadId.ofObjId x) := by
+        have hb : u.schedContextBinding = .donated ⟨s0 + 1⟩ (SeLe4n.ThreadId.ofObjId x) := by
           unfold TCB.schedContextBinding
           rw [hs0]
           simp only [SchedContextBinding.ofCodes, hOwnNz, ↓reduceIte]
@@ -1374,7 +1380,7 @@ theorem schedContextRetirable.namedByNone {st : SystemState} (h : ipcReachable s
     (hBind : schedContextBindingConsistent st) {x : SeLe4n.ObjId}
     (hR : schedContextRetirable st x = true)
     {k : SeLe4n.ObjId} {o : KernelObject} (hK : st.objects[k]? = some o) :
-    objectNamesSchedContext o (x.val + 1) = false := by
+    objectNamesSchedContext o ⟨x.val⟩ = false := by
   obtain ⟨sc, hS, -, hRep, -⟩ := schedContextRetirable_parts hR
   cases o with
   | tcb t =>
@@ -1388,11 +1394,11 @@ theorem schedContextRetirable.namedByNone {st : SystemState} (h : ipcReachable s
       cases l with
       | frame _ => rfl
       | head s =>
-        cases hx : (s.val + 1 == x.val + 1) with
+        cases hx : (s.val == x.val) with
         | false => exact hx
         | true =>
           have hs : s.toObjId = x := by
-            have e : s.val = x.val := by have := beq_iff_eq.mp hx; omega
+            have e : s.val = x.val := beq_iff_eq.mp hx
             show (⟨s.val⟩ : SeLe4n.ObjId) = x
             rw [e]
           obtain ⟨sc', hS', hH⟩ := h.donationChainWellFormed.headLinkResolves

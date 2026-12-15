@@ -220,7 +220,7 @@ its code names; `⟨0⟩` for a thread with none, which a receive never reads
 @[inline] def receiverBoundNotification (st : SystemState) (tid : SeLe4n.ThreadId) :
     SeLe4n.ObjId :=
   match st.getTcb? tid with
-  | some t => ⟨t.boundNotificationCode - 1⟩
+  | some t => ⟨t.boundNotificationCode⟩
   | none => ⟨0⟩
 
 /-- **The context bound to notification `n`**, if any. -/
@@ -252,23 +252,19 @@ theorem maybeDonateSchedContext_eq_bind {st : SystemState} {n : SeLe4n.ObjId}
 
 /-- **The compiled donation**, the ids passed as their codes: seL4's guard
 (`schedContextDonateAdmitted`) asked before any write, then the bind's writes in
-place (`schedContextBindPerform`, compiled as its `Impl`).  A context code at or
-past `2 ^ 62` — which no object store holds — takes the specification, so no
-code is a heap number. -/
+place (`schedContextBindPerform`, compiled as its `Impl`).  The context word is
+the context's id (`0` for none), read with no arithmetic. -/
 @[noinline] def maybeDonateSchedContextFast (st : SystemState) (nCode tCode : Nat) :
     SystemState :=
   match st.getNotification? ⟨nCode⟩ with
   | none => st
   | some ntfn =>
     let sCode := ntfn.schedContextCode
-    if sCode = 0 then st
-    else if sCode < 2 ^ 62 then
-      if hS : (⟨sCode - 1⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel then st
-      else if hT : (⟨tCode⟩ : SeLe4n.ThreadId) = SeLe4n.ThreadId.sentinel then st
-      else if SchedContextOps.schedContextDonateAdmitted st ⟨⟨sCode - 1⟩, hS⟩ ⟨⟨tCode⟩, hT⟩ then
-        SchedContextOps.schedContextBindPerform st ⟨⟨sCode - 1⟩, hS⟩ ⟨⟨tCode⟩, hT⟩
-      else st
-    else maybeDonateSchedContext st ⟨nCode⟩ ⟨tCode⟩
+    if hS : (⟨sCode⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel then st
+    else if hT : (⟨tCode⟩ : SeLe4n.ThreadId) = SeLe4n.ThreadId.sentinel then st
+    else if SchedContextOps.schedContextDonateAdmitted st ⟨⟨sCode⟩, hS⟩ ⟨⟨tCode⟩, hT⟩ then
+      SchedContextOps.schedContextBindPerform st ⟨⟨sCode⟩, hS⟩ ⟨⟨tCode⟩, hT⟩
+    else st
 
 /-- **The compiled donation is the donation.** -/
 theorem maybeDonateSchedContextFast_eq (st : SystemState) (n : SeLe4n.ObjId)
@@ -283,25 +279,20 @@ theorem maybeDonateSchedContextFast_eq (st : SystemState) (n : SeLe4n.ObjId)
   | some ntfn =>
     have hN' : st.getNotification? n = some ntfn := hN
     simp only
+    unfold maybeDonateSchedContext
     by_cases h0 : ntfn.schedContextCode = 0
-    · unfold maybeDonateSchedContext
-      simp only [h0, ↓reduceIte, hN', Notification.schedContext, SeLe4n.SchedContextId.ofOptCode]
-    by_cases hW : ntfn.schedContextCode < 2 ^ 62
-    · simp only [h0, hW, ↓reduceIte]
-      unfold maybeDonateSchedContext
-      obtain ⟨k, hk⟩ : ∃ k, ntfn.schedContextCode = k + 1 :=
-        ⟨ntfn.schedContextCode - 1, by omega⟩
-      simp only [hN', Notification.schedContext, hk, SeLe4n.SchedContextId.ofOptCode, Nat.add_sub_cancel,
-        SeLe4n.SchedContextId.toObjId, SeLe4n.SchedContextId.toNat, SeLe4n.ObjId.ofNat,
-        SeLe4n.ObjId.toValid?, SeLe4n.ThreadId.toValid?]
-      by_cases hS : (⟨k⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel
-      · simp only [hS, ↓reduceDIte]
-      by_cases hT : (⟨tid.val⟩ : SeLe4n.ThreadId) = SeLe4n.ThreadId.sentinel
-      · have hT' : tid = SeLe4n.ThreadId.sentinel := hT
-        simp only [hS, hT', ↓reduceDIte]
-      have hT' : ¬ tid = SeLe4n.ThreadId.sentinel := hT
-      simp only [hS, hT, ↓reduceDIte]
-    · simp only [h0, hW, ↓reduceIte]
+    · simp only [hN', Notification.schedContext, h0, SeLe4n.SchedContextId.ofLinkCode_zero]
+      exact dif_pos rfl
+    have hS : ¬ (⟨ntfn.schedContextCode⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel :=
+      fun e => h0 (congrArg SeLe4n.ObjId.val e)
+    simp only [hS, ↓reduceDIte, hN', Notification.schedContext, SeLe4n.SchedContextId.ofLinkCode,
+      h0, ↓reduceIte, SeLe4n.SchedContextId.toObjId, SeLe4n.SchedContextId.toNat,
+      SeLe4n.ObjId.ofNat, SeLe4n.ObjId.toValid?, SeLe4n.ThreadId.toValid?]
+    by_cases hT : (⟨tid.val⟩ : SeLe4n.ThreadId) = SeLe4n.ThreadId.sentinel
+    · have hT' : tid = SeLe4n.ThreadId.sentinel := hT
+      simp only [hT', ↓reduceDIte]
+    have hT' : ¬ tid = SeLe4n.ThreadId.sentinel := hT
+    simp only [hT, ↓reduceDIte]
 
 
 /-! ### The donation writes no register -/
@@ -499,14 +490,15 @@ theorem decide_ofLinkCode_eq_some (c : Nat) (t : SeLe4n.ThreadId) :
 /-- Whether a binding's codes hold context `s`, read on the codes: the owner code
 is not asked, since a context held on loan is held. -/
 theorem decide_ofCodes_scId?_eq (a b : Nat) (s : SeLe4n.SchedContextId) :
-    decide ((SchedContextBinding.ofCodes a b).scId? = some s) = (a == s.val + 1) := by
-  cases s with
-  | mk v =>
-    cases a with
-    | zero => simp [SchedContextBinding.ofCodes, SchedContextBinding.scId?]
-    | succ k =>
-      rw [SchedContextBinding.scId?_ofCodes_succ]
-      cases h : (k == v) <;> simp_all
+    decide ((SchedContextBinding.ofCodes a b).scId? = some s) =
+      SeLe4n.SchedContextId.linkIs a s := by
+  have e := SchedContextBinding.scId?_ofCodes_eq_some_iff a b s
+  by_cases h : (SchedContextBinding.ofCodes a b).scId? = some s
+  · rw [decide_eq_true h, e.mp h]
+  · rw [decide_eq_false h]
+    cases hl : SeLe4n.SchedContextId.linkIs a s
+    · rfl
+    · exact absurd (e.mpr hl) h
 
 /-- **seL4's return guard, as compiled**: the same test read on the codes the
 two links are stored as (`boundThreadCode`, `scBindingScCode`,
@@ -522,7 +514,7 @@ from its code, which allocates on every return that reaches it. -/
     | none => false
     | some tcb =>
       SeLe4n.ThreadId.linkIs sc.boundThreadCode vT.val &&
-        tcb.scBindingScCode == (SeLe4n.SchedContextId.ofObjId vS.val).val + 1
+        SeLe4n.SchedContextId.linkIs tcb.scBindingScCode (SeLe4n.SchedContextId.ofObjId vS.val)
 
 /-- **The compiled guard is seL4's guard.** -/
 @[csimp] theorem schedContextReturnAdmitted_eq_codes :
@@ -950,22 +942,19 @@ theorem maybeReturnSchedContext_of_guard_false {st : SystemState} {n : SeLe4n.Ob
       cases hV : s.toObjId.toValid? <;> cases hT : tid.toValid? <;> simp_all
 
 /-- **The compiled return**, the ids passed as their codes: seL4's
-guard asked before any write, then seL4's three writes in place.  A context code
-at or past `2 ^ 62` — which no object store holds — takes the specification. -/
+guard asked before any write, then seL4's three writes in place.  The context
+word is the context's id (`0` for none), read with no arithmetic. -/
 @[noinline] def maybeReturnSchedContextFast (st : SystemState) (nCode tCode : Nat) :
     SystemState :=
   match st.getNotification? ⟨nCode⟩ with
   | none => st
   | some ntfn =>
     let sCode := ntfn.schedContextCode
-    if sCode = 0 then st
-    else if sCode < 2 ^ 62 then
-      if hS : (⟨sCode - 1⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel then st
-      else if hT : (⟨tCode⟩ : SeLe4n.ThreadId) = SeLe4n.ThreadId.sentinel then st
-      else if schedContextReturnAdmitted st ⟨⟨sCode - 1⟩, hS⟩ ⟨⟨tCode⟩, hT⟩ then
-        schedContextReturnPerform st ⟨⟨sCode - 1⟩, hS⟩ ⟨tCode⟩
-      else st
-    else maybeReturnSchedContext st ⟨nCode⟩ ⟨tCode⟩
+    if hS : (⟨sCode⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel then st
+    else if hT : (⟨tCode⟩ : SeLe4n.ThreadId) = SeLe4n.ThreadId.sentinel then st
+    else if schedContextReturnAdmitted st ⟨⟨sCode⟩, hS⟩ ⟨⟨tCode⟩, hT⟩ then
+      schedContextReturnPerform st ⟨⟨sCode⟩, hS⟩ ⟨tCode⟩
+    else st
 
 /-- **The compiled return is the return.** -/
 theorem maybeReturnSchedContextFast_eq (st : SystemState) (n : SeLe4n.ObjId)
@@ -980,25 +969,20 @@ theorem maybeReturnSchedContextFast_eq (st : SystemState) (n : SeLe4n.ObjId)
   | some ntfn =>
     have hN' : st.getNotification? n = some ntfn := hN
     simp only
+    unfold maybeReturnSchedContext
     by_cases h0 : ntfn.schedContextCode = 0
-    · unfold maybeReturnSchedContext
-      simp only [h0, ↓reduceIte, hN', Notification.schedContext, SeLe4n.SchedContextId.ofOptCode]
-    by_cases hW : ntfn.schedContextCode < 2 ^ 62
-    · simp only [h0, hW, ↓reduceIte]
-      unfold maybeReturnSchedContext
-      obtain ⟨k, hk⟩ : ∃ k, ntfn.schedContextCode = k + 1 :=
-        ⟨ntfn.schedContextCode - 1, by omega⟩
-      simp only [hN', Notification.schedContext, hk, SeLe4n.SchedContextId.ofOptCode, Nat.add_sub_cancel,
-        SeLe4n.SchedContextId.toObjId, SeLe4n.SchedContextId.toNat, SeLe4n.ObjId.ofNat,
-        SeLe4n.ObjId.toValid?, SeLe4n.ThreadId.toValid?]
-      by_cases hS : (⟨k⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel
-      · simp only [hS, ↓reduceDIte]
-      by_cases hT : (⟨tid.val⟩ : SeLe4n.ThreadId) = SeLe4n.ThreadId.sentinel
-      · have hT' : tid = SeLe4n.ThreadId.sentinel := hT
-        simp only [hS, hT', ↓reduceDIte]
-      have hT' : ¬ tid = SeLe4n.ThreadId.sentinel := hT
-      simp only [hS, hT, ↓reduceDIte]
-    · simp only [h0, hW, ↓reduceIte]
+    · simp only [hN', Notification.schedContext, h0, SeLe4n.SchedContextId.ofLinkCode_zero]
+      exact dif_pos rfl
+    have hS : ¬ (⟨ntfn.schedContextCode⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.sentinel :=
+      fun e => h0 (congrArg SeLe4n.ObjId.val e)
+    simp only [hS, ↓reduceDIte, hN', Notification.schedContext, SeLe4n.SchedContextId.ofLinkCode,
+      h0, ↓reduceIte, SeLe4n.SchedContextId.toObjId, SeLe4n.SchedContextId.toNat,
+      SeLe4n.ObjId.ofNat, SeLe4n.ObjId.toValid?, SeLe4n.ThreadId.toValid?]
+    by_cases hT : (⟨tid.val⟩ : SeLe4n.ThreadId) = SeLe4n.ThreadId.sentinel
+    · have hT' : tid = SeLe4n.ThreadId.sentinel := hT
+      simp only [hT', ↓reduceDIte]
+    have hT' : ¬ tid = SeLe4n.ThreadId.sentinel := hT
+    simp only [hT, ↓reduceDIte]
 
 /-- **seL4 `receiveIPC`'s return, as the receive runs it**: a blocking receive
 by a thread with a bound notification returns that notification's context
@@ -1011,7 +995,7 @@ def receiveReturnSchedContext (blocks : Bool) (st : SystemState) (tid : SeLe4n.T
     match st.getTcb? tid with
     | some t =>
       if t.boundNotificationCode = 0 then st
-      else maybeReturnSchedContext st ⟨t.boundNotificationCode - 1⟩ tid
+      else maybeReturnSchedContext st ⟨t.boundNotificationCode⟩ tid
     | none => st
   else st
 
@@ -1110,7 +1094,7 @@ whose bound notification's context is its own (`signalReturnGuard`). -/
   blocks &&
     (match st.getTcb? tid with
      | some t => t.boundNotificationCode != 0 &&
-         signalReturnGuard st ⟨t.boundNotificationCode - 1⟩ tid
+         signalReturnGuard st ⟨t.boundNotificationCode⟩ tid
      | none => false)
 
 /-- **Where it does not fire the receive's return writes nothing.** -/
@@ -1132,7 +1116,7 @@ theorem receiveReturnSchedContext_of_fires_false {blocks : Bool} {st : SystemSta
       by_cases h0 : t.boundNotificationCode = 0
       · simp only [h0, ↓reduceIte]
       · simp only [h0, ↓reduceIte]
-        have hG : signalReturnGuard st ⟨t.boundNotificationCode - 1⟩ tid = false := by
+        have hG : signalReturnGuard st ⟨t.boundNotificationCode⟩ tid = false := by
           simpa [h0] using h
         exact maybeReturnSchedContext_of_guard_false hG
 
@@ -1210,7 +1194,7 @@ def receiveReturnContextAt? (blocks : Bool) (st : SystemState) (receiver : SeLe4
   if blocks then
     match st.getTcb? receiver with
     | some t => if t.boundNotificationCode = 0 then none
-        else signalReturnContext? st ⟨t.boundNotificationCode - 1⟩ receiver
+        else signalReturnContext? st ⟨t.boundNotificationCode⟩ receiver
     | none => none
   else none
 
@@ -1229,7 +1213,7 @@ def receiveReturnNotificationContext? (st : SystemState) (receiver : SeLe4n.Thre
   if Syscall.wordReceiveBlocks (callerSyscallWord st receiver) then
     match st.getTcb? receiver with
     | some t => if t.boundNotificationCode = 0 then none
-        else notificationContext? st ⟨t.boundNotificationCode - 1⟩
+        else notificationContext? st ⟨t.boundNotificationCode⟩
     | none => none
   else none
 
@@ -1520,7 +1504,7 @@ theorem receiveReturnSchedContext_getEndpoint? (blocks : Bool) (st : SystemState
     match st.getTcb? ⟨tCode⟩ with
     | some t =>
       if t.boundNotificationCode = 0 then st
-      else maybeReturnSchedContextFast st (t.boundNotificationCode - 1) tCode
+      else maybeReturnSchedContextFast st t.boundNotificationCode tCode
     | none => st
   else st
 
@@ -1532,7 +1516,7 @@ theorem receiveReturnSchedContextFast_eq (blocks : Bool) (st : SystemState)
   split
   · show (match st.getTcb? tid with
       | some t => if t.boundNotificationCode = 0 then st
-        else maybeReturnSchedContextFast st (t.boundNotificationCode - 1) tid.val
+        else maybeReturnSchedContextFast st t.boundNotificationCode tid.val
       | none => st) = _
     split
     · split

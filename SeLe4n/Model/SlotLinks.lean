@@ -240,7 +240,9 @@ theorem bindingCodes (h : objectAgreesOffDerivationMetadataAt st' st oid) :
   · rw [ha, hb]
     simp only [Option.map_some, KernelObject.bindingCodes, Option.some.injEq, Prod.mk.injEq,
       and_true]
-    have e := congrArg (fun x : TCB => x.boundNotificationCode) hw; exact e
+    have e : t'.boundNotificationCode = t.boundNotificationCode := by
+      have e0 := congrArg (fun x : TCB => x.boundNotificationCode) hw; exact e0
+    rw [e]
 
 /-- Agreement off the links is agreement off the metadata. -/
 theorem of_links (h : objectAgreesOffDerivationLinksAt st' st oid) :

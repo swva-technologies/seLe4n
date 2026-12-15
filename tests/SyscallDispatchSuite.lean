@@ -1261,7 +1261,7 @@ private def boundNotificationEntry (bound : Nat) : SeLe4n.Platform.Boot.ObjectEn
 
 /-- Witness thread `id` bound to the notification at id `3`. -/
 private def boundWitnessEntry (id : Nat) : SeLe4n.Platform.Boot.ObjectEntry :=
-  { id := ⟨id⟩, obj := .tcb { witnessTcb id with boundNotificationCode := 4 },
+  { id := ⟨id⟩, obj := .tcb { witnessTcb id with boundNotificationCode := 3 },
     hSlots := fun _ h => KernelObject.noConfusion h,
     hMappings := fun _ h => KernelObject.noConfusion h }
 
@@ -1356,13 +1356,13 @@ private def bootRefusesUnequalBindingPairs : IO Unit := do
         [ witnessEntry lower, tcbEntryAt upper t, schedContextEntryAt 3 c,
           notificationEntryAt upperNtfn n ] }
   let pairs : List (String × SeLe4n.Platform.Boot.PlatformConfig) :=
-    [ ("thread_bound", cfgOf { witnessTcb upper with scBindingScCode := 4 } sc ntfn),
+    [ ("thread_bound", cfgOf { witnessTcb upper with scBindingScCode := 3 } sc ntfn),
       ("thread_lent", cfgOf
-          { witnessTcb upper with scBindingScCode := 4, scBindingOwnerCode := lower } sc ntfn),
+          { witnessTcb upper with scBindingScCode := 3, scBindingOwnerCode := lower } sc ntfn),
       ("context_bound", cfgOf (witnessTcb upper)
           { sc with boundThreadCode := upper }
           ntfn),
-      ("notification_bound", cfgOf (witnessTcb upper) sc { ntfn with schedContextCode := 4 }) ]
+      ("notification_bound", cfgOf (witnessTcb upper) sc { ntfn with schedContextCode := 3 }) ]
   for (name, cfg) in pairs do
     match ← bootAndInitialiseFromPlatform cfg ctx with
     | Except.error e =>
@@ -1972,7 +1972,7 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
   let w := AccessRightSet.ofList [.write]
   let ntfnLinked : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := scId.val + 1 }
+      schedContextCode := scId.val }
   let mkSt (thread : Nat) (ntfnCode : Nat) : SystemState :=
     mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -1991,13 +1991,13 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
     (st'.getSchedContext? scId).any (fun sc => decide (sc.notification = none)) &&
       (st'.getNotification? nA).any (fun n => decide (n.schedContext = none)) &&
       (st'.getSchedContext? scId).any (fun sc => decide (sc.boundThread = none))
-  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt 0 (nA.val + 1)) with
+  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt 0 nA.val) with
   | .ok ((), st') =>
       expect "scunbind_no_thread_unbinds_the_notification" (unlinked st')
         "a context bound to no thread is unbound from its notification, both ends"
   | .error e =>
       failLine "scunbind_no_thread_unbinds_the_notification" s!"unexpected refusal: {repr e}"
-  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt other.val (nA.val + 1)) with
+  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt other.val nA.val) with
   | .ok ((), st') =>
       expect "scunbind_thread_and_notification" (unlinked st')
         "the context's thread and its notification are both unbound"
@@ -2024,9 +2024,9 @@ private def finalise_clears_notification_link : IO Unit := do
       schedContextCode := code }
   let st : SystemState := mkState [
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        notificationCode := nA.val + 1 }),
-      (nA, .notification (ntfn (scId.val + 1))),
-      (nB, .notification (ntfn (scId.val + 1)))]
+        notificationCode := nA.val }),
+      (nA, .notification (ntfn scId.val)),
+      (nB, .notification (ntfn scId.val))]
   let scCode (s : SystemState) : Nat :=
     ((s.getSchedContext? scId).map (·.notificationCode)).getD 999
   let ntCode (s : SystemState) (n : SeLe4n.ObjId) : Nat :=
@@ -2038,7 +2038,7 @@ private def finalise_clears_notification_link : IO Unit := do
   expect "finalise_context_unbinds_its_notification" (scCode stS == 0 && ntCode stS nA == 0)
     "a context's final delete clears its notification's link and its own"
   let stB := SeLe4n.Kernel.finaliseFinalObject (nB.val + 1) st
-  expect "finalise_unnamed_notification_keeps_the_context_link" (scCode stB == nA.val + 1)
+  expect "finalise_unnamed_notification_keeps_the_context_link" (scCode stB == nA.val)
     "a notification its context does not name back leaves the context's link"
 
 /-- seL4-MCS notification scheduling-context donation and return
@@ -2066,14 +2066,14 @@ private def notificationDonation_seL4_semantics : IO Unit := do
   let nA : SeLe4n.ObjId := ⟨80⟩
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := scId.val + 1 }
+      schedContextCode := scId.val }
   let mkSt (scThread : Nat) (tcbSc : Nat) (current : Option SeLe4n.ThreadId := none) :
       SystemState :=
     mkState [
       (waiter.toObjId,
-        .tcb { mkTcb 2 with boundNotificationCode := nA.val + 1, scBindingScCode := tcbSc }),
+        .tcb { mkTcb 2 with boundNotificationCode := nA.val, scBindingScCode := tcbSc }),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        boundThreadCode := scThread, notificationCode := nA.val + 1 }),
+        boundThreadCode := scThread, notificationCode := nA.val }),
       (otherSc, .schedContext (SeLe4n.Kernel.SchedContext.empty
         (SeLe4n.SchedContextId.ofObjId otherSc))),
       (nA, .notification ntfn)] current
@@ -2087,8 +2087,8 @@ private def notificationDonation_seL4_semantics : IO Unit := do
   expect "ntfn_donate_binds_both_ways" (bound (maybeDonateSchedContext (mkSt 0 0) nA waiter))
     "a thread with no context takes the notification's unbound context, both links written"
   expect "ntfn_donate_guard_thread_has_context"
-    (!bound (maybeDonateSchedContext (mkSt 0 (otherSc.val + 1)) nA waiter) &&
-      (((maybeDonateSchedContext (mkSt 0 (otherSc.val + 1)) nA waiter).getSchedContext? scId).any
+    (!bound (maybeDonateSchedContext (mkSt 0 otherSc.val) nA waiter) &&
+      (((maybeDonateSchedContext (mkSt 0 otherSc.val) nA waiter).getSchedContext? scId).any
         fun sc => decide (sc.boundThread = none)))
     "a thread already holding a context takes none (seL4's guard false)"
   expect "ntfn_donate_guard_context_serves_a_thread"
@@ -2097,17 +2097,17 @@ private def notificationDonation_seL4_semantics : IO Unit := do
     "a context already serving a thread is not donated (seL4's guard false)"
   -- Return on a blocking Wait.
   expect "ntfn_return_on_wait_unbinds"
-    (unbound (maybeReturnSchedContext (mkSt waiter.val (scId.val + 1)) nA waiter))
+    (unbound (maybeReturnSchedContext (mkSt waiter.val scId.val) nA waiter))
     "a waiter holding its notification's context returns it, both links cleared"
   expect "ntfn_return_on_wait_guard_false"
-    (((maybeReturnSchedContext (mkSt 0 (otherSc.val + 1)) nA waiter).getTcb? waiter).any
-      fun t => t.scBindingScCode == otherSc.val + 1)
+    (((maybeReturnSchedContext (mkSt 0 otherSc.val) nA waiter).getTcb? waiter).any
+      fun t => SeLe4n.SchedContextId.linkIs t.scBindingScCode (SeLe4n.SchedContextId.ofObjId otherSc))
     "a waiter holding another context keeps it (seL4's guard false)"
   let stA := mkState [
       (waiter.toObjId,
-        .tcb { mkTcb 2 with boundNotificationCode := nA.val + 1, scBindingScCode := scId.val + 1 }),
+        .tcb { mkTcb 2 with boundNotificationCode := nA.val, scBindingScCode := scId.val }),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        boundThreadCode := waiter.val, notificationCode := nA.val + 1, isActive := true }),
+        boundThreadCode := waiter.val, notificationCode := nA.val, isActive := true }),
       (nA, .notification ntfn)] none
   let stA' := maybeReturnSchedContext stA nA waiter
   expect "ntfn_return_on_wait_keeps_isActive"
@@ -2115,7 +2115,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
       (fun sc => sc.isActive))
     "the Wait's return clears the two links and keeps isActive"
   -- Return on a blocking receive: the receiver is current and stays so.
-  let stR := mkSt waiter.val (scId.val + 1) (some waiter)
+  let stR := mkSt waiter.val scId.val (some waiter)
   let stR' := receiveReturnSchedContext true stR waiter
   expect "ntfn_return_on_receive_unbinds_keeps_current"
     (unbound stR' && stR'.scheduler.currentOnCore bootCoreId == stR.scheduler.currentOnCore bootCoreId)
@@ -2154,13 +2154,13 @@ private def notificationDonation_lendsContext : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨90⟩
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := scId.val + 1 }
+      schedContextCode := scId.val }
   let mkSt (head : Option SeLe4n.ReplyId) : SystemState :=
     mkState [
-      (waiter.toObjId, .tcb { mkTcb 2 with boundNotificationCode := nA.val + 1 }),
+      (waiter.toObjId, .tcb { mkTcb 2 with boundNotificationCode := nA.val }),
       (lender.toObjId, .tcb (mkTcb 5)),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        notificationCode := nA.val + 1, scReply := head }),
+        notificationCode := nA.val, scReply := head }),
       (rid.toObjId,
         .reply { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some lender) }),
       (nA, .notification ntfn)] none

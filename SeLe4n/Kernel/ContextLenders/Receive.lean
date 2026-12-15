@@ -132,8 +132,9 @@ theorem schedContextReturnLinks (st : SystemState) (vS : SeLe4n.ValidObjId) (tid
     LendersStep ctx st (SeLe4n.Kernel.schedContextReturnLinks st vS tid) := by
   have hU : ∀ S : SystemState, S.objects.invExt → LendersStep ctx S
       (S.updateTcb tid fun t => { t with scBindingScCode := 0, scBindingOwnerCode := 0 }) :=
-    fun S h => updateTcb_grow S tid _ h (fun _ _ _ hs => by simp at hs)
-      (fun _ _ _ _ hs _ => by simp at hs)
+    fun S h => updateTcb_grow S tid _ h
+      (fun _ _ _ hs => by simp [SeLe4n.SchedContextId.linkIs] at hs)
+      (fun _ _ _ _ hs _ => by simp [SeLe4n.SchedContextId.linkIs] at hs)
   have hM : ∀ (S : SystemState) (c : CoreId), S.objects.invExt →
       LendersStep ctx S (S.markReschedulePendingOnCore c) := fun S c h =>
     of_frame (LendersFrame.of_kept (chainObjectsKept.of_objects_eq rfl)
