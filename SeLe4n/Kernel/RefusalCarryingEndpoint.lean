@@ -655,7 +655,11 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hRT : st.getTcb? receiver = some rt)
-    (hG : receiveCallTakesInPlace st endpointId receiver s sTcb rid = true)
+    {S0 : SystemState} {d0 : SeLe4n.ThreadId}
+    {sgi0 : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hDNL : callLendsNothing st receiver sTcb = true)
+    (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0)))
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
       SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
       .transferring .call capAddr mi)
@@ -671,17 +675,10 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
           (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
           sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
           rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
-  obtain ⟨hTake, hIpc, hBs, hBr⟩ :=
-    receiveCallTake_inPlace st endpointId ep receiver rid core s sTcb hE hH hT
-      (receiveCallTakesReplyInPlace_of_inPlace hG)
-  have hG' := receiveCallTakesReplyInPlace_of_inPlace hG
-  simp only [receiveCallTakesReplyInPlace, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
-    ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSG, hRRes⟩, hRS⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, hRTd⟩, _⟩, _⟩ := hG'
-  have hSG' := hSG
-  simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hSG'
-  obtain ⟨⟨⟨⟨⟨hSRes, _⟩, hFE⟩, _⟩, _⟩, _⟩ := hSG'
-  have hDN := receiveCallTakesInPlace_lendsNothing hG hRT
+  obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes⟩ := receiveCallTake_ok_take st S0 endpointId ep
+    receiver rid core s d0 sTcb sgi0 hE hH hT hNC hRS hD
+  have hDN : callDonatesNothing sTcb rt = true := by
+    revert hDNL; unfold callLendsNothing; rw [hRT]; exact id
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hSnd : receiveRendezvousSender? st endpointId = some s := by
     simp only [receiveRendezvousSender?, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE,
@@ -911,7 +908,11 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hRT : st.getTcb? receiver = some rt)
-    (hG : receiveCallTakesInPlace st endpointId receiver s sTcb rid = true)
+    {S0 : SystemState} {d0 : SeLe4n.ThreadId}
+    {sgi0 : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hDNL : callLendsNothing st receiver sTcb = true)
+    (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0)))
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
       SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
       .transferring .call capAddr mi)
@@ -930,17 +931,10 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
           (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
           sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
           rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
-  obtain ⟨hTake, hIpc, hBs, hBr⟩ :=
-    receiveCallTake_inPlace st endpointId ep receiver rid core s sTcb hE hH hT
-      (receiveCallTakesReplyInPlace_of_inPlace hG)
-  have hG' := receiveCallTakesReplyInPlace_of_inPlace hG
-  simp only [receiveCallTakesReplyInPlace, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
-    ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSG, hRRes⟩, hRS⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, hRTd⟩, _⟩, _⟩ := hG'
-  have hSG' := hSG
-  simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hSG'
-  obtain ⟨⟨⟨⟨⟨hSRes, _⟩, hFE⟩, _⟩, _⟩, _⟩ := hSG'
-  have hDN := receiveCallTakesInPlace_lendsNothing hG hRT
+  obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes⟩ := receiveCallTake_ok_take st S0 endpointId ep
+    receiver rid core s d0 sTcb sgi0 hE hH hT hNC hRS hD
+  have hDN : callDonatesNothing sTcb rt = true := by
+    revert hDNL; unfold callLendsNothing; rw [hRT]; exact id
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hSnd : receiveRendezvousSender? st endpointId = some s := by
     simp only [receiveRendezvousSender?, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE,
@@ -1042,7 +1036,10 @@ theorem receiveCallNoLinkTakeCapsTransfer_delivered (st : SystemState)
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hRT : st.getTcb? receiver = some rt)
-    (hG : receiveCallNoLinkTakesInPlace st endpointId receiver s sTcb replyId.isSome = true)
+    {S0 : SystemState} {d0 : SeLe4n.ThreadId}
+    {sgi0 : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hNC : callerLinksNoReply sTcb replyId.isSome = true)
+    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0)))
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
       SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
       .transferring .call capAddr mi)
@@ -1062,16 +1059,11 @@ theorem receiveCallNoLinkTakeCapsTransfer_delivered (st : SystemState)
           sTcb.spaceCells[2] sTcb.ipcBuffer
           sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
           rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
-  have hTake := receiveCallNoLinkTake_inPlace st endpointId ep receiver replyId core s sTcb
-    hE hH hT hG
-  have hDq := receiveCallNoLinkTake_dequeuedNoCall st endpointId ep receiver s sTcb _ hE hH hT hG
+  obtain ⟨hTake, hDq⟩ := receiveCallNoLinkTake_ok_take st S0 endpointId ep receiver replyId core s
+    d0 sTcb sgi0 hE hH hT hNC hD
   have hSnd : receiveRendezvousSender? st endpointId = some s := by
     simp only [receiveRendezvousSender?, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE,
       Option.bind_some, hH]
-  have hG' := hG
-  simp only [receiveCallNoLinkTakesInPlace, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
-    ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨hSW, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hG'
   have hA := ipcBufferReadsAgree_callNoLinkTakeReady st endpointId s sTcb.queueNext receiver
   generalize hP : storePopHead st endpointId false s sTcb.queueNext = P at hTake hDq hA
   have hMsg := blockedSender_of_routedTransferring P s sTcb capAddr mi hR hLen hF
@@ -1171,7 +1163,10 @@ theorem receiveCallNoLinkTakeCapsTransferLong_delivered (st : SystemState)
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hRT : st.getTcb? receiver = some rt)
-    (hG : receiveCallNoLinkTakesInPlace st endpointId receiver s sTcb replyId.isSome = true)
+    {S0 : SystemState} {d0 : SeLe4n.ThreadId}
+    {sgi0 : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hNC : callerLinksNoReply sTcb replyId.isSome = true)
+    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0)))
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
       SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
       .transferring .call capAddr mi)
@@ -1193,16 +1188,11 @@ theorem receiveCallNoLinkTakeCapsTransferLong_delivered (st : SystemState)
           sTcb.spaceCells[2] sTcb.ipcBuffer
           sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
           rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
-  have hTake := receiveCallNoLinkTake_inPlace st endpointId ep receiver replyId core s sTcb
-    hE hH hT hG
-  have hDq := receiveCallNoLinkTake_dequeuedNoCall st endpointId ep receiver s sTcb _ hE hH hT hG
+  obtain ⟨hTake, hDq⟩ := receiveCallNoLinkTake_ok_take st S0 endpointId ep receiver replyId core s
+    d0 sTcb sgi0 hE hH hT hNC hD
   have hSnd : receiveRendezvousSender? st endpointId = some s := by
     simp only [receiveRendezvousSender?, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE,
       Option.bind_some, hH]
-  have hG' := hG
-  simp only [receiveCallNoLinkTakesInPlace, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
-    ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨hSW, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hG'
   have hAP := ipcBufferReadsAgree_storePopHead st endpointId false s sTcb.queueNext
   have hReadP : ∀ j, j < mi.length - 4 → ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr
       (storePopHead st endpointId false s sTcb.queueNext) s j = .ok w := fun j hj => by
@@ -4850,7 +4840,8 @@ Any other rendezvous goes through the specification
             let len := routedLength sTcb.registerContext
             match SeLe4n.ReplyId.ofLinkCode replyCode with
             | some rid =>
-              if !sTcb.ipcFaultSend && receiveCallTakesInPlace st epId tid s sTcb rid then
+              if !sTcb.ipcFaultSend && callerLinksReply sTcb true && tid != s &&
+                  callLendsNothing st tid sTcb then
                 match st.getTcb? tid with
                 | some rt =>
                   if decide (len ≤ 4) then
@@ -4869,7 +4860,7 @@ Any other rendezvous goes through the specification
                       rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
                   else fallback st
                 | none => fallback st
-              else if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb true then
+              else if !sTcb.ipcFaultSend && callerLinksNoReply sTcb true then
                 match st.getTcb? tid with
                 | some rt =>
                   if decide (len ≤ 4) then
@@ -4899,7 +4890,7 @@ Any other rendezvous goes through the specification
                 | none => fallback st
               else fallback st
             | none =>
-              if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb false then
+              if !sTcb.ipcFaultSend && callerLinksNoReply sTcb false then
                 match st.getTcb? tid with
                 | some rt =>
                   if decide (len ≤ 4) then
@@ -5308,8 +5299,10 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
           · next rid hRid =>
             split
             · next hG =>
-              simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
-              obtain ⟨hF, hG⟩ := hG
+              simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hG
+              obtain ⟨⟨⟨hF, hNC⟩, hRS⟩, hDN⟩ := hG
+              obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
+              rw [hRid] at hD
               split
               · next rt hRT =>
                 split
@@ -5318,7 +5311,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                   obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallTakeCapsTransfer_delivered st
                     epId ep tid rid executingCore s sTcb rt capAddr mi
                     ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT hG hR hLen hF
+                    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT hNC hRS hDN hD hR hLen hF
                   unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
                   simp only [hRid, h1, h2]
                   rw [h3]
@@ -5336,7 +5329,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                     obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallTakeCapsTransferLong_delivered
                       st epId ep tid rid executingCore s sTcb rt capAddr mi
                       ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT hG hR hGt
+                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT hNC hRS hDN hD hR hGt
                       (overflowWordsRead_spec hn hOk) hF
                     unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
                     simp only [hRid, h1, h2]
@@ -5347,6 +5340,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
               · next hG =>
                   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
                   obtain ⟨hF, hG⟩ := hG
+                  obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
                   split
                   · next rt hRT =>
                     split
@@ -5355,7 +5349,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                       obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallNoLinkTakeCapsTransfer_delivered st
                         epId ep tid (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb rt capAddr mi
                         ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact hG) hR hLen hF
+                        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact hG) hD hR hLen hF
                       unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
                       simp only [h1, h2]
                       rw [h3]
@@ -5372,7 +5366,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                         obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallNoLinkTakeCapsTransferLong_delivered
                           st epId ep tid (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb rt capAddr mi
                           ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                          ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact hG) hR hGt
+                          ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact hG) hD hR hGt
                           (overflowWordsRead_spec hn hOk) hF
                         unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
                         simp only [h1, h2]
@@ -5385,6 +5379,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
             · next hG =>
                 simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
                 obtain ⟨hF, hG⟩ := hG
+                obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
                 split
                 · next rt hRT =>
                   split
@@ -5393,7 +5388,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                     obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallNoLinkTakeCapsTransfer_delivered st
                       epId ep tid (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb rt capAddr mi
                       ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact hG) hR hLen hF
+                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact hG) hD hR hLen hF
                     unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
                     simp only [h1, h2]
                     rw [h3]
@@ -5410,7 +5405,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                       obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallNoLinkTakeCapsTransferLong_delivered
                         st epId ep tid (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb rt capAddr mi
                         ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact hG) hR hGt
+                        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact hG) hD hR hGt
                         (overflowWordsRead_spec hn hOk) hF
                       unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
                       simp only [h1, h2]

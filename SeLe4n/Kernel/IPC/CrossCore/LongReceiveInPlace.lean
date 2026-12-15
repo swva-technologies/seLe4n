@@ -788,6 +788,56 @@ theorem receiveCallNoLinkTake_dequeuedNoCall (st : SystemState) (endpointId : Se
   simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hT3s]
   rfl
 
+/-- **The no-link take that succeeds is the written take**: asking only the
+caller's shape and that the specification's receive succeeded (`hD`), the
+receive is the written take (`receiveCallNoLinkTake_ok_eq`) and the hand-off
+finds no caller dequeued.  The receiver may be the caller. -/
+theorem receiveCallNoLinkTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
+    (ep : Endpoint) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
+    (core : CoreId) (s d0 : SeLe4n.ThreadId) (sTcb : TCB) (sgi0 : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : callerLinksNoReply sTcb replyId.isSome = true)
+    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0))) :
+    endpointReceiveDualOnCore endpointId receiver replyId core st =
+        (receiveCallNoLinkTakeState st endpointId s sTcb receiver, .ok (s, none)) ∧
+      rendezvousDequeuedCall (receiveCallNoLinkTakeState st endpointId s sTcb receiver) s =
+        false := by
+  have hEp : st.getEndpoint? endpointId = some ep :=
+    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
+  have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  obtain ⟨rfl, rfl, hS0, ⟨t0, hP⟩, -⟩ :=
+    receiveCallNoLinkTake_ok_eq (receiver := receiver) hEp hH hTs hNC hD
+  refine ⟨by rw [hD, hS0], ?_⟩
+  unfold receiveCallNoLinkTakeState
+  generalize storePopHead st endpointId false d0 sTcb.queueNext = P at *
+  generalize blockedSenderMessage P d0 sTcb = msg
+  have hRes : d0.isReserved = false := by
+    unfold lookupTcb at hP; cases h : d0.isReserved <;> simp_all
+  have hPs := getTcb?_of_lookupTcb _ _ _ hP
+  have hXs : ((P.updateTcb d0 receiverReady).updateTcb d0 (TCB.inactiveAfterCall true)).getTcb?
+      d0 = some (TCB.inactiveAfterCall true (receiverReady t0)) := by
+    rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.mapTcbInPlace_getTcb?_self,
+      SystemState.updateTcb_eq_mapTcbInPlace, SystemState.mapTcbInPlace_getTcb?_self, hPs]
+    rfl
+  generalize (P.updateTcb d0 receiverReady).updateTcb d0 (TCB.inactiveAfterCall true) = X at *
+  by_cases hd : receiver = d0
+  · have hL : lookupTcb (X.updateTcb receiver (callReceiverTcb msg)) d0 =
+        (X.getTcb? d0).map (callReceiverTcb msg) := by
+      simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
+      rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
+        if_pos hd]
+    unfold rendezvousDequeuedCall
+    rw [hL]
+    cases X.getTcb? d0 <;> simp [callReceiverTcb]
+  · have hL : lookupTcb (X.updateTcb receiver (callReceiverTcb msg)) d0 = X.getTcb? d0 := by
+      simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
+      rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
+        if_neg hd]
+    unfold rendezvousDequeuedCall
+    rw [hL, hXs]
+    rfl
+
 /-- **The receive's no-link take, delivered**: the caller popped, stored `.ready`
 and made `Inactive` (none of its registers written, as seL4's `receiveIPC`), the
 receiver made ready, and the six words of the delivered frame -- read from the

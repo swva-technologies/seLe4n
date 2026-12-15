@@ -993,6 +993,39 @@ theorem receiveCallTakeState_callerBlocked (st : SystemState) (endpointId : SeLe
     SystemState.mapTcbInPlace_getTcb?_self, hP]
   simp [callCallerTcb]
 
+/-- **The linked take that succeeds is the written take**: asking only the
+caller's shape, that the receiver is another thread and that the
+specification's receive succeeded (`hD`), the receive is the written take
+(`receiveCallTake_ok_eq`), the caller is left blocked on the reply, every
+thread keeps its SchedContext binding, and both threads are unreserved. -/
+theorem receiveCallTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
+    (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (core : CoreId)
+    (s d0 : SeLe4n.ThreadId) (sTcb : TCB) (sgi0 : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0))) :
+    let S4 := receiveCallTakeState st endpointId s sTcb receiver rid
+    endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S4, .ok (s, none)) ∧
+      (S4.getTcb? s).map TCB.ipcState = some (.blockedOnReply endpointId (some receiver)) ∧
+      (S4.getTcb? s).map TCB.schedContextBinding = (st.getTcb? s).map TCB.schedContextBinding ∧
+      (S4.getTcb? receiver).map TCB.schedContextBinding =
+        (st.getTcb? receiver).map TCB.schedContextBinding ∧
+      s.isReserved = false ∧ receiver.isReserved = false := by
+  intro S4
+  have hEp : st.getEndpoint? endpointId = some ep :=
+    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
+  have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  obtain ⟨rfl, rfl, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+    receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hD
+  have hSRes : d0.isReserved = false := by
+    unfold lookupTcb at hP; cases h : d0.isReserved <;> simp_all
+  exact ⟨by rw [hD, hS0],
+    receiveCallTakeState_callerBlocked st endpointId d0 sTcb receiver rid t0
+      (getTcb?_of_lookupTcb _ _ _ hP) hRS,
+    receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid d0,
+    receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid receiver, hSRes, hRRes⟩
+
 /-- **The receive's take of a queued caller, in place**: under
 `receiveCallTakesInPlace` the specification's receive commits
 `receiveCallTakeState`, the caller left blocked on the reply holding its
