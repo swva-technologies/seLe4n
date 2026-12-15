@@ -143,6 +143,115 @@ theorem receiveTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (ep :
       (hL3 hLR)
   rw [hM4]
 
+/-- A thread write keeps every projection its update keeps, at every thread. -/
+theorem getTcb?_updateTcb_map {α : Type} (p : TCB → α) (X : SystemState)
+    (y r : SeLe4n.ThreadId) (f : TCB → TCB) (hf : ∀ t, p (f t) = p t) :
+    ((X.updateTcb y f).getTcb? r).map p = (X.getTcb? r).map p := by
+  rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace]
+  split
+  · rw [Option.map_map]
+    congr 1
+    funext t
+    exact hf t
+  · rfl
+
+/-- An object rewrite that leaves threads as they are and makes no thread
+leaves every thread's record. -/
+theorem getTcb?_modifyObject_eq (X : SystemState) (k : SeLe4n.ObjId)
+    (g : KernelObject → KernelObject) (r : SeLe4n.ThreadId)
+    (hT : ∀ t, g (.tcb t) = .tcb t) (hN : ∀ o t, g o = .tcb t → o = .tcb t) :
+    (X.modifyObject k g).getTcb? r = X.getTcb? r := by
+  unfold SystemState.modifyObject
+  cases h : X.objects[k]? with
+  | none => rw [ObjectStore.modify_of_getElem?_none h]
+  | some o =>
+    rw [ObjectStore.modify_of_getElem? h]
+    have hF := ObjectStore.findsKey_of_getElem? h
+    unfold SystemState.getTcb?
+    by_cases e : k = r.toObjId
+    · subst e
+      simp only [ObjectStore.getElem?_insert_self_of_findsKey _ hF, h]
+      cases o with
+      | tcb t => rw [hT]
+      | _ =>
+        split
+        · next t' h' => cases hN _ _ (Option.some.inj h')
+        · rfl
+    · simp only [ObjectStore.getElem?_insert_ne_of_findsKey _ _ hF e]
+
+/-- The pop written in place keeps every projection its two thread writes
+keep, at every thread. -/
+theorem getTcb?_storePopHead_map {α : Type} (p : TCB → α) (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (head : SeLe4n.ThreadId)
+    (next : Option SeLe4n.ThreadId) (r : SeLe4n.ThreadId)
+    (h1 : ∀ t, p (tcbAsQueueHead t) = p t) (h2 : ∀ t, p (tcbOffQueue t) = p t) :
+    ((storePopHead st endpointId isReceiveQ head next).getTcb? r).map p =
+      (st.getTcb? r).map p := by
+  unfold storePopHead
+  dsimp only
+  rw [getTcb?_updateTcb_map _ _ _ _ _ h2]
+  have hM : (st.modifyObject endpointId
+      (popEndpoint isReceiveQ (ThreadId.linkCode next))).getTcb? r = st.getTcb? r :=
+    getTcb?_modifyObject_eq _ _ _ _ (fun _ => rfl) (fun o t h => by
+      cases o with
+      | endpoint e =>
+        unfold popEndpoint at h
+        revert h
+        generalize ThreadId.linkCode next = c
+        cases isReceiveQ <;> rcases c with _ | c <;> simp
+      | tcb t' => exact h
+      | _ => cases h)
+  cases next with
+  | none => rw [hM]
+  | some n => rw [getTcb?_updateTcb_map _ _ _ _ _ h1, hM]
+
+/-- The reply object linked to its caller leaves every thread's record. -/
+theorem getTcb?_modifyObject_replyWithCaller (X : SystemState) (rid : SeLe4n.ReplyId)
+    (c r : SeLe4n.ThreadId) :
+    (X.modifyObject rid.toObjId (replyWithCaller c)).getTcb? r = X.getTcb? r :=
+  getTcb?_modifyObject_eq _ _ _ _ (fun _ => rfl) (fun o t h => by
+    cases o with
+    | tcb t' => exact h
+    | _ => cases h)
+
+/-- **A reply link that succeeds is the link written in place**: the reply
+object takes its caller, then the caller takes the reply, each in its slot.
+The link refuses a caller already holding a reply object, so its success says
+the caller held none. -/
+theorem linkCallerReply_ok_written {X Y : SystemState} {caller : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} (h : SystemState.linkCallerReply caller rid X = .ok ((), Y)) :
+    Y = (X.modifyObject rid.toObjId (replyWithCaller caller)).updateTcb caller
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) := by
+  unfold SystemState.linkCallerReply SystemState.linkReply at h
+  cases hR : X.getReply? rid with
+  | none => rw [hR] at h; cases h
+  | some r =>
+    rw [hR] at h
+    have hO := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
+    by_cases hF : (r.isFree && !rid.isReserved) = true
+    · simp only [hF, ↓reduceIte] at h
+      rw [storeObject_eq_of_leaves
+        (obj := .reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) }) (by
+          unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hO]; rfl)] at h
+      simp only [] at h
+      have hM : X.modifyObject rid.toObjId (replyWithCaller caller) =
+          { X with objects := (X.objects.insert rid.toObjId
+              (.reply { r with callerCode := SeLe4n.ThreadId.linkCode (some caller) })) } := by
+        unfold SystemState.modifyObject
+        rw [ObjectStore.modify_of_getElem? hO]
+        rfl
+      rw [hM]
+      split at h
+      · cases h
+      · rename_i t hT
+        split at h
+        · rw [storeObject_eq_storedState] at h
+          cases h
+          exact storedState_tcb_eq_updateTcb hT
+            (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
+        · cases h
+    · simp only [hF, Bool.false_eq_true, ↓reduceIte] at h; cases h
+
 /-- The sender a receive takes is no caller: seL4's `receiveIPC` makes it ready
 and wakes it. -/
 @[inline] def senderNotCaller (sTcb : TCB) : Bool :=
@@ -157,6 +266,22 @@ and wakes it. -/
   match sTcb.ipcState with
   | .blockedOnCall _ => !((sTcb.ipcCanGrant || sTcb.ipcCanGrantReply) && suppliesReply)
   | _ => false
+
+/-- The caller a receive takes is linked to the reply: its cap grants `Grant`
+or `GrantReply` and the receive supplies a reply object. -/
+@[inline] def callerLinksReply (sTcb : TCB) (suppliesReply : Bool) : Bool :=
+  match sTcb.ipcState with
+  | .blockedOnCall _ => (sTcb.ipcCanGrant || sTcb.ipcCanGrantReply) && suppliesReply
+  | _ => false
+
+/-- The take of a caller lends no SchedContext: read on the entry state, the
+receiver a thread holding one, or neither the receiver nor the caller holding
+one (`callDonatesNothing`). -/
+@[inline] def callLendsNothing (st : SystemState) (receiver : SeLe4n.ThreadId) (sTcb : TCB) :
+    Bool :=
+  match st.getTcb? receiver with
+  | some rt => callDonatesNothing sTcb rt
+  | none => false
 
 /-- **A receive that takes a blocked plain sender and succeeds wrote the take
 in place**: the sender popped, made ready and woken, then the receiver made
@@ -671,6 +796,89 @@ def receiveCallTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
       receiver (callReceiverTcb (blockedSenderMessage
         (storePopHead st endpointId false s sTcb.queueNext) s sTcb))).linkReplyWaiter
       s receiver
+
+/-- **A receive that takes a caller it links to the reply and succeeds wrote
+the linked take in place** (`receiveCallTakeState`): no in-place guard is asked,
+as `receiveTake_ok_eq`; the link's success says the reply was free and the
+caller held no reply object. -/
+theorem receiveCallTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
+    {ep : Endpoint} {receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
+    {core : CoreId} {s d : SeLe4n.ThreadId} {sTcb : TCB} {sgi : Option (CoreId × SgiKind)}
+    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendQ.head = some s)
+    (hT : st.getTcb? s = some sTcb)
+    (hNC : callerLinksReply sTcb true = true)
+    (h : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S, .ok (d, sgi))) :
+    d = s ∧ sgi = none ∧ S = receiveCallTakeState st endpointId s sTcb receiver rid ∧
+      (∃ t, lookupTcb (storePopHead st endpointId false s sTcb.queueNext) s = some t) ∧
+      receiver.isReserved = false := by
+  unfold endpointReceiveDualOnCore at h
+  rw [hE] at h
+  simp only [hH] at h
+  split at h
+  · cases h
+  · rename_i s' t' P' hPop
+    obtain ⟨hT', hP'⟩ := popHead_ok_eq hPop
+    have hs : s' = s := by
+      have := popHead_ok_head ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hPop
+      simp only [Bool.false_eq_true, ↓reduceIte, hH] at this
+      exact (Option.some.inj this).symm
+    subst hs
+    rw [hT] at hT'; cases hT'
+    subst hP'
+    rw [if_pos (by revert hNC; unfold callerLinksReply; cases sTcb.ipcState <;> simp),
+      if_pos (by
+        revert hNC; unfold callerLinksReply; cases sTcb.ipcState <;>
+          cases sTcb.ipcCanGrant <;> cases sTcb.ipcCanGrantReply <;> simp)] at h
+    split at h
+    · cases h
+    · rename_i S2 hS2
+      split at h
+      · cases h
+      · rename_i SL hL
+        split at h
+        · rename_i S4 hS4
+          cases h
+          have l2 := modifyTcb_ok_lookup hS2
+          obtain ⟨_, l4⟩ := modifyTcb_ok_lookup hS4
+          have hRR : receiver.isReserved = false := by
+            unfold lookupTcb at l4; cases h : receiver.isReserved <;> simp_all
+          have e2 := modifyTcb_ok_eq hS2
+          have eL := linkCallerReply_ok_written hL
+          have e4 := modifyTcb_ok_eq hS4
+          subst e2 eL e4
+          exact ⟨rfl, rfl, rfl, l2, hRR⟩
+        · cases h
+
+/-- **The linked take keeps every thread's SchedContext binding**: no write
+of the take moves one, so the hand-off reads the bindings of the entry state. -/
+theorem receiveCallTakeState_bindings (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (r : SeLe4n.ThreadId) :
+    ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? r).map
+        TCB.schedContextBinding = (st.getTcb? r).map TCB.schedContextBinding := by
+  unfold receiveCallTakeState
+  rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.schedContextBinding
+    ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _).getTcb? r),
+    getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl), getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
+    getTcb?_modifyObject_replyWithCaller, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl)]
+  exact getTcb?_storePopHead_map _ _ _ _ _ _ _ (by intro _; rfl) (by intro _; rfl)
+
+/-- **The linked take leaves its caller blocked on the reply** when the
+receiver is another thread. -/
+theorem receiveCallTakeState_callerBlocked (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (t0 : TCB) (hP : (storePopHead st endpointId false s sTcb.queueNext).getTcb? s = some t0)
+    (hRS : receiver ≠ s) :
+    ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s).map TCB.ipcState =
+      some (.blockedOnReply endpointId (some receiver)) := by
+  unfold receiveCallTakeState
+  rw [TCB.map_proj_eq_of_map_withoutRunLinks_eq TCB.ipcState
+    ((SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ _ _).getTcb? s),
+    SystemState.updateTcb_eq_mapTcbInPlace _ receiver, SystemState.getTcb?_mapTcbInPlace,
+    if_neg hRS, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
+    getTcb?_modifyObject_replyWithCaller, SystemState.updateTcb_eq_mapTcbInPlace,
+    SystemState.mapTcbInPlace_getTcb?_self, hP]
+  simp [callCallerTcb]
 
 /-- **The receive's take of a queued caller, in place**: under
 `receiveCallTakesInPlace` the specification's receive commits

@@ -4789,7 +4789,8 @@ other rendezvous goes through the specification
           | .call _ mi =>
             match SeLe4n.ReplyId.ofLinkCode replyCode with
             | some rid =>
-              if !sTcb.ipcFaultSend && receiveCallTakesInPlace st epId tid s sTcb rid then
+              if !sTcb.ipcFaultSend && callerLinksReply sTcb true && tid != s &&
+                  callLendsNothing st tid sTcb then
                 done (performReceiveCallDelivered st epId s sTcb.queueNextCode tid rid
                   executingCore sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
                   sTcb.ipcBadged)
@@ -5124,16 +5125,21 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
           · next rid hRid =>
             split
             · next hG =>
-              simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
-              obtain ⟨hF, hG⟩ := hG
-              obtain ⟨h1, h2, h3⟩ := receiveCallTake_delivered st epId ep tid rid
-                executingCore s sTcb capAddr mi
-                ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hG hF hR
-              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-              simp only [hRid, h1, h2,
-                CapTransferSummary.capInfo_empty]
-              rw [h3]
+              simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hG
+              obtain ⟨⟨⟨hF, hNC⟩, hRS⟩, hDN⟩ := hG
+              rw [h]
+              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+              rw [hRid] at h
+              split at h
+              · rename_i S1 d summary sgi h1
+                split at h
+                · cases h
+                · rename_i S2 h2
+                  cases h
+                  rw [receiveCallTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d sTcb
+                    capAddr mi summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
+                    hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hRS hDN hF hR h1 h2]
+              · cases h
             · split
               · next hG =>
                 simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
