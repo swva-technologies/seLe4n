@@ -4698,9 +4698,12 @@ delivered in place, both home cores read off the pre-state
 (`performReceiveCallDonatingDelivered`, `receiveCallDonatingTake_delivered`).  A
 caller the receive links to no reply -- its cap grants neither `Grant` nor
 `GrantReply`, or the receive supplies no reply object -- is delivered and left
-`Inactive` in place, as seL4's `receiveIPC` (`receiveCallNoLinkTakesInPlace`,
-`performReceiveCallNoLinkDelivered`, `receiveCallNoLinkTake_delivered`).  Any
-other rendezvous goes through the specification
+`Inactive` in place, as seL4's `receiveIPC` (`callerLinksNoReply`,
+`performReceiveCallNoLinkDelivered`, `receiveCallNoLinkTake_delivered_ok`).  A
+long send or call whose overflow slots all read is delivered the same way, its
+overflow words copied between the IPC buffers (`receiveTakeLong_delivered_ok`,
+`receiveCallLongTake_delivered_ok`, `receiveCallNoLinkTakeLong_delivered_ok`).
+Any other rendezvous goes through the specification
 (`endpointReceiveTakeR_of_ok`). -/
 @[inline] def endpointReceiveTakeG {β : Type} (done : SystemState → β) (fallback : SystemState → β)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
@@ -4760,11 +4763,11 @@ other rendezvous goes through the specification
             match SeLe4n.ReplyId.ofLinkCode replyCode with
             | some rid =>
               if !sTcb.ipcFaultSend && overflowWordsRead st s then
-                if receiveCallTakesInPlace st epId tid s sTcb rid then
+                if callerLinksReply sTcb true && tid != s && callLendsNothing st tid sTcb then
                   done (performReceiveCallDeliveredLong st epId s sTcb.queueNextCode tid rid
                     executingCore sTcb.registerContext mi.length
                     (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-                else if receiveCallNoLinkTakesInPlace st epId tid s sTcb true then
+                else if callerLinksNoReply sTcb true then
                   let rf := sTcb.registerContext
                   done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
                     mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -4775,8 +4778,7 @@ other rendezvous goes through the specification
                 else fallback st
               else fallback st
             | none =>
-              if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb false &&
-                  overflowWordsRead st s then
+              if !sTcb.ipcFaultSend && callerLinksNoReply sTcb false && overflowWordsRead st s then
                 let rf := sTcb.registerContext
                 done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
                   mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -5083,25 +5085,38 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                 rw [h116]; rw [h120] at hMax; omega
               split
               · next hG =>
-                obtain ⟨h1, h2, h3⟩ := receiveCallLongTake_delivered st epId ep tid rid
-                  executingCore s sTcb capAddr mi
-                  ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                  ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hG hF hR
-                  (overflowWordsRead_spec hn hOk)
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-                simp only [hRid, h1, h2,
-                  CapTransferSummary.capInfo_empty]
-                rw [h3]
+                simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hG
+                obtain ⟨⟨hNC, hRS⟩, hDN⟩ := hG
+                rw [h]
+                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                rw [hRid] at h
+                split at h
+                · rename_i S1 d summary sgi h1
+                  split at h
+                  · cases h
+                  · rename_i S2 h2
+                    cases h
+                    rw [receiveCallLongTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
+                      sTcb capAddr mi summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
+                      hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hRS hDN hF hR
+                      (overflowWordsRead_spec hn hOk) h1 h2]
+                · cases h
               · split
                 · next hG =>
-                    obtain ⟨h1, h2, h3⟩ := receiveCallNoLinkTakeLong_delivered st epId ep tid
-                      (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb capAddr mi
-                      ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG)
-                      hF hR (overflowWordsRead_spec hn hOk)
-                    unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-                    simp only [h1, h2, CapTransferSummary.capInfo_empty]
-                    rw [h3]
+                  rw [h]
+                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                  split at h
+                  · rename_i S1 d summary sgi h1
+                    split at h
+                    · cases h
+                    · rename_i S2 h2
+                      cases h
+                      rw [receiveCallNoLinkTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore
+                        s d sTcb capAddr mi summary sgi
+                        ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
+                        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF
+                        hR (overflowWordsRead_spec hn hOk) h1 h2]
+                  · cases h
                 · rfl
             · rfl
           · next hRid =>
@@ -5115,14 +5130,20 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                   have h116 : Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
                   have h120 : maxMessageRegisters = 120 := rfl
                   rw [h116]; rw [h120] at hMax; omega
-                obtain ⟨h1, h2, h3⟩ := receiveCallNoLinkTakeLong_delivered st epId ep tid
-                  (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb capAddr mi
-                  ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                  ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF hR
-                  (overflowWordsRead_spec hn hOk)
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-                simp only [h1, h2, CapTransferSummary.capInfo_empty]
-                rw [h3]
+                rw [h]
+                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                split at h
+                · rename_i S1 d summary sgi h1
+                  split at h
+                  · cases h
+                  · rename_i S2 h2
+                    cases h
+                    rw [receiveCallNoLinkTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore
+                      s d sTcb capAddr mi summary sgi
+                      ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
+                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF
+                      hR (overflowWordsRead_spec hn hOk) h1 h2]
+                · cases h
             · rfl
         · next capAddr mi hR =>
           split
