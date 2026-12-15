@@ -115,8 +115,6 @@ reading the binding reciprocity states its codes in
 
 @[simp] theorem optCode_none : optCode none = 0 := rfl
 
-theorem optCode_some (o : ObjId) : optCode (some o) = o.val + 1 := rfl
-
 /-- The object a link word stands for, as seL4 stores a pointer: none at `0`
 (the reserved id, `isReserved`, never names an object), the object with that
 id otherwise.  The word is read with no arithmetic (`ThreadId.ofLinkCode`'s
@@ -125,17 +123,6 @@ twin). -/
   if n = 0 then none else some ⟨n⟩
 
 @[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
-
-@[simp] theorem ofLinkCode_eq_none_iff (n : Nat) : ofLinkCode n = none ↔ n = 0 := by
-  unfold ofLinkCode; split <;> simp_all
-
-theorem ofLinkCode_eq_some_iff (n : Nat) (o : ObjId) :
-    ofLinkCode n = some o ↔ n = o.val ∧ n ≠ 0 := by
-  rcases o with ⟨k⟩
-  unfold ofLinkCode
-  by_cases h : n = 0
-  · subst h; simp
-  · rw [if_neg h]; simp [h]
 
 /-- Two link words standing for one object are the same word. -/
 theorem ofLinkCode_inj {a b : Nat} (h : ofLinkCode a = ofLinkCode b) : a = b := by
@@ -701,12 +688,6 @@ are stored this way, so writing a present link allocates nothing). -/
   | 0 => none
   | k + 1 => some ⟨k⟩
 
-@[simp] theorem ofOptCode_optCode (o : Option SchedContextId) : ofOptCode (optCode o) = o := by
-  cases o <;> rfl
-
-@[simp] theorem optCode_ofOptCode (n : Nat) : optCode (ofOptCode n) = n := by
-  cases n <;> rfl
-
 @[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
 
 /-- A link to a scheduling context as one word, as seL4 stores a pointer: `0`
@@ -723,9 +704,6 @@ otherwise. -/
 
 @[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
 
-@[simp] theorem ofLinkCode_eq_none_iff (n : Nat) : ofLinkCode n = none ↔ n = 0 := by
-  unfold ofLinkCode; split <;> simp_all
-
 theorem ofLinkCode_eq_some_iff (n : Nat) (s : SchedContextId) :
     ofLinkCode n = some s ↔ n ≠ 0 ∧ n = s.val := by
   rcases s with ⟨k⟩
@@ -739,12 +717,6 @@ theorem ofLinkCode_eq_some_iff (n : Nat) (s : SchedContextId) :
 @[simp] theorem ofLinkCode_val (s : SchedContextId) (h : s.val ≠ 0) :
     ofLinkCode s.val = some s := by
   rw [ofLinkCode_eq_some_iff]; exact ⟨h, rfl⟩
-
-/-- No context link names the reserved id. -/
-@[simp] theorem ofLinkCode_ne_reserved (n : Nat) : ofLinkCode n ≠ some ⟨0⟩ := by
-  unfold ofLinkCode; split
-  · simp
-  · intro h; cases h; simp_all
 
 /-- Whether link word `n` names context `s`, as seL4 stores the pointer: present
 (nonzero; the reserved id `0` is never linked) and equal to its id, compared

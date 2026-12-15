@@ -1164,15 +1164,6 @@ theorem scId?_ofCodes_val_ne_zero {sc owner : Nat} {s : SchedContextId}
 @[simp] theorem scCode_unbound : unbound.scCode = 0 := rfl
 @[simp] theorem scCode_bound (s : SchedContextId) : (bound s).scCode = s.val := rfl
 
-/-- A `.bound` binding's codes read back as that binding once its owner word has
-been simplified to `0` (`ownerCode_bound`), for a context other than the
-reserved id. -/
-theorem ofCodes_scCode_bound {s : SchedContextId} (h : s.val ≠ 0) :
-    ofCodes (bound s).scCode 0 = bound s := by
-  rcases s with ⟨_ | k⟩
-  · exact absurd rfl h
-  · rfl
-
 @[simp] theorem ofCodes_zero (owner : Nat) : ofCodes 0 owner = .unbound := rfl
 
 @[simp] theorem scCode_ofCodes (sc owner : Nat) : (ofCodes sc owner).scCode = sc := by

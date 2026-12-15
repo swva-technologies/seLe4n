@@ -2956,7 +2956,7 @@ private def runThreadFinaliseChecks : IO Unit := do
   | .error e => assertBool s!"carving a thread and a scheduling context and binding them succeeds (got {repr e})" false
   | .ok st => do
     assertBool "setup: the carved thread is bound to the carved scheduling context"
-      (scCodeOf st 960 == some 962)
+      (scCodeOf st 960 == some 961)
     match runAll st [decodeDelete 13] with
     | .error e => assertBool s!"deleting the bound scheduling context's last capability succeeds (got {repr e})" false
     | .ok st1 =>
@@ -2985,7 +2985,7 @@ private def runThreadFinaliseChecks : IO Unit := do
     | .error e => assertBool s!"resuming the bound thread succeeds (got {repr e})" false
     | .ok stR => do
       assertBool "setup: the resumed bound thread is queued on some core"
-        (runnableOnSomeCore stR ⟨960⟩ && scCodeOf stR 960 == some 962)
+        (runnableOnSomeCore stR ⟨960⟩ && scCodeOf stR 960 == some 961)
       match runAll stR [decodeDelete 13] with
       | .error e => assertBool s!"deleting a queued thread's scheduling context's last capability succeeds (got {repr e})" false
       | .ok st1 =>
@@ -3371,7 +3371,7 @@ private def runReplyFinaliseChecks : IO Unit := do
           -- holder; the server holds it on loan from the caller.
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
               { sc with scReply := some ⟨961⟩, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
-            { t with scBindingScCode := 964, scBindingOwnerCode := 960 }
+            { t with scBindingScCode := 963, scBindingOwnerCode := 960 }
           assertBool "setup: the server holds the context on loan from the caller, and the reply heads its stack"
             ((stL.getSchedContext? ⟨963⟩).map (fun sc => sc.scReply == some ⟨961⟩ && sc.boundThreadCode == 962) == some true &&
               (stL.getTcb? ⟨962⟩).map (·.schedContextBinding) == some (.donated ⟨963⟩ ⟨960⟩))
@@ -3440,7 +3440,7 @@ private def runReplyFinaliseChecks : IO Unit := do
         | .ok ((), stH) => do
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
               { sc with scReply := some ⟨961⟩, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
-            { t with scBindingScCode := 964, scBindingOwnerCode := 960 }
+            { t with scBindingScCode := 963, scBindingOwnerCode := 960 }
           assertBool "setup: the server holds the caller's context on loan, and the caller's reply heads its stack"
             ((stL.getTcb? ⟨962⟩).map (·.schedContextBinding) == some (.donated ⟨963⟩ ⟨960⟩) &&
               (stL.getTcb? ⟨960⟩).map (·.replyObjectCode) == some 961)
@@ -3579,7 +3579,7 @@ private def runReplyWaiterFinaliseChecks : IO Unit := do
         | .ok ((), stH) => do
           let stL := (stH.updateSchedContext ⟨963⟩ fun sc =>
               { sc with scReply := some ⟨961⟩, boundThreadCode := 962 }).updateTcb ⟨962⟩ fun t =>
-            { t with scBindingScCode := 964, scBindingOwnerCode := 960 }
+            { t with scBindingScCode := 963, scBindingOwnerCode := 960 }
           assertBool "setup: the server borrows the lender's context and has two waiters"
             ((stL.getTcb? ⟨962⟩).map (fun t => t.schedContextBinding == .donated ⟨963⟩ ⟨960⟩ &&
               t.replyWaitersCount == 2) == some true)

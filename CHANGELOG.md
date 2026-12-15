@@ -1,3 +1,43 @@
+## v0.37.153 — Notification and scheduling-context bindings store the id, 0 for none (WS-SX SX53.3, sentinel link codes)
+
+The sixth part of the sentinel-link-codes row (the owner's card of
+2026-12-13, "Sentinel codes first"). Each link below now holds the object's
+id itself, 0 meaning none as seL4's `NULL`, so no reading adds or subtracts
+one; id 0 is refused wherever one of these links is made.
+
+- **The notification binding.** `TCB.boundNotificationCode` and
+  `SchedContext.notificationCode` store the notification's id.
+  `bindNotification` and `schedContextBindNotification` refuse notification
+  id 0 (`illegalState`), their admission and in-place checks testing the word;
+  `ObjId.ofLinkCode`, `ObjId.linkIs` and `ObjId.ofLinkCode_inj` replace
+  `ObjId.ofOptCode`.
+- **The scheduling-context binding.** `TCB.scBindingScCode` stores the
+  context's id; `SchedContextBinding.ofCodes` reads 0 as unbound, so no binding
+  names context 0. The live binds take their context from a `ValidObjId`, which
+  is never 0; the unheld donation pop (`returnUnheldSchedContext`) refuses
+  context 0 (`illegalState`), checked after the bound-thread check so its
+  compiled form is unchanged. The call and reply-receive donation gates
+  (`callDonationReady`, `callerContextReady`) and `receiveCallDonatesPastPop`
+  read the id.
+- **The reply frame's head context.** `replyHeadContextCode` returns the
+  context's id, compared directly against the caller's binding word.
+- **The notification's context link.** `Notification.schedContextCode` stores
+  the context's id; the frozen notification bind refuses context or
+  notification id 0. `maybeDonateSchedContextFast` and
+  `maybeReturnSchedContextFast` lose their 2^62 guard and specification
+  fallback. The information-flow projection reads the link through
+  `SchedContextId.ofLinkCode` (`scWordShown_val`, `scWordShown_val_of_hidden`).
+- **Statements.** Reciprocity statements keep their offset form through proof
+  views that write `optCode (ofLinkCode code)` out. Three census theorems gain
+  a nonzero-id hypothesis: `donateSchedContext_ok_server_donated`,
+  `schedContextBind_output_bidirectional` and
+  `returnDonationToCancelledCaller_leaves_donated_at_depth_two`.
+  `schedContextId_eq_of_succ` is deleted (`SchedContextId.eq_of_linkIs_val`).
+- **Pins.** No-allocation census: rows 1,062 to 1,020, bignum 8,289 to 8,015
+  (shrink only); fresh 1,014 and state holds 2,361 unchanged. Tier 3 anchors
+  over the cancel-all unbind admission and the notification return's
+  performed step read the id.
+
 ## v0.37.152 — Core words name the core, priorities are stored as themselves (WS-SX SX53.3, sentinel link codes)
 
 The fifth part of the sentinel-link-codes row (the owner's card of

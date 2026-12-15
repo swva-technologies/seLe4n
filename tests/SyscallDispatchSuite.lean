@@ -1261,7 +1261,7 @@ private def boundNotificationEntry (bound : Nat) : SeLe4n.Platform.Boot.ObjectEn
 
 /-- Witness thread `id` bound to the notification at id `3`. -/
 private def boundWitnessEntry (id : Nat) : SeLe4n.Platform.Boot.ObjectEntry :=
-  { id := ⟨id⟩, obj := .tcb { witnessTcb id with boundNotificationCode := 4 },
+  { id := ⟨id⟩, obj := .tcb { witnessTcb id with boundNotificationCode := 3 },
     hSlots := fun _ h => KernelObject.noConfusion h,
     hMappings := fun _ h => KernelObject.noConfusion h }
 
@@ -1356,13 +1356,13 @@ private def bootRefusesUnequalBindingPairs : IO Unit := do
         [ witnessEntry lower, tcbEntryAt upper t, schedContextEntryAt 3 c,
           notificationEntryAt upperNtfn n ] }
   let pairs : List (String × SeLe4n.Platform.Boot.PlatformConfig) :=
-    [ ("thread_bound", cfgOf { witnessTcb upper with scBindingScCode := 4 } sc ntfn),
+    [ ("thread_bound", cfgOf { witnessTcb upper with scBindingScCode := 3 } sc ntfn),
       ("thread_lent", cfgOf
-          { witnessTcb upper with scBindingScCode := 4, scBindingOwnerCode := lower } sc ntfn),
+          { witnessTcb upper with scBindingScCode := 3, scBindingOwnerCode := lower } sc ntfn),
       ("context_bound", cfgOf (witnessTcb upper)
           { sc with boundThreadCode := upper }
           ntfn),
-      ("notification_bound", cfgOf (witnessTcb upper) sc { ntfn with schedContextCode := 4 }) ]
+      ("notification_bound", cfgOf (witnessTcb upper) sc { ntfn with schedContextCode := 3 }) ]
   for (name, cfg) in pairs do
     match ← bootAndInitialiseFromPlatform cfg ctx with
     | Except.error e =>
@@ -1991,13 +1991,13 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
     (st'.getSchedContext? scId).any (fun sc => decide (sc.notification = none)) &&
       (st'.getNotification? nA).any (fun n => decide (n.schedContext = none)) &&
       (st'.getSchedContext? scId).any (fun sc => decide (sc.boundThread = none))
-  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt 0 (nA.val + 1)) with
+  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt 0 nA.val) with
   | .ok ((), st') =>
       expect "scunbind_no_thread_unbinds_the_notification" (unlinked st')
         "a context bound to no thread is unbound from its notification, both ends"
   | .error e =>
       failLine "scunbind_no_thread_unbinds_the_notification" s!"unexpected refusal: {repr e}"
-  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt other.val (nA.val + 1)) with
+  match dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt other.val nA.val) with
   | .ok ((), st') =>
       expect "scunbind_thread_and_notification" (unlinked st')
         "the context's thread and its notification are both unbound"
@@ -2025,8 +2025,8 @@ private def finalise_clears_notification_link : IO Unit := do
   let st : SystemState := mkState [
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
         notificationCode := nA.val }),
-      (nA, .notification (ntfn (scId.val + 1))),
-      (nB, .notification (ntfn (scId.val + 1)))]
+      (nA, .notification (ntfn scId.val)),
+      (nB, .notification (ntfn scId.val))]
   let scCode (s : SystemState) : Nat :=
     ((s.getSchedContext? scId).map (·.notificationCode)).getD 999
   let ntCode (s : SystemState) (n : SeLe4n.ObjId) : Nat :=
@@ -2038,7 +2038,7 @@ private def finalise_clears_notification_link : IO Unit := do
   expect "finalise_context_unbinds_its_notification" (scCode stS == 0 && ntCode stS nA == 0)
     "a context's final delete clears its notification's link and its own"
   let stB := SeLe4n.Kernel.finaliseFinalObject (nB.val + 1) st
-  expect "finalise_unnamed_notification_keeps_the_context_link" (scCode stB == nA.val + 1)
+  expect "finalise_unnamed_notification_keeps_the_context_link" (scCode stB == nA.val)
     "a notification its context does not name back leaves the context's link"
 
 /-- seL4-MCS notification scheduling-context donation and return
