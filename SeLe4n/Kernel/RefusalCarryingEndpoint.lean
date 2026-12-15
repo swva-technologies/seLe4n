@@ -4717,13 +4717,13 @@ Any other rendezvous goes through the specification
           if sTcb.ipcFaultSend && sTcb.faultWords.isFault then
             match SeLe4n.ReplyId.ofLinkCode replyCode with
             | some rid =>
-              if receiveCallTakesInPlace st epId tid s sTcb rid then
+              if callerLinksReply sTcb true && tid != s && callLendsNothing st tid sTcb then
                 done (performFaultReceiveDelivered st epId s sTcb.queueNextCode tid rid
                   executingCore (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind
                   sTcb.faultFlag sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp
                   sTcb.faultSp sTcb.faultLr sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2
                   sTcb.faultX3 sTcb.faultX4 sTcb.faultX5 sTcb.faultX6 sTcb.faultX7)
-              else if receiveCallNoLinkTakesInPlace st epId tid s sTcb true then
+              else if callerLinksNoReply sTcb true then
                 done (performFaultReceiveNoLinkDelivered st epId s sTcb.queueNextCode tid
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind
                   sTcb.faultFlag sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp
@@ -4731,7 +4731,7 @@ Any other rendezvous goes through the specification
                   sTcb.faultX3 sTcb.faultX4 sTcb.faultX5 sTcb.faultX6 sTcb.faultX7)
               else fallback st
             | none =>
-              if receiveCallNoLinkTakesInPlace st epId tid s sTcb false then
+              if callerLinksNoReply sTcb false then
                 done (performFaultReceiveNoLinkDelivered st epId s sTcb.queueNextCode tid
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind
                   sTcb.faultFlag sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp
@@ -4995,34 +4995,53 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
           · next rid hRid =>
             split
             · next hG =>
-              obtain ⟨h1, h2, h3⟩ := receiveFaultTake_delivered st epId ep tid rid
-                executingCore s sTcb f
-                ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hG hF hf
-              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-              simp only [hRid, h1, h2,
-                CapTransferSummary.capInfo_empty]
-              rw [h3]
+              simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hG
+              obtain ⟨⟨hNC, hRS⟩, hDN⟩ := hG
+              rw [h]
+              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+              rw [hRid] at h
+              split at h
+              · rename_i S1 d summary sgi h1
+                split at h
+                · cases h
+                · rename_i S2 h2
+                  cases h
+                  rw [receiveFaultTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d sTcb
+                    f summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
+                    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hRS hDN hF hf h1 h2]
+              · cases h
             · split
               · next hG =>
-                  obtain ⟨h1, h2, h3⟩ := receiveFaultNoLinkTake_delivered st epId ep tid
-                    (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb f
-                    ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF hf
-                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-                  simp only [h1, h2, CapTransferSummary.capInfo_empty]
-                  rw [h3]
+                  rw [h]
+                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                  split at h
+                  · rename_i S1 d summary sgi h1
+                    split at h
+                    · cases h
+                    · rename_i S2 h2
+                      cases h
+                      rw [receiveFaultNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore
+                        s d sTcb f summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
+                        hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG)
+                        hF hf h1 h2]
+                  · cases h
               · rfl
           · next hRid =>
             split
             · next hG =>
-                obtain ⟨h1, h2, h3⟩ := receiveFaultNoLinkTake_delivered st epId ep tid
-                  (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb f
-                  ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                  ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF hf
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-                simp only [h1, h2, CapTransferSummary.capInfo_empty]
-                rw [h3]
+                rw [h]
+                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                split at h
+                · rename_i S1 d summary sgi h1
+                  split at h
+                  · cases h
+                  · rename_i S2 h2
+                    cases h
+                    rw [receiveFaultNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore
+                      s d sTcb f summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
+                      hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG)
+                      hF hf h1 h2]
+                · cases h
             · rfl
         split
         · next capAddr mi hR =>

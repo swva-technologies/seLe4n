@@ -7094,7 +7094,7 @@ Every kernel object has a decidable well-formedness predicate:
   words in the TCB (`ThreadFaultWords`, with `TCB.pendingFault` the decoded
   view); delivery to a waiting handler, a queued fault's receive and the reply
   write the handler's and the faulter's cells in place
-  (`faultDeliverHandledWords_eq`, `receiveFaultTake_delivered`,
+  (`faultDeliverHandledWords_eq`, `receiveFaultTake_delivered_ok`,
   `faultReplyTransferChecked_inPlace`); a capability fault is named from the
   decode and lookup the syscall entry ran (`syscallEntryCheckedK_outcome_eq`);
   and the FP/SIMD release captures into the owner's own context, which the

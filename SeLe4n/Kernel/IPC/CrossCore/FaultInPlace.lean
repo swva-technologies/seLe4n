@@ -635,7 +635,7 @@ written into the thread's saved registers (`faultFrameW`), its length counting
 the words past the fourth the thread's IPC buffer takes, and those words
 recorded as user-word stores (`faultOverflowStore`).  Every delivery hands it
 a thread its rendezvous has just made ready (`storeCallRendezvousReady_ready`,
-`storeReceiveCallReady_ready`), so it asks no readiness and builds no message
+`storeReceiveCallReady_ready_of_tcb`), so it asks no readiness and builds no message
 (`deliverFaultFrame_eq`).  Each step reads the words it needs before it
 writes. -/
 @[inline] def deliverFaultFrame (X : SystemState) (r : SeLe4n.ThreadId)
