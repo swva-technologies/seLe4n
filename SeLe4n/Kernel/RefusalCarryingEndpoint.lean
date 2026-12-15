@@ -4491,6 +4491,48 @@ in place (`receiveBlocksInPlace`). -/
        | none => false)
   | none => false
 
+/-- The receiver holds a loaned scheduling context (`preReceiveDonation?`),
+read as a word test on its binding, so no pair is built for it. -/
+@[inline] def receiverHoldsLoan (st : SystemState) (receiver : SeLe4n.ThreadId) : Bool :=
+  match st.getTcb? receiver with
+  | some t =>
+      match t.schedContextBinding with
+      | .donated _ _ => true
+      | _ => false
+  | none => false
+
+theorem preReceiveDonation?_of_holdsLoan {st : SystemState} {receiver : SeLe4n.ThreadId}
+    (h : receiverHoldsLoan st receiver = false) : preReceiveDonation? st receiver = none := by
+  unfold preReceiveDonation? lookupTcb
+  unfold receiverHoldsLoan at h
+  by_cases hR : receiver.isReserved = true
+  · simp only [hR, ↓reduceIte]
+  · simp only [hR, Bool.false_eq_true, ↓reduceIte]
+    cases hT : st.getTcb? receiver with
+    | none => rfl
+    | some t =>
+      rw [hT] at h
+      simp only [] at h
+      cases hb : t.schedContextBinding <;> simp_all
+
+/-- **The blocking receive, written**: the receiver's loaned scheduling context
+returned first where it holds one (`cleanupPreReceiveDonationMigrated`), then
+the block's writes, each in its slot (`storeReceiveBlock`), and the receiver
+removed from its core.  Whatever the in-place guard reads, a block that
+succeeds is this (`receiveBlock_ok_eq`); a clean-up that refuses, which the
+receive's refusal rules out first, leaves the state as it is. -/
+@[inline] def receiveBlockW (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (receiver : SeLe4n.ThreadId) (replyCode : Nat) (core : Concurrency.CoreId) : SystemState :=
+  if receiverHoldsLoan st receiver then
+    match cleanupPreReceiveDonationMigrated st receiver with
+    | .ok stC => removeRunnableOnCore
+        (storeReceiveBlock stC endpointId receiver (receiveQueueTailCode stC endpointId) replyCode)
+        receiver core
+    | .error _ => st
+  else removeRunnableOnCore
+    (storeReceiveBlock st endpointId receiver (receiveQueueTailCode st endpointId) replyCode)
+    receiver core
+
 /-- `resolveRecvReplyId` on `handleRecv`'s `canReply` and the reply register
 alone, with the gate the caller's own CSpace gives
 (`resolveRecvReplyIdR_eq`), so the entry builds no decode record for it. -/
@@ -4921,7 +4963,7 @@ Any other rendezvous goes through the specification
               else fallback st
           | _ => fallback st
         | none => fallback st
-      | none => fallback st
+      | none => done (receiveBlockW st epId tid replyCode executingCore)
     | none => fallback st
 
 /-- Any relation the in-place results and the fallbacks keep, the take keeps:
@@ -4958,6 +5000,59 @@ theorem endpointReceiveRendezvousR_ok_dual {epId : SeLe4n.ObjId} {tid : SeLe4n.T
     match r, hD with
     | (S0, .ok (d0, sgi0)), _ => exact ⟨S0, d0, sgi0, rfl⟩
     | (_, .error _), hD => simp at hD
+  · cases h
+
+/-- **A blocking receive through the specification that succeeds is the
+written block** (`receiveBlockW`): the WithCaps receive installs nothing, the
+hand-off finds no caller dequeued and the receiver's frame is not written,
+since it is left blocked. -/
+theorem receiveBlockW_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {replyCode : Nat}
+    {core : Concurrency.CoreId} {st s : SystemState} {u : Unit} {ep : Endpoint}
+    (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = none)
+    (h : endpointReceiveRendezvousR epId tid replyCode core st = .ok (u, s)) :
+    s = receiveBlockW st epId tid replyCode core := by
+  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+  split at h
+  · rename_i S1 d summary sgi h1
+    split at h
+    · cases h
+    · rename_i S2 h2
+      cases h
+      unfold endpointReceiveDualWithCapsOnCore at h1
+      have hSnd : receiveRendezvousSender? st epId = none := by
+        simp only [receiveRendezvousSender?, hEp, Option.bind_some, hH]
+      simp only [hSnd, Option.isNone_none, ↓reduceIte] at h1
+      split at h1
+      · cases h1
+      · rename_i S0 d0 sgi0 hD
+        simp only [Prod.mk.injEq, Except.ok.injEq] at h1
+        obtain ⟨e1, e2, e3, e4⟩ := h1
+        subst S1 d summary sgi
+        obtain ⟨stC, ep', hC, hE', hd, hsg, hS0, hRes, t, hT, hB⟩ := receiveBlock_ok_eq hEp hH hD
+        rw [hd] at h2
+        have hNoCall : rendezvousDequeuedCall S0 tid = false := by
+          unfold rendezvousDequeuedCall
+          rw [show lookupTcb S0 tid = some t from by
+            simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]; exact hT]
+          simp only [hB]
+        rw [applyReceiveRendezvousHandoff_of_no_call _ _ _ _ hNoCall] at h2
+        have e5 := Except.ok.inj h2
+        subst S2
+        have hStage : Architecture.stageDeliveredMessage S0 tid
+            ({ results := #[] } : CapTransferSummary).capInfo = S0 := by
+          unfold Architecture.stageDeliveredMessage
+          simp only [hT, hB, reduceCtorEq, ↓reduceIte]
+        rw [hStage, hS0, SeLe4n.ReplyId.linkCode_ofLinkCode]
+        have hTail : receiveQueueTailCode stC epId = ep'.recvTailCode := by
+          simp only [receiveQueueTailCode, hE']
+        unfold receiveBlockW
+        split
+        · rw [hC]; simp only [hTail]
+        · rename_i hL
+          rw [cleanupPreReceiveDonationMigrated_of_no_donation st tid
+            (preReceiveDonation?_of_holdsLoan (Bool.eq_false_iff.mpr hL))] at hC
+          cases hC
+          simp only [hTail]
   · cases h
 
 /-- The take as a refusal-carrying step: the in-place arms answer their written
@@ -5415,7 +5510,8 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
             · rfl
         all_goals rfl
       · rfl
-    · rfl
+    · next hH =>
+      rw [h, receiveBlockW_of_ok hEp hH h]
   · rfl
 
 /-- **The receive's endpoint leg**: the blocking receive written in place when
