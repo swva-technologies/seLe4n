@@ -4747,8 +4747,7 @@ other rendezvous goes through the specification
                 f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
             else fallback st
           | .sendLong _ mi =>
-            if !sTcb.ipcFaultSend && receiveTakesInPlace st epId tid s sTcb &&
-                overflowWordsRead st s then
+            if !sTcb.ipcFaultSend && senderNotCaller sTcb && overflowWordsRead st s then
               let rf := sTcb.registerContext
               done (performReceiveDeliveredLong st epId s sTcb.queueNextCode tid executingCore
                 mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -5044,26 +5043,31 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
             · cases h
           · rw [if_neg hG]
         · next capAddr mi hR =>
-          split
-          · next hG =>
+          by_cases hG : (!sTcb.ipcFaultSend && senderNotCaller sTcb &&
+              overflowWordsRead st s) = true
+          · rw [if_pos hG]
             simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
-            obtain ⟨⟨hF, hG⟩, hOk⟩ := hG
-            have hTs : st.getTcb? s = some sTcb := hT
+            obtain ⟨⟨hF, hNC⟩, hOk⟩ := hG
             obtain ⟨-, hMax, -, -⟩ :=
               decodeSyscallArgsFromState_of_routedSendLong st s _ _ 32 capAddr mi hR
             have hn : mi.length - 4 ≤ Architecture.IpcBufferRead.maxOverflowSlots := by
               have h116 : Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
               have h120 : maxMessageRegisters = 120 := rfl
               rw [h116]; rw [h120] at hMax; omega
-            obtain ⟨h1, h2, h3⟩ := receiveTakeLong_delivered st epId ep tid
-              (SeLe4n.ReplyId.ofLinkCode replyCode)
-              executingCore s sTcb capAddr mi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
-              hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hG hR
-              (overflowWordsRead_spec hn hOk) hF
-            unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-            simp only [h1, h2, CapTransferSummary.capInfo_empty]
-            rw [h3]
-          · rfl
+            rw [h]
+            unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+            split at h
+            · rename_i S1 d summary sgi h1
+              split at h
+              · cases h
+              · rename_i S2 h2
+                cases h
+                rw [receiveTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore s d sTcb
+                  capAddr mi summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
+                  ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hR
+                  (overflowWordsRead_spec hn hOk) hF h1 h2]
+            · cases h
+          · rw [if_neg hG]
         · next capAddr mi hR =>
           split
           · next rid hRid =>
