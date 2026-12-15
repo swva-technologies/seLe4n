@@ -725,6 +725,119 @@ theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.O
     simp only [receiverReady, TCB.ipcState_setIpcState, ↓reduceIte]
     rfl
 
+/-- **The take of a plain sender that succeeds is the written take**: asking
+only that the sender is no caller and that the specification's receive
+succeeded (`hD`), the receive is the written take (`receiveTake_ok_eq`), the
+hand-off finds no caller dequeued, and the receiver has a TCB once the sender
+is woken.  The receiver may be the sender. -/
+theorem receiveTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
+    (ep : Endpoint) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
+    (core : CoreId) (s d0 : SeLe4n.ThreadId) (sTcb : TCB) (sgi0 : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : senderNotCaller sTcb = true)
+    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0))) :
+    let P := storePopHead st endpointId false s sTcb.queueNext
+    let W := wakeThread (P.updateTcb s receiverReady) s core
+    let S4 := W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb))
+    endpointReceiveDualOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
+      rendezvousDequeuedCall S4 s = false ∧ ∃ rt, W.1.getTcb? receiver = some rt := by
+  intro P W S4
+  have hEp : st.getEndpoint? endpointId = some ep :=
+    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
+  have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  obtain ⟨rfl, rfl, hS0, ⟨t0, hP⟩, ⟨rt, hW⟩⟩ := receiveTake_ok_eq (receiver := receiver) hEp hH hTs
+    hNC hD
+  have hRes : d0.isReserved = false := by
+    unfold lookupTcb at hP; cases h : d0.isReserved <;> simp_all
+  have hPs := getTcb?_of_lookupTcb _ _ _ hP
+  have hQs : (P.updateTcb d0 receiverReady).getTcb? d0 = some (receiverReady t0) := by
+    rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.mapTcbInPlace_getTcb?_self, hPs]
+    rfl
+  have hFQ : (P.updateTcb d0 receiverReady).objects.findsKey d0.toObjId = true :=
+    ObjectStore.findsKey_of_getElem? ((SystemState.getTcb?_eq_some_iff _ _ _).mp hQs)
+  have hA := enqueueRunnableOnCore_agree_of_findsKey (P.updateTcb d0 receiverReady)
+    (determineTargetCore (P.updateTcb d0 receiverReady) d0) d0 _ hQs rfl hFQ
+  have hW1 : W.1 = enqueueRunnableOnCore (P.updateTcb d0 receiverReady)
+      (determineTargetCore (P.updateTcb d0 receiverReady) d0) d0 := rfl
+  refine ⟨by rw [hD, hS0], ?_, rt, getTcb?_of_lookupTcb _ _ _ hW⟩
+  by_cases hd : receiver = d0
+  · have hL : lookupTcb S4 d0 = (W.1.getTcb? d0).map
+        (callReceiverTcb (blockedSenderMessage P d0 sTcb)) := by
+      show lookupTcb (W.1.updateTcb receiver _) d0 = _
+      simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
+      rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
+        if_pos hd]
+    unfold rendezvousDequeuedCall
+    rw [hL]
+    cases W.1.getTcb? d0 <;> simp [callReceiverTcb]
+  · have hL : lookupTcb S4 d0 = lookupTcb W.1 d0 := by
+      show lookupTcb (W.1.updateTcb receiver _) d0 = _
+      simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
+      rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getTcb?_mapTcbInPlace,
+        if_neg hd]
+    have h' : rendezvousDequeuedCall S4 d0 = rendezvousDequeuedCall W.1 d0 := by
+      unfold rendezvousDequeuedCall; rw [hL]
+    rw [h', hW1, rendezvousDequeuedCall_of_objectsAgreeOffRunLinks hA d0]
+    unfold rendezvousDequeuedCall
+    simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte, hQs, receiverReady,
+      TCB.ipcState_setIpcState]
+
+/-- **The take of a plain sender that succeeds, by its message**: as
+`receiveTake_delivered_of_message`, asking only that the sender is no caller
+and that the specification's receive succeeded (`receiveTake_ok_take`); the
+receiver may be the sender. -/
+theorem receiveTake_delivered_of_message_ok (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
+    (ep : Endpoint) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
+    (core : CoreId) (s d0 : SeLe4n.ThreadId) (sTcb : TCB) (mi : MessageInfo)
+    (sgi0 : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : senderNotCaller sTcb = true)
+    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0)))
+    (hMsgs : ∀ X : SystemState, blockedSenderMessage X s sTcb =
+      { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout
+          sTcb.registerContext mi.length,
+        badge := sTcb.ipcBadgeView }) :
+    let P := storePopHead st endpointId false s sTcb.queueNext
+    let W := wakeThread (P.updateTcb s receiverReady) s core
+    let S4 := W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb))
+    let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
+      mi.length sTcb.ipcBadgeView
+    endpointReceiveDualOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
+      applyReceiveRendezvousHandoff S4 receiver s core = .ok S4 ∧
+      Architecture.stageDeliveredMessage S4
+          receiver 0 =
+        performReceiveDelivered st endpointId s sTcb.queueNextCode receiver core
+          f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 := by
+  intro P W S4 f
+  obtain ⟨hTake, hDQ, rt, hWr⟩ := receiveTake_ok_take st S0 endpointId ep receiver replyId core s d0
+    sTcb sgi0 hE hH hT hNC hD
+  refine ⟨hTake, applyReceiveRendezvousHandoff_of_no_call _ _ _ _ hDQ, ?_⟩
+  have hMsg := hMsgs P
+  have hS4 : S4 = (W.1.updateTcb receiver receiverReady).mapTcbInPlace receiver
+      (holdMessage (blockedSenderMessage P s sTcb)) := by
+    show W.1.updateTcb receiver _ = _
+    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
+      SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_mapTcbInPlace,
+      holdMessage_receiverReady]
+  have hYr : (W.1.updateTcb receiver receiverReady).getTcb? receiver =
+      some (receiverReady rt) := by
+    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _,
+      SystemState.mapTcbInPlace_getTcb?_self, hWr]
+    rfl
+  have hSz : (blockedSenderMessage P s sTcb).registers.size ≤ 4 := by
+    rw [hMsg]
+    simp only [Architecture.regMessageBody_size, Architecture.regMessageLength]
+    have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+    omega
+  rw [hS4, stageDeliveredMessage_holdMessage _ _ _ hSz, hMsg,
+    Architecture.returnFrameOfMessage_regMessageBody]
+  unfold writeDeliveredFrameIfReady performReceiveDelivered
+  rw [hYr]
+  simp only [receiverReady, TCB.ipcState_setIpcState, ↓reduceIte]
+  rw [TCB.ofLinkCode_queueNextCode]
+
 /-! ## A receive taking a queued caller
 
 A caller blocked on the endpoint is taken by the receive with its reply
