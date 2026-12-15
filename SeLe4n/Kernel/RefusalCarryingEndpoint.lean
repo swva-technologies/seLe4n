@@ -742,14 +742,40 @@ theorem receiveTakeCapsTransfer_delivered (st : SystemState) (endpointId : SeLe4
       hA.capTargetOf]
     rw [hTY]
 
+/-- **The take of a blocked call that transfers capabilities, delivered**: the
+caller popped and blocked on the reply, the reply object linked, the receiver
+made ready, the transfer in place, with `lend` the caller's context `scId` lent
+to the receiver in place on the state the transfer left (migrating its
+replenishments from `donorHome` to `doneeHome`), the receiver's priority walk,
+then the receiver's frame with the transfer's report, its words read from the
+caller's saved registers `rf`, which the take leaves unwritten.  One body for
+both kinds of call, so the transfer's word reads are compiled once. -/
+@[noinline] def performCallTakeCapsLending (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
+    (donorHome doneeHome core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
+    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
+    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (lend : Bool) :
+    SystemState :=
+  let X := storeReceiveCallReady st endpointId s nextCode receiver rid
+  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+    finishCallCaps (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (if lend then
+        migrateSchedContextReplenishment (donateSchedContextInPlace
+          (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+          s receiver scId) scId donorHome doneeHome
+       else capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      receiver core layout rf len badgeWord badged
+
 /-- **The take of a blocked capability-carrying call that transfers,
 delivered**: the WithCaps receive takes the caller in place and runs the
 specification's transfer on the state the take left; the transfer keeps every
 thread's binding and carries every thread, so the rendezvous still dequeues a
 caller and donates nothing, and runs the receiver's priority walk; the caller
 stays blocked, so its completion stages nothing, and staging the receiver's
-message with the transfer's report writes `performCallTakeCapsDelivered`'s
-state. -/
+message with the transfer's report writes `performCallTakeCapsLending`'s
+state, lending nothing. -/
 theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : Concurrency.CoreId) (s : SeLe4n.ThreadId) (sTcb rt : TCB)
@@ -761,6 +787,7 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
     {sgi0 : Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (hNC : callerLinksReply sTcb true = true)
     (hDNL : callLendsNothing st receiver sTcb = true)
+    {scId : SeLe4n.SchedContextId} {donorHome doneeHome : Concurrency.CoreId}
     (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0)))
     (hS : BlockedSenderCaps st endpointId s sTcb len) :
     ∃ (summary : CapTransferSummary) (st'' : SystemState),
@@ -769,11 +796,12 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
       applyReceiveRendezvousHandoff st'' receiver s core =
         .ok (applyReceiverPipHandoff st'' receiver core) ∧
       Architecture.stageDeliveredMessage (applyReceiverPipHandoff st'' receiver core) receiver summary.capInfo =
-        performCallTakeCapsDelivered st endpointId s sTcb.queueNextCode receiver rid core
+        performCallTakeCapsLending st endpointId s sTcb.queueNextCode receiver rid
+          scId donorHome doneeHome core
           SeLe4n.arm64DefaultLayout sTcb.registerContext len
           (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
           sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
+          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
   have hDN : callDonatesNothing sTcb rt = true := by
@@ -848,7 +876,8 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
             have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
             omega),
       hMsg, TCB.ipcBadgeView_eq_opt, returnFrameOfMessage_regMessageBody_caps]
-    unfold performCallTakeCapsDelivered
+    unfold performCallTakeCapsLending
+    simp only [Bool.false_eq_true, ↓reduceIte]
     have hK := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
       endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
       (fun i Y => finishCallCaps i Y receiver core SeLe4n.arm64DefaultLayout sTcb.registerContext
@@ -877,25 +906,6 @@ theorem getTcb?_map_of_keepsCarries {B Y : SystemState} (hK : KeepsBindings B Y)
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hY'] at hY
       cases hY
 
-/-- **The take of a blocked capability-carrying call that lends, delivered**:
-`performCallTakeCapsDelivered` with the caller's context lent to the receiver
-in place on the state the transfer left, before the receiver's priority
-walk. -/
-@[noinline] def performCallTakeCapsDonatingDelivered (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
-    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
-  let X := storeReceiveCallReady st endpointId s nextCode receiver rid
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    finishCallCaps (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (migrateSchedContextReplenishment (donateSchedContextInPlace
-        (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-        s receiver scId) scId donorHome doneeHome)
-      receiver core layout rf len badgeWord badged
-
 /-- **The capability-carrying call take that lends and succeeds, delivered**:
 as `receiveCallTakeCapsTransfer_delivered` for a caller whose call lends its
 context (`callLendsNothing` false).  The transfer keeps every thread's binding
@@ -919,12 +929,12 @@ theorem receiveCallTakeCapsDonating_delivered_ok (st S1 S2 : SystemState)
       (S1, .ok (d, summary, sgi)))
     (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
-      performCallTakeCapsDonatingDelivered st endpointId s sTcb.queueNextCode receiver rid
+      performCallTakeCapsLending st endpointId s sTcb.queueNextCode receiver rid
         ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) core
         SeLe4n.arm64DefaultLayout sTcb.registerContext len
         (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
         sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
+        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
   have hDN : callDonatesNothing sTcb rt = false := by
@@ -1011,7 +1021,8 @@ theorem receiveCallTakeCapsDonating_delivered_ok (st S1 S2 : SystemState)
             have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
             omega),
       hMsg, TCB.ipcBadgeView_eq_opt, returnFrameOfMessage_regMessageBody_caps]
-    unfold performCallTakeCapsDonatingDelivered
+    unfold performCallTakeCapsLending
+    simp only [↓reduceIte]
     have hKk := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
       endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
       (fun i Y => finishCallCaps i (migrateSchedContextReplenishment (donateSchedContextInPlace Y
@@ -1160,6 +1171,27 @@ theorem receiveTakeCapsTransferLong_delivered (st : SystemState) (endpointId : S
       hA.capTargetOf]
     rw [hTY]
 
+/-- **The take of a blocked long call that transfers capabilities,
+delivered**: as `performCallTakeCapsLending`, the receiver's frame carrying the
+overflow words past the inline registers. -/
+@[noinline] def performCallTakeCapsLendingLong (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
+    (donorHome doneeHome core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
+    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
+    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (lend : Bool) :
+    SystemState :=
+  let X := storeReceiveCallReady st endpointId s nextCode receiver rid
+  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+    finishCallCapsLong (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (if lend then
+        migrateSchedContextReplenishment (donateSchedContextInPlace
+          (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+          s receiver scId) scId donorHome doneeHome
+       else capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      receiver core layout rf len s badgeWord badged
+
 /-- **The take of a blocked capability-carrying call of more than four words
 that transfers, delivered**: as `receiveCallTakeCapsTransfer_delivered`, the
 caller's overflow slots all reading; the transfer writes no buffer word, so the
@@ -1175,6 +1207,7 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
     {sgi0 : Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (hNC : callerLinksReply sTcb true = true)
     (hDNL : callLendsNothing st receiver sTcb = true)
+    {scId : SeLe4n.SchedContextId} {donorHome doneeHome : Concurrency.CoreId}
     (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0)))
     {sid : SyscallId}
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
@@ -1190,11 +1223,12 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
       applyReceiveRendezvousHandoff st'' receiver s core =
         .ok (applyReceiverPipHandoff st'' receiver core) ∧
       Architecture.stageDeliveredMessage (applyReceiverPipHandoff st'' receiver core) receiver summary.capInfo =
-        performCallTakeCapsDeliveredLong st endpointId s sTcb.queueNextCode receiver rid core
+        performCallTakeCapsLendingLong st endpointId s sTcb.queueNextCode receiver rid
+          scId donorHome doneeHome core
           SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
           sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
+          rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
   have hDN : callDonatesNothing sTcb rt = true := by
@@ -1277,7 +1311,8 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
       ← deliverLongCapsFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
         mi.length _ _ summary.capInfo hAZ hSz
         (by omega)]
-    unfold performCallTakeCapsDeliveredLong
+    unfold performCallTakeCapsLendingLong
+    simp only [Bool.false_eq_true, ↓reduceIte]
     have hK := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
       endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
       (fun i Y => finishCallCapsLong i Y receiver core SeLe4n.arm64DefaultLayout
@@ -1285,24 +1320,6 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
     simp only at hK
     rw [hK, hA.frameCapRequestOf, hA.capTargetOf, hTY]
     rfl
-
-/-- **The take of a blocked long capability-carrying call that lends,
-delivered**: `performCallTakeCapsDeliveredLong` with the caller's context lent
-in place on the state the transfer left, before the priority walk. -/
-@[noinline] def performCallTakeCapsDonatingDeliveredLong (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
-    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
-  let X := storeReceiveCallReady st endpointId s nextCode receiver rid
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    finishCallCapsLong (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (migrateSchedContextReplenishment (donateSchedContextInPlace
-        (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-        s receiver scId) scId donorHome doneeHome)
-      receiver core layout rf len s badgeWord badged
 
 /-- **The long capability-carrying call take that lends and succeeds,
 delivered**: as `receiveCallTakeCapsDonating_delivered_ok` for a frame past the
@@ -1333,12 +1350,12 @@ theorem receiveCallTakeCapsDonatingLong_delivered_ok (st S1 S2 : SystemState)
       (S1, .ok (d, summary, sgi)))
     (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
-      performCallTakeCapsDonatingDeliveredLong st endpointId s sTcb.queueNextCode receiver rid
+      performCallTakeCapsLendingLong st endpointId s sTcb.queueNextCode receiver rid
         ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) core
         SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
         (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
         sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] := by
+        rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
   have hDN : callDonatesNothing sTcb rt = false := by
@@ -1437,7 +1454,8 @@ theorem receiveCallTakeCapsDonatingLong_delivered_ok (st S1 S2 : SystemState)
       ← deliverLongCapsFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
         mi.length _ _ summary'.capInfo hAZ hSz
         (by omega)]
-    unfold performCallTakeCapsDonatingDeliveredLong
+    unfold performCallTakeCapsLendingLong
+    simp only [↓reduceIte]
     have hKk := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
       endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
       (fun i Y => finishCallCapsLong i (migrateSchedContextReplenishment (donateSchedContextInPlace Y
@@ -5301,35 +5319,37 @@ sender's registers, past four words its overflow words are copied. -/
       | some rt =>
         if decide (len ≤ 4) || !overflowWordsRead st s then
           if callLendsNothing st tid sTcb then
-            done (performCallTakeCapsDelivered st epId s sTcb.queueNextCode tid rid
+            done (performCallTakeCapsLending st epId s sTcb.queueNextCode tid rid
+              ⟨0⟩ executingCore executingCore
               executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext (min len 4)
               (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
               sTcb.ipcBuffer sTcb.spaceCells[0]
               (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
+              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false)
           else
-            done (performCallTakeCapsDonatingDelivered st epId s sTcb.queueNextCode tid rid
+            done (performCallTakeCapsLending st epId s sTcb.queueNextCode tid rid
               ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st tid)
               executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext (min len 4)
               (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
               sTcb.ipcBuffer sTcb.spaceCells[0]
               (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
+              rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true)
         else if callLendsNothing st tid sTcb then
-          done (performCallTakeCapsDeliveredLong st epId s sTcb.queueNextCode tid rid
+          done (performCallTakeCapsLendingLong st epId s sTcb.queueNextCode tid rid
+            ⟨0⟩ executingCore executingCore
             executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext len
             (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
             sTcb.ipcBuffer sTcb.spaceCells[0]
             (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
+            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false)
         else
-          done (performCallTakeCapsDonatingDeliveredLong st epId s sTcb.queueNextCode tid rid
+          done (performCallTakeCapsLendingLong st epId s sTcb.queueNextCode tid rid
             ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st tid)
             executingCore SeLe4n.arm64DefaultLayout sTcb.registerContext len
             (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2]
             sTcb.ipcBuffer sTcb.spaceCells[0]
             (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
-            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0])
+            rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true)
       | none => done st
     else
       match st.getTcb? tid with
