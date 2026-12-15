@@ -328,8 +328,8 @@ structure SchedContext where
   isActive : Bool := false
   /-- WS-ZA ZA6.3: the context's place in a core's release queue, which links
       through the scheduling contexts as seL4-MCS's links through the TCBs
-      (`tcbSchedNext` in the release queue): the next context as a code
-      (`SeLe4n.SchedContextId.optCode`; `0` is none), the core whose queue
+      (`tcbSchedNext` in the release queue): the next context's id
+      (`SeLe4n.SchedContextId.linkCode`; `0` is none, never queued), the core whose queue
       holds it as a word (core `c`'s index `c.val`, and `numCores`, one past
       the last core, on none: core 0 is a core), and the time its
       queued refill is released.  The queue is singly linked: an insert walks

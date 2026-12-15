@@ -21,30 +21,30 @@ the three edits the release queue performs — placing a context between two
 members, unlinking a member, and dropping a prefix — are proven to give the
 chain of the edited list, given only what the edit wrote at each member.
 
-A link is a context code (`code s = s.val + 1`, `0` for none), so a link field
-is a scalar.
+A link is the context's id itself (`code s = s.val`), `0` for none as seL4
+stores a pointer, so a link field is a scalar read with no arithmetic.  The
+reserved id `0` is never queued: every lemma that reads a link as a member takes
+that its members' ids are nonzero.
 -/
 
 namespace SeLe4n.Kernel.ReleaseChain
 
 open SeLe4n
 
-/-- The scalar code of a scheduling context: `SchedContextId.optCode (some s)`. -/
-@[inline] def code (s : SchedContextId) : Nat := s.val + 1
+/-- The link word of a scheduling context: its id (`SchedContextId.linkCode (some s)`). -/
+@[inline] def code (s : SchedContextId) : Nat := s.val
 
-theorem code_ne_zero (s : SchedContextId) : code s ≠ 0 := Nat.succ_ne_zero _
+theorem code_ne_zero {s : SchedContextId} (h : s.val ≠ 0) : code s ≠ 0 := h
 
-/-- The context a nonzero code stands for. -/
-@[inline] def decode (c : Nat) : SchedContextId := ⟨c - 1⟩
+/-- The context a nonzero link word names. -/
+@[inline] def decode (c : Nat) : SchedContextId := ⟨c⟩
 
-@[simp] theorem decode_code (s : SchedContextId) : decode (code s) = s := by
-  cases s; simp [decode, code]
+@[simp] theorem decode_code (s : SchedContextId) : decode (code s) = s := rfl
 
 theorem code_inj {a b : SchedContextId} (h : code a = code b) : a = b := by
   simpa using congrArg decode h
 
-theorem code_decode {c : Nat} (h : c ≠ 0) : code (decode c) = c := by
-  simp only [code, decode]; omega
+theorem code_decode (c : Nat) : code (decode c) = c := rfl
 
 /-- The code of `l`'s first element, `e` when `l` is empty. -/
 def firstCode (e : Nat) : List SchedContextId → Nat
@@ -173,12 +173,13 @@ theorem lastCode_eq_getLast? (e : Nat) (A : List SchedContextId) :
       | none => simp at hl
       | some z => rfl
 
-theorem lastCode_zero_eq_zero_iff (A : List SchedContextId) : lastCode 0 A = 0 ↔ A = [] := by
+theorem lastCode_zero_eq_zero_iff {A : List SchedContextId} (h0 : ∀ x ∈ A, x.val ≠ 0) :
+    lastCode 0 A = 0 ↔ A = [] := by
   rw [lastCode_eq_getLast?]
   cases h : A.getLast? with
   | none => simp only [List.getLast?_eq_none_iff] at h; simp [h]
   | some z =>
-    simp only [code_ne_zero, false_iff]
+    simp only [code_ne_zero (h0 z (List.mem_of_getLast? h)), false_iff]
     intro hA; subst hA; cases h
 
 /-- On a nonempty list `firstCode` does not read its default. -/
@@ -241,7 +242,8 @@ def walk (nx : SchedContextId → Nat) : Nat → Nat → List SchedContextId
   | f + 1, h => if h = 0 then [] else decode h :: walk nx f (nx (decode h))
 
 theorem Chain.walk_eq {nx : SchedContextId → Nat} {h : Nat} {l : List SchedContextId}
-    (hc : Chain nx h l) {f : Nat} (hf : l.length ≤ f) : walk nx f h = l := by
+    (hc : Chain nx h l) (h0 : ∀ x ∈ l, x.val ≠ 0) {f : Nat} (hf : l.length ≤ f) :
+    walk nx f h = l := by
   induction l generalizing h f with
   | nil =>
     cases f with
@@ -252,8 +254,8 @@ theorem Chain.walk_eq {nx : SchedContextId → Nat} {h : Nat} {l : List SchedCon
     | zero => simp at hf
     | succ f =>
       obtain ⟨rfl, hr⟩ := hc
-      simp only [walk, code_ne_zero, if_false, decode_code]
-      rw [ih hr (by simpa using hf)]
+      simp only [walk, code_ne_zero (h0 x (List.mem_cons_self ..)), if_false, decode_code]
+      rw [ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (by simpa using hf)]
 
 /-- The code of the member after which a context released at `t` is placed:
 the last member, read from `h`, released no later than `t` (`p` when there is
@@ -266,8 +268,8 @@ def predBefore (nx : SchedContextId → Nat) (tm : SchedContextId → Nat) (t : 
     else if t < tm (decode h) then p else predBefore nx tm t f h (nx (decode h))
 
 theorem Chain.predBefore_eq {nx : SchedContextId → Nat} {h : Nat} {l : List SchedContextId}
-    (hc : Chain nx h l) (tm : SchedContextId → Nat) (t : Nat) {f : Nat} (hf : l.length ≤ f)
-    (p : Nat) :
+    (hc : Chain nx h l) (h0 : ∀ x ∈ l, x.val ≠ 0) (tm : SchedContextId → Nat) (t : Nat) {f : Nat}
+    (hf : l.length ≤ f) (p : Nat) :
     predBefore nx tm t f p h = lastCode p (l.takeWhile fun x => !decide (t < tm x)) := by
   induction l generalizing h f p with
   | nil =>
@@ -279,11 +281,12 @@ theorem Chain.predBefore_eq {nx : SchedContextId → Nat} {h : Nat} {l : List Sc
     | zero => simp at hf
     | succ f =>
       obtain ⟨rfl, hr⟩ := hc
-      simp only [predBefore, code_ne_zero, if_false, decode_code, List.takeWhile_cons]
+      simp only [predBefore, code_ne_zero (h0 x (List.mem_cons_self ..)), if_false, decode_code,
+        List.takeWhile_cons]
       by_cases ht : t < tm x
       · simp [ht]
       · simp only [ht, if_false, decide_false, Bool.not_false]
-        exact ih hr (by simpa using hf) _
+        exact ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (by simpa using hf) _
 
 /-- The code of `s`'s predecessor read from `h` (`p` when `s` is the first). -/
 def predOf (nx : SchedContextId → Nat) (s : SchedContextId) : Nat → Nat → Nat → Nat
@@ -292,7 +295,8 @@ def predOf (nx : SchedContextId → Nat) (s : SchedContextId) : Nat → Nat → 
     if h = 0 then p else if decode h = s then p else predOf nx s f h (nx (decode h))
 
 theorem Chain.predOf_eq {nx : SchedContextId → Nat} {h : Nat} {A B : List SchedContextId}
-    {s : SchedContextId} (hc : Chain nx h (A ++ s :: B)) (hs : s ∉ A) {f : Nat}
+    {s : SchedContextId} (hc : Chain nx h (A ++ s :: B)) (h0 : ∀ x ∈ A ++ s :: B, x.val ≠ 0)
+    (hs : s ∉ A) {f : Nat}
     (hf : (A ++ s :: B).length ≤ f) (p : Nat) : predOf nx s f p h = lastCode p A := by
   induction A generalizing h f p with
   | nil =>
@@ -300,14 +304,16 @@ theorem Chain.predOf_eq {nx : SchedContextId → Nat} {h : Nat} {A B : List Sche
     | zero => simp at hf
     | succ f =>
       obtain ⟨rfl, -⟩ := hc
-      simp [predOf, code_ne_zero]
+      simp [predOf, code_ne_zero (h0 s (List.mem_cons_self ..))]
   | cons x r ih =>
     cases f with
     | zero => simp at hf
     | succ f =>
       obtain ⟨rfl, hr⟩ := hc
       have hxs : x ≠ s := fun e => hs (e ▸ List.mem_cons_self ..)
-      simp only [predOf, code_ne_zero, if_false, decode_code, hxs, lastCode_cons]
-      exact ih hr (fun m => hs (List.mem_cons_of_mem _ m)) (by simpa using hf) _
+      simp only [predOf, code_ne_zero (h0 x (List.mem_cons_self ..)), if_false, decode_code, hxs,
+        lastCode_cons]
+      exact ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (fun m => hs (List.mem_cons_of_mem _ m))
+        (by simpa using hf) _
 
 end SeLe4n.Kernel.ReleaseChain

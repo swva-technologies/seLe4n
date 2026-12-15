@@ -303,7 +303,7 @@ theorem releaseRemoveOn_ledger (st : SystemState) (c k) :
 theorem releaseInsertOn_ledger (st : SystemState) (c k t) :
     (recordPhysicalWrites st ws).releaseInsertOn c k t = recordPhysicalWrites (st.releaseInsertOn c k t) ws := by
   unfold SystemState.releaseInsertOn
-  show (if st.releaseQueuedAnywhere k || (st.getSchedContext? k).isNone then _ else _) = _
+  show (if st.releaseQueuedAnywhere k || (st.getSchedContext? k).isNone || k.val == 0 then _ else _) = _
   split
   · rfl
   · unfold SystemState.releaseInsertFresh; rw [releaseLinkIn_ledger]; rfl

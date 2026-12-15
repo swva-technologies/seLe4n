@@ -1,3 +1,36 @@
+## v0.37.154 — Reply frame head and release chain store the context id; literal-tested state decodes (WS-SX SX53.3, sentinel link codes)
+
+The seventh part of the sentinel-link-codes row (the owner's card of
+2026-12-13, "Sentinel codes first"). Census bignum sites 8,015 → 7,502; state
+holds unchanged at 2,361; every pin shrinks.
+
+- **The reply frame's head context.** The cancelled caller's head-frame cut
+  (`cutHeadFrameKeepingContextImpl`, now through `cutHeadFrameAt`) reads the
+  head context's id from the reply's link and compares it with the context's
+  reply word directly; `replyFrameHeadContextCode` and its lemmas are deleted,
+  and `SchedContextId.ofOptCode` with them (no use left).
+- **The release chain.** The per-core release queue's head, next and tail
+  links store the scheduling context's id itself, 0 for none
+  (`ReleaseChain.code s = s.val`, `decode c = ⟨c⟩`). The release insert
+  (`releaseInsertOn`) skips context 0 beside its no-context guard, so no queue
+  ever holds it; the refined release queue (`releaseQueueRefinedOnCore`)
+  carries that no member is id 0 (`.ne_zero`), which the chain walk, the
+  predecessor reads and the tail test take. The stranded-refill clause of
+  `refillsSound` / `refillsSoundExcept` and `releaseNoRefillStranded` range
+  over nonzero ids: no binding names context 0, since a binding code of 0 means
+  unbound. Placement lemmas that put a context on a queue take `s.val ≠ 0`, and
+  `releasePlace_replenishQueueOnCore_self_of_zero` /
+  `replenishOnCore_replenishQueueOnCore_self_of_zero` state that context 0 is
+  only removed. The boot check reads the next link without the offset, and the
+  runtime mirror `releaseNoRefillStrandedChecks` skips id 0 as the invariant
+  does.
+- **Literal-tested decodes.** A Nat match on `c + 4` compiles to four chained
+  `Nat.sub`s, each a bignum-capable site, while literal arms compile to
+  `Nat.decEq` tests. `ThreadIpcState.ofCodes` and `QueuePPrev.ofOptCode` keep
+  their structural specifications and run as proven `@[csimp]` fast forms
+  (`ofCodesImpl`, `ofOptCodeImpl`) that test each literal and read the payload
+  with one subtraction.
+
 ## v0.37.153 — Notification and scheduling-context bindings store the id, 0 for none (WS-SX SX53.3, sentinel link codes)
 
 The sixth part of the sentinel-link-codes row (the owner's card of
