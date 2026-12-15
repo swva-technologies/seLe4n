@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel7",
-      "commit_sha": "f6b80c5098b44f5d225ac4c7f82a14f7039a4cc0",
-      "tree_sha": "2a6c9ac74ed64f2b3bcd8750fa54c88a10a419fd",
-      "committed_at_utc": "2026-12-15T10:35:51+00:00"
+      "commit_sha": "5532ee976524ebd6a02ccfee15a75b72d4d0f8fb",
+      "tree_sha": "6bd00982b9caadb6243ba4d2b5ba94d638f06aca",
+      "committed_at_utc": "2026-12-15T11:11:32+00:00"
     }
   },
   "source_sync": {
@@ -17,17 +17,17 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "35a6a43c0d8fcb866a09ee88632dd7e0b9aff369030feeafd7770da8f614c93e"
+    "source_digest": "85e00f47c3771d88b7e3728fe92c03e1a47ed09eee1ad1a5e015144edc7320e6"
   },
   "summary": {
     "module_count": 849,
-    "declaration_count": 42473
+    "declaration_count": 42472
   },
   "readme_sync": {
     "version": "0.37.154",
     "lean_toolchain": "v4.28.0",
     "production_files": 775,
-    "production_loc": 750580,
+    "production_loc": 750576,
     "test_files": 74,
     "test_loc": 97159,
     "proved_theorem_lemma_decls": 28197,
@@ -372786,7 +372786,7 @@
     {
       "module": "SeLe4n.Kernel.Lifecycle.Suspend",
       "path": "SeLe4n/Kernel/Lifecycle/Suspend.lean",
-      "declaration_count": 145,
+      "declaration_count": 144,
       "declarations": [
         {
           "kind": "def",
@@ -373777,44 +373777,30 @@
         },
         {
           "kind": "def",
-          "name": "cutHeadFrameAt",
-          "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameAt",
-          "line": 1255,
+          "name": "cutHeadFrameKeepingContextImpl",
+          "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContextImpl",
+          "line": 1259,
           "called": [
             "SeLe4n.Kernel.hasSufficientBudget",
             "SeLe4n.Kernel.markCandidacyGainFor",
             "SeLe4n.Kernel.markKeyChangeParts",
             "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getReply?",
             "SeLe4n.Model.SystemState.getSchedContext?",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.SystemState.storeReplyWith",
             "SeLe4n.Model.SystemState.updateSchedContext",
             "SeLe4n.Model.SystemState.updateTcb",
             "SeLe4n.ReplyId",
-            "SeLe4n.SchedContextId",
             "SeLe4n.ThreadId"
-          ]
-        },
-        {
-          "kind": "def",
-          "name": "cutHeadFrameKeepingContextImpl",
-          "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContextImpl",
-          "line": 1290,
-          "called": [
-            "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameAt",
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.getReply?",
-            "SeLe4n.Model.SystemState.getSchedContext?",
-            "SeLe4n.ReplyId"
           ]
         },
         {
           "kind": "theorem",
           "name": "cutHeadFrameKeepingContext_eq_impl",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext_eq_impl",
-          "line": 1305,
+          "line": 1302,
           "called": [
-            "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameAt",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContextImpl",
             "SeLe4n.Kernel.SchedContext",
@@ -373838,7 +373824,7 @@
           "kind": "def",
           "name": "cutThreadHeadFrameKeepingContext",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutThreadHeadFrameKeepingContext",
-          "line": 1365,
+          "line": 1361,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext",
             "SeLe4n.Model.SystemState",
@@ -373850,7 +373836,7 @@
           "kind": "def",
           "name": "cutCancelledCallerHead",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead",
-          "line": 1373,
+          "line": 1369,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutThreadHeadFrameKeepingContext",
             "SeLe4n.Model.SystemState",
@@ -373862,7 +373848,7 @@
           "kind": "def",
           "name": "cancelIpcKeepingContexts",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts",
-          "line": 1388,
+          "line": 1384,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead",
@@ -373875,7 +373861,7 @@
           "kind": "theorem",
           "name": "cutHeadFrameKeepingContext_cases",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext_cases",
-          "line": 1396,
+          "line": 1392,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext",
             "SeLe4n.Kernel.Reply",
@@ -373899,7 +373885,7 @@
           "kind": "theorem",
           "name": "cutHeadFrameKeepingContext_closed",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext_closed",
-          "line": 1454,
+          "line": 1450,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext",
             "SeLe4n.Kernel.Reply",
@@ -373923,7 +373909,7 @@
           "kind": "theorem",
           "name": "cutThreadHeadFrameKeepingContext_closed",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutThreadHeadFrameKeepingContext_closed",
-          "line": 1474,
+          "line": 1470,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext_closed",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutThreadHeadFrameKeepingContext",
@@ -373949,7 +373935,7 @@
           "kind": "theorem",
           "name": "cutCancelledCallerHead_closed",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead_closed",
-          "line": 1495,
+          "line": 1491,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutThreadHeadFrameKeepingContext_closed",
@@ -373974,7 +373960,7 @@
           "kind": "theorem",
           "name": "cutCancelledCallerHead_replenishQueueOnCore",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead_replenishQueueOnCore",
-          "line": 1516,
+          "line": 1512,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead",
@@ -373994,7 +373980,7 @@
           "kind": "theorem",
           "name": "cancelIpcKeepingContexts_of_not_reply",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts_of_not_reply",
-          "line": 1533,
+          "line": 1529,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts",
@@ -374009,7 +373995,7 @@
           "kind": "theorem",
           "name": "updateSchedContext_objects_of_not_sc",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.updateSchedContext_objects_of_not_sc",
-          "line": 1542,
+          "line": 1538,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Model.KernelObject",
@@ -374027,7 +374013,7 @@
           "kind": "theorem",
           "name": "updateTcb_objects_of_not_tcb",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.updateTcb_objects_of_not_tcb",
-          "line": 1557,
+          "line": 1553,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -374045,7 +374031,7 @@
           "kind": "theorem",
           "name": "cutHeadFrameKeepingContext_getReply?",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext_getReply?",
-          "line": 1573,
+          "line": 1569,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext",
             "SeLe4n.Kernel.Lifecycle.Suspend.updateSchedContext_objects_of_not_sc",
@@ -374070,7 +374056,7 @@
           "kind": "theorem",
           "name": "replyFrameHeadContext?_cutHeadFrameKeepingContext",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.replyFrameHeadContext?_cutHeadFrameKeepingContext",
-          "line": 1606,
+          "line": 1602,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutHeadFrameKeepingContext_getReply?",
@@ -374084,7 +374070,7 @@
           "kind": "theorem",
           "name": "cancelledCallerDonation?_cutCancelledCallerHead",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?_cutCancelledCallerHead",
-          "line": 1621,
+          "line": 1617,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead",
@@ -374103,7 +374089,7 @@
           "kind": "theorem",
           "name": "cancelIpcKeepingContexts_reply_arm",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts_reply_arm",
-          "line": 1643,
+          "line": 1639,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts",
@@ -374128,7 +374114,7 @@
           "kind": "def",
           "name": "releaseEntryOf?",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.releaseEntryOf?",
-          "line": 1670,
+          "line": 1666,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getSchedContext?",
@@ -374142,7 +374128,7 @@
           "kind": "theorem",
           "name": "releaseEntryOf?_some",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.releaseEntryOf?_some",
-          "line": 1683,
+          "line": 1679,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.releaseEntryOf?",
             "SeLe4n.Model.SystemState",
@@ -374156,7 +374142,7 @@
           "kind": "def",
           "name": "releaseRemoveThread",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.releaseRemoveThread",
-          "line": 1703,
+          "line": 1699,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.releaseEntryOf?",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment",
@@ -374168,7 +374154,7 @@
           "kind": "theorem",
           "name": "releaseRemoveThread_cases",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.releaseRemoveThread_cases",
-          "line": 1709,
+          "line": 1705,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.releaseEntryOf?",
             "SeLe4n.Kernel.Lifecycle.Suspend.releaseRemoveThread",
@@ -374181,7 +374167,7 @@
           "kind": "def",
           "name": "releaseRemoveThreadCores",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.releaseRemoveThreadCores",
-          "line": 1720,
+          "line": 1716,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.releaseEntryOf?",
@@ -374194,7 +374180,7 @@
           "kind": "theorem",
           "name": "releaseRemoveThread_replenishQueueOnCore_ne",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.releaseRemoveThread_replenishQueueOnCore_ne",
-          "line": 1726,
+          "line": 1722,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.releaseEntryOf?",
@@ -374210,7 +374196,7 @@
           "kind": "def",
           "name": "clearPendingState",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState",
-          "line": 1756,
+          "line": 1752,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.updateTcb",
@@ -374221,7 +374207,7 @@
           "kind": "def",
           "name": "cancelIpcBlockingMigrated",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated",
-          "line": 1834,
+          "line": 1830,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
@@ -374238,7 +374224,7 @@
           "kind": "def",
           "name": "cancelIpcBlockingReplenishCores",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReplenishCores",
-          "line": 1861,
+          "line": 1857,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
@@ -374255,7 +374241,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingReplenishCores_of_no_donation",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReplenishCores_of_no_donation",
-          "line": 1873,
+          "line": 1869,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
             "SeLe4n.Kernel.cancelIpcBlockingReplenishCores",
@@ -374268,7 +374254,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingReplenishCores_of_donation",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReplenishCores_of_donation",
-          "line": 1882,
+          "line": 1878,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
@@ -374286,7 +374272,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_of_no_donation",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_of_no_donation",
-          "line": 1895,
+          "line": 1891,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
@@ -374300,7 +374286,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_cases",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_cases",
-          "line": 1905,
+          "line": 1901,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
@@ -374318,7 +374304,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_of_not_acceptable",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_of_not_acceptable",
-          "line": 1924,
+          "line": 1920,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.cancelIpcBlockingMigrated",
@@ -374332,7 +374318,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_agree",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_agree",
-          "line": 1934,
+          "line": 1930,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.SchedContextOps.settleReturnedContext_agree",
@@ -374347,7 +374333,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_objects_invExt",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_objects_invExt",
-          "line": 1943,
+          "line": 1939,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.SchedContextOps.settleReturnedContext_objects_invExt",
@@ -374362,7 +374348,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_runQueueOnCore",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_runQueueOnCore",
-          "line": 1952,
+          "line": 1948,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
@@ -374378,7 +374364,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_getTcb?",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_getTcb?",
-          "line": 1961,
+          "line": 1957,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.cancelIpcBlockingMigrated",
@@ -374393,7 +374379,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_determineTargetCore",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_determineTargetCore",
-          "line": 1968,
+          "line": 1964,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.cancelIpcBlockingMigrated",
@@ -374408,7 +374394,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingMigrated_currentOnCore",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingMigrated_currentOnCore",
-          "line": 1977,
+          "line": 1973,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
@@ -374424,7 +374410,7 @@
           "kind": "def",
           "name": "cancelUnboundHolder?",
           "full_name": "SeLe4n.Kernel.cancelUnboundHolder?",
-          "line": 2036,
+          "line": 2032,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
             "SeLe4n.Kernel.SchedContextBinding",
@@ -374439,7 +374425,7 @@
           "kind": "def",
           "name": "descheduleUnboundHolder",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder",
-          "line": 2067,
+          "line": 2063,
           "called": [
             "SeLe4n.Kernel.cancelUnboundHolder?",
             "SeLe4n.Kernel.descheduleAtPlacement",
@@ -374452,7 +374438,7 @@
           "kind": "def",
           "name": "cancelUnboundHolderCore?",
           "full_name": "SeLe4n.Kernel.cancelUnboundHolderCore?",
-          "line": 2077,
+          "line": 2073,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.cancelUnboundHolder?",
@@ -374466,7 +374452,7 @@
           "kind": "theorem",
           "name": "cancelUnboundHolder?_donation",
           "full_name": "SeLe4n.Kernel.cancelUnboundHolder?_donation",
-          "line": 2083,
+          "line": 2079,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
             "SeLe4n.Kernel.cancelUnboundHolder?",
@@ -374479,7 +374465,7 @@
           "kind": "theorem",
           "name": "cancelUnboundHolder?_ne_victim",
           "full_name": "SeLe4n.Kernel.cancelUnboundHolder?_ne_victim",
-          "line": 2102,
+          "line": 2098,
           "called": [
             "SeLe4n.Kernel.cancelUnboundHolder?",
             "SeLe4n.Model.SystemState",
@@ -374491,7 +374477,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_of_no_donation",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_of_no_donation",
-          "line": 2125,
+          "line": 2121,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
             "SeLe4n.Kernel.cancelUnboundHolder?",
@@ -374505,7 +374491,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_objectsAgreeOffRunLinks",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_objectsAgreeOffRunLinks",
-          "line": 2134,
+          "line": 2130,
           "called": [
             "SeLe4n.Kernel.descheduleAtPlacement_objectsAgreeOffRunLinks",
             "SeLe4n.Kernel.descheduleUnboundHolder",
@@ -374519,7 +374505,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_onlyObjectsSchedulerDiffer",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_onlyObjectsSchedulerDiffer",
-          "line": 2143,
+          "line": 2139,
           "called": [
             "SeLe4n.Kernel.descheduleAtPlacement_onlyObjectsSchedulerDiffer",
             "SeLe4n.Kernel.descheduleUnboundHolder",
@@ -374533,7 +374519,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_objects_capacity",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_objects_capacity",
-          "line": 2152,
+          "line": 2148,
           "called": [
             "SeLe4n.Kernel.descheduleUnboundHolder",
             "SeLe4n.Model.ObjectStore.capacity",
@@ -374546,7 +374532,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_objects_invExt",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_objects_invExt",
-          "line": 2159,
+          "line": 2155,
           "called": [
             "SeLe4n.Kernel.descheduleAtPlacement_preserves_objects_invExt",
             "SeLe4n.Kernel.descheduleUnboundHolder",
@@ -374560,7 +374546,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_determineTargetCore",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_determineTargetCore",
-          "line": 2168,
+          "line": 2164,
           "called": [
             "SeLe4n.Kernel.descheduleUnboundHolder",
             "SeLe4n.Kernel.descheduleUnboundHolder_objectsAgreeOffRunLinks",
@@ -374575,7 +374561,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_replenishQueueOnCore",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_replenishQueueOnCore",
-          "line": 2176,
+          "line": 2172,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.descheduleAtPlacement_replenishQueueOnCore",
@@ -374590,7 +374576,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_machine_eq",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_machine_eq",
-          "line": 2186,
+          "line": 2182,
           "called": [
             "SeLe4n.Kernel.descheduleAtPlacement_machine_eq",
             "SeLe4n.Kernel.descheduleUnboundHolder",
@@ -374603,7 +374589,7 @@
           "kind": "theorem",
           "name": "cancelUnboundHolderCore?_of_no_donation",
           "full_name": "SeLe4n.Kernel.cancelUnboundHolderCore?_of_no_donation",
-          "line": 2195,
+          "line": 2191,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
             "SeLe4n.Kernel.cancelUnboundHolder?",
@@ -374617,7 +374603,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_of_some",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_of_some",
-          "line": 2206,
+          "line": 2202,
           "called": [
             "SeLe4n.Kernel.cancelUnboundHolder?",
             "SeLe4n.Kernel.cancelUnboundHolderCore?",
@@ -374634,7 +374620,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_runQueueOnCore_ne",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_runQueueOnCore_ne",
-          "line": 2217,
+          "line": 2213,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.cancelUnboundHolderCore?",
@@ -374652,7 +374638,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_currentOnCore_ne",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_currentOnCore_ne",
-          "line": 2236,
+          "line": 2232,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.cancelUnboundHolderCore?",
@@ -374670,7 +374656,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_currentOnCore_iff_of_ne",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_currentOnCore_iff_of_ne",
-          "line": 2259,
+          "line": 2255,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.cancelUnboundHolder?",
@@ -374689,7 +374675,7 @@
           "kind": "theorem",
           "name": "descheduleUnboundHolder_holder_unplaced",
           "full_name": "SeLe4n.Kernel.descheduleUnboundHolder_holder_unplaced",
-          "line": 2296,
+          "line": 2292,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.cancelUnboundHolder?",
@@ -374708,7 +374694,7 @@
           "kind": "def",
           "name": "cancelIpcBlockingReclaimed",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReclaimed",
-          "line": 2348,
+          "line": 2344,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingMigrated",
             "SeLe4n.Kernel.descheduleUnboundHolder",
@@ -374721,7 +374707,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingReclaimed_of_no_donation",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReclaimed_of_no_donation",
-          "line": 2355,
+          "line": 2351,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
@@ -374737,7 +374723,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks",
-          "line": 2370,
+          "line": 2366,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingMigrated",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed",
@@ -374752,7 +374738,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingReclaimed_objectsAgreeOffSchedulerLinks",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReclaimed_objectsAgreeOffSchedulerLinks",
-          "line": 2380,
+          "line": 2376,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.cancelIpcBlockingMigrated_agree",
@@ -374769,7 +374755,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingReclaimed_objects_invExt",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReclaimed_objects_invExt",
-          "line": 2388,
+          "line": 2384,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.cancelIpcBlockingMigrated_objects_invExt",
@@ -374785,7 +374771,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingReclaimed_getTcb?",
           "full_name": "SeLe4n.Kernel.cancelIpcBlockingReclaimed_getTcb?",
-          "line": 2397,
+          "line": 2393,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.cancelIpcBlockingMigrated_getTcb?",
@@ -374802,7 +374788,7 @@
           "kind": "theorem",
           "name": "cancelledCallerDonation?_blockedOnReply",
           "full_name": "SeLe4n.Kernel.cancelledCallerDonation?_blockedOnReply",
-          "line": 2407,
+          "line": 2403,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelledCallerDonation?_eq_some",
@@ -374818,7 +374804,7 @@
           "kind": "theorem",
           "name": "cutCancelledCallerHead_getTcb?_map",
           "full_name": "SeLe4n.Kernel.cutCancelledCallerHead_getTcb?_map",
-          "line": 2424,
+          "line": 2420,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead",
             "SeLe4n.Kernel.Lifecycle.Suspend.cutCancelledCallerHead_closed",
@@ -374843,7 +374829,7 @@
           "kind": "def",
           "name": "clearPendingStateValid",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid",
-          "line": 2472,
+          "line": 2468,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState",
             "SeLe4n.Model.SystemState",
@@ -374854,7 +374840,7 @@
           "kind": "theorem",
           "name": "clearPendingStateValid_eq",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid_eq",
-          "line": 2476,
+          "line": 2472,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState",
             "SeLe4n.Kernel.Lifecycle.Suspend.clearPendingStateValid",
@@ -374866,7 +374852,7 @@
           "kind": "def",
           "name": "cancelIpcBlockingValid",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingValid",
-          "line": 2480,
+          "line": 2476,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Model.SystemState",
@@ -374878,7 +374864,7 @@
           "kind": "theorem",
           "name": "cancelIpcBlockingValid_eq",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingValid_eq",
-          "line": 2484,
+          "line": 2480,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlocking",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcBlockingValid",
@@ -374891,7 +374877,7 @@
           "kind": "def",
           "name": "currentEffectivePrio?",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.currentEffectivePrio?",
-          "line": 2508,
+          "line": 2504,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.resolveEffectivePrioDeadline",
@@ -374905,7 +374891,7 @@
           "kind": "def",
           "name": "currentDeboostedFrom",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.currentDeboostedFrom",
-          "line": 2524,
+          "line": 2520,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.resolveEffectivePrioDeadline",
@@ -374919,7 +374905,7 @@
           "kind": "def",
           "name": "suspendThread",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread",
-          "line": 2559,
+          "line": 2555,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.cancelIpcKeepingContexts",
@@ -374946,7 +374932,7 @@
           "kind": "def",
           "name": "resumeThreadReady",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.resumeThreadReady",
-          "line": 2664,
+          "line": 2660,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady",
             "SeLe4n.Kernel.PriorityInheritance.computeMaxWaiterPriority",
@@ -374967,7 +374953,7 @@
           "kind": "def",
           "name": "resumeThread",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.resumeThread",
-          "line": 2728,
+          "line": 2724,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.resumeContext",
@@ -374989,7 +374975,7 @@
           "kind": "theorem",
           "name": "resumeThread_eq_of_unschedulable",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.resumeThread_eq_of_unschedulable",
-          "line": 2791,
+          "line": 2787,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.Lifecycle.Suspend.resumeContext",
@@ -375006,7 +374992,7 @@
           "kind": "def",
           "name": "suspendThread_transientWindowInvariant",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_transientWindowInvariant",
-          "line": 2839,
+          "line": 2835,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ThreadId",
@@ -375017,7 +375003,7 @@
           "kind": "theorem",
           "name": "suspendThread_transientWindowInvariant_default",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_transientWindowInvariant_default",
-          "line": 2852,
+          "line": 2848,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_transientWindowInvariant",
             "SeLe4n.Model.SystemState",
@@ -375030,7 +375016,7 @@
           "kind": "def",
           "name": "suspendThread_atomicity_precondition",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_atomicity_precondition",
-          "line": 2865,
+          "line": 2861,
           "called": [
             "SeLe4n.MachineState",
             "SeLe4n.Model.SystemState"
@@ -375040,7 +375026,7 @@
           "kind": "theorem",
           "name": "suspendThread_atomicity_under_ffi_bracket_default",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_atomicity_under_ffi_bracket_default",
-          "line": 2893,
+          "line": 2889,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread",
             "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_atomicity_precondition",
@@ -375054,7 +375040,7 @@
           "kind": "theorem",
           "name": "suspendThread_atomicity_precondition_default",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_atomicity_precondition_default",
-          "line": 2908,
+          "line": 2904,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_atomicity_precondition",
             "SeLe4n.Model.SystemState"
@@ -375064,7 +375050,7 @@
           "kind": "theorem",
           "name": "suspendThread_default_rejects_with_invalidArgument",
           "full_name": "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_default_rejects_with_invalidArgument",
-          "line": 2917,
+          "line": 2913,
           "called": [
             "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread",
             "SeLe4n.Kernel.Lifecycle.Suspend.suspendThread_atomicity_precondition_default",
