@@ -281,7 +281,7 @@ is `replyCallerFinalisable_cases`. -/
 theorem replyCallerFinalisable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} {t : TCB} (h : replyCallerFinalisable st x r c t = true) :
     replyHeadPopCommits st x r c = true ∧ ¬ c.isReserved ∧ isIdleThreadId c = false ∧
-      t.runCoreCode = 0 ∧
+      t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       (∃ ep rt, t.ipcState = .blockedOnReply ep rt) ∧ t.replyObject = some ⟨x.val⟩ ∧
       t.queueNext = none ∧ t.queuePrev = none ∧ t.timeoutBudget = none := by
   simp only [replyCallerFinalisable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
@@ -303,7 +303,7 @@ reply is named back by its context, and the caller is as
 theorem replyCallerCuttable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} {t : TCB} (h : replyCallerCuttable st x r c t = true) :
     replyHeadNamedBack st x r = true ∧ ¬ c.isReserved ∧ isIdleThreadId c = false ∧
-      t.runCoreCode = 0 ∧
+      t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       (∃ ep rt, t.ipcState = .blockedOnReply ep rt) ∧ t.replyObject = some ⟨x.val⟩ ∧
       t.queueNext = none ∧ t.queuePrev = none ∧ t.timeoutBudget = none := by
   simp only [replyCallerCuttable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
@@ -729,7 +729,7 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
         | some t =>
           t.scBindingScCode == x.val + 1 && !isIdleThreadId ⟨sc0.boundThreadCode⟩ &&
           ((t.ipcStateCode == 0 && t.ipcObjectCode == 0) ||
-            (t.runCoreCode == 0 && !threadCurrentOnSomeCore st ⟨sc0.boundThreadCode⟩))
+            (t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadCurrentOnSomeCore st ⟨sc0.boundThreadCode⟩))
         | none => false) = true := by
     split at hA
     · rename_i sc0 hO

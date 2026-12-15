@@ -308,8 +308,8 @@ end tcbProjKept
 -- A run-core code names a core or none
 -- ============================================================================
 
-/-- **The run-core code of `y` names a core or none**: zero (on no queue) or a
-core's index plus one. -/
+/-- **The run-core word of `y` names a core or none**: a core's index, or
+`numCores` (on no queue). -/
 def runCodeBounded (s : SystemState) (y : SeLe4n.ThreadId) : Prop :=
   ∀ t, s.getTcb? y = some t → t.runCoreCode ≤ numCores
 
@@ -335,24 +335,22 @@ theorem of_queuedOn {s : SystemState} {y : SeLe4n.ThreadId} {c : CoreId}
   unfold SystemState.queuedOn at h
   rw [ht] at h
   simp only [beq_iff_eq] at h
-  rw [h]; exact c.isLt
+  rw [h]; exact Nat.le_of_lt c.isLt
 
-/-- A bounded code of a thread queued on no core is zero. -/
+/-- A bounded word of a thread queued on no core is `numCores`. -/
 theorem eq_zero {s : SystemState} {y : SeLe4n.ThreadId} {t : TCB} (hb : runCodeBounded s y)
     (ht : s.getTcb? y = some t) (hq : ∀ c : CoreId, s.queuedOn c y = false) :
-    t.runCoreCode = 0 := by
+    t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := by
   have hle := hb t ht
-  cases hc : t.runCoreCode with
-  | zero => rfl
-  | succ k =>
-    have hk : k < numCores := by omega
-    have := hq ⟨k, hk⟩
+  by_cases hk : t.runCoreCode < numCores
+  · have := hq ⟨t.runCoreCode, hk⟩
     unfold SystemState.queuedOn at this
     rw [ht] at this
-    simp [hc] at this
+    simp at this
+  · omega
 
 /-- **A dequeue keeps every run-core code bounded**: the dequeued thread's code
-goes to zero or stays, and no other thread's moves. -/
+goes to `numCores` or stays, and no other thread's moves. -/
 theorem runRemoveOnCore (s : SystemState) (c : CoreId) (w y : SeLe4n.ThreadId)
     (hb : runCodeBounded s y) : runCodeBounded (s.runRemoveOnCore c w) y := by
   by_cases hy : y = w
@@ -375,8 +373,7 @@ theorem runRemoveOnCore (s : SystemState) (c : CoreId) (w y : SeLe4n.ThreadId)
         rw [hm] at ht'
         simp only [Option.map_some, Option.some.injEq] at ht'
         subst ht'
-        show 0 ≤ numCores
-        exact Nat.zero_le _
+        exact Nat.le_refl _
     · exact of_runCoresAgree (SystemState.RunCoresAgree.of_objects hO) hb
   · intro t' ht'
     have e := SystemState.runRemoveOnCore_runCoreCode_ne s c w y hy
@@ -933,7 +930,7 @@ theorem finaliseThreadSuspend_quiets {s : SystemState} {x : SeLe4n.ThreadId} {t4
     (hX : s.getTcb? x = some t4) (hS : t4.ipcStateCode = 0) (hO : t4.ipcObjectCode = 0)
     (hId : isIdleThreadId x = false) :
     ∃ t5, (finaliseThreadSuspend s x).getTcb? x = some t5 ∧ t5.cancelKey = t4.cancelKey ∧
-      t5.threadState = .Inactive ∧ t5.pendingMessage = none ∧ t5.runCoreCode = 0 ∧
+      t5.threadState = .Inactive ∧ t5.pendingMessage = none ∧ t5.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       ∀ c, (finaliseThreadSuspend s x).scheduler.currentOnCore c ≠ some x := by
   unfold finaliseThreadSuspend
   rw [hX]
@@ -1034,7 +1031,7 @@ one bound back to it — its own or on loan, which the unbind takes from it alik
 leaves the thread with no binding, every other thread, every core's current slot and the machine as they
 were. -/
 theorem finaliseThreadUnbindSchedContext_self {s : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
-    (hInv : s.objects.invExt) (hX : s.getTcb? x = some t) (hRun : t.runCoreCode = 0)
+    (hInv : s.objects.invExt) (hX : s.getTcb? x = some t) (hRun : t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores)
     (hHeld : threadHeldOnSomeCore s x = false)
     (hOwn : t.scBindingScCode = 0 → t.scBindingOwnerCode = 0)
     (hBd : t.scBindingScCode ≠ 0 → ∃ sc, s.getSchedContext? ⟨t.scBindingScCode - 1⟩ = some sc ∧

@@ -818,7 +818,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- core claims a queue place the queue never gave it.
   assertBool "NEGATIVE: a boot TCB on a run queue fails the boot-safety check"
     (SeLe4n.Platform.Boot.bootSafeObjectCheck
-       (.tcb { tcbWithTid ⟨9⟩ with runCoreCode := 1 }) == false)
+       (.tcb { tcbWithTid ⟨9⟩ with runCoreCode := 0 }) == false)
   -- WS-ZA ZA4.5: a core list naming a core twice is refused before any idle
   -- thread is placed.
   match SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreadsFor [core0, core0]

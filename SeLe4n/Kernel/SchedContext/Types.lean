@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Prelude
+import SeLe4n.Kernel.Concurrency.Types
 
 /-! # SchedContext Types — WS-Z Phase Z1
 
@@ -329,14 +330,15 @@ structure SchedContext where
       through the scheduling contexts as seL4-MCS's links through the TCBs
       (`tcbSchedNext` in the release queue): the next context as a code
       (`SeLe4n.SchedContextId.optCode`; `0` is none), the core whose queue
-      holds it as a code (`0` is none, `c + 1` is core `c`), and the time its
+      holds it as a word (core `c`'s index `c.val`, and `numCores`, one past
+      the last core, on none: core 0 is a core), and the time its
       queued refill is released.  The queue is singly linked: an insert walks
       from the head to its sorted place anyway, and a removal walks the same
       way to the predecessor.  The queue's head is the core's
       (`SchedulerState.releaseHeadCode`); the links agree with the abstract
       queue (`SystemState.releaseQueueRefined`). -/
   releaseNextCode : Nat := 0
-  releaseCoreCode : Nat := 0
+  releaseCoreCode : Nat := SeLe4n.Kernel.Concurrency.numCores
   releaseAt : Nat := 0
   /-- WS-ZA ZA6.5: the time this context has been charged for since it was
       last read, seL4-MCS's `sc->scConsumed`.  Every charge adds the time run

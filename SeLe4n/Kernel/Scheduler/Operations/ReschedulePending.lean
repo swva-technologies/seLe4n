@@ -138,7 +138,7 @@ def markKeyFlagsOver (st : SystemState) (tid : SeLe4n.ThreadId) (rc : Nat) (weak
     List CoreId → SystemState
   | [] => st
   | c :: cs => markKeyFlagsOver
-      (if rc == c.val + 1 || (weakened && (st.scheduler.currentOnCore c).isEqSome tid)
+      (if rc == c.val || (weakened && (st.scheduler.currentOnCore c).isEqSome tid)
        then st.markReschedulePendingOnCore c else st) tid rc weakened cs
 
 /-- WS-ZA ZA4.7: `markKeyChangeFor` with the pre-write key handed in as its
@@ -168,7 +168,7 @@ theorem markReschedulePendingWhere_eq_markKeyFlagsOver (st0 : SystemState)
     (tid : SeLe4n.ThreadId) (rc : Nat) (w : Bool) (cs : List CoreId) :
     ∀ st : SystemState, (∀ c, st.scheduler.currentOnCore c = st0.scheduler.currentOnCore c) →
       markReschedulePendingWhere st
-          (fun c => rc == c.val + 1 || (w && st0.scheduler.currentOnCore c == some tid)) cs =
+          (fun c => rc == c.val || (w && st0.scheduler.currentOnCore c == some tid)) cs =
         markKeyFlagsOver st tid rc w cs := by
   induction cs with
   | nil => intro _ _; rfl
@@ -208,7 +208,7 @@ theorem markKeyChangeFor_eq_parts (st : SystemState) (tid : SeLe4n.ThreadId)
       simp [h2]
     · rw [if_neg hK]
       simp only [Bool.eq_false_iff.mpr hK, Bool.not_false, Bool.true_and]
-      have hQ : ∀ c, st.queuedOn c tid = (t.runCoreCode == c.val + 1) := fun c => by
+      have hQ : ∀ c, st.queuedOn c tid = (t.runCoreCode == c.val) := fun c => by
         simp [SystemState.queuedOn, hT]
       simp only [hQ]
       exact markReschedulePendingWhere_eq_markKeyFlagsOver st tid _ _ allCores st (fun _ => rfl)
@@ -293,7 +293,7 @@ theorem markCandidacyGainFor_reschedulePendingOnCore (st : SystemState)
         simp only [↓reduceIte]
         rw [← markReschedulePendingWhere_eq_markKeyFlagsOver st tid t.runCoreCode false allCores st
           (fun _ => rfl), markReschedulePendingWhere_reschedulePendingOnCore]
-        have hQ : st.queuedOn c tid = (t.runCoreCode == c.val + 1) := by
+        have hQ : st.queuedOn c tid = (t.runCoreCode == c.val) := by
           simp [SystemState.queuedOn, hT]
         simp [hQ, Concurrency.mem_allCores]
 

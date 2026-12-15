@@ -128,7 +128,7 @@ def suspendPerform (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCo
   let placed := placedCoreOf? st tid
   let runningCore? := runningCoreOf? st tid
   let curCode := st.scheduler.currentCode.get executingCore
-  let prioCode := currentEffectivePrioCode st executingCore
+  let prio := currentEffectivePrioWord st executingCore
   let st0 := suspendTeardownState st tid executingCore
   let st1 := descheduleAt st0 tid placed
   let st2 := clearPendingStateValid st1 vtid
@@ -136,7 +136,7 @@ def suspendPerform (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCo
   let st3a := releaseRemoveThread st3 tid
   let st4 := cancelYieldTo st3a tid
   suspendRescheduleState st4 (runningCore?.getD executingCore) executingCore
-    runningCore?.isSome (currentDeboostedFromCode st4 executingCore curCode prioCode)
+    runningCore?.isSome (currentDeboostedFromCode st4 executingCore curCode prio)
 
 /-- **Every check `suspendThreadOnCore` makes is `suspendAdmitted`'s, and when
 it passes the suspend commits as `suspendPerform`.**  The notification arm's

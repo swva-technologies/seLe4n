@@ -11,7 +11,7 @@
 seLe4n is a production-oriented microkernel written in Lean 4 with machine-checked
 proofs, improving on seL4 architecture. Every kernel transition is an executable
 pure function with zero `sorry`/`axiom`. First hardware target: Raspberry Pi 5.
-Lean 4.28.0 toolchain, Lake build system, version 0.37.151.
+Lean 4.28.0 toolchain, Lake build system, version 0.37.152.
 
 > The version line above is one of the version sites that
 > `scripts/check_version_sync.sh` (a Tier 0 gate, also run by the
@@ -124,6 +124,17 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh  # Tier 0-4
   builds strip every `#[cfg(target_arch = "aarch64")]` block, so most of the
   HAL is invisible to them; `cargo check` is not a substitute (it never hands
   an `asm!` template to an assembler).
+- **Size PRs large but reviewable, and test each PR once in full.** Every push
+  to a PR costs a full CI run, so group related slices into one PR that a
+  reviewer can still read in a sitting. Run the full local tiers (and any
+  CI-only check the change can reach) once, on the PR's final tree, before
+  opening it; the gates hold only the tree that merges. Between slices, keep
+  to the cheap checks: the pre-commit module build, the pins and gates the
+  slice moves, and a pushed commit at every building checkpoint.
+- **Find a change's breakage before the full-tree build.** Check each edited
+  file with `lake env lean <file>` (seconds) before `lake build`, and fold
+  changes that break the same proofs into one build round rather than one
+  round each.
 
 Full text: [`docs/agent_guide/RULES_DETAIL.md`](docs/agent_guide/RULES_DETAIL.md).
 

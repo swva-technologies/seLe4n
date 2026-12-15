@@ -763,7 +763,7 @@ reachable invariants and the binding pair no object names a retirable thread
     SeLe4n.ThreadId.linkIs t.queueNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.queuePrevCode ⟨v⟩ ||
       t.queuePPrevCode == c + 1 ||
       SeLe4n.ThreadId.linkIs t.ntfnNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.ntfnPrevCode ⟨v⟩ ||
-      (t.runCoreCode != 0 && t.runCoreCode ≤ Concurrency.numCores &&
+      (decide (t.runCoreCode < Concurrency.numCores) &&
         (SeLe4n.ThreadId.linkIs t.runNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.runPrevCode ⟨v⟩ ||
           SeLe4n.ThreadId.linkIs t.runBucketNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.runBucketPrevCode ⟨v⟩)) ||
       SeLe4n.ThreadId.linkIs t.replyWaiterNextCode ⟨v⟩ ||
@@ -790,12 +790,12 @@ cancelled as seL4's `suspend` cancels it.  What a thread's finalisation leaves, 
 loop deletes its space slots.  Of the run-queue fields only the core code is
 read: a thread whose core code is zero is on no core's queue, and its four
 neighbour codes are then masked by every reader (`TCB.runLinkOn`,
-`runMaxCodeWalk`, the compiled dequeue), so no invariant holds them at zero and
+`runMaxPrioWalk`, the compiled dequeue), so no invariant holds them at zero and
 the guard does not read them; the retire erases the record with them. -/
 @[inline] def threadLinksQuiescent (t : TCB) : Bool :=
   t.threadState == .Inactive && t.ipcStateCode == 0 && t.ipcObjectCode == 0 &&
     t.pendingMessage.isNone && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
-    t.queuePPrevCode == 0 && t.ntfnNextCode == 0 && t.ntfnPrevCode == 0 && t.runCoreCode == 0 &&
+    t.queuePPrevCode == 0 && t.ntfnNextCode == 0 && t.ntfnPrevCode == 0 && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores &&
     t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0 &&
     t.replyWaitersHeadCode == 0 && t.scBindingScCode == 0 && t.scBindingOwnerCode == 0 &&
     t.boundNotificationCode == 0 && t.replyObjectCode == 0 && t.pendingReceiveReplyCode == 0 &&
@@ -853,7 +853,7 @@ replenishment queue holds is bound — so no object names an admitted context
   match st.getObject? x with
   | some (.schedContext sc) =>
     sc.boundThreadCode == 0 && sc.scReply.isNone &&
-      sc.releaseCoreCode == 0 && sc.yieldFromCode == 0 && sc.notificationCode == 0
+      sc.releaseCoreCode == SeLe4n.Kernel.Concurrency.numCores && sc.yieldFromCode == 0 && sc.notificationCode == 0
   | _ => false
 
 /-- **Whether a final delete retires the thread or the scheduling context at
@@ -2566,7 +2566,7 @@ theorem threadRetirable_currentNowhere {st : SystemState} {x : SeLe4n.ObjId}
 theorem schedContextRetirable_parts {st : SystemState} {x : SeLe4n.ObjId}
     (h : schedContextRetirable st x = true) :
     ∃ sc, st.objects[x]? = some (.schedContext sc) ∧ sc.boundThreadCode = 0 ∧
-      sc.scReply = none ∧ sc.releaseCoreCode = 0 ∧
+      sc.scReply = none ∧ sc.releaseCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0 := by
   unfold schedContextRetirable SystemState.getObject? at h
   cases hO : st.objects[x]? with
@@ -2662,7 +2662,7 @@ theorem retireFinalObject_touched (ec : Concurrency.CoreId) (target recorder : N
 theorem threadQuiescent_codes {t : TCB} (h : threadQuiescent t = true) :
     t.threadState = .Inactive ∧ t.ipcStateCode = 0 ∧ t.ipcObjectCode = 0 ∧
     t.pendingMessage = none ∧ t.queueNextCode = 0 ∧ t.queuePrevCode = 0 ∧
-    t.queuePPrevCode = 0 ∧ t.ntfnNextCode = 0 ∧ t.ntfnPrevCode = 0 ∧ t.runCoreCode = 0 ∧
+    t.queuePPrevCode = 0 ∧ t.ntfnNextCode = 0 ∧ t.ntfnPrevCode = 0 ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
     t.replyWaiterNextCode = 0 ∧ t.replyWaiterPrevCode = 0 ∧
     t.replyWaitersHeadCode = 0 ∧ t.scBindingScCode = 0 ∧ t.scBindingOwnerCode = 0 ∧
     t.boundNotificationCode = 0 ∧ t.replyObjectCode = 0 ∧ t.pendingReceiveReplyCode = 0 ∧
@@ -2690,7 +2690,7 @@ space slots aside. -/
 theorem threadLinksQuiescent_codes {t : TCB} (h : threadLinksQuiescent t = true) :
     t.threadState = .Inactive ∧ t.ipcStateCode = 0 ∧ t.ipcObjectCode = 0 ∧
     t.pendingMessage = none ∧ t.queueNextCode = 0 ∧ t.queuePrevCode = 0 ∧
-    t.queuePPrevCode = 0 ∧ t.ntfnNextCode = 0 ∧ t.ntfnPrevCode = 0 ∧ t.runCoreCode = 0 ∧
+    t.queuePPrevCode = 0 ∧ t.ntfnNextCode = 0 ∧ t.ntfnPrevCode = 0 ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
     t.replyWaiterNextCode = 0 ∧ t.replyWaiterPrevCode = 0 ∧
     t.replyWaitersHeadCode = 0 ∧ t.scBindingScCode = 0 ∧ t.scBindingOwnerCode = 0 ∧
     t.boundNotificationCode = 0 ∧ t.replyObjectCode = 0 ∧ t.pendingReceiveReplyCode = 0 ∧
@@ -3584,7 +3584,7 @@ theorem threadQuiescent_blockingServer {t : TCB} (h : threadQuiescent t = true) 
 
 /-- A quiescent thread links into no core's run queue. -/
 theorem threadQuiescent_runLinkOn {t : TCB} (h : threadQuiescent t = true) (c : Concurrency.CoreId) :
-    t.runCoreCode ≠ c.val + 1 := by
+    t.runCoreCode ≠ c.val := by
   obtain ⟨-, -, -, -, -, -, -, -, -, h0, -⟩ := threadQuiescent_codes h
   omega
 

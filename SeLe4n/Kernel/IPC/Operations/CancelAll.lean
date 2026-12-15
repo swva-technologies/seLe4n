@@ -580,7 +580,7 @@ to the thread the pop takes it from (`donationOwnerUnique`). -/
 @[inline] def replyCallerFinalisable (st : SystemState) (x : SeLe4n.ObjId) (r : Reply)
     (c : SeLe4n.ThreadId) (t : TCB) : Bool :=
   replyHeadPopCommits st x r c && !c.isReserved && !isIdleThreadId c &&
-    t.runCoreCode == 0 && decide (4 ≤ t.ipcStateCode) &&
+    t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && decide (4 ≤ t.ipcStateCode) &&
     SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
     t.timeoutBudget.isNone
 
@@ -604,7 +604,7 @@ thread-side cut hands no context back (seL4-MCS's `reply_remove_tcb`). -/
 @[inline] def replyCallerCuttable (st : SystemState) (x : SeLe4n.ObjId) (r : Reply)
     (c : SeLe4n.ThreadId) (t : TCB) : Bool :=
   replyHeadNamedBack st x r && !c.isReserved && !isIdleThreadId c &&
-    t.runCoreCode == 0 && decide (4 ≤ t.ipcStateCode) &&
+    t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && decide (4 ≤ t.ipcStateCode) &&
     SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
     t.timeoutBudget.isNone
 
@@ -1045,7 +1045,7 @@ noncomputable def finaliseThreadUnbindSchedContext (st : SystemState) (tid : SeL
     SystemState :=
   match st.getTcb? tid with
   | some t =>
-    if t.scBindingScCode != 0 && t.runCoreCode == 0 && !threadHeldOnSomeCore st tid &&
+    if t.scBindingScCode != 0 && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadHeldOnSomeCore st tid &&
         (match st.getSchedContext? ⟨t.scBindingScCode - 1⟩ with
           | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode tid
           | none => false) then
@@ -1064,7 +1064,7 @@ holds the pre-state across its writes. -/
   match st.getTcb? tid with
   | some t =>
     let scCode := t.scBindingScCode
-    if scCode != 0 && t.runCoreCode == 0 && !threadHeldOnSomeCore st tid &&
+    if scCode != 0 && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadHeldOnSomeCore st tid &&
         (match st.getSchedContext? ⟨scCode - 1⟩ with
           | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode tid
           | none => false) then
@@ -1095,7 +1095,7 @@ seL4's `schedContext_unbindTCB` leaves it. -/
       | some t =>
         t.scBindingScCode == x.val + 1 && !isIdleThreadId tid &&
         ((t.ipcStateCode == 0 && t.ipcObjectCode == 0) ||
-          (t.runCoreCode == 0 && !threadCurrentOnSomeCore st tid))
+          (t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadCurrentOnSomeCore st tid))
       | none => false)
   | _ => false
 
@@ -1450,7 +1450,7 @@ checks `replyCallerFinalisable` reads.  Each read is `O(1)`. -/
        | none => false
      | none => false) &&
       unheldPopCommits st s c && !c.isReserved && !isIdleThreadId c &&
-      t.runCoreCode == 0 && decide (4 ≤ t.ipcStateCode) &&
+      t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && decide (4 ≤ t.ipcStateCode) &&
       SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ && t.queueNextCode == 0 && t.queuePrevCode == 0 &&
       t.timeoutBudget.isNone
   | _ => false

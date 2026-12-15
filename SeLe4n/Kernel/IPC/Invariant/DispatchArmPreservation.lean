@@ -2749,7 +2749,7 @@ next to `queuePrev` because the two are one back-pointer, which is the whole
 lesson of WS-OD OD1.1 and OD3.9 — each found a removal writing one of them
 alone.
 
-**WS-ZA ZA4.5**: `runCoreCode = 0` — a fresh thread's run-queue fields name no
+**WS-ZA ZA4.5**: `runCoreCode = SeLe4n.Kernel.Concurrency.numCores` — a fresh thread's run-queue fields name no
 core, so storing it keeps every run queue in agreement with the threads' links.
 
 A fresh thread's three space slots hold no capability (`spaceSlotCaps = []`), as a
@@ -2765,7 +2765,7 @@ def retypeReplacementFresh : KernelObject → Prop
   | .tcb t => t.ipcState = .ready ∧ t.pendingMessage = none ∧ t.queueNext = none ∧
       t.queuePrev = none ∧ t.queuePPrev = none ∧
       t.schedContextBinding = .unbound ∧ t.replyObject = none ∧
-      t.pendingReceiveReply = none ∧ t.timeoutBudget = none ∧ t.runCoreCode = 0 ∧
+      t.pendingReceiveReply = none ∧ t.timeoutBudget = none ∧ t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       t.spaceSlotCaps = [] ∧ t.boundNotificationCode = 0
   | .endpoint ep => ep.sendQ.head = none ∧ ep.sendQ.tail = none ∧
       ep.receiveQ.head = none ∧ ep.receiveQ.tail = none

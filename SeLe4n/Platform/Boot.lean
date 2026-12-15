@@ -2718,7 +2718,7 @@ theorem bootSafeCnodeCheck_caps {cn : CNode}
     references, and `threadState = .Inactive` (it is neither current nor
     queued, so `inferThreadState` classifies it `.Inactive` and the stored
     field must agree, or the checked boot installs a `threadStateConsistent`
-    violation), and on no run queue (`runCoreCode = 0`, WS-ZA ZA4.5: a thread's
+    violation), and on no run queue (`runCoreCode = SeLe4n.Kernel.Concurrency.numCores`, WS-ZA ZA4.5: a thread's
     run-queue membership lives in its own TCB, so a boot TCB naming a core
     would claim a place on that core's queue the queue does not give it).
 
@@ -2776,7 +2776,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
     tcb.replyObject.isNone &&
     tcb.pendingReceiveReply.isNone &&
     decide (tcb.threadState = .Inactive) &&
-    decide (tcb.runCoreCode = 0) &&
+    decide (tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) &&
     tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone &&
     tcb.replyWaiterPrev.isNone && tcb.replyWaiterNext.isNone &&
     tcb.replyWaitersHead.isNone && decide (tcb.replyWaitersCount = 0) &&
@@ -2794,7 +2794,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
        tcb.replyObject.isNone &&
        tcb.pendingReceiveReply.isNone &&
        decide (tcb.threadState = .Inactive) &&
-       decide (tcb.runCoreCode = 0) &&
+       decide (tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) &&
        tcb.ntfnPrev.isNone && tcb.ntfnNext.isNone &&
        tcb.replyWaiterPrev.isNone && tcb.replyWaiterNext.isNone &&
        tcb.replyWaitersHead.isNone && decide (tcb.replyWaitersCount = 0) &&
@@ -2902,7 +2902,7 @@ def bootSafeSchedContextCheck (sc : SchedContext) : Bool :=
     -- **WS-ZA ZA6.3**: and on no release queue.  Boot installs every core's
     -- release queue empty, so a config-supplied core could only name a queue
     -- place that does not exist.
-    sc.releaseCoreCode == 0 &&
+    sc.releaseCoreCode == SeLe4n.Kernel.Concurrency.numCores &&
     -- **WS-ZA ZA6.4**: and its refills conserved: the head and the pending
     -- refills hold the budget exactly once, within the context's refill limit
     -- (`refillsConserved`), the invariant the sliding-window bound rests on.
@@ -2930,7 +2930,7 @@ def bootSafeSchedContextCheck (sc : SchedContext) : Bool :=
        sc.replenishments.all (fun r => decide (r.amount.val ≤ sc.budget.val)) &&
        sc.boundThread.isNone &&
        sc.scReply.isNone &&
-       sc.releaseCoreCode == 0 &&
+       sc.releaseCoreCode == SeLe4n.Kernel.Concurrency.numCores &&
        decide (sc.refillTotal = sc.budget.val) &&
        decide (sc.refillSize ≤ sc.refillLimit) &&
        sc.consumed == 0 &&
@@ -3067,7 +3067,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
       tcb.schedContextBinding = .unbound ∧
       tcb.replyObject = none ∧
       tcb.pendingReceiveReply = none ∧
-      tcb.threadState = .Inactive ∧ tcb.runCoreCode = 0 ∧
+      tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
       tcb.replyWaiterPrev = none ∧ tcb.replyWaiterNext = none ∧
       tcb.replyWaitersHead = none ∧ tcb.replyWaitersCount = 0 ∧
@@ -3080,7 +3080,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
     -- reply stack
     (∀ sc, obj = .schedContext sc →
       schedContextWellFormed sc ∧ sc.boundThread = none ∧ sc.scReply = none ∧
-      sc.releaseCoreCode = 0 ∧ sc.consumed = 0 ∧
+      sc.releaseCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧ sc.consumed = 0 ∧
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0) ∧
     -- WS-SM SM6.D / PR #822: a boot Reply is inert — no blocked caller and no
     -- reply-stack link in either direction.
@@ -3225,7 +3225,7 @@ theorem bootSafeObjectCheck_sound (obj : KernelObject)
       tcb.schedContextBinding = .unbound ∧
       tcb.replyObject = none ∧
       tcb.pendingReceiveReply = none ∧
-      tcb.threadState = .Inactive ∧ tcb.runCoreCode = 0 ∧
+      tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
       tcb.replyWaiterPrev = none ∧ tcb.replyWaiterNext = none ∧
       tcb.replyWaitersHead = none ∧ tcb.replyWaitersCount = 0 ∧
@@ -3234,7 +3234,7 @@ theorem bootSafeObjectCheck_sound (obj : KernelObject)
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot vs) ∧
     (∀ sc, obj = .schedContext sc →
       schedContextWellFormed sc ∧ sc.boundThread = none ∧ sc.scReply = none ∧
-      sc.releaseCoreCode = 0 ∧ sc.consumed = 0 ∧
+      sc.releaseCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧ sc.consumed = 0 ∧
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0) ∧
     (∀ r, obj = .reply r →
       r.caller = none ∧ r.prev = none ∧ r.next = none) ∧
@@ -6163,7 +6163,7 @@ def bootSafeObject (obj : KernelObject) : Prop :=
     -- PR #889 review: neither current nor queued at boot ⟹ `.Inactive`.
     tcb.threadState = .Inactive ∧
     -- WS-ZA ZA4.5: and on no core's run queue, whose membership the TCB holds.
-    tcb.runCoreCode = 0 ∧
+    tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
     -- PR #932 review: and on no notification queue (seL4 clears both links
     -- on dequeue; the notification-waiter invariant requires it).
     tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
@@ -6186,7 +6186,7 @@ def bootSafeObject (obj : KernelObject) : Prop :=
   -- WS-ZA ZA6.5: and no consumed time, as the executable check refuses one.
   (∀ sc, obj = .schedContext sc →
     schedContextWellFormed sc ∧ sc.boundThread = none ∧ sc.scReply = none ∧
-      sc.releaseCoreCode = 0 ∧ sc.consumed = 0 ∧
+      sc.releaseCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧ sc.consumed = 0 ∧
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0) ∧
   -- WS-SM SM6.D: a boot Reply is inert — no blocked caller and no reply-stack
   -- link in either direction.
@@ -6273,7 +6273,7 @@ def bootObjectShapeOffLinks (obj : KernelObject) : Prop :=
     SeLe4n.Platform.RPi5.VSpaceBoot.bootVSpaceRootMappingsSafe vs) ∧
   (∀ sc, obj = .schedContext sc →
     schedContextWellFormed sc ∧ sc.boundThread = none ∧ sc.scReply = none ∧
-      sc.releaseCoreCode = 0 ∧ sc.consumed = 0 ∧
+      sc.releaseCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧ sc.consumed = 0 ∧
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0) ∧
   (∀ r, obj = .reply r →
     r.caller = none ∧ r.prev = none ∧ r.next = none) ∧
@@ -7511,7 +7511,7 @@ theorem bootFromPlatformChecked_ok_tcb_bootSafeFields (config : PlatformConfig)
       tcb.schedContextBinding = .unbound ∧
       tcb.replyObject = none ∧
       tcb.pendingReceiveReply = none ∧
-      tcb.threadState = .Inactive ∧ tcb.runCoreCode = 0 ∧
+      tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
       tcb.ntfnPrev = none ∧ tcb.ntfnNext = none ∧
       tcb.replyWaiterPrev = none ∧ tcb.replyWaiterNext = none ∧
       tcb.replyWaitersHead = none ∧ tcb.replyWaitersCount = 0 ∧
@@ -7868,12 +7868,12 @@ theorem bootFromPlatformCheckedWithIdleThreads_threadInactiveFlagConsistent
 
 /-- **The idle boot's TCBs** (WS-ZA, `ct_not_in_q`): every TCB of the production
     idle boot state is either a configured thread — ready in IPC, `.Inactive`,
-    on no run queue (`runCoreCode = 0`) — or one core's ready idle TCB. -/
+    on no run queue (`runCoreCode = SeLe4n.Kernel.Concurrency.numCores`) — or one core's ready idle TCB. -/
 theorem bootFromPlatformCheckedWithIdleThreads_tcb_cases (config : PlatformConfig)
     (ist' : IntermediateState) (h : bootFromPlatformCheckedWithIdleThreads config = .ok ist')
     (oid : SeLe4n.ObjId) (tcb : TCB)
     (hObj : ist'.state.objects[oid]? = some (KernelObject.tcb tcb)) :
-    (tcb.ipcState = .ready ∧ tcb.threadState = .Inactive ∧ tcb.runCoreCode = 0) ∨
+    (tcb.ipcState = .ready ∧ tcb.threadState = .Inactive ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) ∨
       ∃ c, tcb = readyIdleThread c := by
   unfold bootFromPlatformCheckedWithIdleThreads at h
   cases hChecked : bootFromPlatformChecked config with
@@ -7901,7 +7901,7 @@ theorem bootFromPlatformCheckedWithIdleThreads_currentDequeuedUnique (config : P
     ist'.state.currentDequeuedUnique := by
   have hNone := bootFromPlatformCheckedWithIdleThreads_currentAllNone config ist' h
   have hCases : ∀ t tcb, ist'.state.getTcb? t = some tcb →
-      tcb.ipcState = .ready ∧ tcb.runCoreCode = 0 := by
+      tcb.ipcState = .ready ∧ tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := by
     intro t tcb hT
     rcases bootFromPlatformCheckedWithIdleThreads_tcb_cases config ist' h _ tcb
       ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) with ⟨hI, -, hR⟩ | ⟨c, rfl⟩

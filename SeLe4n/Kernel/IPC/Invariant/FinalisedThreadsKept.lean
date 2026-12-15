@@ -1022,7 +1022,7 @@ with a quiescent one off its run-queue fields and its boost, linked into no run
 queue and holding the same reply-waiter links, is quiescent, under the same id. -/
 theorem threadLinksQuiescent_of_offRunLinks {t t' : TCB} {p : Nat}
     (hE : t'.withoutRunLinks = { t with pipBoostCode := p }.withoutRunLinks)
-    (hR : t'.runCoreCode = 0) (hV : t'.replyView = t.replyView) (hq : threadLinksQuiescent t = true) :
+    (hR : t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) (hV : t'.replyView = t.replyView) (hq : threadLinksQuiescent t = true) :
     threadLinksQuiescent t' = true ∧ t'.tid = t.tid := by
   have e := TCB.proj_eq_of_withoutRunLinks_eq (fun u : TCB => (u.threadState, u.ipcStateCode,
     u.ipcObjectCode, u.pendingMessage, u.queueNextCode, u.queuePrevCode, u.queuePPrevCode,

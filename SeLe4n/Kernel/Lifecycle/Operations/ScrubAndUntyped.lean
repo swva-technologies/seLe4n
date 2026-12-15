@@ -2107,7 +2107,7 @@ theorem untypedRetypeObject_ok_tcb
       tcb.maxControlledPriority = SeLe4n.Priority.ofNat 0 ∧
       tcb.domain = dom ∧ tcb.cpuAffinity = some core ∧
       tcb.schedContextBinding = .unbound ∧ tcb.boundNotification = none ∧
-      tcb.runCoreCode = 0 ∧ tcb.pendingMessage = none ∧
+      tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧ tcb.pendingMessage = none ∧
       tcb.spaceCells = Vector.replicate 4 none := by
   obtain ⟨_, _, _, _, _, _, _, _, hW, -⟩ :=
     untypedRetypeObject_ok_carved src dst childId (.tcb dom core) st st' hObjInv hIdFresh hStep

@@ -1063,7 +1063,7 @@ theorem _root_.SeLe4n.Model.SystemState.runLinksAdmit_of_contains {st : SystemSt
     rw [hT] at h
     dsimp only at h
     unfold TCB.runLinkOn at h
-    by_cases hc : tcb.runCoreCode = c.val + 1
+    by_cases hc : tcb.runCoreCode = c.val
     · simp [hc]
     · rw [if_neg hc] at h; cases h
 

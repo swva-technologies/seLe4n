@@ -630,7 +630,7 @@ is left off every release queue; the configure then places it. -/
       sporadic := sporadicOfFlags flags
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
-      releaseCoreCode := 0
+      releaseCoreCode := SeLe4n.Kernel.Concurrency.numCores
       releaseAt := 0 }
   if keep then base.refillUpdate budget period timer else base.refillNew budget timer
 
@@ -648,7 +648,7 @@ reuse and allocates the context and its object on every configure. -/
       sporadic := sporadicOfFlags flags
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
-      releaseCoreCode := 0
+      releaseCoreCode := SeLe4n.Kernel.Concurrency.numCores
       releaseAt := 0 }
   base.refillNew budget timer
 
@@ -663,7 +663,7 @@ reuse and allocates the context and its object on every configure. -/
       sporadic := sporadicOfFlags flags
       refillMax := configuredRefillMax budget period extraRefills
       releaseNextCode := 0
-      releaseCoreCode := 0
+      releaseCoreCode := SeLe4n.Kernel.Concurrency.numCores
       releaseAt := 0 }
   base.refillUpdate budget period timer
 
@@ -737,7 +737,7 @@ places it. -/
 @[simp] theorem configuredSchedContext_releaseCoreCode
     (budget period : Nat) (extraRefills badge flags : UInt64) (timer : Nat) (keep : Bool) (sc : SchedContext) :
     (configuredSchedContext budget period extraRefills badge flags timer keep sc).releaseCoreCode =
-      0 := by
+      SeLe4n.Kernel.Concurrency.numCores := by
   unfold configuredSchedContext
   split
   · exact (SchedContext.fields_of_refillsErased

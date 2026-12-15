@@ -40,7 +40,7 @@ noncomputable def runPrependLinks (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   let e := st.scheduler.runQueueEndsOnCore c
   let bhead := (RunQueue.endsOf e.buckets p).head
   let st1 := st.mapTcbInPlace t (fun x => { x with
-    runCoreCode := c.val + 1, runPrio := p, runPrevCode := 0, runNextCode := e.head,
+    runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := e.head,
     runBucketPrevCode := 0, runBucketNextCode := bhead })
   let st2 := st1.updateTcbAtCode e.head (fun x => { x with runPrevCode := code t })
   st2.updateTcbAtCode bhead (fun x => { x with runBucketPrevCode := code t })
@@ -54,7 +54,7 @@ queue's and the bucket's first codes. -/
 def prependLinkObjects (o : SeLe4n.Model.ObjectStore) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) (qhead bhead : Nat) : SeLe4n.Model.ObjectStore :=
   let o1 := o.mapValueAt t.toObjId (KernelObject.mapTcb fun x => { x with
-    runCoreCode := c.val + 1, runPrio := p, runPrevCode := 0, runNextCode := qhead,
+    runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := qhead,
     runBucketPrevCode := 0, runBucketNextCode := bhead })
   let o2 := if qhead = 0 then o1 else
     o1.mapValueAt (decode qhead).toObjId (KernelObject.mapTcb fun x => { x with runPrevCode := code t })
@@ -88,7 +88,7 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.prepend (e : RunQueueEnds) (t : SeLe4n.Thr
     head := code t
     tail := if e.head = 0 then code t else e.tail
     size := e.size + 1
-    maxCode := max e.maxCode (p.val + 1) }
+    maxPrio := max e.maxPrio p.val }
 
 /-- The compiled `RunQueueEnds.prepend`: the ends taken apart before the bucket
 table is rewritten, so exclusively owned ends are rewritten in place. -/
@@ -98,7 +98,7 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.prependImpl (e : RunQueueEnds) (t : SeLe4n
   | ⟨b, h, tl, s, m⟩ =>
     let bhead := (RunQueue.endsOf b p).head
     ⟨RunQueue.setEnds b p (RunQueue.prependEnds t bhead), code t, if h = 0 then code t else tl,
-      s + 1, max m (p.val + 1)⟩
+      s + 1, max m p.val⟩
 
 @[csimp] theorem _root_.SeLe4n.Kernel.RunQueueEnds.prepend_eq_impl :
     @RunQueueEnds.prepend = @RunQueueEnds.prependImpl := by
@@ -343,7 +343,7 @@ theorem runPrependLinks_runLinkOn (st : SystemState) (c : CoreId) (t : SeLe4n.Th
       let L1 := if x = t then
           (match st.getTcb? t with
            | some tcb => ({ tcb with
-              runCoreCode := c.val + 1, runPrio := p, runPrevCode := 0, runNextCode := e.head,
+              runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := e.head,
               runBucketPrevCode := 0, runBucketNextCode := bhead } : TCB).runLinkOn c'
            | none => RunQueue.RunQueueLink.none)
         else st.runLinkOn c' x
@@ -436,7 +436,7 @@ theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe
       · rw [SchedulerState.setRunQueueOnCore_runQueueOnCore_ne _ _ _ _ (Ne.symm h),
           runPrependOnCore_runQueueOnCore, ← (hR c').2 x]
         have hL1 : (if x = t then (({ tcb with
-              runCoreCode := c.val + 1, runPrio := p, runPrevCode := 0,
+              runCoreCode := c.val, runPrio := p, runPrevCode := 0,
               runNextCode := (st.scheduler.runQueueOnCore c).head,
               runBucketPrevCode := 0,
               runBucketNextCode := (RunQueue.endsOf (st.scheduler.runQueueOnCore c).buckets p).head } : TCB).runLinkOn c') else st.runLinkOn c' x) = st.runLinkOn c' x := by
@@ -506,7 +506,7 @@ theorem runEnqueueHeadAdmitted_runCoreCode_ne (st : SystemState) (c : CoreId)
 theorem runPrependLinks_runCoresAgree_self (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
     (p : SeLe4n.Priority) :
     ((st.runPrependLinks c t p).getTcb? t).map TCB.runCoreCode =
-      (st.getTcb? t).map (fun _ => c.val + 1) := by
+      (st.getTcb? t).map (fun _ => c.val) := by
   unfold runPrependLinks; dsimp only
   rw [updateTcbAtCode_runCoreCode _ _ (fun x => { x with runBucketPrevCode := code t })
       (fun _ => rfl) t,
@@ -524,8 +524,8 @@ theorem runEnqueueHeadAdmitted_queuedOn (st : SystemState) (c : CoreId) (t : SeL
   by_cases hy : y = t
   · subst hy
     rw [if_pos rfl]
-    have hcode : ∀ tcb : TCB, tcb.runCoreCode = c.val + 1 →
-        (tcb.runCoreCode == c'.val + 1) = decide (c' = c) := by
+    have hcode : ∀ tcb : TCB, tcb.runCoreCode = c.val →
+        (tcb.runCoreCode == c'.val) = decide (c' = c) := by
       intro tcb hC
       rw [hC]
       by_cases hc : c' = c

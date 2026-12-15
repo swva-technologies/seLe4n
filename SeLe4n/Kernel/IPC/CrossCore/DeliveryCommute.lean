@@ -275,20 +275,20 @@ theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bp
     SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_]
   all_goals intros; rfl
 
-theorem runMaxCodeWalk_answer (st : SystemState) (c : CoreId) (n k acc : Nat) :
-    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runMaxCodeWalk c n k acc =
-      st.runMaxCodeWalk c n k acc := by
-  rw [SystemState.runMaxCodeWalk_eq, SystemState.runMaxCodeWalk_eq]
+theorem runMaxPrioWalk_answer (st : SystemState) (c : CoreId) (n k acc : Nat) :
+    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runMaxPrioWalk c n k acc =
+      st.runMaxPrioWalk c n k acc := by
+  rw [SystemState.runMaxPrioWalk_eq, SystemState.runMaxPrioWalk_eq]
   congr 1
   funext y
   exact runLinkOn_answer r ρ μ π κ st c y
 
-theorem runUnlinkMaxCode_answer (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
+theorem runUnlinkMaxPrio_answer (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
     (p : SeLe4n.Priority) :
-    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkMaxCode c pv nx bpv bnx p =
-      st.runUnlinkMaxCode c pv nx bpv bnx p := by
-  unfold SystemState.runUnlinkMaxCode
-  simp only [SystemState.mapTcbInPlace_scheduler, runMaxCodeWalk_answer]
+    (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkMaxPrio c pv nx bpv bnx p =
+      st.runUnlinkMaxPrio c pv nx bpv bnx p := by
+  unfold SystemState.runUnlinkMaxPrio
+  simp only [SystemState.mapTcbInPlace_scheduler, runMaxPrioWalk_answer]
 
 theorem runRemoveOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runRemoveOnCore c t =
@@ -300,11 +300,11 @@ theorem runRemoveOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n.Threa
   · dsimp only
     rw [runUnlinkLinks_answer]
     simp only [SystemState.mapTcbInPlace_scheduler]
-    have hw : (fun n h => RunQueue.maxPrioCodeWalkBy
+    have hw : (fun n h => RunQueue.maxPrioWalkBy
         (((st.runUnlinkLinks t (st.runLinkOn c t).prev (st.runLinkOn c t).next
           (st.runLinkOn c t).bucketPrev (st.runLinkOn c t).bucketNext).mapTcbInPlace r
           (TCB.withAnswerSlots ρ μ π κ)).runLinkOn c) n h 0) =
-        (fun n h => RunQueue.maxPrioCodeWalkBy
+        (fun n h => RunQueue.maxPrioWalkBy
         ((st.runUnlinkLinks t (st.runLinkOn c t).prev (st.runLinkOn c t).next
           (st.runLinkOn c t).bucketPrev (st.runLinkOn c t).bucketNext).runLinkOn c) n h 0) := by
       funext n h
@@ -464,7 +464,7 @@ theorem updatePipBoostOnCore_answer (st : SystemState) (c : CoreId) (tid : SeLe4
           st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)
        else
         markKeyChangeParts
-          (if (tcb.runCoreCode == c.val + 1 && tcb.boostedPriority !=
+          (if (tcb.runCoreCode == c.val && tcb.boostedPriority !=
                 tcb.priority.raisedBy (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then
             ((st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).updateTcb tid fun x =>
               { x with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }).runRequeueOnCore
@@ -475,7 +475,7 @@ theorem updatePipBoostOnCore_answer (st : SystemState) (c : CoreId) (tid : SeLe4
       (if (tcb.pipBoostCode == SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then st
        else
         markKeyChangeParts
-          (if (tcb.runCoreCode == c.val + 1 && tcb.boostedPriority !=
+          (if (tcb.runCoreCode == c.val && tcb.boostedPriority !=
                 tcb.priority.raisedBy (PriorityInheritance.computeMaxWaiterPriority st tid)) = true then
             (st.updateTcb tid fun x =>
               { x with pipBoostCode := SeLe4n.Priority.optCode (PriorityInheritance.computeMaxWaiterPriority st tid) }).runRequeueOnCore
@@ -630,18 +630,18 @@ theorem runUnlinkLinks_msg (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv b
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply runUnlinkLinks_answer <;> assumption
 
-theorem runMaxCodeWalk_msg (st : SystemState) (c : CoreId) (n k acc : Nat) :
-    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runMaxCodeWalk c n k acc =
-      st.runMaxCodeWalk c n k acc := by
+theorem runMaxPrioWalk_msg (st : SystemState) (c : CoreId) (n k acc : Nat) :
+    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runMaxPrioWalk c n k acc =
+      st.runMaxPrioWalk c n k acc := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply runMaxCodeWalk_answer <;> assumption
+  apply runMaxPrioWalk_answer <;> assumption
 
-theorem runUnlinkMaxCode_msg (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
+theorem runUnlinkMaxPrio_msg (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
     (p : SeLe4n.Priority) :
-    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runUnlinkMaxCode c pv nx bpv bnx p =
-      st.runUnlinkMaxCode c pv nx bpv bnx p := by
+    (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runUnlinkMaxPrio c pv nx bpv bnx p =
+      st.runUnlinkMaxPrio c pv nx bpv bnx p := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
-  apply runUnlinkMaxCode_answer <;> assumption
+  apply runUnlinkMaxPrio_answer <;> assumption
 
 theorem runRemoveOnCore_msg (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) :
     (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runRemoveOnCore c t =

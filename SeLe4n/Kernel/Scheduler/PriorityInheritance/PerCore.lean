@@ -1715,9 +1715,8 @@ def pokeReleasedResident (st : SystemState) (c : CoreId) (oldCode newCode : Nat)
   else
     match st.getTcb? ⟨oldCode⟩ with
     | some tcb =>
-      if h : 0 < tcb.runCoreCode ∧ tcb.runCoreCode - 1 < Concurrency.numCores ∧
-          tcb.runCoreCode - 1 ≠ c.val then
-        st.markReschedulePendingOnCore ⟨tcb.runCoreCode - 1, h.2.1⟩
+      if h : tcb.runCoreCode < Concurrency.numCores ∧ tcb.runCoreCode ≠ c.val then
+        st.markReschedulePendingOnCore ⟨tcb.runCoreCode, h.1⟩
       else st
     | none => st
 
@@ -1731,7 +1730,7 @@ theorem pokeReleasedResident_cases (st : SystemState) (c : CoreId) (oldCode newC
   · split
     · split
       · rename_i h
-        exact Or.inr ⟨_, fun hq => h.2.2 (congrArg Fin.val hq ▸ rfl), rfl⟩
+        exact Or.inr ⟨_, fun hq => h.2 (congrArg Fin.val hq ▸ rfl), rfl⟩
       · exact Or.inl rfl
     · exact Or.inl rfl
 
@@ -1769,17 +1768,17 @@ theorem pokeReleasedResident_flag_mono (st : SystemState) (c d : CoreId) (o n : 
 `q` other than `c` has `q`'s reschedule flag raised. -/
 theorem pokeReleasedResident_raises (st : SystemState) (c q : CoreId) (t : SeLe4n.ThreadId)
     (n : Nat) (tcb : TCB) (hN : n ≠ t.val) (ht : t.val ≠ 0) (hT : st.getTcb? t = some tcb)
-    (hq : tcb.runCoreCode = q.val + 1) (hqc : q ≠ c) :
+    (hq : tcb.runCoreCode = q.val) (hqc : q ≠ c) :
     (pokeReleasedResident st c t.val n).scheduler.reschedulePendingOnCore q = true := by
-  have hlt : tcb.runCoreCode - 1 < Concurrency.numCores := by rw [hq]; simp
-  have hne : tcb.runCoreCode - 1 ≠ c.val := by
-    rw [hq]; simp only [Nat.add_sub_cancel]; exact fun h => hqc (Fin.ext h)
-  have hQ : (⟨tcb.runCoreCode - 1, hlt⟩ : CoreId) = q := Fin.ext (by simp [hq])
+  have hlt : tcb.runCoreCode < Concurrency.numCores := by rw [hq]; exact q.isLt
+  have hne : tcb.runCoreCode ≠ c.val := by
+    rw [hq]; exact fun h => hqc (Fin.ext h)
+  have hQ : (⟨tcb.runCoreCode, hlt⟩ : CoreId) = q := Fin.ext hq
   unfold pokeReleasedResident
   rw [if_neg (by omega)]
   rw [show (⟨t.val⟩ : SeLe4n.ThreadId) = t from rfl, hT]
   simp only
-  rw [dif_pos ⟨by omega, hlt, hne⟩, hQ]
+  rw [dif_pos ⟨hlt, hne⟩, hQ]
   simp [SystemState.markReschedulePendingOnCore]
 
 /-- The flags up in either word: an entry's own raised flags and the ones its
@@ -1888,7 +1887,7 @@ theorem settleResidencyOnCore_pokes (st : SystemState) (c q : CoreId) (t : SeLe4
     (hR : (deferResidentElsewhere (dispatchVacatedCore st c) c).machine.residentOnCore c = some t)
     (hNew : (settleResidencyOnCore st c).machine.residentOnCore c ≠ some t)
     (hT : (deferResidentElsewhere (dispatchVacatedCore st c) c).getTcb? t = some tcb)
-    (hq : tcb.runCoreCode = q.val + 1) (hqc : q ≠ c) :
+    (hq : tcb.runCoreCode = q.val) (hqc : q ≠ c) :
     (settleResidencyOnCore st c).scheduler.reschedulePendingOnCore q = true := by
   simp only [settleResidencyOnCore] at hNew ⊢
   rw [pokeReleasedResident_machine, MachineState.residentOnCore_setResidentOnCore_self_norm] at hNew

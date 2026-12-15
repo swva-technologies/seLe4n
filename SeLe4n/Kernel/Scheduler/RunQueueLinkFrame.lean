@@ -30,7 +30,7 @@ either kind of link is a frame for every other reader.  WS-ZA ZA4.7: and the
 four fields a blocked sender's capability fills in (`TCB.setSendCap`), which
 only the receive that takes its message reads (`blockedSenderMessage`). -/
 def TCB.withoutRunLinks (t : TCB) : TCB :=
-  { t with runCoreCode := 0, runPrio := ⟨0⟩, runPrevCode := 0, runNextCode := 0,
+  { t with runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0, runNextCode := 0,
            runBucketPrevCode := 0, runBucketNextCode := 0,
            replyWaiterPrevCode := 0, replyWaiterNextCode := 0,
            replyWaitersHeadCode := 0, replyWaitersCount := 0,
@@ -815,7 +815,7 @@ def runRemoveEnds (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId) : RunQue
   let L := st.runLinkOn c t
   if L.queued then
     (st.scheduler.runQueueEndsOnCore c).unlink L.prev L.next L.bucketPrev L.bucketNext L.prio
-      (fun n h => RunQueue.maxPrioCodeWalkBy
+      (fun n h => RunQueue.maxPrioWalkBy
         ((st.runUnlinkLinks t L.prev L.next L.bucketPrev L.bucketNext).runLinkOn c) n h 0)
   else st.scheduler.runQueueEndsOnCore c
 

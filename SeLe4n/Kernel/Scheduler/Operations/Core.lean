@@ -3858,7 +3858,7 @@ def migrateRunQueueOnAffinityChange (st : SystemState) (tid : SeLe4n.ThreadId)
     | some tcb =>
       -- Its own run-queue links say whether it is queued on `fromCore` (seL4's
       -- `tcbQueued`); the abstract queue is ghost state (WS-ZA ZA4.5).
-      if tcb.runCoreCode = fromCore.val + 1 then
+      if tcb.runCoreCode = fromCore.val then
         -- The thread leaves `fromCore`'s queue and joins `toCore`'s through its
         -- TCB run-queue links (WS-ZA ZA4.5).  The removal leaves it on no queue
         -- (its links named `fromCore`), so the enqueue is admitted.

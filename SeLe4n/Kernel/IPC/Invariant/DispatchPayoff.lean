@@ -1993,7 +1993,7 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
     rw [witnessSt3_lookup]
     by_cases h1 : (witnessScId.toObjId == s.toObjId) = true
     · rw [if_pos h1]
-      show (0 == c.val + 1) = false
+      show (SeLe4n.Kernel.Concurrency.numCores == c.val) = false
       simp
     · rw [if_neg h1]
       by_cases h2 : (witnessTid.toObjId == s.toObjId) = true

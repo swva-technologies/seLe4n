@@ -1087,10 +1087,10 @@ link of a member names another member (`LinkedQueue.linked_mem`), and every
 member's entry is its thread's (`runQueueRefined`). -/
 theorem SystemState.runQueueRefined.neighbour_queued {st : SystemState} (h : st.runQueueRefined)
     (c : Concurrency.CoreId) {K : SeLe4n.ThreadId} {u : TCB} (hU : st.getTcb? K = some u)
-    (hc : u.runCoreCode = c.val + 1) {z : SeLe4n.ThreadId} (hz0 : z.val ≠ 0)
+    (hc : u.runCoreCode = c.val) {z : SeLe4n.ThreadId} (hz0 : z.val ≠ 0)
     (hz : u.runNextCode = LinkedQueue.code z ∨ u.runPrevCode = LinkedQueue.code z ∨
       u.runBucketNextCode = LinkedQueue.code z ∨ u.runBucketPrevCode = LinkedQueue.code z) :
-    ∃ tz, st.getTcb? z = some tz ∧ tz.runCoreCode = c.val + 1 := by
+    ∃ tz, st.getTcb? z = some tz ∧ tz.runCoreCode = c.val := by
   have hR := (h c).2
   generalize hq : st.scheduler.runQueueOnCore c = rq at hR
   have hK : rq.queuedLink K = u.runLink := by
@@ -1127,7 +1127,7 @@ theorem SystemState.runQueueRefined.neighbour_queued {st : SystemState} (h : st.
     rw [hT] at hzq; dsimp only at hzq
     refine ⟨tz, rfl, ?_⟩
     unfold TCB.runLinkOn at hzq
-    by_cases e : tz.runCoreCode = c.val + 1
+    by_cases e : tz.runCoreCode = c.val
     · exact e
     · rw [if_neg e] at hzq; cases hzq
 
@@ -1210,15 +1210,13 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
           exact notBlocked hA _ (by intro e'; cases e') hAB
       · have := (hNW.2.2.2.2 _ u hU (fun oid e' => hb ⟨oid, e'⟩)).1
         rw [hp] at this; cases this
-    have fRun : (u.runCoreCode != 0 && decide (u.runCoreCode ≤ Concurrency.numCores) &&
+    have fRun : (decide (u.runCoreCode < Concurrency.numCores) &&
         (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.val⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.val⟩ ||
           SeLe4n.ThreadId.linkIs u.runBucketNextCode ⟨x.val⟩ || SeLe4n.ThreadId.linkIs u.runBucketPrevCode ⟨x.val⟩)) = false := by
-      cases g : (u.runCoreCode != 0 && decide (u.runCoreCode ≤ Concurrency.numCores)) with
+      cases g : (decide (u.runCoreCode < Concurrency.numCores)) with
       | false => rfl
       | true =>
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at g
-        obtain ⟨c0, hc0⟩ := Nat.exists_eq_succ_of_ne_zero g.1
-        have hlt : c0 < Concurrency.numCores := by omega
+        have hlt : u.runCoreCode < Concurrency.numCores := of_decide_eq_true g
         cases hn : (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.val⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.val⟩ ||
             SeLe4n.ThreadId.linkIs u.runBucketNextCode ⟨x.val⟩ || SeLe4n.ThreadId.linkIs u.runBucketPrevCode ⟨x.val⟩) with
         | false => rfl
@@ -1237,10 +1235,11 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
             · exact .inr (.inl e.2)
             · exact .inr (.inr (.inl e.2))
             · exact .inr (.inr (.inr e.2))
-          obtain ⟨tz, hTz, hTzc⟩ := SystemState.runQueueRefined.neighbour_queued h.runQueueRefined ⟨c0, hlt⟩
-            ((SystemState.getTcb?_eq_some_iff st _ u).mpr hU) hc0 hx0 hz
+          obtain ⟨tz, hTz, hTzc⟩ := SystemState.runQueueRefined.neighbour_queued h.runQueueRefined ⟨u.runCoreCode, hlt⟩
+            ((SystemState.getTcb?_eq_some_iff st _ u).mpr hU) rfl hx0 hz
           rw [isT ((SystemState.getTcb?_eq_some_iff st _ tz).mp hTz), hRC] at hTzc
-          cases hTzc
+          simp only at hTzc
+          omega
     have waiterNe : ∀ {s : SeLe4n.ThreadId}, u.blockingServer? = some s →
         ∃ vs l, ReplyViews.queue st.replyViews s vs l ∧ SeLe4n.ThreadId.ofObjId k ∈ l := by
       intro s hs

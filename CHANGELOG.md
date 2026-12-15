@@ -1,3 +1,38 @@
+## v0.37.152 — Core words name the core, priorities are stored as themselves (WS-SX SX53.3, sentinel link codes)
+
+The fifth part of the sentinel-link-codes row (the owner's card of
+2026-12-13, "Sentinel codes first"). Core 0 and priority 0 are valid, so these
+fields cannot use 0 for none; each now holds the value itself and says none
+another way, and no reading adds or subtracts one.
+
+- **The run-queue core word.** `TCB.runCoreCode` holds the core's index while
+  the thread is on that core's queue and `numCores` (one past the last core)
+  on none. "Queued on some core" is one compare (`code < numCores`), the
+  enqueue's link test is two (`runLinksAdmit`), and `pokeReleasedResident`
+  reads the core with no subtraction. `Concurrency.numCores_ne_val` states the
+  none word names no core.
+- **The release-queue core word.** `SchedContext.releaseCoreCode` takes the
+  same encoding (`releaseLinkOn`, `releaseCore?`, `releaseQueuedAnywhere`,
+  `releasePlaceImpl`).
+- **The run queue's highest priority.** `RunQueue.maxCode` (priority + 1, 0
+  when empty) becomes `maxPrio`, the priority itself, read only where the
+  queue holds a thread: `maxPriority` tests the size, and the compiled
+  selection and `runMaxBucketWalk` read the bucket head with no test, their
+  walks being bounded by the size. `maxPrioOf` (the ghost maximum) is
+  noncomputable; `maxPrioCode_eq_zero_iff` is deleted, since 0 no longer
+  means empty.
+- **Suspend's deboost snapshot.** `currentEffectivePrioWord` returns the
+  current thread's effective priority itself; `currentDeboostedFromCode`
+  reads "no current thread" from the current code.
+- **Contributor rule.** `CLAUDE.md` now asks for large but reviewable PRs,
+  tested once in full on the final tree, with cheap per-file checks between
+  slices.
+- **Pins.** No-allocation census: bignum 8,326 to 8,289 (shrink only); one
+  compiled-reach row (`maxPrioCode`) leaves the pin; fresh 1,014 and state
+  holds 2,361 unchanged. Tier 3 anchors over `TCB.detachRun`, the
+  fresh-context literal, the retire check and the projection's release fields
+  read the new none word.
+
 ## v0.37.151 — The selection result and the yield link store the id, 0 for none (WS-SX SX53.3, sentinel link codes)
 
 The fourth part of the sentinel-link-codes row (the owner's card of

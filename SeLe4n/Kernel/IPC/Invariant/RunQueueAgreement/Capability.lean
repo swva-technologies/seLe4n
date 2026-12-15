@@ -1379,7 +1379,11 @@ theorem untypedRetypeObject_runQueueStage {src dst : CSpaceAddr} {childId : SeLe
       (fun c => by rw [hChildNone]; simp [SystemState.objReleaseLinkOn, SchedContext.releaseLinkOn,
         SeLe4n.Kernel.SchedContext.empty])
    | _ =>
-    exact RunQueueStage.storeObject hStCh (fun c => by rw [hChildNone]; rfl)
+    exact RunQueueStage.storeObject hStCh (fun c => by
+        rw [hChildNone]
+        first
+        | rfl
+        | simp [SystemState.objRunLinkOn, TCB.runLinkOn, CarveRequest.object, carvedTcb])
       (by
         rw [hChildNone]
         first

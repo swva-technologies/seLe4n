@@ -741,7 +741,7 @@ theorem processOneReplenishmentOnCore_lowEquivalent (st : SystemState) (c : Core
 thread** — what the drain's passes read. -/
 def releaseHiddenOn (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (c : CoreId) : Prop :=
-  ∀ s sc, st.getSchedContext? s = some sc → sc.releaseCoreCode = c.val + 1 →
+  ∀ s sc, st.getSchedContext? s = some sc → sc.releaseCoreCode = c.val →
     objectObservable ctx observer s.toObjId = false ∧
       ∀ t, sc.boundThread = some t → threadHidden ctx observer t
 
@@ -754,7 +754,7 @@ theorem contextHidden_of_releaseQueuedOn {st : SystemState} {c : CoreId}
   | none => rw [hsc] at hq; cases hq
   | some sc =>
     rw [hsc] at hq
-    have hcode : sc.releaseCoreCode = c.val + 1 := by simpa using hq
+    have hcode : sc.releaseCoreCode = c.val := by simpa using hq
     refine ⟨(hRH s sc hsc hcode).1, fun sc' t hsc' hb => ?_⟩
     rw [hsc] at hsc'
     cases hsc'
@@ -817,7 +817,7 @@ theorem releaseHiddenOn_pass (s : SystemState) (c : CoreId) (scId : SeLe4n.Sched
     | some sc =>
       rw [hsc] at e1
       have e := Option.some.inj e1
-      have hc : sc.releaseCoreCode = c.val + 1 := by
+      have hc : sc.releaseCoreCode = c.val := by
         rw [← hcode]; exact (congrArg SchedContext.releaseCoreCode e).symm
       have hb : sc.boundThread = sc'.boundThread :=
         (congrArg SchedContext.boundThread e).symm

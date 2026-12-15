@@ -317,30 +317,22 @@ theorem runLinksAdmit_eq_queuedOn (s : SystemState) (c : CoreId) (t : SeLe4n.Thr
   cases h : s.getTcb? t with
   | none => unfold SystemState.runLinksAdmit; rw [h]; rfl
   | some x =>
-    have hq : ∀ c' : CoreId, s.queuedOn c' t = (x.runCoreCode == c'.val + 1) := fun c' => by
+    have hq : ∀ c' : CoreId, s.queuedOn c' t = (x.runCoreCode == c'.val) := fun c' => by
       unfold SystemState.queuedOn; rw [h]
     unfold SystemState.runLinksAdmit; rw [h]
     simp only [hq, Option.isSome_some, Bool.true_and]
-    have hAny : (SeLe4n.Kernel.Concurrency.allCores.any fun c' : CoreId => x.runCoreCode == c'.val + 1) =
-        decide (0 < x.runCoreCode ∧ x.runCoreCode ≤ SeLe4n.Kernel.Concurrency.numCores) := by
+    have hAny : (SeLe4n.Kernel.Concurrency.allCores.any fun c' : CoreId => x.runCoreCode == c'.val) =
+        decide (x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores) := by
       apply Bool.eq_iff_iff.mpr
       simp only [List.any_eq_true, beq_iff_eq, decide_eq_true_eq]
       constructor
-      · rintro ⟨c', -, h⟩; omega
-      · rintro ⟨h0, h1⟩
-        exact ⟨⟨x.runCoreCode - 1, by omega⟩, SeLe4n.Kernel.Concurrency.mem_allCores _, by simp; omega⟩
+      · rintro ⟨c', -, h⟩; rw [h]; exact c'.isLt
+      · intro hlt
+        exact ⟨⟨x.runCoreCode, hlt⟩, SeLe4n.Kernel.Concurrency.mem_allCores _, rfl⟩
     rw [hAny]
-    by_cases h0 : x.runCoreCode = 0
-    · simp [h0]
-    · have a : (x.runCoreCode == 0) = false := by simpa using h0
-      have b : decide (0 < x.runCoreCode) = true := by simp; omega
-      by_cases h1 : SeLe4n.Kernel.Concurrency.numCores < x.runCoreCode
-      · have d : decide (x.runCoreCode ≤ SeLe4n.Kernel.Concurrency.numCores) = false := by
-          simp; omega
-        simp [a, b, d, h1]
-      · have d : decide (x.runCoreCode ≤ SeLe4n.Kernel.Concurrency.numCores) = true := by
-          simp; omega
-        simp [a, b, d, h1]
+    by_cases hlt : x.runCoreCode < SeLe4n.Kernel.Concurrency.numCores
+    · simp [hlt]; omega
+    · simp [hlt]; omega
 
 /-- Whether the enqueue is admitted. -/
 theorem runEnqueueAdmits_pair {s₁ s₂ : SystemState} (t : SeLe4n.ThreadId) (c : CoreId)

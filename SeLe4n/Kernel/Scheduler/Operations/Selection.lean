@@ -952,8 +952,7 @@ place. -/
 def chooseThreadEffectiveOnCoreCodeWalk (st : SystemState) (c : CoreId) : Nat :=
   let e := st.scheduler.runQueueEndsOnCore c
   let dom := st.scheduler.activeDomainOnCore c
-  let bucketHead := if e.maxCode = 0 then 0
-    else (RunQueue.endsOf e.buckets ⟨e.maxCode - 1⟩).head
+  let bucketHead := (RunQueue.endsOf e.buckets ⟨e.maxPrio⟩).head
   match chooseOnLinksCode st dom c true e.size bucketHead false default default default with
   | 0 => chooseOnLinksCode st dom c false e.size e.head false default default default
   | k => k
@@ -1638,7 +1637,7 @@ read once and compared with the core range, with no closure over the core list
 and one lookup instead of one per core (`runnableOnSomeCore_eq_impl`). -/
 @[inline] def runnableOnSomeCoreImpl (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
   match st.getTcb? tid with
-  | some tcb => tcb.runCoreCode != 0 && tcb.runCoreCode ≤ SeLe4n.Kernel.Concurrency.numCores
+  | some tcb => decide (tcb.runCoreCode < Concurrency.numCores)
   | none => false
 
 @[csimp] theorem runnableOnSomeCore_eq_impl :
@@ -1652,13 +1651,11 @@ and one lookup instead of one per core (`runnableOnSomeCore_eq_impl`). -/
     | tcb tcb =>
       simp only [SystemState.queuedOn, SystemState.getTcb?, h]
       apply Bool.eq_iff_iff.mpr
-      simp only [List.any_eq_true, beq_iff_eq, Bool.and_eq_true, bne_iff_ne, ne_eq,
-        decide_eq_true_eq]
+      simp only [List.any_eq_true, beq_iff_eq, decide_eq_true_eq]
       constructor
-      · rintro ⟨c, _, hc⟩; rw [hc]; exact ⟨by omega, c.isLt⟩
-      · rintro ⟨h0, hle⟩
-        exact ⟨⟨tcb.runCoreCode - 1, by omega⟩, SeLe4n.Kernel.Concurrency.mem_allCores _,
-          by simp only; omega⟩
+      · rintro ⟨c, _, hc⟩; rw [hc]; exact c.isLt
+      · intro hlt
+        exact ⟨⟨tcb.runCoreCode, hlt⟩, SeLe4n.Kernel.Concurrency.mem_allCores _, rfl⟩
     | _ => simp [SystemState.queuedOn, SystemState.getTcb?, h]
 
 /-- WS-SM SM5.D.4 (audit-pass-2 / Codex-P2): is `tid` the *current* (running)

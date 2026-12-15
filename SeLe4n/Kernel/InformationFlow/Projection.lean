@@ -313,7 +313,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                        -- domain; erased as `cpuAffinity` is — the scheduler's
                        -- own projection carries what an observer may see of
                        -- the run queue.
-                       runCoreCode := 0, runPrio := ⟨0⟩, runPrevCode := 0,
+                       runCoreCode := SeLe4n.Kernel.Concurrency.numCores, runPrio := ⟨0⟩, runPrevCode := 0,
                        runNextCode := 0, runBucketPrevCode := 0,
                        runBucketNextCode := 0,
                        -- WS-ZA ZA4.6: the reply-waiter links and ends name the

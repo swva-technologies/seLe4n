@@ -458,7 +458,7 @@ theorem finaliseThread_quiesces (x : SeLe4n.ObjId) (st : SystemState)
   simp only [Option.map_some, Option.some.injEq] at e5
   have y5 := SystemState.cancelYieldTo_yieldToCode_self _ _ C5.1.2.1 hX5y
   have kc5y : t5y.cancelKey = t5.cancelKey := by have e := congrArg TCB.cancelKey e5; exact e
-  have hz5y : t5y.runCoreCode = 0 := (congrArg TCB.runCoreCode e5).trans hz5
+  have hz5y : t5y.runCoreCode = SeLe4n.Kernel.Concurrency.numCores := (congrArg TCB.runCoreCode e5).trans hz5
   have hCur5y : ∀ c, (cancelYieldTo s5 ⟨x.val⟩).scheduler.currentOnCore c ≠ some ⟨x.val⟩ := by
     rw [SystemState.cancelYieldTo_scheduler]; exact hCur5
   have hNoW5y := noWaiter_of_servers (s := s5)
