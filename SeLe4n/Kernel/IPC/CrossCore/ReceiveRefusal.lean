@@ -355,6 +355,9 @@ theorem storeTcbIpcStateAndMessage_refusal_of_kinds {sx st : SystemState} (k : k
   | .blockedOnCall _ => true
   | _ => false
 
+-- Its closed terms belong to the compiled reader it is inlined into, so the
+-- image holds none under this name.
+set_option compiler.extract_closed false in
 /-- **The refusal `endpointReceiveDualOnCore` answers**, read off the state it
 is handed.  The rendezvous: the pop's refusal, then (a granting caller and a
 supplied reply) the reply link's, then whether the receiver is a thread.  The

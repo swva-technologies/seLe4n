@@ -476,6 +476,9 @@ theorem receiveRendezvousDonationRefusal?_of_notReply {sF : SystemState}
       | _ => rfl
   rw [if_neg (by simp [this])]
 
+-- Its closed terms belong to the compiled reader it is inlined into, so the
+-- image holds none under this name.
+set_option compiler.extract_closed false in
 /-- **The hand-off's refusal**, read off the receive's entry state: only a
 rendezvous that links a granting caller other than the receiver to the receive's
 reply object donates (`linkedDonationRefusal?`); every other receive leaves the

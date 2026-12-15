@@ -20,6 +20,9 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
+-- Its closed terms belong to the compiled reader it is inlined into, so the
+-- image holds none under this name.
+set_option compiler.extract_closed false in
 /-- **The refusal the receive leg answers**, read off the state it is handed:
 the receive's, else the hand-off donation's. -/
 @[inline] def receiveLegRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
