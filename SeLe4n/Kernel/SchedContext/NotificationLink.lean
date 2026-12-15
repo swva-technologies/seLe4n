@@ -39,7 +39,7 @@ and `n` names `s`, each in its slot. -/
 def bindNotificationSchedLink (st : SystemState) (s : SeLe4n.SchedContextId)
     (n : SeLe4n.ObjId) : SystemState :=
   (st.updateSchedContext s (fun sc => { sc with notificationCode := n.val })).modifyObject n
-    (mapNotificationSchedContext (s.val + 1))
+    (mapNotificationSchedContext s.val)
 
 /-- **Whether context `s`'s clear reaches notification `n`**: the notification
 present and naming `s` back.  A clear read from the context's end clears the
@@ -48,7 +48,7 @@ holds. -/
 @[inline] def notificationNamesSchedContext (st : SystemState) (n : SeLe4n.ObjId)
     (s : SeLe4n.SchedContextId) : Bool :=
   match st.getNotification? n with
-  | some ntfn => ntfn.schedContextCode == s.val + 1
+  | some ntfn => SeLe4n.SchedContextId.linkIs ntfn.schedContextCode s
   | none => false
 
 /-- **seL4-MCS's `schedContext_unbindNtfn`**, read from the context's end: the
@@ -194,7 +194,7 @@ theorem bindNotificationSchedLink_eq {st : SystemState} {s : SeLe4n.SchedContext
     st1.objects[n]? = some (.notification ntfn) ∧
       bindNotificationSchedLink st s n =
         { st1 with
-          objects := st1.objects.insert n (.notification { ntfn with schedContextCode := s.val + 1 }) } := by
+          objects := st1.objects.insert n (.notification { ntfn with schedContextCode := s.val }) } := by
   intro st1
   have hSraw := (SystemState.getSchedContext?_eq_some_iff st s sc).mp hS
   have hNraw := (SystemState.getNotification?_eq_some_iff st n ntfn).mp hN
@@ -372,7 +372,7 @@ def unbindNotificationSchedContext (st : SystemState) (n : SeLe4n.ObjId) : Syste
   | some ntfn =>
     match ntfn.schedContextCode with
     | 0 => st
-    | k + 1 =>
+    | k@(_ + 1) =>
       if schedContextNamesNotification st ⟨k⟩ n then unbindSchedContextNotification st ⟨k⟩
       else st
   | none => st

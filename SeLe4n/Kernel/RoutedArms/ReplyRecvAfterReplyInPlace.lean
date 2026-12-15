@@ -101,7 +101,7 @@ theorem replyRecvAfterReplyLegCode_spec {st : SystemState} {tid c : SeLe4n.Threa
     {rid : SeLe4n.ReplyId} {grant : Bool} (h : replyRecvAfterReplyLegCode st tid c rid grant ≠ 0) :
     ∃ (ct : TCB) (rp : Reply),
       (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).LegAdmits
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c rid ct ∧
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c rid ct ∧
       st.objects[c.toObjId]? = some (.tcb ct) ∧ ct.replyObject = some rid ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧ threadHasPendingFault st c = false ∧
       replyTransferInert st tid ct grant = true := by
@@ -122,7 +122,7 @@ theorem replyRecvAfterReplyLegCode_spec {st : SystemState} {tid c : SeLe4n.Threa
       exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
     have fin : ∀ arm : ReplyRecvArm, arm.legGuard st tid c rid ct = true →
         ∃ (ct' : TCB) (rp : Reply),
-          arm.LegAdmits ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c
+          arm.LegAdmits ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c
             rid ct' ∧
           st.objects[c.toObjId]? = some (.tcb ct') ∧ ct'.replyObject = some rid ∧
           st.objects[rid.toObjId]? = some (.reply rp) ∧ threadHasPendingFault st c = false ∧
@@ -159,7 +159,7 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) (grant : Bool)
     (core : CoreId) (ct : TCB) (rp : Reply)
-    (hAd : arm.LegAdmits ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c
+    (hAd : arm.LegAdmits ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c
       rid ct)
     (hSz4 : Architecture.regMessageLength layout len ≤ 4)
     (hT : st.objects[c.toObjId]? = some (.tcb ct)) (hRO : ct.replyObject = some rid)
@@ -169,12 +169,12 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
     replyRecvAnsweringReplyLegR none tid rid c
         { registers := Architecture.regMessageBody layout rf len, badge := badge } core
         (replyCapRequest st tid grant) (receiverCapTarget? st c) st =
-      .ok (arm.returned ⟨replyHeadContextCode st rid - 1⟩ tid,
+      .ok (arm.returned ⟨replyHeadContextCode st rid⟩ tid,
         writeDeliveredFrameIfReady
-          (arm.pop (arm.legReady st c tid rid) c tid ⟨replyHeadContextCode st rid - 1⟩
+          (arm.pop (arm.legReady st c tid rid) c tid ⟨replyHeadContextCode st rid⟩
             (determineTargetCore st c)) c (Architecture.regMessageFrame layout rf len badge)
           (fun _ => holdReplyRecvBody
-            (arm.pop (arm.legReady st c tid rid) c tid ⟨replyHeadContextCode st rid - 1⟩
+            (arm.pop (arm.legReady st c tid rid) c tid ⟨replyHeadContextCode st rid⟩
               (determineTargetCore st c)) c layout rf len badge)) := by
   have hSz4' : (Architecture.regMessageBody layout rf len).size ≤ 4 := by
     rw [Architecture.regMessageBody_size]; exact hSz4
@@ -188,10 +188,10 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
   have hPopR := replyRecvPopDonationR_eq rid c S1
   rw [hPop] at hPopR
   have hPopR' : replyRecvPopDonationR rid c S1 =
-      .ok (arm.returned ⟨replyHeadContextCode st rid - 1⟩ tid,
+      .ok (arm.returned ⟨replyHeadContextCode st rid⟩ tid,
         arm.pop (arm.leg st c tid rid
           { registers := Architecture.regMessageBody layout rf len, badge := badge }) c tid
-          ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)) := by
+          ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) := by
     revert hPopR
     cases replyRecvPopDonationR rid c S1 with
     | error es => intro h; cases h
@@ -574,7 +574,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
       !receiveCompletesSignal ctx st tid && code != 0 then
     withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
     let arm := ReplyRecvArm.ofCode code
-    let scId : SeLe4n.SchedContextId := ⟨scCode - 1⟩
+    let scId : SeLe4n.SchedContextId := ⟨scCode⟩
     let X := arm.pop (arm.legReady st c tid rid) c tid scId home
     let stA := writeDeliveredFrameIfReady X c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len badge)
@@ -654,12 +654,12 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
     generalize writeDeliveredFrameIfReady
       ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
         ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).legReady st c tid rid)
-        c tid ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)) c
+        c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len badge)
       (fun _ => holdReplyRecvBody
         ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
           ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).legReady st c tid
-            rid) c tid ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)) c
+            rid) c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
         SeLe4n.arm64DefaultLayout rf len badge) = stA at hLeg ⊢
     unfold replyRecvAfterReplyRunR replyRecvAfterReplyDecode replyRecvRoutedDecode
     rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
@@ -674,7 +674,7 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
             { length := len, extraCaps := extraCaps, label := label }, badge := badge }
         executingCore (replyCapRequest st tid grant) (receiverCapTarget? st c) st =
         .ok ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).returned
-          ⟨replyHeadContextCode st rid - 1⟩ tid, stA) := hLeg
+          ⟨replyHeadContextCode st rid⟩ tid, stA) := hLeg
     rw [hLeg']
     dsimp only
     rw [replyRecvReceiveEndpointK_eq]
@@ -682,13 +682,13 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
         tid stA with
     | error e =>
       dsimp only [liftReport]
-      rw [replyRecvNothingReceivedArm_eq _ ⟨replyHeadContextCode st rid - 1⟩]
+      rw [replyRecvNothingReceivedArm_eq _ ⟨replyHeadContextCode st rid⟩]
     | ok epId =>
       dsimp only
       rw [withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq]
       cases replyRecvAnsweringReceiveLegR epId tid rid executingCore tid
           ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).returned
-            ⟨replyHeadContextCode st rid - 1⟩ tid) stA with
+            ⟨replyHeadContextCode st rid⟩ tid) stA with
       | error es => obtain ⟨e, s⟩ := es; rfl
       | ok r => obtain ⟨summary, s⟩ := r; rfl
   · rw [if_neg hG]

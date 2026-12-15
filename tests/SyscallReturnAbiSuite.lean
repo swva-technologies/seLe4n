@@ -2097,13 +2097,13 @@ private def withNotificationContext (st : SystemState) (holder : SeLe4n.ThreadId
     notificationCode := ntfnId.val, isActive := true }
   let st1 := { st with objects := st.objects.insert ntfnScId.toObjId (.schedContext sc) }
   let bindNtfn (n : Notification) : Notification :=
-    { n with boundTCBCode := holder.val, schedContextCode := ntfnScId.val + 1 }
+    { n with boundTCBCode := holder.val, schedContextCode := ntfnScId.val }
   let st2 := match st1.getNotification? ntfnId with
     | some n => { st1 with objects := st1.objects.insert ntfnId (.notification (bindNtfn n)) }
     | none => st1
   st2.updateTcb holder fun t => { t with
     boundNotificationCode := ntfnId.val,
-    scBindingScCode := if holds then ntfnScId.val + 1 else 0, scBindingOwnerCode := 0 }
+    scBindingScCode := if holds then ntfnScId.val else 0, scBindingOwnerCode := 0 }
 
 /-- `st` with `tid` holding context `s` of its own, the context naming it back. -/
 private def withOwnContext (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -2111,7 +2111,7 @@ private def withOwnContext (st : SystemState) (tid : SeLe4n.ThreadId)
   let sc : SchedContext := { SeLe4n.Kernel.SchedContext.empty s with
     boundThreadCode := tid.val, isActive := true }
   let st1 := { st with objects := st.objects.insert s.toObjId (.schedContext sc) }
-  st1.updateTcb tid fun t => { t with scBindingScCode := s.val + 1, scBindingOwnerCode := 0 }
+  st1.updateTcb tid fun t => { t with scBindingScCode := s.val, scBindingOwnerCode := 0 }
 
 /-- `twoThreadState` with the reply object the shared reply capability names,
 answering no caller: a reply-receive through it replies to nobody and receives. -/

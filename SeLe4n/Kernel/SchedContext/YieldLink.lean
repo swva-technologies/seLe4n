@@ -206,12 +206,12 @@ def setYieldLink (st : SystemState) (s : SeLe4n.SchedContextId) (caller : SeLe4n
 unbound from the context it held, the yield that context records is completed
 (`if (sc->scYieldFrom) schedContext_completeYieldTo(sc->scYieldFrom)`,
 `completeYieldFrom`).  `held` is the code of the context the thread held
-(`TCB.scBindingScCode`: `0` for none, `n + 1` for the context `n`), read by the
+(`TCB.scBindingScCode`: `0` for none, else the context's id), read by the
 caller before its first write.  The identity when the thread held none. -/
 def completeHeldYield (st : SystemState) (held : Nat) : SystemState :=
   match held with
   | 0 => st
-  | k + 1 => completeYieldFrom st ⟨k⟩
+  | k@(_ + 1) => completeYieldFrom st ⟨k⟩
 
 /-- **seL4-MCS's `invokeSchedContext_Consumed`** (WS-ZA ZA6.9, the
 `seL4_SchedContext_Consumed` invocation on the executing core `c`): the invoked

@@ -492,7 +492,7 @@ theorem updateTcb (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB)
 /-- A notification's context is its context word, decoded. -/
 theorem getNotification?_map_schedContext (st : SystemState) (n : SeLe4n.ObjId) :
     (st.getNotification? n).map (·.schedContext) =
-      (ntfnContextOf st.objects[n]?).map SeLe4n.SchedContextId.ofOptCode := by
+      (ntfnContextOf st.objects[n]?).map SeLe4n.SchedContextId.ofLinkCode := by
   unfold SystemState.getNotification?
   cases st.objects[n]? with
   | none => rfl

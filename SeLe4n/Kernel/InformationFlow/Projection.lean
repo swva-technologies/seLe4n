@@ -160,7 +160,7 @@ empty word (`0`) answers `false`: erasing it changes nothing, and "the word is
 hidden" then holds of every unbound thread, which the old-word side of each
 binding store needs. -/
 def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool :=
-  match SeLe4n.SchedContextId.ofOptCode k with
+  match SeLe4n.SchedContextId.ofLinkCode k with
   | some s => objectObservable ctx observer s.toObjId
   | none => false
 
@@ -178,18 +178,21 @@ def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : 
 @[simp] theorem threadWordShown_zero (ctx : LabelingContext) (observer : IfObserver) :
     threadWordShown ctx observer 0 = false := rfl
 
-@[simp] theorem scWordShown_optCode (ctx : LabelingContext) (observer : IfObserver)
-    (o : Option SeLe4n.SchedContextId) :
-    scWordShown ctx observer (SeLe4n.SchedContextId.optCode o)
-      = (match o with
-         | some s => objectObservable ctx observer s.toObjId
-         | none => false) := by
-  cases o <;> simp [scWordShown]
+/-- A context word is the context's id itself, so a nonzero id is shown
+exactly when its context is observable. -/
+theorem scWordShown_val (ctx : LabelingContext) (observer : IfObserver)
+    (s : SeLe4n.SchedContextId) (h : s.val ≠ 0) :
+    scWordShown ctx observer s.val = objectObservable ctx observer s.toObjId := by
+  simp [scWordShown, SeLe4n.SchedContextId.ofLinkCode_val s h]
 
-@[simp] theorem scWordShown_val_succ (ctx : LabelingContext) (observer : IfObserver)
-    (s : SeLe4n.SchedContextId) :
-    scWordShown ctx observer (s.val + 1) = objectObservable ctx observer s.toObjId := by
-  simpa [SeLe4n.SchedContextId.optCode] using scWordShown_optCode ctx observer (some s)
+/-- A context's own word is hidden from an observer that cannot see the
+context (the reserved id's word is `0`, hidden from everyone). -/
+theorem scWordShown_val_of_hidden {ctx : LabelingContext} {observer : IfObserver}
+    {s : SeLe4n.SchedContextId} (h : objectObservable ctx observer s.toObjId = false) :
+    scWordShown ctx observer s.val = false := by
+  by_cases h0 : s.val = 0
+  · rw [h0]; rfl
+  · rw [scWordShown_val _ _ _ h0]; exact h
 
 /-- A thread word is the thread's id itself (`SeLe4n.ThreadId.linkCode`), so a
 nonzero id is shown exactly when its thread is observable. -/
@@ -202,7 +205,8 @@ theorem threadWordShown_val (ctx : LabelingContext) (observer : IfObserver)
 theorem bindingLabelsEqual.threadContextHidden {ctx : LabelingContext} {observer : IfObserver}
     {st : SystemState} (h : bindingLabelsEqual ctx st) {t : SeLe4n.ThreadId} {tcb : TCB}
     {s : SeLe4n.SchedContextId} (hT : st.objects[t.toObjId]? = some (.tcb tcb))
-    (hC : tcb.scBindingScCode = s.val + 1) (hH : threadObservable ctx observer t = false) :
+    (hC : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode s = true)
+    (hH : threadObservable ctx observer t = false) :
     objectObservable ctx observer s.toObjId = false := by
   unfold objectObservable; rw [← h.1 t tcb s hT hC]; exact hH
 

@@ -132,7 +132,7 @@ theorem keepDonatedSchedContextInPlace_exact (S : SystemState) (holder : SeLe4n.
     (hR : S.getReply? hr = some r) (hHt : S.getTcb? holder = some ht)
     (hb : ∀ b, r.prev = some b → b ≠ hr) :
     (∃ t, (keepDonatedSchedContextInPlace S holder scId).objects[holder.toObjId]? = some (.tcb t) ∧
-        t.scBindingScCode = scId.val + 1 ∧
+        t.scBindingScCode = scId.val ∧
         t.scBindingOwnerCode = heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode S r) ∧
         ({ t.withoutRunLinks with scBindingScCode := 0, scBindingOwnerCode := 0 } : TCB) =
           { ht.withoutRunLinks with scBindingScCode := 0, scBindingOwnerCode := 0 }) ∧
@@ -200,7 +200,7 @@ theorem applyReplyDonationOnCore_eq_held (S : SystemState) (rid : SeLe4n.ReplyId
       (heldPopOuter? S holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode S r))) = true)
     (hRecip : donationRecipientAcceptable S c = false)
     (hHRes : holder.isReserved = false) (hHT : S.getTcb? holder = some ht)
-    (hHB : ht.scBindingScCode = scId.val + 1)
+    (hHB : SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId = true)
     (hLsc : storeLeavesIndexAndTypes S scId.toObjId .schedContext = true)
     (hFsc : S.objects.findsKey scId.toObjId = true)
     (hLr : storeLeavesIndexAndTypes S rid.toObjId .reply = true)
@@ -241,7 +241,7 @@ theorem replyRecvPopDonation_eq_held (S : SystemState) (rid : SeLe4n.ReplyId)
       (heldPopOuter? S holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode S r))) = true)
     (hRecip : donationRecipientAcceptable S c = false)
     (hHRes : holder.isReserved = false) (hHT : S.getTcb? holder = some ht)
-    (hHB : ht.scBindingScCode = scId.val + 1)
+    (hHB : SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId = true)
     (hLsc : storeLeavesIndexAndTypes S scId.toObjId .schedContext = true)
     (hFsc : S.objects.findsKey scId.toObjId = true)
     (hLr : storeLeavesIndexAndTypes S rid.toObjId .reply = true)
@@ -310,9 +310,10 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
     ∃ rp scId sc st0, st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.next = some (.head scId) ∧
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.scReply = some rid ∧
       (∀ b, rp.prev = some b → b ≠ rid) ∧
-      replyHeadContextCode st rid = scId.val + 1 ∧
+      replyHeadContextCode st rid = scId.val ∧
       c.isReserved = false ∧ server.isReserved = false ∧ c ≠ server ∧
-      st.objects[server.toObjId]? = some (.tcb st0) ∧ st0.scBindingScCode = scId.val + 1 ∧
+      st.objects[server.toObjId]? = some (.tcb st0) ∧
+      SeLe4n.SchedContextId.linkIs st0.scBindingScCode scId = true ∧
       storeLeavesIndexAndTypes st c.toObjId .tcb = true ∧
       st.objects.findsKey c.toObjId = true ∧
       storeLeavesIndexAndTypes st rid.toObjId .reply = true ∧
@@ -418,8 +419,11 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
   have hSR : server.toObjId ≠ rid.toObjId := fun e => by rw [e, hRp] at hSrvO; cases hSrvO
   obtain ⟨htT, hHTo, ehT⟩ := agreeAt_tcb (hView _ hSC hSR) hSrvO
   have hHT : T.getTcb? server = some htT := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hHTo
-  have hHBT : htT.scBindingScCode = scId.val + 1 := by
-    have h := congrArg TCB.scBindingScCode ehT; exact h.trans hHB
+  have hHBT : SeLe4n.SchedContextId.linkIs htT.scBindingScCode scId = true := by
+    have h : htT.scBindingScCode = ht.scBindingScCode :=
+      (congrArg TCB.scBindingScCode ehT :)
+    rw [h]; exact hHB
+  have hHB' := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hHBT
   have hOT : T.getTcb? c = some (holdMessage msg tc1) := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTC
   -- The frame below, as the pre-state had it.
   have hBelowRead : ∀ b, rp.prev = some b → T.getReply? b = st.getReply? b := by
@@ -451,9 +455,9 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
   have hOuter : outerCallerAcceptable T server server
       (heldPopOuter? T server (SeLe4n.ThreadId.ofLinkCode (popOuterCode T rp.consumed))) = true := by
     have hBindT : htT.schedContextBinding =
-        SchedContextBinding.ofCodes (scId.val + 1) htT.scBindingOwnerCode := by
-      unfold TCB.schedContextBinding; rw [hHBT]
-    rw [heldPopOuter?_of_getTcb hHT, hBindT, heldPopOwner?_ofCodes, ← outerCallerAcceptableCode_eq,
+        SchedContextBinding.ofCodes scId.val htT.scBindingOwnerCode := by
+      unfold TCB.schedContextBinding; rw [hHB'.1]
+    rw [heldPopOuter?_of_getTcb hHT, hBindT, heldPopOwner?_ofCodes _ _ _ (hHB'.1 ▸ hHB'.2), ← outerCallerAcceptableCode_eq,
       hPopT, hOwnT]
     -- The pop records the stack's answer only on a holder on loan; a holder that
     -- owns the context checks the bottom answer, which passes.
@@ -540,13 +544,13 @@ theorem replyTransferChecked_held_inPlace (ctx : LabelingContext) (st : SystemSt
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyHeldDelivered st c server rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performReplyHeldDelivered st c server rid ⟨replyHeadContextCode st rid⟩
         layout rf len badgeWord badged core) := by
   replace hMsg := hMsg.symm
   obtain ⟨rp, scId, _, _, hRp, hN, _, _, _, hCode, hCRes, hSRes, hNe, _, _, hLC, hFC, hLR, hFR,
     hDon, _⟩ := replyHeldPopsInPlace_pop st c server rid msg ct hT hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
     rw [← hMsg, Architecture.regMessageBody_size]; exact hSz

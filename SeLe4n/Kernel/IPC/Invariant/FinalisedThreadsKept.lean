@@ -842,12 +842,12 @@ theorem quiescentKeptOff.cancelBoundDonationOnCore (s s' : SystemState) (t : SeL
 is bound to the context, so not quiescent. -/
 theorem quiescentThreadsKept.scReleaseStep (s s' : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
     (x : SeLe4n.ObjId) (hInv : s.objects.invExt) (hT : s.getTcb? t = some tcb)
-    (hB : tcb.scBindingScCode = x.val + 1)
+    (hB : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.val⟩ = true)
     (h : cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 } = .ok s') :
     quiescentThreadsKept s s' :=
   .of_self (quiescentKeptOff.cancelBoundDonationOnCore s s' t _ hInv h) (fun u hu => by
     rw [hT] at hu; cases hu
-    exact threadLinksQuiescent_false_of_scBinding (by rw [hB]; omega))
+    exact threadLinksQuiescent_false_of_scBinding ((SeLe4n.SchedContextId.linkIs_iff _ _).mp hB).2)
 
 /-- **The context release takes no new hold.** -/
 theorem threadHoldsShrink.scReleaseStep (s s' : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)

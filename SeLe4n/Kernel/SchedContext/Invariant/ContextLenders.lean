@@ -52,9 +52,9 @@ theorem bindingLabelsEqual.notificationContext {ctx : LabelingContext} {st : Sys
   | some m =>
     rw [hN] at hS
     simp only [Option.bind_some] at hS
-    have hW : m.schedContextCode = s.val + 1 := by
-      have := congrArg SeLe4n.SchedContextId.optCode hS
-      simpa [Notification.schedContext] using this
+    have hW : SeLe4n.SchedContextId.linkIs m.schedContextCode s = true := by
+      have := (SeLe4n.SchedContextId.ofLinkCode_eq_some_iff _ _).mp hS
+      exact (SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨this.2, this.1⟩
     exact hB.2.2.1 n m s ((SystemState.getNotification?_eq_some_iff _ _ _).mp hN) hW
 
 /-! ### The lenders on a context's stack
@@ -646,9 +646,10 @@ where its words pair equal labels. -/
 theorem contextStacksShrink_bindingViewsGrow_storeTcb {ctx : LabelingContext}
     {st st' : SystemState} {t0 : SeLe4n.ThreadId} {tcb' : TCB} (hInv : st.objects.invExt)
     (h : storeObject t0.toObjId (.tcb tcb') st = .ok ((), st'))
-    (hT : ∀ s : SeLe4n.SchedContextId, tcb'.scBindingScCode = s.val + 1 →
+    (hT : ∀ s : SeLe4n.SchedContextId, SeLe4n.SchedContextId.linkIs tcb'.scBindingScCode s = true →
       ctx.threadLabelOf t0 = ctx.objectLabelOf s.toObjId)
-    (hO : ∀ (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId), tcb'.scBindingScCode = s.val + 1 →
+    (hO : ∀ (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId),
+      SeLe4n.SchedContextId.linkIs tcb'.scBindingScCode s = true →
       SeLe4n.ThreadId.linkIs tcb'.scBindingOwnerCode o = true → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId) :
     contextStacksShrink st st' ∧ bindingViewsGrow ctx st st' :=
   ⟨contextStacksShrink_storeObject_other hInv h (fun _ e => by cases e) (fun _ e => by cases e),
@@ -660,7 +661,7 @@ where its context word pairs equal labels. -/
 theorem contextStacksShrink_bindingViewsGrow_storeNotification {ctx : LabelingContext}
     {st st' : SystemState} {n0 : SeLe4n.ObjId} {ntfn' : Notification} (hInv : st.objects.invExt)
     (h : storeObject n0 (.notification ntfn') st = .ok ((), st'))
-    (hN : ∀ s : SeLe4n.SchedContextId, ntfn'.schedContextCode = s.val + 1 →
+    (hN : ∀ s : SeLe4n.SchedContextId, SeLe4n.SchedContextId.linkIs ntfn'.schedContextCode s = true →
       ctx.objectLabelOf n0 = ctx.objectLabelOf s.toObjId) :
     contextStacksShrink st st' ∧ bindingViewsGrow ctx st st' :=
   ⟨contextStacksShrink_storeObject_other hInv h (fun _ e => by cases e) (fun _ e => by cases e),

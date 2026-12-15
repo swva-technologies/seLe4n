@@ -1819,10 +1819,16 @@ private theorem returnDonatedSchedContext_tcb_backward
 /-- A lent binding's context word names its context. -/
 theorem TCB.scBindingScCode_of_donated {t : TCB} {s : SeLe4n.SchedContextId}
     {o : SeLe4n.ThreadId} (h : t.schedContextBinding = .donated s o) :
-    t.scBindingScCode = s.val + 1 := by
+    t.scBindingScCode = s.val := by
   have e := congrArg SeLe4n.Kernel.SchedContextBinding.scCode h
   unfold TCB.schedContextBinding at e
   rwa [SeLe4n.Kernel.SchedContextBinding.scCode_ofCodes] at e
+
+/-- A lent binding's context word links the context it names. -/
+theorem TCB.scBindingScCode_linkIs_of_donated {t : TCB} {s : SeLe4n.SchedContextId}
+    {o : SeLe4n.ThreadId} (h : t.schedContextBinding = .donated s o) :
+    SeLe4n.SchedContextId.linkIs t.scBindingScCode s = true :=
+  (SeLe4n.Kernel.SchedContextBinding.ofCodes_eq_donated h).1
 
 /-- What the donation return reads of its context: one bound to the server. -/
 private theorem returnDonatedSchedContext_ok_boundServer {st st' : SystemState}
@@ -1881,10 +1887,13 @@ theorem returnDonatedSchedContext_preserves_projection
   have hInv3 := SeLe4n.Model.storeObject_preserves_objects_invExt s2 s3 _ _ hInv2 hS3
   have hC1 := SeLe4n.Model.storeObject_preserves_objectIndexSetComplete st s1 _ _ hObjInv
     hIdxComplete hS1
-  have hNewWord : scWordShown ctx observer
-      (SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId newOwner?))
-        = objectObservable ctx observer scId.toObjId := by
-    cases newOwner? <;> simp [donationReturnBinding, SeLe4n.Kernel.SchedContextBinding.scCode]
+  have hNewWord : objectObservable ctx observer scId.toObjId = false →
+      scWordShown ctx observer
+        (SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId newOwner?)) = false := by
+    intro hH
+    have e : SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId newOwner?) =
+        scId.val := by cases newOwner? <;> rfl
+    rw [e]; exact scWordShown_val_of_hidden hH
   have hP1 : projectState ctx observer s1 = projectState ctx observer st := by
     rcases hReturned with hS | ⟨hOT, -, hST⟩
     · exact storeObject_preserves_projection ctx observer st s1 _ _ hS hObjInv hS1
@@ -1912,7 +1921,7 @@ theorem returnDonatedSchedContext_preserves_projection
   have hP3 := storeObject_tcbBindingWords_preserves_projection ctx observer
     (lookupTcb_some_objects s2 originalOwner clientTcb hL1) (by
       rcases hReturned with hS | ⟨-, hOO, -⟩
-      · refine .inr ⟨by rw [hNewWord]; exact hS, ?_⟩
+      · refine .inr ⟨hNewWord hS, ?_⟩
         have hLk : lookupTcb st originalOwner = some clientTcb := by
           have hL1' := hL1
           unfold lookupTcb SystemState.getTcb? at hL1' ⊢
@@ -1941,7 +1950,7 @@ theorem returnDonatedSchedContext_preserves_projection
           rw [hK, SeLe4n.Model.storeObject_objects_eq s2 s3 _ _ hInv2 hS3] at hAt
           cases hAt
           rcases hReturned with hS | ⟨-, hOO, -⟩
-          · exact .inr ⟨rfl, by rw [hNewWord]; exact hS⟩
+          · exact .inr ⟨rfl, hNewWord hS⟩
           · exact .inl (hK ▸ hOO)
         · exact .inr ⟨rfl, hSW _ (returnDonatedSchedContext_tcb_backward hObjInv hS1 hClear hS3 hK
             (lookupTcb_some_objects s3 serverTid serverTcb hL2))⟩) hInv3 hS4
@@ -1982,15 +1991,13 @@ theorem keepDonatedSchedContext_preserves_projection
       · exact .inl hH
       · refine .inr ⟨?_, ?_⟩
         · generalize heldPopOwner? ht.schedContextBinding newOwner? = n
-          cases n <;> simp [donationReturnBinding, SeLe4n.Kernel.SchedContextBinding.scCode, hS]
-        · have hScC : ht.scBindingScCode = scId.val + 1 := by
-            revert hHeld
-            unfold TCB.schedContextBinding SeLe4n.Kernel.SchedContextBinding.ofCodes
-            rcases ht.scBindingScCode with _ | k
-            · simp [SeLe4n.Kernel.SchedContextBinding.scId?]
-            · rcases ht.scBindingOwnerCode with _ | o <;>
-                simp [SeLe4n.Kernel.SchedContextBinding.scId?] <;> intro h <;> subst h <;> rfl
-          rw [hScC]; simp [hS]) hInv2 hS3
+          have e : SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId n) =
+              scId.val := by cases n <;> rfl
+          rw [e]; exact scWordShown_val_of_hidden hS
+        · have hScC : ht.scBindingScCode = scId.val :=
+            ((SeLe4n.SchedContextId.linkIs_iff _ _).mp
+              ((SeLe4n.Kernel.SchedContextBinding.scId?_ofCodes_eq_some_iff _ _ _).mp hHeld)).1
+          rw [hScC]; exact scWordShown_val_of_hidden hS) hInv2 hS3
   rw [hP3, hP2, hP1]
 
 /-- WS-SM SM6.D (#7.1 fold): `storeTcbQueueLinks` preserves
@@ -2127,7 +2134,7 @@ theorem receiveLoanReturnHidden_of_bindingLabelsEqual {ctx : LabelingContext}
     receiveLoanReturnHidden ctx observer st receiver := by
   intro tcb s owner hLk hB
   exact .inl (hEq.threadContextHidden (lookupTcb_some_objects _ _ _ hLk)
-    (TCB.scBindingScCode_of_donated hB) hR)
+    (TCB.scBindingScCode_linkIs_of_donated hB) hR)
 
 /-- The shape is read off the receiver's binding alone, so a step that keeps
 every binding carries it. -/

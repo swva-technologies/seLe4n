@@ -709,6 +709,76 @@ are stored this way, so writing a present link allocates nothing). -/
 
 @[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
 
+/-- A link to a scheduling context as one word, as seL4 stores a pointer: `0`
+for none (the reserved id `sentinel` names no context), the id itself otherwise
+(`ReplyId.linkCode`'s twin). -/
+@[inline] def linkCode : Option SchedContextId → Nat
+  | none => 0
+  | some s => s.val
+
+/-- The context link a word stands for: none at `0`, the context with that id
+otherwise. -/
+@[inline] def ofLinkCode (n : Nat) : Option SchedContextId :=
+  if n = 0 then none else some ⟨n⟩
+
+@[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
+
+@[simp] theorem ofLinkCode_eq_none_iff (n : Nat) : ofLinkCode n = none ↔ n = 0 := by
+  unfold ofLinkCode; split <;> simp_all
+
+theorem ofLinkCode_eq_some_iff (n : Nat) (s : SchedContextId) :
+    ofLinkCode n = some s ↔ n ≠ 0 ∧ n = s.val := by
+  rcases s with ⟨k⟩
+  unfold ofLinkCode
+  by_cases h : n = 0
+  · subst h; simp
+  · rw [if_neg h]; simp only [Option.some.injEq, SchedContextId.mk.injEq]
+    exact ⟨fun e => ⟨h, e⟩, fun e => e.2⟩
+
+/-- A nonzero id read back from its own word. -/
+@[simp] theorem ofLinkCode_val (s : SchedContextId) (h : s.val ≠ 0) :
+    ofLinkCode s.val = some s := by
+  rw [ofLinkCode_eq_some_iff]; exact ⟨h, rfl⟩
+
+/-- No context link names the reserved id. -/
+@[simp] theorem ofLinkCode_ne_reserved (n : Nat) : ofLinkCode n ≠ some ⟨0⟩ := by
+  unfold ofLinkCode; split
+  · simp
+  · intro h; cases h; simp_all
+
+/-- Whether link word `n` names context `s`, as seL4 stores the pointer: present
+(nonzero; the reserved id `0` is never linked) and equal to its id, compared
+with no arithmetic (`ObjId.linkIs`'s twin). -/
+@[inline] def linkIs (n : Nat) (s : SchedContextId) : Bool := n != 0 && n == s.val
+
+theorem linkIs_iff (n : Nat) (s : SchedContextId) :
+    linkIs n s = true ↔ n = s.val ∧ n ≠ 0 := by
+  unfold linkIs; simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq]; exact And.comm
+
+/-- A word that links a context is a successor: the form the "nonzero word
+kept" frames are stated in. -/
+theorem linkIs_eq_succ {n : Nat} {s : SchedContextId} (h : linkIs n s = true) :
+    n = (s.val - 1) + 1 := by
+  have := (linkIs_iff n s).mp h; omega
+
+/-- A word equal to the successor form of a linked context's id links it too. -/
+theorem linkIs_of_eq_succ {n m : Nat} {s : SchedContextId} (h : linkIs n s = true)
+    (e : m = (s.val - 1) + 1) : linkIs m s = true := by
+  have := (linkIs_iff n s).mp h
+  exact (linkIs_iff m s).mpr ⟨by omega, by omega⟩
+
+/-- A context's own id word links only that context. -/
+theorem eq_of_linkIs_val {a b : SchedContextId} (e : linkIs a.val b = true) : b = a := by
+  simp only [linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at e
+  cases a; cases b; simp only at e; obtain ⟨-, rfl⟩ := e; rfl
+
+/-- A context link word restated as an `optCode` names `s` exactly when the
+word links `s`. -/
+theorem optCode_ofLinkCode_eq_succ_iff (n : Nat) (s : SchedContextId) :
+    optCode (ofLinkCode n) = s.val + 1 ↔ linkIs n s = true := by
+  unfold ofLinkCode; split <;> simp_all [optCode, linkIs]
+
+
 end SchedContextId
 
 /-- Reply object identifier. WS-SM SM6.D: Reply objects are first-class kernel

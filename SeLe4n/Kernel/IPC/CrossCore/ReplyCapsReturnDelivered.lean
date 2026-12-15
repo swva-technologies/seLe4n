@@ -296,13 +296,13 @@ theorem replyTransferChecked_donatedCaps_inPlace (ctx : LabelingContext) (st : S
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi' regs msg true core st keep =
       .ok ((), performReplyDonatedCapsDelivered st c server rid
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) layout rf len badgeWord
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) layout rf len badgeWord
         badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
         (routedExtraCaps stcb.registerContext) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep) := by
   obtain ⟨rp, scId, _, hRp, hN, _, _, _, hCode, hCRes, hNe, hLC, hFC, hLR, hFR, hDon, _⟩ :=
     replyPopsInPlace_donation st c server rid msg ct hT hSRes hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
     rw [hMsg, Architecture.regMessageBody_size]
@@ -390,14 +390,14 @@ theorem replyTransferChecked_unheldCaps_inPlace (ctx : LabelingContext) (st : Sy
       stcb.registerContext = .reply capAddr mi)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi' regs msg true core st keep =
-      .ok ((), performReplyUnheldCapsDelivered st c rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performReplyUnheldCapsDelivered st c rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) layout rf len badgeWord badged stcb.spaceCells[2] stcb.ipcBuffer
         stcb.spaceCells[0] (routedExtraCaps stcb.registerContext) ct.spaceCells[2] ct.ipcBuffer
         ct.spaceCells[0]) := by
   obtain ⟨rp, scId, hRp, hN, hCode, hCRes, hLC, hFC, hLR, hFR, -, hPop⟩ :=
     replyUnheldPopsInPlace_pop st c rid msg ct hT hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
     rw [hMsg, Architecture.regMessageBody_size]

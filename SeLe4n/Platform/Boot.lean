@@ -7128,8 +7128,9 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     | some o =>
       cases o with
       | notification n =>
-        show (n.schedContextCode, 0) = (0, 0)
-        rw [((hShape _ _ hO).2.1 n rfl).2.2.2.2]
+        show (SeLe4n.SchedContextId.optCode (SeLe4n.SchedContextId.ofLinkCode n.schedContextCode), 0) =
+          (0, 0)
+        rw [((hShape _ _ hO).2.1 n rfl).2.2.2.2]; rfl
       | schedContext sc =>
         show (0, SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode sc.notificationCode)) = (0, 0)
         rw [((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.2.2.2.2.2]; rfl

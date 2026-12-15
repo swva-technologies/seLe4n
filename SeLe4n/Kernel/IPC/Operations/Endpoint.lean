@@ -3210,15 +3210,19 @@ stack rather than in the binding graph. -/
     (outer : SeLe4n.ThreadId) :
     donationReturnBinding scId (some outer) = .donated scId outer := rfl
 
-/-- The binding a stored return reads back as: the owner as a stored link reads
+/-- The binding a stored return reads back as, for a context other than the
+reserved `0` (the word for none): the owner as a stored link reads
 (`SeLe4n.ThreadId.linkNorm`), so an owner named by the reserved id reads as
 none. -/
 theorem ofCodes_donationReturnBinding (scId : SeLe4n.SchedContextId)
-    (n : Option SeLe4n.ThreadId) :
+    (n : Option SeLe4n.ThreadId) (h : scId.val ≠ 0) :
     SchedContextBinding.ofCodes (donationReturnBinding scId n).scCode
         (donationReturnBinding scId n).ownerCode =
       donationReturnBinding scId (SeLe4n.ThreadId.linkNorm n) := by
-  rcases n with _ | ⟨_ | k⟩ <;> rfl
+  cases scId with
+  | mk j =>
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero h
+    rcases n with _ | ⟨_ | k⟩ <;> rfl
 
 /-- **WS-RR RR8: the SchedContext record a donation pop stores.**
 
@@ -8004,6 +8008,14 @@ theorem keepDonatedSchedContext_ok_storeChainGuarded {st st' : SystemState}
                     (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc, hB', hO', hH,
                     hS1, hS2, hL, hS3⟩
 
+/-- **The held pop's context is never the reserved id `0`**: its holder's
+binding names it, and no binding read from codes names `0`. -/
+theorem keepDonatedSchedContext_ok_scId_ne_zero {st st' : SystemState}
+    {holder : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId} {newOwner? : Option SeLe4n.ThreadId}
+    (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') : scId.val ≠ 0 := by
+  obtain ⟨_, _, _, _, _, hG, -⟩ := keepDonatedSchedContext_ok_storeChainGuarded h
+  exact SchedContextBinding.scId?_ofCodes_val_ne_zero hG
+
 /-- **What a successful held pop is**: its three stores (the guard on the
 holder's binding is `keepDonatedSchedContext_ok_storeChainGuarded`'s). -/
 theorem keepDonatedSchedContext_ok_storeChain {st st' : SystemState}
@@ -8253,14 +8265,14 @@ theorem keepDonatedSchedContext_holder (hObjInv : st.objects.invExt)
 
 /-- The binding the held pop writes names the context it kept. -/
 theorem tcb_donationReturnBinding_scId? (scId : SeLe4n.SchedContextId) (n : Option SeLe4n.ThreadId)
-    (ht : TCB) :
+    (ht : TCB) (h : scId.val ≠ 0) :
     ({ ht with
         scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId n),
         scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId n) } :
       TCB).schedContextBinding.scId? = some scId := by
   cases n with
-  | none => rfl
-  | some o => exact SchedContextBinding.scId?_ofCodes_succ scId.val o.val
+  | none => exact SchedContextBinding.scId?_ofCodes_of_ne_zero _ h
+  | some o => exact SchedContextBinding.scId?_ofCodes_of_ne_zero _ h
 
 /-- **The held pop moves no thread onto a context**: a thread bound to a context
 after it was bound to the same context before (the holder keeps the context its
@@ -8287,6 +8299,7 @@ theorem keepDonatedSchedContext_binding_backward (hObjInv : st.objects.invExt)
     subst e2
     refine ⟨ht, hO, ?_⟩
     rw [hG, ← hS, tcb_donationReturnBinding_scId?]
+    exact SchedContextBinding.scId?_ofCodes_val_ne_zero hG
   · exact ⟨t', tBwd _ _ e hT, hS⟩
 
 /-- The resolved held pop moves no thread onto a context. -/
@@ -9618,7 +9631,8 @@ theorem returnDonatedSchedContext_tcb_binding_cases
     (k : SeLe4n.ObjId) (t' : TCB) (hk : st'.objects[k]? = some (.tcb t')) :
     (k = serverTid.toObjId → t'.schedContextBinding = .unbound) ∧
     (k ≠ serverTid.toObjId → k = originalOwner.toObjId →
-      t'.schedContextBinding = donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∧
+      t'.schedContextBinding = if scId.val = 0 then .unbound
+        else donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∧
     (k ≠ serverTid.toObjId → k ≠ originalOwner.toObjId →
       ∃ t0, st.objects[k]? = some (.tcb t0) ∧
         t0.schedContextBinding = t'.schedContextBinding) := by
@@ -9643,7 +9657,11 @@ theorem returnDonatedSchedContext_tcb_binding_cases
     have hStored : s3.objects[originalOwner.toObjId]? = _ :=
       storeObject_objects_eq' s2 _ _ _ hInv2 hS3
     rw [← KernelObject.tcb.inj (Option.some.inj (hStored.symm.trans h3))]
-    exact ofCodes_donationReturnBinding scId newOwner?
+    split
+    · next h0 =>
+      cases scId with
+      | mk v => simp only at h0; subst h0; cases newOwner? <;> rfl
+    · next h0 => exact ofCodes_donationReturnBinding scId newOwner? h0
   · intro hKs hKo
     have h3 : s3.objects[k]? = some (.tcb t') :=
       (storeObject_objects_ne s3 s4 serverTid.toObjId k _ hKs hInv3 hS4).symm.trans h4

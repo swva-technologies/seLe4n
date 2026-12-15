@@ -64,16 +64,18 @@ which it is the specification's). -/
             | some b => s2.modifyObject b.toObjId
                 (SystemState.mapReplyObject fun x => { x with next := rnext })
           s3.updateTcb holder fun t =>
-            { t with scBindingScCode := scId.val + 1, scBindingOwnerCode := kept }
+            { t with scBindingScCode := scId.val, scBindingOwnerCode := kept }
 
 /-- The binding the held pop writes, as codes: on a holder whose context code
 names `scId`, `heldPopOwner?` at the caller `k` is the caller `heldPopOwnerCode`
 reads. -/
-theorem heldPopOwner?_ofCodes (scId : SeLe4n.SchedContextId) (own k : Nat) :
-    heldPopOwner? (SchedContextBinding.ofCodes (scId.val + 1) own) (SeLe4n.ThreadId.ofLinkCode k) =
+theorem heldPopOwner?_ofCodes (scId : SeLe4n.SchedContextId) (own k : Nat) (h0 : scId.val ≠ 0) :
+    heldPopOwner? (SchedContextBinding.ofCodes scId.val own) (SeLe4n.ThreadId.ofLinkCode k) =
       SeLe4n.ThreadId.ofLinkCode (heldPopOwnerCode own k) := by
+  obtain ⟨m, hm⟩ := Nat.exists_eq_add_one_of_ne_zero h0
   unfold heldPopOwner? heldPopOwnerCode
-  show (if (if own = 0 then SchedContextBinding.bound ⟨scId.val⟩ else .donated ⟨scId.val⟩ ⟨own⟩).isDonated
+  rw [hm]
+  show (if (if own = 0 then SchedContextBinding.bound ⟨m + 1⟩ else .donated ⟨m + 1⟩ ⟨own⟩).isDonated
       then _ else _) = _
   by_cases h : own = 0 <;> simp [h]
 
@@ -96,7 +98,7 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
     (hOuter : outerCallerAcceptable st holder holder
       (heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode st r))) = true)
     (hHRes : holder.isReserved = false) (hHT : st.getTcb? holder = some ht)
-    (hHB : ht.scBindingScCode = scId.val + 1)
+    (hHB' : SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId = true)
     (hLsc : storeLeavesIndexAndTypes st scId.toObjId .schedContext = true)
     (hFsc : st.objects.findsKey scId.toObjId = true)
     (hLr : storeLeavesIndexAndTypes st hr.toObjId .reply = true)
@@ -118,12 +120,13 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   have hBNe : (sc.boundThread != some holder) = false := by rw [hBT]; simp
   have hLkH : ∀ s : SystemState, s.getTcb? holder = some ht → lookupTcb s holder = some ht :=
     fun s h => by unfold lookupTcb; rw [hHRes]; exact h
-  have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes (scId.val + 1)
+  obtain ⟨hHB, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hHB'
+  have h0 : scId.val ≠ 0 := hHB ▸ h0
+  have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes scId.val
       ht.scBindingOwnerCode := by
     unfold TCB.schedContextBinding; rw [hHB]
   have hScQ : (ht.schedContextBinding.scId? != some scId) = false := by
-    rw [hBind]; unfold SchedContextBinding.ofCodes
-    cases ht.scBindingOwnerCode <;> simp [SchedContextBinding.scId?]
+    rw [hBind, SchedContextBinding.scId?_ofCodes_of_ne_zero _ h0]; simp
   unfold keepDonatedSchedContextResolved
   rw [hRes]
   simp only []
@@ -212,7 +215,7 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   have hTOt : T.getTcb? holder = some ht := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTO
   rw [hLkH T hTOt]
   simp only [hScQ, Bool.false_eq_true, ↓reduceIte]
-  rw [hBind, heldPopOwner?_ofCodes, hC1, hC2,
+  rw [hBind, heldPopOwner?_ofCodes _ _ _ h0, hC1, hC2,
     storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLTo),
     SystemState.updateTcb_eq_of_some hTOt]
 
@@ -236,7 +239,7 @@ a code, so the test builds nothing. -/
   storeLeavesIndexAndTypes st scId.toObjId .schedContext &&
   st.objects.findsKey scId.toObjId &&
   (match st.getTcb? holder with
-   | some ht => ht.scBindingScCode == scId.val + 1
+   | some ht => SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId
    | none => false) &&
   (match st.getSchedContext? scId with
    | some sc =>
@@ -282,7 +285,7 @@ theorem keptPopsInPlace_spec (st : SystemState) (holder : SeLe4n.ThreadId)
       outerCallerAcceptableCode st holder holder
         (heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode st rp)) = true ∧
       holder.isReserved = false ∧ st.getTcb? holder = some ht ∧
-      ht.scBindingScCode = scId.val + 1 ∧
+      SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId = true ∧
       storeLeavesIndexAndTypes st scId.toObjId .schedContext = true ∧
       st.objects.findsKey scId.toObjId = true ∧
       storeLeavesIndexAndTypes st rid.toObjId .reply = true ∧
@@ -295,7 +298,7 @@ theorem keptPopsInPlace_spec (st : SystemState) (holder : SeLe4n.ThreadId)
   | none => rw [hTg] at hHm; cases hHm
   | some ht =>
   rw [hTg] at hHm
-  have hHB : ht.scBindingScCode = scId.val + 1 := beq_iff_eq.mp hHm
+  have hHB : SeLe4n.SchedContextId.linkIs ht.scBindingScCode scId = true := hHm
   cases hScg : st.getSchedContext? scId with
   | none => rw [hScg] at hM; cases hM
   | some sc =>
@@ -390,17 +393,19 @@ theorem keptPopsInPlace_pop (st : SystemState) (holder : SeLe4n.ThreadId)
         .ok (keepDonatedSchedContextInPlace st holder scId) := by
   obtain ⟨sc, rid, rp, ht, hScg, hB, hHd, hRg, hN, hBelow, hOuterC, hHRes, hTg, hHB, hLsc, hFsc,
     hLR, hFR, hLH⟩ := keptPopsInPlace_spec st holder scId hG
+  obtain ⟨hHBv, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hHB
+  have h0 : scId.val ≠ 0 := hHBv ▸ h0
   have hOuter : outerCallerAcceptable st holder holder
       (heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode st rp))) = true := by
-    have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes (scId.val + 1)
+    have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes scId.val
         ht.scBindingOwnerCode := by
-      unfold TCB.schedContextBinding; rw [hHB]
-    rw [heldPopOuter?_of_getTcb hTg, hBind, heldPopOwner?_ofCodes, ← outerCallerAcceptableCode_eq]
+      unfold TCB.schedContextBinding; rw [hHBv]
+    rw [heldPopOuter?_of_getTcb hTg, hBind, heldPopOwner?_ofCodes _ _ _ h0,
+      ← outerCallerAcceptableCode_eq]
     exact hOuterC
   have hLk : lookupTcb st holder = some ht := by unfold lookupTcb; rw [hHRes]; exact hTg
-  have hScQ : ht.schedContextBinding.scId? = some scId := by
-    unfold TCB.schedContextBinding; rw [hHB]; unfold SchedContextBinding.ofCodes
-    cases ht.scBindingOwnerCode <;> rfl
+  have hScQ : ht.schedContextBinding.scId? = some scId :=
+    (SchedContextBinding.scId?_ofCodes_eq_some_iff _ _ _).mpr hHB
   obtain ⟨_, hRes⟩ := replyStackOuterCaller?_of_head st scId sc rid rp hScg hHd hRg hN
     (fun b hb => (hBelow b hb).2.1)
   refine ⟨?_, keepDonatedSchedContextResolved_eq_inPlace st holder scId sc rid rp ht hScg hB hHd

@@ -103,7 +103,10 @@ theorem returnDonatedSchedContext_bindingPair {st st' : SystemState}
   by_cases hKS : y.toObjId = serverTid.toObjId
   · rw [hC.1 hKS] at hs; cases hs
   by_cases hKO : y.toObjId = originalOwner.toObjId
-  · rw [hC.2.1 hKS hKO, donationReturnBinding_scId?] at hs
+  · rw [hC.2.1 hKS hKO] at hs
+    split at hs
+    · cases hs
+    rw [donationReturnBinding_scId?] at hs
     cases hs
     have e := SeLe4n.ThreadId.toObjId_injective _ _ hKO
     subst e
@@ -136,7 +139,8 @@ theorem keepDonatedSchedContext_scIdLinksAgree {st st' : SystemState}
   · by_cases e : t.toObjId = holder.toObjId
     · rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr (e ▸ hO'),
         (SystemState.getTcb?_eq_some_iff _ _ _).mpr (e ▸ hO)]
-      simp only [Option.map_some, tcb_donationReturnBinding_scId?, hG]
+      simp only [Option.map_some,
+        tcb_donationReturnBinding_scId? _ _ _ (keepDonatedSchedContext_ok_scId_ne_zero h), hG]
     · cases h1 : st.getTcb? t with
       | some t0 =>
         rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr
@@ -190,7 +194,8 @@ theorem returnUnheldSchedContext_bindingPair {st st' : SystemState}
     · have e := SeLe4n.ThreadId.toObjId_injective _ _ hKO
       subst e
       rw [hO'] at hx'; cases hx'
-      rw [donationReturnBinding_stored, donationReturnBinding_scId?] at hs
+      rw [donationReturnBinding_stored _ _ _ (returnUnheldSchedContext_ok_scId_ne_zero h),
+        donationReturnBinding_scId?] at hs
       cases hs
       exact ⟨_, hSc', hPostBt⟩
     · obtain ⟨sc0, h0, hbt⟩ := hP.1 y x' s (tBwd _ _ hKO hx') hs
@@ -205,7 +210,8 @@ theorem returnUnheldSchedContext_bindingPair {st st' : SystemState}
       rw [hSc'] at hs'; cases hs'
       rw [hPostBt] at hb; cases hb
       rw [hO'] at hx'; cases hx'
-      rw [donationReturnBinding_stored, donationReturnBinding_scId?]
+      rw [donationReturnBinding_stored _ _ _ (returnUnheldSchedContext_ok_scId_ne_zero h),
+        donationReturnBinding_scId?]
     · have h0 := cBwd _ _ hSS hs'
       have hpre := hP.2 s sc' t ((SystemState.getSchedContext?_eq_some_iff _ _ _).mpr h0) hb
       by_cases hKO : t.toObjId = owner.toObjId

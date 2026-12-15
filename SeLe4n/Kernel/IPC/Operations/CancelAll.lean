@@ -554,7 +554,7 @@ checks (the reply stack's head and the frame below it). -/
          | some rid => rid.val == x.val
          | none => false) &&
         (match st.getTcb? ⟨k⟩ with
-         | some ht => ht.scBindingScCode == s.val + 1 && SeLe4n.ThreadId.linkIs ht.scBindingOwnerCode c
+         | some ht => SeLe4n.SchedContextId.linkIs ht.scBindingScCode s && SeLe4n.ThreadId.linkIs ht.scBindingOwnerCode c
          | none => false) &&
         heldPopCommits st ⟨k⟩ s c
     | none => false
@@ -832,7 +832,7 @@ consistency names it a waiter of the thread (`replyWaitersConsistent`). -/
     threadIpcCancelAdmitted st tid t &&
     notificationUnbindAdmitted st tid t &&
     (t.scBindingScCode == 0 && t.scBindingOwnerCode == 0 ||
-      t.scBindingScCode != 0 && match st.getSchedContext? ⟨t.scBindingScCode - 1⟩ with
+      t.scBindingScCode != 0 && match st.getSchedContext? ⟨t.scBindingScCode⟩ with
       | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.val⟩
       | none => false)
   | _ => false
@@ -1046,7 +1046,7 @@ noncomputable def finaliseThreadUnbindSchedContext (st : SystemState) (tid : SeL
   match st.getTcb? tid with
   | some t =>
     if t.scBindingScCode != 0 && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadHeldOnSomeCore st tid &&
-        (match st.getSchedContext? ⟨t.scBindingScCode - 1⟩ with
+        (match st.getSchedContext? ⟨t.scBindingScCode⟩ with
           | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode tid
           | none => false) then
       match cancelBoundDonationOnCore st tid { t with scBindingOwnerCode := 0 } with
@@ -1065,10 +1065,10 @@ holds the pre-state across its writes. -/
   | some t =>
     let scCode := t.scBindingScCode
     if scCode != 0 && t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadHeldOnSomeCore st tid &&
-        (match st.getSchedContext? ⟨scCode - 1⟩ with
+        (match st.getSchedContext? ⟨scCode⟩ with
           | some sc => SeLe4n.ThreadId.linkIs sc.boundThreadCode tid
           | none => false) then
-      cancelBoundDonationPerform st tid ⟨scCode - 1⟩
+      cancelBoundDonationPerform st tid ⟨scCode⟩
     else st
   | none => st
 
@@ -1093,7 +1093,7 @@ seL4's `schedContext_unbindTCB` leaves it. -/
       let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode⟩
       match st.getTcb? tid with
       | some t =>
-        t.scBindingScCode == x.val + 1 && !isIdleThreadId tid &&
+        SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.val⟩ && !isIdleThreadId tid &&
         ((t.ipcStateCode == 0 && t.ipcObjectCode == 0) ||
           (t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadCurrentOnSomeCore st tid))
       | none => false)
@@ -1140,7 +1140,7 @@ noncomputable def finaliseSchedContextUnbind (st : SystemState) (x : SeLe4n.ObjI
       let tid : SeLe4n.ThreadId := ⟨sc.boundThreadCode⟩
       match st.getTcb? tid with
       | some t =>
-        if t.scBindingScCode == x.val + 1 then
+        if SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.val⟩ then
           match cancelBoundDonationOnCore st tid { t with scBindingOwnerCode := 0 }
               with
           | .ok st' => st'
@@ -1152,10 +1152,16 @@ noncomputable def finaliseSchedContextUnbind (st : SystemState) (x : SeLe4n.ObjI
 /-- The binding a thread's codes stand for once its owner code is cleared: the
 context it names, as its own. -/
 theorem schedContextBinding_ownerCleared {t : TCB} {x : SeLe4n.ObjId}
-    (h : t.scBindingScCode = x.val + 1) :
+    (h : SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.val⟩ = true) :
     ({ t with scBindingOwnerCode := 0 } : TCB).schedContextBinding = .bound ⟨x.val⟩ := by
-  unfold TCB.schedContextBinding SchedContextBinding.ofCodes
-  simp [h]
+  obtain ⟨e, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp h
+  unfold TCB.schedContextBinding
+  show SchedContextBinding.ofCodes t.scBindingScCode 0 = _
+  obtain ⟨k, hk⟩ := Nat.exists_eq_add_one_of_ne_zero h0
+  rw [hk] at e ⊢
+  simp only at e
+  rw [← e]
+  rfl
 
 /-- The compiled `finaliseSchedContextUnbind`: the guard names a binding to the
 context, so the reservation arm is the in-place unbind
@@ -1170,7 +1176,7 @@ context, so the reservation arm is the in-place unbind
       let tid : SeLe4n.ThreadId := ⟨bc⟩
       match st.getTcb? tid with
       | some t =>
-        if t.scBindingScCode == x.val + 1 then
+        if SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.val⟩ then
           cancelBoundDonationPerform st tid ⟨x.val⟩
         else st
       | none => st
@@ -1191,7 +1197,6 @@ context, so the reservation arm is the in-place unbind
         simp only
         split
         · next hG =>
-          simp only [beq_iff_eq] at hG
           rw [cancelBoundDonationOnCore_of_bound st _ _ _
             (schedContextBinding_ownerCleared hG)]
         · rfl
@@ -1207,8 +1212,8 @@ context, so the reservation arm is the in-place unbind
     refine ite_congr rfl (fun hG => ?_) (fun _ => rfl)
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hG
     rw [cancelBoundDonationOnCore_of_bound st tid _ _
-      (schedContextBinding_ownerCleared (x := ⟨t.scBindingScCode - 1⟩)
-        (by show _ = _ - 1 + 1; omega))]
+      (schedContextBinding_ownerCleared (x := ⟨t.scBindingScCode⟩)
+        ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨rfl, hG.1.1.1⟩))]
 
 /-- **The destroy cleanup of a finalised scheduling context**
 (`lifecyclePreRetypeCleanup`'s scheduling-context arm), run once the context is
@@ -1352,7 +1357,7 @@ theorem finaliseSchedContext_eq (x : SeLe4n.ObjId) (st : SystemState) :
 /-- A thread whose binding codes name a context and no owner is `.bound` to it. -/
 theorem schedContextBinding_of_codes {tcb : TCB} (hS : tcb.scBindingScCode ≠ 0)
     (hO : tcb.scBindingOwnerCode = 0) :
-    tcb.schedContextBinding = .bound ⟨tcb.scBindingScCode - 1⟩ := by
+    tcb.schedContextBinding = .bound ⟨tcb.scBindingScCode⟩ := by
   unfold TCB.schedContextBinding SchedContextBinding.ofCodes
   obtain ⟨s, hs⟩ := Nat.exists_eq_succ_of_ne_zero hS
   rw [hs, hO]; simp

@@ -413,6 +413,8 @@ theorem returnDonationToCancelledCaller_no_donation_to_victim
           -- decided `outer ≠ v` (`outerNeTarget`), so neither arm is a donation
           -- naming the cancelled caller.
           rw [hOwn hH hV, replyStackOuterCaller?_linkNorm hResN] at hBind
+          split at hBind
+          · cases hBind
           cases hN : n with
           | none => rw [hN] at hBind; cases hBind
           | some outer =>
@@ -869,7 +871,8 @@ the `.donated` arm then fires and runs a *second* SchedContext teardown with a
 
 That is the whole reason `suspendThreadOnCoreLockSet`'s replenish segment is
 a triple rather than a pair: the third core is not resolvable from the victim's
-pre-state binding, because at the pre-state the victim has none. -/
+pre-state binding, because at the pre-state the victim has none.  The context
+is not the reserved id `0`, which a binding reads as none. -/
 theorem returnDonationToCancelledCaller_leaves_donated_at_depth_two
     (st st' : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
     (scId : SeLe4n.SchedContextId) (holder outer : SeLe4n.ThreadId)
@@ -878,6 +881,7 @@ theorem returnDonationToCancelledCaller_leaves_donated_at_depth_two
     (hDon : Lifecycle.Suspend.cancelledCallerDonation? st v tcbV = some (scId, holder))
     (hGetV : st.getTcb? v = some tcbV)
     (hRes : replyStackOuterCaller? st scId = .ok (some outer))
+    (h0 : scId.val ≠ 0)
     (hPop : returnDonatedSchedContext st holder scId v (some outer) = .ok st') :
     Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV = st' ∧
     ∃ vTcb, st'.getTcb? v = some vTcb ∧
@@ -897,7 +901,7 @@ theorem returnDonationToCancelledCaller_leaves_donated_at_depth_two
   obtain ⟨_, hOwn, _⟩ := returnDonatedSchedContext_tcb_binding_cases _ st' holder scId v
     (some outer) hObjInv hPop v.toObjId t' hk'
   refine ⟨t', (SystemState.getTcb?_eq_some_iff st' v t').mpr hk', ?_⟩
-  simpa [donationReturnBinding, replyStackOuterCaller?_linkNorm hRes] using
+  simpa [h0, donationReturnBinding, replyStackOuterCaller?_linkNorm hRes] using
     hOwn (fun hx => hNe (SeLe4n.ThreadId.toObjId_injective v holder hx)) rfl
 
 -- ============================================================================

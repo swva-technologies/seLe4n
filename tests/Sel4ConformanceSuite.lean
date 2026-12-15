@@ -187,10 +187,10 @@ private def bNtfn : SeLe4n.ObjId := ⟨80⟩
 private def bNtfnObject : Bool → Notification
   | true =>
     { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNatMasked 7,
-      schedContextCode := bScId.val + 1 }
+      schedContextCode := bScId.val }
   | false =>
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := bScId.val + 1 }
+      schedContextCode := bScId.val }
 
 /-- A notification lending context 60, with or without a pending badge, and
 waiter 2 holding no context. -/
@@ -416,7 +416,7 @@ private def bCheckReceiveReturns : Bool :=
   | (st', .ok _) =>
     bHolds st && bHoldsNothing st' &&
       (st'.getTcb? bWaiter).any (fun t => decide (t.ipcState = .blockedOnReceive bEp)) &&
-      (st'.getNotification? bNtfn).any (fun n => n.schedContextCode == bScId.val + 1)
+      (st'.getNotification? bNtfn).any (fun n => n.schedContextCode == bScId.val)
   | (_, .error _) => false
 
 /-- Lender 3 called server 4 and lent it context 61 through reply 63, so its

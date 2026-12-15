@@ -2529,10 +2529,10 @@ in-place writes; else, for a caller holding a context of its own, the checks of
   fun st =>
     if replyDonatedAdmits ctx layout len tid c server rid cBinding cFault st then
       .ok ((), performReplyDonatedDelivered st c server rid
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)
         layout rf len cap.badgeWord cap.badged executingCore keep)
     else if replyHeldAdmits ctx layout len tid c server rid cBinding cFault st then
-      .ok ((), performReplyHeldDelivered st c server rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performReplyHeldDelivered st c server rid ⟨replyHeadContextCode st rid⟩
         layout rf len cap.badgeWord cap.badged executingCore)
     else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap keep st
 
@@ -2571,7 +2571,7 @@ in-place writes; else, for a reply object linked to nothing, the checks of
     (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (cFault : Bool) (keep : Bool := false) : RefusalCarrying Unit :=
   fun st =>
     if replyUnheldAdmits ctx layout len tid c rid cFault st then
-      .ok ((), performReplyUnheldDelivered st c rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performReplyUnheldDelivered st c rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) layout rf len cap.badgeWord cap.badged)
     else if replyUnlinkedAdmits ctx layout len tid c rid cFault st then
       .ok ((), performReplyUnlinkedDelivered st c rid layout rf len cap.badgeWord cap.badged)
@@ -2596,7 +2596,7 @@ from the caller's fault words, read off the pre-state, or the general arm. -/
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (keep : Bool := false) : RefusalCarrying Unit :=
   fun st =>
     if replyDonatedFaultAdmits ctx tid c server rid cBinding st then
-      .ok ((), performFaultReplyDonatedAnswer st c server rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performFaultReplyDonatedAnswer st c server rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) executingCore kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7
         layout rf (min len layout.msgRegs.size) keep)
     else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap keep st
@@ -2628,7 +2628,7 @@ or the general arm. -/
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (keep : Bool := false) : RefusalCarrying Unit :=
   fun st =>
     if replyUnheldFaultAdmits ctx tid c rid st then
-      .ok ((), performFaultReplyUnheldAnswer st c rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performFaultReplyUnheldAnswer st c rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf
         (min len layout.msgRegs.size))
     else if replyUnlinkedFaultAdmits ctx tid c rid st then
@@ -2729,7 +2729,7 @@ other takes the general arm. -/
               SeLe4n.arm64DefaultLayout stcb.registerContext with
           | .reply _ _ =>
               .ok ((), performReplyDonatedCapsDelivered st c server rid
-                ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) layout rf len
+                ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) layout rf len
                 cap.badgeWord cap.badged executingCore stcb.spaceCells[2] stcb.ipcBuffer
                 stcb.spaceCells[0] (routedExtraCaps stcb.registerContext) rv rb rroot keep)
           | _ => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
@@ -2801,7 +2801,7 @@ arm. -/
           match Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.reply.toNat
               SeLe4n.arm64DefaultLayout stcb.registerContext with
           | .reply _ _ =>
-              .ok ((), performReplyUnheldCapsDelivered st c rid ⟨replyHeadContextCode st rid - 1⟩
+              .ok ((), performReplyUnheldCapsDelivered st c rid ⟨replyHeadContextCode st rid⟩
                 (determineTargetCore st c) layout rf len cap.badgeWord cap.badged
                 stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
                 (routedExtraCaps stcb.registerContext) rv rb rroot)
@@ -4121,7 +4121,7 @@ failing makes, takes the general arm. -/
                                     ct.faultX6 ct.faultX7 tid rf len)
                                 else if replyPopsInPlace st c ct.scBindingScCode server rid then
                                   .ok ((), performFaultReplyDonatedAnswerLong st c server rid
-                                    ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)
+                                    ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)
                                     executingCore ct.faultKind label ct.faultIp ct.faultSp
                                     ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3
                                     ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7 tid rf len keep)
@@ -4145,7 +4145,7 @@ failing makes, takes the general arm. -/
                                 match st.getTcb? tid with
                                 | some stcb =>
                                     .ok ((), performReplyDonatedCapsDeliveredLong st c server rid
-                                      ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)
+                                      ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)
                                       rf len tid cap.badgeWord cap.badged executingCore
                                       stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
                                       (if cap.rights.mem .grant then routedExtraCaps rf else 0)
@@ -4165,7 +4165,7 @@ failing makes, takes the general arm. -/
                                 replyUnheldPopsInPlace st c rid then
                               if ct.faultWords.isFault then
                                 .ok ((), performFaultReplyUnheldAnswerLong st c rid
-                                  ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)
+                                  ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)
                                   ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
                                   ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
                                   ct.faultX6 ct.faultX7 tid rf len)
@@ -4173,7 +4173,7 @@ failing makes, takes the general arm. -/
                                 match st.getTcb? tid with
                                 | some stcb =>
                                     .ok ((), performReplyUnheldCapsDeliveredLong st c rid
-                                      ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)
+                                      ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)
                                       rf len tid cap.badgeWord cap.badged stcb.spaceCells[2]
                                       stcb.ipcBuffer stcb.spaceCells[0]
                                       (if cap.rights.mem .grant then routedExtraCaps rf else 0)
@@ -4792,7 +4792,7 @@ other rendezvous goes through the specification
                   sTcb.ipcBadged)
               else if !sTcb.ipcFaultSend && receiveCallDonatesInPlace st epId tid s sTcb rid then
                 .ok ((), performReceiveCallDonatingDelivered st epId s sTcb.queueNextCode tid rid
-                  ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+                  ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
                   (determineTargetCore st tid) executingCore sTcb.registerContext mi.length
                   (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
               else if !sTcb.ipcFaultSend && receiveCallNoLinkTakesInPlace st epId tid s sTcb true then

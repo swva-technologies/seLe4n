@@ -821,16 +821,17 @@ outlives its last capability. -/
       !threadHeldOnSomeCore st t.tid
   | _ => false
 
-/-- **Whether an object names the scheduling context whose code is `c`**
-(`c = s.val + 1`) by id: a thread bound to it, lent it, or holding it as its
-timeout budget; a reply whose stack it heads.  The retire guard does not ask it:
+/-- **Whether an object names the scheduling context `c`** by id: a thread
+bound to it, lent it, or holding it as its timeout budget; a reply whose stack it
+heads.  The retire guard does not ask it:
 on the states the delete chain carries, no object names an admitted context
 (`schedContextRetirable.tcbNamesNone`, `schedContextRetirable.namedByNone`). -/
-@[inline] def objectNamesSchedContext (o : KernelObject) (c : Nat) : Bool :=
+@[inline] def objectNamesSchedContext (o : KernelObject) (c : SeLe4n.SchedContextId) : Bool :=
   match o with
   | .tcb t =>
-    t.scBindingScCode == c || (match t.timeoutBudget with | some s => s.val + 1 == c | none => false)
-  | .reply r => match r.next with | some (.head s) => s.val + 1 == c | _ => false
+    SeLe4n.SchedContextId.linkIs t.scBindingScCode c ||
+      (match t.timeoutBudget with | some s => s.val == c.val | none => false)
+  | .reply r => match r.next with | some (.head s) => s.val == c.val | _ => false
   | _ => false
 
 /-- **Whether a final delete retires the scheduling context at `x`**, on the
@@ -3498,7 +3499,7 @@ theorem retireFinalObject_notificationLinksKept (ec : Concurrency.CoreId) (targe
       cases o with
       | notification n =>
         by_cases h0 : n.schedContextCode = 0
-        · simp [objNotificationLinkCodes, h0]
+        · simp [objNotificationLinkCodes, h0, SeLe4n.SchedContextId.optCode]
         · have hq : passiveObjectQuiescent st k = false := by
             simp [passiveObjectQuiescent, SystemState.getObject?, hP, h0]
           have hK := retireFinalObject_passive_kept ec target recorder st hInv

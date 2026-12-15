@@ -372,6 +372,8 @@ theorem returnDonatedSchedContext_keepsLentContextHeads {st st' : SystemState}
   by_cases eC : holder.toObjId = c.toObjId
   · -- The thread the context goes back to: on loan from the outer caller.
     rw [hOwnB eH eC, replyStackOuterCaller?_linkNorm hRes] at hB'
+    split at hB'
+    · cases hB'
     cases hn : n with
     | none => rw [hn] at hB'; cases hB'
     | some outer =>
@@ -642,6 +644,8 @@ theorem finaliseReplyReturn_keepsLentContextHeads {s : SystemState} {x : SeLe4n.
     · rw [hSrv eH] at hBind; cases hBind
     by_cases eC : holder.toObjId = c.toObjId
     · rw [hOwnB eH eC, replyStackOuterCaller?_linkNorm hResN] at hBind
+      split at hBind
+      · cases hBind
       cases hn : n with
       | none => rw [hn] at hBind; cases hBind
       | some outer =>

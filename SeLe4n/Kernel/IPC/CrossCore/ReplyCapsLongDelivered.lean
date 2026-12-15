@@ -192,13 +192,13 @@ theorem replyTransferChecked_donatedCapsLong_inPlace (ctx : LabelingContext) (st
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
       .ok ((), performReplyDonatedCapsDeliveredLong st c server rid
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) rf mi.length replier
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) rf mi.length replier
         badgeWord badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
         (if g then routedExtraCaps rf else 0) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep) := by
   obtain ⟨rp, scId, _, hRp, hN, _, _, _, hCode, hCRes, hNe, hLC, hFC, hLR, hFR, hDon, _⟩ :=
     replyPopsInPlace_donation st c server rid (longReplyMessage st replier rf mi.length badgeWord badged) ct hT hSRes hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   obtain ⟨hLen, hSz'⟩ := routedReplyLong_length st replier rf capAddr mi sid badgeWord badged hR
   obtain ⟨hEq, _⟩ := replyOnCore_eq_store st replier c server ct ep rid rp _ core hSz' hT hIpc hRO
@@ -261,14 +261,14 @@ theorem replyTransferChecked_unheldCapsLong_inPlace (ctx : LabelingContext) (st 
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi' regs
         (longReplyMessage st replier rf mi.length badgeWord badged) g core st keep =
-      .ok ((), performReplyUnheldCapsDeliveredLong st c rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performReplyUnheldCapsDeliveredLong st c rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) rf mi.length replier badgeWord badged stcb.spaceCells[2]
         stcb.ipcBuffer stcb.spaceCells[0] (if g then routedExtraCaps rf else 0) ct.spaceCells[2]
         ct.ipcBuffer ct.spaceCells[0]) := by
   obtain ⟨rp, scId, hRp, hN, hCode, hCRes, hLC, hFC, hLR, hFR, -, hPop⟩ :=
     replyUnheldPopsInPlace_pop st c rid (longReplyMessage st replier rf mi.length badgeWord badged) ct hT hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   obtain ⟨hLen, hSz'⟩ := routedReplyLong_length st replier rf capAddr mi sid badgeWord badged hR
   obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st replier c none ct ep rid rp _ core hSz' hT hIpc

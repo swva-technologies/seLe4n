@@ -131,15 +131,16 @@ theorem returnUnheldSchedContext_donationReadAgreement (hObjInv : st.objects.inv
   exact donationReadAgreement_of_objects_eq (by rw [hEq, markKeyChangeFrom_objects])
     ((a1.trans a2).trans a3)
 
-/-- The binding the pop gives its recipient, read back off the codes it stores. -/
+/-- The binding the pop gives its recipient, read back off the codes it stores,
+for a context other than the reserved id `0`. -/
 theorem donationReturnBinding_stored (ot : TCB) (scId : SeLe4n.SchedContextId)
-    (newOwner? : Option SeLe4n.ThreadId) :
+    (newOwner? : Option SeLe4n.ThreadId) (h0 : scId.val ≠ 0) :
     ({ ot with
         scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
         scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) }
       : TCB).schedContextBinding =
         donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?) :=
-  ofCodes_donationReturnBinding scId newOwner?
+  ofCodes_donationReturnBinding scId newOwner? h0
 
 /-- **The unheld pop keeps the IPC bundle**, given that no thread's binding
 names the context (it is bound to none), that no loan names the recipient, and
@@ -159,6 +160,7 @@ theorem returnUnheldSchedContext_preserves_ipcInvariantFull (hObjInv : st.object
     returnUnheldSchedContext_objects hObjInv h
   have hAgree := returnUnheldSchedContext_donationReadAgreement hObjInv h
   have hBd := donationReturnBinding_stored ot scId newOwner?
+    (returnUnheldSchedContext_ok_scId_ne_zero h)
   -- a thread of the post-state is the recipient with the pop's binding, or a
   -- thread of the pre-state
   have split : ∀ (X : SeLe4n.ThreadId) (t : TCB), st'.objects[X.toObjId]? = some (.tcb t) →
@@ -659,7 +661,8 @@ theorem returnUnheldSchedContext_keepsLentContextHeads {st st' : SystemState}
     by_cases e : k.toObjId = c.toObjId
     · rw [e, hO'] at hk; cases hk
       exact ⟨ot, e ▸ hO, rfl, Or.inl ⟨e,
-        by rw [donationReturnBinding_stored, replyStackOuterCaller?_linkNorm hRes]⟩⟩
+        by rw [donationReturnBinding_stored _ _ _ (returnUnheldSchedContext_ok_scId_ne_zero hPop),
+          replyStackOuterCaller?_linkNorm hRes]⟩⟩
     · exact ⟨t', tBwd _ _ e hk, rfl, Or.inr ⟨e, rfl⟩⟩
   intro holder ht' sc' o ot' hH' hB' hO''
   obtain ⟨ot0, hOpre, hRO, -⟩ := hThread o ot' hO''

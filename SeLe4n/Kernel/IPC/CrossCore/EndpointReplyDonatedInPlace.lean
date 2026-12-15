@@ -404,7 +404,7 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
     ∃ rp scId sc, st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.next = some (.head scId) ∧
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.scReply = some rid ∧
       (∀ b, rp.prev = some b → b ≠ rid) ∧
-      replyHeadContextCode st rid = scId.val + 1 ∧
+      replyHeadContextCode st rid = scId.val ∧
       c.isReserved = false ∧ c ≠ server ∧
       storeLeavesIndexAndTypes st c.toObjId .tcb = true ∧
       st.objects.findsKey c.toObjId = true ∧
@@ -675,13 +675,13 @@ theorem replyTransferChecked_donated_inPlace (ctx : LabelingContext) (st : Syste
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyDonatedDelivered st c server rid ⟨replyHeadContextCode st rid - 1⟩
+      .ok ((), performReplyDonatedDelivered st c server rid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c) layout rf len badgeWord badged core keep) := by
   replace hMsg := hMsg.symm
   obtain ⟨rp, scId, _, hRp, hN, _, _, _, hCode, hCRes, hNe, hLC, hFC, hLR, hFR, hDon, _⟩ :=
     replyPopsInPlace_donation st c server rid msg ct hT hSRes hG
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc]
   have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
     rw [← hMsg, Architecture.regMessageBody_size]; exact hSz

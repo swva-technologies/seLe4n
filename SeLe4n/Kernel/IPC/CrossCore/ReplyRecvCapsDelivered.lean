@@ -222,7 +222,7 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
     {summary : CapTransferSummary} {S2 : SystemState}
     (hXf : replyTransferCaps st tid c grant
       (popDonationSettledInPlace (storeReplyRendezvous st c tid rid msg) c tid
-        ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c)) = .ok (summary, S2))
+        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) = .ok (summary, S2))
     (hE2 : S2.objects[epId]? = some (.endpoint ep)) {rt2 : TCB}
     (hR2 : S2.objects[tid.toObjId]? = some (.tcb rt2)) (hA2 : receiveBlockAdmits rt2 = true)
     (hG2 : receiveBlocksInPlace S2 epId tid ep.receiveQ.tail (some rid) = true) (hNeTC : tid ≠ c) :
@@ -236,8 +236,8 @@ theorem replyRecvOnCore_donated_transfer (st : SystemState) (epId : SeLe4n.ObjId
     _, hPop⟩ := replyPopsInPlace_donation st c tid rid msg ct hT hSRes hG
   rw [hRp] at hRp'
   cases hRp'
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc] at hXf
   obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
     hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -304,8 +304,8 @@ theorem replyRecvOnCore_unheld_transfer (st : SystemState) (epId : SeLe4n.ObjId)
     {summary : CapTransferSummary} {S2 : SystemState}
     (hXf : replyTransferCaps st tid c grant
       (SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace
-        (storeReplyLeg st c rid msg) c ⟨replyHeadContextCode st rid - 1⟩)
-        (determineTargetCore st c) ⟨replyHeadContextCode st rid - 1⟩) = .ok (summary, S2))
+        (storeReplyLeg st c rid msg) c ⟨replyHeadContextCode st rid⟩)
+        (determineTargetCore st c) ⟨replyHeadContextCode st rid⟩) = .ok (summary, S2))
     (hE2 : S2.objects[epId]? = some (.endpoint ep)) {rt2 : TCB}
     (hR2 : S2.objects[tid.toObjId]? = some (.tcb rt2)) (hA2 : receiveBlockAdmits rt2 = true)
     (hG2 : receiveBlocksInPlace S2 epId tid ep.receiveQ.tail (some rid) = true) (hNeTC : tid ≠ c) :
@@ -319,8 +319,8 @@ theorem replyRecvOnCore_unheld_transfer (st : SystemState) (epId : SeLe4n.ObjId)
     replyUnheldPopsInPlace_pop st c rid msg ct hT hG
   rw [hRp] at hRp'
   cases hRp'
-  have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+    rw [hCode]
   rw [hSc] at hXf
   obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st tid c none ct ep0 rid rp msg core hSz hT hIpc hRO
     hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)

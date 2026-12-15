@@ -5113,7 +5113,7 @@ run_check "INVARIANT" rg -n -U '   \| some rp => rp\.next\.isNone && rp\.prev\.i
 # The thread admission's last clause is the binding's own reciprocity (a thread
 # naming no context names no lender); it scans no other object for origins
 # naming the thread.
-run_check "INVARIANT" rg -n -U '    \(t\.scBindingScCode == 0 && t\.scBindingOwnerCode == 0 \|\|\n      t\.scBindingScCode != 0 && match st\.getSchedContext\? ⟨t\.scBindingScCode - 1⟩ with\n      \| some sc => SeLe4n\.ThreadId\.linkIs sc\.boundThreadCode ⟨x\.val⟩\n      \| none => false\)\n  \| _ => false' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
+run_check "INVARIANT" rg -n -U '    \(t\.scBindingScCode == 0 && t\.scBindingOwnerCode == 0 \|\|\n      t\.scBindingScCode != 0 && match st\.getSchedContext\? ⟨t\.scBindingScCode⟩ with\n      \| some sc => SeLe4n\.ThreadId\.linkIs sc\.boundThreadCode ⟨x\.val⟩\n      \| none => false\)\n  \| _ => false' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 run_negative_check "INVARIANT" rg -n 'originsNameNone|replyPopClearedOrigin' SeLe4n/
 run_check "INVARIANT" rg -n -U '^  runReplyWaiterFinaliseChecks\n  runContextlessStackChecks$' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n -U 'def finaliseThreadSuspend [^\n]*\n  match st\.getTcb\? tid with\n  \| some t =>\n    if t\.ipcStateCode == 0 && t\.ipcObjectCode == 0 &&\n        \(t\.threadState != \.Inactive \|\| t\.pendingMessage\.isSome\) && !isIdleThreadId tid then\n      \(descheduleAtPlacement st tid\)\.updateTcb tid finalisedSuspendMark' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
@@ -11064,7 +11064,7 @@ run_check "INVARIANT" rg -n '^theorem schedContextBind_preserves_projection($|[ 
 # never the unbind's (which would clear `isActive` and the donation origin).
 run_check "INVARIANT" rg -n '^def maybeReturnSchedContext($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
 run_check "INVARIANT" rg -n '^        if schedContextReturnAdmitted st vS vT then schedContextReturnPerform st vS tid$' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
-run_check "INVARIANT" rg -n '^        schedContextReturnPerform st ⟨⟨sCode - 1⟩, hS⟩ ⟨tCode⟩$' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
+run_check "INVARIANT" rg -n '^      schedContextReturnPerform st ⟨⟨sCode⟩, hS⟩ ⟨tCode⟩$' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
 run_negative_check "INVARIANT" rg -n 'schedContextUnbindPerform' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
 run_check "INVARIANT" rg -n '^theorem maybeReturnSchedContext_runSlots($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/NotificationDonation.lean
 # The return's guard compiles on the link codes, so asking it allocates nothing.

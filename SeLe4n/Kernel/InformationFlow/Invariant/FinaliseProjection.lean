@@ -244,7 +244,7 @@ theorem unbindSchedContextNotification (s : SystemState) (c : SeLe4n.SchedContex
         | none => rw [hG] at hN; cases hN
         | some ntfn =>
           rw [hG] at hN
-          have hW : ntfn.schedContextCode = c.val + 1 := by simpa using hN
+          have hW := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hN
           have hSraw := (SystemState.getSchedContext?_eq_some_iff s c sc).mp hS
           have hNraw := (SystemState.getNotification?_eq_some_iff s ⟨k + 1⟩ ntfn).mp hG
           have hNe : c.toObjId ≠ ⟨k + 1⟩ := by
@@ -273,7 +273,7 @@ theorem unbindSchedContextNotification (s : SystemState) (c : SeLe4n.SchedContex
             rw [e2, hN1]
             show some (projectKernelObject ctx observer _) = some (projectKernelObject ctx observer _)
             have hsw : scWordShown ctx observer ntfn.schedContextCode = false := by
-              rw [hW, scWordShown_val_succ]; exact hCh
+              rw [hW.1, scWordShown_val _ _ _ (hW.1 ▸ hW.2)]; exact hCh
             simp only [projectKernelObject, scWordShown_zero, hsw]
             try rfl
           · have e2 : (s1.objects.insert ⟨k + 1⟩
@@ -337,13 +337,13 @@ it held hidden. -/
 theorem completeHeldYield (s : SystemState) (held : Nat)
     (hInv : s.objects.invExt)
     (hX : held ≠ 0 → objectObservable ctx observer
-      (⟨held - 1⟩ : SeLe4n.SchedContextId).toObjId = false) :
+      (⟨held⟩ : SeLe4n.SchedContextId).toObjId = false) :
     projectedObjectsWrite ctx observer s (SeLe4n.Kernel.completeHeldYield s held) := by
   unfold SeLe4n.Kernel.completeHeldYield
   split
   · exact refl s
   · rename_i k
-    exact completeYieldFrom s ⟨k⟩ hInv (hX (Nat.succ_ne_zero k))
+    exact completeYieldFrom s _ hInv (hX (Nat.succ_ne_zero k))
 
 /-- WS-ZA ZA6.7: the completion of a yield to a hidden context, from the
 yielder's end. -/
@@ -963,7 +963,7 @@ theorem cutCancelledCallerHead_hidden (ctx : LabelingContext) (observer : IfObse
         (fun x hx => by
           rw [hT] at hx; cases hx
           have hc := TCB.scBindingScCode_of_donated hb
-          simp [projectKernelObject, hc, hX])
+          simp [projectKernelObject, hc, scWordShown_val_of_hidden hX])
       exact (markKeyChangeFrom_extract_frame (projectState ctx observer) _ _ holder
           (fun _ _ => rfl)).trans (hW2.projection.trans (hW.projection.trans hP1))
 
@@ -1010,7 +1010,7 @@ theorem finaliseThreadUnbindSchedContext_hidden (ctx : LabelingContext)
     (hInv : s.objects.invExt) (hT : s.getTcb? tid = some t)
     (hTh : objectObservable ctx observer tid.toObjId = false)
     (hSc : t.scBindingScCode ≠ 0 → objectObservable ctx observer
-      (⟨t.scBindingScCode - 1⟩ : SeLe4n.SchedContextId).toObjId = false) :
+      (⟨t.scBindingScCode⟩ : SeLe4n.SchedContextId).toObjId = false) :
     projectState ctx observer (finaliseThreadUnbindSchedContext s tid) =
         projectState ctx observer s ∧
       (finaliseThreadUnbindSchedContext s tid).objects.invExt ∧
@@ -1025,8 +1025,8 @@ theorem finaliseThreadUnbindSchedContext_hidden (ctx : LabelingContext)
     simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq, Bool.false_eq_true,
       and_false] at hG
   obtain ⟨⟨⟨hS, -⟩, -⟩, -⟩ := hG
-  have hBind := schedContextBinding_ownerCleared (t := t) (x := ⟨t.scBindingScCode - 1⟩)
-    (by show _ = _ - 1 + 1; omega)
+  have hBind := schedContextBinding_ownerCleared (t := t) (x := ⟨t.scBindingScCode⟩)
+    ((SeLe4n.SchedContextId.linkIs_iff _ _).mpr ⟨rfl, hS⟩)
   · split
     · next st' hOk =>
       have hP := cancelBoundDonationOnCore_hidden ctx observer hInv hBind (hSc hS) hTh hOk
@@ -1149,7 +1149,7 @@ theorem TCB.scBindingScCode_eq_of_binding {a b : TCB}
 /-- A thread a donation return rebinds holds that context's code. -/
 theorem TCB.scBindingScCode_of_returnBinding {a : TCB} {s : SeLe4n.SchedContextId}
     {n : Option SeLe4n.ThreadId} (h : a.schedContextBinding = donationReturnBinding s n) :
-    a.scBindingScCode = s.val + 1 := by
+    a.scBindingScCode = s.val := by
   have e := congrArg SchedContextBinding.scCode h
   unfold TCB.schedContextBinding at e
   rw [SchedContextBinding.scCode_ofCodes] at e
@@ -1630,7 +1630,7 @@ def threadFinaliseHidden (ctx : LabelingContext) (observer : IfObserver)
     (t.boundNotificationCode ≠ 0 →
       objectObservable ctx observer ⟨t.boundNotificationCode⟩ = false) ∧
     (t.scBindingScCode ≠ 0 → objectObservable ctx observer
-      (⟨t.scBindingScCode - 1⟩ : SeLe4n.SchedContextId).toObjId = false) ∧
+      (⟨t.scBindingScCode⟩ : SeLe4n.SchedContextId).toObjId = false) ∧
     (∀ y, waitsOn y t.ipcState → objectObservable ctx observer y = false) ∧
     (∀ b, t.ntfnPrev = some b → objectObservable ctx observer b.toObjId = false) ∧
     (∀ b, t.ntfnNext = some b → objectObservable ctx observer b.toObjId = false) ∧
@@ -1742,12 +1742,12 @@ theorem finaliseThread_hidden (ctx : LabelingContext) (observer : IfObserver)
     have hT4 := (finaliseThreadReleaseCores_getTcb? _ ⟨x.val⟩ ⟨x.val⟩).trans hT3y
     have hI4 := (FinaliseFrame.releaseCores _ ⟨x.val⟩ hI3y).invExt
     have hSc : t3y.scBindingScCode ≠ 0 → objectObservable ctx observer
-        (⟨t3y.scBindingScCode - 1⟩ : SeLe4n.SchedContextId).toObjId = false := by
+        (⟨t3y.scBindingScCode⟩ : SeLe4n.SchedContextId).toObjId = false := by
       rw [f3y, f3, fw, f2, e6]; exact h2
     obtain ⟨hP5, hI5, -⟩ := finaliseThreadUnbindSchedContext_hidden ctx observer hI4 hT4 hX hSc
     -- WS-ZA ZA6.6: the yield steps, the context the thread held hidden (`h2`).
     have hHeld : threadHeldContextCode st ⟨x.val⟩ ≠ 0 → objectObservable ctx observer
-        (⟨threadHeldContextCode st ⟨x.val⟩ - 1⟩ : SeLe4n.SchedContextId).toObjId = false := by
+        (⟨threadHeldContextCode st ⟨x.val⟩⟩ : SeLe4n.SchedContextId).toObjId = false := by
       unfold threadHeldContextCode; rw [hT]; exact h2
     rw [(projectedObjectsWrite.completeHeldYield _ _ hI5 hHeld).projection,
       hP5, finaliseThreadReleaseCores_hidden, hP3y.projection, hP3, hPW, hP2, hP1]
@@ -1772,7 +1772,6 @@ theorem finaliseSchedContextUnbind_hidden (ctx : LabelingContext) (observer : If
       · next t hT =>
         split
         · next hG =>
-          simp only [beq_iff_eq] at hG
           split
           · next st' hOk =>
             exact cancelBoundDonationOnCore_hidden ctx observer hInv
@@ -1929,7 +1928,9 @@ theorem returnUnheldSchedContext_preserves_projection (ctx : LabelingContext)
   have hP3 := storeObject_tcbBindingWords_preserves_projection ctx observer
     (lookupTcb_some_objects s2 c ot hL1) (by
       refine .inr ⟨?_, ?_⟩
-      · cases n <;> simp [donationReturnBinding, SeLe4n.Kernel.SchedContextBinding.scCode, hS]
+      · have e : SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding s n) = s.val := by
+          cases n <;> rfl
+        rw [e]; exact scWordShown_val_of_hidden hS
       · have hLk : lookupTcb st c = some ot := by
           have hL1' := hL1
           unfold lookupTcb SystemState.getTcb? at hL1' ⊢
@@ -2262,7 +2263,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
           · next k _ =>
             split
             · next hNm =>
-              refine hLk st ⟨k⟩ hP0 (Or.inr fun sc hS => ?_)
+              refine hLk st ⟨k + 1⟩ hP0 (Or.inr fun sc hS => ?_)
               unfold schedContextNamesNotification at hNm
               rw [hS] at hNm
               simp only [SeLe4n.ObjId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hNm

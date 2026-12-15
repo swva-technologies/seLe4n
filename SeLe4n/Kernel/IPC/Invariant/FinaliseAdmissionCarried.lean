@@ -447,7 +447,7 @@ theorem threadFinaliseAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId}
       threadIpcCancelAdmitted st ⟨x.val⟩ tx = true ∧
       notificationUnbindAdmitted st ⟨x.val⟩ tx = true ∧
       (tx.scBindingScCode = 0 ∧ tx.scBindingOwnerCode = 0 ∨
-        tx.scBindingScCode ≠ 0 ∧ ∃ sc, st.getSchedContext? ⟨tx.scBindingScCode - 1⟩ = some sc ∧
+        tx.scBindingScCode ≠ 0 ∧ ∃ sc, st.getSchedContext? ⟨tx.scBindingScCode⟩ = some sc ∧
           SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.val⟩ = true) := by
   unfold threadFinaliseAdmitted at hA
   rw [SystemState.getObject?_eq_getElem] at hA
@@ -469,7 +469,7 @@ theorem threadFinaliseAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId}
     · exact Or.inl h
     · refine Or.inr ⟨h0, ?_⟩
       revert h
-      cases st.getSchedContext? ⟨tx.scBindingScCode - 1⟩ with
+      cases st.getSchedContext? ⟨tx.scBindingScCode⟩ with
       | none => intro h; cases h
       | some sc => intro h; exact ⟨sc, rfl, by simpa using h⟩
 
@@ -501,7 +501,7 @@ and what leaves the thread with no binding after it. -/
 def bindingBack (s : SystemState) (x : SeLe4n.ThreadId) : Prop :=
   ∀ tx, s.getTcb? x = some tx → (tx.scBindingScCode = 0 → tx.scBindingOwnerCode = 0) ∧
     (tx.scBindingScCode ≠ 0 →
-      ∃ sc, s.getSchedContext? ⟨tx.scBindingScCode - 1⟩ = some sc ∧ SeLe4n.ThreadId.linkIs sc.boundThreadCode x = true)
+      ∃ sc, s.getSchedContext? ⟨tx.scBindingScCode⟩ = some sc ∧ SeLe4n.ThreadId.linkIs sc.boundThreadCode x = true)
 
 /-- A step agreeing on the bindings keeps a context bound back. -/
 theorem bindingBack.transport {s s' : SystemState} {x : SeLe4n.ThreadId}

@@ -153,8 +153,9 @@ theorem returnDonatedSchedContext_bindingGrow {ctx : LabelingContext} {st st' : 
   have hI1 := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS1
   have hI2 := storeDonationHeadPop_preserves_objects_invExt hI1 hS2
   have hI3 := storeObject_preserves_objects_invExt s2 s3 _ _ hI2 hS3
-  have hScEq : ∀ s : SeLe4n.SchedContextId, scId.val + 1 = s.val + 1 → s = scId := by
-    intro s e; have hv : s.val = scId.val := by omega
+  have hScEq : ∀ s : SeLe4n.SchedContextId, SeLe4n.SchedContextId.linkIs scId.val s = true →
+      s = scId := by
+    intro s e; have hv : s.val = scId.val := ((SeLe4n.SchedContextId.linkIs_iff _ _).mp e).1.symm
     cases s; cases scId; simp only at hv; subst hv; rfl
   have g1 : bindingViewsGrow ctx st s1 :=
     bindingViewsGrow_of_schedContextSlot
@@ -374,8 +375,9 @@ theorem donateSchedContext_preserves_lendingLabelsEqual {ctx : LabelingContext}
     · rw [replyStackCaller_eq_obj, hRepObj] at hC
       simp only [objStackCaller] at hC
       rw [hc0] at hC; cases hC; exact hClient
-  have hScEq : ∀ s : SeLe4n.SchedContextId, clientScId.val + 1 = s.val + 1 → s = clientScId := by
-    intro s e; have hv : s.val = clientScId.val := by omega
+  have hScEq : ∀ s : SeLe4n.SchedContextId, SeLe4n.SchedContextId.linkIs clientScId.val s = true →
+      s = clientScId := by
+    intro s e; have hv : s.val = clientScId.val := ((SeLe4n.SchedContextId.linkIs_iff _ _).mp e).1.symm
     cases s; cases clientScId; simp only at hv; subst hv; rfl
   have g2 : bindingViewsGrow ctx st s2 := by
     refine bindingViewsGrow_of_schedContextSlot (s0 := clientScId)

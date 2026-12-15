@@ -933,7 +933,11 @@ theorem schedContextBinding_ownerCleared_of_donated {t : TCB}
   unfold TCB.schedContextBinding at h ⊢
   obtain ⟨hc, -⟩ := SchedContextBinding.ofCodes_eq_donated h
   show SchedContextBinding.ofCodes t.scBindingScCode 0 = _
-  rw [hc]; rfl
+  obtain ⟨e, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hc
+  obtain ⟨k, hk⟩ := Nat.exists_eq_add_one_of_ne_zero h0
+  rw [hk]; rw [hk] at e
+  cases scId with
+  | mk v => simp only at e; subst e; rfl
 
 /-- **WS-SX SX8: the donated arm across cores is seL4's `schedContext_unbindTCB`.**
 

@@ -113,18 +113,21 @@ theorem schedContextConfigure_success_implies_validated
 
 /-- Z5-K: After `schedContextBind`, the updated SchedContext's `boundThread`
 field equals the target thread, and the updated TCB's binding references the
-SchedContext. This is the local correctness property that, given `invExt`
+SchedContext (any context but the reserved id `0`, the word a binding reads as
+none). This is the local correctness property that, given `invExt`
 on the object store, would compose into full `schedContextBindingConsistent`
 preservation. -/
 theorem schedContextBind_output_bidirectional
     (sc : SchedContext) (tcb : TCB) (threadId : ThreadId) (scId : ObjId)
-    (hT : threadId ≠ ⟨0⟩) :
+    (hT : threadId ≠ ⟨0⟩) (hS : scId.toNat ≠ 0) :
     let scIdTyped : SchedContextId := ⟨scId.toNat⟩
     let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some threadId) }
     let updatedTcb := { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
     updatedSc.boundThread = some threadId ∧
     updatedTcb.schedContextBinding = SchedContextBinding.bound scIdTyped :=
-  ⟨SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hT (Option.some.inj e), rfl⟩
+  ⟨SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hT (Option.some.inj e),
+    SchedContextBinding.ofCodes_codes (.bound ⟨scId.toNat⟩)
+      (fun e => hS (congrArg SeLe4n.SchedContextId.val e))⟩
 
 -- ============================================================================
 -- Z5-M (admission): collectSchedContexts exclusion well-formedness

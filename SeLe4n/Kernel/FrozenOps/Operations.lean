@@ -1626,8 +1626,9 @@ def frozenSchedContextBind (scId : SeLe4n.ObjId) (threadId : SeLe4n.ThreadId)
 the mirror of `schedContextBindNotification` (seL4-MCS's `schedContext_bindNtfn`):
 refused `objectNotFound` for an absent context or notification and
 `illegalState` when the context is already bound to a notification or the
-notification to a context, in the live order; otherwise each end names the
-other in its own slot. -/
+notification to a context, in the live order, and when either id is the
+reserved `0` (each link word stores the other's id, `0` for none); otherwise
+each end names the other in its own slot. -/
 def frozenSchedContextBindNotification (scId ntfnId : SeLe4n.ObjId) : FrozenKernel Unit :=
   fun st =>
     match st.getObject? scId with
@@ -1635,13 +1636,14 @@ def frozenSchedContextBindNotification (scId ntfnId : SeLe4n.ObjId) : FrozenKern
       if sc.notificationCode != 0 then .error .illegalState else
       match st.getObject? ntfnId with
       | some (.notification n) =>
-        if n.schedContextCode != 0 then .error .illegalState else
+        if scId.val == 0 || ntfnId.val == 0 || n.schedContextCode != 0 then
+          .error .illegalState else
         match frozenWithObjectStored st scId
             (.schedContext { sc with notificationCode := ntfnId.toNat }) with
         | .error e => .error e
         | .ok st1 =>
           match frozenWithObjectStored st1 ntfnId
-              (.notification { n with schedContextCode := scId.toNat + 1 }) with
+              (.notification { n with schedContextCode := scId.toNat }) with
           | .ok st2 => .ok ((), st2)
           | .error e => .error e
       | _ => .error .objectNotFound
@@ -1661,7 +1663,7 @@ def frozenUnbindSchedContextNotification (st : FrozenSystemState) (scId : SeLe4n
     | k@(_ + 1) =>
       let ntfnId : SeLe4n.ObjId := ⟨k⟩
       let ntfn? := match st.getObject? ntfnId with
-        | some (.notification n) => if n.schedContextCode == scId.toNat + 1 then some n else none
+        | some (.notification n) => if SeLe4n.ObjId.linkIs n.schedContextCode scId then some n else none
         | _ => none
       match frozenWithObjectStored st scId (.schedContext { sc with notificationCode := 0 }) with
       | .error e => .error e

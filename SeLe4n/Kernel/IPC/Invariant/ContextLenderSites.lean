@@ -149,12 +149,6 @@ theorem severUnheldSchedContext_preserves_lendingLabelsEqual {ctx : LabelingCont
     (h : severUnheldSchedContext st scId newOwner? = .ok st') : lendingLabelsEqual ctx st' :=
   lendingLabelsEqual_of_linksShrink hInv (severUnheldSchedContext_linksShrink hObjInv h)
 
-/-- Two successor codes that agree name the same context. -/
-theorem schedContextId_eq_of_succ {a b : SeLe4n.SchedContextId} (e : a.val + 1 = b.val + 1) :
-    b = a := by
-  have hv : b.val = a.val := by omega
-  cases a; cases b; simp only at hv; subst hv; rfl
-
 /-- **A rebinding store's grow**: the thread record at `t0` written with the
 binding a pop hands back (`donationReturnBinding`), every other slot's binding
 words unchanged, given the thread's and the next owner's labels. -/
@@ -172,7 +166,7 @@ theorem bindingViewsGrow_returnBinding {ctx : LabelingContext} {st st' : SystemS
     (storeObject_objects_eq st st' _ _ hInv h)
     (fun s hs => by
       cases n? <;> simp only [donationReturnBinding, SchedContextBinding.scCode] at hs <;>
-        rw [schedContextId_eq_of_succ hs] <;> exact hT)
+        rw [SeLe4n.SchedContextId.eq_of_linkIs_val hs] <;> exact hT)
     (fun s o hs ho => by
       cases hN : n? with
       | none =>
@@ -180,7 +174,7 @@ theorem bindingViewsGrow_returnBinding {ctx : LabelingContext} {st st' : SystemS
       | some o' =>
         simp only [hN, donationReturnBinding, SchedContextBinding.scCode,
           SchedContextBinding.ownerCode] at hs ho
-        rw [schedContextId_eq_of_succ hs, SeLe4n.ThreadId.eq_of_linkIs_val ho]; exact hNew o' hN)
+        rw [SeLe4n.SchedContextId.eq_of_linkIs_val hs, SeLe4n.ThreadId.eq_of_linkIs_val ho]; exact hNew o' hN)
 
 /-- **A context's thread word written to `t`** at its slot, every other slot's
 binding words unchanged: the grow, given `t`'s label. -/
@@ -211,6 +205,8 @@ theorem returnUnheldSchedContext_preserves_lendingLabelsEqual {ctx : LabelingCon
   | none => rw [hS] at h; cases h
   | some sc =>
     rw [hS] at h; simp only [] at h
+    split at h
+    · cases h
     split at h
     · cases h
     split at h

@@ -65,7 +65,7 @@ theorem storeObject_notificationOver_runQueueStage {st st' : SystemState} {k : S
     (by rw [(SystemState.getNotification?_eq_some_iff st k n).mp hOld]; rfl)
     (by rw [(SystemState.getNotification?_eq_some_iff st k n).mp hOld]; rfl)
     (by rw [(SystemState.getNotification?_eq_some_iff st k n).mp hOld]
-        show (n'.schedContextCode, 0) = (n.schedContextCode, 0); rw [hC])
+        simp only [objNotificationLinkCodes, hC])
 
 macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
   refine RunQueueStage.trans ?_

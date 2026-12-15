@@ -85,7 +85,7 @@ the specification's). -/
               | some b => s2.modifyObject b.toObjId
                   (SystemState.mapReplyObject fun x => { x with next := rnext })
             let s4 := s3.updateTcb owner fun t =>
-              { t with scBindingScCode := scId.val + 1, scBindingOwnerCode := outer }
+              { t with scBindingScCode := scId.val, scBindingOwnerCode := outer }
             let s5 := s4.updateTcb holder fun t =>
               { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
             markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
@@ -95,7 +95,7 @@ the specification's). -/
 `k` frames up (`0` at the bottom). -/
 theorem donationReturnBinding_ofLinkCode_codes (scId : SeLe4n.SchedContextId) (k : Nat) :
     SchedContextBinding.scCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) =
-        scId.val + 1 ∧
+        scId.val ∧
       SchedContextBinding.ownerCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) = k := by
   unfold SeLe4n.ThreadId.ofLinkCode
   split
@@ -284,7 +284,7 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
     SystemState.updateTcb_eq_of_some hTOt]
   simp only []
   generalize hT3 : ({ T with objects := T.objects.insert owner.toObjId (.tcb
-    { ot with scBindingScCode := scId.val + 1, scBindingOwnerCode := k }) } : SystemState) = T3
+    { ot with scBindingScCode := scId.val, scBindingOwnerCode := k }) } : SystemState) = T3
   have hX : T3.objects[holder.toObjId]? = some (.tcb ht) := by
     rw [← hT3]; exact (ObjectStore.getElem?_insert_ne_of_findsKey _ _ hFTo hOH).trans hTH
   have hXT : T3.getTcb? holder = some ht := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hX
@@ -395,12 +395,14 @@ theorem outerCallerAcceptableCode_eq (st : SystemState) (server c : SeLe4n.Threa
         ((t.scBindingScCode == 0 || t.scBindingOwnerCode == 0) && x)))
         (TCB.blockedOnReply_test_eq t).symm
 
-/-- The context code a reply heads (`0` where it heads none). -/
+/-- The id of the context a reply heads, `0` where it heads none. Context 0
+also reads `0`, so callers test the word with `SchedContextId.linkIs`, which
+never admits it. -/
 @[inline] def replyHeadContextCode (st : SystemState) (rid : SeLe4n.ReplyId) : Nat :=
   match st.getReply? rid with
   | some rp =>
     match rp.next with
-    | some (.head s) => s.val + 1
+    | some (.head s) => s.val
     | _ => 0
   | none => 0
 
@@ -469,7 +471,7 @@ theorem replyPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
     (hT : st.getTcb? c = some ct) (hSRes : server.isReserved = false)
     (hG : replyPopsInPlace st c ct.scBindingScCode server rid = true) :
     ∃ scId : SeLe4n.SchedContextId,
-      replyHeadContextCode st rid = scId.val + 1 ∧
+      replyHeadContextCode st rid = scId.val ∧
       replyFrameHeadHolder? st rid = some (scId, server) ∧
       donatedReturnCommits st server scId c = true ∧
       popHeldReplyHead st server scId c =
@@ -590,7 +592,7 @@ stack passes `replyPopsInPlace` for the pop of `scId` from `server` back to
     | some sc =>
       match sc.scReply with
       | some rid =>
-        replyHeadContextCode st rid == scId.val + 1 &&
+        SeLe4n.SchedContextId.linkIs (replyHeadContextCode st rid) scId &&
           match st.getTcb? c with
           | some ct => replyPopsInPlace st c ct.scBindingScCode server rid
           | none => false
@@ -637,8 +639,9 @@ def donatedReturnCommitsImpl (st : SystemState) (server : SeLe4n.ThreadId)
     have hEq : scId' = scId := by
       rw [hC'] at hCode
       cases scId'; cases scId
-      simp only [beq_iff_eq, Nat.add_right_cancel_iff] at hCode
-      rw [hCode]
+      simp only [SeLe4n.SchedContextId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq,
+        beq_iff_eq] at hCode
+      rw [hCode.2]
     rw [← hEq]; exact hCommit
 
 /-- **Whether the cancel of a caller `c` (its TCB `t`) blocked on a reply that
@@ -688,7 +691,7 @@ theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.Thr
     (h : headReplyCancelInPlace st c t = true) :
     cancelIpcBlockingReclaimed c t st =
       cancelHeadReplyCallerInPlace st c ⟨replyCallerServerCode t - 1⟩
-        ⟨replyHeadContextCode st ⟨t.replyObjectCode⟩ - 1⟩ t.replyObjectCode
+        ⟨replyHeadContextCode st ⟨t.replyObjectCode⟩⟩ t.replyObjectCode
         (replyCallerServerCode t) (determineTargetCore st ⟨replyCallerServerCode t - 1⟩) := by
   unfold headReplyCancelInPlace at h
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
@@ -707,8 +710,8 @@ theorem cancelIpcBlockingReclaimed_eq_inPlace (st : SystemState) (c : SeLe4n.Thr
   dsimp only at hM
   obtain ⟨scId, hCode, hHolder, hCommits, hPop⟩ := replyPopsInPlace_pop st c ⟨s⟩ _ ct hTg hSRes hM
   have hA := donatedReturnCommits_recipientAcceptable hCommits
-  have hSc : (⟨replyHeadContextCode st ⟨t.replyObjectCode⟩ - 1⟩ : SeLe4n.SchedContextId) =
-      scId := by rw [hCode]; rfl
+  have hSc : (⟨replyHeadContextCode st ⟨t.replyObjectCode⟩⟩ : SeLe4n.SchedContextId) =
+      scId := by rw [hCode]
   rw [hSc]
   have hBl := TCB.blockedOnReply_test_eq t
   have hIpc : ∃ ep rt, t.ipcState = .blockedOnReply ep rt := by
@@ -759,7 +762,7 @@ every code read before the first write; the specification's cancel otherwise. -/
     let code := t.replyObjectCode
     let serverCode := replyCallerServerCode t
     let server : SeLe4n.ThreadId := ⟨serverCode - 1⟩
-    cancelHeadReplyCallerInPlace st c server ⟨replyHeadContextCode st ⟨code⟩ - 1⟩ code
+    cancelHeadReplyCallerInPlace st c server ⟨replyHeadContextCode st ⟨code⟩⟩ code
       serverCode (determineTargetCore st server)
   else cancelIpcBlockingReclaimed c t st
 

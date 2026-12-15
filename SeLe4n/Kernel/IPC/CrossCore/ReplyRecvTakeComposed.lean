@@ -120,15 +120,15 @@ def LegAdmits : ReplyRecvArm → SeLe4n.SchedContextId → CoreId → SystemStat
   | .donated, scId, home, st, tid, c, rid, ct =>
       (∃ ep0, ct.ipcState = .blockedOnReply ep0 (some tid)) ∧ tid.isReserved = false ∧
       replyPopsInPlace st c ct.scBindingScCode tid rid = true ∧
-      scId = ⟨replyHeadContextCode st rid - 1⟩ ∧ home = determineTargetCore st c
+      scId = ⟨replyHeadContextCode st rid⟩ ∧ home = determineTargetCore st c
   | .held, scId, _, st, tid, c, rid, ct =>
       (∃ ep0, ct.ipcState = .blockedOnReply ep0 (some tid)) ∧
       replyHeldPopsInPlace st c ct.scBindingScCode tid rid = true ∧
-      scId = ⟨replyHeadContextCode st rid - 1⟩
+      scId = ⟨replyHeadContextCode st rid⟩
   | .unheld, scId, home, st, tid, c, rid, ct =>
       (∃ ep0, ct.ipcState = .blockedOnReply ep0 none) ∧
       replyUnheldPopsInPlace st c rid = true ∧ tid ≠ c ∧
-      scId = ⟨replyHeadContextCode st rid - 1⟩ ∧ home = determineTargetCore st c
+      scId = ⟨replyHeadContextCode st rid⟩ ∧ home = determineTargetCore st c
   | .unlinked, _, _, st, tid, c, rid, ct =>
       (∃ ep0, ct.ipcState = .blockedOnReply ep0 none) ∧
       replyUnlinkedInPlace st c rid = true ∧ tid ≠ c
@@ -184,8 +184,8 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
       _, hPop⟩ := replyPopsInPlace_donation st c tid rid msg ct hT hSRes hG
     rw [hRp] at hRp'
     cases hRp'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+      rw [hCode]
     rw [hSc]
     obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
       hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -198,8 +198,8 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
       hLR, hFR, _, hPop⟩ := replyHeldPopsInPlace_pop st c tid rid msg ct hT hG
     rw [hRp] at hRp'
     cases hRp'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+      rw [hCode]
     rw [hSc]
     obtain ⟨hEq, _⟩ := replyOnCore_eq_store st tid c tid ct ep0 rid rp msg core hSz hT hIpc hRO
       hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -212,8 +212,8 @@ theorem legPop (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId} {home : CoreI
       replyUnheldPopsInPlace_pop st c rid msg ct hT hG
     rw [hRp] at hRp'
     cases hRp'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+      rw [hCode]
     rw [hSc]
     obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st tid c none ct ep0 rid rp msg core hSz hT hIpc
       hRO hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
@@ -1676,7 +1676,7 @@ theorem replyRecvCallerAwaitsNone_spec {ct : TCB} (h : replyRecvCallerAwaitsNone
 theorem ReplyRecvArm.legGuard_spec {arm : ReplyRecvArm} {st : SystemState}
     {tid c : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {ct : TCB}
     (h : arm.legGuard st tid c rid ct = true) :
-    arm.LegAdmits ⟨replyHeadContextCode st rid - 1⟩ (determineTargetCore st c) st tid c rid ct := by
+    arm.LegAdmits ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) st tid c rid ct := by
   have ne : (tid.val != c.val) = true → tid ≠ c := by
     intro h e; subst e; simp at h
   cases arm <;> simp only [ReplyRecvArm.legGuard, Bool.and_eq_true, Bool.not_eq_true'] at h

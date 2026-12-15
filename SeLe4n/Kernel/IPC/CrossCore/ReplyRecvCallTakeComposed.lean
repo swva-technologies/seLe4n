@@ -133,7 +133,7 @@ theorem callTake_receive (lends : Bool) (Q : SystemState) (epId : SeLe4n.ObjId)
       rendezvousDequeuedCall (receiveCallTakeState Q epId s sTcb tid rid) s = true ∧
       applyRendezvousCallDonation (receiveCallTakeState Q epId s sTcb tid rid) tid s =
         .ok (ReplyRecvArm.callLend lends (receiveCallTakeState Q epId s sTcb tid rid) s tid
-          ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore Q s) (determineTargetCore Q tid)) := by
+          ⟨sTcb.scBindingScCode⟩ (determineTargetCore Q s) (determineTargetCore Q tid)) := by
   unfold CallReady at hG
   unfold callLend
   cases lends
@@ -262,7 +262,7 @@ theorem replyRecvAnsweringOnCore_callTake_of_pop (arm : ReplyRecvArm) (lends : B
       .ok ({ results := #[] }, replyRecvStageLast answer
         (PriorityInheritance.propagatePipChainCrossCore (ReplyRecvArm.callLend lends
           (receiveCallTakeState (receiveReturnSchedContext true (replyRecvFaultFirst answer S2 c) tid)
-            epId s sTcb2 tid rid) s tid ⟨sTcb2.scBindingScCode - 1⟩
+            epId s sTcb2 tid rid) s tid ⟨sTcb2.scBindingScCode⟩
           (determineTargetCore (receiveReturnSchedContext true (replyRecvFaultFirst answer S2 c) tid) s)
           (determineTargetCore (receiveReturnSchedContext true (replyRecvFaultFirst answer S2 c) tid)
             tid)) tid core).1 c summary.capInfo) := by
@@ -391,7 +391,7 @@ theorem callerContextReady_of_transferFrame {s' s : SystemState} (h : transferFr
     simp only [h.getSchedContext?, Bool.and_eq_true] at hC ⊢
     obtain ⟨⟨a1, a2⟩, a3⟩ := hC
     refine ⟨⟨h.leaves a1, (h.2.2.1 _).trans a2⟩, ?_⟩
-    cases hsc : s.getSchedContext? ⟨k⟩ with
+    cases hsc : s.getSchedContext? ⟨k + 1⟩ with
     | none => rw [hsc] at a3; cases a3
     | some sc =>
       rw [hsc] at a3
@@ -674,7 +674,7 @@ theorem callerContextReady_of_answerGuardFrame {c : SeLe4n.ThreadId} {s' s : Sys
     simp only [h.getSchedContext?, Bool.and_eq_true] at hC ⊢
     obtain ⟨⟨a1, a2⟩, a3⟩ := hC
     refine ⟨⟨hL a1, (h.1 _).trans a2⟩, ?_⟩
-    cases hsc : s.getSchedContext? ⟨k⟩ with
+    cases hsc : s.getSchedContext? ⟨k + 1⟩ with
     | none => rw [hsc] at a3; cases a3
     | some sc =>
       rw [hsc] at a3
@@ -1093,8 +1093,8 @@ theorem ReplyRecvArm.callTakeGuardOwn (arm : ReplyRecvArm) (lends : Bool)
     cases hRp''
     rw [hN] at hN'
     cases hN'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+      rw [hCode]
     rw [hSc] at hFr
     obtain ⟨hE1, sTcbP, hSP, hK, hB, hDs, hDt, hGP, rtP, hRtP, hBNP⟩ :=
       popUnheldSettled_callTakeGuard st c tid rid msg ct rp scId sc (determineTargetCore st c) epId
@@ -1215,10 +1215,10 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
       _, _⟩ := replyPopsInPlace_donation st c tid rid msg ct hT hSRes hG
     rw [hRp] at hRp'
     cases hRp'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+      rw [hCode]
     rw [hSc] at hFr
-    have hCA' : receiveCallDonatesPastPop st epId tid s sTcb rid (scId.val + 1) = true := by
+    have hCA' : receiveCallDonatesPastPop st epId tid s sTcb rid scId.val = true := by
       have h := hCA; simp only [CallAdmits, hCode] at h; exact h
     obtain ⟨hE1, rest⟩ := popDonationSettled_callDonationGuard st c tid rid msg ct rp scId sc
       (determineTargetCore st c) epId ep s sTcb _ rfl hT hFC hRp hN hScO hHead hBelow
@@ -1235,8 +1235,8 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     cases hRp''
     rw [hN] at hN'
     cases hN'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+      rw [hCode]
     rw [hSc] at hFr
     rw [hCode] at hCA1
     obtain ⟨hE1, rest⟩ := popUnheldSettled_callDonationGuard st c tid rid msg ct rp scId sc
@@ -1246,16 +1246,18 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
   | held =>
     obtain ⟨_, hG, rfl⟩ := hAd
     obtain ⟨hCA1, rt, hRtT, hBN0⟩ := hCA
-    obtain ⟨rp', scId, sc, _, hRp', hN, hScO, hHead, hBelow, hCode, _, _, hNe, _, _, _, hFC,
+    obtain ⟨rp', scId, sc, _, hRp', hN, hScO, hHead, hBelow, hCode, _, _, hNe, _, hHB, _, hFC,
       hLR, hFR, _, _⟩ := replyHeldPopsInPlace_pop st c tid rid msg ct hT hG
+    have hScNz : scId.val ≠ 0 := by
+      have := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hHB; omega
     rw [hRp] at hRp'
     cases hRp'
-    have hSc : (⟨replyHeadContextCode st rid - 1⟩ : SeLe4n.SchedContextId) = scId := by
-      rw [hCode]; rfl
+    have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
+      rw [hCode]
     rw [hSc] at hFr
     obtain ⟨hE1, sTcbP, hSP, hK, hB, hDs, hDt, hGP, rtP, hRtP, hBNP⟩ :=
       keepHeldPop_callTakeGuard st c tid rid msg ct rp scId sc epId ep s sTcb rt _ rfl hT hFC
-        hRp hN hScO hHead hBelow (fun e => hNe e.symm) hLR hFR hRid hRtT hE hS hSC hCA1
+        hRp hN hScO hHead hBelow (fun e => hNe e.symm) hLR hFR hRid hScNz hRtT hE hS hSC hCA1
     obtain ⟨sTcb2, hEQ, hSQ, hKQ, hBQ, hDsQ, hDtQ, hGQ⟩ :=
       callTakeGuard_through hFr hE1 hSP hGP (receiveReturnFires_of_unbound hRtP (hBNP.trans hBN0))
         answer hTC hSC
@@ -1307,7 +1309,7 @@ theorem replyRecvAnsweringOnCore_arm_callTake (arm : ReplyRecvArm) (lends : Bool
           (PriorityInheritance.propagatePipChainCrossCore (ReplyRecvArm.callLend lends
             (receiveCallTakeState (receiveReturnSchedContext true (replyRecvFaultFirst answer S2 c) tid)
               epId s sTcb2 tid rid) s
-            tid ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s) (determineTargetCore st tid))
+            tid ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st tid))
             tid core).1 c summary.capInfo) := by
   obtain ⟨hRecS, hTC, -, S1, x, hEq, hPop⟩ :=
     arm.legPop (scId := scId) (home := home) st tid c rid msg core ct rp hAd hSz hT hRO hRp
@@ -1796,7 +1798,7 @@ theorem replyRecvOnCore_arm_callTakeDelivered (arm : ReplyRecvArm) (lends : Bool
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCallTakeDelivered arm lends scId home st c tid rid epId s
-        sTcb.queueNextCode ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+        sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
         (determineTargetCore st tid) core layout len badge (Architecture.regLayoutWord layout rf 0)
         (Architecture.regLayoutWord layout rf 1) (Architecture.regLayoutWord layout rf 2)
         (Architecture.regLayoutWord layout rf 3)
@@ -1902,7 +1904,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDelivered (arm : ReplyRecvArm) (lends : 
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCallTakeCapsDelivered arm lends scId home st c tid rid epId s
-        sTcb.queueNextCode ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+        sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
         (determineTargetCore st tid) core layout len badge (Architecture.regLayoutWord layout rf 0)
         (Architecture.regLayoutWord layout rf 1) (Architecture.regLayoutWord layout rf 2)
         (Architecture.regLayoutWord layout rf 3)
@@ -1962,7 +1964,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDelivered (arm : ReplyRecvArm) (lends : 
     hK.queueNext, hK.regs, hK.badge, hK.badged, ← receiveReturnSchedContextFast_eq]
   have hKl := capTransferK_eq_at X c.toObjId false stcb count ct
     (fun i Y => arm.callTakeLegs lends i (receiveReturnSchedContextFast true Y tid.val) c tid s rid epId
-      sTcb.queueNextCode ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+      sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
       (determineTargetCore st tid) core layout rf len badge)
   simp only [transferEndpoint?, Bool.false_eq_true, ↓reduceIte] at hKl
   rw [hAP.frameCapRequestOf, hAP.capTargetOf, hT1] at hKl
@@ -2125,7 +2127,7 @@ theorem replyRecvOnCore_arm_callTakeDeliveredLong (arm : ReplyRecvArm) (lends : 
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCallTakeDeliveredLong arm lends scId home st c tid rid epId s
-        sTcb.queueNextCode ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+        sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
         (determineTargetCore st tid) core len badge (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 0)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 1)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 2)
@@ -2228,7 +2230,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDeliveredLong (arm : ReplyRecvArm) (lend
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCallTakeCapsDeliveredLong arm lends scId home st c tid rid epId s
-        sTcb.queueNextCode ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+        sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
         (determineTargetCore st tid) core len badge (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 0)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 1)
         (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 2)
@@ -2291,7 +2293,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDeliveredLong (arm : ReplyRecvArm) (lend
     hK.queueNext, hK.regs, hK.badge, hK.badged, ← receiveReturnSchedContextFast_eq]
   have hKl := capTransferK_eq_at X c.toObjId false stcb count ct
     (fun i Y => arm.callTakeLegsLong lends i (receiveReturnSchedContextFast true Y tid.val) c tid s rid epId
-      sTcb.queueNextCode ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+      sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
       (determineTargetCore st tid) core rf len badge)
   simp only [transferEndpoint?, Bool.false_eq_true, ↓reduceIte] at hKl
   rw [hAP.frameCapRequestOf, hAP.capTargetOf, hT1] at hKl
@@ -2409,7 +2411,7 @@ theorem replyRecvTransferOnCore_arm_callFaultTake (arm : ReplyRecvArm) (lends : 
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCallFaultTakeDelivered arm lends scId home st c tid rid epId s
-        sTcb.queueNextCode ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+        sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
         (determineTargetCore st tid) core ct.faultKind label ct.faultIp ct.faultSp ct.faultLr
         ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7
         layout len (Architecture.regLayoutWord layout rf 0)
@@ -2458,7 +2460,7 @@ theorem replyRecvTransferOnCore_arm_callFaultTake (arm : ReplyRecvArm) (lends : 
   rw [hL, hEq]
   dsimp only
   rw [CapTransferSummary.capInfo_empty, hSL]
-  rw [arm.callFaultTakeFrame_staged lends _ tid s rid epId sTcb2 ⟨sTcb.scBindingScCode - 1⟩
+  rw [arm.callFaultTakeFrame_staged lends _ tid s rid epId sTcb2 ⟨sTcb.scBindingScCode⟩
     (determineTargetCore st s) (determineTargetCore st tid) core capAddr mi
      hST hR2 hF2,
     hK.queueNext, hK.regs, hK.badge, hK.badged]
@@ -2523,7 +2525,7 @@ theorem replyRecvTransferOnCore_arm_callFaultTakeLong (arm : ReplyRecvArm) (lend
             Except KernelError (Unit × SystemState))
       | .error e => .error e) =
       .ok ((), performReplyRecvArmCallFaultTakeDeliveredLong arm lends scId home st c tid rid epId s
-        sTcb.queueNextCode ⟨sTcb.scBindingScCode - 1⟩ (determineTargetCore st s)
+        sTcb.queueNextCode ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
         (determineTargetCore st tid) core ct.faultKind label ct.faultIp ct.faultSp ct.faultLr
         ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7
         len (Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf 0)
@@ -2570,7 +2572,7 @@ theorem replyRecvTransferOnCore_arm_callFaultTakeLong (arm : ReplyRecvArm) (lend
   rw [hL, hEq]
   dsimp only
   rw [CapTransferSummary.capInfo_empty, hSL]
-  rw [arm.callFaultTakeFrame_staged lends _ tid s rid epId sTcb2 ⟨sTcb.scBindingScCode - 1⟩
+  rw [arm.callFaultTakeFrame_staged lends _ tid s rid epId sTcb2 ⟨sTcb.scBindingScCode⟩
     (determineTargetCore st s) (determineTargetCore st tid) core capAddr mi
      hST hR2 hF2,
     hK.queueNext, hK.regs, hK.badge, hK.badged]

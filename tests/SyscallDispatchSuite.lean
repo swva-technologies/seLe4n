@@ -1972,7 +1972,7 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
   let w := AccessRightSet.ofList [.write]
   let ntfnLinked : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := scId.val + 1 }
+      schedContextCode := scId.val }
   let mkSt (thread : Nat) (ntfnCode : Nat) : SystemState :=
     mkState [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
@@ -2066,7 +2066,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
   let nA : SeLe4n.ObjId := ⟨80⟩
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := scId.val + 1 }
+      schedContextCode := scId.val }
   let mkSt (scThread : Nat) (tcbSc : Nat) (current : Option SeLe4n.ThreadId := none) :
       SystemState :=
     mkState [
@@ -2087,8 +2087,8 @@ private def notificationDonation_seL4_semantics : IO Unit := do
   expect "ntfn_donate_binds_both_ways" (bound (maybeDonateSchedContext (mkSt 0 0) nA waiter))
     "a thread with no context takes the notification's unbound context, both links written"
   expect "ntfn_donate_guard_thread_has_context"
-    (!bound (maybeDonateSchedContext (mkSt 0 (otherSc.val + 1)) nA waiter) &&
-      (((maybeDonateSchedContext (mkSt 0 (otherSc.val + 1)) nA waiter).getSchedContext? scId).any
+    (!bound (maybeDonateSchedContext (mkSt 0 otherSc.val) nA waiter) &&
+      (((maybeDonateSchedContext (mkSt 0 otherSc.val) nA waiter).getSchedContext? scId).any
         fun sc => decide (sc.boundThread = none)))
     "a thread already holding a context takes none (seL4's guard false)"
   expect "ntfn_donate_guard_context_serves_a_thread"
@@ -2097,15 +2097,15 @@ private def notificationDonation_seL4_semantics : IO Unit := do
     "a context already serving a thread is not donated (seL4's guard false)"
   -- Return on a blocking Wait.
   expect "ntfn_return_on_wait_unbinds"
-    (unbound (maybeReturnSchedContext (mkSt waiter.val (scId.val + 1)) nA waiter))
+    (unbound (maybeReturnSchedContext (mkSt waiter.val scId.val) nA waiter))
     "a waiter holding its notification's context returns it, both links cleared"
   expect "ntfn_return_on_wait_guard_false"
-    (((maybeReturnSchedContext (mkSt 0 (otherSc.val + 1)) nA waiter).getTcb? waiter).any
-      fun t => t.scBindingScCode == otherSc.val + 1)
+    (((maybeReturnSchedContext (mkSt 0 otherSc.val) nA waiter).getTcb? waiter).any
+      fun t => SeLe4n.SchedContextId.linkIs t.scBindingScCode (SeLe4n.SchedContextId.ofObjId otherSc))
     "a waiter holding another context keeps it (seL4's guard false)"
   let stA := mkState [
       (waiter.toObjId,
-        .tcb { mkTcb 2 with boundNotificationCode := nA.val, scBindingScCode := scId.val + 1 }),
+        .tcb { mkTcb 2 with boundNotificationCode := nA.val, scBindingScCode := scId.val }),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
         boundThreadCode := waiter.val, notificationCode := nA.val, isActive := true }),
       (nA, .notification ntfn)] none
@@ -2115,7 +2115,7 @@ private def notificationDonation_seL4_semantics : IO Unit := do
       (fun sc => sc.isActive))
     "the Wait's return clears the two links and keeps isActive"
   -- Return on a blocking receive: the receiver is current and stays so.
-  let stR := mkSt waiter.val (scId.val + 1) (some waiter)
+  let stR := mkSt waiter.val scId.val (some waiter)
   let stR' := receiveReturnSchedContext true stR waiter
   expect "ntfn_return_on_receive_unbinds_keeps_current"
     (unbound stR' && stR'.scheduler.currentOnCore bootCoreId == stR.scheduler.currentOnCore bootCoreId)
@@ -2154,7 +2154,7 @@ private def notificationDonation_lendsContext : IO Unit := do
   let rid : SeLe4n.ReplyId := ⟨90⟩
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := scId.val + 1 }
+      schedContextCode := scId.val }
   let mkSt (head : Option SeLe4n.ReplyId) : SystemState :=
     mkState [
       (waiter.toObjId, .tcb { mkTcb 2 with boundNotificationCode := nA.val }),

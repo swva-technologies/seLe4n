@@ -516,7 +516,7 @@ theorem returnDonationToCancelledCaller_preserves_projection
         rw [lookupTcb_some_objects st holder ht hL] at hT
         cases hT
         rw [TCB.scBindingScCode_of_donated hB]
-        simpa using hS
+        exact scWordShown_val_of_hidden (by simpa using hS)
       all_goals cases hR
     · cases hR
   · intro n _ hK

@@ -4487,8 +4487,7 @@ structure Notification where
   /-- Tainted by everything. -/
   taintSaturated : Bool := false
   /-- **The scheduling context bound to this notification** (seL4-MCS's
-      `ntfnSchedContext`), as its code (`SeLe4n.SchedContextId.optCode`; `0`
-      is none), read through `Notification.schedContext`.  The context names
+      `ntfnSchedContext`), as the context's id (`0` is none), read through `Notification.schedContext`.  The context names
       the notification back (`SchedContext.notificationCode`, seL4-MCS's
       `scNotification`).  `SchedContext_Bind` on a notification capability sets
       both ends and `SchedContext_Unbind` (or finalising either object) clears
@@ -4502,10 +4501,11 @@ structure Notification where
 
 /-- The scheduling context bound to the notification, read from its code.
 Reducible, so a record update that leaves the code alone reads the old value by
-`rfl`.  Written as `schedContextCode := SeLe4n.SchedContextId.optCode s`. -/
+`rfl`.  The code is the context's id, `0` for none (the reserved id is never
+linked), written `schedContextCode := s.val`. -/
 @[reducible, inline] def Notification.schedContext (n : Notification) :
     Option SeLe4n.SchedContextId :=
-  SeLe4n.SchedContextId.ofOptCode n.schedContextCode
+  SeLe4n.SchedContextId.ofLinkCode n.schedContextCode
 
 /-- WS-ZA ZA5.11: the notification's taint words. -/
 @[inline] def Notification.taintWords (n : Notification) : SeLe4n.Kernel.TaintWords :=

@@ -505,8 +505,8 @@ theorem LendersStep.schedContextBindNotification {ctx : LabelingContext}
       (fun s hs => ?_))
     (ObjectStore.invExt_insert _ _ _ h')
   · rw [ObjectStore.getElem?_insert_ne _ _ hx h']
-  · have e : s = SeLe4n.SchedContextId.ofObjId vScId.val := by
-      cases s; simp only [SeLe4n.SchedContextId.ofObjId] at hs ⊢; congr; omega
+  · have e : s = SeLe4n.SchedContextId.ofObjId vScId.val :=
+      SeLe4n.SchedContextId.eq_of_linkIs_val hs
     subst e; exact hL
 
 namespace LendersFrame

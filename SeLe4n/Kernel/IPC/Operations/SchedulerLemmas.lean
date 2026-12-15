@@ -787,11 +787,13 @@ theorem donateSchedContext_ok_implies_sc_bound
 
 /-- AC3-B: On success, `donateSchedContext` establishes the donated binding in
     the post-state: the server TCB has `schedContextBinding = .donated`. This
-    proves the internal `storeObject` calls all succeeded (postcondition). -/
+    proves the internal `storeObject` calls all succeeded (postcondition).  The
+    context is not the reserved id `0`, the word a binding reads as none: every
+    donation's context is read off its donor's binding, which never names it. -/
 theorem donateSchedContext_ok_server_donated
     (st st' : SystemState) (clientTid serverTid : SeLe4n.ThreadId)
     (clientScId : SeLe4n.SchedContextId)
-    (hObjInv : st.objects.invExt)
+    (hObjInv : st.objects.invExt) (h0 : clientScId.val ≠ 0)
     (hOk : donateSchedContext st clientTid serverTid clientScId = .ok st') :
     ∃ serverTcb : TCB,
       st'.objects[serverTid.toObjId]? = some (.tcb serverTcb) ∧
@@ -808,7 +810,8 @@ theorem donateSchedContext_ok_server_donated
   have hInv2 : s2.objects.invExt := storeDonationFramePush_preserves_objects_invExt hInv1 hS2
   have hInv3 : s3.objects.invExt := storeObject_preserves_objects_invExt s2 s3 _ _ hInv2 hS3
   refine ⟨{ serverTcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated clientScId clientTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated clientScId clientTid) }, ?_,
-    SchedContextBinding.ofCodes_codes (.donated clientScId clientTid) (lookupTcb_some_link_ne hL)⟩
+    SchedContextBinding.ofCodes_codes (.donated clientScId clientTid)
+      ⟨fun e => h0 (congrArg SeLe4n.SchedContextId.val e), lookupTcb_some_link_ne hL⟩⟩
   rw [hEq]
   show s4.objects[serverTid.toObjId]? = _
   exact storeObject_objects_eq s3 s4 serverTid.toObjId _ hInv3 hS4

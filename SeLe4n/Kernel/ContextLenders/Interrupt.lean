@@ -127,7 +127,7 @@ theorem schedContextBindPerform {ctx : LabelingContext} (st : SystemState)
     updateTcb_grow s _ _ h
       (fun _ s0 _ hs => by
         simp only [SchedContextBinding.scCode] at hs
-        rw [schedContextId_eq_of_succ (a := (⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId)) hs]
+        rw [SeLe4n.SchedContextId.eq_of_linkIs_val (a := (⟨vScId.val.toNat⟩ : SeLe4n.SchedContextId)) hs]
         exact hL)
       (fun _ _ _ _ _ ho => by simp [SeLe4n.ThreadId.linkIs] at ho)
   have hThr : ∀ t : SeLe4n.ThreadId,
