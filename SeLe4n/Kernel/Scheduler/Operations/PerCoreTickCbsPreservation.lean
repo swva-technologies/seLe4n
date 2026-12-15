@@ -790,7 +790,9 @@ theorem drainDueOnCore_establishes (c : CoreId) (now : Nat) :
       have hmem : e.1 ∈ st.releaseIds c := List.mem_map_of_mem he
       cases hl : st.releaseIds c with
       | nil => rw [hl] at hmem; cases hmem
-      | cons x r => rw [hl] at hch; exact ReleaseChain.code_ne_zero x hch.1.symm
+      | cons x r =>
+        rw [hl] at hch
+        exact ReleaseChain.code_ne_zero (hc.ne_zero x (by rw [hl]; exact List.mem_cons_self ..)) hch.1.symm
     · rename_i h0
       obtain ⟨e0, es, hE⟩ : ∃ e0 es, (st.scheduler.replenishQueueOnCore c).entries = e0 :: es := by
         cases hE : (st.scheduler.replenishQueueOnCore c).entries with
@@ -832,7 +834,8 @@ theorem drainDueOnCore_establishes (c : CoreId) (now : Nat) :
             rw [List.filter_cons, if_pos (by simpa using hle), List.length_cons] at hD
             show (es.filter fun e => decide (e.2 ≤ now)).length ≤ f
             omega
-          rw [SystemState.releasePlace_replenishQueueOnCore_self hfree, hQ1]
+          rw [SystemState.releasePlace_replenishQueueOnCore_self hfree
+            (hc.ne_zero e0.1 (by rw [hIds]; exact List.mem_cons_self ..)), hQ1]
           have hGt := processOneReplenishmentOnCore_releaseKeyOf_gt st c e0.1 now hI
           cases hk : (processOneReplenishmentOnCore st c e0.1 now).releaseKeyOf e0.1 with
           | none =>

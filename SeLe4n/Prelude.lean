@@ -683,13 +683,6 @@ are stored this way, so writing a present link allocates nothing). -/
   | none => 0
   | some s => s.val + 1
 
-/-- The optional scheduling context a code stands for; inverse of `optCode`. -/
-@[inline] def ofOptCode : Nat → Option SchedContextId
-  | 0 => none
-  | k + 1 => some ⟨k⟩
-
-@[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
-
 /-- A link to a scheduling context as one word, as seL4 stores a pointer: `0`
 for none (the reserved id `sentinel` names no context), the id itself otherwise
 (`ReplyId.linkCode`'s twin). -/

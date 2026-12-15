@@ -167,7 +167,7 @@ structure SchedulerState where
   replenishQueue : SeLe4n.Erased (Vector SeLe4n.Kernel.ReplenishQueue numCores) :=
     SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.ReplenishQueue.empty)
   /-- WS-ZA ZA6.3: each core's release-queue head as a context code
-      (`0` for an empty queue, `s.val + 1` for `s`). -/
+      (`0` for an empty queue, the id of the head context otherwise). -/
   releaseHeadCode : Vector Nat numCores := Vector.replicate numCores 0
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/

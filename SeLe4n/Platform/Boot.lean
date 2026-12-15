@@ -1166,8 +1166,8 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
      _notificationCode, _headLinkCell, _hHeadLinkCell⟩ =>
     SeLe4n.Kernel.isIdleObjId scId.toObjId ||
     -- **WS-ZA ZA6.3**: and its release-queue successor, which names a scheduling
-    -- context by its code (`0` is none, `s + 1` is `s`).
-    (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId (SeLe4n.ObjId.ofNat (releaseNextCode - 1))) ||
+    -- context by its id (`0` is none).
+    (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId (SeLe4n.ObjId.ofNat releaseNextCode)) ||
     (SeLe4n.ThreadId.ofLinkCode boundThreadCode).any SeLe4n.Kernel.isIdleThreadId ||
     scReply.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId)
 

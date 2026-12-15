@@ -166,12 +166,19 @@ is the old queue with the context's entry replaced by one at its earliest
 pending refill (`releaseKeyOf`), or dropped when it holds none — on a core free
 for the context (`releaseFreeFor`: its own link names `c` or no core). -/
 theorem replenishOnCore_replenishQueueOnCore_self {st : SystemState} {c : CoreId}
-    {scId : SchedContextId} (hf : st.releaseFreeFor c scId = true) :
+    {scId : SchedContextId} (hf : st.releaseFreeFor c scId = true) (hs0 : scId.val ≠ 0) :
     (replenishOnCore st c scId).scheduler.replenishQueueOnCore c
       = match st.releaseKeyOf scId with
         | some t => ((st.scheduler.replenishQueueOnCore c).remove scId).insert scId t
         | none => (st.scheduler.replenishQueueOnCore c).remove scId :=
-  SystemState.releasePlace_replenishQueueOnCore_self hf
+  SystemState.releasePlace_replenishQueueOnCore_self hf hs0
+
+/-- ...and the reserved id `0`, never queued, is only dropped. -/
+theorem replenishOnCore_replenishQueueOnCore_self_of_zero {st : SystemState} {c : CoreId}
+    {scId : SchedContextId} (hf : st.releaseFreeFor c scId = true) (hs0 : scId.val = 0) :
+    (replenishOnCore st c scId).scheduler.replenishQueueOnCore c
+      = (st.scheduler.replenishQueueOnCore c).remove scId :=
+  SystemState.releasePlace_replenishQueueOnCore_self_of_zero hf hs0
 
 /-- ...and on a core not free for it, nothing is written. -/
 theorem replenishOnCore_of_not_free {st : SystemState} {c : CoreId} {scId : SchedContextId}
@@ -229,12 +236,13 @@ theorem replenishOnCore_replenishQueueOnCore_ne (st : SystemState) (c c' : CoreI
   rw [(replenishOnCore_releaseOnlyWrite st c scId).2]; rfl
 
 /-- WS-SM SM5.H.2: a context holding a pending refill is a genuine member of
-core `c`'s post-state queue at its earliest one (it was not dropped). -/
+core `c`'s post-state queue at its earliest one (it was not dropped).  Context
+id 0 is never queued: a release link stores the id itself, 0 for none. -/
 theorem replenishOnCore_mem {st : SystemState} {c : CoreId}
     {scId : SchedContextId} {t : Nat} (hf : st.releaseFreeFor c scId = true)
-    (hk : st.releaseKeyOf scId = some t) :
+    (hk : st.releaseKeyOf scId = some t) (hs0 : scId.val ≠ 0) :
     (scId, t) ∈ ((replenishOnCore st c scId).scheduler.replenishQueueOnCore c).entries :=
-  SystemState.releasePlace_mem hf hk
+  SystemState.releasePlace_mem hf hk hs0
 
 -- ============================================================================
 -- §3  SM5.H.3 — `replenishOnCore` preserves replenish-queue validity
@@ -252,7 +260,10 @@ theorem replenishOnCore_preserves_replenishQueueValidOnCore (st : SystemState)
   | false => rw [replenishOnCore_of_not_free hf]; exact hValid
   | true =>
   unfold replenishQueueValidOnCore
-  rw [replenishOnCore_replenishQueueOnCore_self hf]
+  by_cases hs0 : scId.val = 0
+  · rw [replenishOnCore_replenishQueueOnCore_self_of_zero hf hs0]
+    exact ⟨remove_preserves_sorted hValid.1, remove_sizeConsistent⟩
+  rw [replenishOnCore_replenishQueueOnCore_self hf hs0]
   cases st.releaseKeyOf scId with
   | some t =>
     exact ⟨insert_preserves_sorted (remove_preserves_sorted hValid.1),
@@ -304,7 +315,10 @@ theorem replenishOnCore_preserves_replenishmentPipelineOrderOnCore (st : SystemS
   cases hf : st.releaseFreeFor c scId with
   | false => rw [replenishOnCore_of_not_free hf] at hMem; exact hPipeline pair hMem
   | true =>
-  rw [replenishOnCore_replenishQueueOnCore_self hf] at hMem
+  by_cases hs0 : scId.val = 0
+  · rw [replenishOnCore_replenishQueueOnCore_self_of_zero hf hs0] at hMem
+    exact hPipeline pair (mem_remove_entries hMem).1
+  rw [replenishOnCore_replenishQueueOnCore_self hf hs0] at hMem
   cases hk : st.releaseKeyOf scId with
   | some t =>
     rw [hk] at hMem

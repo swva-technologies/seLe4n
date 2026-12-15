@@ -365,7 +365,7 @@ theorem settleReturnedContext_runQueueStage {st X : SystemState}
     · exact hFP.1.refills S (fun x hx => hx ▸ hs) hI hR hQ hS
     · obtain ⟨_, hYS, hYs, hYn⟩ := hY S hs hI hR hQ hS
       refine SystemState.refillsSoundExcept_close hYS hYs
-        (fun t ht => ?_) (fun c e he hes => absurd hes (hYn c e he))
+        (fun _ t ht => ?_) (fun c e he hes => absurd hes (hYn c e he))
       unfold contextHolderActive at hAct
       cases e : (purgeReplenishment X s).getSchedContext? s with
       | none => rw [e] at ht; cases ht

@@ -488,7 +488,7 @@ theorem releaseNoRefillStranded_of_kept {st st' : SystemState} (hK : RefillViews
     (hQ : ∀ c, (st'.scheduler.replenishQueueOnCore c).entries =
       (st.scheduler.replenishQueueOnCore c).entries)
     (h : st.releaseNoRefillStranded) : st'.releaseNoRefillStranded := by
-  intro s t hk
+  intro s t hs0 hk
   cases e' : st'.getSchedContext? s with
   | none => rw [e'] at hk; cases hk
   | some a =>
@@ -496,7 +496,7 @@ theorem releaseNoRefillStranded_of_kept {st st' : SystemState} (hK : RefillViews
     obtain ⟨b, hb, hv⟩ := hK.getSchedContext? e'
     have hk' : (st.getSchedContext? s).bind st.heldReleaseKey? = some t := by
       rw [hb]; exact hK.heldReleaseKey? hv hk
-    obtain ⟨c, hc⟩ := h s t hk'
+    obtain ⟨c, hc⟩ := h s t hs0 hk'
     exact ⟨c, by rw [hQ c]; exact hc⟩
 
 end SeLe4n.Kernel
@@ -591,7 +591,7 @@ with the stages around it and is closed once at its end
 (`refillsSoundExcept_close`). -/
 def refillsSoundExcept (S : SeLe4n.SchedContextId → Prop) (st : SystemState) : Prop :=
   (∀ s sc, ¬ S s → st.getSchedContext? s = some sc → schedContextWellFormed sc) ∧
-  (∀ s t, ¬ S s → (st.getSchedContext? s).bind st.heldReleaseKey? = some t →
+  (∀ s t, ¬ S s → s.val ≠ 0 → (st.getSchedContext? s).bind st.heldReleaseKey? = some t →
     ∃ c, (s, t) ∈ (st.scheduler.replenishQueueOnCore c).entries) ∧
   (∀ c e, ¬ S e.1 → e ∈ (st.scheduler.replenishQueueOnCore c).entries →
     ∃ sc, st.getSchedContext? e.1 = some sc ∧ sc.boundThread.isSome = true)
@@ -601,10 +601,10 @@ theorem refillsSound_iff_except (st : SystemState) :
     st.refillsSound ↔ st.refillsSoundExcept (fun _ => False) := by
   constructor
   · rintro ⟨hW, hN, hB⟩
-    exact ⟨fun s sc _ h => schedContextWellFormed_of_get hW h, fun s t _ h => hN s t h,
+    exact ⟨fun s sc _ h => schedContextWellFormed_of_get hW h, fun s t _ h0 h => hN s t h0 h,
       fun c e _ h => hB c e h⟩
   · rintro ⟨hW, hN, hB⟩
-    refine ⟨fun oid sc h => ?_, fun s t h => hN s t (fun h => h) h, fun c e h => hB c e id h⟩
+    refine ⟨fun oid sc h => ?_, fun s t h0 h => hN s t (fun h => h) h0 h, fun c e h => hB c e id h⟩
     exact hW (SeLe4n.SchedContextId.ofObjId oid) sc id
       ((getSchedContext?_eq_some_iff _ _ _).mpr (by rw [SeLe4n.SchedContextId.toObjId_ofObjId]; exact h))
 
@@ -631,7 +631,7 @@ theorem refillsSoundExcept_of_keptOff {P S : SeLe4n.SchedContextId → Prop} {st
     (hK : RefillsKeptOff P st' st) (hPS : ∀ x, P x → S x) (hR' : st'.releaseQueueRefined)
     (h : st.refillsSoundExcept S) : st'.refillsSoundExcept S := by
   obtain ⟨hW, hN, hQB⟩ := h
-  refine ⟨fun s a hs ha => ?_, fun s t hs hk => ?_, fun c e hs he => ?_⟩
+  refine ⟨fun s a hs ha => ?_, fun s t hs hs0 hk => ?_, fun c e hs he => ?_⟩
   · obtain ⟨b, hb, hv⟩ := hK.1 s a (fun h => hs (hPS s h)) ha
     rw [← schedContextWellFormed_refillView, ← hv, schedContextWellFormed_refillView]
     exact hW s b hs hb
@@ -642,7 +642,7 @@ theorem refillsSoundExcept_of_keptOff {P S : SeLe4n.SchedContextId → Prop} {st
       obtain ⟨b, hb, hv⟩ := hK.1 s a (fun h => hs (hPS s h)) e'
       have hk' : (st.getSchedContext? s).bind st.heldReleaseKey? = some t := by
         rw [hb]; exact SystemState.heldReleaseKey?_of_backward hK.2.2 hv hk
-      obtain ⟨c, hc⟩ := hN s t hs hk'
+      obtain ⟨c, hc⟩ := hN s t hs hs0 hk'
       exact ⟨c, (hK.2.1 c (s, t) (fun h => hs (hPS s h))).mpr hc⟩
   · have hp : ¬ P e.1 := fun h => hs (hPS _ h)
     obtain ⟨a, ha⟩ := releaseQueueRefined_getSchedContext?_of_mem hR' he
@@ -660,18 +660,18 @@ sound off `S`. -/
 theorem refillsSoundExcept_close {S : SeLe4n.SchedContextId → Prop} {s : SeLe4n.SchedContextId}
     {st : SystemState} (h : st.refillsSoundExcept (fun x => S x ∨ x = s))
     (hWF : ∀ a, st.getSchedContext? s = some a → schedContextWellFormed a)
-    (hS : ∀ t, (st.getSchedContext? s).bind st.heldReleaseKey? = some t →
+    (hS : s.val ≠ 0 → ∀ t, (st.getSchedContext? s).bind st.heldReleaseKey? = some t →
       ∃ c, (s, t) ∈ (st.scheduler.replenishQueueOnCore c).entries)
     (hB : ∀ c e, e ∈ (st.scheduler.replenishQueueOnCore c).entries → e.1 = s →
       ∃ a, st.getSchedContext? e.1 = some a ∧ a.boundThread.isSome = true) :
     st.refillsSoundExcept S := by
-  refine ⟨fun x sc hx hsc => ?_, fun x t hx hk => ?_, fun c e hx he => ?_⟩
+  refine ⟨fun x sc hx hsc => ?_, fun x t hx hx0 hk => ?_, fun c e hx he => ?_⟩
   · by_cases e : x = s
     · subst e; exact hWF sc hsc
     · exact h.1 x sc (fun h' => h'.elim hx e) hsc
   · by_cases e : x = s
-    · subst e; exact hS t hk
-    · exact h.2.1 x t (fun h' => h'.elim hx e) hk
+    · subst e; exact hS hx0 t hk
+    · exact h.2.1 x t (fun h' => h'.elim hx e) hx0 hk
   · by_cases e' : e.1 = s
     · exact hB c e he e'
     · exact h.2.2 c e (fun h' => h'.elim hx e') he
@@ -713,7 +713,7 @@ theorem refillsSoundExcept_rebind {S : SeLe4n.SchedContextId → Prop} {s : SeLe
   · exact refillsSoundExcept_of_keptOff hK (fun x hx => hx ▸ hs) hR' h
   refine refillsSoundExcept_close
     (refillsSoundExcept_of_keptOff hK (fun x hx => Or.inr hx) hR' (h.mono fun x hx => Or.inl hx))
-    (fun a' ha' => ?_) (fun t ht => ?_) (fun c e _ he => ⟨a, he ▸ hA, hBd⟩)
+    (fun a' ha' => ?_) (fun hs0 t ht => ?_) (fun c e _ he => ⟨a, he ▸ hA, hBd⟩)
   · rw [hA] at ha'; cases ha'
     exact schedContextWellFormed_of_refillsView hv (h.1 s b hs hB)
   · rw [hA] at ht
@@ -724,7 +724,7 @@ theorem refillsSoundExcept_rebind {S : SeLe4n.SchedContextId → Prop} {s : SeLe
         rw [hB]
         simp only [Option.bind_some, SystemState.heldReleaseKey?, hH hAct, if_true]
         rw [← SchedContext.releaseKey?_of_refillsView hv]; exact ht
-      obtain ⟨c, hc⟩ := h.2.1 s t hs hk
+      obtain ⟨c, hc⟩ := h.2.1 s t hs hs0 hk
       exact ⟨c, by rw [hQ c]; exact hc⟩
     · cases ht
 
@@ -860,7 +860,7 @@ theorem refillsSoundExcept_close_unbound {S : SeLe4n.SchedContextId → Prop}
     (hU : u.boundThread.isSome = false) (hWF : schedContextWellFormed u)
     (hN : ∀ c e, e ∈ (st.scheduler.replenishQueueOnCore c).entries → e.1 ≠ s) :
     st.refillsSoundExcept S := by
-  refine refillsSoundExcept_close h (fun a ha => ?_) (fun t ht => ?_)
+  refine refillsSoundExcept_close h (fun a ha => ?_) (fun _ t ht => ?_)
     (fun c e he hs => absurd hs (hN c e he))
   · rw [← schedContextWellFormed_refillView, hView a ha, schedContextWellFormed_refillView]
     exact hWF
@@ -905,7 +905,9 @@ theorem releasePlace_mem_iff_of_ne (st : SystemState) (c : CoreId) (s : SeLe4n.S
         have hm : e ∈ ((st.scheduler.replenishQueueOnCore c').remove s).entries := by
           obtain ⟨a, b⟩ := e
           exact List.mem_filter.mpr ⟨m, by simpa using he⟩
-        rw [releasePlace_replenishQueueOnCore_self hf]
+        by_cases hs0 : s.val = 0
+        · rw [releasePlace_replenishQueueOnCore_self_of_zero hf hs0]; exact hm
+        rw [releasePlace_replenishQueueOnCore_self hf hs0]
         cases st.releaseKeyOf s with
         | none => exact hm
         | some t => exact SeLe4n.Kernel.subset_insertSorted _ s t e hm
@@ -935,13 +937,13 @@ theorem releasePlace_refillsSoundExcept {S : SeLe4n.SchedContextId → Prop} {st
   · intro a ha
     obtain ⟨b, hb, hv⟩ := hK.getSchedContext? ha
     exact h.wellFormed_of_view hs hb hv
-  · intro t ht
+  · intro hs0 t ht
     cases hf : st.releaseFreeFor c s with
     | false =>
       rw [releasePlace_of_not_free hf] at ht ⊢
-      exact h.2.1 s t hs ht
+      exact h.2.1 s t hs hs0 ht
     | true =>
-      refine ⟨c, releasePlace_mem hf ?_⟩
+      refine ⟨c, releasePlace_mem hf ?_ hs0⟩
       cases e' : (st.releasePlace c s).getSchedContext? s with
       | none => rw [e'] at ht; cases ht
       | some a =>
@@ -1003,8 +1005,8 @@ theorem releasePlace_close {S : SeLe4n.SchedContextId → Prop} {st : SystemStat
     obtain ⟨b, hb, hv⟩ := hK.getSchedContext? ha
     rw [← schedContextWellFormed_refillView, ← hv, schedContextWellFormed_refillView]
     exact hWF b hb
-  · intro t ht
-    refine ⟨c, releasePlace_mem hFree ?_⟩
+  · intro hs0 t ht
+    refine ⟨c, releasePlace_mem hFree ?_ hs0⟩
     cases e' : (st.releasePlace c s).getSchedContext? s with
     | none => rw [e'] at ht; cases ht
     | some a =>
@@ -1076,7 +1078,7 @@ theorem refillsSoundExcept_of_releaseMoveHeld {S : SeLe4n.SchedContextId → Pro
     (hR' : st'.releaseQueueRefined) (h : st.refillsSoundExcept S) :
     st'.refillsSoundExcept S := by
   obtain ⟨hW, hN, hQB⟩ := h
-  refine ⟨fun s a hs ha => ?_, fun s t hs hk => ?_, fun c' e hs he => ?_⟩
+  refine ⟨fun s a hs ha => ?_, fun s t hs hs0 hk => ?_, fun c' e hs he => ?_⟩
   · obtain ⟨b, hb, hv⟩ := hK.getSchedContext? ha
     rw [← schedContextWellFormed_refillView, ← hv, schedContextWellFormed_refillView]
     exact hW s b hs hb
@@ -1087,7 +1089,7 @@ theorem refillsSoundExcept_of_releaseMoveHeld {S : SeLe4n.SchedContextId → Pro
       obtain ⟨b, hb, hv⟩ := hK.getSchedContext? e'
       have hk' : (st.getSchedContext? s).bind st.heldReleaseKey? = some t := by
         rw [hb]; exact hK.heldReleaseKey? hv hk
-      obtain ⟨c, hc⟩ := hN s t hs hk'
+      obtain ⟨c, hc⟩ := hN s t hs hs0 hk'
       rcases hIn c (s, t) hs hc with h1 | h2
       · exact h1
       · exact absurd hk' h2
@@ -1128,7 +1130,7 @@ theorem refillsSoundExcept_close_keyless {S : SeLe4n.SchedContextId → Prop}
     (ha : st.getSchedContext? s = some a) (hb : st0.getSchedContext? s = some b)
     (hWF : schedContextWellFormed a) (hK : a.releaseKey? = none)
     (hBT : a.boundThread = b.boundThread) : st.refillsSoundExcept S := by
-  refine refillsSoundExcept_close h (fun a' ha' => ?_) (fun t ht => ?_) (fun c e he hes => ?_)
+  refine refillsSoundExcept_close h (fun a' ha' => ?_) (fun _ t ht => ?_) (fun c e he hes => ?_)
   · rw [ha] at ha'; cases ha'; exact hWF
   · rw [ha] at ht
     simp only [Option.bind_some, SystemState.heldReleaseKey?, hK] at ht
@@ -1162,7 +1164,7 @@ theorem refillsSound_of_empty {st : SystemState}
     (hQ : ∀ c, (st.scheduler.replenishQueueOnCore c).entries = [])
     (hW : ∀ (oid : SeLe4n.ObjId) (sc : SchedContext), st.objects[oid]? = some (.schedContext sc) →
       schedContextWellFormed sc ∧ sc.boundThread = none) : st.refillsSound := by
-  refine ⟨fun oid sc h => (hW oid sc h).1, fun s t hk => ?_,
+  refine ⟨fun oid sc h => (hW oid sc h).1, fun s t _ hk => ?_,
     fun c e he => by rw [hQ c] at he; cases he⟩
   cases e : st.getSchedContext? s with
   | none => rw [e] at hk; cases hk
@@ -1191,11 +1193,11 @@ theorem refillsSound_of_objects_scheduler_eq {st st' : SystemState}
   obtain ⟨hW, hN, hB⟩ := h
   have hG : ∀ s, st'.getSchedContext? s = st.getSchedContext? s := fun s => by
     unfold getSchedContext?; rw [hO]
-  refine ⟨fun oid sc e => hW oid sc (hO ▸ e), fun s t hk => ?_, fun c e he => ?_⟩
+  refine ⟨fun oid sc e => hW oid sc (hO ▸ e), fun s t hs0 hk => ?_, fun c e he => ?_⟩
   · have hT : ∀ t, st'.getTcb? t = st.getTcb? t := fun t => by
       unfold getTcb?; rw [hO]
     rw [hG, funext (heldReleaseKey?_of_getTcb? hT)] at hk
-    obtain ⟨c, hc⟩ := hN s t hk
+    obtain ⟨c, hc⟩ := hN s t hs0 hk
     exact ⟨c, by rw [hS]; exact hc⟩
   · rw [hS] at he
     obtain ⟨sc, h1, h2⟩ := hB c e he

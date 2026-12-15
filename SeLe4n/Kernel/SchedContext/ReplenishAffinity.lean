@@ -667,7 +667,8 @@ theorem migrateSchedContextReplenishment_refined {st : SystemState}
         cases e : st.getSchedContext? scId <;> rw [e] at hq
         · cases hq
         · rfl
-      rw [SystemState.releaseInsertOn_eq_fresh hfree hsome,
+      rw [SystemState.releaseInsertOn_eq_fresh hfree hsome
+          (hFrom.ne_zero scId ((hFrom.queued scId).mp hq)),
         SystemState.releaseInsertFresh_replenishQueueOnCore, if_pos rfl,
         SystemState.releaseRemoveOn_replenishQueueOnCore, if_neg (Ne.symm hft)]
     · rename_i hq

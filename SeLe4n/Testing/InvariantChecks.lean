@@ -269,11 +269,14 @@ context is on the core's chain walked from its head (`releaseWalk`, the count
 as fuel) and its link holds that time.
 
 One row per held context holding a pending refill; a failing row names the
-context and the release time no queue holds. -/
+context and the release time no queue holds.  Context id 0 is skipped, as the
+invariant skips it: a release link stores the id itself with 0 for none, so
+the release insert never queues context 0, and no binding names it. -/
 def releaseNoRefillStrandedChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
     let s := SeLe4n.SchedContextId.ofObjId oid
+    if s.val == 0 then acc else
     match (st.getSchedContext? s).bind st.heldReleaseKey? with
     | some t =>
         (s!"held context with a pending refill is queued: oid={oid} at={t}",

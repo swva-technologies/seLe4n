@@ -3707,7 +3707,7 @@ theorem refillsSoundExcept_updateTcb_heldBy {S : SeLe4n.SchedContextId → Prop}
   obtain ⟨hW, hN, hB⟩ := h
   have hG := updateTcb_getSchedContext? st tid f hInv
   have hQ : (st.updateTcb tid f).scheduler = st.scheduler := updateTcb_scheduler _ _ _
-  refine ⟨fun s sc hs hsc => hW s sc hs (by rw [← hG s]; exact hsc), fun s t hs hk => ?_,
+  refine ⟨fun s sc hs hsc => hW s sc hs (by rw [← hG s]; exact hsc), fun s t hs hs0 hk => ?_,
     fun c e hs he => ?_⟩
   · rw [hG s] at hk
     cases e : st.getSchedContext? s with
@@ -3719,7 +3719,7 @@ theorem refillsSoundExcept_updateTcb_heldBy {S : SeLe4n.SchedContextId → Prop}
         simp only [Option.bind_some] at hk
         unfold SystemState.heldReleaseKey? at hk ⊢
         rw [holderActive_updateTcb_of_ne st tid f hInv hne] at hk; exact hk
-      obtain ⟨c, hc⟩ := hN s t hs (by rw [e]; exact hk')
+      obtain ⟨c, hc⟩ := hN s t hs hs0 (by rw [e]; exact hk')
       exact ⟨c, by rw [hQ]; exact hc⟩
   · rw [hQ] at he
     obtain ⟨sc, h1, h2⟩ := hB c e hs he
