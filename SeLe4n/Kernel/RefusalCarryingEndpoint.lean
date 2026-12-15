@@ -4961,7 +4961,7 @@ Any other rendezvous goes through the specification
                   else fallback st
                 | none => done st
               else fallback st
-          | _ => fallback st
+          | _ => done st
         | none => done st
       | none => done (receiveBlockW st epId tid replyCode executingCore)
     | none => done st
@@ -5550,7 +5550,14 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                     · rfl
                 · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
             · rfl
-        all_goals rfl
+        all_goals first
+          | rfl
+          | (exfalso
+             obtain ⟨c, mi, hm⟩ := Architecture.RegisterDecode.blockedSenderRouted_shape
+               sTcb.registerContext
+             rw [← Architecture.RegisterDecode.registerRoutedSyscall_default] at hm
+             simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
+             rcases hm with hm | hm | hm | hm | hm | hm <;> simp_all)
       · next hT =>
         exfalso
         obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h

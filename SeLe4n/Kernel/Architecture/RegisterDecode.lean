@@ -1302,6 +1302,27 @@ theorem registerRoutedSyscall_default (rf : RegisterFile) :
   unfold registerRoutedSyscall
   rw [if_pos ⟨by decide, by decide, by decide, by simp [SeLe4n.arm64DefaultLayout]⟩]
 
+/-- **A blocked sender's frame routes as a send or a call**: its code is a send
+or a call (`blockedSenderCode`), and every message-info word decodes
+(`decodeMsgInfoWord_ok`), so the router answers one of the six IPC send
+shapes -- short, long or transferring, as a send or as a call -- and never
+refuses.  The receive that takes the sender compiles no arm for any other. -/
+theorem blockedSenderRouted_shape (rf : RegisterFile) :
+    ∃ c mi, registerRoutedSyscallOf (blockedSenderCode SeLe4n.arm64DefaultLayout rf)
+        SeLe4n.arm64DefaultLayout rf ∈
+      [RegisterRoutedSyscall.send c mi, .call c mi, .sendLong c mi, .callLong c mi,
+        .transferring .send c mi, .transferring .call c mi] := by
+  unfold registerRoutedSyscallOf blockedSenderCode
+  obtain ⟨mi, hmi⟩ :=
+    decodeMsgInfoWord_ok (readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg)
+  rw [hmi]
+  dsimp only
+  split
+  all_goals
+    repeat' (first | (rw [if_pos (show _ = _ from rfl)]) | (rw [if_neg (by decide)]) | split)
+  all_goals
+    exact ⟨CPtr.ofWord (readRegWord rf SeLe4n.arm64DefaultLayout.capPtrReg), mi, by simp⟩
+
 /-- **The router hands the decode nothing**, for the default layout: every
 register file is routed to an arm of its own or refused as the decode refuses
 it -- a send or a call transferring capabilities included (`.transferring`)
