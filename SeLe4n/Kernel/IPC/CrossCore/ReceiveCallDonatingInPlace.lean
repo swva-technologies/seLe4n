@@ -75,14 +75,11 @@ and staging the receiver's message writes `performReceiveCallDonatingDelivered`'
 state. -/
 theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (core : CoreId)
-    (s : SeLe4n.ThreadId) (sTcb : TCB) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
+    (s : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat)
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hG : receiveCallDonatesInPlace st endpointId receiver s sTcb rid = true)
-    (hF : sTcb.ipcFaultSend = false)
-    (hR : registerRoutedSyscall
-      (SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext) SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
-      .call capAddr mi) :
+    (hS : BlockedSenderShort s sTcb len) :
     endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid,
           .ok (s, { results := #[] }, none)) ∧
@@ -98,7 +95,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
             (determineTargetCore st s) (determineTargetCore st receiver)) receiver core) receiver 0 =
         performReceiveCallDonatingDelivered st endpointId s sTcb.queueNextCode receiver rid
           ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
-          core sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
+          core sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge)
           sTcb.ipcBadged ∧
       rendezvousDequeuedCall (receiveCallTakeState st endpointId s sTcb receiver rid) s = true ∧
       applyRendezvousCallDonation (receiveCallTakeState st endpointId s sTcb receiver rid)
@@ -230,7 +227,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
       unfold receiveCapRequest
       rw [hSnd]
       simp only [hTs]
-      exact (blockedSender_of_routedCall st s sTcb capAddr mi hR hF).1
+      exact (hS.1 st)
     unfold endpointReceiveDualWithCapsOnCore
     rw [hTake]
     simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
@@ -251,12 +248,12 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     rw [propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
     have hSz : (blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s
         sTcb).registers.size ≤ 4 := by
-      rw [(blockedSender_of_routedCall _ s sTcb capAddr mi hR hF).2]
+      rw [(hS.2 _)]
       simp only [Architecture.regMessageBody_size, Architecture.regMessageLength]
       have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
       omega
     rw [stageDeliveredMessage_holdMessage _ _ _ hSz,
-      (blockedSender_of_routedCall _ s sTcb capAddr mi hR hF).2,
+      (hS.2 _),
       Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallDonatingDelivered
     rw [Architecture.regMessageFrameW_eq]

@@ -143,7 +143,7 @@ theorem callTake_receive (lends : Bool) (Q : SystemState) (epId : SeLe4n.ObjId)
     exact ⟨hRecv, receiveCallTake_lendsNothing Q epId ep tid rid core s sTcb hE hH hT hG⟩
   · simp only [↓reduceIte] at hG ⊢
     obtain ⟨hRecv, -, -, hCallT, hDonE⟩ := receiveCallDonatingTake_delivered Q epId ep tid rid
-      core s sTcb capAddr mi hE hH hT hG hF hR
+      core s sTcb _ hE hH hT hG (BlockedSenderShort.of_routedCall hR hF)
     exact ⟨hRecv, hCallT, applyRendezvousCallDonation_lendInPlace hDonE⟩
 
 end ReplyRecvArm

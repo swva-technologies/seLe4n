@@ -394,6 +394,51 @@ theorem blockedSender_of_routedSend (st : SystemState) (s : SeLe4n.ThreadId) (sT
     simp only [hF, Bool.false_eq_true, ↓reduceIte, senderFrameMessage, hRegs, hMi]
     rfl
 
+/-- **A blocked sender holds a short frame of `len` words**: in every state it
+asks to transfer no capability, and its message is the first `len` inline words
+of its saved frame (`regMessageBody`) under its capability's badge.  A
+capability-free send or call within the inline words holds one of its declared
+length (`BlockedSenderShort.of_routedSend`, `BlockedSenderShort.of_routedCall`),
+and a sender blocked delivering a fault whose words carry none holds the empty
+one (`BlockedSenderShort.of_faultless`), so the receive takes all three by one
+written take. -/
+def BlockedSenderShort (s : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat) : Prop :=
+  (∀ X, blockedSenderCapRequest X s sTcb = none) ∧
+    ∀ X, blockedSenderMessage X s sTcb =
+      { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout
+          sTcb.registerContext len,
+        badge := sTcb.ipcBadgeView }
+
+/-- A sender blocked by a routed capability-free send holds a short frame of
+its declared length. -/
+theorem BlockedSenderShort.of_routedSend {s : SeLe4n.ThreadId} {sTcb : TCB}
+    {capAddr : SeLe4n.CPtr} {mi : MessageInfo}
+    (h : Architecture.RegisterDecode.registerRoutedSyscall
+      (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
+      SeLe4n.arm64DefaultLayout
+      sTcb.registerContext 32 = .send capAddr mi)
+    (hF : sTcb.ipcFaultSend = false) : BlockedSenderShort s sTcb mi.length :=
+  ⟨fun X => (blockedSender_of_routedSend X s sTcb capAddr mi h hF).1,
+    fun X => (blockedSender_of_routedSend X s sTcb capAddr mi h hF).2⟩
+
+/-- A sender blocked delivering a fault whose words carry none holds the empty
+frame: it transfers no capability, and its message is no word under its
+badge (`blockedSenderMessageOf`'s `pendingFault = none` arm). -/
+theorem BlockedSenderShort.of_faultless {s : SeLe4n.ThreadId} {sTcb : TCB}
+    (hF : sTcb.ipcFaultSend = true) (hN : sTcb.faultWords.isFault = false) :
+    BlockedSenderShort s sTcb 0 := by
+  have hP : sTcb.pendingFault = none := by
+    have := TCB.pendingFault_isNone sTcb
+    rw [hN] at this
+    cases h : sTcb.pendingFault with
+    | none => rfl
+    | some _ => rw [h] at this; cases this
+  refine ⟨fun X => ?_, fun X => ?_⟩
+  · unfold blockedSenderCapRequest; simp only [hF, ↓reduceIte]
+  · unfold blockedSenderMessage blockedSenderMessageOf
+    simp only [hF, ↓reduceIte, hP]
+    simp [IpcMessage.empty, Architecture.regMessageBody]
+
 /-- WS-ZA ZA4.7: **what a thread whose saved frame routes as a capability-free
 send or call sends**: the message a send of its frame delivers is the inline
 words of that frame under the capability's badge, and it asks
@@ -650,21 +695,16 @@ write the specification made succeeded, so the take is the written take
 specification writes it. -/
 theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
-    (core : CoreId) (s d : SeLe4n.ThreadId) (sTcb : TCB) (capAddr : SeLe4n.CPtr)
-    (mi : MessageInfo) (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
+    (core : CoreId) (s d : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat) (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : senderNotCaller sTcb = true)
-    (hR : Architecture.RegisterDecode.registerRoutedSyscall
-      (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
-      SeLe4n.arm64DefaultLayout
-      sTcb.registerContext 32 = .send capAddr mi)
-    (hF : sTcb.ipcFaultSend = false)
+    (hS : BlockedSenderShort s sTcb len)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
       (S1, .ok (d, summary, sgi)))
     (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
-      mi.length sTcb.ipcBadgeView
+      len sTcb.ipcBadgeView
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performReceiveDelivered st endpointId s sTcb.queueNextCode receiver core
         f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 := by
@@ -678,7 +718,7 @@ theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.O
     unfold receiveCapRequest
     rw [hSnd]
     simp only [hTs]
-    exact (blockedSender_of_routedSend st s sTcb capAddr mi hR hF).1
+    exact (hS.1 st)
   unfold endpointReceiveDualWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
@@ -691,8 +731,7 @@ theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.O
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
     obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, ⟨rt, hW⟩⟩ := receiveTake_ok_eq (receiver := receiver) hEp hH hTs
       hNC hDual
-    have hMsg := (blockedSender_of_routedSend (storePopHead st endpointId false d0 sTcb.queueNext)
-      d0 sTcb capAddr mi hR hF).2
+    have hMsg := (hS.2 (storePopHead st endpointId false d0 sTcb.queueNext))
     rw [CapTransferSummary.capInfo_empty]
     unfold performReceiveDelivered
     rw [TCB.ofLinkCode_queueNextCode]

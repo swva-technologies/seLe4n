@@ -560,6 +560,17 @@ built on the path a ready receiver takes. -/
       { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout rf len,
         badge := SeLe4n.Badge.opt badgeWord badged }))
 
+/-- A caller blocked by a routed capability-free call within the inline
+words holds a short frame of its declared length. -/
+theorem BlockedSenderShort.of_routedCall {s : SeLe4n.ThreadId} {sTcb : TCB}
+    {capAddr : SeLe4n.CPtr} {mi : MessageInfo}
+    (h : registerRoutedSyscall
+      (SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext) SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
+      .call capAddr mi)
+    (hF : sTcb.ipcFaultSend = false) : BlockedSenderShort s sTcb mi.length :=
+  ⟨fun X => (blockedSender_of_routedCall X s sTcb capAddr mi h hF).1,
+    fun X => (blockedSender_of_routedCall X s sTcb capAddr mi h hF).2⟩
+
 /-- **The receive's take of a blocked caller within the inline words,
 delivered, is the specification's**: under `receiveCallTakesInPlace`, for a
 caller blocked by a routed capability-free call of at most four words, the
@@ -656,22 +667,19 @@ state); every slot fact the in-place guard asked follows from the
 specification's success (`receiveCallTake_ok_eq`). -/
 theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (core : CoreId)
-    (s d : SeLe4n.ThreadId) (sTcb : TCB) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
+    (s d : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat)
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
     (hDN : callLendsNothing st receiver sTcb = true)
-    (hF : sTcb.ipcFaultSend = false)
-    (hR : registerRoutedSyscall
-      (SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext) SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
-      .call capAddr mi)
+    (hS : BlockedSenderShort s sTcb len)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
     (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performReceiveCallDelivered st endpointId s sTcb.queueNextCode receiver rid core
-        sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged := by
+        sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged := by
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
@@ -681,7 +689,7 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
     unfold receiveCapRequest
     rw [hSnd]
     simp only [hTs]
-    exact (blockedSender_of_routedCall st s sTcb capAddr mi hR hF).1
+    exact (hS.1 st)
   unfold endpointReceiveDualWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
@@ -737,12 +745,12 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
     rw [receiveCallTakeState_eq_hold _ _ _ _ _ _, propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
     have hSz : (blockedSenderMessage (storePopHead st endpointId false d0 sTcb.queueNext) d0
         sTcb).registers.size ≤ 4 := by
-      rw [(blockedSender_of_routedCall _ d0 sTcb capAddr mi hR hF).2]
+      rw [(hS.2 _)]
       simp only [Architecture.regMessageBody_size, Architecture.regMessageLength]
       have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
       omega
     rw [stageDeliveredMessage_holdMessage _ _ _ hSz,
-      (blockedSender_of_routedCall _ d0 sTcb capAddr mi hR hF).2,
+      (hS.2 _),
       Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallDelivered
     rw [Architecture.regMessageFrameW_eq]
@@ -857,20 +865,17 @@ linked take's (`receiveCallTake_delivered_ok`), with no in-place guard asked (se
 theorem receiveCallNoLinkTake_delivered_ok (st S1 S2 : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (core : CoreId) (s d : SeLe4n.ThreadId) (sTcb : TCB)
-    (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (summary : CapTransferSummary)
+    (len : Nat) (summary : CapTransferSummary)
     (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksNoReply sTcb replyId.isSome = true)
-    (hF : sTcb.ipcFaultSend = false)
-    (hR : registerRoutedSyscall
-      (SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext) SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
-      .call capAddr mi)
+    (hS : BlockedSenderShort s sTcb len)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
       (S1, .ok (d, summary, sgi)))
     (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
-      mi.length sTcb.ipcBadgeView
+      len sTcb.ipcBadgeView
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performReceiveCallNoLinkDelivered st endpointId s sTcb.queueNextCode receiver
         f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 := by
@@ -884,7 +889,7 @@ theorem receiveCallNoLinkTake_delivered_ok (st S1 S2 : SystemState)
     unfold receiveCapRequest
     rw [hSnd]
     simp only [hTs]
-    exact (blockedSender_of_routedCall st s sTcb capAddr mi hR hF).1
+    exact (hS.1 st)
   unfold endpointReceiveDualWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
@@ -897,8 +902,7 @@ theorem receiveCallNoLinkTake_delivered_ok (st S1 S2 : SystemState)
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
     obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, ⟨rt, hW⟩⟩ :=
       receiveCallNoLinkTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
-    have hMsg := (blockedSender_of_routedCall (storePopHead st endpointId false d0 sTcb.queueNext)
-      d0 sTcb capAddr mi hR hF).2
+    have hMsg := (hS.2 (storePopHead st endpointId false d0 sTcb.queueNext))
     rw [CapTransferSummary.capInfo_empty]
     unfold performReceiveCallNoLinkDelivered
     rw [TCB.ofLinkCode_queueNextCode]
