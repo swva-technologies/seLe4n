@@ -4753,6 +4753,50 @@ to a passive receiver in place), and a caller linked to no reply is left
           f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
       else fallback st
 
+/-- **The take of a blocked sender holding a long frame** of `len` words, a
+capability-free send or call past the inline registers whose overflow slots all
+read: as `endpointReceiveTakeShortG`, the frame decides only the words and the
+sender's state decides its handling -- made ready
+(`performReceiveDeliveredLong`), blocked on the linked reply
+(`performReceiveCallDeliveredLong`) or left `Inactive`
+(`performReceiveCallNoLinkDeliveredLong`), the overflow words copied between
+the IPC buffers. -/
+@[inline] def endpointReceiveTakeLongG {β : Type} (done : SystemState → β)
+    (fallback : SystemState → β) (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState)
+    (s : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat) : β :=
+  let rf := sTcb.registerContext
+  if senderNotCaller sTcb then
+    done (performReceiveDeliveredLong st epId s sTcb.queueNextCode tid executingCore
+      len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
+      (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
+      (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
+      (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 2)
+      (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 3))
+  else
+    match SeLe4n.ReplyId.ofLinkCode replyCode with
+    | some rid =>
+      if callerLinksReply sTcb true && tid != s && callLendsNothing st tid sTcb then
+        done (performReceiveCallDeliveredLong st epId s sTcb.queueNextCode tid rid
+          executingCore rf len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+      else if callerLinksNoReply sTcb true then
+        done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
+          len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
+          (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
+          (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
+          (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 2)
+          (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 3))
+      else fallback st
+    | none =>
+      if callerLinksNoReply sTcb false then
+        done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
+          len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
+          (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 0)
+          (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 1)
+          (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 2)
+          (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf len 3))
+      else fallback st
+
 /-- WS-ZA ZA4.7: the checked receive arm's rendezvous.  A receive that takes a
 sender blocked by a capability-free send (`registerRoutedSyscall` of its saved
 frame), not delivering a fault and not a caller, takes it in place: the six
@@ -4817,44 +4861,12 @@ Any other rendezvous goes through the specification
           | .send _ mi =>
             endpointReceiveTakeShortG done fallback epId tid replyCode executingCore st s sTcb
               mi.length
-          | .sendLong _ mi =>
-            if !sTcb.ipcFaultSend && senderNotCaller sTcb && overflowWordsRead st s then
-              let rf := sTcb.registerContext
-              done (performReceiveDeliveredLong st epId s sTcb.queueNextCode tid executingCore
-                mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-                (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 0)
-                (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 1)
-                (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 2)
-                (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 3))
-            else fallback st
-          | .callLong _ mi =>
-            match SeLe4n.ReplyId.ofLinkCode replyCode with
-            | some rid =>
-              if !sTcb.ipcFaultSend && overflowWordsRead st s then
-                if callerLinksReply sTcb true && tid != s && callLendsNothing st tid sTcb then
-                  done (performReceiveCallDeliveredLong st epId s sTcb.queueNextCode tid rid
-                    executingCore sTcb.registerContext mi.length
-                    (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-                else if callerLinksNoReply sTcb true then
-                  let rf := sTcb.registerContext
-                  done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
-                    mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-                    (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 0)
-                    (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 1)
-                    (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 2)
-                    (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 3))
-                else fallback st
-              else fallback st
-            | none =>
-              if !sTcb.ipcFaultSend && callerLinksNoReply sTcb false && overflowWordsRead st s then
-                let rf := sTcb.registerContext
-                done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
-                  mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
-                  (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 0)
-                  (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 1)
-                  (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 2)
-                  (Architecture.regMessageWord SeLe4n.arm64DefaultLayout rf mi.length 3))
-              else fallback st
+          | .sendLong _ mi | .callLong _ mi =>
+            if overflowWordsRead st s then
+              endpointReceiveTakeLongG done fallback epId tid replyCode executingCore st s sTcb
+                mi.length
+            else
+              endpointReceiveTakeShortG done fallback epId tid replyCode executingCore st s sTcb 4
           | .call _ mi =>
             endpointReceiveTakeShortG done fallback epId tid replyCode executingCore st s sTcb
               mi.length
@@ -4997,7 +5009,7 @@ theorem endpointReceiveTakeG_rel {β₁ β₂ : Type} (R : β₁ → β₂ → P
     (executingCore : Concurrency.CoreId) (st : SystemState) :
     R (endpointReceiveTakeG d₁ f₁ epId tid replyCode executingCore st)
       (endpointReceiveTakeG d₂ f₂ epId tid replyCode executingCore st) := by
-  unfold endpointReceiveTakeG endpointReceiveTakeShortG
+  unfold endpointReceiveTakeG endpointReceiveTakeShortG endpointReceiveTakeLongG
   dsimp only
   repeat' (first | split | dsimp only)
   all_goals first | exact hd _ | exact hf _
@@ -5121,7 +5133,7 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
     {replyCode : Nat} {executingCore : Concurrency.CoreId} {st : SystemState} {ep : Endpoint}
     {s : SeLe4n.ThreadId} {sTcb : TCB} {len : Nat} {u : Unit} {S : SystemState}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
-    (hT : st.getTcb? s = some sTcb) (hS : BlockedSenderShort s sTcb len)
+    (hT : st.getTcb? s = some sTcb) (hS : BlockedSenderShort st epId s sTcb len)
     (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, S)) :
     endpointReceiveTakeShortG (fun s => .ok ((), s))
         (endpointReceiveRendezvousR epId tid replyCode executingCore) epId tid replyCode
@@ -5199,6 +5211,100 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
             rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
               receiveCallNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d
                 sTcb len summary sgi hE hH hT' (by rw [hRid]; exact hG) hS h1 h2]
+        · cases h
+      · rfl
+
+/-- **The long take of a rendezvous that succeeds is the specification's**:
+as `endpointReceiveTakeShortG_of_ok`, for a sender whose frame routes as a long
+send or call and whose overflow slots all read. -/
+theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
+    {replyCode : Nat} {executingCore : Concurrency.CoreId} {st : SystemState} {ep : Endpoint}
+    {s : SeLe4n.ThreadId} {sTcb : TCB} {capAddr : SeLe4n.CPtr} {mi : MessageInfo} {u : Unit}
+    {S : SystemState}
+    (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
+    (hT : st.getTcb? s = some sTcb)
+    (hR : Architecture.RegisterDecode.registerRoutedSyscall
+      (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
+        SeLe4n.arm64DefaultLayout sTcb.registerContext 32 = .sendLong capAddr mi ∨
+      Architecture.RegisterDecode.registerRoutedSyscall
+      (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
+        SeLe4n.arm64DefaultLayout sTcb.registerContext 32 = .callLong capAddr mi)
+    (hF : sTcb.ipcFaultSend = false) (hOk : overflowWordsRead st s = true)
+    (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, S)) :
+    endpointReceiveTakeLongG (fun s => .ok ((), s))
+        (endpointReceiveRendezvousR epId tid replyCode executingCore) epId tid replyCode
+        executingCore st s sTcb mi.length = .ok (u, S) := by
+  have hMax := (routedLong_length hR).2
+  have hn : mi.length - 4 ≤ Architecture.IpcBufferRead.maxOverflowSlots := by
+    have h116 : Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
+    have h120 : maxMessageRegisters = 120 := rfl
+    rw [h116]; rw [h120] at hMax; omega
+  have hRead := overflowWordsRead_spec hn hOk
+  rw [← h]
+  have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
+  have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+  unfold endpointReceiveTakeLongG
+  dsimp (config := { zeta := false }) only
+  split
+  · next hNC =>
+    rw [h]
+    unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+    split at h
+    · rename_i S1 d summary sgi h1
+      split at h
+      · cases h
+      · rename_i S2 h2
+        cases h
+        rw [receiveTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore s d sTcb
+          capAddr mi summary sgi hE hH hT' hNC hR hRead hF h1 h2]
+    · cases h
+  · split
+    · next rid hRid =>
+      split
+      · next hG =>
+        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hG
+        obtain ⟨⟨hNC, hRS⟩, hDN⟩ := hG
+        rw [h]
+        unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+        rw [hRid] at h
+        split at h
+        · rename_i S1 d summary sgi h1
+          split at h
+          · cases h
+          · rename_i S2 h2
+            cases h
+            rw [receiveCallLongTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
+              sTcb capAddr mi summary sgi hE hH hT' hNC hRS hDN hF hR hRead h1 h2]
+        · cases h
+      · split
+        · next hG =>
+          rw [h]
+          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          split at h
+          · rename_i S1 d summary sgi h1
+            split at h
+            · cases h
+            · rename_i S2 h2
+              cases h
+              rw [receiveCallNoLinkTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore
+                s d sTcb capAddr mi summary sgi hE hH hT' (by rw [hRid]; exact hG) hF hR hRead
+                h1 h2]
+          · cases h
+        · rfl
+    · next hRid =>
+      split
+      · next hG =>
+        rw [h]
+        unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+        split at h
+        · rename_i S1 d summary sgi h1
+          split at h
+          · cases h
+          · rename_i S2 h2
+            cases h
+            rw [receiveCallNoLinkTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore
+              s d sTcb capAddr mi summary sgi hE hH hT' (by rw [hRid]; exact hG) hF hR hRead
+              h1 h2]
         · cases h
       · rfl
 
@@ -5304,106 +5410,19 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
           exact (endpointReceiveTakeShortG_of_ok hEp hH hT (BlockedSenderShort.of_routedSend hR hF0) h).trans
             h.symm
         · next capAddr mi hR =>
-          by_cases hG : (!sTcb.ipcFaultSend && senderNotCaller sTcb &&
-              overflowWordsRead st s) = true
-          · rw [if_pos hG]
-            simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
-            obtain ⟨⟨hF, hNC⟩, hOk⟩ := hG
-            obtain ⟨-, hMax, -, -⟩ :=
-              decodeSyscallArgsFromState_of_routedSendLong st s _ _ 32 capAddr mi hR
-            have hn : mi.length - 4 ≤ Architecture.IpcBufferRead.maxOverflowSlots := by
-              have h116 : Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
-              have h120 : maxMessageRegisters = 120 := rfl
-              rw [h116]; rw [h120] at hMax; omega
-            rw [h]
-            unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
-            split at h
-            · rename_i S1 d summary sgi h1
-              split at h
-              · cases h
-              · rename_i S2 h2
-                cases h
-                rw [receiveTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore s d sTcb
-                  capAddr mi summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                  ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hR
-                  (overflowWordsRead_spec hn hOk) hF h1 h2]
-            · cases h
-          · rw [if_neg hG]
+          split
+          · next hOk =>
+            exact (endpointReceiveTakeLongG_of_ok hEp hH hT (.inl hR) hF0 hOk h).trans h.symm
+          · next hUn =>
+            exact (endpointReceiveTakeShortG_of_ok hEp hH hT
+              (BlockedSenderShort.of_clamped (.inl hR) hF0 (by simpa using hUn)) h).trans h.symm
         · next capAddr mi hR =>
           split
-          · next rid hRid =>
-            split
-            · next hFo =>
-              simp only [Bool.and_eq_true, Bool.not_eq_true'] at hFo
-              obtain ⟨hF, hOk⟩ := hFo
-              obtain ⟨-, hMax, -, -⟩ :=
-                decodeSyscallArgsFromState_of_routedCallLong st s _ _ 32 capAddr mi hR
-              have hn : mi.length - 4 ≤ Architecture.IpcBufferRead.maxOverflowSlots := by
-                have h116 : Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
-                have h120 : maxMessageRegisters = 120 := rfl
-                rw [h116]; rw [h120] at hMax; omega
-              split
-              · next hG =>
-                simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hG
-                obtain ⟨⟨hNC, hRS⟩, hDN⟩ := hG
-                rw [h]
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
-                rw [hRid] at h
-                split at h
-                · rename_i S1 d summary sgi h1
-                  split at h
-                  · cases h
-                  · rename_i S2 h2
-                    cases h
-                    rw [receiveCallLongTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
-                      sTcb capAddr mi summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
-                      hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hRS hDN hF hR
-                      (overflowWordsRead_spec hn hOk) h1 h2]
-                · cases h
-              · split
-                · next hG =>
-                  rw [h]
-                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
-                  split at h
-                  · rename_i S1 d summary sgi h1
-                    split at h
-                    · cases h
-                    · rename_i S2 h2
-                      cases h
-                      rw [receiveCallNoLinkTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore
-                        s d sTcb capAddr mi summary sgi
-                        ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                        ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF
-                        hR (overflowWordsRead_spec hn hOk) h1 h2]
-                  · cases h
-                · rfl
-            · rfl
-          · next hRid =>
-            split
-            · next hG =>
-                simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
-                obtain ⟨⟨hF, hG⟩, hOk⟩ := hG
-                obtain ⟨-, hMax, -, -⟩ :=
-                  decodeSyscallArgsFromState_of_routedCallLong st s _ _ 32 capAddr mi hR
-                have hn : mi.length - 4 ≤ Architecture.IpcBufferRead.maxOverflowSlots := by
-                  have h116 : Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
-                  have h120 : maxMessageRegisters = 120 := rfl
-                  rw [h116]; rw [h120] at hMax; omega
-                rw [h]
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
-                split at h
-                · rename_i S1 d summary sgi h1
-                  split at h
-                  · cases h
-                  · rename_i S2 h2
-                    cases h
-                    rw [receiveCallNoLinkTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore
-                      s d sTcb capAddr mi summary sgi
-                      ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact hG) hF
-                      hR (overflowWordsRead_spec hn hOk) h1 h2]
-                · cases h
-            · rfl
+          · next hOk =>
+            exact (endpointReceiveTakeLongG_of_ok hEp hH hT (.inr hR) hF0 hOk h).trans h.symm
+          · next hUn =>
+            exact (endpointReceiveTakeShortG_of_ok hEp hH hT
+              (BlockedSenderShort.of_clamped (.inr hR) hF0 (by simpa using hUn)) h).trans h.symm
         · next capAddr mi hR =>
           exact (endpointReceiveTakeShortG_of_ok hEp hH hT (BlockedSenderShort.of_routedCall hR hF0) h).trans
             h.symm

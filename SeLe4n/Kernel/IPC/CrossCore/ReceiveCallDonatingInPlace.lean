@@ -79,7 +79,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hG : receiveCallDonatesInPlace st endpointId receiver s sTcb rid = true)
-    (hS : BlockedSenderShort s sTcb len) :
+    (hS : BlockedSenderShort st endpointId s sTcb len) :
     endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid,
           .ok (s, { results := #[] }, none)) ∧
@@ -227,7 +227,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
       unfold receiveCapRequest
       rw [hSnd]
       simp only [hTs]
-      exact (hS.1 st)
+      exact hS.1
     unfold endpointReceiveDualWithCapsOnCore
     rw [hTake]
     simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
@@ -248,12 +248,12 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     rw [propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
     have hSz : (blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s
         sTcb).registers.size ≤ 4 := by
-      rw [(hS.2 _)]
+      rw [hS.2]
       simp only [Architecture.regMessageBody_size, Architecture.regMessageLength]
       have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
       omega
     rw [stageDeliveredMessage_holdMessage _ _ _ hSz,
-      (hS.2 _),
+      hS.2,
       Architecture.returnFrameOfMessage_regMessageBody, TCB.ipcBadgeView_eq_opt]
     unfold performReceiveCallDonatingDelivered
     rw [Architecture.regMessageFrameW_eq]
