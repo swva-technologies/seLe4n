@@ -1250,37 +1250,6 @@ noncomputable def cutHeadFrameKeepingContext (st : SystemState) (rid : SeLe4n.Re
               else st2
             | _ => st2
 
-/-- The head cut's writes once the frame is known to head context `scId`
-(`cutHeadFrameKeepingContextImpl`). -/
-@[inline] def cutHeadFrameAt (st : SystemState) (rid : SeLe4n.ReplyId)
-    (scId : SeLe4n.SchedContextId) : SystemState :=
-    let st1 := st.storeReplyWith rid.toObjId fun r => { r with next := none }
-    let st2 := st1.updateSchedContext scId fun sc =>
-      { sc with scReply := none }
-    match st2.getSchedContext? scId with
-    | none => st2
-    | some sc =>
-      match sc.boundThreadCode with
-      | 0 => st2
-      | h@(_ + 1) =>
-        let holder : SeLe4n.ThreadId := ⟨h⟩
-        match st2.getTcb? holder with
-        | none => st2
-        | some ht =>
-          match ht.schedContextBinding with
-          | .donated s _ =>
-            if s = scId then
-              let p0 := ht.boostedPriority
-              let d0 := ht.deadline
-              let dom0 := ht.domain
-              let e0 := hasSufficientBudget st2 ht
-              markKeyChangeParts
-                (markCandidacyGainFor
-                  (st2.updateTcb holder fun t => { t with scBindingOwnerCode := 0 }) holder e0)
-                holder p0 d0 dom0
-            else st2
-          | _ => st2
-
 /-- **`cutHeadFrameKeepingContext`, each write in its slot**: the head read in
 place (the frame's link, the context's head, no option built), the frame's upward link and the context's head rewritten
 where they stand (`SystemState.storeReplyWith`, `SystemState.updateSchedContext`),
@@ -1298,7 +1267,35 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
       | none => st
       | some sc0 =>
         match sc0.scReply with
-        | some x => if x == rid then cutHeadFrameAt st rid s0 else st
+        | some x =>
+          if x == rid then
+            let st1 := st.storeReplyWith rid.toObjId fun r => { r with next := none }
+            let st2 := st1.updateSchedContext s0 fun sc =>
+              { sc with scReply := none }
+            match st2.getSchedContext? s0 with
+            | none => st2
+            | some sc =>
+              match sc.boundThreadCode with
+              | 0 => st2
+              | h@(_ + 1) =>
+                let holder : SeLe4n.ThreadId := ⟨h⟩
+                match st2.getTcb? holder with
+                | none => st2
+                | some ht =>
+                  match ht.schedContextBinding with
+                  | .donated s _ =>
+                    if s = s0 then
+                      let p0 := ht.boostedPriority
+                      let d0 := ht.deadline
+                      let dom0 := ht.domain
+                      let e0 := hasSufficientBudget st2 ht
+                      markKeyChangeParts
+                        (markCandidacyGainFor
+                          (st2.updateTcb holder fun t => { t with scBindingOwnerCode := 0 }) holder e0)
+                        holder p0 d0 dom0
+                    else st2
+                  | _ => st2
+          else st
         | none => st
     | _ => st
 
@@ -1325,7 +1322,6 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
           | some x =>
             by_cases hx : x = rid
             · simp only [hx, beq_self_eq_true, ↓reduceIte]
-              unfold cutHeadFrameAt
               have hS := SystemState.storeObject_reply_eq_storeReplyWith
                 ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) (fun r => { r with next := none })
               simp only [] at hS
