@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.IPC.CrossCore.LongReceiveInPlace
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDonatingInPlace
+import SeLe4n.Kernel.IPC.CrossCore.ReplyCapsReturnDelivered
 
 /-!
 # A receive that takes a queued caller and is donated its SchedContext, in place
@@ -477,3 +478,187 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
       unfold performReceiveCallDonatingDelivered
       rw [Architecture.regMessageFrameW_eq]
 
+/-- **The in-place donation reads no IPC buffer**: it rewrites a context, the
+taken caller's reply frame and the frame below it, two threads' binding codes
+and the scheduler's marks, never a VSpace root, a buffer address, a frame, a
+CNode or the machine. -/
+theorem ipcBufferReadsAgree_donateSchedContextInPlace (st : SystemState)
+    (client server : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
+    ipcBufferReadsAgree (donateSchedContextInPlace st client server scId) st := by
+  unfold donateSchedContextInPlace
+  split
+  · exact .refl st
+  rename_i sc _
+  split
+  · exact .refl st
+  rename_i donor _
+  dsimp only
+  by_cases hk : donor.replyObjectCode = 0
+  · rw [if_pos hk]; exact .refl st
+  rw [if_neg hk]
+  split
+  · exact .refl st
+  split
+  · exact .refl st
+  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
+  refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
+  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
+  refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
+  have hRV : ∀ (g : Reply → Reply) (o : KernelObject),
+      ipcBufferViewOf (SystemState.mapReplyObject g o) = ipcBufferViewOf o := by
+    intro g o; cases o <;> rfl
+  have U : ∀ (f : SchedContext → SchedContext) (k : SeLe4n.ObjId) (g : Reply → Reply),
+      ipcBufferReadsAgree ((st.updateSchedContext scId f).modifyObject k
+        (SystemState.mapReplyObject g)) st := fun f k g =>
+    (ipcBufferReadsAgree_modifyObject _ _ _ (hRV g)).trans
+      (ipcBufferReadsAgree_updateSchedContext st scId f)
+  split
+  · refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans
+      ((ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans ?_)
+    · exact fun _ => ⟨rfl, rfl⟩
+    · exact fun _ => ⟨rfl, rfl⟩
+    · exact U _ _ _
+  · refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans
+      ((ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans
+        ((ipcBufferReadsAgree_modifyObject _ _ _ (hRV _)).trans ?_))
+    · exact fun _ => ⟨rfl, rfl⟩
+    · exact fun _ => ⟨rfl, rfl⟩
+    · exact U _ _ _
+
+/-- **A lend reads no IPC buffer**: the in-place donation and the migration of
+the lent context's replenishment write no VSpace root, buffer address, frame
+or machine word. -/
+theorem ipcBufferReadsAgree_migrateDonateInPlace (X : SystemState)
+    (donor donee : SeLe4n.ThreadId) (scS : SeLe4n.SchedContextId) (dh rh : CoreId) :
+    ipcBufferReadsAgree (migrateSchedContextReplenishment
+      (donateSchedContextInPlace X donor donee scS) scS dh rh) X :=
+  (ipcBufferReadsAgree_of_offReleaseLinks (migrateSchedContextReplenishment_agree _ scS dh rh)
+    (migrateSchedContextReplenishment_machine _ scS dh rh)).trans
+    (ipcBufferReadsAgree_donateSchedContextInPlace X donor donee scS)
+
+/-- **The receive's take of a blocked long caller that lends, delivered**:
+`performReceiveCallDeliveredLong` with the caller's context lent to the
+receiver in place between the caller's link and the receiver's priority walk
+(`performReceiveCallDonatingDelivered`'s lend). -/
+@[noinline] def performReceiveCallDonatingDeliveredLong (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
+    (donorHome doneeHome core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
+  deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
+      (migrateSchedContextReplenishment (donateSchedContextInPlace
+        (storeReceiveCallReady st endpointId s nextCode receiver rid) s receiver scId) scId
+        donorHome doneeHome) receiver core).1 receiver
+    SeLe4n.arm64DefaultLayout rf len s badgeWord badged 0
+
+/-- **The donating long take that succeeds, delivered**: as
+`receiveCallDonatingTake_delivered_ok` for a caller blocked by a routed long
+frame whose overflow slots all read (`receiveCallLongTake_delivered_ok`'s
+frame); the lend writes no buffer, so the overflow words read after it are the
+caller's. -/
+theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
+    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (core : CoreId) (s d : SeLe4n.ThreadId) (sTcb : TCB)
+    (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
+    (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hDL : callLendsNothing st receiver sTcb = false)
+    (hRx : ∃ rt, st.getTcb? receiver = some rt)
+    (hF : sTcb.ipcFaultSend = false)
+    (hR : registerRoutedSyscall
+      (SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext) SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
+        .sendLong capAddr mi ∨
+      registerRoutedSyscall
+      (SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext) SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
+        .callLong capAddr mi)
+    (hRead : ∀ j, j < mi.length - 4 →
+      ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st s j = .ok w)
+    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+      (S1, .ok (d, summary, sgi)))
+    (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
+    Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
+      performReceiveCallDonatingDeliveredLong st endpointId s sTcb.queueNextCode receiver rid
+        ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver)
+        core sTcb.registerContext mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge)
+        sTcb.ipcBadged := by
+  have hEp : st.getEndpoint? endpointId = some ep :=
+    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
+  have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hSnd : receiveRendezvousSender? st endpointId = some s := by
+    simp only [receiveRendezvousSender?, hEp, Option.bind_some, hH]
+  have hReq : receiveCapRequest st endpointId = none := by
+    unfold receiveCapRequest
+    rw [hSnd]
+    simp only [hTs]
+    exact (blockedSender_of_routedLong st s sTcb capAddr mi hR hRead hF).1
+  unfold endpointReceiveDualWithCapsOnCore at h1
+  simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
+  split at h1
+  · cases h1
+  · rename_i S0 d0 sgi0 hDual
+    have hTC : receiveTransferCaps none endpointId (receiverCapTarget? st receiver) S0 =
+        .ok ({ results := #[] }, S0) := rfl
+    rw [hTC] at h1
+    simp only [Prod.mk.injEq, Except.ok.injEq] at h1
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+      receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
+    subst hS0
+    have hSRes : d0.isReserved = false := by
+      unfold lookupTcb at hP; cases h : d0.isReserved <;> simp_all
+    have hIpc := receiveCallTakeState_callerBlocked st endpointId d0 sTcb receiver rid t0
+      (getTcb?_of_lookupTcb _ _ _ hP) hRS
+    have hBs := receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid d0
+    have hBr := receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid receiver
+    obtain ⟨rt, hRTo, hDN⟩ : ∃ rt, st.getTcb? receiver = some rt ∧
+        callDonatesNothing sTcb rt = false := by
+      obtain ⟨rt, hrt⟩ := hRx
+      unfold callLendsNothing at hDL
+      rw [hrt] at hDL
+      exact ⟨rt, hrt, hDL⟩
+    obtain ⟨x, hx, hxI⟩ := Option.map_eq_some_iff.mp hIpc
+    generalize hTdef : receiveCallTakeState st endpointId d0 sTcb receiver rid = T at *
+    have hCall : rendezvousDequeuedCall T d0 = true := by
+      unfold rendezvousDequeuedCall
+      simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+    have hDonId : callDonationSchedContext? T d0 receiver = some ⟨sTcb.scBindingScCode⟩ := by
+      rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
+      simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRTo, hTs,
+        Option.map_some]
+      exact donationOfBindings_of_lends hDN
+    unfold applyReceiveRendezvousHandoff at h2
+    rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall] at h2
+    simp only [hCall, ↓reduceIte] at h2
+    split at h2
+    · cases h2
+    · rename_i Y hY
+      have e2 := Except.ok.inj h2
+      subst e2
+      have hYe := applyRendezvousCallDonation_ok_lend hDonId hY
+      subst hYe
+      rw [← hTdef, receiveCallTakeState_determineTargetCore,
+        receiveCallTakeState_determineTargetCore, CapTransferSummary.capInfo_empty]
+      unfold applyReceiverPipHandoff
+      rw [receiveCallTakeState_eq_hold _ _ _ _ _ _,
+        donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ hRS,
+        migrateSchedContextReplenishment_mapTcbInPlace,
+        propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
+      have hAP := ipcBufferReadsAgree_storePopHead st endpointId false d0 sTcb.queueNext
+      have hReadP : ∀ j, j < mi.length - 4 → ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr
+          (storePopHead st endpointId false d0 sTcb.queueNext) d0 j = .ok w := fun j hj => by
+        rw [hAP.ipcBufferReadMr]; exact hRead j hj
+      rw [(blockedSender_of_routedLong _ d0 sTcb capAddr mi hR hReadP hF).2,
+        TCB.ipcBadgeView_eq_opt]
+      have hGt := (routedLong_length hR).1
+      have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+      rw [hSz] at hGt
+      have hAX := (ipcBufferReadsAgree_propagatePipChainCrossCore _ receiver core).trans
+        ((ipcBufferReadsAgree_migrateDonateInPlace _ d0 receiver ⟨sTcb.scBindingScCode⟩
+          (determineTargetCore st d0) (determineTargetCore st receiver)).trans
+        ((ipcBufferReadsAgree_storeReceiveCallReady st endpointId d0 sTcb.queueNextCode
+          receiver rid).trans hAP.symm))
+      unfold performReceiveCallDonatingDeliveredLong
+      exact (deliverLongSendFrame_eq _ _ receiver d0 SeLe4n.arm64DefaultLayout
+        sTcb.registerContext mi.length _ _ 0 hAX.words hSz (by omega)).symm

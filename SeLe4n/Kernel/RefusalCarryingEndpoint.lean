@@ -4777,9 +4777,14 @@ the IPC buffers. -/
   else
     match SeLe4n.ReplyId.ofLinkCode replyCode with
     | some rid =>
-      if callerLinksReply sTcb true && tid != s && callLendsNothing st tid sTcb then
-        done (performReceiveCallDeliveredLong st epId s sTcb.queueNextCode tid rid
-          executingCore rf len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+      if callerLinksReply sTcb true && tid != s then
+        if callLendsNothing st tid sTcb then
+          done (performReceiveCallDeliveredLong st epId s sTcb.queueNextCode tid rid
+            executingCore rf len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+        else
+          done (performReceiveCallDonatingDeliveredLong st epId s sTcb.queueNextCode tid rid
+            ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st tid)
+            executingCore rf len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
       else if callerLinksNoReply sTcb true then
         done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
           len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -5252,6 +5257,9 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
     have h120 : maxMessageRegisters = 120 := rfl
     rw [h116]; rw [h120] at hMax; omega
   have hRead := overflowWordsRead_spec hn hOk
+  have hRx : ∃ rt, st.getTcb? tid = some rt := by
+    obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
+    exact receiveDual_ok_receiverTcb hEp hH hD
   rw [← h]
   have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
   have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
@@ -5275,19 +5283,35 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
       split
       · next hG =>
         simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hG
-        obtain ⟨⟨hNC, hRS⟩, hDN⟩ := hG
-        rw [h]
-        unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
-        rw [hRid] at h
-        split at h
-        · rename_i S1 d summary sgi h1
+        obtain ⟨hNC, hRS⟩ := hG
+        split
+        · next hDN =>
+          rw [h]
+          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          rw [hRid] at h
           split at h
+          · rename_i S1 d summary sgi h1
+            split at h
+            · cases h
+            · rename_i S2 h2
+              cases h
+              rw [receiveCallLongTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
+                sTcb capAddr mi summary sgi hE hH hT' hNC hRS hDN hF hR hRead h1 h2]
           · cases h
-          · rename_i S2 h2
-            cases h
-            rw [receiveCallLongTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
-              sTcb capAddr mi summary sgi hE hH hT' hNC hRS hDN hF hR hRead h1 h2]
-        · cases h
+        · next hDL =>
+          rw [h]
+          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          rw [hRid] at h
+          split at h
+          · rename_i S1 d summary sgi h1
+            split at h
+            · cases h
+            · rename_i S2 h2
+              cases h
+              rw [receiveCallDonatingLongTake_delivered_ok st S1 S2 epId ep tid rid
+                executingCore s d sTcb capAddr mi summary sgi hE hH hT' hNC hRS
+                (by simpa using hDL) hRx hF hR hRead h1 h2]
+          · cases h
       · split
         · next hG =>
           rw [h]

@@ -148,59 +148,10 @@ theorem callTake_receive (lends : Bool) (Q : SystemState) (epId : SeLe4n.ObjId)
 
 end ReplyRecvArm
 
-/-- **The in-place donation reads no IPC buffer**: it rewrites a context, the
-taken caller's reply frame and the frame below it, two threads' binding codes
-and the scheduler's marks, never a VSpace root, a buffer address, a frame, a
-CNode or the machine. -/
-theorem ipcBufferReadsAgree_donateSchedContextInPlace (st : SystemState)
-    (client server : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
-    ipcBufferReadsAgree (donateSchedContextInPlace st client server scId) st := by
-  unfold donateSchedContextInPlace
-  split
-  · exact .refl st
-  rename_i sc _
-  split
-  · exact .refl st
-  rename_i donor _
-  dsimp only
-  by_cases hk : donor.replyObjectCode = 0
-  · rw [if_pos hk]; exact .refl st
-  rw [if_neg hk]
-  split
-  · exact .refl st
-  split
-  · exact .refl st
-  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
-  refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
-  refine (ipcBufferReadsAgree_markKeyChangeParts _ _ _ _ _).trans ?_
-  refine (ipcBufferReadsAgree_markCandidacyGainFor _ _ _).trans ?_
-  have hRV : ∀ (g : Reply → Reply) (o : KernelObject),
-      ipcBufferViewOf (SystemState.mapReplyObject g o) = ipcBufferViewOf o := by
-    intro g o; cases o <;> rfl
-  have U : ∀ (f : SchedContext → SchedContext) (k : SeLe4n.ObjId) (g : Reply → Reply),
-      ipcBufferReadsAgree ((st.updateSchedContext scId f).modifyObject k
-        (SystemState.mapReplyObject g)) st := fun f k g =>
-    (ipcBufferReadsAgree_modifyObject _ _ _ (hRV g)).trans
-      (ipcBufferReadsAgree_updateSchedContext st scId f)
-  split
-  · refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans
-      ((ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans ?_)
-    · exact fun _ => ⟨rfl, rfl⟩
-    · exact fun _ => ⟨rfl, rfl⟩
-    · exact U _ _ _
-  · refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans
-      ((ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans
-        ((ipcBufferReadsAgree_modifyObject _ _ _ (hRV _)).trans ?_))
-    · exact fun _ => ⟨rfl, rfl⟩
-    · exact fun _ => ⟨rfl, rfl⟩
-    · exact U _ _ _
-
 theorem ipcBufferReadsAgree_lendSchedContextInPlace (X : SystemState)
     (donor donee : SeLe4n.ThreadId) (scS : SeLe4n.SchedContextId) (dh rh : CoreId) :
     ipcBufferReadsAgree (lendSchedContextInPlace X donor donee scS dh rh) X :=
-  (ipcBufferReadsAgree_of_offReleaseLinks (migrateSchedContextReplenishment_agree _ scS dh rh)
-    (migrateSchedContextReplenishment_machine _ scS dh rh)).trans
-    (ipcBufferReadsAgree_donateSchedContextInPlace X donor donee scS)
+  ipcBufferReadsAgree_migrateDonateInPlace X donor donee scS dh rh
 
 theorem ReplyRecvArm.ipcBufferReadsAgree_callLend (lends : Bool) (X : SystemState)
     (s tid : SeLe4n.ThreadId) (scS : SeLe4n.SchedContextId) (dh rh : CoreId) : ipcBufferReadsAgree (ReplyRecvArm.callLend lends X s tid scS dh rh) X := by
