@@ -33,8 +33,10 @@ open SeLe4n.Model
 /-- The code of a refusal with discriminant `d` for continuation `kind`.  Out
 of line, so its arithmetic is compiled once rather than at every refusal site
 of every arm (each `Nat` addition and multiplication is a bignum-capable site,
-`SeLe4n.Testing.NoAllocationCensus`). -/
-@[noinline] def entryReportCode (kind d : Nat) : Nat :=
+`SeLe4n.Testing.NoAllocationCensus`).  Never extracted: a call with literal
+arguments would otherwise become a module constant built at boot, one per
+refusal kind, each kept in the linked image. -/
+@[noinline, never_extract] def entryReportCode (kind d : Nat) : Nat :=
   kind + 4 * (d + 1)
 
 /-- The code of a refusal with `e` for continuation `kind`. -/
