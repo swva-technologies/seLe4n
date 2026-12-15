@@ -384,7 +384,7 @@ theorem donationOfBindings_of_lends {ct rt : TCB} (h : callDonatesNothing ct rt 
 /-- **The donating take that succeeds, delivered**: as
 `receiveCallTake_delivered_ok` for a caller whose call lends its context to the
 receiver (`callLendsNothing` false), asking only the caller's shape, that the
-receiver is another thread that has a TCB, and a short frame.  Each write the
+receiver has a TCB, and a short frame.  Each write the
 specification made succeeded, so the take is the written take
 (`receiveCallTake_ok_eq`) and the donation is the in-place lend
 (`applyRendezvousCallDonation_ok_lend`); no slot guard is asked. -/
@@ -394,7 +394,7 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hNC : callerLinksReply sTcb true = true)
     (hDL : callLendsNothing st receiver sTcb = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hS : BlockedSenderShort st endpointId s sTcb len)
@@ -425,7 +425,7 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
     rw [hTC] at h1
     simp only [Prod.mk.injEq, Except.ok.injEq] at h1
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
-    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes, hRS⟩ :=
       receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
     subst hS0
     have hSRes : d0.isReserved = false := by
@@ -563,7 +563,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hNC : callerLinksReply sTcb true = true)
     (hDL : callLendsNothing st receiver sTcb = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hF : sTcb.ipcFaultSend = false)
@@ -603,7 +603,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
     rw [hTC] at h1
     simp only [Prod.mk.injEq, Except.ok.injEq] at h1
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
-    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes, hRS⟩ :=
       receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
     subst hS0
     have hSRes : d0.isReserved = false := by
@@ -688,7 +688,7 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hNC : callerLinksReply sTcb true = true)
     (hDL : callLendsNothing st receiver sTcb = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
@@ -721,7 +721,7 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     rw [hTC] at h1
     simp only [Prod.mk.injEq, Except.ok.injEq] at h1
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
-    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes, hRS⟩ :=
       receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
     subst hS0
     have hSRes : d0.isReserved = false := by

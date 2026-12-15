@@ -199,7 +199,7 @@ theorem storeReceiveCallReady_ready_of_tcb (st : SystemState) (endpointId : SeLe
 /-- **The fault take that succeeds, delivered**: the
 caller popped, blocked on the reply and linked, the rendezvous handing off no
 SchedContext and running the receiver's priority walk, then the fault written
-from the caller's fault words (`performFaultReceiveDelivered`), asking only the caller's shape, that the receiver is another thread and that
+from the caller's fault words (`performFaultReceiveDelivered`), asking only the caller's shape and that
 the take lends no SchedContext; every slot fact the in-place guard asked
 follows from the specification's success (`receiveCallTake_ok_eq`). -/
 theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.ObjId)
@@ -208,7 +208,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hNC : callerLinksReply sTcb true = true)
     (hDN : callLendsNothing st receiver sTcb = true)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
@@ -239,7 +239,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     rw [hTC] at h1
     simp only [Prod.mk.injEq, Except.ok.injEq] at h1
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
-    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes, hRS⟩ :=
       receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
     subst hS0
     have hSRes : d0.isReserved = false := by

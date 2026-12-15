@@ -437,7 +437,7 @@ theorem receiveCallLongTake_delivered_ok (st S1 S2 : SystemState) (endpointId : 
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hNC : callerLinksReply sTcb true = true)
     (hDN : callLendsNothing st receiver sTcb = true)
     (hF : sTcb.ipcFaultSend = false)
     (hR : registerRoutedSyscall
@@ -474,7 +474,7 @@ theorem receiveCallLongTake_delivered_ok (st S1 S2 : SystemState) (endpointId : 
     rw [hTC] at h1
     simp only [Prod.mk.injEq, Except.ok.injEq] at h1
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
-    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes, hRS⟩ :=
       receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
     subst hS0
     have hSRes : d0.isReserved = false := by
@@ -742,8 +742,8 @@ theorem receiveCallTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     rw [Architecture.regMessageFrameW_eq]
 
 /-- **The linked take that succeeds, delivered**: as
-`receiveCallTake_delivered`, asking only the caller's shape, that the receiver
-is another thread and that the take lends no SchedContext (read on the entry
+`receiveCallTake_delivered`, asking only the caller's shape and that the
+take lends no SchedContext (read on the entry
 state); every slot fact the in-place guard asked follows from the
 specification's success (`receiveCallTake_ok_eq`). -/
 theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.ObjId)
@@ -752,7 +752,7 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hNC : callerLinksReply sTcb true = true)
     (hDN : callLendsNothing st receiver sTcb = true)
     (hS : BlockedSenderShort st endpointId s sTcb len)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
@@ -781,7 +781,7 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
     rw [hTC] at h1
     simp only [Prod.mk.injEq, Except.ok.injEq] at h1
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
-    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes, hRS⟩ :=
       receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
     subst hS0
     have hSRes : d0.isReserved = false := by

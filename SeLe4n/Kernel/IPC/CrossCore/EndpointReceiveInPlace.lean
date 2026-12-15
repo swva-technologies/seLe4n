@@ -991,7 +991,8 @@ def receiveCallTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
 /-- **A receive that takes a caller it links to the reply and succeeds wrote
 the linked take in place** (`receiveCallTakeState`): no in-place guard is asked,
 as `receiveTake_ok_eq`; the link's success says the reply was free and the
-caller held no reply object. -/
+caller held no reply object, and the refusal of the receiver itself says the
+caller is another thread. -/
 theorem receiveCallTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
     {ep : Endpoint} {receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     {core : CoreId} {s d : SeLe4n.ThreadId} {sTcb : TCB} {sgi : Option (CoreId × SgiKind)}
@@ -1001,7 +1002,7 @@ theorem receiveCallTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
     (h : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S, .ok (d, sgi))) :
     d = s ∧ sgi = none ∧ S = receiveCallTakeState st endpointId s sTcb receiver rid ∧
       (∃ t, lookupTcb (storePopHead st endpointId false s sTcb.queueNext) s = some t) ∧
-      receiver.isReserved = false := by
+      receiver.isReserved = false ∧ receiver ≠ s := by
   unfold endpointReceiveDualOnCore at h
   rw [hE] at h
   simp only [hH] at h
@@ -1022,6 +1023,7 @@ theorem receiveCallTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
           cases sTcb.ipcCanGrant <;> cases sTcb.ipcCanGrantReply <;> simp)] at h
     split at h
     · cases h
+    rename_i hA
     split at h
     · cases h
     · rename_i S2 hS2
@@ -1039,7 +1041,7 @@ theorem receiveCallTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
           have eL := linkCallerReply_ok_written hL
           have e4 := modifyTcb_ok_eq hS4
           subst e2 eL e4
-          exact ⟨rfl, rfl, rfl, l2, hRR⟩
+          exact ⟨rfl, rfl, rfl, l2, hRR, fun e => hA (by simp [e])⟩
         · cases h
 
 /-- **The linked take keeps every thread's SchedContext binding**: no write
@@ -1100,8 +1102,7 @@ theorem receiveCallTakeState_callerBlocked (st : SystemState) (endpointId : SeLe
   simp [callCallerTcb]
 
 /-- **The linked take that succeeds is the written take**: asking only the
-caller's shape, that the receiver is another thread and that the
-specification's receive succeeded (`hD`), the receive is the written take
+caller's shape and that the specification's receive succeeded (`hD`), the receive is the written take
 (`receiveCallTake_ok_eq`), the caller is left blocked on the reply, every
 thread keeps its SchedContext binding, and both threads are unreserved. -/
 theorem receiveCallTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
@@ -1109,7 +1110,7 @@ theorem receiveCallTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId
     (s d0 : SeLe4n.ThreadId) (sTcb : TCB) (sgi0 : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hNC : callerLinksReply sTcb true = true) (hRS : receiver ≠ s)
+    (hNC : callerLinksReply sTcb true = true)
     (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0))) :
     let S4 := receiveCallTakeState st endpointId s sTcb receiver rid
     endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S4, .ok (s, none)) ∧
@@ -1117,12 +1118,12 @@ theorem receiveCallTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId
       (S4.getTcb? s).map TCB.schedContextBinding = (st.getTcb? s).map TCB.schedContextBinding ∧
       (S4.getTcb? receiver).map TCB.schedContextBinding =
         (st.getTcb? receiver).map TCB.schedContextBinding ∧
-      s.isReserved = false ∧ receiver.isReserved = false := by
+      s.isReserved = false ∧ receiver.isReserved = false ∧ receiver ≠ s := by
   intro S4
   have hEp : st.getEndpoint? endpointId = some ep :=
     (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
   have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  obtain ⟨rfl, rfl, hS0, ⟨t0, hP⟩, hRRes⟩ :=
+  obtain ⟨rfl, rfl, hS0, ⟨t0, hP⟩, hRRes, hRS⟩ :=
     receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hD
   have hSRes : d0.isReserved = false := by
     unfold lookupTcb at hP; cases h : d0.isReserved <;> simp_all
@@ -1130,7 +1131,8 @@ theorem receiveCallTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId
     receiveCallTakeState_callerBlocked st endpointId d0 sTcb receiver rid t0
       (getTcb?_of_lookupTcb _ _ _ hP) hRS,
     receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid d0,
-    receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid receiver, hSRes, hRRes⟩
+    receiveCallTakeState_bindings st endpointId d0 sTcb receiver rid receiver, hSRes, hRRes,
+    hRS⟩
 
 /-- **The receive's take of a queued caller, in place**: under
 `receiveCallTakesInPlace` the specification's receive commits
