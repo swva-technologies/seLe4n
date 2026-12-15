@@ -49,8 +49,10 @@ delivered**: the caller popped, blocked on the reply and linked, the receiver
 made ready holding no message, the caller's context donated to the receiver,
 its replenishment migrated from `donorHome` to `doneeHome`, the receiver's
 priority walk, then the caller's inline words, read from its saved registers
-`rf`, written into the receiver's saved registers. -/
-@[noinline] def performReceiveCallDonatingDelivered (st : SystemState)
+`rf`, written into the receiver's saved registers. The proofs'
+form: the compiled take runs `performReceiveCallLending`, one body for both values of its
+lend flag. -/
+noncomputable def performReceiveCallDonatingDelivered (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome : CoreId) (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
@@ -539,8 +541,10 @@ theorem ipcBufferReadsAgree_migrateDonateInPlace (X : SystemState)
 /-- **The receive's take of a blocked long caller that lends, delivered**:
 `performReceiveCallDeliveredLong` with the caller's context lent to the
 receiver in place between the caller's link and the receiver's priority walk
-(`performReceiveCallDonatingDelivered`'s lend). -/
-@[noinline] def performReceiveCallDonatingDeliveredLong (st : SystemState)
+(`performReceiveCallDonatingDelivered`'s lend). The proofs'
+form: the compiled take runs `performReceiveCallLendingLong`, one body for both values of its
+lend flag. -/
+noncomputable def performReceiveCallDonatingDeliveredLong (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
@@ -665,8 +669,10 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
 
 /-- **The receive's take of a queued fault that lends, delivered**:
 `performFaultReceiveDelivered` with the caller's context lent to the receiver
-in place between the caller's link and the receiver's priority walk. -/
-@[noinline] def performFaultReceiveDonatingDelivered (st : SystemState)
+in place between the caller's link and the receiver's priority walk. The proofs'
+form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
+lend flag. -/
+noncomputable def performFaultReceiveDonatingDelivered (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
@@ -779,3 +785,143 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
             (ipcStateHolds.of_carried (donateSchedContextInPlace_ipcStateCarried _ _ _ _)
               (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 sTcb rt hRTo
                 hRS))))).symm
+
+/-! ## One take for the lending and the non-lending caller
+
+The take of a caller blocked on its linked reply is one body whether or not
+the call lends its context: `lend` decides only whether the lend and the
+replenishment's migration run between the caller's link and the receiver's
+priority walk.  The two specification-shaped forms above are its two values
+(`performReceiveCallLending_false`, `performReceiveCallLending_true`), so the
+compiled kernel carries each body once. -/
+
+/-- **The receive's take of a linked caller within the inline words,
+delivered, lending or not**: `performReceiveCallDelivered` where `lend` is
+false, `performReceiveCallDonatingDelivered` where it is true. -/
+@[noinline] def performReceiveCallLending (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
+    (donorHome doneeHome : CoreId) (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (lend : Bool) : SystemState :=
+  let X := storeReceiveCallReady st endpointId s nextCode receiver rid
+  let Y := (PriorityInheritance.propagatePipChainCrossCore
+      (if lend then
+        migrateSchedContextReplenishment (donateSchedContextInPlace X s receiver scId) scId
+          donorHome doneeHome
+       else X) receiver core).1
+  writeDeliveredFrameIfReady Y receiver
+    (Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout rf len badgeWord badged)
+    (fun _ => Y.mapTcbInPlace receiver (holdMessage
+      { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout rf len,
+        badge := SeLe4n.Badge.opt badgeWord badged }))
+
+/-- The non-lending value of the linked take is `performReceiveCallDelivered`. -/
+theorem performReceiveCallLending_false (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
+    performReceiveCallLending st endpointId s nextCode receiver rid scId donorHome doneeHome
+        core rf len badgeWord badged false =
+      performReceiveCallDelivered st endpointId s nextCode receiver rid core rf len badgeWord
+        badged := by
+  unfold performReceiveCallLending performReceiveCallDelivered
+  rfl
+
+/-- The lending value of the linked take is
+`performReceiveCallDonatingDelivered`. -/
+theorem performReceiveCallLending_true (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
+    performReceiveCallLending st endpointId s nextCode receiver rid scId donorHome doneeHome
+        core rf len badgeWord badged true =
+      performReceiveCallDonatingDelivered st endpointId s nextCode receiver rid scId donorHome
+        doneeHome core rf len badgeWord badged := by
+  unfold performReceiveCallLending performReceiveCallDonatingDelivered
+  rfl
+
+/-- **The receive's take of a linked long caller, delivered, lending or
+not**: `performReceiveCallDeliveredLong` where `lend` is false,
+`performReceiveCallDonatingDeliveredLong` where it is true. -/
+@[noinline] def performReceiveCallLendingLong (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
+    (donorHome doneeHome core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (lend : Bool) : SystemState :=
+  let X := storeReceiveCallReady st endpointId s nextCode receiver rid
+  deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
+      (if lend then
+        migrateSchedContextReplenishment (donateSchedContextInPlace X s receiver scId) scId
+          donorHome doneeHome
+       else X) receiver core).1 receiver
+    SeLe4n.arm64DefaultLayout rf len s badgeWord badged 0
+
+/-- The non-lending value of the linked long take is
+`performReceiveCallDeliveredLong`. -/
+theorem performReceiveCallLendingLong_false (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
+    performReceiveCallLendingLong st endpointId s nextCode receiver rid scId donorHome
+        doneeHome core rf len badgeWord badged false =
+      performReceiveCallDeliveredLong st endpointId s nextCode receiver rid core rf len
+        badgeWord badged := by
+  unfold performReceiveCallLendingLong performReceiveCallDeliveredLong
+  rfl
+
+/-- The lending value of the linked long take is
+`performReceiveCallDonatingDeliveredLong`. -/
+theorem performReceiveCallLendingLong_true (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
+    performReceiveCallLendingLong st endpointId s nextCode receiver rid scId donorHome
+        doneeHome core rf len badgeWord badged true =
+      performReceiveCallDonatingDeliveredLong st endpointId s nextCode receiver rid scId
+        donorHome doneeHome core rf len badgeWord badged := by
+  unfold performReceiveCallLendingLong performReceiveCallDonatingDeliveredLong
+  rfl
+
+/-- **The receive's take of a queued fault, delivered, lending or not**:
+`performFaultReceiveDelivered` where `lend` is false,
+`performFaultReceiveDonatingDelivered` where it is true. -/
+@[noinline] def performFaultReceiveLending (st : SystemState)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
+    (donorHome doneeHome core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
+    (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
+    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (lend : Bool) : SystemState :=
+  let X := storeReceiveCallReady st endpointId s nextCode receiver rid
+  deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
+      (if lend then
+        migrateSchedContextReplenishment (donateSchedContextInPlace X s receiver scId) scId
+          donorHome doneeHome
+       else X) receiver core).1 receiver
+    badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7
+
+/-- The non-lending value of the fault take is `performFaultReceiveDelivered`. -/
+theorem performFaultReceiveLending_false (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool) (w0 w1 lk : UInt64)
+    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) :
+    performFaultReceiveLending st endpointId s nextCode receiver rid scId donorHome doneeHome
+        core badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 false =
+      performFaultReceiveDelivered st endpointId s nextCode receiver rid core badgeWord badged
+        k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 := by
+  unfold performFaultReceiveLending performFaultReceiveDelivered
+  rfl
+
+/-- The lending value of the fault take is
+`performFaultReceiveDonatingDelivered`. -/
+theorem performFaultReceiveLending_true (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool) (w0 w1 lk : UInt64)
+    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) :
+    performFaultReceiveLending st endpointId s nextCode receiver rid scId donorHome doneeHome
+        core badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 true =
+      performFaultReceiveDonatingDelivered st endpointId s nextCode receiver rid scId donorHome
+        doneeHome core badgeWord badged k flag w0 w1 lk ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 := by
+  unfold performFaultReceiveLending performFaultReceiveDonatingDelivered
+  rfl

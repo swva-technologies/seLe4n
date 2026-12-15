@@ -5182,9 +5182,8 @@ registers, or a sender blocked delivering a fault whose words carry none (the
 empty frame).  The frame decides only the words; how the sender is handled is
 decided by its state, as the specification decides it: a plain sender is made
 ready (`performReceiveDelivered`), a caller linked to the reply object is
-blocked on it (`performReceiveCallDelivered`, or
-`performReceiveCallDonatingDelivered` where its call lends its SchedContext to
-the receiver, `callLendsNothing`), and a caller linked to no reply is left
+blocked on it (`performReceiveCallLending`, whose lend flag is set where its
+call lends its SchedContext to the receiver, `callLendsNothing`), and a caller linked to no reply is left
 `Inactive` (`performReceiveCallNoLinkDelivered`). -/
 @[inline] def endpointReceiveTakeShortG {β : Type} (done : SystemState → β)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
@@ -5200,14 +5199,14 @@ the receiver, `callLendsNothing`), and a caller linked to no reply is left
     | some rid =>
       if callerLinksReply sTcb true then
         if callLendsNothing st tid sTcb then
-          done (performReceiveCallDelivered st epId s sTcb.queueNextCode tid rid
-            executingCore sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge)
-            sTcb.ipcBadged)
+          done (performReceiveCallLending st epId s sTcb.queueNextCode tid rid ⟨0⟩
+            executingCore executingCore executingCore sTcb.registerContext len
+            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged false)
         else
-          done (performReceiveCallDonatingDelivered st epId s sTcb.queueNextCode tid rid
+          done (performReceiveCallLending st epId s sTcb.queueNextCode tid rid
             ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
             (determineTargetCore st tid) executingCore sTcb.registerContext len
-            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged true)
       else
         let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
           len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -5224,7 +5223,7 @@ capability-free send or call past the inline registers whose overflow slots all
 read: as `endpointReceiveTakeShortG`, the frame decides only the words and the
 sender's state decides its handling -- made ready
 (`performReceiveDeliveredLong`), blocked on the linked reply
-(`performReceiveCallDeliveredLong`) or left `Inactive`
+(`performReceiveCallLendingLong`, lending or not) or left `Inactive`
 (`performReceiveCallNoLinkDeliveredLong`), the overflow words copied between
 the IPC buffers. -/
 @[inline] def endpointReceiveTakeLongG {β : Type} (done : SystemState → β)
@@ -5244,12 +5243,13 @@ the IPC buffers. -/
     | some rid =>
       if callerLinksReply sTcb true then
         if callLendsNothing st tid sTcb then
-          done (performReceiveCallDeliveredLong st epId s sTcb.queueNextCode tid rid
-            executingCore rf len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+          done (performReceiveCallLendingLong st epId s sTcb.queueNextCode tid rid ⟨0⟩
+            executingCore executingCore executingCore rf len
+            (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged false)
         else
-          done (performReceiveCallDonatingDeliveredLong st epId s sTcb.queueNextCode tid rid
+          done (performReceiveCallLendingLong st epId s sTcb.queueNextCode tid rid
             ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st tid)
-            executingCore rf len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+            executingCore rf len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged true)
       else
         done (performReceiveCallNoLinkDeliveredLong st epId s sTcb.queueNextCode tid
           len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -5417,7 +5417,7 @@ each of its writes is the written one.  A
 caller blocked by a capability-free call whose SchedContext the take donates to
 a passive receiver (`receiveCallDonatesInPlace`) is taken, donated and
 delivered in place, both home cores read off the pre-state
-(`performReceiveCallDonatingDelivered`, `receiveCallDonatingTake_delivered`).  A
+(`performReceiveCallLending` lending, `receiveCallDonatingTake_delivered`).  A
 caller the receive links to no reply -- its cap grants neither `Grant` nor
 `GrantReply`, or the receive supplies no reply object -- is delivered and left
 `Inactive` in place, as seL4's `receiveIPC` (`callerLinksNoReply`,
@@ -5449,21 +5449,22 @@ Any other rendezvous goes through the specification
               | some rid =>
                 if callerLinksReply sTcb true then
                   if callLendsNothing st tid sTcb then
-                    done (performFaultReceiveDelivered st epId s sTcb.queueNextCode tid rid
-                      executingCore (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
+                    done (performFaultReceiveLending st epId s sTcb.queueNextCode tid rid ⟨0⟩
+                      executingCore executingCore executingCore
+                      (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                       sTcb.faultKind sTcb.faultFlag sTcb.faultWord0 sTcb.faultWord1
                       sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr sTcb.faultSpsr
                       sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
-                      sTcb.faultX5 sTcb.faultX6 sTcb.faultX7)
+                      sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 false)
                   else
-                    done (performFaultReceiveDonatingDelivered st epId s sTcb.queueNextCode tid
+                    done (performFaultReceiveLending st epId s sTcb.queueNextCode tid
                       rid ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
                       (determineTargetCore st tid) executingCore
                       (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
                       sTcb.faultKind sTcb.faultFlag sTcb.faultWord0 sTcb.faultWord1
                       sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr sTcb.faultSpsr
                       sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
-                      sTcb.faultX5 sTcb.faultX6 sTcb.faultX7)
+                      sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 true)
                 else
                   done (performFaultReceiveNoLinkDelivered st epId s sTcb.queueNextCode tid
                     (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind
@@ -5675,7 +5676,7 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
             · cases h
             · rename_i S2 h2
               cases h
-              rw [receiveCallTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d sTcb
+              rw [performReceiveCallLending_false, receiveCallTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d sTcb
                 len summary sgi hE hH hT' hNC hDN hS h1 h2]
           · cases h
         · next hDL =>
@@ -5688,7 +5689,7 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
             · cases h
             · rename_i S2 h2
               cases h
-              rw [receiveCallDonatingTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
+              rw [performReceiveCallLending_true, receiveCallDonatingTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
                 sTcb len summary sgi hE hH hT' hNC (by simpa using hDL) hRx hS h1 h2]
           · cases h
       · next hG =>
@@ -5780,7 +5781,7 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
             · cases h
             · rename_i S2 h2
               cases h
-              rw [receiveCallLongTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
+              simp only [performReceiveCallLendingLong_false]; rw [receiveCallLongTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
                 sTcb capAddr mi summary sgi hE hH hT' hNC hDN hF hR hRead h1 h2]
           · cases h
         · next hDL =>
@@ -5793,7 +5794,7 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
             · cases h
             · rename_i S2 h2
               cases h
-              rw [receiveCallDonatingLongTake_delivered_ok st S1 S2 epId ep tid rid
+              simp only [performReceiveCallLendingLong_true]; rw [receiveCallDonatingLongTake_delivered_ok st S1 S2 epId ep tid rid
                 executingCore s d sTcb capAddr mi summary sgi hE hH hT' hNC
                 (by simpa using hDL) hRx hF hR hRead h1 h2]
           · cases h
@@ -6095,7 +6096,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                     · cases h
                     · rename_i S2 h2
                       cases h
-                      rw [receiveFaultTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
+                      rw [performFaultReceiveLending_false, receiveFaultTake_delivered_ok st S1 S2 epId ep tid rid executingCore s d
                         sTcb f summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
                         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hDN hF hf h1 h2]
                   · cases h
@@ -6109,7 +6110,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                     · cases h
                     · rename_i S2 h2
                       cases h
-                      rw [receiveFaultDonatingTake_delivered_ok st S1 S2 epId ep tid rid
+                      rw [performFaultReceiveLending_true, receiveFaultDonatingTake_delivered_ok st S1 S2 epId ep tid rid
                         executingCore s d sTcb f summary sgi
                         ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
                         ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC

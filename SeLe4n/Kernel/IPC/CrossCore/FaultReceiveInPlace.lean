@@ -155,8 +155,10 @@ theorem receiveCallTakeState_eq_hold (st : SystemState) (endpointId : SeLe4n.Obj
 /-- **The receive's take of a queued fault, delivered**: the caller popped,
 blocked on the reply and linked, the receiver made ready holding no message,
 the receiver's priority walk, then the fault delivered in place from the
-caller's fault words (`deliverFaultFrame`), read before any write. -/
-@[noinline] def performFaultReceiveDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
+caller's fault words (`deliverFaultFrame`), read before any write. The proofs'
+form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
+lend flag. -/
+noncomputable def performFaultReceiveDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool)
     (w0 w1 : UInt64) (lk : UInt64) (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) :

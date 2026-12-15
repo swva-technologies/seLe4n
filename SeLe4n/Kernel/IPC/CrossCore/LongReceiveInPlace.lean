@@ -418,8 +418,10 @@ popped, blocked on the reply and linked, the receiver made ready holding no
 message, the receiver's priority walk, then the caller's inline words (read
 from its saved registers `rf` before any write) written into the receiver's
 saved registers and its overflow words copied from its IPC buffer into the
-receiver's (`deliverLongSendFrame`). -/
-@[noinline] def performReceiveCallDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
+receiver's (`deliverLongSendFrame`). The proofs'
+form: the compiled take runs `performReceiveCallLendingLong`, one body for both values of its
+lend flag. -/
+noncomputable def performReceiveCallDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge)
     (badged : Bool) : SystemState :=
@@ -567,8 +569,10 @@ delivered**: the caller popped, blocked on the reply and linked, the receiver
 made ready holding no message, the receiver's priority walk, then the
 caller's inline words, read from its saved registers `rf`, written into the
 receiver's saved registers (`writeDeliveredFrameIfReady`).  No message is
-built on the path a ready receiver takes. -/
-@[noinline] def performReceiveCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
+built on the path a ready receiver takes. The proofs'
+form: the compiled take runs `performReceiveCallLending`, one body for both values of its
+lend flag. -/
+noncomputable def performReceiveCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge)
     (badged : Bool) : SystemState :=
