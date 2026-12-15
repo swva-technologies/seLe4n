@@ -1,3 +1,43 @@
+## v0.37.155 — Receive leg checked first; entry report code computed once (WS-SX SX53.3)
+
+The receive path's first checks-first part (the owner's card of 2026-12-13,
+"Checks-first, continuations as fallback"), rebased onto the sentinel link
+codes, plus one more sentinel-row fix. Census bignum sites 7,502 → 6,810,
+fresh 1,014 → 975; state holds 2,361 → 2,053. One new bignum row
+(`entryReportCode`, 3 sites, accepted on the owner's card of 2026-12-15) that
+leaves with the fixed-width words row; every other pin shrinks.
+
+- **Entry report code out of line.** `entryReportCode kind d = kind + 4 *
+  (d + 1)` is one `@[noinline]` function, so the report word is computed in
+  one place instead of at about 500 inlined sites.
+- **Refusals read before writes.** Each step of the receive leg gets a refusal
+  reader over the state it is handed, proved to answer exactly as the step
+  refuses: the dual-queue pop and enqueue and the reply link
+  (`IPC/DualQueue/Refusal.lean`), the call donation, the donation return and
+  the held pop (`IPC/Operations/DonationRefusal.lean`), the per-core receive
+  with its pre-receive cleanup (`IPC/CrossCore/ReceiveRefusal.lean`), the
+  rendezvous hand-off's donation (`ReceiveHandoffRefusal.lean`), the whole leg
+  (`receiveLeg_refusal`, `ReceiveLegRefusal.lean`) and the leg after seL4's
+  context return, read off the entry state (`receiveLegRefusal?_returned`,
+  `ReceiveReturnRefusal.lean`). Each reader is unconditional: frame lemmas
+  show what each write keeps of what the later steps read.
+- **The compiled receive leg checks first.** `endpointReceiveLegR_checked`:
+  the leg refuses as `receiveLegRefusal?` reads, carrying the state it was
+  handed, and otherwise answers the written leg
+  (`endpointReceiveLegW`). The take is one generic body
+  (`endpointReceiveTakeG`) compiled once out of line as
+  `endpointReceiveTakePerform`, which returns the state alone. The returned
+  receive reads its refusal first (`receiveReturnedLegRefusal?`), then runs
+  the return and the leg (`endpointReceiveReturnedRendezvousPerform`), so the
+  arm no longer holds the state across the return.
+  `endpointReceiveReturnedRendezvousR`'s out-of-line copy and its pins are
+  gone.
+- **Reply links never name reply id 0.** The reply link refuses a reserved
+  reply id (`linkCallerReply` reads `r.isFree && !rid.isReserved`), as the
+  other links of the sentinel row do.
+- `storedState` and `storeObject_eq_storedState` now live once in
+  `Model/StoredState.lean`, shared by the retype and the receive refusals.
+
 ## v0.37.154 — Reply frame head and release chain store the context id; literal-tested state decodes (WS-SX SX53.3, sentinel link codes)
 
 The seventh part of the sentinel-link-codes row (the owner's card of
