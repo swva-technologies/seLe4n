@@ -397,4 +397,21 @@ theorem popHead_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {st s : Sy
                   rw [SystemState.updateTcb_eq_of_some (t := nt) hLn, tcbAsQueueHead_eq]
     | _ => cases hPop
 
+
+/-- The thread a successful pop returns is the queue's head. -/
+theorem popHead_ok_head {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {st s : SystemState}
+    {ep : Endpoint} {head : SeLe4n.ThreadId} {ht : TCB}
+    (hE : st.getObject? endpointId = some (.endpoint ep))
+    (hPop : endpointQueuePopHead endpointId isReceiveQ st = .ok (head, ht, s)) :
+    (if isReceiveQ then ep.receiveQ else ep.sendQ).head = some head := by
+  unfold endpointQueuePopHead at hPop
+  rw [hE] at hPop
+  simp only [] at hPop
+  generalize (if isReceiveQ then ep.receiveQ else ep.sendQ) = q at hPop ⊢
+  cases hH : q.head with
+  | none => rw [hH] at hPop; cases hPop
+  | some tid =>
+    rw [hH] at hPop; simp only [] at hPop
+    repeat' (first | split at hPop | (cases hPop; rfl) | cases hPop)
+
 end SeLe4n.Kernel

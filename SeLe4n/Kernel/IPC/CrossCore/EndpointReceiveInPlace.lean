@@ -143,6 +143,50 @@ theorem receiveTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (ep :
       (hL3 hLR)
   rw [hM4]
 
+/-- **A receive that takes a blocked plain sender and succeeds wrote the take
+in place**: the sender popped, made ready and woken, then the receiver made
+ready holding the sender's message, each write in the specification's order.
+No guard is asked: every write the specification made succeeded, so each one
+is the thread's rewrite in place, and a receiver that aliases the sender or its
+successor is written as the specification writes it. -/
+theorem receiveTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId} {ep : Endpoint}
+    {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {core : CoreId}
+    {s d : SeLe4n.ThreadId} {sTcb : TCB} {sgi : Option (CoreId × SgiKind)}
+    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendQ.head = some s)
+    (hT : st.getTcb? s = some sTcb)
+    (hNC : (match sTcb.ipcState with | .blockedOnCall _ => true | _ => false) = false)
+    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    let P := storePopHead st endpointId false s sTcb.queueNext
+    let W := wakeThread (P.updateTcb s receiverReady) s core
+    d = s ∧ sgi = W.2 ∧
+      S = W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb)) := by
+  intro P W
+  unfold endpointReceiveDualOnCore at h
+  rw [hE] at h
+  simp only [hH] at h
+  split at h
+  · cases h
+  · rename_i s' t' P' hPop
+    obtain ⟨hT', hP'⟩ := popHead_ok_eq hPop
+    have hs : s' = s := by
+      have := popHead_ok_head ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hPop
+      simp only [Bool.false_eq_true, ↓reduceIte, hH] at this
+      exact (Option.some.inj this).symm
+    subst hs
+    rw [hT] at hT'; cases hT'
+    subst hP'
+    rw [if_neg (by revert hNC; cases sTcb.ipcState <;> simp)] at h
+    split at h
+    · cases h
+    · rename_i S2 hS2
+      split at h
+      · rename_i S4 hS4
+        cases h
+        have e2 := modifyTcb_ok_eq hS2
+        subst e2
+        exact ⟨rfl, rfl, modifyTcb_ok_eq hS4⟩
+      · cases h
+
 /-- **What a sender blocked by a routed capability-free send holds**: it asks
 to transfer no capability, and its message is the inline words of its saved
 frame under the badge its capability carried. -/
