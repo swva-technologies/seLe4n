@@ -30,14 +30,23 @@ open SeLe4n.Model
 /-- The code of a committed result for continuation `kind`. -/
 @[inline] def entryReportOk (kind : Nat) : Nat := kind
 
+/-- The code of a refusal with discriminant `d` for continuation `kind`.  Out
+of line, so its arithmetic is compiled once rather than at every refusal site
+of every arm (each `Nat` addition and multiplication is a bignum-capable site,
+`SeLe4n.Testing.NoAllocationCensus`).  Never extracted: a call with literal
+arguments would otherwise become a module constant built at boot, one per
+refusal kind, each kept in the linked image. -/
+@[noinline, never_extract] def entryReportCode (kind d : Nat) : Nat :=
+  kind + 4 * (d + 1)
+
 /-- The code of a refusal with `e` for continuation `kind`. -/
 @[inline] def entryReportError (kind : Nat) (e : KernelError) : Nat :=
-  kind + 4 * (e.toDiscriminant + 1)
+  entryReportCode kind e.toDiscriminant
 
 theorem entryReportError_lt {kind : Nat} (hk : kind < 4) (e : KernelError) :
     entryReportError kind e < entryReportBase := by
   have := KernelError.toDiscriminant_lt e
-  unfold entryReportError entryReportBase
+  unfold entryReportError entryReportCode entryReportBase
   unfold KernelError.kernelErrorEncodingBound at this
   omega
 
@@ -138,7 +147,7 @@ theorem liftReport_ofPayloadWords {β : Type}
 private theorem entryReportError_div (kind : Nat) (hk : kind < 4) (e : KernelError) :
     entryReportError kind e / 4 - 1 = e.toDiscriminant ∧ entryReportError kind e % 4 = kind ∧
       ¬ entryReportError kind e < 4 := by
-  unfold entryReportError
+  unfold entryReportError entryReportCode
   omega
 
 private theorem entryReportOutcomeW_pushError {β : Type} (kGenOk kResOk : SystemState → β)
@@ -383,7 +392,7 @@ theorem liftReport_replyLookupRefusalW {β : Type} (names : Bool) (tid : SeLe4n.
 payload words, as `entryReportPushError` pushes an error with those words. -/
 @[inline] def entryReportPushErrorW (kind d : Nat) (w0 w1 w2 w3 w4 : UInt64)
     (s : SystemState) : SystemState :=
-  s.pushEntryReport (kind + 4 * (d + 1)) w0 w1 w2 w3 w4
+  s.pushEntryReport (entryReportCode kind d) w0 w1 w2 w3 w4
 
 /-- An operand arm's result, its halves pushed as words, is `entryReportResolved`. -/
 theorem liftReport_entryReportResolved :
