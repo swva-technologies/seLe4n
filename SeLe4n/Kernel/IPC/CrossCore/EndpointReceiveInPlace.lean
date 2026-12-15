@@ -868,21 +868,21 @@ and that the specification's receive succeeded (`receiveTake_ok_take`); the
 receiver may be the sender. -/
 theorem receiveTake_delivered_of_message_ok (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
-    (core : CoreId) (s d0 : SeLe4n.ThreadId) (sTcb : TCB) (mi : MessageInfo)
+    (core : CoreId) (s d0 : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat)
     (sgi0 : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : senderNotCaller sTcb = true)
     (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0)))
-    (hMsgs : ∀ X : SystemState, blockedSenderMessage X s sTcb =
+    (hMsg : blockedSenderMessage (storePopHead st endpointId false s sTcb.queueNext) s sTcb =
       { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout
-          sTcb.registerContext mi.length,
+          sTcb.registerContext len,
         badge := sTcb.ipcBadgeView }) :
     let P := storePopHead st endpointId false s sTcb.queueNext
     let W := wakeThread (P.updateTcb s receiverReady) s core
     let S4 := W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb))
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
-      mi.length sTcb.ipcBadgeView
+      len sTcb.ipcBadgeView
     endpointReceiveDualOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
       applyReceiveRendezvousHandoff S4 receiver s core = .ok S4 ∧
       Architecture.stageDeliveredMessage S4
@@ -893,7 +893,6 @@ theorem receiveTake_delivered_of_message_ok (st S0 : SystemState) (endpointId : 
   obtain ⟨hTake, hDQ, rt, hWr⟩ := receiveTake_ok_take st S0 endpointId ep receiver replyId core s d0
     sTcb sgi0 hE hH hT hNC hD
   refine ⟨hTake, applyReceiveRendezvousHandoff_of_no_call _ _ _ _ hDQ, ?_⟩
-  have hMsg := hMsgs P
   have hS4 : S4 = (W.1.updateTcb receiver receiverReady).mapTcbInPlace receiver
       (holdMessage (blockedSenderMessage P s sTcb)) := by
     show W.1.updateTcb receiver _ = _
