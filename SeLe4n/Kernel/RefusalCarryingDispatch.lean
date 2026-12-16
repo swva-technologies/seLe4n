@@ -148,8 +148,8 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- `clearWokenReceiverStash` as the pure update it is: its one write is a
-store, which cannot fail. -/
-def clearWokenReceiverStashPure (receiver? : Option SeLe4n.ThreadId) (st : SystemState) :
+store, which cannot fail.  A specification: no compiled arm reaches it. -/
+noncomputable def clearWokenReceiverStashPure (receiver? : Option SeLe4n.ThreadId) (st : SystemState) :
     SystemState :=
   match receiver? with
   | none => st

@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 1953 holds in 797 entries. -/
+/-- 1865 holds in 778 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.append._redArg",
       callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 2 }
@@ -156,10 +156,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Model.storeObjectImpl", count := 16 }
   , { kind := "alias", caller := "SeLe4n.Kernel.donateToSignalled",
       callee := "SeLe4n.Kernel.maybeDonateSchedContext", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointCallCheckedArmGeneralR",
-      callee := "SeLe4n.Kernel.endpointCallCrossCoreDispatchChecked", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointCallCrossCoreDispatchChecked",
-      callee := "SeLe4n.Kernel.endpointFlowGate", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.endpointCallOnCore",
       callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbIpcStateAndMessage.spec_0", count := 4 }
   , { kind := "alias", caller := "SeLe4n.Kernel.endpointCallOnCore",
@@ -194,18 +190,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.removeCallerReplyFrameState", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.endpointReplyOnCoreChecked._redArg",
       callee := "SeLe4n.Model.SystemState.unlinkReplyWaiterImpl", count := 4 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointSendCapsGeneralR",
-      callee := "SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked",
-      callee := "SeLe4n.Kernel.endpointFlowGate", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointSendDualOnCoreImpl",
-      callee := "SeLe4n.Kernel.enqueueRunnableOnCoreImpl", count := 4 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointSendDualOnCoreImpl",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbIpcStateAndMessage.spec_0", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointSendDualOnCoreImpl",
-      callee := "SeLe4n.Kernel.modifyTcbImpl._at_.SeLe4n.Kernel.storeTcbReceiveComplete.spec_0", count := 6 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointSendDualWithCapsOnCore",
-      callee := "SeLe4n.Kernel.receiveTransferCaps", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultDeliverCheckedWords",
       callee := "SeLe4n.Kernel.endpointFlowGate", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultDeliverOnCore",
@@ -693,7 +677,9 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.timeoutThread",
       callee := "SeLe4n.Model.SystemState.unlinkReplyWaiterImpl", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.transferringRoutedArm",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
+      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.transferringRoutedArm",
+      callee := "SeLe4n.Kernel.endpointFlowGate", count := 6 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
       callee := "SeLe4n.Kernel.Architecture.clearIcacheMaintenanceCells", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
@@ -904,15 +890,9 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "«a closure»", count := 2 }
   , { kind := "field", caller := "SeLe4n.Kernel.declassifySignalGeneralR",
       callee := "SeLe4n.Kernel.liftLegacyContext", count := 1 }
-  , { kind := "field", caller := "SeLe4n.Kernel.endpointCallCrossCoreDispatchChecked",
-      callee := "«a closure»", count := 2 }
   , { kind := "field", caller := "SeLe4n.Kernel.endpointReceiveTakePerform",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 2 }
   , { kind := "field", caller := "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR",
-      callee := "«a closure»", count := 2 }
-  , { kind := "field", caller := "SeLe4n.Kernel.endpointSendCapsGeneralR",
-      callee := "«a closure»", count := 4 }
-  , { kind := "field", caller := "SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked",
       callee := "«a closure»", count := 2 }
   , { kind := "field", caller := "SeLe4n.Kernel.extraCapsFailFrom",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
@@ -999,9 +979,9 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "field", caller := "SeLe4n.Kernel.tickClockedState",
       callee := "SeLe4n.tick", count := 1 }
   , { kind := "field", caller := "SeLe4n.Kernel.transferringRoutedArm",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 10 }
+      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 2 }
   , { kind := "field", caller := "SeLe4n.Kernel.transferringRoutedArm",
-      callee := "«a closure»", count := 36 }
+      callee := "«a closure»", count := 18 }
   , { kind := "field", caller := "SeLe4n.Kernel.waitRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "field", caller := "SeLe4n.Platform.Boot.bootEnableInterruptsOp",
@@ -1076,8 +1056,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.endpointQueueRemoveDual", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.donateSchedContext",
       callee := "SeLe4n.Model.storeObjectImpl", count := 5 }
-  , { kind := "state", caller := "SeLe4n.Kernel.endpointCallCheckedArmGeneralR",
-      callee := "SeLe4n.Kernel.endpointCallCrossCoreDispatchChecked", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.endpointCallCrossCoreDispatch",
       callee := "SeLe4n.Kernel.applyCallDonationOnCore", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.endpointCallCrossCoreDispatch",
@@ -1106,20 +1084,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "«a closure»", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.endpointReplyLongGeneralR",
       callee := "SeLe4n.Kernel.overflowRegsFrom", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.endpointSendCapsGeneralR",
-      callee := "SeLe4n.Kernel.endpointFlowGate", count := 2 }
-  , { kind := "state", caller := "SeLe4n.Kernel.endpointSendCapsGeneralR",
-      callee := "SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.endpointSendDualOnCoreImpl",
-      callee := "SeLe4n.Kernel.endpointQueueEnqueue", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.endpointSendDualOnCoreImpl",
-      callee := "SeLe4n.Kernel.endpointQueuePopHead", count := 2 }
-  , { kind := "state", caller := "SeLe4n.Kernel.endpointSendDualOnCoreImpl",
-      callee := "SeLe4n.Kernel.senderFrameDecode", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.endpointSendDualWithCapsOnCore",
-      callee := "SeLe4n.Kernel.receiverCapTarget?", count := 2 }
-  , { kind := "state", caller := "SeLe4n.Kernel.endpointSendDualWithCapsOnCore",
-      callee := "SeLe4n.Kernel.sendCapRequest", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.faultDeliverOnCore",
       callee := "SeLe4n.Kernel.endpointCallCrossCoreDispatch", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.faultEntry",
@@ -1579,9 +1543,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.timeoutThread",
       callee := "SeLe4n.Kernel.abortPendingIpcOnEndpoint", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.transferringRoutedArm",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 12 }
-  , { kind := "state", caller := "SeLe4n.Kernel.transferringRoutedArm",
-      callee := "SeLe4n.Kernel.endpointFlowGate", count := 18 }
+      callee := "SeLe4n.Kernel.endpointFlowGate", count := 3 }
   , { kind := "state", caller := "SeLe4n.Kernel.transferringRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 3 }
   , { kind := "state", caller := "SeLe4n.Kernel.unknownSyscallEntry._redArg",
