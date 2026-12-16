@@ -745,7 +745,7 @@ theorem receiveTakeCapsTransfer_delivered (st : SystemState) (endpointId : SeLe4
 
 /-- **The take of a blocked call that transfers capabilities, delivered**: the
 caller popped and blocked on the reply, the reply object linked, the receiver
-made ready, the transfer in place, with `lend` the caller's context `scId` lent
+made ready, the transfer in place, with `donating` the caller's context `scId` lent
 to the receiver in place on the state the transfer left (migrating its
 replenishments from `donorHome` to `doneeHome`), the receiver's priority walk,
 then the receiver's frame with the transfer's report, its words read from the
@@ -757,12 +757,12 @@ both kinds of call, so the transfer's word reads are compiled once. -/
     (donorHome doneeHome core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (lend : Bool) :
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (donating : Bool) :
     SystemState :=
   let X := storeReceiveCallReady st endpointId s nextCode receiver rid
   capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
     finishCallCaps (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (if lend then
+      (if donating then
         migrateSchedContextReplenishment (donateSchedContextInPlace
           (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
           s receiver scId) scId donorHome doneeHome
@@ -1181,12 +1181,12 @@ overflow words past the inline registers. -/
     (donorHome doneeHome core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (lend : Bool) :
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (donating : Bool) :
     SystemState :=
   let X := storeReceiveCallReady st endpointId s nextCode receiver rid
   capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
     finishCallCapsLong (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (if lend then
+      (if donating then
         migrateSchedContextReplenishment (donateSchedContextInPlace
           (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
           s receiver scId) scId donorHome doneeHome
@@ -5155,7 +5155,7 @@ registers, or a sender blocked delivering a fault whose words carry none (the
 empty frame).  The frame decides only the words; how the sender is handled is
 decided by its state, as the specification decides it: a plain sender is made
 ready (`performReceiveDelivered`), a caller linked to the reply object is
-blocked on it (`performReceiveCallLending`, whose lend flag is set where its
+blocked on it (`performReceiveCallLending`, whose `donating` flag is set where its
 call lends its SchedContext to the receiver, `callLendsNothing`), and a caller linked to no reply is left
 `Inactive` (`performReceiveCallNoLinkDelivered`). -/
 @[inline] def endpointReceiveTakeShortG {β : Type} (done : SystemState → β)

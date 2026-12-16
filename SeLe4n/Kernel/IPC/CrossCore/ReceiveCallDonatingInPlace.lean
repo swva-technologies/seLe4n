@@ -51,7 +51,7 @@ its replenishment migrated from `donorHome` to `doneeHome`, the receiver's
 priority walk, then the caller's inline words, read from its saved registers
 `rf`, written into the receiver's saved registers. The proofs'
 form: the compiled take runs `performReceiveCallLending`, one body for both values of its
-lend flag. -/
+`donating` flag. -/
 noncomputable def performReceiveCallDonatingDelivered (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
@@ -543,7 +543,7 @@ theorem ipcBufferReadsAgree_migrateDonateInPlace (X : SystemState)
 receiver in place between the caller's link and the receiver's priority walk
 (`performReceiveCallDonatingDelivered`'s lend). The proofs'
 form: the compiled take runs `performReceiveCallLendingLong`, one body for both values of its
-lend flag. -/
+`donating` flag. -/
 noncomputable def performReceiveCallDonatingDeliveredLong (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
@@ -671,7 +671,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
 `performFaultReceiveDelivered` with the caller's context lent to the receiver
 in place between the caller's link and the receiver's priority walk. The proofs'
 form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
-lend flag. -/
+`donating` flag. -/
 noncomputable def performFaultReceiveDonatingDelivered (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
@@ -789,23 +789,23 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
 /-! ## One take for the lending and the non-lending caller
 
 The take of a caller blocked on its linked reply is one body whether or not
-the call lends its context: `lend` decides only whether the lend and the
+the call lends its context: `donating` decides only whether the lend and the
 replenishment's migration run between the caller's link and the receiver's
 priority walk.  The two specification-shaped forms above are its two values
 (`performReceiveCallLending_false`, `performReceiveCallLending_true`), so the
 compiled kernel carries each body once. -/
 
 /-- **The receive's take of a linked caller within the inline words,
-delivered, lending or not**: `performReceiveCallDelivered` where `lend` is
+delivered, lending or not**: `performReceiveCallDelivered` where `donating` is
 false, `performReceiveCallDonatingDelivered` where it is true. -/
 @[noinline] def performReceiveCallLending (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome : CoreId) (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (lend : Bool) : SystemState :=
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (donating : Bool) : SystemState :=
   let X := storeReceiveCallReady st endpointId s nextCode receiver rid
   let Y := (PriorityInheritance.propagatePipChainCrossCore
-      (if lend then
+      (if donating then
         migrateSchedContextReplenishment (donateSchedContextInPlace X s receiver scId) scId
           donorHome doneeHome
        else X) receiver core).1
@@ -841,16 +841,16 @@ theorem performReceiveCallLending_true (st : SystemState) (endpointId : SeLe4n.O
   rfl
 
 /-- **The receive's take of a linked long caller, delivered, lending or
-not**: `performReceiveCallDeliveredLong` where `lend` is false,
+not**: `performReceiveCallDeliveredLong` where `donating` is false,
 `performReceiveCallDonatingDeliveredLong` where it is true. -/
 @[noinline] def performReceiveCallLendingLong (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (lend : Bool) : SystemState :=
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (donating : Bool) : SystemState :=
   let X := storeReceiveCallReady st endpointId s nextCode receiver rid
   deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
-      (if lend then
+      (if donating then
         migrateSchedContextReplenishment (donateSchedContextInPlace X s receiver scId) scId
           donorHome doneeHome
        else X) receiver core).1 receiver
@@ -883,17 +883,17 @@ theorem performReceiveCallLendingLong_true (st : SystemState) (endpointId : SeLe
   rfl
 
 /-- **The receive's take of a queued fault, delivered, lending or not**:
-`performFaultReceiveDelivered` where `lend` is false,
+`performFaultReceiveDelivered` where `donating` is false,
 `performFaultReceiveDonatingDelivered` where it is true. -/
 @[noinline] def performFaultReceiveLending (st : SystemState)
     (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
     (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
-    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (lend : Bool) : SystemState :=
+    (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (donating : Bool) : SystemState :=
   let X := storeReceiveCallReady st endpointId s nextCode receiver rid
   deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
-      (if lend then
+      (if donating then
         migrateSchedContextReplenishment (donateSchedContextInPlace X s receiver scId) scId
           donorHome doneeHome
        else X) receiver core).1 receiver

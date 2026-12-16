@@ -353,6 +353,8 @@ def chainNeutralConstructors : List (Name × String) :=
       "links a dequeued caller through `linkCallerReply`; writes no chain field itself")
   , (`SeLe4n.Kernel.endpointReceiveDualOnCore,
       "the per-core spelling of the same receive; same reason")
+  , (`SeLe4n.Kernel.endpointReceiveDualOnCoreImpl,
+      "the per-core receive's compiled copy (`endpointReceiveDualOnCoreImpl_eq`, no assumption); same reason")
   , (`SeLe4n.Kernel.endpointReceiveDualOnCoreChecked,
       "the per-core receive's checks-first form (`endpointReceiveDualOnCore_eq_checked`): its own writes are the in-place take of a sender that is no caller (the pop, the sender woken, the receiver handed the message) and the in-place block (the enqueue, the block, the Reply's `stasherCode`, the stash), no chain field; any other receive runs the specification")
     -- ---------------------------------------------------------------------
@@ -1038,6 +1040,11 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.returnDonatedSchedContextInPlace,
       .states [`SeLe4n.Kernel.returnDonatedSchedContextInPlace_preserves_donationChainWellFormed]
         [`SeLe4n.Kernel.returnDonatedSchedContextInPlace_preserves_lendingLabelsEqual])
+    -- The pop of a context heading no stack, written: where the resolved pop
+    -- succeeds it is that pop's state, so it carries that pop's result.
+  , (`SeLe4n.Kernel.returnDonatedSchedContextNoStack,
+      .states [`SeLe4n.Kernel.returnDonatedSchedContextNoStack_preserves_donationChainWellFormed]
+        [`SeLe4n.Kernel.returnDonatedSchedContextNoStack_preserves_lendingLabelsEqual])
     -- WS-ZA ZA6.34: the pop of a context no thread holds (seL4-MCS's
     -- `reply_pop` after its holder's `schedContext_unbindTCB`), back to the
     -- popped reply's caller: the donation return's stores less the holder's.
@@ -1064,6 +1071,11 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.keepDonatedSchedContextInPlace,
       .states [`SeLe4n.Kernel.keepDonatedSchedContextInPlace_preserves_donationChainWellFormed]
         [`SeLe4n.Kernel.keepDonatedSchedContextInPlace_preserves_lendingLabelsEqual])
+    -- The held pop of a context heading no stack, written: where the resolved
+    -- pop succeeds it is that pop's state.
+  , (`SeLe4n.Kernel.keepDonatedSchedContextNoStack,
+      .states [`SeLe4n.Kernel.keepDonatedSchedContextNoStack_preserves_donationChainWellFormed]
+        [`SeLe4n.Kernel.keepDonatedSchedContextNoStack_preserves_lendingLabelsEqual])
     -- WS-SX SX34: the reply-receive's pop and post-receive donation with each
     -- refusal carrying the state it stopped in.  Each is its specification's
     -- writer with the refusal's state forgotten (`*R_eq`, no assumption), so
@@ -1309,6 +1321,8 @@ def neutralLenderRecords : List (Name × LenderRecord) :=
       .results [`SeLe4n.Kernel.endpointReceiveDual_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.endpointReceiveDualOnCore,
       .results [`SeLe4n.Kernel.endpointReceiveDualOnCore_preserves_lendingLabelsEqual])
+  , (`SeLe4n.Kernel.endpointReceiveDualOnCoreImpl,
+      .results [`SeLe4n.Kernel.endpointReceiveDualOnCoreImpl_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.endpointReceiveDualOnCoreChecked,
       .results [`SeLe4n.Kernel.endpointReceiveDualOnCoreChecked_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.endpointCall,

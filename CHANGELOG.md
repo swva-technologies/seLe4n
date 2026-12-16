@@ -35,7 +35,7 @@ boxed words 125 → 117; state holds 2,053 → 2,051.
 - **One body for lending and non-lending call takes.** The short, long and
   fault takes (`performReceiveCallLending`, `performReceiveCallLendingLong`,
   `performFaultReceiveLending`) and the capability call takes
-  (`performCallTakeCapsLending` and its long form) take a `lend` flag; the
+  (`performCallTakeCapsLending` and its long form) take a `donating` flag; the
   former separate bodies remain as `noncomputable` proof forms.
 - **No message-info record and no Nat read for the routed length.**
   `routedLength` reads the clamped length through a byte.

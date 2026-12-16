@@ -1020,6 +1020,17 @@ theorem endpointReceiveDualOnCoreChecked_preserves_lendingLabelsEqual {ctx : Lab
   rw [← endpointReceiveDualOnCore_eq_checked]
   exact endpointReceiveDualOnCore_preserves_lendingLabelsEqual hInv hChain hFlow
 
+/-- **The lenders across the receive body's compiled copy**
+(`endpointReceiveDualOnCoreImpl`, the specification with no assumption). -/
+theorem endpointReceiveDualOnCoreImpl_preserves_lendingLabelsEqual {ctx : LabelingContext}
+    {st : SystemState} {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
+    {replyId : Option SeLe4n.ReplyId} {core : Concurrency.CoreId} (hInv : st.objects.invExt)
+    (hChain : donationChainWellFormed st) (hFlow : lendingLabelsEqual ctx st) :
+    lendingLabelsEqual ctx
+      (endpointReceiveDualOnCoreImpl endpointId receiver replyId core st).1 := by
+  rw [endpointReceiveDualOnCoreImpl_eq]
+  exact endpointReceiveDualOnCore_preserves_lendingLabelsEqual hInv hChain hFlow
+
 /-- **The lenders across the single-core receive** (`endpointReceiveDual`). -/
 theorem endpointReceiveDual_preserves_lendingLabelsEqual {ctx : LabelingContext}
     {st st' : SystemState} {endpointId : SeLe4n.ObjId} {receiver t : SeLe4n.ThreadId}
