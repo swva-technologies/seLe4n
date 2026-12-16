@@ -1661,29 +1661,44 @@ capability, which seL4's `handleRecv` serves with no lookup of its own. -/
 @[inline] def msgInfoWordExtraCaps (w : UInt64) : Nat := ((w >>> 7) &&& 3).toNat
 
 /-- **The refusal of a label the invoked capability's type does not take**,
-given what looking the message's extra capabilities up found.  seL4's
-`handleInvocation` runs `lookupExtraCaps` before `decodeInvocation` refuses
-the label (`seL4_IllegalOperation`, the model's `invalidSyscallNumber`), so
-an extra capability that does not resolve is refused as its lookup fault,
-as every arm refuses it (`dispatchOperandCheckedR`). -/
-@[inline] def unselectedLabelRefusal : Option (SeLe4n.CPtr × LookupFault) → KernelError
-  | some (_, f) => .failedLookup false f
-  | none => .invalidSyscallNumber
+the caller `tcb` naming the operand `capAddr` and `xc` extra capabilities.
+seL4's `handleInvocation` finds the operand (`lookupCapAndSlot`) and looks the
+extra capabilities up (`lookupExtraCaps`) before `decodeInvocation` refuses
+the label (`seL4_IllegalOperation`, the model's `invalidSyscallNumber`), so a
+lookup that fails is refused as its fault, and an operand slot holding no
+capability user space may hold as `InvalidCapability`, as every arm refuses
+them (`dispatchOperandCheckedR`). -/
+noncomputable def unselectedLabelAnswer (st : SystemState) (tcb : TCB) (capAddr : SeLe4n.CPtr) (xc : Nat) :
+    KernelError :=
+  match lookupSlot tcb capAddr st with
+  | .error f => .failedLookup false f
+  | .ok ref =>
+    match extraCapsLookupFault? st tcb xc with
+    | some (_, f) => .failedLookup false f
+    | none =>
+      match SystemState.lookupSlotCap st ref with
+      | none => .invalidCapability 0
+      | some cap =>
+        if capTargetsReservedKernelObject cap then .invalidCapability 0
+        else .invalidSyscallNumber
 
 /-- **What a refused decode answers**: a label the invoked capability's type
 does not take (`invalidSyscallNumber` on a number that names a syscall) is
-refused after the caller's extra capabilities are looked up
-(`unselectedLabelRefusal`); a number that names no syscall (seL4's
+refused once the operand and the extra capabilities are looked up
+(`unselectedLabelAnswer`); a number that names no syscall (seL4's
 `UnknownSyscall`, raised by the HAL before the entry) and every other decode
 refusal answer as the decode does. -/
-def decodeRefusalAnswer (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def decodeRefusalAnswer (st : SystemState) (tid : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) (e : KernelError) :
     KernelError :=
   match e with
   | .invalidSyscallNumber =>
     if (Syscall.ofWord? (SeLe4n.readRegWord regs layout.syscallNumReg)).isSome then
-      unselectedLabelRefusal (callerExtraCapsFault? st tid
-        (msgInfoWordExtraCaps (SeLe4n.readRegWord regs layout.msgInfoReg)))
+      match st.getObject? tid.toObjId with
+      | some (.tcb tcb) =>
+        unselectedLabelAnswer st tcb (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord regs layout.capPtrReg))
+          (msgInfoWordExtraCaps (SeLe4n.readRegWord regs layout.msgInfoReg))
+      | _ => .invalidSyscallNumber
     else .invalidSyscallNumber
   | e => e
 
@@ -1763,7 +1778,7 @@ the reply capability's address with that lookup fault (seL4-MCS
 `lookupReply`).  Decided on the lookup, not on the refusal's form: a
 `failedLookup` refusal the reply capability's lookup did not raise is an
 error. -/
-def receiveReplyFaults (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def receiveReplyFaults (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) (ke : KernelError) : Option (SeLe4n.CPtr × LookupFault) :=
   match receiveReplyFault? gate decoded st with
   | some (replyAddr, lf) => if ke = .failedLookup false lf then some (replyAddr, lf) else none
@@ -8247,7 +8262,7 @@ noncomputable def replyRecvCompletesSignalArmThen (ctx : LabelingContext)
 extra capability does not look up (the reply is skipped, WS-SX SX6.1), where
 the reply capability does not resolve, has no caller, or does not answer it;
 the resolved reply otherwise. -/
-def replyRecvAnsweringReply? (ctx : LabelingContext) (gate : SyscallGate)
+noncomputable def replyRecvAnsweringReply? (ctx : LabelingContext) (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (st : SystemState) :
     Option (SeLe4n.ReplyId × SeLe4n.ThreadId × Option SeLe4n.Badge × Bool) :=
   match callerExtraCapsFault? st tid decoded.msgInfo.extraCaps with
@@ -8738,7 +8753,7 @@ noncomputable def replyRecvAfterReplyTaint (ctx : LabelingContext) (decoded : Sy
 
 /-- The syscall gate a reply-receive's caller looks its receive capability up
 through, as `dispatchSyscallChecked` builds it. -/
-def replyRecvCallerGate (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def replyRecvCallerGate (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     SyscallGate :=
   { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr,
     requiredRight := syscallRequiredRight decoded.syscallId }

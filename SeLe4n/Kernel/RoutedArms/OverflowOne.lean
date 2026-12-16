@@ -31,14 +31,16 @@ open SeLe4n.Model
 
 /-- **The short-arguments arm**: `dispatchOperandCheckedK` on the operand and the
 refusal of a five-word invocation short of its fifth word
-(`shortArgsOperandArmR`), its results reported.  The `.shortArgs` route runs
-it, and so does a five-word invocation whose overflow slot does not read: its
-message clamped to the inline words, as seL4's `handleInvocation` clamps a
+(`shortArgsOperandArmR`), its results reported; or, `unselected`, of a label
+the invoked capability's type does not take (`labelOperandArmR`).  The
+`.shortArgs` route runs it, a label nothing selects does, and so does a
+five-word invocation whose overflow slot does not read: its message clamped to the inline words, as seL4's `handleInvocation` clamps a
 message with no IPC buffer, it is short of its fifth argument. -/
 @[noinline] def shortArgsRoutedArm (executingCore : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
-    (sid : SyscallId) (capWord : UInt64) (xc : Nat) (st : SystemState) : SystemState :=
+    (sid : SyscallId) (capWord : UInt64) (xc : Nat) (st : SystemState)
+    (unselected : Bool := false) : SystemState :=
   dispatchOperandCheckedKW sid (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-    (shortArgsOperandArmR sid) st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
+    (labelOperandArmR sid unselected) st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
     entryReportLookup entryReportLookupAtW
 
 /-- **The one-overflow-word arm**: the overflow word read, then

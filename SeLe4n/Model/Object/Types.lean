@@ -5700,6 +5700,35 @@ theorem numberOfWord_word (s : Syscall) : numberOfWord s.word = s.number.toUInt3
 theorem ofWord?_word (s : Syscall) : ofWord? s.word = some s := by
   cases s <;> decide
 
+/-- **Whether a register word names a syscall**, on the word alone: its
+negation is one of the eleven numbers (`ofWord?`'s `isSome`,
+`isSome_ofWord?`), read with no heap number. -/
+@[inline] def wordNames (w : UInt64) : Bool := 0 - w - 1 < 11
+
+private theorem isSome_ofNumber?_small :
+    ∀ n, n < 12 → (ofNumber? n).isSome = decide (UInt64.ofNat n - 1 < 11) := by
+  decide
+
+theorem isSome_ofWord? (w : UInt64) : (ofWord? w).isSome = wordNames w := by
+  unfold ofWord? wordNames
+  generalize (0 - w) = v
+  by_cases h : v < 0x100000000
+  · rw [if_pos h]
+    rcases Nat.lt_or_ge v.toNat 12 with hSmall | hSmall
+    · have hv : v = UInt64.ofNat v.toNat := by simp
+      rw [isSome_ofNumber?_small v.toNat hSmall, ← hv]
+    · have hN : ofNumber? v.toNat = none := by
+        unfold ofNumber?; split <;> first | rfl | omega
+      rw [hN]
+      symm; simp only [Option.isSome_none, decide_eq_false_iff_not]
+      have h1 : (1 : UInt64) ≤ v := by rw [UInt64.le_iff_toNat_le]; simp; omega
+      rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_sub_of_le _ _ h1]; simp; omega
+  · rw [if_neg h]
+    symm; simp only [Option.isSome_none, decide_eq_false_iff_not]
+    rw [UInt64.lt_iff_toNat_lt] at h; simp at h
+    have h1 : (1 : UInt64) ≤ v := by rw [UInt64.le_iff_toNat_le]; simp; omega
+    rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_sub_of_le _ _ h1]; simp; omega
+
 theorem number_injective {a b : Syscall} (h : a.number = b.number) : a = b := by
   have ha := ofNumber?_number a
   rw [h, ofNumber?_number b] at ha
