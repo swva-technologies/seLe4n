@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel9",
-      "commit_sha": "089685286664302aa14115c71a1ff72f3f533cb8",
-      "tree_sha": "1e5144783842bf09739c45e66c4fda8c6d1a7c94",
-      "committed_at_utc": "2026-12-16T01:09:26+00:00"
+      "commit_sha": "7d113f296cc7438172958edc6427b2580304fb1d",
+      "tree_sha": "29769f52683897b1d93d6b20c9db7daa356b3c34",
+      "committed_at_utc": "2026-12-16T01:38:22+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "0106cb2bbe05bc0b2735e10cf3f9f0e37e08c1b93bb10cbf2fff2478b01e56da"
+    "source_digest": "b8c31ba29c0ca335ad8f48b0dcba39984df3f63b2d73b9b2ff2075d139efe45f"
   },
   "summary": {
-    "module_count": 857,
-    "declaration_count": 42741
+    "module_count": 858,
+    "declaration_count": 42746
   },
   "readme_sync": {
     "version": "0.37.156",
     "lean_toolchain": "v4.28.0",
-    "production_files": 783,
-    "production_loc": 757667,
+    "production_files": 784,
+    "production_loc": 757750,
     "test_files": 74,
     "test_loc": 97159,
-    "proved_theorem_lemma_decls": 28404,
+    "proved_theorem_lemma_decls": 28409,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -102943,7 +102943,7 @@
           "kind": "structure",
           "name": "LendersPremises",
           "full_name": "SeLe4n.Kernel.LendersPremises",
-          "line": 42,
+          "line": 43,
           "called": [
             "SeLe4n.Kernel.donationChainWellFormed",
             "SeLe4n.Kernel.replyCallerLinkageReciprocal",
@@ -102955,7 +102955,7 @@
           "kind": "def",
           "name": "LendersStage",
           "full_name": "SeLe4n.Kernel.LendersStage",
-          "line": 48,
+          "line": 49,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.lendingLabelsEqual",
@@ -102966,7 +102966,7 @@
           "kind": "theorem",
           "name": "refl",
           "full_name": "SeLe4n.Kernel.LendersStage.refl",
-          "line": 55,
+          "line": 56,
           "called": [
             "SeLe4n.Kernel.LendersStage",
             "SeLe4n.Model.SystemState"
@@ -102976,7 +102976,7 @@
           "kind": "theorem",
           "name": "trans",
           "full_name": "SeLe4n.Kernel.LendersStage.trans",
-          "line": 57,
+          "line": 58,
           "called": [
             "SeLe4n.Kernel.LendersStage",
             "SeLe4n.Model.SystemState"
@@ -102986,7 +102986,7 @@
           "kind": "theorem",
           "name": "of_linksShrink",
           "full_name": "SeLe4n.Kernel.LendersStage.of_linksShrink",
-          "line": 60,
+          "line": 61,
           "called": [
             "SeLe4n.Kernel.LendersStage",
             "SeLe4n.Kernel.contextStackLinksShrink",
@@ -102998,7 +102998,7 @@
           "kind": "theorem",
           "name": "of_kept",
           "full_name": "SeLe4n.Kernel.LendersStage.of_kept",
-          "line": 63,
+          "line": 64,
           "called": [
             "SeLe4n.Kernel.LendersStage",
             "SeLe4n.Kernel.LendersStage.of_linksShrink",
@@ -103011,7 +103011,7 @@
           "kind": "theorem",
           "name": "of_viewsAgree",
           "full_name": "SeLe4n.Kernel.LendersStage.of_viewsAgree",
-          "line": 66,
+          "line": 67,
           "called": [
             "SeLe4n.Kernel.LendersStage",
             "SeLe4n.Kernel.contextStackViewsAgree",
@@ -103023,7 +103023,7 @@
           "kind": "theorem",
           "name": "of_fst_eq",
           "full_name": "SeLe4n.Kernel.LendersStage.of_fst_eq",
-          "line": 70,
+          "line": 71,
           "called": [
             "SeLe4n.Kernel.LendersStage",
             "SeLe4n.Model.SystemState"
@@ -103033,7 +103033,7 @@
           "kind": "theorem",
           "name": "withMachine",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.withMachine",
-          "line": 87,
+          "line": 88,
           "called": [
             "SeLe4n.Kernel.chainObjectsKept",
             "SeLe4n.Kernel.chainObjectsKept.of_objects_eq",
@@ -103045,7 +103045,7 @@
           "kind": "theorem",
           "name": "withScheduler",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.withScheduler",
-          "line": 90,
+          "line": 91,
           "called": [
             "SeLe4n.Kernel.chainObjectsKept",
             "SeLe4n.Kernel.chainObjectsKept.of_objects_eq",
@@ -103057,7 +103057,7 @@
           "kind": "theorem",
           "name": "rewriteObject_tcb",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.rewriteObject_tcb",
-          "line": 93,
+          "line": 94,
           "called": [
             "SeLe4n.Kernel.chainObjectsKept",
             "SeLe4n.Kernel.chainObjectsKept.insert_other",
@@ -103079,7 +103079,7 @@
           "kind": "theorem",
           "name": "runEnqueueOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.runEnqueueOnCore",
-          "line": 107,
+          "line": 108,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103094,7 +103094,7 @@
           "kind": "theorem",
           "name": "runRemoveOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.runRemoveOnCore",
-          "line": 111,
+          "line": 112,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103108,7 +103108,7 @@
           "kind": "theorem",
           "name": "preemptCurrentOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.preemptCurrentOnCore",
-          "line": 115,
+          "line": 116,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103126,7 +103126,7 @@
           "kind": "theorem",
           "name": "dropCurrentOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.dropCurrentOnCore",
-          "line": 126,
+          "line": 127,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103142,7 +103142,7 @@
           "kind": "theorem",
           "name": "restoreIncomingContextOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.restoreIncomingContextOnCore",
-          "line": 130,
+          "line": 131,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103157,7 +103157,7 @@
           "kind": "theorem",
           "name": "switchToThreadOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.switchToThreadOnCore",
-          "line": 137,
+          "line": 138,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103178,7 +103178,7 @@
           "kind": "theorem",
           "name": "handleRescheduleSgiOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.handleRescheduleSgiOnCore",
-          "line": 155,
+          "line": 156,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103195,7 +103195,7 @@
           "kind": "theorem",
           "name": "dispatchVacatedCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.dispatchVacatedCore",
-          "line": 174,
+          "line": 175,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.PriorityInheritance.dispatchVacatedCore",
@@ -103210,7 +103210,7 @@
           "kind": "theorem",
           "name": "dropReturnedContextCaller",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.dropReturnedContextCaller",
-          "line": 185,
+          "line": 186,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103226,7 +103226,7 @@
           "kind": "theorem",
           "name": "scheduleLocalSuccessorFrom",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.scheduleLocalSuccessorFrom",
-          "line": 191,
+          "line": 192,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessorFrom",
@@ -103242,7 +103242,7 @@
           "kind": "theorem",
           "name": "deferResidentElsewhere",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.deferResidentElsewhere",
-          "line": 201,
+          "line": 202,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.PriorityInheritance.deferResidentElsewhere",
@@ -103261,7 +103261,7 @@
           "kind": "theorem",
           "name": "pokeReleasedResident",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.pokeReleasedResident",
-          "line": 216,
+          "line": 217,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.PriorityInheritance.pokeReleasedResident",
@@ -103276,7 +103276,7 @@
           "kind": "theorem",
           "name": "settleResidencyOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.settleResidencyOnCore",
-          "line": 222,
+          "line": 223,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.PriorityInheritance.settleResidencyOnCore",
@@ -103295,7 +103295,7 @@
           "kind": "theorem",
           "name": "settleResidencyAt",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.settleResidencyAt",
-          "line": 229,
+          "line": 230,
           "called": [
             "SeLe4n.Kernel.PriorityInheritance.settleResidencyAt",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103309,7 +103309,7 @@
           "kind": "theorem",
           "name": "objStackViews_map_withoutYield",
           "full_name": "SeLe4n.Kernel.objStackViews_map_withoutYield",
-          "line": 240,
+          "line": 241,
           "called": [
             "SeLe4n.Kernel.objStackCaller",
             "SeLe4n.Kernel.objStackHead",
@@ -103322,7 +103322,7 @@
           "kind": "theorem",
           "name": "contextStackViewsAgree_of_objectsAgreeOffYield",
           "full_name": "SeLe4n.Kernel.contextStackViewsAgree_of_objectsAgreeOffYield",
-          "line": 250,
+          "line": 251,
           "called": [
             "SeLe4n.Kernel.contextStackHead_eq_obj",
             "SeLe4n.Kernel.contextStackViewsAgree",
@@ -103344,7 +103344,7 @@
           "kind": "theorem",
           "name": "saveTrapFrameOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.saveTrapFrameOnCore",
-          "line": 274,
+          "line": 275,
           "called": [
             "SeLe4n.Kernel.Architecture.saveTrapFrameOnCore",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -103362,7 +103362,7 @@
           "kind": "theorem",
           "name": "saveVacatedFrameOnCore",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.saveVacatedFrameOnCore",
-          "line": 286,
+          "line": 287,
           "called": [
             "SeLe4n.Kernel.Architecture.saveVacatedFrameOnCore",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -103378,7 +103378,7 @@
           "kind": "theorem",
           "name": "saveCapturedTrapFrame",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.saveCapturedTrapFrame",
-          "line": 298,
+          "line": 299,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.InFlightContext.snapshot",
@@ -103398,7 +103398,7 @@
           "kind": "theorem",
           "name": "saveCapturedSyscallFrame",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.saveCapturedSyscallFrame",
-          "line": 307,
+          "line": 308,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Architecture.InFlightContext.snapshot",
@@ -103418,7 +103418,7 @@
           "kind": "theorem",
           "name": "saveCapturedTrapFrameAt",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.saveCapturedTrapFrameAt",
-          "line": 316,
+          "line": 317,
           "called": [
             "SeLe4n.Kernel.Architecture.InFlightContext",
             "SeLe4n.Kernel.Concurrency.saveCapturedTrapFrameAt",
@@ -103433,7 +103433,7 @@
           "kind": "theorem",
           "name": "syncUserWords",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.syncUserWords",
-          "line": 324,
+          "line": 325,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103445,7 +103445,7 @@
           "kind": "theorem",
           "name": "clearUserWords",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.clearUserWords",
-          "line": 329,
+          "line": 330,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.clearUserWords",
             "SeLe4n.Kernel.chainObjectsKept",
@@ -103457,7 +103457,7 @@
           "kind": "theorem",
           "name": "clearLedgers",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.clearLedgers",
-          "line": 332,
+          "line": 333,
           "called": [
             "SeLe4n.Kernel.Architecture.clearIcacheMaintenance",
             "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
@@ -103470,7 +103470,7 @@
           "kind": "theorem",
           "name": "writeReturnFrameToTcb",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.writeReturnFrameToTcb",
-          "line": 336,
+          "line": 337,
           "called": [
             "SeLe4n.Kernel.Architecture.SyscallReturnFrame",
             "SeLe4n.Kernel.Architecture.writeReturnFrameToTcb",
@@ -103485,7 +103485,7 @@
           "kind": "theorem",
           "name": "stageCallerReturnFor",
           "full_name": "SeLe4n.Kernel.chainObjectsKept.stageCallerReturnFor",
-          "line": 340,
+          "line": 341,
           "called": [
             "SeLe4n.Kernel.Architecture.SyscallOutcome",
             "SeLe4n.Kernel.Architecture.rewindCallerToSvc",
@@ -103507,7 +103507,7 @@
           "kind": "theorem",
           "name": "activateThreadOnCore",
           "full_name": "SeLe4n.Kernel.LendersStage.activateThreadOnCore",
-          "line": 373,
+          "line": 374,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LendersStage",
@@ -103523,7 +103523,7 @@
           "kind": "theorem",
           "name": "activateThreadAt",
           "full_name": "SeLe4n.Kernel.LendersStage.activateThreadAt",
-          "line": 378,
+          "line": 379,
           "called": [
             "SeLe4n.Kernel.LendersStage",
             "SeLe4n.Kernel.LendersStage.activateThreadOnCore",
@@ -103537,7 +103537,7 @@
           "kind": "theorem",
           "name": "entryTail",
           "full_name": "SeLe4n.Kernel.LendersStage.entryTail",
-          "line": 387,
+          "line": 388,
           "called": [
             "SeLe4n.Kernel.Architecture.clearIcacheMaintenance",
             "SeLe4n.Kernel.Architecture.clearPhysicalWrites",
@@ -190239,7 +190239,7 @@
     {
       "module": "SeLe4n.Kernel.IPC.Invariant.ContextLenderLinks",
       "path": "SeLe4n/Kernel/IPC/Invariant/ContextLenderLinks.lean",
-      "declaration_count": 55,
+      "declaration_count": 56,
       "declarations": [
         {
           "kind": "structure",
@@ -191319,9 +191319,29 @@
         },
         {
           "kind": "theorem",
+          "name": "endpointReceiveDualOnCoreImpl_preserves_lendingLabelsEqual",
+          "full_name": "SeLe4n.Kernel.endpointReceiveDualOnCoreImpl_preserves_lendingLabelsEqual",
+          "line": 1025,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.donationChainWellFormed",
+            "SeLe4n.Kernel.endpointReceiveDualOnCoreImpl",
+            "SeLe4n.Kernel.endpointReceiveDualOnCoreImpl_eq",
+            "SeLe4n.Kernel.endpointReceiveDualOnCore_preserves_lendingLabelsEqual",
+            "SeLe4n.Kernel.lendingLabelsEqual",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.ObjId",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
           "name": "endpointReceiveDual_preserves_lendingLabelsEqual",
           "full_name": "SeLe4n.Kernel.endpointReceiveDual_preserves_lendingLabelsEqual",
-          "line": 1024,
+          "line": 1035,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.chainObjectsKept.endpointQueueEnqueue",
@@ -228777,6 +228797,93 @@
             "SeLe4n.Kernel.ipcReadViewAgreement",
             "SeLe4n.Kernel.ipcSchedulerContractPredicates",
             "SeLe4n.Model.SystemState"
+          ]
+        }
+      ]
+    },
+    {
+      "module": "SeLe4n.Kernel.IPC.Invariant.ReceiveCleanupPreservation",
+      "path": "SeLe4n/Kernel/IPC/Invariant/ReceiveCleanupPreservation.lean",
+      "declaration_count": 4,
+      "declarations": [
+        {
+          "kind": "theorem",
+          "name": "keepDonatedSchedContextNoStack_preserves_donationChainWellFormed",
+          "full_name": "SeLe4n.Kernel.keepDonatedSchedContextNoStack_preserves_donationChainWellFormed",
+          "line": 26,
+          "called": [
+            "SeLe4n.Kernel.SchedContext",
+            "SeLe4n.Kernel.donationChainWellFormed",
+            "SeLe4n.Kernel.keepDonatedSchedContextNoStack",
+            "SeLe4n.Kernel.keepDonatedSchedContextResolved",
+            "SeLe4n.Kernel.keepDonatedSchedContextResolved_lift",
+            "SeLe4n.Kernel.keepDonatedSchedContextResolved_ok_noStack",
+            "SeLe4n.Kernel.keepDonatedSchedContext_preserves_donationChainWellFormed",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getSchedContext?",
+            "SeLe4n.SchedContextId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "keepDonatedSchedContextNoStack_preserves_lendingLabelsEqual",
+          "full_name": "SeLe4n.Kernel.keepDonatedSchedContextNoStack_preserves_lendingLabelsEqual",
+          "line": 38,
+          "called": [
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.SchedContext",
+            "SeLe4n.Kernel.keepDonatedSchedContextNoStack",
+            "SeLe4n.Kernel.keepDonatedSchedContextResolved",
+            "SeLe4n.Kernel.keepDonatedSchedContextResolved_ok_noStack",
+            "SeLe4n.Kernel.keepDonatedSchedContextResolved_preserves_lendingLabelsEqual",
+            "SeLe4n.Kernel.lendingLabelsEqual",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getSchedContext?",
+            "SeLe4n.SchedContextId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "returnDonatedSchedContextNoStack_preserves_donationChainWellFormed",
+          "full_name": "SeLe4n.Kernel.returnDonatedSchedContextNoStack_preserves_donationChainWellFormed",
+          "line": 49,
+          "called": [
+            "SeLe4n.Kernel.SchedContext",
+            "SeLe4n.Kernel.donationChainWellFormed",
+            "SeLe4n.Kernel.returnDonatedSchedContextNoStack",
+            "SeLe4n.Kernel.returnDonatedSchedContextResolved",
+            "SeLe4n.Kernel.returnDonatedSchedContextResolved_lift",
+            "SeLe4n.Kernel.returnDonatedSchedContextResolved_ok_noStack",
+            "SeLe4n.Kernel.returnDonatedSchedContext_preserves_donationChainWellFormed",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getSchedContext?",
+            "SeLe4n.SchedContextId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "returnDonatedSchedContextNoStack_preserves_lendingLabelsEqual",
+          "full_name": "SeLe4n.Kernel.returnDonatedSchedContextNoStack_preserves_lendingLabelsEqual",
+          "line": 63,
+          "called": [
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.SchedContext",
+            "SeLe4n.Kernel.lendingLabelsEqual",
+            "SeLe4n.Kernel.returnDonatedSchedContextNoStack",
+            "SeLe4n.Kernel.returnDonatedSchedContextResolved",
+            "SeLe4n.Kernel.returnDonatedSchedContextResolved_ok_noStack",
+            "SeLe4n.Kernel.returnDonatedSchedContextResolved_preserves_lendingLabelsEqual",
+            "SeLe4n.Model.ObjectStore.invExt",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getSchedContext?",
+            "SeLe4n.SchedContextId",
+            "SeLe4n.ThreadId"
           ]
         }
       ]
@@ -623331,7 +623438,7 @@
           "kind": "def",
           "name": "primitiveCoverageViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.primitiveCoverageViolations",
-          "line": 488,
+          "line": 490,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainWritePrimitives"
           ]
@@ -623340,28 +623447,28 @@
           "kind": "def",
           "name": "isProjectConstant",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant",
-          "line": 508,
+          "line": 510,
           "called": []
         },
         {
           "kind": "def",
           "name": "isAuxiliary",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isAuxiliary",
-          "line": 540,
+          "line": 542,
           "called": []
         },
         {
           "kind": "def",
           "name": "usesDirectly",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly",
-          "line": 545,
+          "line": 547,
           "called": []
         },
         {
           "kind": "def",
           "name": "storesVia",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.storesVia",
-          "line": 577,
+          "line": 579,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant",
             "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly"
@@ -623371,7 +623478,7 @@
           "kind": "def",
           "name": "storesObject",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.storesObject",
-          "line": 585,
+          "line": 587,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.objectStoreSpellings",
             "SeLe4n.Testing.ReplyStackWriteCensus.storesVia"
@@ -623381,14 +623488,14 @@
           "kind": "def",
           "name": "chainWriteFrontier",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.chainWriteFrontier",
-          "line": 589,
+          "line": 591,
           "called": []
         },
         {
           "kind": "def",
           "name": "directWriteCandidates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.directWriteCandidates",
-          "line": 609,
+          "line": 611,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.chainWritePrimitives",
@@ -623401,7 +623508,7 @@
           "kind": "def",
           "name": "constructsChainRecord",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.constructsChainRecord",
-          "line": 621,
+          "line": 623,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainRecordConstructors",
             "SeLe4n.Testing.ReplyStackWriteCensus.usesDirectly"
@@ -623411,7 +623518,7 @@
           "kind": "def",
           "name": "reachesChainConstructor",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.reachesChainConstructor",
-          "line": 642,
+          "line": 644,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.chainRecordConstructors",
             "SeLe4n.Testing.ReplyStackWriteCensus.isProjectConstant"
@@ -623421,7 +623528,7 @@
           "kind": "def",
           "name": "recordConstructingStoreCandidates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.recordConstructingStoreCandidates",
-          "line": 663,
+          "line": 665,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.constructsChainRecord",
@@ -623437,28 +623544,28 @@
           "kind": "inductive",
           "name": "ChainDiscipline",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
-          "line": 681,
+          "line": 683,
           "called": []
         },
         {
           "kind": "def",
           "name": "isChainForm",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isChainForm",
-          "line": 715,
+          "line": 717,
           "called": []
         },
         {
           "kind": "def",
           "name": "conclusionOf",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
-          "line": 721,
+          "line": 723,
           "called": []
         },
         {
           "kind": "def",
           "name": "isPredicate",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isPredicate",
-          "line": 728,
+          "line": 730,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf"
           ]
@@ -623467,7 +623574,7 @@
           "kind": "def",
           "name": "isChainPredicate",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isChainPredicate",
-          "line": 739,
+          "line": 741,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isChainForm",
             "SeLe4n.Testing.ReplyStackWriteCensus.isPredicate"
@@ -623477,7 +623584,7 @@
           "kind": "def",
           "name": "resultViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.resultViolations",
-          "line": 748,
+          "line": 750,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
             "SeLe4n.Testing.ReplyStackWriteCensus.isChainPredicate"
@@ -623487,14 +623594,14 @@
           "kind": "def",
           "name": "lenderPredicates",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderPredicates",
-          "line": 776,
+          "line": 778,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderResultViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderResultViolations",
-          "line": 785,
+          "line": 787,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf",
             "SeLe4n.Testing.ReplyStackWriteCensus.lenderPredicates"
@@ -623504,7 +623611,7 @@
           "kind": "def",
           "name": "chainWriteRegistry",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.chainWriteRegistry",
-          "line": 808,
+          "line": 810,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
             "SeLe4n.Testing.ReplyStackWriteCensus.privateIn"
@@ -623514,7 +623621,7 @@
           "kind": "def",
           "name": "halfStepResolves",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves",
-          "line": 1111,
+          "line": 1123,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline"
           ]
@@ -623523,14 +623630,14 @@
           "kind": "def",
           "name": "halfStepResolves.go",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves.go",
-          "line": 1114,
+          "line": 1126,
           "called": []
         },
         {
           "kind": "def",
           "name": "disciplineViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.disciplineViolations",
-          "line": 1127,
+          "line": 1139,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.ChainDiscipline",
             "SeLe4n.Testing.ReplyStackWriteCensus.halfStepResolves",
@@ -623543,35 +623650,35 @@
           "kind": "def",
           "name": "reconciliationViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.reconciliationViolations",
-          "line": 1171,
+          "line": 1183,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderFields",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderFields",
-          "line": 1215,
+          "line": 1227,
           "called": []
         },
         {
           "kind": "def",
           "name": "isFieldCopy",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isFieldCopy",
-          "line": 1221,
+          "line": 1233,
           "called": []
         },
         {
           "kind": "def",
           "name": "isEmptyFieldValue",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.isEmptyFieldValue",
-          "line": 1228,
+          "line": 1240,
           "called": []
         },
         {
           "kind": "def",
           "name": "writesLenderField",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.writesLenderField",
-          "line": 1236,
+          "line": 1248,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.isEmptyFieldValue",
             "SeLe4n.Testing.ReplyStackWriteCensus.isFieldCopy",
@@ -623582,14 +623689,14 @@
           "kind": "def",
           "name": "computationalConstants",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.computationalConstants",
-          "line": 1253,
+          "line": 1265,
           "called": []
         },
         {
           "kind": "def",
           "name": "lenderFieldWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderFieldWriter",
-          "line": 1265,
+          "line": 1277,
           "called": [
             "SeLe4n.Testing.DeclarationKind.bodyBearingName",
             "SeLe4n.Testing.ReplyStackWriteCensus.computationalConstants",
@@ -623601,14 +623708,14 @@
           "kind": "inductive",
           "name": "LenderRecord",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord",
-          "line": 1282,
+          "line": 1294,
           "called": []
         },
         {
           "kind": "def",
           "name": "neutralLenderRecords",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.neutralLenderRecords",
-          "line": 1293,
+          "line": 1305,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord"
           ]
@@ -623617,7 +623724,7 @@
           "kind": "def",
           "name": "lenderRecordViolations",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.lenderRecordViolations",
-          "line": 1327,
+          "line": 1341,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.LenderRecord",
             "SeLe4n.Testing.ReplyStackWriteCensus.lenderResultViolations"
@@ -623627,7 +623734,7 @@
           "kind": "def",
           "name": "censusWitnessBareConsume",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessBareConsume",
-          "line": 1361,
+          "line": 1375,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.SystemState.consumeCallerReply",
@@ -623640,7 +623747,7 @@
           "kind": "def",
           "name": "censusWitnessDirectLinkWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDirectLinkWrite",
-          "line": 1372,
+          "line": 1386,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -623653,7 +623760,7 @@
           "kind": "def",
           "name": "censusWitnessRawTableWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessRawTableWrite",
-          "line": 1391,
+          "line": 1405,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -623667,7 +623774,7 @@
           "kind": "def",
           "name": "censusWitnessSplitHelper",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessSplitHelper",
-          "line": 1401,
+          "line": 1415,
           "called": [
             "SeLe4n.Kernel.Reply"
           ],
@@ -623677,7 +623784,7 @@
           "kind": "def",
           "name": "censusWitnessSplitWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessSplitWriter",
-          "line": 1408,
+          "line": 1422,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -623691,7 +623798,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedStoreHelper",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedStoreHelper",
-          "line": 1421,
+          "line": 1435,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.KernelObject",
@@ -623704,7 +623811,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedStoreWriter",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedStoreWriter",
-          "line": 1425,
+          "line": 1439,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.ReplyId",
@@ -623717,7 +623824,7 @@
           "kind": "def",
           "name": "eq_censusWitnessUserNamed",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.eq_censusWitnessUserNamed",
-          "line": 1437,
+          "line": 1451,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -623730,7 +623837,7 @@
           "kind": "def",
           "name": "eq_1",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.eq_1",
-          "line": 1452,
+          "line": 1466,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -623743,7 +623850,7 @@
           "kind": "def",
           "name": "censusWitnessNoWrite",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessNoWrite",
-          "line": 1459,
+          "line": 1473,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.SystemState",
@@ -623756,7 +623863,7 @@
           "kind": "def",
           "name": "censusWitnessCallerLink",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessCallerLink",
-          "line": 1465,
+          "line": 1479,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
@@ -623770,7 +623877,7 @@
           "kind": "def",
           "name": "censusWitnessDelegatedCallerLink",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessDelegatedCallerLink",
-          "line": 1474,
+          "line": 1488,
           "called": [
             "SeLe4n.Kernel.replyWithCaller",
             "SeLe4n.Model.SystemState",
@@ -623784,7 +623891,7 @@
           "kind": "def",
           "name": "censusWitnessStasherOnly",
           "full_name": "SeLe4n.Testing.ReplyStackWriteCensus.censusWitnessStasherOnly",
-          "line": 1480,
+          "line": 1494,
           "called": [
             "SeLe4n.Model.Kernel",
             "SeLe4n.Model.storeObject",
