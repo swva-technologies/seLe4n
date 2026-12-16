@@ -690,7 +690,6 @@ STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/LongFaultAnswerInPlace.lean|fau
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean|receiveCallLongTake_delivered|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean|receiveCallNoLinkTakeLong_delivered|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean|receiveCallNoLinkTake_delivered|2
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean|receiveCallNoLinkTake_dequeuedNoCall|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean|receiveCallTake_delivered|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean|receiveFaultNoLinkTake_delivered|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean|receiveTakeLong_delivered|2

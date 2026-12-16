@@ -842,45 +842,6 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
 
 /-! ## A receive taking a caller it links to no reply -/
 
-/-- **The no-link take dequeues no caller for the hand-off**: the caller it
-leaves is `.ready` and `Inactive`, not blocked on a reply, so the rendezvous
-hands off nothing. -/
-theorem receiveCallNoLinkTake_dequeuedNoCall (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (ep : Endpoint) (receiver : SeLe4n.ThreadId) (s : SeLe4n.ThreadId) (sTcb : TCB)
-    (suppliesReply : Bool)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
-    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hG : receiveCallNoLinkTakesInPlace st endpointId receiver s sTcb suppliesReply = true) :
-    rendezvousDequeuedCall (receiveCallNoLinkTakeState st endpointId s sTcb receiver) s = false := by
-  have hG' := hG
-  simp only [receiveCallNoLinkTakesInPlace, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
-    ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨hSG, _⟩, hRS⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := hG'
-  have hSG' := hSG
-  simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hSG'
-  obtain ⟨⟨⟨⟨⟨hSRes, _⟩, hFE⟩, _⟩, hFH⟩, _⟩ := hSG'
-  obtain ⟨_, hFr⟩ := popHead_inPlace st endpointId false ep s sTcb hE
-    (by simp only [Bool.false_eq_true, ↓reduceIte]; exact hH) hT hSG
-  have hFH1 := (hFr.keepsFinds s.toObjId).trans hFH
-  unfold receiveCallNoLinkTakeState
-  generalize hP : storePopHead st endpointId false s sTcb.queueNext = P at hFr hFH1 ⊢
-  have hT2s := updateTcb_getTcb?_self_of_findsKey receiverReady hFr.head_tcb hFH1
-  have hFH2 : (P.updateTcb s receiverReady).objects.findsKey s.toObjId = true :=
-    (updateTcb_findsKey _ hFr.head_tcb hFH1 _).trans hFH1
-  have hT3s := updateTcb_getTcb?_self_of_findsKey (TCB.inactiveAfterCall true) hT2s hFH2
-  unfold rendezvousDequeuedCall
-  have hL : ∀ f, lookupTcb (((P.updateTcb s receiverReady).updateTcb s (TCB.inactiveAfterCall true)).updateTcb
-      receiver f) s = lookupTcb ((P.updateTcb s receiverReady).updateTcb s (TCB.inactiveAfterCall true)) s := by
-    intro f
-    unfold lookupTcb
-    split
-    · rfl
-    · rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.getTcb?_mapTcbInPlace,
-        if_neg hRS]
-  rw [hL]
-  simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hT3s]
-  rfl
-
 /-- **The no-link take that succeeds is the written take**: asking only the
 caller's shape and that the specification's receive succeeded (`hD`), the
 receive is the written take (`receiveCallNoLinkTake_ok_eq`) and the hand-off

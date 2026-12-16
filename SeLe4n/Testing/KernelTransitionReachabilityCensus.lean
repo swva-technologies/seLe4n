@@ -1191,6 +1191,16 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.endpointReceiveLegR
   , `SeLe4n.Kernel.endpointReceiveRendezvousR
   , `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode
+  -- The call and fault takes' proof forms: the compiled take runs one body
+  -- for the donating and the plain shape (`performReceiveCallLending`,
+  -- `performReceiveCallLendingLong`, `performFaultReceiveLending`), equal to
+  -- these at each value of its flag (`*_false`, `*_true`).
+  , `SeLe4n.Kernel.performReceiveCallDelivered
+  , `SeLe4n.Kernel.performReceiveCallDeliveredLong
+  , `SeLe4n.Kernel.performReceiveCallDonatingDelivered
+  , `SeLe4n.Kernel.performReceiveCallDonatingDeliveredLong
+  , `SeLe4n.Kernel.performFaultReceiveDelivered
+  , `SeLe4n.Kernel.performFaultReceiveDonatingDelivered
   , `SeLe4n.Kernel.endpointReceiveTakeR
   , `SeLe4n.Kernel.endpointReply
   , `SeLe4n.Kernel.endpointReplyChecked

@@ -110,7 +110,7 @@ theorem modifyTcb_answerReadsKept (c x : SeLe4n.ThreadId) (X Y : SystemState) (g
     cases hT : X.getTcb? x with
     | none => unfold modifyTcb lookupTcb at h; simp only [hR', hT, Bool.false_eq_true, ↓reduceIte] at h; cases h
     | some tcb =>
-      rw [modifyTcb_eq_updateTcb g hR' hT (storeLeavesIndexAndTypes_tcb_of_getTcb? hT)] at h
+      rw [modifyTcb_eq_updateTcb g hR' hT (storeLeavesIndexAndTypes_of_getTcb? hT)] at h
       cases h
       exact updateTcb_answerReadsKept c x X g hg
 
