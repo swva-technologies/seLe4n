@@ -90,7 +90,7 @@ the take dequeued a linked caller, its context lent to the receiver on the
 state with the pop's holder taken off its core unless it is the receiver, the
 walk from the recorded server `rs`, then the receiver's own walk unless `rs` is
 the receiver; otherwise `receiveOtherPostW`. -/
-def receiveRendezvousHandoffG (rr dn : Bool) (holder rs : SeLe4n.ThreadId) (st : SystemState)
+noncomputable def receiveRendezvousHandoffG (rr dn : Bool) (holder rs : SeLe4n.ThreadId) (st : SystemState)
     (receiver dequeued : SeLe4n.ThreadId) (core : CoreId) : Except KernelError SystemState :=
   if rr then
     if rendezvousDequeuedCall st dequeued then
