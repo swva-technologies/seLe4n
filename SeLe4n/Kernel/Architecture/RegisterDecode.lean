@@ -1371,10 +1371,11 @@ open SeLe4n.Model
 /-- The message length a register-routed frame names: bits 0–6 of its
 message-info word (`decodeMsgInfoWord`), clamped to 120 as seL4's
 `messageInfoFromWord` clamps it, read as a word so an arm that reads it builds
-no message info. -/
+no message info.  The clamped word is narrowed to a byte, which holds it, before
+it becomes a `Nat`, so the read is a small number on every path. -/
 @[inline] def routedLength (rf : SeLe4n.RegisterFile) : Nat :=
   let w := SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg &&& 0x7F
-  (if w ≤ 120 then w else 120).toNat
+  (if w ≤ 120 then w else 120).toUInt8.toNat
 
 /-- `routedLength` read out of line, for a reader whose arm is reached from
 more than one decode path: inlined there, the compiler shares the length with
@@ -1387,7 +1388,13 @@ theorem routedLength_of_decodeWord {rf : SeLe4n.RegisterFile} {mi : MessageInfo}
       (SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg) = .ok mi) :
     routedLength rf = mi.length := by
   unfold Architecture.RegisterDecode.decodeMsgInfoWord at h
-  cases h; rfl
+  cases h
+  unfold routedLength
+  rw [UInt64.toNat_toUInt8]
+  apply Nat.mod_eq_of_lt
+  split
+  · next hw => exact Nat.lt_of_le_of_lt (UInt64.le_iff_toNat_le.mp hw) (by decide)
+  · decide
 
 theorem routedLength_of_decode {rf : SeLe4n.RegisterFile} {mi : MessageInfo}
     (h : Architecture.RegisterDecode.decodeMsgInfo

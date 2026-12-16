@@ -329,8 +329,7 @@ theorem routedLength_eq {rf : SeLe4n.RegisterFile} {sid : SyscallId} {capAddr : 
           | skip
         all_goals done
       subst hm
-      unfold Architecture.RegisterDecode.decodeMsgInfoWord at hD
-      cases hD; rfl
+      exact routedLength_of_decodeWord hD
   · cases hR
 
 /-- The length a long frame's routed decode carries is `routedLength`. -/
@@ -369,8 +368,7 @@ theorem routedLength_eq_long {rf : SeLe4n.RegisterFile} {capAddr : SeLe4n.CPtr}
             | skip
           all_goals done
         subst hm
-        unfold Architecture.RegisterDecode.decodeMsgInfoWord at hD
-        cases hD; rfl
+        exact routedLength_of_decodeWord hD
     · cases hR
 
 theorem frameCapRequestOf_zero (st : SystemState) (tcb : TCB) : frameCapRequestOf st tcb 0 = none := by
