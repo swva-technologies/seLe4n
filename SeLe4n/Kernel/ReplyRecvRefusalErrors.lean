@@ -1393,26 +1393,11 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
     st1p prev xs.capInfo hIp
   have K1 := receiveReturnSchedContext_cnodeSlotsKept true _ t hIa
   have hIX := receiveReturnSchedContext_objects_invExt true _ t hIa
-  have K2 := endpointReceiveDualWithCapsOnCore_cnodeSlotsKept (endpointId := epId) (receiver := t)
-    (replyId := some rid) (executingCore := e) hIX
-  have hI2 := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId t (some rid) e _ hIX
   have hK : CNodeSlotsKept (replyRecvAnswerCaller (replyRecvCallerFaultAnswer? st prev
       decoded.msgInfo.label
       { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := badge })
       st1p prev xs.capInfo) s0 := by
-    rcases hRan with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-    · rw [hS]; exact K1.trans (K2.trans (replyRecvNothingReceived_cnodeSlotsKept _ _ _ _ hI2))
-    rw [hV] at K2 hI2
-    rcases hS with hS | ⟨sc, holder, -, hS⟩
-    · rw [hS]; exact K1.trans (K2.trans (replyRecvNothingReceived_cnodeSlotsKept _ _ _ _ hI2))
-    rw [hS]
-    exact K1.trans (K2.trans ((replyRecvHolderDeschedule_cnodeSlotsKept _ _ _).trans
-      (replyRecvNothingReceived_cnodeSlotsKept _ _ _ _
-        (by
-          unfold replyRecvHolderDeschedule
-          split
-          · exact hI2
-          · exact descheduleAtPlacement_preserves_objects_invExt _ _ hI2))))
+    rw [hRan]; exact K1.trans (replyRecvNothingReceived_cnodeSlotsKept _ _ _ _ hIX)
   obtain ⟨cap, hL, hAcc, -⟩ := replyRecvReceiveEndpoint_resolved hEok
   obtain ⟨_, -, -, hRt, -⟩ := syscallLookupCap_implies_capability_held _ _ cap _ hL
   obtain ⟨hResS, hAccS⟩ := replyRecvReceiveCap_of_cnodeSlotsKept (hK.trans (CNodeSlotsKept.of_taintSteps hTS)) _

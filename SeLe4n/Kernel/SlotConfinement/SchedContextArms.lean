@@ -418,11 +418,11 @@ theorem endpointReplyRecvOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
                     executingCore returnedSc? st2 ++
                     (replyRecvPostDonationTailCores receiver nextThread
                         ((recordedReplyServer? st prevCaller).getD receiver) executingCore
-                        returnedSc? st2)) := by
+                        returnedSc? (receiveReturnSchedContext true st1a receiver) st2)) := by
                 rw [← hStep.2]
                 have hTail : replyRecvPostDonationTailCores receiver nextThread
                     ((recordedReplyServer? st prevCaller).getD receiver) executingCore
-                    returnedSc? st2 =
+                    returnedSc? (receiveReturnSchedContext true st1a receiver) st2 =
                     receiveLegPipHandoffWriteSet st3 receiver nextThread
                       ((recordedReplyServer? st prevCaller).getD receiver) executingCore := by
                   unfold replyRecvPostDonationTailCores; rw [hDon]

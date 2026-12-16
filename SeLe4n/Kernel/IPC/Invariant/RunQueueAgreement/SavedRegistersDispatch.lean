@@ -914,7 +914,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
               (savedRegsKeptExcept.of_objectsAgreeOffTaint
                 (applySyscallTaint_objectsAgreeOffTaint _ _ _)) fun _ h => h.elim),
             applySyscallTaint_invExt hx.2⟩) ?_
-        obtain ⟨w, i⟩ := replyRecvTransferStoppedState_savedRegsWrittenFree E1.dequeued E1.queueHeads hRT1 hBNR1 iW
+        obtain ⟨w, i⟩ := replyRecvTransferStoppedState_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW
         exact ⟨w.rebase hBase, i⟩
       · -- WS-SX SX36.1: the after-reply stop writes only the answered caller's
         -- saved registers
@@ -937,7 +937,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
           exact ⟨(replyTransferOnCoreChecked_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW
             hR).rebase hBase, replyTransferOnCoreChecked_objects_invExt iW hR⟩
         · rw [h2]
-          obtain ⟨w, i⟩ := replyRecvTransferThenStoppedState_savedRegsWrittenFree E1.dequeued E1.queueHeads hRT1
+          obtain ⟨w, i⟩ := replyRecvTransferThenStoppedState_savedRegsWrittenFree E1.dequeued hRT1
             hBNR1 iW
           exact ⟨w.rebase hBase, i⟩
     -- the fault's delivery names a receive head blocked after the report; a

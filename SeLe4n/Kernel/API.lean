@@ -8369,7 +8369,9 @@ stopped in**: `endpointReplyRecvAnsweringBodyThen` with the pop and the
 post-receive donation in their refusal-carrying forms and the reply's transfer
 as its result; a refusal of the receive's endpoint (`recvEp`), of the receive
 leg or of the post-receive donation reports the nothing-received outcome
-(`replyRecvNothingReceived`) on the state that step was handed or returned. -/
+(`replyRecvNothingReceived`) on the state the receive was handed: the
+donation's refusal is the receive's own check (`receiveLegRefusal?`), read
+before any of its writes, so a refused leg commits no part of the receive. -/
 @[noinline] noncomputable def endpointReplyRecvAnsweringBodyThenR
     (answer : Option Architecture.FaultReplyOutcome)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
@@ -8397,8 +8399,9 @@ leg or of the post-receive donation reports the nothing-received outcome
       | (st2, .ok (nextThread, summary, _)) =>
           match replyRecvPostReceiveDonationR tid recordedServer nextThread executingCore
               returnedSc? st2 with
-          | .error (e, s) =>
-              .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc? s)
+          | .error (e, _) =>
+              .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
+                (receiveReturnSchedContext true stA tid))
           | .ok ((), st3) =>
               .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer
                 executingCore)
@@ -8603,8 +8606,9 @@ outcome.  Out of line, as the composite is. -/
   | (st2, .ok (nextThread, summary, _)) =>
       match replyRecvPostReceiveDonationR tid recordedServer nextThread executingCore
           returnedSc? st2 with
-      | .error (e, s) =>
-          .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc? s)
+      | .error (e, _) =>
+          .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
+            (receiveReturnSchedContext true stA tid))
       | .ok ((), st3) =>
           .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer executingCore)
 

@@ -374,59 +374,30 @@ theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
   | ok v =>
   obtain ⟨next, summary, sgi'⟩ := v
   dsimp only at hB hRetRecv hInv2 ⊢
-  unfold replyRecvPostReceiveDonationR at hB
-  unfold replyRecvPostReceiveDonationWriteSet replyRecvPostDonationTailCores
-  cases ret? with
-  | none =>
-    dsimp only at hB ⊢
-    by_cases hCall : rendezvousDequeuedCall st2 next = true
-    · rw [if_pos hCall] at hB
-      cases hDon : applyRendezvousCallDonationR tid next st2 with
-      | ok st3 => rw [hDon] at hB; cases hB
-      | error es =>
-        obtain ⟨e4, s4⟩ := es
-        have hS4 := applyRendezvousCallDonationR_stops_at_entry hInv2 hDon
-        have hSpec : applyRendezvousCallDonation st2 tid next = .error e4 := by
-          rw [← applyRendezvousCallDonationR_eq, hDon]; rfl
-        rw [hDon] at hB
-        cases hB
-        subst hS4
-        simp only [replyRecvPostReceiveDonation, replyRecvRendezvousChainCores, hCall, if_true,
-          hSpec, List.append_nil]
-        exact observableSlotsConfinedToCores.append hConfR
-          (observableSlotsConfinedToCores.append hPopAns
-          (observableSlotsConfinedToCores.append hRetRecv
-            (replyRecvNothingReceived_confinedToCores rs core none s4)))
-    · rw [if_neg hCall] at hB; cases hB
-  | some p =>
-    obtain ⟨sc, holder⟩ := p
-    dsimp only at hB ⊢
-    by_cases hCall : rendezvousDequeuedCall st2 next = true
-    · rw [if_pos hCall] at hB
-      have hInvH : (replyRecvHolderDeschedule tid holder st2).objects.invExt := by
-        unfold replyRecvHolderDeschedule; split
-        · exact hInv2
-        · exact descheduleAtPlacement_preserves_objects_invExt _ _ hInv2
-      cases hDon : applyRendezvousCallDonationR tid next (replyRecvHolderDeschedule tid holder st2) with
-      | ok st3 => rw [hDon] at hB; cases hB
-      | error es =>
-        obtain ⟨e4, s4⟩ := es
-        have hS4 := applyRendezvousCallDonationR_stops_at_entry hInvH hDon
-        have hSpec : applyRendezvousCallDonation (replyRecvHolderDeschedule tid holder st2) tid next
-            = .error e4 := by
-          rw [← applyRendezvousCallDonationR_eq, hDon]; rfl
-        rw [hDon] at hB
-        cases hB
-        subst hS4
-        simp only [replyRecvPostReceiveDonation, replyRecvRendezvousChainCores, hCall, if_true,
-          hSpec, List.append_nil]
-        exact observableSlotsConfinedToCores.append hConfR
-          (observableSlotsConfinedToCores.append hPopAns
-          (observableSlotsConfinedToCores.append hRetRecv
-            (observableSlotsConfinedToCores.append
-              (replyRecvHolderDeschedule_confinedToCores tid holder st2)
-              (replyRecvNothingReceived_confinedToCores rs core (some (sc, holder)) _))))
-    · rw [if_neg hCall] at hB; cases hB
+  cases hDonR : replyRecvPostReceiveDonationR tid rs next core ret? st2 with
+  | ok r => obtain ⟨u, st3⟩ := r; rw [hDonR] at hB; cases hB
+  | error es =>
+  obtain ⟨e4, s4⟩ := es
+  -- A refused donation refuses the whole receive: the nothing-received outcome
+  -- on the state the receive was handed, which the tail names.
+  have hDonS : replyRecvPostReceiveDonation tid rs next core ret? st2 = .error e4 := by
+    rw [← replyRecvPostReceiveDonationR_eq, hDonR]; rfl
+  rw [hDonR] at hB
+  cases hB
+  have hT : replyRecvPostDonationTailCores tid next rs core ret?
+      (receiveReturnSchedContext true st1a tid) st2 =
+      replyRecvNothingReceivedWriteSet rs core ret? (receiveReturnSchedContext true st1a tid) := by
+    unfold replyRecvPostDonationTailCores; rw [hDonS]
+  rw [hT]
+  refine observableSlotsConfinedToCores.mono (observableSlotsConfinedToCores.append hConfR
+    (observableSlotsConfinedToCores.append hPopAns (observableSlotsConfinedToCores.append hRetConf
+      (replyRecvNothingReceived_confinedToCores rs core ret? _)))) ?_
+  intro c hc
+  simp only [List.mem_append, List.mem_cons, List.nil_append, List.not_mem_nil, or_false] at hc ⊢
+  rcases hc with h | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl h)
+  · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
 
 /-- A refused blocking receive returns the state it was handed. -/
 theorem endpointReceiveDualOnCore_blocked_error_state (epId : SeLe4n.ObjId)
@@ -583,42 +554,14 @@ theorem replyRecvTransferStoppedState_replenishQueueOnCore_ne (epId : SeLe4n.Obj
   | ok v =>
   obtain ⟨next, summary, sgi'⟩ := v
   dsimp only at hB hInv2 hPre2
-  unfold replyRecvPostReceiveDonationR at hB
-  cases ret? with
-  | none =>
-    dsimp only at hB
-    by_cases hCall : rendezvousDequeuedCall st2 next = true
-    · rw [if_pos hCall] at hB
-      cases hDon : applyRendezvousCallDonationR tid next st2 with
-      | ok st3 => rw [hDon] at hB; cases hB
-      | error es =>
-        obtain ⟨e4, s4⟩ := es
-        have hS4 := applyRendezvousCallDonationR_stops_at_entry hInv2 hDon
-        rw [hDon] at hB
-        cases hB
-        subst hS4
-        rw [replyRecvNothingReceived_replenishQueueOnCore rs core none _ hInv2 d, hPre2]
-    · rw [if_neg hCall] at hB; cases hB
-  | some p =>
-    obtain ⟨sc, holder⟩ := p
-    dsimp only at hB
-    by_cases hCall : rendezvousDequeuedCall st2 next = true
-    · rw [if_pos hCall] at hB
-      have hInvH : (replyRecvHolderDeschedule tid holder st2).objects.invExt := by
-        unfold replyRecvHolderDeschedule; split
-        · exact hInv2
-        · exact descheduleAtPlacement_preserves_objects_invExt _ _ hInv2
-      cases hDon : applyRendezvousCallDonationR tid next (replyRecvHolderDeschedule tid holder st2) with
-      | ok st3 => rw [hDon] at hB; cases hB
-      | error es =>
-        obtain ⟨e4, s4⟩ := es
-        have hS4 := applyRendezvousCallDonationR_stops_at_entry hInvH hDon
-        rw [hDon] at hB
-        cases hB
-        subst hS4
-        rw [replyRecvNothingReceived_replenishQueueOnCore rs core _ _ hInvH d,
-          replyRecvHolderDeschedule_replenishQueueOnCore, hPre2]
-    · rw [if_neg hCall] at hB; cases hB
+  cases hDonR : replyRecvPostReceiveDonationR tid rs next core ret? st2 with
+  | ok r => obtain ⟨u, st3⟩ := r; rw [hDonR] at hB; cases hB
+  | error es =>
+  obtain ⟨e4, s4⟩ := es
+  rw [hDonR] at hB
+  cases hB
+  rw [replyRecvNothingReceived_replenishQueueOnCore rs core ret? _ hInv1r d, hRr, hRa, hRX, hRP,
+    hR1]
 
 -- ----------------------------------------------------------------------------
 -- A reply-receive whose receive is refused after its reply (WS-SX SX36.1)

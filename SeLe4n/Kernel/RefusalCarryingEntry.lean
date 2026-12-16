@@ -902,11 +902,11 @@ object table whose pop is admitted, a refusal of the refusal-carrying composite
 reports the state handed in where the reply leg refused
 (`endpointReplyOnCore_error_state`), and otherwise the
 nothing-received outcome (`replyRecvNothingReceived`) on the state the receive
-returned -- a refused receive -- or on the state the receive committed, after
-the holder's deschedule where the pop handed a context back -- a refused
-post-receive donation, which refuses only on the state it was handed
-(`applyRendezvousCallDonationR_stops_at_entry`).  A refused pop is impossible
-there (`replyRecvPopDonation_ok_of_admits`). -/
+was handed, whether the receive or its post-receive donation refused: the
+receive refuses on the state it was handed
+(`endpointReceiveDualWithCapsOnCore_error_state`) and a refused donation
+reports that state too, committing no part of the receive.  A refused pop is
+impossible there (`replyRecvPopDonation_ok_of_admits`). -/
 theorem endpointReplyRecvAnsweringBodyR_stopped {answer : Option Architecture.FaultReplyOutcome}
     {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     {prevCaller : SeLe4n.ThreadId} {msg : IpcMessage} {core : Concurrency.CoreId}
@@ -920,20 +920,10 @@ theorem endpointReplyRecvAnsweringBodyR_stopped {answer : Option Architecture.Fa
         replyRecvPopDonation rid prevCaller (endpointReplyOnCore tid prevCaller msg core st).1 =
           .ok (ret?, popped) ∧
         popped.objects.invExt ∧
-        ((s = replyRecvNothingReceived rs core ret?
-            (endpointReceiveDualWithCapsOnCore epId tid (some rid) core
-              (receiveReturnSchedContext true
-                (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2
-                  prevCaller (receiveTransferCapsDone req none target popped).1.capInfo) tid)).1) ∨
-         ∃ st2 next summary sgi',
-          endpointReceiveDualWithCapsOnCore epId tid (some rid) core
-              (receiveReturnSchedContext true
-                (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2
-                  prevCaller (receiveTransferCapsDone req none target popped).1.capInfo) tid) =
-            (st2, .ok (next, summary, sgi')) ∧
-          (s = replyRecvNothingReceived rs core ret? st2 ∨
-            ∃ sc holder, ret? = some (sc, holder) ∧
-              s = replyRecvNothingReceived rs core ret? (replyRecvHolderDeschedule tid holder st2))) := by
+        s = replyRecvNothingReceived rs core ret?
+          (receiveReturnSchedContext true
+            (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2
+              prevCaller (receiveTransferCapsDone req none target popped).1.capInfo) tid) := by
   unfold endpointReplyRecvAnsweringBodyR at h
   generalize hR : endpointReplyOnCore tid prevCaller msg core st = R at h
   obtain ⟨st1, r1⟩ := R
@@ -961,50 +951,18 @@ theorem endpointReplyRecvAnsweringBodyR_stopped {answer : Option Architecture.Fa
   rw [hPopR] at h
   dsimp only at h
   refine Or.inr ⟨sgi, ret?, popped, rfl, hPop, hInvP, ?_⟩
-  have hX : (receiveReturnSchedContext true
-      (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2 prevCaller
-        (receiveTransferCapsDone req none target popped).1.capInfo) tid).objects.invExt :=
-    receiveReturnSchedContext_objects_invExt _ _ _
-      (replyRecvAnswerCaller_preserves_objects_invExt _ _ _ _
-        (receiveTransferCaps_objects_invExt hInvP (receiveTransferCaps_eq_done req none target popped)))
   generalize receiveReturnSchedContext true
     (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2 prevCaller
-      (receiveTransferCapsDone req none target popped).1.capInfo) tid = X at h hX ⊢
-  have hInv2 := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) core X hX
-  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V at h hInv2
+      (receiveTransferCapsDone req none target popped).1.capInfo) tid = X at h ⊢
+  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V at h
   obtain ⟨st2, r2⟩ := V
   cases r2 with
-  | error e2 => cases h; exact Or.inl rfl
+  | error e2 => cases h; rw [endpointReceiveDualWithCapsOnCore_error_state hV]
   | ok v =>
   obtain ⟨next, summary, sgi'⟩ := v
   dsimp only at h
-  refine Or.inr ⟨st2, next, summary, sgi', rfl, ?_⟩
   split at h
-  · rename_i e3 s3 hD
-    cases h
-    unfold replyRecvPostReceiveDonationR at hD
-    split at hD
-    · split at hD
-      · split at hD
-        · rename_i es hDon
-          obtain ⟨e4, s4⟩ := es
-          have := applyRendezvousCallDonationR_stops_at_entry hInv2 hDon
-          cases hD; subst this; exact Or.inl rfl
-        · cases hD
-      · cases hD
-    · rename_i _ holder
-      split at hD
-      · split at hD
-        · rename_i es hDon
-          obtain ⟨e4, s4⟩ := es
-          have := applyRendezvousCallDonationR_stops_at_entry
-            (by
-              unfold replyRecvHolderDeschedule; split
-              · exact hInv2
-              · exact descheduleAtPlacement_preserves_objects_invExt _ _ hInv2) hDon
-          cases hD; subst this; exact Or.inr ⟨_, holder, rfl, rfl⟩
-        · cases hD
-      · cases hD
+  · cases h; rfl
   · cases h
 
 /-- **Where the after-reply composite stops** (WS-SX SX36.1):
@@ -1033,20 +991,10 @@ theorem endpointReplyRecvAnsweringBodyThenR_stopped {answer : Option Architectur
          ∃ epId, recvEp
               (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2
                 prevCaller (receiveTransferCapsDone req none target popped).1.capInfo) = .ok epId ∧
-        ((s = replyRecvNothingReceived rs core ret?
-            (endpointReceiveDualWithCapsOnCore epId tid (some rid) core
-              (receiveReturnSchedContext true
-                (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2
-                  prevCaller (receiveTransferCapsDone req none target popped).1.capInfo) tid)).1) ∨
-         ∃ st2 next summary sgi',
-          endpointReceiveDualWithCapsOnCore epId tid (some rid) core
-              (receiveReturnSchedContext true
-                (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2
-                  prevCaller (receiveTransferCapsDone req none target popped).1.capInfo) tid) =
-            (st2, .ok (next, summary, sgi')) ∧
-          (s = replyRecvNothingReceived rs core ret? st2 ∨
-            ∃ sc holder, ret? = some (sc, holder) ∧
-              s = replyRecvNothingReceived rs core ret? (replyRecvHolderDeschedule tid holder st2)))) := by
+        s = replyRecvNothingReceived rs core ret?
+          (receiveReturnSchedContext true
+            (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2
+              prevCaller (receiveTransferCapsDone req none target popped).1.capInfo) tid)) := by
   unfold endpointReplyRecvAnsweringBodyThenR at h
   generalize hR : endpointReplyOnCore tid prevCaller msg core st = R at h
   obtain ⟨st1, r1⟩ := R
@@ -1087,50 +1035,17 @@ theorem endpointReplyRecvAnsweringBodyThenR_stopped {answer : Option Architectur
   rw [hE] at h
   dsimp only at h
   refine Or.inr ⟨epId, rfl, ?_⟩
-  have hDn : receiveTransferCaps req none target popped = .ok (xs, st1p) := by
-    rw [← hXo]; exact receiveTransferCaps_eq_done req none target popped
-  have hInvP' : st1p.objects.invExt := receiveTransferCaps_objects_invExt hInvP hDn
-  have hX : (receiveReturnSchedContext true
-      (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) tid).objects.invExt :=
-    receiveReturnSchedContext_objects_invExt _ _ _
-      (replyRecvAnswerCaller_preserves_objects_invExt _ _ _ _ hInvP')
   generalize receiveReturnSchedContext true
-    (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) tid = X at h hX ⊢
-  have hInv2 := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) core X hX
-  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V at h hInv2
+    (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) tid = X at h ⊢
+  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V at h
   obtain ⟨st2, r2⟩ := V
   cases r2 with
-  | error e2 => cases h; exact Or.inl rfl
+  | error e2 => cases h; rw [endpointReceiveDualWithCapsOnCore_error_state hV]
   | ok v =>
   obtain ⟨next, summary, sgi'⟩ := v
   dsimp only at h
-  refine Or.inr ⟨st2, next, summary, sgi', rfl, ?_⟩
   split at h
-  · rename_i e3 s3 hD
-    cases h
-    unfold replyRecvPostReceiveDonationR at hD
-    split at hD
-    · split at hD
-      · split at hD
-        · rename_i es hDon
-          obtain ⟨e4, s4⟩ := es
-          have := applyRendezvousCallDonationR_stops_at_entry hInv2 hDon
-          cases hD; subst this; exact Or.inl rfl
-        · cases hD
-      · cases hD
-    · rename_i _ holder
-      split at hD
-      · split at hD
-        · rename_i es hDon
-          obtain ⟨e4, s4⟩ := es
-          have := applyRendezvousCallDonationR_stops_at_entry
-            (by
-              unfold replyRecvHolderDeschedule; split
-              · exact hInv2
-              · exact descheduleAtPlacement_preserves_objects_invExt _ _ hInv2) hDon
-          cases hD; subst this; exact Or.inr ⟨_, holder, rfl, rfl⟩
-        · cases hD
-      · cases hD
+  · cases h; rfl
   · cases h
 
 /-- **The after-reply composite's stopped state is the state handed in, or its
@@ -1261,12 +1176,11 @@ theorem replyRecvTransferStoppedState_cases (epId : SeLe4n.ObjId) (tid : SeLe4n.
 state** (WS-SX SX34): a reflexive, transitive relation that each leg the
 composite runs before it stops keeps on a well-formed object table -- the
 reply leg, the pop, the reply's capability transfer, the caller's answer, the
-receiver's context return, the receive leg, a placement deschedule and the
-priority-inheritance walk -- holds from the state handed in to the state a
-refused reply-receive transition reports.  Each family states its own legs and
-this composes them.  The receive leg is asked only as the transition runs it,
-the server receiving on its own endpoint with its own reply, so a relation that
-names them (a growth of that endpoint's waiters by that server) composes too. -/
+receiver's context return, a placement deschedule and the priority-inheritance
+walk -- holds from the state handed in to the state a refused reply-receive
+transition reports.  Each family states its own legs and this composes them.
+The receive leg is not among them: a refused receive leg reports the state the
+receive was handed, so a refused reply-receive commits none of it. -/
 theorem replyRecvTransferStoppedState_induct {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage}
     {grant : Bool} {core : Concurrency.CoreId} {st : SystemState}
@@ -1285,8 +1199,6 @@ theorem replyRecvTransferStoppedState_induct {epId : SeLe4n.ObjId} {tid : SeLe4n
       (capInfo : Nat), s.objects.invExt → R s (replyRecvAnswerCaller a s t capInfo))
     (hRrsc : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (receiveReturnSchedContext true s t))
-    (hRecv : ∀ s : SystemState, s.objects.invExt →
-      R s (endpointReceiveDualWithCapsOnCore epId tid (some rid) core s).1)
     (hDesched : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (descheduleAtPlacement s t))
     (hPip : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (c : Concurrency.CoreId), s.objects.invExt →
@@ -1335,20 +1247,8 @@ theorem replyRecvTransferStoppedState_induct {epId : SeLe4n.ObjId} {tid : SeLe4n
   have h5 := hTrans _ _ _ hInv h4 (hRrsc _ tid hInvA)
   generalize receiveReturnSchedContext true (replyRecvAnswerCaller a D.2 prevCaller D.1.capInfo) tid
     = X at hTail h5 hInvX
-  have hInvV := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) core X hInvX
-  have h6 := hTrans _ _ _ hInv h5 (hRecv X hInvX)
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]; exact hTrans _ _ _ hInv h6 (hNR _ _ _ hInvV)
-  rw [hV] at h6 hInvV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]; exact hTrans _ _ _ hInv h6 (hNR _ _ _ hInvV)
-  rw [hS]
-  have hHD : R st2 (replyRecvHolderDeschedule tid holder st2) ∧
-      (replyRecvHolderDeschedule tid holder st2).objects.invExt := by
-    unfold replyRecvHolderDeschedule; split
-    · exact ⟨hRefl _ hInvV, hInvV⟩
-    · exact ⟨hDesched _ _ hInvV, descheduleAtPlacement_preserves_objects_invExt _ _ hInvV⟩
-  exact hTrans _ _ _ hInv (hTrans _ _ _ hInv h6 hHD.1) (hNR _ _ _ hHD.2)
+  rw [hTail]
+  exact hTrans _ _ _ hInv h5 (hNR _ _ _ hInvX)
 
 /-- **A refused reply-receive keeps the object table well formed** (WS-SX SX34):
 every leg it ran before it stopped does. -/
@@ -1364,59 +1264,18 @@ theorem replyRecvTransferStoppedState_objects_invExt {epId : SeLe4n.ObjId}
     (fun _ _ _ _ _ h hX => receiveTransferCaps_objects_invExt h hX)
     (fun a s t n h => replyRecvAnswerCaller_preserves_objects_invExt a s t n h)
     (fun s t h => receiveReturnSchedContext_objects_invExt true s t h)
-    (fun s h => endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) core s h)
     (fun s t h => descheduleAtPlacement_preserves_objects_invExt s t h)
     (fun s t c h => PriorityInheritance.propagatePipChainCrossCore_preserves_objects_invExt s t c _ h)
     hInv
 
 /-! ### The after-reply composite's stopped state (WS-SX SX36.1) -/
 
-/-- **A refused post-receive donation stops where it started, or after the
-holder's deschedule**: the donation's refusal precedes its writes
-(`applyRendezvousCallDonationR_stops_at_entry`). -/
-theorem replyRecvPostReceiveDonationR_stopped {tid rs next : SeLe4n.ThreadId}
-    {core : Concurrency.CoreId} {ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)}
-    {st s : SystemState} {e : KernelError} (hInv : st.objects.invExt)
-    (h : replyRecvPostReceiveDonationR tid rs next core ret? st = .error (e, s)) :
-    s = st ∨ ∃ sc holder, ret? = some (sc, holder) ∧ s = replyRecvHolderDeschedule tid holder st := by
-  unfold replyRecvPostReceiveDonationR at h
-  cases ret? with
-  | none =>
-    dsimp only at h
-    by_cases hC : rendezvousDequeuedCall st next = true
-    · rw [if_pos hC] at h
-      cases hD : applyRendezvousCallDonationR tid next st with
-      | error es =>
-        rw [hD] at h
-        obtain ⟨e', s'⟩ := es
-        cases h
-        exact Or.inl (applyRendezvousCallDonationR_stops_at_entry hInv hD)
-      | ok st2 => rw [hD] at h; cases h
-    · rw [if_neg hC] at h; cases h
-  | some p =>
-    obtain ⟨sc, holder⟩ := p
-    dsimp only at h
-    by_cases hC : rendezvousDequeuedCall st next = true
-    · rw [if_pos hC] at h
-      have hI : (replyRecvHolderDeschedule tid holder st).objects.invExt := by
-        unfold replyRecvHolderDeschedule
-        by_cases hH : holder = tid
-        · rw [if_pos hH]; exact hInv
-        · rw [if_neg hH]; exact descheduleAtPlacement_preserves_objects_invExt _ _ hInv
-      cases hD : applyRendezvousCallDonationR tid next (replyRecvHolderDeschedule tid holder st) with
-      | error es =>
-        rw [hD] at h
-        obtain ⟨e', s'⟩ := es
-        cases h
-        exact Or.inr ⟨sc, holder, rfl, applyRendezvousCallDonationR_stops_at_entry hI hD⟩
-      | ok st2 => rw [hD] at h; cases h
-    · rw [if_neg hC] at h; cases h
-
 /-- **A relation every leg of the after-reply composite keeps holds across its
 stopped state** (WS-SX SX36.1): `replyRecvTransferStoppedState_induct` for
 `endpointReplyRecvAnsweringBodyThenR`, whose receive endpoint is read after the
-reply (`recvEp`), so the receive leg is asked for every endpoint.  A refusal of
-the read reports the nothing-received outcome on the answered state. -/
+reply (`recvEp`).  A refusal of the read reports the nothing-received outcome
+on the answered state, a refusal of the receive leg on the state the receive
+was handed. -/
 theorem endpointReplyRecvAnsweringBodyThenR_stoppedState_induct
     {answer : Option Architecture.FaultReplyOutcome}
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
@@ -1439,8 +1298,6 @@ theorem endpointReplyRecvAnsweringBodyThenR_stoppedState_induct
       (capInfo : Nat), s.objects.invExt → R s (replyRecvAnswerCaller a s t capInfo))
     (hRrsc : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (receiveReturnSchedContext true s t))
-    (hRecv : ∀ (epId : SeLe4n.ObjId) (s : SystemState), s.objects.invExt →
-      R s (endpointReceiveDualWithCapsOnCore epId tid (some rid) core s).1)
     (hDesched : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (descheduleAtPlacement s t))
     (hPip : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (c : Concurrency.CoreId), s.objects.invExt →
@@ -1503,32 +1360,20 @@ theorem endpointReplyRecvAnsweringBodyThenR_stoppedState_induct
   have hInvX := receiveReturnSchedContext_objects_invExt true _ tid hInvA
   have h5 := hTrans _ _ _ hInv h4 (hRrsc _ tid hInvA)
   generalize receiveReturnSchedContext true stA tid = X at h5 hInvX ⊢
-  have hInvV := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) core
-    X hInvX
-  have h6 := hTrans _ _ _ hInv h5 (hRecv epId X hInvX)
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V at h6 hInvV ⊢
+  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V
   obtain ⟨st2, r2⟩ := V
   cases r2 with
-  | error e2 => exact hTrans _ _ _ hInv h6 (hNR _ _ hInvV)
+  | error e2 =>
+    rw [endpointReceiveDualWithCapsOnCore_error_state hV]
+    exact hTrans _ _ _ hInv h5 (hNR _ _ hInvX)
   | ok v =>
   obtain ⟨next, summary', sgi'⟩ := v
   dsimp only
-  cases hD : replyRecvPostReceiveDonationR tid rs next core ret? st2 with
+  cases replyRecvPostReceiveDonationR tid rs next core ret? st2 with
   | ok u => exact hRefl st hInv
   | error es =>
     obtain ⟨e3, s3⟩ := es
-    dsimp only
-    rcases replyRecvPostReceiveDonationR_stopped hInvV hD with hS | ⟨sc, holder, -, hS⟩
-    · rw [hS]; exact hTrans _ _ _ hInv h6 (hNR _ _ hInvV)
-    rw [hS]
-    have hHD : R st2 (replyRecvHolderDeschedule tid holder st2) ∧
-        (replyRecvHolderDeschedule tid holder st2).objects.invExt := by
-      unfold replyRecvHolderDeschedule
-      by_cases hH : holder = tid
-      · rw [if_pos hH]; exact ⟨hRefl _ hInvV, hInvV⟩
-      · rw [if_neg hH]
-        exact ⟨hDesched _ _ hInvV, descheduleAtPlacement_preserves_objects_invExt _ _ hInvV⟩
-    exact hTrans _ _ _ hInv (hTrans _ _ _ hInv h6 hHD.1) (hNR _ _ hHD.2)
+    exact hTrans _ _ _ hInv h5 (hNR _ _ hInvX)
 
 /-- The after-reply transfer arm's stopped state: a refused pop admission
 stops where it started; past it, the composite's
@@ -1552,8 +1397,6 @@ theorem replyRecvTransferThenR_stoppedState_induct
       (capInfo : Nat), s.objects.invExt → R s (replyRecvAnswerCaller a s t capInfo))
     (hRrsc : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (receiveReturnSchedContext true s t))
-    (hRecv : ∀ (epId : SeLe4n.ObjId) (s : SystemState), s.objects.invExt →
-      R s (endpointReceiveDualWithCapsOnCore epId tid (some rid) core s).1)
     (hDesched : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (descheduleAtPlacement s t))
     (hPip : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (c : Concurrency.CoreId), s.objects.invExt →
@@ -1563,7 +1406,7 @@ theorem replyRecvTransferThenR_stoppedState_induct
       prevCaller label msg grant core) st) := by
   by_cases hA : replyRecvPopAdmits st rid prevCaller = true
   · have h := endpointReplyRecvAnsweringBodyThenR_stoppedState_induct R hRefl hTrans hReply hPop
-      hXfer hAns hRrsc hRecv hDesched hPip hInv hA
+      hXfer hAns hRrsc hDesched hPip hInv hA (tid := tid) (rid := rid) (core := core)
       (answer := replyRecvCallerFaultAnswer? st prevCaller label msg) (recvEp := recvEp)
       (msg := replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg)
       (rs := (recordedReplyServer? st prevCaller).getD tid)
@@ -1635,8 +1478,6 @@ theorem replyRecvAnsweringThenR_stoppedState_induct {ctx : LabelingContext}
       (capInfo : Nat), s.objects.invExt → R s (replyRecvAnswerCaller a s t capInfo))
     (hRrsc : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (receiveReturnSchedContext true s t))
-    (hRecv : ∀ (epId : SeLe4n.ObjId) (s : SystemState), s.objects.invExt →
-      R s (endpointReceiveDualWithCapsOnCore epId tid (some rid) core s).1)
     (hDesched : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (descheduleAtPlacement s t))
     (hPip : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (c : Concurrency.CoreId), s.objects.invExt →
@@ -1655,7 +1496,7 @@ theorem replyRecvAnsweringThenR_stoppedState_induct {ctx : LabelingContext}
   have hX := replyRecvTransferThenR_stoppedState_induct (recvEp := recvEp) (tid := tid) (rid := rid)
     (prevCaller := prevCaller) (label := decoded.msgInfo.label)
     (msg := { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }) (grant := replyGrant) (core := core)
-    R hRefl hTrans hReply hPop hXfer hAns hRrsc hRecv hDesched hPip hInv
+    R hRefl hTrans hReply hPop hXfer hAns hRrsc hDesched hPip hInv
   unfold _root_.SeLe4n.Kernel.RefusalCarrying.stoppedState at hS hX ⊢
   unfold replyRecvAnsweringThenR
   dsimp only
@@ -1689,9 +1530,6 @@ theorem ReplyRecvAfterReplyEntry.induct {ctx : LabelingContext} {e : Concurrency
       (capInfo : Nat), s.objects.invExt → R s (replyRecvAnswerCaller a s t capInfo))
     (hRrsc : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (receiveReturnSchedContext true s t))
-    (hRecv : ∀ (epId : SeLe4n.ObjId) (t : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-      (c : Concurrency.CoreId) (s : SystemState), s.objects.invExt →
-      R s (endpointReceiveDualWithCapsOnCore epId t (some rid) c s).1)
     (hDesched : ∀ (s : SystemState) (t : SeLe4n.ThreadId), s.objects.invExt →
       R s (descheduleAtPlacement s t))
     (hPip : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (c : Concurrency.CoreId), s.objects.invExt →
@@ -1708,7 +1546,7 @@ theorem ReplyRecvAfterReplyEntry.induct {ctx : LabelingContext} {e : Concurrency
       (replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx gate tid) decoded tid e rid
         prevCaller replyBadge replyGrant) st) :=
     replyRecvAnsweringThenR_stoppedState_induct R hRefl hTrans hReply hPop hXfer hAns hRrsc
-    (fun epId s hs => hRecv epId tid rid e s hs) hDesched hPip
+    hDesched hPip
     (fun info regs msg s s' hs hT => hReplyArm tid prevCaller info regs msg replyGrant e s s' hs hT)
     hInv
   exact replyRecvAfterReplyRefusalTaint_induct (fun x => R st x)

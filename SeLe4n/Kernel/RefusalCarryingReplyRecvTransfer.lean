@@ -42,8 +42,10 @@ open SeLe4n.Model
 carrying the state its step stopped in**: `endpointReplyRecvAnsweringBody`
 with the pop and the post-receive donation in their refusal-carrying forms,
 the reply's transfer as its result, and a refused receive or post-receive
-donation reporting the nothing-received outcome on the state that step
-returned.  Out of line, as the body is, so its arguments are computed before
+donation reporting the nothing-received outcome on the state the receive was
+handed: the donation's refusal is the receive's own check, read before any of
+its writes (`receiveLegRefusal?`), so a refused leg commits no part of the
+receive.  Out of line, as the body is, so its arguments are computed before
 the leg runs and the entry state is handed to the leg alone. -/
 @[noinline] def endpointReplyRecvAnsweringBodyR (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
@@ -67,8 +69,10 @@ the leg runs and the entry state is handed to the leg alone. -/
       | (st2, .ok (nextThread, summary, _)) =>
           match replyRecvPostReceiveDonationR tid recordedServer nextThread executingCore
               returnedSc? st2 with
-          | .error (e, s) =>
-              .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc? s)
+          | .error (e, _) =>
+              .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
+                (receiveReturnSchedContext true
+                  (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid))
           | .ok ((), st3) =>
               .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer
                 executingCore)

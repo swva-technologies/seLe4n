@@ -1208,17 +1208,14 @@ theorem replyRecvNothingReceived_savedRegsUnwritten (rs : SeLe4n.ThreadId) (c : 
 queue's head's saved registers** (WS-SX SX34): the legs it ran before it
 stopped are the success path's prefix -- the reply leg, the pop and the transfer
 write none, the answer writes the caller, which the reply leg found blocked on
-its reply, the context return writes none, and the receive leg writes only the
-send queue's head (WS-SX SX45: a call that links no reply moves that caller's
-program counter to its restart PC), which no leg before it added, so blocked
-at the entry's start -- and the nothing-received
-outcome, after the holder's deschedule where the post-receive donation refused,
-writes none. -/
+its reply, and the context return writes none -- and the nothing-received
+outcome writes none.  A refused receive leg reports the state the receive was
+handed, so none of its writes is among them. -/
 theorem replyRecvTransferStoppedState_savedRegsWrittenFree {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat}
     {msg : IpcMessage} {grant : Bool} {ec e : CoreId} {st : SystemState}
-    (hD : st.currentDequeuedUnique) (hQ : queueHeadBlockedConsistent st)
-    (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident) (hInv : st.objects.invExt) :
+    (hD : st.currentDequeuedUnique) (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident)
+    (hInv : st.objects.invExt) :
     savedRegsWrittenFree e st st
         (replyRecvTransferStoppedState epId tid rid prevCaller label msg grant ec st) ∧
       (replyRecvTransferStoppedState epId tid rid prevCaller label msg grant ec st).objects.invExt
@@ -1260,41 +1257,9 @@ theorem replyRecvTransferStoppedState_savedRegsWrittenFree {epId : SeLe4n.ObjId}
     h1.writtenFree.trans (.of_kept k5 fun _ e => e ▸ offCoreFree_of_notReady hD hRT hBNR hPC)
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hAw i5 hTail hB2
   have h1r := savedRegsUnwritten.receiveReturn true st1a tid i5
-  -- WS-SX SX45: the receive writes only the send queue's head, which no leg
-  -- before it added, so the head the entry began from, blocked there.
-  have hF : ∀ t, sendQueueHead (receiveReturnSchedContext true st1a tid) epId t →
-      offCoreFree e st t := fun t ht => by
-    have h' : sendQueueHead st1a epId t := by
-      unfold sendQueueHead at ht ⊢
-      rwa [receiveReturnSchedContext_getEndpoint? _ _ _ i5] at ht
-    exact offCoreFree_of_sendHead hD hQ hRT hBNR
-      (sendQueueHead_of_backward hB0 (sendQueueHead_of_backward hB1
-        (sendQueueHead_of_backward hB2 h')))
-  have h2v := endpointReceiveDualWithCapsOnCore_savedRegsKept epId tid (some rid) ec h1r.2
-  have hAr : savedRegsWrittenFree e st st
-      (endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
-        (receiveReturnSchedContext true st1a tid)).1 :=
-    hAw.trans (h1r.writtenFree.trans (savedRegsWrittenFree.of_kept h2v.1 hF))
-  have h2 := h2v.2
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
-    (receiveReturnSchedContext true st1a tid) = q at h2 hTail hAr
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]
-    have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ h2
-    exact ⟨hAr.trans h3.writtenFree, h3.2⟩
-  subst hV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]
-    have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ h2
-    exact ⟨hAr.trans h3.writtenFree, h3.2⟩
-  rw [hS]
-  have hH : savedRegsUnwritten st2 (replyRecvHolderDeschedule tid holder st2) := by
-    unfold replyRecvHolderDeschedule
-    split
-    · exact .refl h2
-    · exact savedRegsUnwritten.of_descheduleAt _ _ _ h2
-  have h3 := hH.trans (replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ hH.2)
-  exact ⟨hAr.trans h3.writtenFree, h3.2⟩
+  rw [hTail]
+  have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ h1r.2
+  exact ⟨hAw.trans (h1r.writtenFree.trans h3.writtenFree), h3.2⟩
 
 /-- **The after-reply composite's stop writes only the answered caller's and
 the send queue's head's saved registers** (WS-SX SX36.1): `replyRecvTransferStoppedState_savedRegsWrittenFree`
@@ -1304,8 +1269,8 @@ theorem replyRecvTransferThenStoppedState_savedRegsWrittenFree
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat}
     {msg : IpcMessage} {grant : Bool} {ec e : CoreId} {st : SystemState}
-    (hD : st.currentDequeuedUnique) (hQ : queueHeadBlockedConsistent st)
-    (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident) (hInv : st.objects.invExt) :
+    (hD : st.currentDequeuedUnique) (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident)
+    (hInv : st.objects.invExt) :
     savedRegsWrittenFree e st st (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState
         (replyRecvTransferThenR recvEp tid rid prevCaller label msg grant ec) st) ∧
       (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState
@@ -1354,40 +1319,8 @@ theorem replyRecvTransferThenStoppedState_savedRegsWrittenFree
     have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ i5
     exact ⟨hAw.trans h3.writtenFree, h3.2⟩
   have h1r := savedRegsUnwritten.receiveReturn true st1a tid i5
-  -- WS-SX SX45: the receive writes only the send queue's head, which no leg
-  -- before it added, so the head the entry began from, blocked there.
-  have hF : ∀ t, sendQueueHead (receiveReturnSchedContext true st1a tid) epId t →
-      offCoreFree e st t := fun t ht => by
-    have h' : sendQueueHead st1a epId t := by
-      unfold sendQueueHead at ht ⊢
-      rwa [receiveReturnSchedContext_getEndpoint? _ _ _ i5] at ht
-    exact offCoreFree_of_sendHead hD hQ hRT hBNR
-      (sendQueueHead_of_backward hB0 (sendQueueHead_of_backward hB1
-        (sendQueueHead_of_backward hB2 h')))
-  have h2v := endpointReceiveDualWithCapsOnCore_savedRegsKept epId tid (some rid) ec h1r.2
-  have hAr : savedRegsWrittenFree e st st
-      (endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
-        (receiveReturnSchedContext true st1a tid)).1 :=
-    hAw.trans (h1r.writtenFree.trans (savedRegsWrittenFree.of_kept h2v.1 hF))
-  have h2 := h2v.2
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
-    (receiveReturnSchedContext true st1a tid) = q at h2 hTail hAr
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]
-    have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ h2
-    exact ⟨hAr.trans h3.writtenFree, h3.2⟩
-  subst hV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]
-    have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ h2
-    exact ⟨hAr.trans h3.writtenFree, h3.2⟩
-  rw [hS]
-  have hH : savedRegsUnwritten st2 (replyRecvHolderDeschedule tid holder st2) := by
-    unfold replyRecvHolderDeschedule
-    split
-    · exact .refl h2
-    · exact savedRegsUnwritten.of_descheduleAt _ _ _ h2
-  have h3 := hH.trans (replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ hH.2)
-  exact ⟨hAr.trans h3.writtenFree, h3.2⟩
+  rw [hTail]
+  have h3 := replyRecvNothingReceived_savedRegsUnwritten rs ec ret? _ h1r.2
+  exact ⟨hAw.trans (h1r.writtenFree.trans h3.writtenFree), h3.2⟩
 
 end SeLe4n.Kernel

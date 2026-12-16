@@ -1118,15 +1118,14 @@ def replyRecvNothingReceivedWriteSet (recordedServer : SeLe4n.ThreadId)
         pipChainWriteSet st recordedServer serverCore st.objects.size
       else replyRecvDescheduleAndWalkWriteSet holder recordedServer serverCore st
 /-- The chain walk's cores after the post-receive half's `Call` donation: the
-walk from `recordedServer` on the donation's post-state.  On a refused donation
-the nothing-received outcome's cores on the state handed to the donation, which
-is the state a refused donation stops in on a well-formed object table
-(`applyRendezvousCallDonationR_stops_at_entry`, D62). -/
+walk from `recordedServer` on the donation's post-state.  A refused donation
+names none here: the whole receive is refused, and the nothing-received outcome
+it reports is named, on the receive's own state, by the tail
+(`replyRecvPostDonationTailCores`). -/
 def replyRecvRendezvousChainCores (st : SystemState) (tid nextThread recordedServer : SeLe4n.ThreadId)
-    (serverCore : Concurrency.CoreId)
-    (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) : List Concurrency.CoreId :=
+    (serverCore : Concurrency.CoreId) : List Concurrency.CoreId :=
   match applyRendezvousCallDonation st tid nextThread with
-  | .error _ => replyRecvNothingReceivedWriteSet recordedServer serverCore returned? st
+  | .error _ => []
   | .ok st2 => pipChainWriteSet st2 recordedServer serverCore st2.objects.size
 
 /-- SM8.B.2 / WS-RR RR2.20 / **WS-RM (`v0.35.6`)**: **the cores the post-receive
@@ -1134,10 +1133,8 @@ half may write**, mirroring its own control flow.  Three shapes: a rendezvous
 arm (on either pop answer) donates (per-core silent) and walks from the
 post-donation state; the arm that popped nothing and dequeued no `Call` walks the
 chain from its pre-state; the remaining arm deschedules the recorded server on
-its own core first.  A refused donation reports the nothing-received outcome
-(WS-SX SX34), so its entry is that outcome's cores
-(`replyRecvRendezvousChainCores`); the confinement theorem of the step that
-succeeds rules it out.
+its own core first.  A refused donation refuses the whole receive, whose
+nothing-received outcome the tail names (`replyRecvPostDonationTailCores`).
 
 The arm is selected by `returned?` — the context the pop handed back — rather
 than by re-reading a binding the pop has already cleared, which is the same
@@ -1149,7 +1146,7 @@ def replyRecvPostReceiveDonationWriteSet (tid recordedServer nextThread : SeLe4n
   match returned? with
   | none =>
       if rendezvousDequeuedCall st nextThread then
-        replyRecvRendezvousChainCores st tid nextThread recordedServer serverCore returned?
+        replyRecvRendezvousChainCores st tid nextThread recordedServer serverCore
       else pipChainWriteSet st recordedServer serverCore st.objects.size
   | some (_, holder) =>
       if rendezvousDequeuedCall st nextThread then
@@ -1159,18 +1156,22 @@ def replyRecvPostReceiveDonationWriteSet (tid recordedServer nextThread : SeLe4n
         -- that omitted them would be false of exactly that arm.
         replyRecvHolderDescheduleWriteSet tid holder st ++
           (replyRecvRendezvousChainCores (replyRecvHolderDeschedule tid holder st) tid nextThread
-              recordedServer serverCore returned?)
+              recordedServer serverCore)
       else replyRecvDescheduleAndWalkWriteSet holder recordedServer serverCore st
 /-- The cores the `.replyRecv` tail writes after the post-receive donation: the
-receive leg's priority hand-off, on the donation's post-state; empty on the
-fail-closed arm.  The answer to the replied-to caller is no longer here: it is
-written in the reply step (WS-SX SX32), and its cores are read there. -/
+receive leg's priority hand-off, on the donation's post-state.  A refused
+donation reports the nothing-received outcome on `stR`, the state the receive
+leg was handed (checks first: no part of the receive survives), so that
+outcome's cores are named on `stR`.  The answer to the replied-to caller is no
+longer here: it is written in the reply step (WS-SX SX32), and its cores are
+read there. -/
 def replyRecvPostDonationTailCores
     (receiver nextThread recordedServer : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
-    (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st2 : SystemState) : List Concurrency.CoreId :=
+    (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (stR st2 : SystemState) :
+    List Concurrency.CoreId :=
   match replyRecvPostReceiveDonation receiver recordedServer nextThread executingCore returned? st2 with
-  | .error _ => []
+  | .error _ => replyRecvNothingReceivedWriteSet recordedServer executingCore returned? stR
   | .ok (_, st3) =>
       receiveLegPipHandoffWriteSet st3 receiver nextThread recordedServer executingCore
 
@@ -1232,7 +1233,9 @@ def endpointReplyRecvAnsweringWriteSet (answer : Option Architecture.FaultReplyO
                     executingCore returnedSc? st2 ++
                     (replyRecvPostDonationTailCores receiver nextThread
                         ((recordedReplyServer? st prevCaller).getD receiver) executingCore
-                        returnedSc? st2)))))
+                        returnedSc? (receiveReturnSchedContext true
+                          (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) receiver)
+                        st2)))))
 
 /-- The cores the ordinary `.replyRecv` composite (`endpointReplyRecvOnCore`) may
 write: `endpointReplyRecvAnsweringWriteSet` at `none`. -/
