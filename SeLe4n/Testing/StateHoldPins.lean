@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 1965 holds in 797 entries. -/
+/-- 1953 holds in 797 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.append._redArg",
       callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 2 }
@@ -106,6 +106,10 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "«a closure»", count := 5 }
   , { kind := "alias", caller := "SeLe4n.Kernel.authorizeDeclassificationOnCore",
       callee := "SeLe4n.Kernel.declassificationDecision", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.callLongRoutedArm",
+      callee := "SeLe4n.Kernel.endpointFlowGate", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.callRoutedArm",
+      callee := "SeLe4n.Kernel.endpointFlowGate", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.cancelIpcBlockingReclaimed",
       callee := "SeLe4n.Kernel.descheduleUnboundHolder", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.capStepsApply",
@@ -885,11 +889,11 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "field", caller := "SeLe4n.Kernel.callLongRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "field", caller := "SeLe4n.Kernel.callLongRoutedArm",
-      callee := "«a closure»", count := 6 }
+      callee := "«a closure»", count := 2 }
   , { kind := "field", caller := "SeLe4n.Kernel.callRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "field", caller := "SeLe4n.Kernel.callRoutedArm",
-      callee := "«a closure»", count := 6 }
+      callee := "«a closure»", count := 2 }
   , { kind := "field", caller := "SeLe4n.Kernel.declassifiedSignalHopAuthorization",
       callee := "«a closure»", count := 1 }
   , { kind := "field", caller := "SeLe4n.Kernel.declassifiedSignalPlan",
@@ -1047,11 +1051,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.auditedRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.callLongRoutedArm",
-      callee := "SeLe4n.Kernel.endpointFlowGate", count := 3 }
-  , { kind := "state", caller := "SeLe4n.Kernel.callLongRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.callRoutedArm",
-      callee := "SeLe4n.Kernel.endpointFlowGate", count := 3 }
   , { kind := "state", caller := "SeLe4n.Kernel.callRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.cancelIpcBlockingMigrated",

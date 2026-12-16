@@ -33,6 +33,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveCleanupWritten
 import SeLe4n.Kernel.IPC.CrossCore.ReceivePostCommute
 import SeLe4n.Kernel.IPC.CrossCore.ReplyRecvLegRefusal
 import SeLe4n.Kernel.IPC.CrossCore.SendWritten
+import SeLe4n.Kernel.IPC.CrossCore.CallWritten
 
 /-!
 # The endpoint syscalls, refusing in the state they were refused in
@@ -2246,19 +2247,26 @@ theorem endpointCallCheckedArmGeneralR_eq (ctx : LabelingContext)
   | _ => rfl
 
 /-- The checked call arm (`dispatchWithCapChecked`'s `.call` case) for a
-caller whose saved registers `rf` hold a message of `len` words and no
-capability addresses, refusing in the state it was handed
-(`endpointCallCheckedArmR_eq`).  WS-ZA ZA4.7: a rendezvous whose checks all
-pass before any write (`callWakesInPlace`, the seL4 decode/perform split) writes
-in place on a state nothing else holds (`performCallRendezvous`,
-`callDispatchChecked_inPlace`); a call that lends the caller's context to a
-passive server, every check of the rendezvous and of the donation passing first
-(`callDonatesInPlace`), writes its donation and the replenishment migration
-between the two home cores in place too (`performCallDonating`,
-`callDispatchChecked_donating_inPlace`; the homes are read here, before the
-first write); a call with no receiver waiting whose checks all pass blocks in
-place, its words left in its registers (`callBlock_inPlace_eq`), as the send's
-does; any other call takes the general arm. -/
+caller whose saved registers `rf` hold a message of `len` words, at most the
+four message registers, and no capability addresses, refusing in the state it
+was handed (`endpointCallCheckedArmR_eq`).  The flow gate is asked first, as
+the specification's checked dispatch asks it; then every shape is written in
+place, its refusal read off the entry state before any write (the seL4
+decode/perform split), and no shape falls back to the specification:
+
+* a rendezvous that links no reply: the caller a thread and the receive
+  queue's pop writable (`endpointCallOnCore_noLink_refused`), then the send
+  rendezvous, the wake, the caller's `Inactive` deschedule and the receiver's
+  frame (`performCallNoReplyDelivered`, for every queue shape:
+  `endpointCallCrossCoreDispatch_noLink_writable`);
+* a rendezvous that links the receiver's stashed reply: the link's and the
+  donation's refusal read off the entry state (`callDispatchLinkRefusal?`),
+  then the rendezvous and the in-place donation (`callLinkDelivered`);
+* no receiver waiting: the block's refusal (`sendBlockRefusal`), then the
+  enqueue and block, the words left in the caller's registers
+  (`callBlock_writable_eq`);
+* no endpoint: `invalidCapability` for an object of another kind, else
+  `objectNotFound` (`endpointCallOnCore_noEndpoint`). -/
 @[inline] def endpointCallCheckedArmR (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
@@ -2266,6 +2274,7 @@ does; any other call takes the general arm. -/
   fun st =>
     match cap.target with
     | .object epId =>
+        if endpointFlowGate ctx epId (ctx.threadLabelOf tid) (ctx.endpointLabelOf epId) then
         match st.getEndpoint? epId with
         | some ep =>
             match ep.receiveQ.head with
@@ -2273,47 +2282,39 @@ does; any other call takes the general arm. -/
                 match st.getTcb? r with
                 | some rt =>
                     if callLinksNoReply cap.canLinkReply rt then
-                      if (lookupTcb st tid).isSome &&
-                          endpointFlowGate ctx epId (ctx.threadLabelOf tid)
-                            (ctx.endpointLabelOf epId) &&
-                          sendWakesInPlaceCode st epId r rt.queueNextCode &&
-                          decide (Architecture.regMessageLength layout len ≤ 4) then
+                      if (lookupTcb st tid).isSome && !r.isReserved &&
+                          sendNextWritableCode st rt.queueNextCode then
                         let f := Architecture.regMessageFrameW layout rf len cap.badgeWord
                           cap.badged
                         .ok ((), performCallNoReplyDelivered st epId tid r rt.queueNextCode
                           executingCore f.x0 f.x1 f.x2 f.x3 f.x4 f.x5)
-                      else endpointCallCheckedArmGeneralR ctx tid executingCore cap st
+                      else .error (.objectNotFound, st)
                     else
-                    match rt.pendingReceiveReply with
-                    | some rid =>
-                        if (st.getTcb? tid).isSome &&
-                            endpointFlowGate ctx epId (ctx.threadLabelOf tid)
-                              (ctx.endpointLabelOf epId) &&
-                            cap.canLinkReply &&
-                            callWakesInPlace st epId tid r rt rid then
-                          .ok ((), callRendezvousDelivered st epId tid r rt.queueNextCode rid
-                            layout rf len
-                            cap.badgeWord cap.badged executingCore)
-                        else if (st.getTcb? tid).isSome &&
-                            endpointFlowGate ctx epId (ctx.threadLabelOf tid)
-                              (ctx.endpointLabelOf epId) &&
-                            cap.canLinkReply && callDonatesInPlace st epId tid r rt rid then
-                          .ok ((), callRendezvousDonatingDelivered st epId tid r rt.queueNextCode
-                            rid (callerScId st tid) (determineTargetCore st tid)
-                            (determineTargetCore st r) layout rf len cap.badgeWord cap.badged
-                            executingCore)
-                        else endpointCallCheckedArmGeneralR ctx tid executingCore cap st
-                    | none => endpointCallCheckedArmGeneralR ctx tid executingCore cap st
-                | none => endpointCallCheckedArmGeneralR ctx tid executingCore cap st
+                      match callDispatchLinkRefusal? st tid r rt ⟨rt.pendingReceiveReplyCode⟩ with
+                      | some e => .error (e, st)
+                      | none =>
+                          .ok ((), callLinkDelivered st epId tid r rt ⟨rt.pendingReceiveReplyCode⟩
+                            layout rf len cap.badgeWord cap.badged executingCore)
+                | none => .error (.objectNotFound, st)
             | none =>
-                if sendBlocksFast st epId tid ep.sendTailCode &&
-                    endpointFlowGate ctx epId (ctx.threadLabelOf tid)
-                      (ctx.endpointLabelOf epId) then
-                  .ok ((), recordSendCapWords (removeRunnableOnCore
-                    (storeCallBlock st epId tid ep.sendTailCode) tid executingCore) tid
-                    cap.badgeWord cap.badged (cap.rights.mem .grant) (cap.rights.mem .grantReply))
-                else endpointCallCheckedArmGeneralR ctx tid executingCore cap st
-        | none => endpointCallCheckedArmGeneralR ctx tid executingCore cap st
+                if !tid.isReserved then
+                  match st.getTcb? tid with
+                  | some t =>
+                      if enqueueAdmits t then
+                        if sendTailWritableCode st ep.sendTailCode then
+                          .ok ((), recordSendCapWords (removeRunnableOnCore
+                            (storeCallBlock st epId tid ep.sendTailCode) tid executingCore) tid
+                            cap.badgeWord cap.badged (cap.rights.mem .grant)
+                            (cap.rights.mem .grantReply))
+                        else .error (.objectNotFound, st)
+                      else if decide (t.ipcState = .ready) then .error (.illegalState, st)
+                      else .error (.alreadyWaiting, st)
+                  | none => .error (.objectNotFound, st)
+                else .error (.objectNotFound, st)
+        | none =>
+            if (st.getObject? epId).isSome then .error (.invalidCapability 0, st)
+            else .error (.objectNotFound, st)
+        else .error (.flowDenied, st)
     | _ => .error (.invalidCapability 0, st)
 
 /-- The fast call arm is the general one for a caller whose saved registers
@@ -2328,99 +2329,150 @@ theorem endpointCallCheckedArmR_eq_general (ctx : LabelingContext)
     endpointCallCheckedArmR ctx SeLe4n.arm64DefaultLayout rf mi.length tid executingCore cap st =
       endpointCallCheckedArmGeneralR ctx tid executingCore cap st := by
   obtain ⟨hReq, hMsg⟩ := CallFrameRouted.frame hFrame hR
-  unfold endpointCallCheckedArmR
+  have hSz : Architecture.regMessageLength SeLe4n.arm64DefaultLayout mi.length ≤ 4 := by
+    have h4 : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+    unfold Architecture.regMessageLength; rw [h4]; omega
+  unfold endpointCallCheckedArmR endpointCallCheckedArmGeneralR
   split
   · next epId hTgt =>
-    split
-    · next ep hE =>
-      split
-      · next r hH =>
-        split
-        · next rt hT =>
-          split
-          · next hNL =>
-            split
-            · next hG =>
-              simp only [Bool.and_eq_true, decide_eq_true_eq] at hG
-              obtain ⟨⟨⟨hS, hFlow⟩, hW⟩, hSz⟩ := hG
-              rw [sendWakesInPlaceCode_eq, TCB.ofLinkCode_queueNextCode] at hW
-              have hD := callDispatchChecked_noReply_inPlace ctx st epId ep tid r rt
-                (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) _
-                executingCore (hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)
-                  (getTcb?_isSome_of_lookupTcb hS))
-                (hReq epId _ _ _) ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
-                (callRendezvousLinks_false_of hT hNL) hW hS hFlow
-              simp only [endpointCallCheckedArmGeneralR, hTgt, hE, Option.bind_some, hH, hD]
-              have hRdy := storeCallNoReplyReady_ready st epId ep tid r rt true executingCore
-                ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hW
+    simp only
+    unfold endpointCallCrossCoreDispatchChecked
+    cases hFlow : endpointFlowGate ctx epId (ctx.threadLabelOf tid)
+        (ctx.endpointLabelOf epId) with
+    | false => simp only [Bool.false_eq_true, ↓reduceIte]
+    | true =>
+    simp only [↓reduceIte]
+    have hReq' := hReq epId cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)
+    cases hE : st.getEndpoint? epId with
+    | none =>
+      rw [endpointCallCrossCoreDispatch_of_error hReq'
+        (endpointCallOnCore_noEndpoint st epId tid _ executingCore hE)]
+      dsimp only
+      split <;> rfl
+    | some ep =>
+      dsimp only
+      simp only [Option.bind_some]
+      cases hH : ep.receiveQ.head with
+      | some r =>
+        simp only
+        cases hT : st.getTcb? r with
+        | none =>
+          rw [endpointCallCrossCoreDispatch_of_error hReq'
+            (endpointCallOnCore_noLink_refused st epId ep tid r _ executingCore hE hH
+              (by simp [callRendezvousLinks, hT]) (by simp [hT]))]
+        | some rt =>
+          simp only
+          by_cases hNL : callLinksNoReply cap.canLinkReply rt = true
+          · rw [if_pos hNL]
+            have hLinks := callRendezvousLinks_false_of
+              (payload := .frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
+              hT hNL
+            cases hW : ((lookupTcb st tid).isSome && !r.isReserved &&
+                sendNextWritableCode st rt.queueNextCode) with
+            | false =>
+              rw [endpointCallCrossCoreDispatch_of_error hReq'
+                (endpointCallOnCore_noLink_refused st epId ep tid r _ executingCore hE hH hLinks
+                  (by simpa [hT, sendNextWritableCode_eq, TCB.ofLinkCode_queueNextCode] using hW))]
+              rfl
+            | true =>
+              simp only [↓reduceIte]
+              simp only [Bool.and_eq_true, Bool.not_eq_true'] at hW
+              obtain ⟨⟨hS, hRes⟩, hNx⟩ := hW
+              rw [sendNextWritableCode_eq, TCB.ofLinkCode_queueNextCode] at hNx
+              rw [endpointCallCrossCoreDispatch_noLink_writable st epId ep tid r rt _ executingCore
+                hReq' hE hH hT hLinks hRes hNx hS]
+              simp only
+              rw [hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)
+                (getTcb?_isSome_of_lookupTcb hS)]
+              have hRdy := storeCallNoReplyReady_ready_of_tcb st epId tid r rt true executingCore hT
               rw [← TCB.linkCode_queueNext] at hRdy ⊢
               rw [← stageWokenDelivery_callNoReply (hNext := TCB.queueNext_ne_reserved _) _ _ _ _ _ _ _ _ _ _ _ hSz hRdy]
               rfl
-            · rfl
-          split
-          · next rid hRid =>
-            split
-            · next hG =>
-              simp only [Bool.and_eq_true] at hG
-              obtain ⟨⟨⟨hS, hFlow⟩, hGr⟩, hW⟩ := hG
-              obtain ⟨sgi, hD⟩ := callDispatchChecked_inPlace ctx st epId ep tid r rt rid
-                (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) _ executingCore
-                (hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply) hS) (hReq epId _ _ _)
-                ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRid hGr hW hFlow
-              rw [callRendezvousDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ ((callWakesInPlace_takesReply hW).1)]
-              simp only [endpointCallCheckedArmGeneralR, hTgt, hE, Option.bind_some, hH, hD]
+          · rw [if_neg hNL]
+            have hLR : cap.canLinkReply = true ∧ rt.pendingReceiveReplyCode ≠ 0 := by
+              unfold callLinksNoReply at hNL
+              simp only [Bool.not_eq_true', ne_eq, Bool.and_eq_false_iff] at hNL ⊢
+              revert hNL; cases cap.canLinkReply <;> simp
+            obtain ⟨hGr, hNz⟩ := hLR
+            have hRid : rt.pendingReceiveReply = some ⟨rt.pendingReceiveReplyCode⟩ :=
+              (SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mpr ⟨hNz, rfl⟩
+            have hLk : callRendezvousLinks st r
+                (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) = true := by
+              rw [callRendezvousLinks_of_stash _ hT hRid]; exact hGr
+            have hRef := endpointCallCrossCoreDispatch_link_refusal (core := executingCore) hE hH hT
+              hRid hLk hReq'
+            cases hD : endpointCallCrossCoreDispatch epId tid
+                (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
+                executingCore st with
+            | mk S res =>
+            rw [hD] at hRef
+            cases res with
+            | error e =>
+              simp only [refusalOf] at hRef
+              rw [← hRef]
+            | ok p =>
+              obtain ⟨summary, sgi⟩ := p
+              simp only [refusalOf] at hRef
+              rw [← hRef]
+              obtain ⟨hNe, hRR, hCR, hS⟩ := callDispatchLinkRefusal?_none hRef.symm
+              obtain ⟨rfl, rfl, -⟩ := endpointCallCrossCoreDispatch_link_ok hE hH hT hRid hLk hReq' hD
+              rw [hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply) hS,
+                callLinkDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ hT hRR hCR hNe]
               rfl
-            · split
-              · next hG =>
-                simp only [Bool.and_eq_true] at hG
-                obtain ⟨⟨⟨hS, hFlow⟩, hGr⟩, hW⟩ := hG
-                obtain ⟨sgi, hD⟩ := callDispatchChecked_donating_inPlace ctx st epId ep tid r rt rid
-                  (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) _ executingCore
-                  (hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply) hS) (hReq epId _ _ _)
-                  ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                  ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRid hGr hW hFlow
-                rw [callRendezvousDonatingDelivered_eq _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hW]
-                simp only [endpointCallCheckedArmGeneralR, hTgt, hE, Option.bind_some, hH, hD]
-                rfl
-              · rfl
-          · rfl
-        · rfl
-      · next hH =>
-        split
-        · next hG =>
-          simp only [Bool.and_eq_true] at hG
-          obtain ⟨hB, hFlow⟩ := hG
-          unfold sendBlocksFast at hB
-          split at hB
-          · next t hT =>
-            simp only [Bool.and_eq_true] at hB
-            obtain ⟨hA, hIP⟩ := hB
-            rw [enqueuesInPlaceCode_eq,
-              show SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail from rfl] at hIP
-            have hNoRecv : (match st.getEndpoint? epId with
-                | some ep => ep.receiveQ.head | none => none) = none := by
-              rw [hE]; exact hH
-            unfold endpointCallCheckedArmGeneralR
-            simp only [hTgt, hE, Option.bind_some, hH]
-            unfold endpointCallCrossCoreDispatchChecked
-            rw [if_pos hFlow, endpointCallCrossCoreDispatch_no_receiver _ _ _ _ _ hNoRecv,
-              endpointCallWithCapsOnCore_no_caps _ _ _ _ _ (hReq epId _ _ _),
-              callBlock_inPlace_eq _ _ _ _ _ ep t
+      | none =>
+        simp only
+        have hNoRecv : (match st.getEndpoint? epId with
+            | some ep => ep.receiveQ.head | none => none) = none := by
+          rw [hE]; exact hH
+        rw [endpointCallCrossCoreDispatch_no_receiver _ _ _ _ _ hNoRecv,
+          endpointCallWithCapsOnCore_no_caps _ _ _ _ _ hReq']
+        have hTl : SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail := rfl
+        by_cases hW : sendBlockWritable st tid ep.sendQ.tail = true
+        · unfold sendBlockWritable at hW
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hW
+          obtain ⟨hRes, hW⟩ := hW
+          cases hT : st.getTcb? tid with
+          | none => rw [hT] at hW; cases hW
+          | some t =>
+            rw [hT] at hW
+            simp only [Bool.and_eq_true] at hW
+            obtain ⟨hA, hTlW⟩ := hW
+            rw [← hTl, ← sendTailWritableCode_eq] at hTlW
+            simp only [hRes, Bool.not_false, ↓reduceIte, hA, hTlW]
+            rw [callBlock_writable_eq _ _ _ _ _ ep t
                 ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hA hIP,
+                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hA hRes
+                (by rw [← hTl, ← sendTailWritableCode_eq]; exact hTlW),
               recordSendCapWords_eq]
             rfl
-          · cases hB
-        · rfl
-    · rfl
+        · rw [endpointCallOnCore_block_refused st epId ep tid _ executingCore hE hH
+            (by simpa using hW)]
+          simp only [Bool.not_eq_true] at hW
+          unfold sendBlockWritable at hW
+          unfold sendBlockRefusal
+          cases hRes : tid.isReserved with
+          | true => rfl
+          | false =>
+            simp only [hRes, Bool.not_false, Bool.true_and] at hW
+            simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]
+            cases hT : st.getTcb? tid with
+            | none => rfl
+            | some t =>
+              rw [hT] at hW
+              simp only
+              cases hA : enqueueAdmits t with
+              | true =>
+                simp only [hA, Bool.true_and] at hW
+                rw [← hTl, ← sendTailWritableCode_eq] at hW
+                have hRdy : decide (t.ipcState = .ready) = true := by
+                  simp only [enqueueAdmits, Bool.and_eq_true] at hA; exact hA.1.1.1
+                simp only [hW, hRdy, ↓reduceIte, Bool.false_eq_true]
+                rfl
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte]
+                split <;> rfl
   · next hTgt =>
-    unfold endpointCallCheckedArmGeneralR
-    split
-    · next epId h => exact absurd h (hTgt epId)
-    · rfl
+    rfl
 
 /-- The fast call arm is the specification's for a caller whose saved
 registers `rf` route as a capability-free call of `mi.length` words. -/
@@ -2534,12 +2586,12 @@ theorem dispatchCallCheckedR_eq (ctx : LabelingContext)
 
 /-- The checked call arm for a caller whose saved registers `rf` hold a message
 of `len` words, more than four, and no capability addresses, refusing in the
-state it was handed (`endpointCallLongCheckedArmR_eq`).  A rendezvous whose
-checks all pass before any write (`callWakesInPlace`) wakes the receiver
-without the message, then writes the inline words into its saved registers and
-copies the rest from the caller's IPC buffer into the receiver's, word by word
-(`performCallDeliveredLong`, `stageWokenDelivery_performCallRendezvous_long`),
-as seL4's `copyMRs` does; any other call takes the general arm. -/
+state it was handed (`endpointCallLongCheckedArmR_eq`).  Every shape is the
+short arm's (`endpointCallCheckedArmR`), flow gate first and no fallback to the
+specification; a rendezvous writes the inline words into the receiver's saved
+registers and copies the rest from the caller's IPC buffer into the receiver's,
+word by word (`performCallNoReplyDeliveredLong`, `callLinkDeliveredLong`), as
+seL4's `copyMRs` does. -/
 @[inline] def endpointCallLongCheckedArmR (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
@@ -2547,6 +2599,7 @@ as seL4's `copyMRs` does; any other call takes the general arm. -/
   fun st =>
     match cap.target with
     | .object epId =>
+        if endpointFlowGate ctx epId (ctx.threadLabelOf tid) (ctx.endpointLabelOf epId) then
         match st.getEndpoint? epId with
         | some ep =>
             match ep.receiveQ.head with
@@ -2554,39 +2607,42 @@ as seL4's `copyMRs` does; any other call takes the general arm. -/
                 match st.getTcb? r with
                 | some rt =>
                     if callLinksNoReply cap.canLinkReply rt then
-                      if (lookupTcb st tid).isSome &&
-                          endpointFlowGate ctx epId (ctx.threadLabelOf tid)
-                            (ctx.endpointLabelOf epId) &&
-                          sendWakesInPlaceCode st epId r rt.queueNextCode then
+                      if (lookupTcb st tid).isSome && !r.isReserved &&
+                          sendNextWritableCode st rt.queueNextCode then
                         .ok ((), performCallNoReplyDeliveredLong st epId tid r rt.queueNextCode
                           len cap.badgeWord cap.badged executingCore
                           (Architecture.regMessageWord layout rf len 0)
                           (Architecture.regMessageWord layout rf len 1)
                           (Architecture.regMessageWord layout rf len 2)
                           (Architecture.regMessageWord layout rf len 3))
-                      else endpointCallCheckedArmGeneralR ctx tid executingCore cap st
+                      else .error (.objectNotFound, st)
                     else
-                    match rt.pendingReceiveReply with
-                    | some rid =>
-                        if (st.getTcb? tid).isSome &&
-                            endpointFlowGate ctx epId (ctx.threadLabelOf tid)
-                              (ctx.endpointLabelOf epId) &&
-                            cap.canLinkReply &&
-                            callWakesInPlace st epId tid r rt rid then
-                          .ok ((), performCallDeliveredLong st epId tid r rt.queueNextCode rid
-                            layout rf len cap.badgeWord cap.badged executingCore)
-                        else endpointCallCheckedArmGeneralR ctx tid executingCore cap st
-                    | none => endpointCallCheckedArmGeneralR ctx tid executingCore cap st
-                | none => endpointCallCheckedArmGeneralR ctx tid executingCore cap st
+                      match callDispatchLinkRefusal? st tid r rt ⟨rt.pendingReceiveReplyCode⟩ with
+                      | some e => .error (e, st)
+                      | none =>
+                          .ok ((), callLinkDeliveredLong st epId tid r rt
+                            ⟨rt.pendingReceiveReplyCode⟩ layout rf len cap.badgeWord cap.badged
+                            executingCore)
+                | none => .error (.objectNotFound, st)
             | none =>
-                if sendBlocksFast st epId tid ep.sendTailCode &&
-                    endpointFlowGate ctx epId (ctx.threadLabelOf tid)
-                      (ctx.endpointLabelOf epId) then
-                  .ok ((), recordSendCapWords (removeRunnableOnCore
-                    (storeCallBlock st epId tid ep.sendTailCode) tid executingCore) tid
-                    cap.badgeWord cap.badged (cap.rights.mem .grant) (cap.rights.mem .grantReply))
-                else endpointCallCheckedArmGeneralR ctx tid executingCore cap st
-        | none => endpointCallCheckedArmGeneralR ctx tid executingCore cap st
+                if !tid.isReserved then
+                  match st.getTcb? tid with
+                  | some t =>
+                      if enqueueAdmits t then
+                        if sendTailWritableCode st ep.sendTailCode then
+                          .ok ((), recordSendCapWords (removeRunnableOnCore
+                            (storeCallBlock st epId tid ep.sendTailCode) tid executingCore) tid
+                            cap.badgeWord cap.badged (cap.rights.mem .grant)
+                            (cap.rights.mem .grantReply))
+                        else .error (.objectNotFound, st)
+                      else if decide (t.ipcState = .ready) then .error (.illegalState, st)
+                      else .error (.alreadyWaiting, st)
+                  | none => .error (.objectNotFound, st)
+                else .error (.objectNotFound, st)
+        | none =>
+            if (st.getObject? epId).isSome then .error (.invalidCapability 0, st)
+            else .error (.objectNotFound, st)
+        else .error (.flowDenied, st)
     | _ => .error (.invalidCapability 0, st)
 
 /-- The long call arm is the general one for a caller whose saved registers
@@ -2610,93 +2666,150 @@ theorem endpointCallLongCheckedArmR_eq_general (ctx : LabelingContext)
       capAddr mi hR
   have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
   rw [hSz] at hGt
-  have hL : ¬ mi.length ≤ 4 := by omega
   obtain ⟨hReq, hMsg⟩ := routedLongCallerFrame st tid rf capAddr mi hFrame hR hRead
-  unfold endpointCallLongCheckedArmR
+  unfold endpointCallLongCheckedArmR endpointCallCheckedArmGeneralR
   split
   · next epId hTgt =>
-    split
-    · next ep hE =>
-      split
-      · next r hH =>
-        split
-        · next rt hT =>
-          split
-          · next hNL =>
-            split
-            · next hG =>
-              simp only [Bool.and_eq_true] at hG
-              obtain ⟨⟨hS, hFlow⟩, hW⟩ := hG
-              rw [sendWakesInPlaceCode_eq, TCB.ofLinkCode_queueNextCode] at hW
-              have hD := callDispatchChecked_noReply_inPlace ctx st epId ep tid r rt
-                (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) _
-                executingCore (hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)
-                  (getTcb?_isSome_of_lookupTcb hS))
-                (hReq epId _ _ _) ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
-                (callRendezvousLinks_false_of hT hNL) hW hS hFlow
-              simp only [endpointCallCheckedArmGeneralR, hTgt, hE, Option.bind_some, hH, hD]
-              have hRdy := storeCallNoReplyReady_ready st epId ep tid r rt true executingCore
-                ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hW
+    simp only
+    unfold endpointCallCrossCoreDispatchChecked
+    cases hFlow : endpointFlowGate ctx epId (ctx.threadLabelOf tid)
+        (ctx.endpointLabelOf epId) with
+    | false => simp only [Bool.false_eq_true, ↓reduceIte]
+    | true =>
+    simp only [↓reduceIte]
+    have hReq' := hReq epId cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)
+    cases hE : st.getEndpoint? epId with
+    | none =>
+      rw [endpointCallCrossCoreDispatch_of_error hReq'
+        (endpointCallOnCore_noEndpoint st epId tid _ executingCore hE)]
+      dsimp only
+      split <;> rfl
+    | some ep =>
+      dsimp only
+      simp only [Option.bind_some]
+      cases hH : ep.receiveQ.head with
+      | some r =>
+        simp only
+        cases hT : st.getTcb? r with
+        | none =>
+          rw [endpointCallCrossCoreDispatch_of_error hReq'
+            (endpointCallOnCore_noLink_refused st epId ep tid r _ executingCore hE hH
+              (by simp [callRendezvousLinks, hT]) (by simp [hT]))]
+        | some rt =>
+          simp only
+          by_cases hNL : callLinksNoReply cap.canLinkReply rt = true
+          · rw [if_pos hNL]
+            have hLinks := callRendezvousLinks_false_of
+              (payload := .frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
+              hT hNL
+            cases hW : ((lookupTcb st tid).isSome && !r.isReserved &&
+                sendNextWritableCode st rt.queueNextCode) with
+            | false =>
+              rw [endpointCallCrossCoreDispatch_of_error hReq'
+                (endpointCallOnCore_noLink_refused st epId ep tid r _ executingCore hE hH hLinks
+                  (by simpa [hT, sendNextWritableCode_eq, TCB.ofLinkCode_queueNextCode] using hW))]
+              rfl
+            | true =>
+              simp only [↓reduceIte]
+              simp only [Bool.and_eq_true, Bool.not_eq_true'] at hW
+              obtain ⟨⟨hS, hRes⟩, hNx⟩ := hW
+              rw [sendNextWritableCode_eq, TCB.ofLinkCode_queueNextCode] at hNx
+              rw [endpointCallCrossCoreDispatch_noLink_writable st epId ep tid r rt _ executingCore
+                hReq' hE hH hT hLinks hRes hNx hS]
+              simp only
+              rw [hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)
+                (getTcb?_isSome_of_lookupTcb hS)]
+              have hRdy := storeCallNoReplyReady_ready_of_tcb st epId tid r rt true executingCore hT
               rw [← TCB.linkCode_queueNext] at hRdy ⊢
-              rw [← stageWokenDelivery_callNoReply_long (hNext := TCB.queueNext_ne_reserved _) st epId tid r rt.queueNext
-                SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore hSz (by omega) hRdy]
+              rw [← stageWokenDelivery_callNoReply_long (hNext := TCB.queueNext_ne_reserved _) st epId
+                tid r rt.queueNext SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged
+                executingCore hSz (by omega) hRdy]
               rfl
-            · rfl
-          split
-          · next rid hRid =>
-            split
-            · next hG =>
-              simp only [Bool.and_eq_true] at hG
-              obtain ⟨⟨⟨hS, hFlow⟩, hGr⟩, hW⟩ := hG
-              obtain ⟨sgi, hD⟩ := callDispatchChecked_inPlace ctx st epId ep tid r rt rid
-                (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) _ executingCore
-                (hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply) hS) (hReq epId _ _ _)
-                ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRid hGr hW hFlow
-              simp only [endpointCallCheckedArmGeneralR, hTgt, hE, Option.bind_some, hH, hD]
-              rw [← TCB.linkCode_queueNext]
-              rw [← stageWokenDelivery_performCallRendezvous_long (hNext := TCB.queueNext_ne_reserved _) st epId tid r rt.queueNext rid
-                SeLe4n.arm64DefaultLayout rf mi.length cap.badgeWord cap.badged executingCore
-                (callTakesReplyInPlace_ne ((callWakesInPlace_takesReply hW).1)) hSz (by omega)]
+          · rw [if_neg hNL]
+            have hLR : cap.canLinkReply = true ∧ rt.pendingReceiveReplyCode ≠ 0 := by
+              unfold callLinksNoReply at hNL
+              simp only [Bool.not_eq_true', ne_eq, Bool.and_eq_false_iff] at hNL ⊢
+              revert hNL; cases cap.canLinkReply <;> simp
+            obtain ⟨hGr, hNz⟩ := hLR
+            have hRid : rt.pendingReceiveReply = some ⟨rt.pendingReceiveReplyCode⟩ :=
+              (SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mpr ⟨hNz, rfl⟩
+            have hLk : callRendezvousLinks st r
+                (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)) = true := by
+              rw [callRendezvousLinks_of_stash _ hT hRid]; exact hGr
+            have hRef := endpointCallCrossCoreDispatch_link_refusal (core := executingCore) hE hH hT
+              hRid hLk hReq'
+            cases hD : endpointCallCrossCoreDispatch epId tid
+                (.frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply))
+                executingCore st with
+            | mk S res =>
+            rw [hD] at hRef
+            cases res with
+            | error e =>
+              simp only [refusalOf] at hRef
+              rw [← hRef]
+            | ok p =>
+              obtain ⟨summary, sgi⟩ := p
+              simp only [refusalOf] at hRef
+              rw [← hRef]
+              obtain ⟨hNe, hRR, hCR, hS⟩ := callDispatchLinkRefusal?_none hRef.symm
+              obtain ⟨rfl, rfl, -⟩ := endpointCallCrossCoreDispatch_link_ok hE hH hT hRid hLk hReq' hD
+              rw [hMsg cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply) hS,
+                callLinkDeliveredLong_eq _ _ _ _ _ _ _ _ _ _ _ _ hT hRR hCR hNe hSz (by omega)]
               rfl
-            · rfl
-          · rfl
-        · rfl
-      · next hH =>
-        split
-        · next hG =>
-          simp only [Bool.and_eq_true] at hG
-          obtain ⟨hB, hFlow⟩ := hG
-          unfold sendBlocksFast at hB
-          split at hB
-          · next t hT =>
-            simp only [Bool.and_eq_true] at hB
-            obtain ⟨hA, hIP⟩ := hB
-            rw [enqueuesInPlaceCode_eq,
-              show SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail from rfl] at hIP
-            have hNoRecv : (match st.getEndpoint? epId with
-                | some ep => ep.receiveQ.head | none => none) = none := by
-              rw [hE]; exact hH
-            unfold endpointCallCheckedArmGeneralR
-            simp only [hTgt, hE, Option.bind_some, hH]
-            unfold endpointCallCrossCoreDispatchChecked
-            rw [if_pos hFlow, endpointCallCrossCoreDispatch_no_receiver _ _ _ _ _ hNoRecv,
-              endpointCallWithCapsOnCore_no_caps _ _ _ _ _ (hReq epId _ _ _),
-              callBlock_inPlace_eq _ _ _ _ _ ep t
+      | none =>
+        simp only
+        have hNoRecv : (match st.getEndpoint? epId with
+            | some ep => ep.receiveQ.head | none => none) = none := by
+          rw [hE]; exact hH
+        rw [endpointCallCrossCoreDispatch_no_receiver _ _ _ _ _ hNoRecv,
+          endpointCallWithCapsOnCore_no_caps _ _ _ _ _ hReq']
+        have hTl : SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail := rfl
+        by_cases hW : sendBlockWritable st tid ep.sendQ.tail = true
+        · unfold sendBlockWritable at hW
+          simp only [Bool.and_eq_true, Bool.not_eq_true'] at hW
+          obtain ⟨hRes, hW⟩ := hW
+          cases hT : st.getTcb? tid with
+          | none => rw [hT] at hW; cases hW
+          | some t =>
+            rw [hT] at hW
+            simp only [Bool.and_eq_true] at hW
+            obtain ⟨hA, hTlW⟩ := hW
+            rw [← hTl, ← sendTailWritableCode_eq] at hTlW
+            simp only [hRes, Bool.not_false, ↓reduceIte, hA, hTlW]
+            rw [callBlock_writable_eq _ _ _ _ _ ep t
                 ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
-                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hA hIP,
+                ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hA hRes
+                (by rw [← hTl, ← sendTailWritableCode_eq]; exact hTlW),
               recordSendCapWords_eq]
             rfl
-          · cases hB
-        · rfl
-    · rfl
+        · rw [endpointCallOnCore_block_refused st epId ep tid _ executingCore hE hH
+            (by simpa using hW)]
+          simp only [Bool.not_eq_true] at hW
+          unfold sendBlockWritable at hW
+          unfold sendBlockRefusal
+          cases hRes : tid.isReserved with
+          | true => rfl
+          | false =>
+            simp only [hRes, Bool.not_false, Bool.true_and] at hW
+            simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true]
+            cases hT : st.getTcb? tid with
+            | none => rfl
+            | some t =>
+              rw [hT] at hW
+              simp only
+              cases hA : enqueueAdmits t with
+              | true =>
+                simp only [hA, Bool.true_and] at hW
+                rw [← hTl, ← sendTailWritableCode_eq] at hW
+                have hRdy : decide (t.ipcState = .ready) = true := by
+                  simp only [enqueueAdmits, Bool.and_eq_true] at hA; exact hA.1.1.1
+                simp only [hW, hRdy, ↓reduceIte, Bool.false_eq_true]
+                rfl
+              | false =>
+                simp only [Bool.false_eq_true, ↓reduceIte]
+                split <;> rfl
   · next hTgt =>
-    unfold endpointCallCheckedArmGeneralR
-    split
-    · next epId h => exact absurd h (hTgt epId)
-    · rfl
+    rfl
 
 /-- The long call arm is the specification's. -/
 theorem endpointCallLongCheckedArmR_eq (ctx : LabelingContext)
