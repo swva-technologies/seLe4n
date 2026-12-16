@@ -231,6 +231,9 @@ noncomputable def endpointReplyRecvCheckedArmGeneralR (ctx : LabelingContext) (m
               | .error es => .error es)
     | _ => .error (.invalidCapability 0, st)
 
+-- Its own compiled copy is never run (every caller inlines it), so it
+-- extracts no boot-time constants into the image.
+set_option compiler.extract_closed false in
 /-- The reply capability a reply-receive names, checked as
 `resolveReplyRecvReplyR` checks it once its slot is found: present, not the idle
 thread's, carrying the write right, naming a reply object.  A reply object with
@@ -969,6 +972,9 @@ otherwise (`replyRecvCallFaultArmR_eq`). -/
         (Architecture.regLayoutWord layout rf 3) len label executingCore st)
     else replyRecvFaultArmR epId tid c rid badge grant layout rf len label executingCore st
 
+-- Its own compiled copy is never run (every caller inlines it), so it
+-- extracts no boot-time constants into the image.
+set_option compiler.extract_closed false in
 /-- **The reply-receive whose receive completes the bound notification, in
 place** (`replyRecvCompletesSignalArm`, `replyRecvSignalArmR_eq`): seL4's
 `doReplyTransfer` alone, run as the `.reply` arm runs it on the reply

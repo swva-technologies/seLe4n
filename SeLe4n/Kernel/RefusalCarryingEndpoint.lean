@@ -6677,6 +6677,9 @@ specification leg's place: the two are equal with no assumption. -/
   rw [replyRecvReceiveLegC_eq]
   rfl
 
+-- Its own compiled copy is never run (every caller inlines it), so it
+-- extracts no boot-time constants into the image.
+set_option compiler.extract_closed false in
 /-- **The after-reply route as compiled**: the route over the written receive
 leg (`replyRecvReceiveLegC`).  It is lowered here, where the leg's compiled
 form is in scope, because the route is inlined and an inlined body keeps the

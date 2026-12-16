@@ -9,7 +9,7 @@ specification dispatcher above it and every form only they reached are
 The test suites drive the compiled entry instead. No pin grows. Census rows
 983 → 969: fresh 961 → 889, boxed words 117 → 112 (bignum 6,806 unchanged);
 state holds 2,051 → 1,977; compiled-reach pins: suite-only kernel code
-1,436 → 1,347, unreached 2,581 → 2,576; image survivors 2,095 → 2,083 on each
+1,436 → 1,347, unreached 2,581 → 2,576; image survivors 2,095 → 2,081 on each
 platform.
 
 - **Reply-and-receive's receive leg checks first and writes in place.** The
