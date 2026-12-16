@@ -10,6 +10,7 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDonatingInPlace
 import SeLe4n.Kernel.IPC.CrossCore.LongCallInPlace
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReceiveInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveHandoffRefusal
+import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallHandoff
 
 /-!
 # A call, decided on the state it is handed
@@ -514,5 +515,473 @@ theorem endpointCallOnCore_link_refusal {st : SystemState} {endpointId : SeLe4n.
         · rw [if_neg hF]
           simp only [hF, Bool.not_false, ↓reduceIte]
           rfl
+
+/-! ## What the call's donation reads after the rendezvous -/
+
+/-- What a call's donation reads of an object other than the caller and the
+reply it links: a thread's binding, a scheduling context whole, anything else
+by kind. -/
+noncomputable def callDonationView : KernelObject →
+    (SchedContextBinding ⊕ SchedContext) ⊕ KernelObjectType
+  | .tcb t => .inl (.inl t.schedContextBinding)
+  | .schedContext sc => .inl (.inr sc)
+  | o => .inr o.objectType
+
+/-- A typed thread write keeps what `f` reads when its update does. -/
+theorem agreeUnder_updateTcb {α : Type} (f : KernelObject → α) (st : SystemState)
+    (tid : SeLe4n.ThreadId) {g : TCB → TCB} (hg : ∀ t, f (.tcb (g t)) = f (.tcb t)) :
+    agreeUnder f (st.updateTcb tid g) st := by
+  cases hT : st.getTcb? tid with
+  | none => rw [SystemState.updateTcb_eq_self_of_none hT]; exact fun _ => rfl
+  | some t =>
+    rw [SystemState.updateTcb_eq_of_some hT]
+    intro x
+    show ((st.objects.insert tid.toObjId (.tcb (g t)))[x]?).map _ = _
+    rw [ObjectStore.getElem?_insert']
+    by_cases hE : tid.toObjId = x
+    · subst hE
+      simp only [beq_self_eq_true, ↓reduceIte, Option.map_some,
+        (SystemState.getTcb?_eq_some_iff st tid t).mp hT, hg]
+    · simp only [beq_iff_eq, hE, ↓reduceIte]
+
+/-- An object rewrite keeps what `f` reads when the rewrite does. -/
+theorem agreeUnder_modifyObject {α : Type} (f : KernelObject → α) (st : SystemState)
+    (k : SeLe4n.ObjId) {F : KernelObject → KernelObject} (hF : ∀ o, f (F o) = f o) :
+    agreeUnder f (st.modifyObject k F) st := by
+  intro x
+  unfold SystemState.modifyObject
+  cases h : st.objects[k]? with
+  | none => rw [ObjectStore.modify_of_getElem?_none h]
+  | some o =>
+    rw [ObjectStore.modify_of_getElem? h]
+    have hFk := ObjectStore.findsKey_of_getElem? h
+    by_cases e : k = x
+    · subst e
+      rw [ObjectStore.getElem?_insert_self_of_findsKey _ hFk, h]
+      simp only [Option.map_some, hF]
+    · rw [ObjectStore.getElem?_insert_ne_of_findsKey _ _ hFk e]
+
+/-- What the hand-off reads decides what the call's donation reads. -/
+theorem agreeUnder_callDonationView_of_handoff {s' s : SystemState}
+    (h : handoffReadsKept s' s) : agreeUnder callDonationView s' s := by
+  intro x
+  have hx := h x
+  cases h1 : s'.objects[x]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[x]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[x]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx ⊢
+      cases o' <;> cases o <;> first | rfl | (simp only [handoffView] at hx; cases hx; done) |
+        (simp only [handoffView, Sum.inl.injEq, Sum.inr.injEq, Prod.mk.injEq] at hx
+         simp only [callDonationView, hx]) |
+        (simp only [handoffView, Sum.inl.injEq, Sum.inr.injEq] at hx; rw [hx]) |
+        (simp only [handoffView] at hx; cases hx; rfl)
+
+/-- What the call's donation reads decides what a scheduling-context read sees. -/
+theorem agreeUnder_scView_of_callDonationView {s' s : SystemState}
+    (h : agreeUnder callDonationView s' s) : agreeUnder scView s' s := by
+  intro x
+  have hx := h x
+  cases h1 : s'.objects[x]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[x]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[x]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx ⊢
+      cases o' <;> cases o <;> first | rfl | (simp only [callDonationView] at hx; cases hx; done) |
+        (simp only [callDonationView, Sum.inl.injEq, Sum.inr.injEq] at hx; rw [hx]) |
+        (simp only [callDonationView] at hx; cases hx; rfl)
+
+/-- What the call's donation reads decides each object's kind. -/
+theorem kindsAgree_of_callDonationView {s' s : SystemState}
+    (h : agreeUnder callDonationView s' s) : kindsAgree s' s := by
+  intro x
+  have hx := h x
+  cases h1 : s'.objects[x]? with
+  | none => rw [h1] at hx; cases h2 : s.objects[x]? <;> simp_all
+  | some o' =>
+    cases h2 : s.objects[x]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx ⊢
+      cases o' <;> cases o <;> first | rfl | (simp only [callDonationView] at hx; cases hx; done) |
+        (simp only [callDonationView, Sum.inr.injEq] at hx; exact hx) |
+        (simp only [callDonationView] at hx; cases hx; rfl)
+
+/-- **The call's writes up to the caller's store keep what its donation reads
+of every object**: the pop moves queue links, the server's store its message
+and state, the wake its run links. -/
+theorem callWoken_callDonationView (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (msg : IpcMessage)
+    (core : Concurrency.CoreId) :
+    agreeUnder callDonationView
+      (wakeThread ((storePopHead st endpointId true r next).updateTcb r (callReceiverTcb msg))
+        r core).1 st := by
+  rw [wakeThread_state_eq_enqueue]
+  have k0 : agreeUnder callDonationView (storePopHead st endpointId true r next) st := by
+    unfold storePopHead
+    dsimp only
+    have k1 := agreeUnder_modifyObject callDonationView st endpointId
+      (F := popEndpoint true (ThreadId.linkCode next))
+      (fun o => by cases o <;> first | rfl | (simp only [popEndpoint]; split <;> rfl))
+    cases next with
+    | none =>
+      exact (agreeUnder_updateTcb callDonationView
+        (st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode none))) r
+        (g := tcbOffQueue) (fun _ => rfl)).trans k1
+    | some n =>
+      exact (agreeUnder_updateTcb callDonationView
+        ((st.modifyObject endpointId (popEndpoint true (ThreadId.linkCode (some n)))).updateTcb n
+          tcbAsQueueHead) r (g := tcbOffQueue) (fun _ => rfl)).trans
+        ((agreeUnder_updateTcb callDonationView _ n (g := tcbAsQueueHead) (fun _ => rfl)).trans k1)
+  generalize hS1 : storePopHead st endpointId true r next = S1 at k0
+  have k2 : agreeUnder callDonationView (S1.updateTcb r (callReceiverTcb msg)) st :=
+    (agreeUnder_updateTcb callDonationView _ r (g := callReceiverTcb msg) (fun _ => rfl)).trans k0
+  generalize hS2 : S1.updateTcb r (callReceiverTcb msg) = S2 at k2
+  have hRdy : ∀ t, S2.getTcb? r = some t → t.ipcState = .ready := by
+    intro t hT2
+    have hM : (S2.getTcb? r).map TCB.ipcState =
+        (S1.getTcb? r).map (fun t => (callReceiverTcb msg t).ipcState) := by
+      rw [← hS2, SystemState.updateTcb_eq_mapTcbInPlace, SystemState.mapTcbInPlace_getTcb?_self,
+        Option.map_map]; rfl
+    rw [hT2] at hM
+    revert hM
+    cases S1.getTcb? r <;> simp [callReceiverTcb]
+  have k3 : agreeUnder callDonationView
+      (enqueueRunnableOnCore S2 (determineTargetCore S2 r) r) st :=
+    (agreeUnder_callDonationView_of_handoff (wakeThread_handoffReadsKept_of_ready S2 r core hRdy)).trans k2
+  exact k3
+
+/-- **The call rendezvous keeps what its donation reads of every object**:
+each write keeps every thread's binding, every scheduling context, and every
+object's kind. -/
+theorem storeCallRendezvous_callDonationView (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) :
+    agreeUnder callDonationView
+      (storeCallRendezvous st endpointId caller r next rid msg core) st := by
+  unfold storeCallRendezvous
+  dsimp only
+  have k3 := callWoken_callDonationView st endpointId r next msg core
+  rw [wakeThread_state_eq_enqueue] at k3
+  generalize enqueueRunnableOnCore _ _ r = S3 at k3
+  have k4 := (agreeUnder_updateTcb callDonationView S3 caller
+    (g := callCallerTcb endpointId r) (fun _ => rfl)).trans k3
+  have k5 := (agreeUnder_modifyObject callDonationView _ rid.toObjId
+    (F := replyWithCaller caller) (fun o => by cases o <;> rfl)).trans k4
+  have k6 := (agreeUnder_updateTcb callDonationView _ caller
+    (g := fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
+    (fun _ => rfl)).trans k5
+  have k7 := (agreeUnder_updateTcb callDonationView _ r
+    (g := fun t => { t with pendingReceiveReplyCode := 0 }) (fun _ => rfl)).trans k6
+  refine (agreeUnder_callDonationView_of_handoff
+    (linkReplyWaiter_handoffReadsKept _ caller r)).trans
+    ((agreeUnder_callDonationView_of_handoff (handoffReadsKept_of_offRunLinks
+      (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller core))).trans k7)
+
+/-- A thread that looks up keeps looking up, with its binding, across states
+that agree on what the call's donation reads. -/
+theorem agreeUnder_callDonationView.lookupTcb {s' s : SystemState}
+    (h : agreeUnder callDonationView s' s) {t : SeLe4n.ThreadId} {u : TCB}
+    (hu : lookupTcb s t = some u) :
+    ∃ u', lookupTcb s' t = some u' ∧ u'.schedContextBinding = u.schedContextBinding := by
+  have hR := isReserved_of_lookupTcb hu
+  have hO := lookupTcb_some_objects _ _ _ hu
+  have hx := h t.toObjId
+  rw [hO] at hx
+  cases h1 : s'.objects[t.toObjId]? with
+  | none => rw [h1] at hx; cases hx
+  | some o =>
+    rw [h1] at hx
+    cases o with
+    | tcb u' =>
+      simp only [Option.map_some, Option.some.injEq, callDonationView, Sum.inl.injEq] at hx
+      refine ⟨u', ?_, hx⟩
+      unfold SeLe4n.Kernel.lookupTcb
+      simp only [hR, Bool.false_eq_true, ↓reduceIte]
+      exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr h1
+    | _ => simp [callDonationView, KernelObject.objectType] at hx
+
+/-- The reply object a call links, read after the link. -/
+theorem getReply?_modifyObject_replyWithCaller_self (X : SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) :
+    (X.modifyObject rid.toObjId (replyWithCaller c)).getReply? rid =
+      (X.getReply? rid).map
+        (fun r => { r with callerCode := SeLe4n.ThreadId.linkCode (some c) }) := by
+  unfold SystemState.getReply? SystemState.modifyObject
+  cases h : X.objects[rid.toObjId]? with
+  | none => rw [ObjectStore.modify_of_getElem?_none h]; simp only [h, Option.map_none]
+  | some o =>
+    rw [ObjectStore.modify_of_getElem? h,
+      ObjectStore.getElem?_insert_self_of_findsKey _ (ObjectStore.findsKey_of_getElem? h)]
+    cases o <;> rfl
+
+/-- **The call's donation after the rendezvous refuses as
+`linkedDonationRefusal?` reads**, off the call's entry state: the caller is
+blocked on its reply and linked to the free reply object the server stashed,
+and every binding, every scheduling context and every object's kind is the
+entry state's. -/
+theorem storeCallRendezvous_donationRefusal (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) {ct : TCB} {rp : Reply}
+    (hC : lookupTcb st caller = some ct) (hRp : st.getReply? rid = some rp)
+    (hFree : rp.isFree = true) (hRidR : rid.isReserved = false) :
+    rendezvousDequeuedCall (storeCallRendezvous st endpointId caller r next rid msg core)
+        caller = true ∧
+    receiveRendezvousDonationRefusal?
+        (storeCallRendezvous st endpointId caller r next rid msg core) r caller =
+      linkedDonationRefusal? st caller r rid := by
+  have kAll := storeCallRendezvous_callDonationView st endpointId caller r next rid msg core
+  have hCR := isReserved_of_lookupTcb hC
+  have k3 := callWoken_callDonationView st endpointId r next msg core
+  have hRp3 := callWoken_getReply? st endpointId r next msg core rid
+  obtain ⟨S3, hS3⟩ : ∃ S3, (wakeThread ((storePopHead st endpointId true r next).updateTcb r
+      (callReceiverTcb msg)) r core).1 = S3 := ⟨_, rfl⟩
+  rw [hS3] at k3 hRp3
+  obtain ⟨t3, hT3, hB3⟩ := agreeUnder_callDonationView.lookupTcb k3 hC
+  have hG3 : S3.getTcb? caller = some t3 := by
+    unfold lookupTcb at hT3; simpa [hCR] using hT3
+  let S6 := ((S3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+    (replyWithCaller caller)).updateTcb caller
+      (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })
+  have hG6 : S6.getTcb? caller = some { callCallerTcb endpointId r t3 with
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } := by
+    show (((S3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+      (replyWithCaller caller)).updateTcb caller
+        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).getTcb? caller = _
+    rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.mapTcbInPlace_getTcb?_self,
+      getTcb?_modifyObject_replyWithCaller, SystemState.updateTcb_eq_mapTcbInPlace,
+      SystemState.mapTcbInPlace_getTcb?_self, hG3]
+    rfl
+  have hRp6 : S6.getReply? rid =
+      some { rp with callerCode := SeLe4n.ThreadId.linkCode (some caller) } := by
+    show (((S3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+      (replyWithCaller caller)).updateTcb caller
+        (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).getReply? rid = _
+    rw [SystemState.updateTcb_eq_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
+      getReply?_modifyObject_replyWithCaller_self, SystemState.updateTcb_eq_mapTcbInPlace,
+      SystemState.getReply?_mapTcbInPlace, hRp3, hRp]
+    rfl
+  have kF : handoffReadsKept (storeCallRendezvous st endpointId caller r next rid msg core) S6 := by
+    unfold storeCallRendezvous
+    dsimp only
+    rw [← wakeThread_state_eq_enqueue _ r core, hS3]
+    exact (linkReplyWaiter_handoffReadsKept _ caller r).trans
+      ((handoffReadsKept_of_offRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller
+        core)).trans (updateTcb_handoffReadsKept _ r
+          (f := fun t => { t with pendingReceiveReplyCode := 0 }) (fun _ => rfl)))
+  have eS := kF.lookupTcb caller
+  have hL6 : lookupTcb S6 caller = some { callCallerTcb endpointId r t3 with
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) } := by
+    unfold lookupTcb; simp only [hCR, Bool.false_eq_true, ↓reduceIte]; exact hG6
+  rw [hL6] at eS
+  cases hS : lookupTcb (storeCallRendezvous st endpointId caller r next rid msg core) caller with
+  | none => rw [hS] at eS; cases eS
+  | some tS =>
+  rw [hS] at eS
+  simp only [Option.map_some, Option.some.injEq, tcbHandoffReads, Prod.mk.injEq] at eS
+  obtain ⟨eI, eB, eR⟩ := eS
+  obtain ⟨-, hPv, hNx⟩ := (Reply.isFree_iff rp).mp hFree
+  have hC0 : caller ≠ ⟨0⟩ := fun e => by
+    subst e; simp [SeLe4n.ThreadId.isReserved] at hCR
+  have hR0 : (some rid : Option SeLe4n.ReplyId) ≠ some ⟨0⟩ := fun e => by
+    obtain rfl := Option.some.inj e; exact absurd hRidR (by decide)
+  have hI : tS.ipcState = .blockedOnReply endpointId (some r) := by
+    rw [eI]; simp [callCallerTcb]
+  refine ⟨by unfold rendezvousDequeuedCall; rw [hS]; dsimp only; rw [hI], ?_⟩
+  refine receiveRendezvousDonationRefusal?_of_linked hS hC ⟨endpointId, some r, hI⟩ ?_ ?_
+    (fun _ h => agreeUnder_callDonationView.lookupTcb kAll h)
+    (agreeUnder_scView.getSchedContext? (agreeUnder_scView_of_callDonationView kAll))
+    ((kF.getReply? rid).trans hRp6)
+    ⟨hPv, hNx, by
+      show (SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some caller))).isSome = true
+      rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ (fun e => hC0 (Option.some.inj e))]; rfl⟩
+    (kindsAgree_of_callDonationView kAll).getReply?
+    (kindsAgree_of_callDonationView kAll).lookupTcb
+  · rw [eB, ← hB3]; rfl
+  · rw [eR]; exact SeLe4n.ReplyId.ofLinkCode_linkCode _ hR0
+
+/-- Every thread's binding is kept across states that agree on what the call's
+donation reads. -/
+theorem agreeUnder_callDonationView.getTcb?_binding {s' s : SystemState}
+    (h : agreeUnder callDonationView s' s) (t : SeLe4n.ThreadId) :
+    (s'.getTcb? t).map TCB.schedContextBinding = (s.getTcb? t).map TCB.schedContextBinding := by
+  have hx := h t.toObjId
+  unfold SystemState.getTcb?
+  cases h1 : s'.objects[t.toObjId]? with
+  | none =>
+    rw [h1] at hx
+    cases h2 : s.objects[t.toObjId]? with
+    | none => rfl
+    | some o => rw [h2] at hx; cases hx
+  | some o' =>
+    cases h2 : s.objects[t.toObjId]? with
+    | none => rw [h1, h2] at hx; cases hx
+    | some o =>
+      rw [h1, h2] at hx
+      simp only [Option.map_some, Option.some.injEq] at hx
+      cases o' <;> cases o <;> first | rfl | (simp only [callDonationView] at hx; cases hx; done) |
+        (simp only [callDonationView, Sum.inl.injEq] at hx; simp only [Option.map_some, hx]) |
+        (simp only [callDonationView] at hx; cases hx; rfl)
+
+/-- **What a linking call refuses**, its donation included, read before any
+write: the link's refusal (`callLinkRefusal?`), then the donation's
+(`linkedDonationRefusal?`), each read off the call's entry state. -/
+def callDispatchLinkRefusal? (st : SystemState) (caller r : SeLe4n.ThreadId) (rt : TCB)
+    (rid : SeLe4n.ReplyId) : Option KernelError :=
+  match callLinkRefusal? st caller r rt rid with
+  | some e => some e
+  | none => linkedDonationRefusal? st caller r rid
+
+/-- **What a linking call that refuses nothing writes**: the rendezvous, then,
+for a caller lending its context to a passive server, the donation and the
+replenishment's migration between the two home cores, then the server's
+priority walk. -/
+def callLinkWritten (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
+  match callDonationSchedContext? st caller r with
+  | some sc => performCallDonating st endpointId caller r next rid sc
+      (determineTargetCore st caller) (determineTargetCore st r) msg core
+  | none => performCallRendezvous st endpointId caller r next rid msg core
+
+/-- **A linking call the cross-core dispatch completes is `callLinkWritten`**,
+whatever the queue's shape: the rendezvous written in place, the donation in
+place where the caller lends its context, the walk. -/
+theorem endpointCallCrossCoreDispatch_link_ok {st S : SystemState} {endpointId : SeLe4n.ObjId}
+    {ep : Endpoint} {caller r : SeLe4n.ThreadId} {rt : TCB} {rid : SeLe4n.ReplyId}
+    {payload : SendPayload} {core : Concurrency.CoreId} {summary : CapTransferSummary}
+    {sgi : Option (Concurrency.CoreId × Concurrency.SgiKind)}
+    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.receiveQ.head = some r)
+    (hT : st.getTcb? r = some rt) (hRid : rt.pendingReceiveReply = some rid)
+    (hLk : callRendezvousLinks st r payload = true)
+    (hReq : sendCapRequest st endpointId caller payload = none)
+    (h : endpointCallCrossCoreDispatch endpointId caller payload core st =
+      (S, .ok (summary, sgi))) :
+    S = callLinkWritten st endpointId caller r rt.queueNext rid
+        (sendPayloadMessage st caller payload) core ∧
+      summary = { results := #[] } ∧
+      sgi = (wakeThread ((storePopHead st endpointId true r rt.queueNext).updateTcb r
+        (callReceiverTcb (sendPayloadMessage st caller payload))) r core).2 := by
+  unfold endpointCallCrossCoreDispatch at h
+  rw [endpointCallWithCapsOnCore_no_caps _ _ _ _ _ hReq] at h
+  cases hC : endpointCallOnCore endpointId caller payload core st with
+  | mk S0 res0 =>
+  rw [hC] at h
+  cases res0 with
+  | error e => cases h
+  | ok sgi0 =>
+  obtain ⟨rfl, rfl, -, hRR, hCR⟩ := endpointCallOnCore_link_ok_eq hE hH hT hRid hLk hC
+  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp
+    ((SeLe4n.ThreadId.toValid?_isSome_iff caller).mpr hCR)
+  obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp
+    ((SeLe4n.ThreadId.toValid?_isSome_iff r).mpr hRR)
+  have hcv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv
+  have hrv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hrv
+  simp only [Except.map, hE, hH, hLk, ↓reduceIte, hcv, hrv] at h
+  have kAll := storeCallRendezvous_callDonationView st endpointId caller r rt.queueNext rid
+    (sendPayloadMessage st caller payload) core
+  have hD := callDonationSchedContext?_congr (c := caller) (r := r)
+    (agreeUnder_callDonationView.getTcb?_binding kAll caller)
+    (agreeUnder_callDonationView.getTcb?_binding kAll r)
+  unfold applyCallDonationOnCore at h
+  rw [applyCallDonation_characterisation, hcv', hrv', hD] at h
+  unfold callLinkWritten
+  cases hSc : callDonationSchedContext? st caller r with
+  | none =>
+    simp only [hSc] at h
+    cases h
+    exact ⟨rfl, rfl, rfl⟩
+  | some sc =>
+    simp only [hSc] at h
+    cases hDo : donateSchedContext (storeCallRendezvous st endpointId caller r rt.queueNext rid
+        (sendPayloadMessage st caller payload) core) caller r sc with
+    | error e => rw [hDo] at h; cases h
+    | ok S1 =>
+      rw [hDo] at h
+      rw [donateSchedContext_ok_eq hDo] at h
+      cases h
+      exact ⟨rfl, rfl, rfl⟩
+
+/-- A link that refuses nothing found the caller and a free reply object. -/
+theorem callLinkRefusal?_none_facts {st : SystemState} {caller r : SeLe4n.ThreadId} {rt : TCB}
+    {rid : SeLe4n.ReplyId} (h : callLinkRefusal? st caller r rt rid = none) :
+    (∃ ct, lookupTcb st caller = some ct) ∧
+      ∃ rp, st.getReply? rid = some rp ∧ rp.isFree = true ∧ rid.isReserved = false := by
+  unfold callLinkRefusal? at h
+  split at h
+  · cases h
+  · cases hC : lookupTcb st caller with
+    | none => rw [hC] at h; cases h
+    | some ct =>
+      rw [hC] at h
+      dsimp only at h
+      split at h
+      · cases h
+      · split at h
+        · cases h
+        · rename_i hL
+          refine ⟨⟨ct, rfl⟩, ?_⟩
+          simp only [Bool.not_eq_true', Bool.not_eq_false] at hL
+          unfold SystemState.replyLinkable at hL
+          split at hL
+          · rename_i rp hRp
+            simp only [Bool.and_eq_true, Bool.not_eq_true'] at hL
+            exact ⟨rp, hRp, hL.1, hL.2⟩
+          · cases hL
+
+/-- **What the cross-core dispatch of a linking call refuses**, read before any
+write: `callDispatchLinkRefusal?`. -/
+theorem endpointCallCrossCoreDispatch_link_refusal {st : SystemState} {endpointId : SeLe4n.ObjId}
+    {ep : Endpoint} {caller r : SeLe4n.ThreadId} {rt : TCB} {rid : SeLe4n.ReplyId}
+    {payload : SendPayload} {core : Concurrency.CoreId}
+    (hE : st.getEndpoint? endpointId = some ep) (hH : ep.receiveQ.head = some r)
+    (hT : st.getTcb? r = some rt) (hRid : rt.pendingReceiveReply = some rid)
+    (hLk : callRendezvousLinks st r payload = true)
+    (hReq : sendCapRequest st endpointId caller payload = none) :
+    refusalOf (endpointCallCrossCoreDispatch endpointId caller payload core st).2 =
+      callDispatchLinkRefusal? st caller r rt rid := by
+  have hR := endpointCallOnCore_link_refusal (core := core) (payload := payload)
+    (caller := caller) hE hH hT hRid hLk
+  unfold endpointCallCrossCoreDispatch callDispatchLinkRefusal?
+  rw [endpointCallWithCapsOnCore_no_caps _ _ _ _ _ hReq]
+  cases hC : endpointCallOnCore endpointId caller payload core st with
+  | mk S0 res0 =>
+  rw [hC] at hR
+  cases res0 with
+  | error e =>
+    simp only [refusalOf] at hR
+    rw [← hR]
+    rfl
+  | ok sgi0 =>
+    simp only [refusalOf] at hR
+    rw [← hR]
+    obtain ⟨rfl, rfl, -, hRR, hCR⟩ := endpointCallOnCore_link_ok_eq hE hH hT hRid hLk hC
+    obtain ⟨⟨ct, hCt⟩, rp, hRp, hFree, hRidR⟩ := callLinkRefusal?_none_facts hR.symm
+    obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp
+      ((SeLe4n.ThreadId.toValid?_isSome_iff caller).mpr hCR)
+    obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp
+      ((SeLe4n.ThreadId.toValid?_isSome_iff r).mpr hRR)
+    obtain ⟨hCall, hRef⟩ := storeCallRendezvous_donationRefusal st endpointId caller r rt.queueNext
+      rid (sendPayloadMessage st caller payload) core hCt hRp hFree hRidR
+    unfold receiveRendezvousDonationRefusal? at hRef
+    rw [if_pos hCall, hcv, hrv] at hRef
+    dsimp only at hRef
+    simp only [Except.map, hE, hH, hLk, ↓reduceIte, hcv, hrv]
+    have hA := applyCallDonationOnCore_refusal (storeCallRendezvous st endpointId caller r
+      rt.queueNext rid (sendPayloadMessage st caller payload) core) cv rv
+      (determineTargetCore st caller) (determineTargetCore st r)
+    rw [hRef] at hA
+    cases hX : applyCallDonationOnCore (storeCallRendezvous st endpointId caller r rt.queueNext rid
+        (sendPayloadMessage st caller payload) core) cv rv (determineTargetCore st caller)
+        (determineTargetCore st r) with
+    | error e => rw [hX] at hA; exact hA
+    | ok S1 => rw [hX] at hA; exact hA
 
 end SeLe4n.Kernel
