@@ -3168,6 +3168,19 @@ theorem capFaultReceivePhase?_none_iff_records_or_capabilityFree (sid : SyscallI
       (decide (refusalSeamClass sid = .records) || decide (sid = .yield)) := by
   cases sid <;> rfl
 
+/-- **The extra capability a label nothing selects faults on**, if any:
+seL4's `handleInvocation` looks the message's extra capabilities up
+(`lookupExtraCaps`) before `decodeInvocation` refuses the label, and a lookup
+that fails there is a capability fault in the send phase at that capability's
+address.  Only a number that names a syscall looks anything up; one that names
+none is seL4's `UnknownSyscall`, which the HAL raises before the entry. -/
+def unselectedLabelFault? (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
+    (tcb : TCB) : Option (SeLe4n.CPtr × LookupFault) :=
+  if (Syscall.ofWord? (SeLe4n.readRegWord tcb.registerContext layout.syscallNumReg)).isSome then
+    extraCapsLookupFault? st tcb
+      (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext layout.msgInfoReg))
+  else none
+
 /-- **The capability fault a refusal raises, its lookups read where they
 ran** (WS-SX SX4, SX6.1): the decode, the operand's resolution and, on a
 syscall that does not receive on its capability, its extra capabilities'
@@ -3185,7 +3198,13 @@ def syscallCapFaultAt (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLa
     match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
         (threadOperationCode st tid layout tcb.registerContext)
         st tid layout tcb.registerContext 32 with
-    | .error _ => none
+    | .error _ =>
+      match unselectedLabelFault? layout st tcb with
+      | some (a, lf) =>
+        if KernelError.failedLookup false lf = ke then
+          some (.capFault a.word false (KernelError.failedLookup false lf).capFaultLookup)
+        else none
+      | none => none
     | .ok decoded =>
       match capFaultReceivePhase? decoded.syscallId with
       | none => none
@@ -3262,7 +3281,13 @@ def syscallCapFaultOf (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
     match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
         (threadOperationCode st tid layout tcb.registerContext)
         st tid layout tcb.registerContext 32 with
-    | .error _ => none
+    | .error _ =>
+      match unselectedLabelFault? layout st tcb with
+      | some (a, lf) =>
+        if KernelError.failedLookup false lf = ke then
+          some (.capFault a.word false (KernelError.failedLookup false lf).capFaultLookup)
+        else none
+      | none => none
     | .ok decoded =>
       match capFaultReceivePhase? decoded.syscallId with
       | none => none
@@ -3291,7 +3316,13 @@ def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState
     match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
         (threadOperationCode st tid layout tcb.registerContext)
         st tid layout tcb.registerContext 32 with
-    | .error _ => none
+    | .error _ =>
+      match unselectedLabelFault? layout st tcb with
+      | some (a, lf) =>
+        if (KernelError.failedLookup false lf).matchesWords d w0 w1 w2 w3 w4 then
+          some (.capFault a.word false (KernelError.failedLookup false lf).capFaultLookup)
+        else none
+      | none => none
     | .ok decoded =>
       match capFaultReceivePhase? decoded.syscallId with
       | none => none
@@ -3361,7 +3392,11 @@ theorem syscallCapFaultAt_internal (ctx : LabelingContext) (layout : SeLe4n.Sysc
   unfold syscallCapFaultAt
   split
   · split
-    · rfl
+    · split
+      · split
+        · next hEq => rw [← hEq] at hI; cases hI
+        · rfl
+      · rfl
     · split
       · rfl
       · dsimp only
@@ -3387,7 +3422,11 @@ theorem syscallCapFaultOf_internal (layout : SeLe4n.SyscallRegisterLayout) (st :
   unfold syscallCapFaultOf
   split
   · split
-    · rfl
+    · split
+      · split
+        · next hEq => rw [← hEq] at hI; cases hI
+        · rfl
+      · rfl
     · split
       · rfl
       · dsimp only
@@ -3987,7 +4026,8 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
   rcases syscallEntryCheckedK_spec_fixedReport ctx executingCore st
       (syscallRefusalOutcome tid onFault onRefuse onOk) (syscallArmOutcome onRefuse onOk)
       (syscallLookupOutcome onLookupFault onRefuse) with
-    ⟨h, hFix⟩ | ⟨tid', tcb, decoded, hCur', hObj, hDec, hFl, h⟩ | hA
+    ⟨h, hFix⟩ | ⟨tid', tcb, decoded, hCur', hObj, hDec, hFl, h⟩ | hA |
+      ⟨tidU, tcbU, eU, aU, lfU, hCurU, hObjU, hDecU, hSU, hFU, hRU, hKU⟩
   · rw [h]
     cases hR : syscallEntryCheckedR ctx executingCore st with
     | ok v => obtain ⟨⟨⟩, st'⟩ := v; rfl
@@ -4002,6 +4042,15 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
   rotate_left
   · exact syscallEntryCheckedK_outcome_eq_afterReply ctx executingCore st tid hCur onFault onRefuse
       onOk onLookupFault hF _ hA
+  · -- a label nothing selects, faulted on an extra capability in the send phase
+    rw [hCur] at hCurU
+    cases hCurU
+    rw [hKU, hRU]
+    have hU : unselectedLabelFault? SeLe4n.arm64DefaultLayout st tcbU = some (aU, lfU) := by
+      simp only [unselectedLabelFault?, hSU, if_true, hFU]
+    simp only [syscallLookupOutcome, syscallRefusalOutcomeAt, capFaultReceivePhase?, hF]
+    unfold syscallCapFaultAt
+    simp only [hObjU, hDecU, hU, if_true]
   rw [hCur] at hCur'
   cases hCur'
   rcases h with ⟨hK, hNe⟩ | ⟨a, e, s, hK, hE, hRes⟩ | ⟨ke, s, replyAddr, lf, hK, hE, hNe, hRF⟩

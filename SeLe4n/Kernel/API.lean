@@ -1656,6 +1656,37 @@ capability, which seL4's `handleRecv` serves with no lookup of its own. -/
 @[inline] def syscallExtraCapCount (sid : SyscallId) (n : Nat) : Nat :=
   if syscallReceivesOnCap sid then 0 else n
 
+/-- **The extra-capability count a message-info word names** (bits 7-8, seL4's
+`seL4_MessageInfo_get_extraCaps`). -/
+@[inline] def msgInfoWordExtraCaps (w : UInt64) : Nat := ((w >>> 7) &&& 3).toNat
+
+/-- **The refusal of a label the invoked capability's type does not take**,
+given what looking the message's extra capabilities up found.  seL4's
+`handleInvocation` runs `lookupExtraCaps` before `decodeInvocation` refuses
+the label (`seL4_IllegalOperation`, the model's `invalidSyscallNumber`), so
+an extra capability that does not resolve is refused as its lookup fault,
+as every arm refuses it (`dispatchOperandCheckedR`). -/
+@[inline] def unselectedLabelRefusal : Option (SeLe4n.CPtr × LookupFault) → KernelError
+  | some (_, f) => .failedLookup false f
+  | none => .invalidSyscallNumber
+
+/-- **What a refused decode answers**: a label the invoked capability's type
+does not take (`invalidSyscallNumber` on a number that names a syscall) is
+refused after the caller's extra capabilities are looked up
+(`unselectedLabelRefusal`); a number that names no syscall (seL4's
+`UnknownSyscall`, raised by the HAL before the entry) and every other decode
+refusal answer as the decode does. -/
+def decodeRefusalAnswer (st : SystemState) (tid : SeLe4n.ThreadId)
+    (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) (e : KernelError) :
+    KernelError :=
+  match e with
+  | .invalidSyscallNumber =>
+    if (Syscall.ofWord? (SeLe4n.readRegWord regs layout.syscallNumReg)).isSome then
+      unselectedLabelRefusal (callerExtraCapsFault? st tid
+        (msgInfoWordExtraCaps (SeLe4n.readRegWord regs layout.msgInfoReg)))
+    else .invalidSyscallNumber
+  | e => e
+
 theorem callerExtraCapsFault?_zero (st : SystemState) (tid : SeLe4n.ThreadId) :
     callerExtraCapsFault? st tid 0 = none := by
   unfold callerExtraCapsFault?
@@ -10129,7 +10160,10 @@ noncomputable def syscallEntryChecked (ctx : LabelingContext)
         -- read off a register (`threadOperationCode`).
         match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
                 (threadOperationCode st tid layout regs) st tid layout regs regCount with
-        | .error e => .error e
+        -- A label nothing selects is refused after the extra capabilities are
+        -- looked up, as seL4's `handleInvocation` orders them
+        -- (`decodeRefusalAnswer`).
+        | .error e => .error (decodeRefusalAnswer st tid layout regs e)
         | .ok decoded =>
           -- WS-SX SX6.6: the decode above read the overflow words at their
           -- physical addresses, through the kernel's own mapping of RAM (the
