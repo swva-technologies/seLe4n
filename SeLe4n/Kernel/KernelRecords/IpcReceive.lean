@@ -135,6 +135,8 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
           split
           · split
             · exact refl hInv
+            split
+            · exact refl hInv
             · rename_i st2 hBlk
               have S2 := storeTcbIpcStateAndMessage F1.invExt hBlk (fun _ _ => .inr (by simp))
               have N2 := NotParkedAt.modifyTcb_ne F1.invExt hBlk hne (hRcv.coreFrame F1)

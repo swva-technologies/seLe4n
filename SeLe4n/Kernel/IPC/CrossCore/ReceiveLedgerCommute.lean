@@ -446,7 +446,9 @@ theorem endpointReceiveDualOnCore_ledger (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId
         split
         · rw [if_pos rfl, if_pos rfl]
           split
-          · rw [storeTcbIpcStateAndMessage_ledger]
+          · split
+            · rfl
+            rw [storeTcbIpcStateAndMessage_ledger]
             cases storeTcbIpcStateAndMessage s1 sender _ none with
             | error x => rfl
             | ok s2 =>

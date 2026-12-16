@@ -873,6 +873,8 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
               dsimp only at h
               split at h
               · cases h
+              split at h
+              · cases h
               · next stL hLk =>
                 split at h
                 · next st3 h3 =>

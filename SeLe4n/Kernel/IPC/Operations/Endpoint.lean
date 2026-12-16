@@ -818,6 +818,39 @@ theorem modifyTcb_eq_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {t : T
   rw [modifyTcb_eq_insert f hR ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hL,
     SystemState.updateTcb_eq_of_some hT]
 
+/-- A thread present in the store is stored over by a store that changes only
+`objects`: a thread is never a VSpace root, and the store keeps its kind. -/
+theorem storeLeavesIndexAndTypes_of_getTcb? {st : SystemState} {tid : SeLe4n.ThreadId}
+    {t : TCB} (hT : st.getTcb? tid = some t) :
+    storeLeavesIndexAndTypes st tid.toObjId .tcb = true := by
+  unfold storeLeavesIndexAndTypes storeKeepsKind
+  rw [(SystemState.getTcb?_eq_some_iff st tid t).mp hT]
+  rfl
+
+/-- A TCB write that succeeds found the thread: an unreserved thread stored
+in the table. -/
+theorem modifyTcb_ok_lookup {st s : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
+    (h : modifyTcb st tid f = .ok s) : ∃ t, lookupTcb st tid = some t := by
+  unfold modifyTcb at h
+  cases hL : lookupTcb st tid with
+  | none => rw [hL] at h; cases h
+  | some t => exact ⟨t, rfl⟩
+
+/-- **A TCB write that succeeds is `updateTcb`**: the write looked the thread
+up, and a store over a present thread changes only `objects`. -/
+theorem modifyTcb_ok_eq {st s : SystemState} {tid : SeLe4n.ThreadId} {f : TCB → TCB}
+    (h : modifyTcb st tid f = .ok s) : s = st.updateTcb tid f := by
+  by_cases hR : tid.isReserved = true
+  · unfold modifyTcb lookupTcb at h; simp only [hR, ↓reduceIte] at h; cases h
+  · cases hT : st.getTcb? tid with
+    | none =>
+      unfold modifyTcb lookupTcb at h
+      simp only [hR, Bool.false_eq_true, ↓reduceIte, hT] at h; cases h
+    | some t =>
+      rw [modifyTcb_eq_updateTcb f (Bool.eq_false_iff.mpr hR) hT
+        (storeLeavesIndexAndTypes_of_getTcb? hT)] at h
+      exact (Except.ok.inj h).symm
+
 /-- WS-ZA ZA4.7: an in-place `updateTcb` reads back what it wrote. -/
 theorem updateTcb_getTcb?_self_of_findsKey {st : SystemState} {tid : SeLe4n.ThreadId}
     {t : TCB} (f : TCB → TCB) (hT : st.getTcb? tid = some t)

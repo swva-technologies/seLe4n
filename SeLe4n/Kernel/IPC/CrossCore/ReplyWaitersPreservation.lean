@@ -217,6 +217,8 @@ theorem endpointReceiveDualOnCore_preserves_replyWaitersConsistent (endpointId :
           · rw [if_pos hLk]
             split
             · exact hC
+            split
+            · exact hC
             · rename_i st'' hStore
               have hI2 := storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ hI1 hStore
               obtain ⟨vw0, hW0⟩ := replyViews_some_of_modifyTcb hStore

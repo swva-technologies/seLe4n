@@ -1123,6 +1123,9 @@ theorem endpointReceiveDualOnCore_preserves_dualQueueSystemInvariant
                 exact storeTcbIpcStateAndMessage_preserves_dualQueueSystemInvariant
                   _ _ receiver .ready _ hObjInv3 hMsg hInv3
           rw [if_pos hLk]
+          by_cases hAlias : (pair.1 == receiver) = true
+          · rw [if_pos hAlias]; exact hInv
+          rw [if_neg hAlias]
           cases hStore : storeTcbIpcStateAndMessage pair.2.2 pair.1
               (.blockedOnReply endpointId (some receiver)) none with
           | error e => simp only [hStore]; exact hInv

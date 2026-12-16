@@ -556,24 +556,6 @@ before the take. -/
       (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       s receiver len badgeWord badged w0 w1 w2 w3
 
-/-- **The take of a blocked long call that transfers capabilities,
-delivered**: the caller popped and blocked on the reply, the reply object
-linked, the receiver made ready, the transfer in place, the receiver's
-priority walk, then the receiver's frame with the transfer's report and the
-overflow words, its inline words read from the caller's saved registers `rf`,
-which the take leaves unwritten (the caller stays blocked). -/
-@[noinline] def performCallTakeCapsDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
-    (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
-  let X := storeReceiveCallReady st endpointId s nextCode receiver rid
-  capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    finishCallCapsLong (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-      receiver core layout rf len s badgeWord badged
-
 /-! ## The take of a capability-carrying call that links no reply -/
 
 /-- **The no-link take of a call that transfers capabilities, delivered**: the

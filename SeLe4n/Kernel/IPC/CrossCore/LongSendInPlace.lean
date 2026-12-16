@@ -493,11 +493,13 @@ words having arrived and `capInfo` the capability transfer's report
       capsUnwrapped := capInfo / 4 % 8 } : MessageInfo).encode).toUInt64
 
 /-- The long message held where the woken receiver is, unexpectedly, not ready.
-Out of line, so the message is built only on that path. -/
+Out of line, so the message is built only on that path, its badge option
+with it: the callers pass the badge as a word and a flag. -/
 @[noinline] def holdLongSendMessage (X : SystemState) (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (s : SeLe4n.ThreadId) (badge : Option SeLe4n.Badge) : SystemState :=
-  X.mapTcbInPlace r (holdMessage (longSendMessage layout rf X s len badge))
+    (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
+  X.mapTcbInPlace r (holdMessage (longSendMessage layout rf X s len
+    (SeLe4n.Badge.opt badgeWord badged)))
 
 /-- **A long send's delivery to a woken receiver, in place**: the frame
 written into the receiver's saved registers, its length counting the overflow
@@ -520,7 +522,7 @@ reads what it needs before it writes (`deliverLongSendFrame_eq`). -/
           (Architecture.regMessageWord layout rf len 1) (Architecture.regMessageWord layout rf len 2)
           (Architecture.regMessageWord layout rf len 3)))
         r s 0 (len - 4)
-    else holdLongSendMessage X r layout rf len s (SeLe4n.Badge.opt badgeWord badged)
+    else holdLongSendMessage X r layout rf len s badgeWord badged
   | none => X
 
 /-- **A long delivery to a ready receiver, from words**: `deliverLongSendFrame`

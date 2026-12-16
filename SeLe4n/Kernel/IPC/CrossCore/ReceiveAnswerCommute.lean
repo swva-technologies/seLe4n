@@ -257,7 +257,7 @@ theorem linkCallerReply_answer (Z : SystemState) (c : SeLe4n.ThreadId) (rid : Se
       dsimp only
       split
       · exact storeObject_answer r ρ μ κ Za _ _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
-          (storeLeavesIndexAndTypes_tcb_of_getTcb? hT)
+          (storeLeavesIndexAndTypes_of_getTcb? hT)
           (.inl (fun e => h (SeLe4n.ThreadId.toObjId_injective _ _ e)))
       · rfl
 
@@ -375,8 +375,8 @@ theorem storeObject_tcb_answer (Z : SystemState) (x : SeLe4n.ThreadId) (t : TCB)
     have hT' : (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)).getTcb? r =
         some (TCB.withAnswerSlots ρ μ id κ t) := by
       rw [SystemState.getTcb?_mapTcbInPlace, if_pos rfl, hT]; rfl
-    rw [storeObject_eq_of_leaves (storeLeavesIndexAndTypes_tcb_of_getTcb? hT'),
-      storeObject_eq_of_leaves (storeLeavesIndexAndTypes_tcb_of_getTcb? hT)]
+    rw [storeObject_eq_of_leaves (storeLeavesIndexAndTypes_of_getTcb? hT'),
+      storeObject_eq_of_leaves (storeLeavesIndexAndTypes_of_getTcb? hT)]
     simp only [mapStepState, Except.ok.injEq, Prod.mk.injEq, true_and]
     have hg : Z.objects[r.toObjId]? = some (.tcb t) := by
       exact hk
@@ -390,7 +390,7 @@ theorem storeObject_tcb_answer (Z : SystemState) (x : SeLe4n.ThreadId) (t : TCB)
       ObjectStore.mapValueAt_mapValueAt, ObjectStore.mapValueAt_mapValueAt]
     rfl
   · rw [if_neg hx]
-    exact storeObject_answer r ρ μ κ Z _ _ _ hk (storeLeavesIndexAndTypes_tcb_of_getTcb? hT)
+    exact storeObject_answer r ρ μ κ Z _ _ _ hk (storeLeavesIndexAndTypes_of_getTcb? hT)
       (.inl (fun e => hx (SeLe4n.ThreadId.toObjId_injective _ _ e).symm))
 
 /-- The stasher record writes a Reply only: every thread reads as it was. -/
@@ -984,7 +984,10 @@ theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n
     split
     · simp only [↓reduceIte]
       split
-      · rw [storeTcbIpcStateAndMessage_answer r ρ μ κ Za sender _ _ hs]
+      · by_cases hA : (sender == tid) = true
+        · rw [if_pos hA, if_pos hA]
+        rw [if_neg hA, if_neg hA]
+        rw [storeTcbIpcStateAndMessage_answer r ρ μ κ Za sender _ _ hs]
         cases h2 : storeTcbIpcStateAndMessage Za sender (.blockedOnReply k (some tid)) none with
         | error e => rfl
         | ok Zb =>
@@ -1084,11 +1087,11 @@ theorem endpointReceiveDualOnCore_answer (Z : SystemState) (k : SeLe4n.ObjId)
                   storeObject_answer r ρ μ κ _ _ _ (.tcb { rTcb with
                       pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode rid })
                     ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT')
-                    (storeLeavesIndexAndTypes_tcb_of_getTcb? hT')
+                    (storeLeavesIndexAndTypes_of_getTcb? hT')
                     (.inl (fun e => ht (SeLe4n.ThreadId.toObjId_injective _ _ e))),
                   storeObject_eq_of_leaves (obj := .tcb { rTcb with
                       pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode rid })
-                    (storeLeavesIndexAndTypes_tcb_of_getTcb? hT')]
+                    (storeLeavesIndexAndTypes_of_getTcb? hT')]
                 dsimp only [mapStepState]
                 rw [removeRunnableOnCore_answer]
               · rfl

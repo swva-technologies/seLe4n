@@ -915,7 +915,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^def endpointReceiveDualOnCoreChecked[
 # on the entry state, so a reply object it may not stash refuses before the
 # enqueue writes anything.
 run_check "INVARIANT" rg -n '^theorem receiveBlock_stashRefused_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^def endpointReceiveDualOnCoreChecked[^\n]*(\n([ \t][^\n]*)?)*if receiveBlockAdmits rt &&\n[ \t]*enqueuesInPlaceCode st endpointId receiver ep\.recvTailCode then\n[ \t]*if !SeLe4n\.ReplyId\.linkReserved replyId &&\n[ \t]*replyStashValidCode st \(SeLe4n\.ReplyId\.linkCode replyId\) then\n[ \t]*if replyRecordsInPlace st \(SeLe4n\.ReplyId\.linkCode replyId\) then\n[ \t]*\(removeRunnableOnCore \(storeReceiveBlock st endpointId receiver ep\.recvTailCode\n[^\n]*\n[ \t]*else endpointReceiveDualOnCore endpointId receiver replyId executingCore st\n[ \t]*else \(st, \.error \.replyCapInvalid\)" SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def endpointReceiveDualOnCoreChecked[^\n]*(\n([ \t][^\n]*)?)*if receiveBlockAdmits rt &&\n[ \t]*enqueuesInPlaceCode st endpointId receiver ep\.recvTailCode then\n[ \t]*if !SeLe4n\.ReplyId\.linkReserved replyId &&\n[ \t]*replyStashValidCode st \(SeLe4n\.ReplyId\.linkCode replyId\) then\n[ \t]*if replyRecordsInPlace st \(SeLe4n\.ReplyId\.linkCode replyId\) then\n[ \t]*\(removeRunnableOnCore \(storeReceiveBlock st endpointId receiver ep\.recvTailCode\n[^\n]*\n[ \t]*else endpointReceiveDualOnCoreImpl endpointId receiver replyId executingCore st\n[ \t]*else \(st, \.error \.replyCapInvalid\)" SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean'
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem applyReceiveRendezvousHandoff_eq_checked($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Donation.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^def applyReceiveRendezvousHandoffChecked[^\n]*(\n([ \t][^\n]*)?)*if rendezvousDequeuedCall st dequeued then\n[ \t]*match applyReceiveRendezvousDonation st receiver dequeued with" SeLe4n/Kernel/IPC/Operations/Donation.lean'
 # Both receive-side footprints resolve the member through the shared resolver,
@@ -984,11 +984,11 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def capUnwrapsAt[^\n]*(\n
 run_check "INVARIANT" bash -lc 'rg -U -n "^def capTransferInert[^\n]*(\n([ \t][^\n]*)?)*capUnwrapsAt cap endpointId" SeLe4n/Kernel/IPC/CrossCore/InertCapTransfer.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointSendCapsCheckedArmR[^\n]*(\n([ \t][^\n]*)?)*if senderTransferInertW st epId rt tid then" SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointCallCapsCheckedArmR[^\n]*(\n([ \t][^\n]*)?)*if senderTransferInertW st epId rt tid then" SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*receiverTransferInertW st epId tid sTcb then" SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeCapsG[^\n]*(\n([ \t][^\n]*)?)*receiverTransferInertW st epId tid sTcb then" SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointSendCapsCheckedArmR[^\n]*(\n([ \t][^\n]*)?)*\.ok \(\(\), performSendCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointCallCapsCheckedArmR[^\n]*(\n([ \t][^\n]*)?)*\.ok \(\(\), performCallCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performTakeCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performCallTakeCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeCapsG[^\n]*(\n([ \t][^\n]*)?)*done \(performTakeCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeCapsG[^\n]*(\n([ \t][^\n]*)?)*done \(performCallTakeCapsLending " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReplyCapsArmR[^\n]*(\n([ \t][^\n]*)?)*\.ok \(\(\), performReplyCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "else endpointReplyCapsArmR ctx layout rf len extraCaps label tid" SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 # The capability-carrying forms of more than four words, and the installing
@@ -996,23 +996,24 @@ run_check "INVARIANT" bash -lc 'rg -U -n "else endpointReplyCapsArmR ctx layout 
 # transfer in place (`capTransferK`) composed with the frame writers.
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointSendCapsCheckedArmR[^\n]*(\n([ \t][^\n]*)?)*\.ok \(\(\), performSendCapsDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointCallCapsCheckedArmR[^\n]*(\n([ \t][^\n]*)?)*\.ok \(\(\), performCallCapsDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performTakeCapsDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performCallTakeCapsDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*receiveCallNoLinkTakesInPlace st epId tid s sTcb true then" SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*receiveCallNoLinkTakesInPlace st epId tid s sTcb false then" SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performReceiveCallNoLinkDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeCapsG[^\n]*(\n([ \t][^\n]*)?)*done \(performTakeCapsDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeCapsG[^\n]*(\n([ \t][^\n]*)?)*done \(performCallTakeCapsLendingLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*sTcb.faultX5 sTcb.faultX6 sTcb.faultX7\)\n[ \t]*else\n[ \t]*match SeLe4n\.ReplyId\.ofLinkCode replyCode with(\n([ \t][^\n]*)?)*\n[ \t]*\| none =>\n[ \t]*done \(performFaultReceiveNoLinkDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*\| none =>\n[ \t]*done \(performFaultReceiveNoLinkDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeShortG[^\n]*(\n([ \t][^\n]*)?)*done \(performReceiveCallNoLinkDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" rg -n '\| \.blockedOnCall _ => !\(\(sTcb\.ipcCanGrant \|\| sTcb\.ipcCanGrantReply\) && suppliesReply\)' SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean
-run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTake_delivered($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean
+run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTake_delivered_ok($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean
 # A call whose caller has no TCB is refused by every arm with the state unchanged:
 # the arm linking no reply asks for the caller where the linking arm stores it.
 # A receive taking a long caller, a capability-carrying caller or a queued fault
 # that it links to no reply runs in place too, the caller left `Inactive`.
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performReceiveCallNoLinkDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performCallNoLinkTakeCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performCallNoLinkTakeCapsDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeLongG[^\n]*(\n([ \t][^\n]*)?)*done \(performReceiveCallNoLinkDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeCapsG[^\n]*(\n([ \t][^\n]*)?)*done \(performCallNoLinkTakeCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeCapsG[^\n]*(\n([ \t][^\n]*)?)*done \(performCallNoLinkTakeCapsDeliveredLong " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
+run_check "INVARIANT" rg -n -U '^          \| \.transferring _ _ _ =>\n            endpointReceiveTakeCapsG done epId tid replyCode executingCore st s sTcb$' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReceiveTakeG[^\n]*(\n([ \t][^\n]*)?)*done \(performFaultReceiveNoLinkDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
-run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTakeLong_delivered($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean
-run_check "INVARIANT" rg -n '^theorem receiveFaultNoLinkTake_delivered($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean
+run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTakeLong_delivered_ok($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean
+run_check "INVARIANT" rg -n '^theorem receiveFaultNoLinkTake_delivered_ok($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean
 run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTakeCapsTransfer_delivered($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTakeCapsTransferLong_delivered($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointCallOnCore[^\n]*(\n([ \t][^\n]*)?)*storeTcbReceiveComplete st. receiver(\n([ \t][^\n]*)?)*match lookupTcb st caller with\n *\| none => \(st, \.error \.objectNotFound\)" SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean'
@@ -4668,7 +4669,8 @@ run_check "INVARIANT" rg -n '^theorem returnDonatedSchedContextInPlace_keepsAt($
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem receiveCallDonatesPastPop_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyRecvCallTakeFrame.lean
 # A receive taking a caller that donates its context runs in place.
 run_check "INVARIANT" rg -n '^theorem receiveCallDonatingTake_delivered($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReceiveCallDonatingInPlace.lean
-run_check "INVARIANT" rg -n -U 'receiveCallDonatesInPlace st epId tid s sTcb rid then\n\s*done \(performReceiveCallDonatingDelivered st epId s' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n '^theorem receiveCallDonatingTake_delivered_ok($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReceiveCallDonatingInPlace.lean
+run_check "INVARIANT" rg -n -U 'if callLendsNothing st tid sTcb then\n(\s.*\n){3}\s*else\n\s*done \(performReceiveCallLending st epId s' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 # A reply-receive whose reply leg installs a capability runs the transfer in
 # place between the reply's writes and the receive leg, on every shape that
 # blocks in place (plain, donated, unheld and long), each proven the
@@ -6564,8 +6566,13 @@ run_check "INVARIANT" rg -n -U '^    \(fun d w0 w1 w2 w3 w4 s =>\n      match ca
 # words as the handler's message; its reply restarts the thread with the empty
 # message held as a constant.
 run_check "INVARIANT" rg -n '^theorem receiveCallTake_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean
-run_check "INVARIANT" rg -n '^theorem receiveFaultTake_delivered($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultReceiveInPlace.lean
-run_check "INVARIANT" rg -n -U '^              if receiveCallTakesInPlace st epId tid s sTcb rid then\n                done \(performFaultReceiveDelivered st epId s sTcb\.queueNextCode tid rid$' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n '^theorem receiveFaultTake_delivered_ok($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultReceiveInPlace.lean
+run_check "INVARIANT" rg -n -U '^                if callerLinksReply sTcb true then\n                  if callLendsNothing st tid sTcb then\n                    done \(performFaultReceiveLending st epId s sTcb\.queueNextCode tid rid ⟨0⟩$' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n '^theorem receiveFaultDonatingTake_delivered_ok($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReceiveCallDonatingInPlace.lean
+# The lending and the non-lending linked take are one compiled body each.
+run_check "INVARIANT" rg -n '^theorem performReceiveCallLending_(false|true)($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReceiveCallDonatingInPlace.lean
+run_check "INVARIANT" rg -n '^theorem performFaultReceiveLending_(false|true)($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReceiveCallDonatingInPlace.lean
+run_check "INVARIANT" rg -n '^theorem receiveFaultSenderTake_delivered_ok($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultReceiveInPlace.lean
 run_check "INVARIANT" rg -n '^theorem deliverFaultFrame_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultInPlace.lean
 run_check "INVARIANT" rg -n '^theorem storeFaultReplyRendezvous_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultInPlace.lean
 run_check "INVARIANT" rg -n '^  let s1 := st\.updateTcb c faultReplyReceiverTcb$' SeLe4n/Kernel/IPC/CrossCore/FaultInPlace.lean

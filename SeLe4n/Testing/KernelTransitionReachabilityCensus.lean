@@ -1190,6 +1190,17 @@ def nonExecutedTransitionsPlain : List Name :=
   -- (`endpointReceiveLegC_eq`, `endpointReceiveLegR_checked`).
   , `SeLe4n.Kernel.endpointReceiveLegR
   , `SeLe4n.Kernel.endpointReceiveRendezvousR
+  , `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode
+  -- The call and fault takes' proof forms: the compiled take runs one body
+  -- for the donating and the plain shape (`performReceiveCallLending`,
+  -- `performReceiveCallLendingLong`, `performFaultReceiveLending`), equal to
+  -- these at each value of its flag (`*_false`, `*_true`).
+  , `SeLe4n.Kernel.performReceiveCallDelivered
+  , `SeLe4n.Kernel.performReceiveCallDeliveredLong
+  , `SeLe4n.Kernel.performReceiveCallDonatingDelivered
+  , `SeLe4n.Kernel.performReceiveCallDonatingDeliveredLong
+  , `SeLe4n.Kernel.performFaultReceiveDelivered
+  , `SeLe4n.Kernel.performFaultReceiveDonatingDelivered
   , `SeLe4n.Kernel.endpointReceiveTakeR
   , `SeLe4n.Kernel.endpointReply
   , `SeLe4n.Kernel.endpointReplyChecked
@@ -1263,7 +1274,7 @@ def nonExecutedTransitionsPlain : List Name :=
   -- A receive's take of a queued caller that links no reply (seL4
   -- `receiveIPC` without Grant/GrantReply or without a reply object): the
   -- specification state of `receiveCallNoLinkTake_inPlace`, run as
-  -- `performReceiveCallNoLinkDelivered` (`receiveCallNoLinkTake_delivered`).
+  -- `performReceiveCallNoLinkDelivered` (`receiveCallNoLinkTake_delivered_ok`).
   , `SeLe4n.Kernel.receiveCallNoLinkTakeState
   , `SeLe4n.Kernel.faultSuspend
   -- One transferred capability's install (seL4 `transferCaps`'s `cteInsert`):

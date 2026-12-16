@@ -320,4 +320,106 @@ theorem storeEndpointEnqueue_replySlotInPlace (st : SystemState) (endpointId : S
       ((updateTcb_findsKey_of_key _ ((hF1 _).trans hFP) _).trans ((hF1 _).trans hFR))
       (updateTcb_replySlotInPlace _ ((hF1 _).trans hFP) hS1)
 
+/-- **An enqueue that succeeds is the written enqueue**: the endpoint and the
+thread it appends were found, the thread was admissible, and every store it
+made was in its slot (`storeEndpointEnqueue`), with no in-place guard asked. -/
+theorem endpointQueueEnqueue_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool}
+    {tid : SeLe4n.ThreadId} {st S : SystemState}
+    (h : endpointQueueEnqueue endpointId isReceiveQ tid st = .ok S) :
+    ∃ ep rt, st.objects[endpointId]? = some (.endpoint ep) ∧ lookupTcb st tid = some rt ∧
+      enqueueAdmits rt = true ∧
+      S = storeEndpointEnqueue st endpointId isReceiveQ tid
+        (if isReceiveQ then ep.receiveQ else ep.sendQ).tail := by
+  unfold endpointQueueEnqueue at h
+  cases hO : st.getObject? endpointId with
+  | none => rw [hO] at h; cases h
+  | some o =>
+    rw [hO] at h
+    cases o with
+    | endpoint ep =>
+      have hE : st.objects[endpointId]? = some (.endpoint ep) := hO
+      simp only [] at h
+      cases hL : lookupTcb st tid with
+      | none => rw [hL] at h; cases h
+      | some rt =>
+        rw [hL] at h
+        simp only [] at h
+        by_cases hRd : rt.ipcState = .ready
+        · rw [if_neg (by simpa using hRd)] at h
+          by_cases hLk : (rt.queuePPrev.isSome || rt.queuePrev.isSome || rt.queueNext.isSome) = true
+          · rw [if_pos hLk] at h; cases h
+          · rw [if_neg hLk] at h
+            have hA : enqueueAdmits rt = true := by
+              simp only [Bool.not_eq_true, Bool.or_eq_false_iff, Option.isSome_eq_false_iff,
+                Option.isNone_iff_eq_none] at hLk
+              obtain ⟨⟨h1, h2⟩, h3⟩ := hLk
+              simp only [TCB.queuePPrev, TCB.queuePrev, TCB.queueNext,
+                QueuePPrev.ofOptCode_eq_none_iff, SeLe4n.ThreadId.ofLinkCode_eq_none_iff] at h1 h2 h3
+              simp [enqueueAdmits, hRd, h1, h2, h3]
+            refine ⟨ep, rt, hE, rfl, hA, ?_⟩
+            have hRes : tid.isReserved = false := by
+              unfold lookupTcb at hL; cases hr : tid.isReserved <;> simp_all
+            have hRT : st.getTcb? tid = some rt := by
+              unfold lookupTcb at hL; simpa only [hRes, Bool.false_eq_true, ↓reduceIte] using hL
+            have hFE := ObjectStore.findsKey_of_getElem? hE
+            have hLE : ∀ e : Endpoint, storeLeavesIndexAndTypes st endpointId
+                (KernelObject.endpoint e).objectType = true := fun _ => by
+              unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hE]; rfl
+            unfold storeEndpointEnqueue
+            simp only [SystemState.modifyObject, ObjectStore.modify_of_getElem? hE]
+            generalize hq : (if isReceiveQ then ep.receiveQ else ep.sendQ) = q at h ⊢
+            cases hT : q.tail with
+            | none =>
+              rw [hT] at h
+              simp only [] at h
+              rw [storeObject_eq_of_leaves (hLE _)] at h
+              simp only [] at h
+              rw [modifyTcb_ok_eq h]
+              congr 2
+              subst hq; cases isReceiveQ <;> rfl
+            | some p =>
+              rw [hT] at h
+              simp only [] at h
+              cases hLp : lookupTcb st p with
+              | none => rw [hLp] at h; cases h
+              | some pt =>
+                rw [hLp] at h
+                simp only [] at h
+                rw [storeObject_eq_of_leaves (hLE _)] at h
+                simp only [] at h
+                split at h
+                · cases h
+                · rename_i S2 h2
+                  rw [modifyTcb_ok_eq h, modifyTcb_ok_eq h2]
+                  have hRp : p.isReserved = false := by
+                    unfold lookupTcb at hLp; cases hr : p.isReserved <;> simp_all
+                  have hTp : st.getTcb? p = some pt := by
+                    unfold lookupTcb at hLp
+                    simpa only [hRp, Bool.false_eq_true, ↓reduceIte] using hLp
+                  have hNeEP : endpointId ≠ p.toObjId := by
+                    intro he; rw [he, (SystemState.getTcb?_eq_some_iff _ _ _).mp hTp] at hE
+                    cases hE
+                  have hEp : (KernelObject.endpoint (if isReceiveQ then
+                      ep.withReceiveQ ⟨q.head, some tid⟩ else ep.withSendQ ⟨q.head, some tid⟩)) =
+                      enqueueEndpoint isReceiveQ tid (ThreadId.linkCode (some p)) (.endpoint ep) := by
+                    subst hq
+                    cases isReceiveQ
+                    · simp only [Bool.false_eq_true, ↓reduceIte, Endpoint.withSendQ_tail]
+                      rcases p with ⟨_ | _⟩ <;> first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRp
+                    · simp only [↓reduceIte, Endpoint.withReceiveQ_tail]
+                      rcases p with ⟨_ | _⟩ <;> first | rfl | simp [SeLe4n.ThreadId.isReserved] at hRp
+                  rw [hEp]
+                  obtain ⟨S1, hS1⟩ : ∃ S1 : SystemState, { st with objects := st.objects.insert endpointId (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode (some p)) (.endpoint ep)) } = S1 := ⟨_, rfl⟩
+                  rw [hS1]
+                  have hTp1 : S1.getTcb? p = some pt := by
+                    rw [← hS1, SystemState.getTcb?_eq_some_iff]
+                    exact (ObjectStore.getElem?_insert_ne_of_findsKey _ _ hFE hNeEP).trans
+                      ((SystemState.getTcb?_eq_some_iff _ _ _).mp hTp)
+                  show _ = (S1.updateTcb p (tcbWithQueueNext tid)).updateTcb tid (enqueueLinks (some p))
+                  rw [SystemState.updateTcb_eq_of_some hTp1, SystemState.updateTcb_eq_of_some hTp1,
+                    tcbWithQueueNext_eq]
+                  rfl
+        · rw [if_pos (by simpa using hRd)] at h; cases h
+    | _ => cases h
+
 end SeLe4n.Kernel

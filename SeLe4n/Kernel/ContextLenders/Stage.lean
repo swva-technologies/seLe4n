@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.IPC.Invariant.ContextLenderLinks
+import SeLe4n.Kernel.IPC.Invariant.ReceiveCleanupPreservation
 import SeLe4n.Kernel.KernelRecords.Tails
 
 /-! # The lenders' stage: the unit a kernel entry chains

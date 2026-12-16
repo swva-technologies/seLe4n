@@ -966,6 +966,8 @@ theorem endpointReceiveDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
           split
           · split
             · exact observableSlotsConfinedToCores_of_eq _ rfl
+            split
+            · exact observableSlotsConfinedToCores_of_eq _ rfl
             · next st2 hIpc =>
               split
               · exact observableSlotsConfinedToCores_of_eq _ rfl

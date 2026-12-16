@@ -284,6 +284,8 @@ theorem endpointReceiveDualOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
           split
           · split
             · exact (RunQueueStage.refl _).entry
+            split
+            · exact (RunQueueStage.refl _).entry
             · rename_i st2 hS2
               split
               · exact (RunQueueStage.refl _).entry

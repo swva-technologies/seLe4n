@@ -743,6 +743,11 @@ def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.Thr
               -- Call answered by nothing (`callRendezvousLinks` on the send side).
               if senderWasCall then
                 if (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome then
+                  -- A caller linked to the receiver's own reply is the receiver
+                  -- itself: a thread running a receive is queued on no endpoint,
+                  -- so seL4's `receiveIPC` never meets it.  It is refused, fail
+                  -- closed, rather than linking a thread as its own server.
+                  if sender == receiver then (st, .error .illegalState) else
                   match storeTcbIpcStateAndMessage st' sender
                       (.blockedOnReply endpointId (some receiver)) none with
                   | .error e => (st, .error e)
@@ -964,26 +969,54 @@ object as it is. -/
 
 /-- **The stasher record written in its slot**: the Reply `replyCode` names
 updated where it stands (`modifyObject`); nothing when it names none. Under the
-blocking receive's guard it is `SystemState.recordReplyStasher`
+blocking receive it is `SystemState.recordReplyStasher`, on any state
 (`storeReplyStasher_eq_record`). -/
 @[inline] def storeReplyStasher (st : SystemState) (replyCode : Nat)
     (receiver : SeLe4n.ThreadId) : SystemState :=
   if replyCode = 0 then st
   else st.modifyObject (⟨replyCode⟩ : SeLe4n.ReplyId).toObjId (replyStasherObject receiver)
 
-theorem storeReplyStasher_eq_record {S : SystemState} {code : Nat} (recv : SeLe4n.ThreadId)
-    (hSlot : code ≠ 0 → ∃ r, replySlotInPlace S (⟨code⟩ : SeLe4n.ReplyId).toObjId r) :
-    storeReplyStasher S code recv = S.recordReplyStasher code recv := by
+theorem storeReplyStasher_eq_record (S : SystemState) (code : Nat)
+    (recv : SeLe4n.ThreadId) : storeReplyStasher S code recv = S.recordReplyStasher code recv := by
+  unfold storeReplyStasher SystemState.recordReplyStasher
   by_cases hk : code = 0
-  · subst hk; unfold storeReplyStasher SystemState.recordReplyStasher; rfl
-  · obtain ⟨r, hS⟩ := hSlot hk
-    have hE : S.recordReplyStasher code recv = _ :=
-      recordReplyStasher_eq_insert_of_slot (rid := ⟨code⟩) hS recv hk
-    rw [hE]
-    unfold storeReplyStasher SystemState.modifyObject
-    rw [if_neg hk]
-    rw [ObjectStore.modify_of_getElem? hS.2.2]
-    rfl
+  · rw [if_pos hk, if_pos hk]
+  · rw [if_neg hk, if_neg hk]
+    unfold SystemState.modifyObject
+    cases hO : S.objects[(⟨code⟩ : SeLe4n.ReplyId).toObjId]? with
+    | none =>
+      have hR : S.getReply? ⟨code⟩ = none := by unfold SystemState.getReply?; rw [hO]
+      rw [hR, ObjectStore.modify_of_getElem?_none hO]
+    | some o =>
+      rw [ObjectStore.modify_of_getElem? hO]
+      cases o with
+      | reply r =>
+        rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hO]
+        simp only []
+        rw [storeObject_eq_of_leaves (by unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hO]; rfl)]
+        rfl
+      | _ =>
+        have hR : S.getReply? ⟨code⟩ = none := by unfold SystemState.getReply?; rw [hO]
+        rw [hR]
+        simp only [replyStasherObject]
+        rw [ObjectStore.insert_eq_self_of_getElem? hO]
+
+/-- The stasher record leaves every thread as it is: it writes a Reply, and a
+key holding any other object keeps it. -/
+theorem storeReplyStasher_getTcb? (S : SystemState) (code : Nat) (recv t : SeLe4n.ThreadId) :
+    (storeReplyStasher S code recv).getTcb? t = S.getTcb? t := by
+  unfold storeReplyStasher
+  by_cases hk : code = 0
+  · rw [if_pos hk]
+  · rw [if_neg hk]
+    unfold SystemState.modifyObject SystemState.getTcb?
+    rw [ObjectStore.modify_eq_mapValueAt, ObjectStore.getElem?_mapValueAt]
+    by_cases hkt : ((⟨code⟩ : SeLe4n.ReplyId).toObjId == t.toObjId) = true
+    · rw [if_pos hkt]
+      cases S.objects[t.toObjId]? with
+      | none => rfl
+      | some o => cases o <;> rfl
+    · rw [if_neg hkt]
 
 /-- WS-ZA ZA4.7: the blocking receive's writes, each in its slot: the enqueue,
 then the receiver blocked with no message, the reply object it names recording it
@@ -1044,7 +1077,7 @@ theorem receiveBlock_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     updateTcb_storeLeaves g2 hT hF hL
   obtain ⟨hT3, _, hL3⟩ := recordReplyStasher_tcbSlotFrame (recv := receiver) hSlot hT2
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL3 hL2),
-    storeReplyStasher_eq_record receiver hSlot, SystemState.updateTcb_eq_of_some hT3]
+    storeReplyStasher_eq_record _ _ receiver, SystemState.updateTcb_eq_of_some hT3]
 
 /-- WS-ZA ZA4.7: the receiver a guarded blocking receive leaves is blocked on
 the endpoint. -/
@@ -1071,7 +1104,7 @@ theorem receiveBlock_receiver_blocked (st : SystemState) (endpointId : SeLe4n.Ob
   have hT2 := updateTcb_getTcb?_self_of_findsKey g2 hT hF
   have hF2 : (S.updateTcb receiver g2).objects.findsKey receiver.toObjId = true := by
     rw [updateTcb_findsKey g2 hT hF]; exact hF
-  rw [storeReplyStasher_eq_record receiver hSlot]
+  rw [storeReplyStasher_eq_record _ _ receiver]
   obtain ⟨hT2', hF2', _⟩ := recordReplyStasher_tcbSlotFrame (recv := receiver) hSlot hT2
   have hT3 := updateTcb_getTcb?_self_of_findsKey
     (fun t : TCB => { t with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId }) hT2'
@@ -1081,6 +1114,108 @@ theorem receiveBlock_receiver_blocked (st : SystemState) (endpointId : SeLe4n.Ob
   refine ⟨t', h', ?_⟩
   have := congrArg TCB.ipcState e
   simpa [TCB.withoutRunLinks, g2] using this
+
+
+/-- **A receive's stash that succeeds is the written stash**: the receiver's
+pending reply word written in its slot after the Reply records it, on any
+state (`storeReplyStasher_eq_record`). -/
+theorem receiveStash_ok_eq {X stS : SystemState} {code : Nat} {r : SeLe4n.ThreadId} {t : TCB}
+    (hX : X.getTcb? r = some t)
+    (h : storeObject r.toObjId (.tcb { t with pendingReceiveReplyCode := code })
+      (X.recordReplyStasher code r) = .ok ((), stS)) :
+    stS = (storeReplyStasher X code r).updateTcb r
+      (fun t => { t with pendingReceiveReplyCode := code }) := by
+  rw [← storeReplyStasher_eq_record] at h
+  have hZ : (storeReplyStasher X code r).getTcb? r = some t := by
+    rw [storeReplyStasher_getTcb?, hX]
+  rw [storeObject_eq_of_leaves (storeLeavesIndexAndTypes_of_getTcb? hZ)] at h
+  rw [SystemState.updateTcb_eq_of_some hZ]
+  cases h
+  rfl
+
+/-- **A blocking receive that succeeds is the written block**: whatever the
+in-place guard (`receiveBlocksInPlace`) reads, a specification block that
+succeeded made each write in its slot, so it is the written block
+(`storeReceiveBlock`) on the state its donation clean-up left, and the receiver
+is left blocked on the endpoint.  The receive's take runs only after its
+refusal reads none, so this is all it needs. -/
+theorem receiveBlock_ok_eq {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
+    {replyId : Option SeLe4n.ReplyId} {core : CoreId} {st S : SystemState}
+    {d : SeLe4n.ThreadId} {sgi : Option (CoreId × SgiKind)} {ep : Endpoint}
+    (hE : st.getEndpoint? endpointId = some ep) (hS : ep.sendQ.head = none)
+    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    ∃ stC ep', cleanupPreReceiveDonationMigrated st receiver = .ok stC ∧
+      stC.getEndpoint? endpointId = some ep' ∧ d = receiver ∧ sgi = none ∧
+      S = removeRunnableOnCore (storeReceiveBlock stC endpointId receiver
+        ep'.recvTailCode (SeLe4n.ReplyId.linkCode replyId)) receiver core ∧
+      receiver.isReserved = false ∧
+      ∃ t, S.getTcb? receiver = some t ∧ t.ipcState = .blockedOnReceive endpointId := by
+  unfold endpointReceiveDualOnCore at hD
+  simp only [hE, hS] at hD
+  split at hD
+  · simp at hD
+  · rename_i stC hC
+    split at hD
+    · simp at hD
+    · rename_i st1 hEnq
+      obtain ⟨ep', rt, hE', hLk, hA, rfl⟩ := endpointQueueEnqueue_ok_eq hEnq
+      split at hD
+      · simp at hD
+      · rename_i st2 h2
+        simp only [↓reduceIte] at h2 hD
+        have hY : ∃ u, (storeEndpointEnqueue stC endpointId true receiver
+            ep'.receiveQ.tail).getTcb? receiver = some u := by
+          unfold storeTcbIpcStateAndMessage modifyTcb at h2
+          cases hu : lookupTcb (storeEndpointEnqueue stC endpointId true receiver
+              ep'.receiveQ.tail) receiver with
+          | none => rw [hu] at h2; cases h2
+          | some u => exact ⟨u, getTcb?_of_lookupTcb _ _ _ hu⟩
+        obtain ⟨u, hu⟩ := hY
+        have e2 := modifyTcb_ok_eq h2
+        subst e2
+        refine ⟨stC, ep', hC, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE', ?_⟩
+        generalize hYd : storeEndpointEnqueue stC endpointId true receiver ep'.receiveQ.tail = Y at hu hD
+        have hX : (Y.updateTcb receiver (fun tcb => TCB.setIpcState { tcb with pendingMessage := none }
+            (.blockedOnReceive endpointId))).getTcb? receiver =
+            some (TCB.setIpcState { u with pendingMessage := none } (.blockedOnReceive endpointId)) := by
+          rw [SystemState.updateTcb_eq_of_some hu]
+          unfold SystemState.getTcb?
+          rw [ObjectStore.getElem?_insert_self_of_findsKey _ (ObjectStore.findsKey_of_getElem?
+            ((SystemState.getTcb?_eq_some_iff _ _ _).mp hu))]
+        rw [hX] at hD
+        simp only [] at hD
+        split at hD
+        · rename_i hV
+          split at hD
+          · simp at hD
+          · rename_i stS h5
+            simp only [Prod.mk.injEq, Except.ok.injEq] at hD
+            obtain ⟨rfl, rfl, rfl⟩ := hD
+            have hSt := receiveStash_ok_eq hX h5
+            have hRes : receiver.isReserved = false := by
+              unfold lookupTcb at hLk; cases hr : receiver.isReserved <;> simp_all
+            refine ⟨rfl, rfl, ?_, hRes, ?_⟩
+            · congr 1
+              unfold storeReceiveBlock
+              rw [storeEndpointEnqueueCode_eq, Endpoint.ofLinkCode_recvTailCode, hYd]
+              exact hSt
+            · have hZ := storeReplyStasher_getTcb? (Y.updateTcb receiver (fun tcb =>
+                TCB.setIpcState { tcb with pendingMessage := none } (.blockedOnReceive endpointId)))
+                (SeLe4n.ReplyId.linkCode replyId) receiver receiver
+              rw [hX] at hZ
+              have hT3 : stS.getTcb? receiver = some { (TCB.setIpcState { u with pendingMessage := none }
+                  (.blockedOnReceive endpointId)) with
+                  pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId } := by
+                rw [hSt, SystemState.updateTcb_eq_of_some hZ]
+                unfold SystemState.getTcb?
+                rw [ObjectStore.getElem?_insert_self_of_findsKey _ (ObjectStore.findsKey_of_getElem?
+                  ((SystemState.getTcb?_eq_some_iff _ _ _).mp hZ))]
+              obtain ⟨t', h', e⟩ := (removeRunnableOnCore_objectsAgreeOffRunLinks _ receiver
+                core).getTcb?_some hT3
+              refine ⟨t', h', ?_⟩
+              have := congrArg TCB.ipcState e
+              simpa [TCB.withoutRunLinks] using this
+        · simp at hD
 
 /-- **WS-SM SM6 (PR #873 round 6): the per-core receive that installs the
 capabilities a parked send was carrying.**
@@ -4079,6 +4214,9 @@ theorem endpointReceiveDualOnCore_preserves_objects_invExt
         split
         · by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
           · rw [if_pos hLk]
+            by_cases hAlias : (sender == receiver) = true
+            · rw [if_pos hAlias]; exact hObjInv
+            rw [if_neg hAlias]
             -- The dequeued sender was a `Call`: re-block it on reply, link, deliver.
             cases hS1 : storeTcbIpcStateAndMessage st' sender
                 (.blockedOnReply endpointId (some receiver)) none with
@@ -4202,6 +4340,9 @@ theorem endpointReceiveDualOnCore_objects_capacity_le
         split
         · by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
           · rw [if_pos hLk]
+            by_cases hAlias : (sender == receiver) = true
+            · rw [if_pos hAlias]; exact Nat.le_refl _
+            rw [if_neg hAlias]
             cases hS1 : storeTcbIpcStateAndMessage st' sender
                 (.blockedOnReply endpointId (some receiver)) none with
             | error e => simp only; exact Nat.le_refl _
@@ -4351,6 +4492,9 @@ theorem endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
         · rw [if_pos hLk]
+          by_cases hAlias : (popTid == receiver) = true
+          · rw [if_pos hAlias]; rfl
+          rw [if_neg hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId (some receiver)) none with
@@ -4502,6 +4646,9 @@ theorem endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
         · rw [if_pos hLk]
+          by_cases hAlias : (popTid == receiver) = true
+          · rw [if_pos hAlias]; rfl
+          rw [if_neg hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId (some receiver)) none with
@@ -4658,6 +4805,9 @@ theorem endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous
       split
       · by_cases hLk : ((popTcb.ipcCanGrant || popTcb.ipcCanGrantReply) && replyId.isSome) = true
         · rw [if_pos hLk]
+          by_cases hAlias : (popTid == receiver) = true
+          · rw [if_pos hAlias]; exact sameSchedContextBindings.refl st
+          rw [if_neg hAlias]
           -- `Call` rendezvous: the caller is parked `.blockedOnReply` and linked.
           cases hS2 : storeTcbIpcStateAndMessage st1 popTid
               (.blockedOnReply endpointId (some receiver)) none with
@@ -4837,6 +4987,8 @@ theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous (epId : SeL
       rw [if_pos rfl]
       by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
       · rw [if_pos hLk]
+        split
+        · rfl
         split
         · rfl
         · next st2 hIpc =>

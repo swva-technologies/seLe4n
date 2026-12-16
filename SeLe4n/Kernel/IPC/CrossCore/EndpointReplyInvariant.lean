@@ -437,6 +437,9 @@ theorem endpointReceiveDualOnCore_post_agrees
           simp only
           by_cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = true
           · rw [if_pos hLk]
+            by_cases hAlias : (sender == receiver) = true
+            · rw [if_pos hAlias]; left; rfl
+            rw [if_neg hAlias]
             cases hStore1 : storeTcbIpcStateAndMessage st1 sender
                 (.blockedOnReply endpointId (some receiver)) none with
             | error e => left; rfl

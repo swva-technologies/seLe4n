@@ -1,3 +1,56 @@
+## v0.37.156 — The receive arm no longer falls back to the specification (WS-SX SX53.3)
+
+The receive path's second part, after the owner's ruling of 2026-12-15 that
+the compiled kernel must not fall back to a specification function. Every arm
+of the receive's take, the blocking path's clean-up included, is now an
+in-place write proven equal to the specification wherever the specification
+succeeds, and a gate holds the receive arm off the receive's specification
+forms. Census rows 999 → 983: bignum sites 6,810 → 6,806, fresh 970 → 961,
+boxed words 125 → 117; state holds 2,053 → 2,051.
+
+- **Success-backward take.** The take runs only after the leg's refusal
+  reader answers none, so each arm need only equal the specification where
+  the specification succeeds (`endpointReceiveTakeR_of_ok`). A successful
+  write is its in-place writer (`modifyTcb_ok_eq`, `popHead_ok_eq`,
+  `linkCallerReply_ok_written`, `receiveTake_ok_eq`,
+  `receiveCallTake_ok_eq`, `receiveBlock_ok_eq`, `donateSchedContext_ok_eq`),
+  so the arms no longer test slot or key guards. Send, call (short and long),
+  fault, capability-transfer, lending and block arms are all taken in place.
+- **A caller that is the receiver itself is refused.** The specification's
+  linked branch now answers `illegalState` when the dequeued caller is the
+  receiving thread (`endpointReceiveDualOnCore`), and the refusal reader says
+  the same (`dualReceiveRefusal?`). The take therefore has no alias arm.
+- **The take's fallback is deleted.** `endpointReceiveTakeG` and its helpers
+  take no fallback parameter; `endpointReceiveRendezvousW` is removed. The
+  receive's code form (`endpointReceiveDualWithCapsOnCoreCode`) is
+  `noncomputable` and listed as an unexecuted transition.
+- **The blocking receive's clean-up is written.** A receiver that blocks
+  holding a loaned context hands it back down its reply stack; the held-head
+  pop now has in-place forms for both its arms with and without a stack
+  (`keepDonatedSchedContextNoStack`, `returnDonatedSchedContextNoStack`,
+  `popHeldReplyHeadW`), and `cleanupPreReceiveDonationMigratedW` composes
+  them with the replenishment migration
+  (`cleanupPreReceiveDonationMigrated_ok_written`). `receiveBlockW` runs it
+  unconditionally, so no entry state is held for a refused clean-up.
+- **One body for lending and non-lending call takes.** The short, long and
+  fault takes (`performReceiveCallLending`, `performReceiveCallLendingLong`,
+  `performFaultReceiveLending`) and the capability call takes
+  (`performCallTakeCapsLending` and its long form) take a `donating` flag; the
+  former separate bodies remain as `noncomputable` proof forms.
+- **No message-info record and no Nat read for the routed length.**
+  `routedLength` reads the clamped length through a byte.
+- **The long delivery's badge option is built only where a message is held**
+  (`holdLongSendMessage` takes the badge as a word and a flag), removing a
+  boxed word and a fresh option from every long delivery path.
+- **The reply-and-receive arm's fallback runs a compiled copy**
+  (`endpointReceiveDualOnCoreImpl`, `= endpointReceiveDualOnCore`) whose
+  alias refusal shares the block's refusal arm. Routing that arm off the
+  specification is the next part.
+- **Gate.** `SpecificationDispatchUnreached` checks that the receive arm
+  reaches the in-place take and none of the receive's five specification
+  forms. The reply-and-receive arm still reaches them; it joins the gate when
+  it is routed off.
+
 ## v0.37.155 — Receive leg checked first; entry report code computed once (WS-SX SX53.3)
 
 The receive path's first checks-first part (the owner's card of 2026-12-13,

@@ -66,13 +66,6 @@ theorem storeObject_mapTcbInPlace_ne (Z : SystemState) (k : SeLe4n.ObjId) (o0 o 
   simp only [Except.ok.injEq, Prod.mk.injEq, true_and]
   rw [ObjectStore.insert_mapValueAt_comm_ne _ _ _ _ _ hg (Ne.symm hne)]
 
-/-- A thread that is there is stored over in its kind. -/
-
-theorem storeLeavesIndexAndTypes_tcb_of_getTcb? {Z : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
-    (h : Z.getTcb? t = some tcb) : storeLeavesIndexAndTypes Z t.toObjId .tcb = true := by
-  unfold storeLeavesIndexAndTypes storeKeepsKind
-  rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp h]; rfl
-
 /-- A TCB update at a thread commutes with the thread write when it is at
 another thread or commutes with it there. -/
 
@@ -90,8 +83,8 @@ theorem modifyTcb_mapTcbInPlace (Z : SystemState) (t : SeLe4n.ThreadId) (f : TCB
     | some tcb =>
       have hT' : (Z.mapTcbInPlace x G).getTcb? t = some (if x = t then G tcb else tcb) := by
         rw [hGet, hT]; split <;> rfl
-      rw [modifyTcb_eq_updateTcb f hR' hT (storeLeavesIndexAndTypes_tcb_of_getTcb? hT),
-        modifyTcb_eq_updateTcb f hR' hT' (storeLeavesIndexAndTypes_tcb_of_getTcb? hT')]
+      rw [modifyTcb_eq_updateTcb f hR' hT (storeLeavesIndexAndTypes_of_getTcb? hT),
+        modifyTcb_eq_updateTcb f hR' hT' (storeLeavesIndexAndTypes_of_getTcb? hT')]
       show Except.ok _ = Except.ok _
       rw [SystemState.updateTcb_eq_mapTcbInPlace (Z.mapTcbInPlace x G) _ _,
         SystemState.updateTcb_eq_mapTcbInPlace _ _ _]

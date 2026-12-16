@@ -214,6 +214,8 @@ theorem endpointReceiveDualOnCore_readyKeptStage (endpointId : SeLe4n.ObjId)
           split
           · split
             · exact .refl _
+            split
+            · exact .refl _
             · rename_i st2 hS2
               split
               · exact .refl _
