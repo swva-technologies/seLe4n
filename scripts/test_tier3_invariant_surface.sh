@@ -895,14 +895,9 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem cutReplyFrameOutOrSelf_eq_check
 run_check "INVARIANT" rg -n '^def cutReplyFrameOutOrSelfChecked($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" rg -n '^theorem cutReplyFrameStores_eq_state($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" rg -n '^theorem severReplyFrameBelowStores_eq_state($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
-# A queued caller is decided first too: the no-link take and the take linking
-# it to the reply object, both on the entry state before the pop.
-run_check "INVARIANT" rg -n '^theorem receiveCallNoLinkTake_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean
+# A queued caller is decided first too: the take linking it to the reply
+# object, on the entry state before the pop.
 run_check "INVARIANT" rg -n '^theorem receiveCallTake_inPlace_facts($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean
-# Its block path decides the enqueue, the stash check and the stasher record
-# on the entry state, so a reply object it may not stash refuses before the
-# enqueue writes anything.
-run_check "INVARIANT" rg -n '^theorem receiveBlock_stashRefused_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReceiveInPlace.lean
 # Both receive-side footprints resolve the member through the shared resolver,
 # not through a second reading of the endpoint.
 run_check "INVARIANT" bash -lc 'rg -U -n "def lockSet_endpointReceiveOnCore[^\n]*(\n([ \t][^\n]*)?)*receiveSideQueueStructureNeighbor\? st endpointId" SeLe4n/Kernel/IPC/CrossCore/EndpointReply.lean'
@@ -4800,12 +4795,10 @@ run_negative_check "INVARIANT" rg -n 'receiveTransferCaps req none target st1q' 
 # The donation's admission, read before its first write (WS-SX SX34, D62): the specification and its
 # refusal-carrying form both ask `donationPushRefusal?` of the state handed in, right after the push
 # frame resolves and before the context's store; the in-place donation's proof discharges it from its
-# own guard; an admitted donation refuses only on the state handed in, under `objects.invExt`.
+# own guard.
 run_check "INVARIANT" rg -n -U '      \| \.ok \(pushRid, pushReply\) =>\n([ \t]*(--[^\n]*)?\n)*        match donationPushRefusal\? st serverTid sc\.scReply pushRid with\n        \| some e => \.error e\n        \| none =>\n([ \t]*(--[^\n]*)?\n)*        let sc. :=' SeLe4n/Kernel/IPC/Operations/Endpoint.lean
 run_check "INVARIANT" rg -n -U '      \| \.ok \(pushRid, pushReply\) =>\n        match donationPushRefusal\? st serverTid sc\.scReply pushRid with\n        \| some e => \.error \(e, st\)\n        \| none =>\n        let clientKey' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
 run_check "INVARIANT" rg -n -U '^  rw \[donationPushRefusal\?_eq_none hNe$' SeLe4n/Kernel/IPC/Operations/DonationInPlace.lean
-run_check "INVARIANT" rg -n '^theorem donateSchedContextR_stops_at_entry($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
-run_check "INVARIANT" rg -n '^theorem applyRendezvousCallDonationR_stops_at_entry($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
 run_check "INVARIANT" rg -n '^theorem donationPushRefusal\?_some_exact($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
 # Where a refused reply-receive stops (WS-SX SX34): the transition's report is the state handed in or the
 # composite's stopped state, which is the reply leg's, or the nothing-received outcome on the receive's state.

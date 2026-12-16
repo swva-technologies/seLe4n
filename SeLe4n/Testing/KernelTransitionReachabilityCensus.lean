@@ -1278,7 +1278,7 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.receiveCallTakeState
   -- A receive's take of a queued caller that links no reply (seL4
   -- `receiveIPC` without Grant/GrantReply or without a reply object): the
-  -- specification state of `receiveCallNoLinkTake_inPlace`, run as
+  -- specification state of its no-link arm, run as
   -- `performReceiveCallNoLinkDelivered` (`receiveCallNoLinkTake_delivered_ok`).
   , `SeLe4n.Kernel.receiveCallNoLinkTakeState
   , `SeLe4n.Kernel.faultSuspend

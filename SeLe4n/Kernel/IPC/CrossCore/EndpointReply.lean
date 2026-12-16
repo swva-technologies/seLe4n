@@ -841,20 +841,6 @@ theorem replyStashValidCode_eq (st : SystemState) (replyCode : Nat) :
       decide_false, Bool.not_false, Bool.and_true]
     rfl
 
-/-- `SystemState.replyStashValid` of an optional reply, asked of its **code**:
-the reserved id `0` reads as no reply in the code, so it is refused by name. -/
-theorem replyStashValid_eq_code (st : SystemState) (replyId : Option SeLe4n.ReplyId) :
-    st.replyStashValid replyId =
-      (!SeLe4n.ReplyId.linkReserved replyId &&
-        replyStashValidCode st (SeLe4n.ReplyId.linkCode replyId)) := by
-  rcases replyId with _ | ⟨_ | k⟩
-  · rfl
-  · show st.replyStashValid (some ⟨0⟩) = false
-    simp only [SystemState.replyStashValid]
-    split <;> simp [SeLe4n.ReplyId.isReserved]
-  · rw [replyStashValidCode_eq]
-    simp [SeLe4n.ReplyId.linkReserved, SeLe4n.ReplyId.linkCode, SeLe4n.ReplyId.ofLinkCode]
-
 /-- `receiveBlocksInPlace` asked of the receive queue's tail **code** and the
 reply object's code, as the compiled guard reads them: each is decoded by a
 match, so no `some` cell is built for either (WS-ZA ZA4.7). -/

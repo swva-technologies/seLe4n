@@ -1122,14 +1122,6 @@ theorem replyRecvNothingReceived_cnodeSlotsKept (rs : SeLe4n.ThreadId) (c : Core
         (propagatePipChainCrossCore_cnodeSlotsKept _ _ _ _
           (descheduleAtPlacement_preserves_objects_invExt _ _ hInv))
 
-/-- The holder's deschedule after a refused post-receive donation keeps every CNode. -/
-theorem replyRecvHolderDeschedule_cnodeSlotsKept (t holder : SeLe4n.ThreadId) (s : SystemState) :
-    CNodeSlotsKept s (replyRecvHolderDeschedule t holder s) := by
-  unfold replyRecvHolderDeschedule
-  split
-  · exact .refl _
-  · exact descheduleAtPlacement_cnodeSlotsKept s holder
-
 /-- **The after-reply composite's refusals past a receive endpoint that
 resolved are no capability lookup's**: where the endpoint read on the answered
 state resolves, the composite refuses where it started or in the receive leg

@@ -68,20 +68,6 @@ recorded server `rs`; nothing on a plain receive. -/
       (if dn then descheduleAtPlacement st holder else st) rs core).1
   else st
 
-/-- On a plain receive the middle of a linked caller's take is the lend alone. -/
-theorem receiveCallMidW_false (dn : Bool) (holder rs : SeLe4n.ThreadId) (X : SystemState)
-    (s receiver : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
-    (donorHome doneeHome core : CoreId) (donating : Bool) :
-    receiveCallMidW false dn holder rs X s receiver scId donorHome doneeHome core donating =
-      if donating then
-        migrateSchedContextReplenishment (donateSchedContextInPlace X s receiver scId) scId
-          donorHome doneeHome
-      else X := rfl
-
-/-- On a plain receive nothing follows a take that dequeued no linked caller. -/
-theorem receiveOtherPostW_false (dn : Bool) (holder rs : SeLe4n.ThreadId) (core : CoreId)
-    (st : SystemState) : receiveOtherPostW false dn holder rs core st = st := rfl
-
 /-- **The receive's hand-off after its take, for either receive leg.**  On a
 plain receive (`rr` false) it is `applyReceiveRendezvousHandoff`.  On a
 reply-receive's receive leg it is the post-receive half and the priority

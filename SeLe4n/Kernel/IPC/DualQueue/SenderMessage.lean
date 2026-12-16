@@ -11,6 +11,11 @@ import SeLe4n.Kernel.IPC.DualQueue.Core
 import SeLe4n.Kernel.Architecture.RegisterDecode
 import SeLe4n.Kernel.Architecture.SyscallArgDecode
 import SeLe4n.Kernel.Architecture.Fault
+-- The extra capabilities' lookup walks the CSpace exactly as the operation's
+-- selection does (`operationCodeOfWords`); importing the selection lets this
+-- module reuse its compiled specialisation of `resolveAddressBitsWalk` rather
+-- than compile a second copy of the same walk.
+import SeLe4n.Kernel.Architecture.SyscallSelect
 
 /-!
 # The message a blocked sender holds

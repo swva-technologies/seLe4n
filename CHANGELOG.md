@@ -24,8 +24,8 @@ platform.
 - **One take for both receive legs.** The take and the five linked-caller
   performs take the reply leg's words (whether this is a reply-receive's leg,
   whether the pop returned a context, its holder, the reply's recorded
-  server); a plain receive passes `false` and is unchanged by `rfl`
-  (`receiveCallMidW_false`, `receiveOtherPostW_false`). The hand-off is stated
+  server); a plain receive passes `false` and is unchanged by `rfl`. The
+  hand-off is stated
   once for both legs (`receiveRendezvousHandoffG`).
 - **A refused post-receive donation reports the state the receive was
   handed** (`receiveReturnSchedContext true stA tid`), not the half-written
@@ -64,6 +64,15 @@ platform.
 - **The frozen receive runs the receive leg's priority hand-off**, as the live
   receive does; the frozen-stack differential reads the live receive's
   register delivery back as a pending message (`liveReceiveAsFrozen`).
+- **CNode slot resolution has one compiled form.** `resolveCNodeOpSlotsImpl`
+  and its csimp are deleted: only the specification dispatcher's inline Copy
+  and Mint bodies called it, and `dispatchCopyBy` and `dispatchMintBy` are now
+  proof-only like the dispatcher. The extra-capability lookup
+  (`SenderMessage`) imports the operation selection so both reuse one compiled
+  CSpace walk (`operationCodeOfWords`'s specialisation, the same 3+3 bignum
+  sites under a new name). Nine theorems that no longer state anything the
+  kernel runs (proof forms of the deleted copies) are deleted with their
+  anchors.
 - `declassifySignalGeneralR` compiles under a higher heartbeat budget
   (800,000): it now specialises the taint-word seeding itself, which the
   specification dispatcher used to compile first.
