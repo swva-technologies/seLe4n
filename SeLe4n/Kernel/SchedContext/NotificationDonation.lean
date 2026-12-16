@@ -599,7 +599,7 @@ theorem signalReturnGuard_congr {st st' : SystemState} {n : SeLe4n.ObjId}
 
 /-- **The cores a return writes the replenish queue of**: where the guard holds,
 the purge's (`purgeReplenishCores`), the core the context's release link names. -/
-def signalReturnReplenishCores (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
+noncomputable def signalReturnReplenishCores (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
     List Concurrency.CoreId :=
   if signalReturnGuard st n tid then
     ((notificationContext? st n).map (SchedContextOps.purgeReplenishCores st)).getD []
@@ -989,7 +989,7 @@ by a thread with a bound notification returns that notification's context
 (`maybeReturnSchedContext`) when the receive did not complete the
 notification; a non-blocking receive, or a thread with no bound notification,
 writes nothing. -/
-def receiveReturnSchedContext (blocks : Bool) (st : SystemState) (tid : SeLe4n.ThreadId) :
+@[inline] def receiveReturnSchedContext (blocks : Bool) (st : SystemState) (tid : SeLe4n.ThreadId) :
     SystemState :=
   if blocks then
     match st.getTcb? tid with
@@ -1375,13 +1375,13 @@ theorem maybeReturnSchedContext_runSlots (st : SystemState) (n : SeLe4n.ObjId)
 core (`purgeReplenishCores`) of the context it returns
 (`receiveReturnContext?`), read on the state the return runs on; none where the
 return does not fire. -/
-def receiveReturnReplenishCoresAt (blocks : Bool) (st : SystemState)
+noncomputable def receiveReturnReplenishCoresAt (blocks : Bool) (st : SystemState)
     (receiver : SeLe4n.ThreadId) : List Concurrency.CoreId :=
   ((receiveReturnContextAt? blocks st receiver).map (SchedContextOps.purgeReplenishCores st)).getD []
 
 /-- The `.receive` arm's: `receiveReturnReplenishCoresAt` at the blocking flag of
 the caller's syscall word. -/
-def receiveReturnReplenishCores (st : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def receiveReturnReplenishCores (st : SystemState) (receiver : SeLe4n.ThreadId) :
     List Concurrency.CoreId :=
   receiveReturnReplenishCoresAt (Syscall.wordReceiveBlocks (callerSyscallWord st receiver)) st
     receiver

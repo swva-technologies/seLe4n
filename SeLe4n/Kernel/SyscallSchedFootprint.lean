@@ -115,7 +115,7 @@ share `abiEntryPlan` and `abiEntryLockOperands`**
 and the operands each domain's footprint is a function of are one decode.  A
 second builder is the shape that lets one domain's footprint be acquired around
 the other domain's transition. -/
-def schedLockSetForSyscall (sid : SyscallId) (ops : SyscallLockOperands)
+noncomputable def schedLockSetForSyscall (sid : SyscallId) (ops : SyscallLockOperands)
     (executingCore : CoreId) (st : SystemState) : Option LockSet :=
   match sid with
   | .tcbSuspend =>
@@ -278,7 +278,7 @@ slots and the derivation links alone (`copyThreadSpaces_ok`) until WS-ZA ZA5.4
 part 26 deleted an old CSpace root that is the last capability to a populated
 CNode through the zombie loop (`copyThreadSpacesZombie`), whose finalisations
 write every core's queues: it declares the capability destroys' footprint. -/
-def declaredSchedFootprintSyscall : SyscallId → Bool
+noncomputable def declaredSchedFootprintSyscall : SyscallId → Bool
   | .tcbSuspend | .tcbResume
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetAffinity
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
@@ -560,7 +560,7 @@ Cut C4b is what made that sharing possible — the builder now supplies the five
 operands the scheduler footprints read and the eight arms the object domain
 declares nothing for, so the two resolvers see one decode and disagree only
 about which *locks* it implies. -/
-def declaredSchedulerLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
+noncomputable def declaredSchedulerLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
     (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
     Option LockSet :=
   match abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st with
@@ -681,7 +681,7 @@ widening the per-arm sets for a write that is not theirs.  No replenish
 member is added: the tail's scheduling points move no scheduling context
 (`handleRescheduleSgiOnCore_replenishQueueOnCore`,
 `deferResidentElsewhere`'s legs likewise). -/
-def unifiedLockSetForSyscall (sid : SyscallId) (ops : Concurrency.SyscallLockOperands)
+noncomputable def unifiedLockSetForSyscall (sid : SyscallId) (ops : Concurrency.SyscallLockOperands)
     (executingCore : CoreId) (st : SystemState) : Option LockSet :=
   match schedLockSetForSyscall sid ops executingCore st with
   | none => none
@@ -845,7 +845,7 @@ answer to `unifiedLockSetForSyscall`.
 The two single-domain resolvers are **kept**, not retired: each is what its own
 domain's theorems are stated over, and the relation below is what ties them to
 what the seam acquires. -/
-def declaredUnifiedLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
+noncomputable def declaredUnifiedLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
     (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
     Option LockSet :=
   match abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st with

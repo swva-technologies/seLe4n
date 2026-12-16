@@ -921,13 +921,14 @@ def runInformationFlowChecks : IO Unit := do
   expect "notificationWaitChecked refuses a secret waiter on a public notification"
     (match deniedUpwardWait with | .error .flowDenied => true | _ => false)
 
-  let deniedReplyRecv := SeLe4n.Kernel.endpointReplyRecvChecked secretSenderCtx ⟨10⟩ ⟨1⟩ ⟨2⟩
-    testMsg none publicEndpointState
-  expect "SM8.C: endpointReplyRecvChecked denies when a leg refuses"
-    (match deniedReplyRecv with | .error .flowDenied => true | _ => false)
+  -- `endpointReplyRecvChecked` is a specification the kernel image does not
+  -- run; its refusal when a leg's gate refuses is the theorem
+  -- `endpointReplyRecvChecked_denied_preserves_state` (anchored above), and the
+  -- compiled reply-and-receive's gate is exercised through the entry by
+  -- `SmpInformationFlowSuite`.
 
   -- The load-bearing negative: the same wrappers do **not** deny under a
-  -- same-domain context, so the four checks above are testing the gate rather
+  -- same-domain context, so the checks above are testing the gate rather
   -- than a fixture that refuses everything.
   let allowedWait := SeLe4n.Kernel.notificationWaitChecked publicCtx ⟨10⟩ ⟨1⟩ publicEndpointState
   expect "SM8.C: notificationWaitChecked does not deny a same-domain wait"
@@ -1215,15 +1216,15 @@ def runInformationFlowChecks : IO Unit := do
       threadLabelOf := fun _ => publicLabel
       endpointLabelOf := fun oid => if oid = ⟨50⟩ then secretLabel else publicLabel }
 
-  let deniedRecv := SeLe4n.Kernel.endpointReceiveDualChecked crossDomainRecvCtx ⟨50⟩ ⟨1⟩ none recvEpState
+  let deniedRecv := SeLe4n.Testing.receiveTakingChecked crossDomainRecvCtx ⟨50⟩ ⟨1⟩ recvEpState
   expect "cross-domain endpointReceiveDualChecked returns flowDenied"
     (match deniedRecv with
       | .error .flowDenied => true
       | _ => false)
 
   -- Same-domain receive should delegate to unchecked
-  let sameDomainRecv := SeLe4n.Kernel.endpointReceiveDualChecked sameDomainNtfnCtx ⟨50⟩ ⟨1⟩ none recvEpState
-  let uncheckedRecv := SeLe4n.Kernel.endpointReceiveDual ⟨50⟩ ⟨1⟩ none recvEpState
+  let sameDomainRecv := SeLe4n.Testing.receiveTakingChecked sameDomainNtfnCtx ⟨50⟩ ⟨1⟩ recvEpState
+  let uncheckedRecv := SeLe4n.Testing.receiveTaking ⟨50⟩ ⟨1⟩ none recvEpState
   expect "same-domain endpointReceiveDualChecked matches unchecked"
     (match sameDomainRecv, uncheckedRecv with
       | .ok (r₁, _), .ok (r₂, _) => r₁ = r₂
@@ -1589,7 +1590,7 @@ def runInformationFlowChecks : IO Unit := do
         |>.withRunnable [senderTid, receiverTid]
         |>.buildChecked)
     -- Enqueue receiver via API.
-    match SeLe4n.Kernel.endpointReceiveDual epId receiverTid none baseSt with
+    match SeLe4n.Testing.receiveTaking epId receiverTid none baseSt with
     | .error _ => expect "receive-enqueue setup should succeed" false
     | .ok (_, stQueued) =>
       -- Splice out the receiver TCB (simulates missing-TCB structural fault).
@@ -1633,7 +1634,7 @@ def runInformationFlowChecks : IO Unit := do
           |>.withRunnable [callerTid, receiverTid]
           |>.buildChecked)
       -- Enqueue the receiver via API.
-      match SeLe4n.Kernel.endpointReceiveDual epId receiverTid none baseSt with
+      match SeLe4n.Testing.receiveTaking epId receiverTid none baseSt with
       | .error _ => expect "call-path receive-enqueue setup should succeed" false
       | .ok (_, stQueued) =>
         -- Splice out the receiver TCB to create the structural fault.
@@ -1876,7 +1877,7 @@ private def runTwoWayGateChecks : IO Unit := do
   -- Receive.
   let epSt := twoWayState (.endpoint {})
   expect "a secret receiver on a public endpoint is refused flowDenied"
-    (match SeLe4n.Kernel.endpointReceiveDualChecked twoWayCtx twoWayObjId twoWayHigh none epSt with
+    (match SeLe4n.Testing.receiveTakingChecked twoWayCtx twoWayObjId twoWayHigh epSt with
       | .error .flowDenied => true | _ => false)
   -- Bind.
   expect "a secret thread cannot be bound to a public notification"
@@ -1903,7 +1904,7 @@ private def runTwoWayGateChecks : IO Unit := do
         bootCoreId ntfnSt).2 with
       | .error .flowDenied => false | _ => true)
   expect "the same receive is admitted when the endpoint is labelled like the receiver"
-    (match SeLe4n.Kernel.endpointReceiveDualChecked sameCtx twoWayObjId twoWayHigh none epSt with
+    (match SeLe4n.Testing.receiveTakingChecked sameCtx twoWayObjId twoWayHigh epSt with
       | .error .flowDenied => false | _ => true)
   expect "the same send is admitted when the endpoint is labelled like the sender"
     (match SeLe4n.Kernel.endpointSendDualChecked sameCtx twoWayObjId twoWayHigh

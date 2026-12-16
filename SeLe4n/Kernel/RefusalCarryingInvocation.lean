@@ -3048,12 +3048,10 @@ capability 0, the address the caller's message names (`callerExtraCapAddr?`,
 the count `xc`).  Its taint step is the identity and its rights are checked in
 the classic order. -/
 
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
 /-- `dispatchWithCapChecked`'s CNode-copy arm, its arguments read from the
 register file `regs` through `layout` and then the overflow word `w`
 (`dispatchWithCapChecked_eq_copyBy`). -/
-@[inline] def dispatchCopyBy (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
+noncomputable def dispatchCopyBy (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (w : UInt64) (cap : Capability)
     (st : SystemState) : Except KernelError (Unit × SystemState) :=
   match cap.target with
@@ -3252,12 +3250,10 @@ taint step is the identity and its rights are checked in the classic order.
 The rights are the request masked by the source capability's
 (`mintMaskedRights`, seL4's `maskCapRights`), so a mint never refuses a mask. -/
 
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
 /-- `dispatchWithCapChecked`'s CNode-mint arm, its arguments read from the
 register file `regs` through `layout` and then the overflow words `w0` and `w1`
 (`dispatchWithCapChecked_eq_mintBy`). -/
-@[inline] def dispatchMintBy (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
+noncomputable def dispatchMintBy (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (w0 w1 : UInt64) (cap : Capability)
     (st : SystemState) : Except KernelError (Unit × SystemState) :=
   match cap.target with

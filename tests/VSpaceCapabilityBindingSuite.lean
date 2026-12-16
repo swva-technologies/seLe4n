@@ -338,6 +338,13 @@ private def isInvalidCapability (r : Except KernelError (Unit × SystemState)) :
   | .error (.invalidCapability _) => true
   | _                         => false
 
+/-- The entry's refusal of a label that selects no operation on the invoked
+capability's type. -/
+private def isNoOperationSelected (r : Except KernelError (Unit × SystemState)) : Bool :=
+  match r with
+  | .error .invalidSyscallNumber => true
+  | _                            => false
+
 -- ============================================================================
 -- §2  The predicate's truth table on a real page-table-backed state
 -- ============================================================================
@@ -388,11 +395,14 @@ private def runUnmapBindingChecks : IO Unit := do
   | some st => do
     assertBool "the victim's page is mapped before the attempt"
       (stillMapped st victimAsid victimVaddr)
-    assertBool "even the victim's own VSpace-root capability is refused on its type (invalidCapability)"
-      (isInvalidCapability (dispatchSyscallAsCurrent (decode2 .vspaceUnmap 7 0x40000)
+    -- The entry selects the operation from the invoked capability's type and the
+    -- label (`Syscall.selectOperation`): Page_Unmap's label selects nothing on a
+    -- VSpace root or a TCB, so the entry refuses before any arm runs.
+    assertBool "even the victim's own VSpace-root capability is refused on its type (no operation selected)"
+      (isNoOperationSelected (dispatchSyscallAsCurrent (decode2 .vspaceUnmap 7 0x40000)
         attacker Concurrency.bootCoreId st))
-    assertBool "a TCB capability is refused on its type (invalidCapability)"
-      (isInvalidCapability (dispatchSyscallAsCurrent (decodeFrameUnmap slotNotFrame)
+    assertBool "a TCB capability is refused on its type (no operation selected)"
+      (isNoOperationSelected (dispatchSyscallAsCurrent (decodeFrameUnmap slotNotFrame)
         attacker Concurrency.bootCoreId st))
     -- A frame capability that records no mapping, followed by the exploit's
     -- words: seL4 reads no word and has nothing to unmap.
@@ -417,8 +427,9 @@ private def runUnifyBindingChecks : IO Unit := do
   | none => assertBool "the exploit scenario builds" false
   | some st => do
     let r := dispatchSyscallAsCurrent d attacker Concurrency.bootCoreId st
-    assertBool "an unrelated writable cap is REFUSED on its type (invalidCapability)"
-      (isInvalidCapability r)
+    -- A TCB capability: the label selects no operation on its type.
+    assertBool "an unrelated writable cap is REFUSED on its type (no operation selected)"
+      (isNoOperationSelected r)
     assertBool "and NO cache maintenance is emitted for the victim's page"
       (match r with
         | .error _ => st.pendingIcacheMaintenance == []
@@ -594,8 +605,9 @@ private def runFrameCapabilityChecks : IO Unit := do
         && nothingMapped rRaw)
     -- Naming memory without holding a frame capability, every other way.
     let rNotFrame := mapAs (decodeMap 0x50000 slotNotFrame) st
-    assertBool "a capability to a non-frame object is refused (invalidCapability 0, the invoked frame)"
-      (isErr (.invalidCapability 0) rNotFrame && nothingMapped rNotFrame)
+    -- A TCB capability: Page_Map's label selects no operation on its type.
+    assertBool "a capability to a non-frame object is refused (no operation selected on its type)"
+      (isErr .invalidSyscallNumber rNotFrame && nothingMapped rNotFrame)
     let rEmpty := mapAs (decodeMap 0x50000 slotEmpty) st
     assertBool "an empty CSpace slot is refused (invalidCapability 0, the invoked frame)"
       (isErr (.invalidCapability 0) rEmpty && nothingMapped rEmpty)
@@ -855,12 +867,19 @@ private def runCarveChecks : IO Unit := do
     -- so carving and resetting the same page cannot grow the kernel heap.
     assertBool "the scrub of a page holding a non-zero byte writes the model's memory"
       (memoryAddr st1.machine != memoryAddr st.machine)
-    match dispatchSyscallAsCurrent (decodeCarve slotUtRetype frameTag 951 9)
-        carveOwner Concurrency.bootCoreId st1 with
+    -- Staged first (the caller's registers and IPC buffer words, as a user
+    -- writes them), so the comparison is the kernel's own writes alone.
+    let carve := decodeCarve slotUtRetype frameTag 951 9
+    let st1s := SeLe4n.Testing.withDecodedRegisters
+      (SeLe4n.Testing.withCurrentOnCore
+        (match carve.seed with | some n => withNextObjId st1 n | none => st1)
+        Concurrency.bootCoreId carveOwner) carveOwner carve.d
+    match SeLe4n.Testing.syscallEntryCompiled SeLe4n.Kernel.harnessLabelingContext
+        Concurrency.bootCoreId st1s with
     | .error e => assertBool s!"a second carve succeeds (got {repr e})" false
     | .ok ((), st2) =>
       assertBool "the scrub of a page that already reads zero leaves the model's memory as it was"
-        (memoryAddr st2.machine == memoryAddr st1.machine &&
+        (memoryAddr st2.machine == memoryAddr st1s.machine &&
          SeLe4n.readMem st2.machine (SeLe4n.PAddr.ofNat (carveUtBase + SeLe4n.pageBytes)) == 0)
     assertBool "the destination slot holds a read/write/grant capability to the frame"
       (SystemState.lookupSlotCap st1 { cnode := carveCn, slot := SeLe4n.Slot.ofNat slotCarved }
@@ -937,10 +956,11 @@ private def runCarveChecks : IO Unit := do
     (isErr .objectStoreCapacityExceeded
       (dispatchSyscallAsCurrent (decodeCarve slotUtRetype frameTag carveVsp.toNat slotCarved)
         carveOwner Concurrency.bootCoreId st))
-  -- The syscall gate checks the capability's type before its right (seL4
-  -- dispatches on the cap type first), so a VSpace-root cap is refused there.
-  assertBool "a `.retype` capability to a non-untyped object is refused on its type (invalidCapability)"
-    (isErr (.invalidCapability 0)
+  -- The entry selects the operation from the capability's type before any
+  -- right is read (seL4 dispatches on the cap type first): a retype's label
+  -- selects nothing on a VSpace root.
+  assertBool "a `.retype` capability to a non-untyped object is refused on its type (no operation selected)"
+    (isErr .invalidSyscallNumber
       (dispatchSyscallAsCurrent (decodeCarve slotVspRetype frameTag 953 slotCarved)
         carveOwner Concurrency.bootCoreId st))
   -- An exhausted untyped: three pages, then nothing.
@@ -3127,7 +3147,7 @@ private def runThreadFinaliseChecks : IO Unit := do
   let blocks : List (String × ThreadState × Bool × ThreadIpcState ×
       (SeLe4n.ThreadId → SystemState → Except KernelError SystemState)) :=
     [("receiving", .BlockedRecv, true, .blockedOnReceive epId,
-       fun t st => kernelState (SeLe4n.Kernel.endpointReceiveDual epId t none st)),
+       fun t st => kernelState (SeLe4n.Testing.receiveTaking epId t none st)),
      ("sending", .BlockedSend, false, .blockedOnSend epId,
        fun t st => kernelState (SeLe4n.Kernel.endpointSendDual epId t (.frame none false true) st)),
      ("calling", .BlockedCall, false, .blockedOnCall epId,
@@ -3463,7 +3483,7 @@ private def runReplyFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype endpointTag 962 14] with
   | .error e => assertBool s!"carving a receiver, a reply and an endpoint succeeds (got {repr e})" false
   | .ok st0 =>
-    match kernelState (SeLe4n.Kernel.endpointReceiveDual (SeLe4n.ObjId.ofNat 962) ⟨960⟩
+    match kernelState (SeLe4n.Testing.receiveTaking (SeLe4n.ObjId.ofNat 962) ⟨960⟩
         (some ⟨961⟩) (stageThreadState st0 960 .BlockedRecv)) with
     | .error e => assertBool s!"the carved receiver's receive with a reply blocks (got {repr e})" false
     | .ok st => do

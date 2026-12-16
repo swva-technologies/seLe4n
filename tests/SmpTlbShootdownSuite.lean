@@ -1860,10 +1860,11 @@ private def runLiveDispatchChecks : IO Unit := do
   assertBool "a live .vspaceUnmap with no cap fails with invalidCapability"
     (match udDispatch [] with
       | .error (.invalidCapability _) => true | _ => false)
-  -- A VSpace-root capability is not a frame: Page_Unmap is a frame invocation.
-  assertBool "a live .vspaceUnmap on a VSpace-root capability fails with invalidCapability"
+  -- A VSpace-root capability is not a frame: Page_Unmap is a frame invocation,
+  -- so its label selects no operation on a VSpace root (`Syscall.selectOperation`).
+  assertBool "a live .vspaceUnmap on a VSpace-root capability selects no operation"
     (match udDispatch [(SeLe4n.Slot.ofNat 0, udRootCap)] with
-      | .error (.invalidCapability _) => true | _ => false)
+      | .error .invalidSyscallNumber => true | _ => false)
   -- A frame capability without `.read` (WS-SX SX44): seL4's
   -- `decodeARMFrameInvocation` asks no right for Page_Unmap, so the unmap is
   -- admitted.

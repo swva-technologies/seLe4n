@@ -979,27 +979,6 @@ theorem resolveCNodeOpSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
           | error e => rfl
           | ok src => simp only; split <;> rfl
 
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- `resolveCNodeOpSlots` as compiled: its continuation form, the two addresses
-built only at the end, from the four words the walks hand on
-(`resolveCNodeOpSlots_eq_impl`). -/
-def resolveCNodeOpSlotsImpl (callerTid : SeLe4n.ThreadId) (destRoot : Capability)
-    (destIndex : SeLe4n.CPtr) (destDepth : Nat) (srcRoot : Option SeLe4n.CPtr)
-    (srcIndex : SeLe4n.CPtr) (srcDepth : Nat) (st : SystemState) : Except KernelError (CSpaceAddr × CSpaceAddr) :=
-  resolveCNodeOpSlotsK callerTid destRoot destIndex destDepth srcRoot srcIndex srcDepth st
-    .error (fun srcCNode srcSlot dstCNode dstSlot =>
-      .ok (⟨srcCNode, srcSlot⟩, ⟨dstCNode, dstSlot⟩))
-
-@[csimp] theorem resolveCNodeOpSlots_eq_impl :
-    @resolveCNodeOpSlots = @resolveCNodeOpSlotsImpl := by
-  funext callerTid destRoot destIndex destDepth srcRoot srcIndex srcDepth st
-  unfold resolveCNodeOpSlotsImpl
-  rw [resolveCNodeOpSlotsK_eq]
-  cases resolveCNodeOpSlots callerTid destRoot destIndex destDepth srcRoot srcIndex srcDepth st with
-  | error e => rfl
-  | ok p => rfl
-
 /-- Insert a capability into an empty slot.
 
 WS-E4/H-02: Guarded against occupied-slot overwrites. If the target slot

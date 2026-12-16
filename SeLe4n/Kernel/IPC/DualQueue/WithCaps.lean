@@ -216,7 +216,7 @@ side is read from the pre-state (`receiveTransferCaps`).
 When no sender is waiting (receiver enqueues), no transfer occurs — the
 receiver will get capabilities when a sender later arrives via
 `endpointSendDualWithCaps`. -/
-def endpointReceiveDualWithCaps
+noncomputable def endpointReceiveDualWithCaps
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) : Kernel (SeLe4n.ThreadId × CapTransferSummary) :=
   fun st =>

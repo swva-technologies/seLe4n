@@ -1737,7 +1737,7 @@ syscall needs), but nothing in the information-flow argument requires it, and
 tying them here would hide that the §5 results hold for any pairing — including
 the migration's intermediate states, where a coarser bracket may be taken by
 one core on behalf of a transition attributed to another. -/
-def syscallEntryUnderLockSet (ctx : LabelingContext) (S : LockSet) (lockCore : CoreId)
+noncomputable def syscallEntryUnderLockSet (ctx : LabelingContext) (S : LockSet) (lockCore : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (executingCore : CoreId) (regCount : Nat)
     (s : SeLe4n.Kernel.Concurrency.LockedSystemState) :
     SeLe4n.Kernel.Concurrency.LockedSystemState × Except KernelError Unit :=
@@ -2953,7 +2953,7 @@ theorem taintPerKeyStore_blocks_fineLockDiscipline
 **over the declared footprint** — `declaredLockSetForEntry`'s output at the
 kernel half, bracketed, or `none` where no footprint is declared for the
 operation the entry will run. -/
-def syscallEntryUnderDeclaredLockSet (ctx : LabelingContext) (lockCore : CoreId)
+noncomputable def syscallEntryUnderDeclaredLockSet (ctx : LabelingContext) (lockCore : CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (executingCore : CoreId) (regCount : Nat)
     (s : SeLe4n.Kernel.Concurrency.LockedSystemState) :
     Option (SeLe4n.Kernel.Concurrency.LockedSystemState × Except KernelError Unit) :=

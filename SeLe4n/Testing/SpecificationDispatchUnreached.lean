@@ -58,19 +58,27 @@ def specificationDispatchers : Array Name :=
   #[`SeLe4n.Kernel.dispatchInvocationBy, `SeLe4n.Kernel.dispatchCopyBy,
     `SeLe4n.Kernel.dispatchMintBy]
 
-/-- The receive's specification forms.  The receive arm takes every blocked
+/-- The receive's specification forms, and the reply-receive's receive leg
+over them.  The receive arm and both reply-receive arms take every blocked
 sender in place (`endpointReceiveTakePerform`, proven equal where the
-specification succeeds by `endpointReceiveTakeR_of_ok`), so it runs none of
-these. -/
+specification succeeds by `endpointReceiveTakeG_of_ok`) and read the leg's
+refusal first (`replyRecvReceiveLegRefusal?`), so no kernel entry runs any of
+these, and each is noncomputable, so none has compiled code to run. -/
 def receiveSpecifications : Array Name :=
-  #[`SeLe4n.Kernel.endpointReceiveDualOnCore, `SeLe4n.Kernel.endpointReceiveDualOnCoreChecked,
+  #[`SeLe4n.Kernel.endpointReceiveDualOnCore,
     `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore,
-    `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreChecked,
-    `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode]
+    `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode,
+    `SeLe4n.Kernel.applyReceiveRendezvousHandoff,
+    `SeLe4n.Kernel.applyReceiveRendezvousDonation,
+    `SeLe4n.Kernel.applyRendezvousCallDonation,
+    `SeLe4n.Kernel.replyRecvAnsweringReceiveLegR,
+    `SeLe4n.Kernel.endpointReplyRecvAnsweringBodyR]
 
 /-- The compiled arms that run the receive in place, and the in-place take
 each must reach for the check to assert anything. -/
-def inPlaceReceiveArms : Array Name := #[`SeLe4n.Kernel.receiveRoutedArm]
+def inPlaceReceiveArms : Array Name :=
+  #[`SeLe4n.Kernel.receiveRoutedArm, `SeLe4n.Kernel.replyRecvRoutedArm,
+    `SeLe4n.Kernel.replyRecvLongRoutedArm]
 
 /-- Whether `c` is the project's: defined in a module of the `SeLe4n` package,
 or in the module being elaborated. -/
@@ -147,17 +155,6 @@ noncomputable def witnessReaches (ctx : LabelingContext) (sid : SyscallId) (capA
   | .error _ => false
 
 open SeLe4n.Kernel SeLe4n.Model in
-/-- Reaches the receive's specification through a helper. -/
-def witnessReceiveHelper (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (core : Concurrency.CoreId)
-    (st : SystemState) : SystemState :=
-  (endpointReceiveDualOnCore epId tid none core st).1
-
-open SeLe4n.Kernel SeLe4n.Model in
-def witnessReceiveReaches (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (core : Concurrency.CoreId) (st : SystemState) : SystemState :=
-  witnessReceiveHelper epId tid core st
-
-open SeLe4n.Kernel SeLe4n.Model in
 /-- Reaches none: the refusal-carrying arm the compiled entry runs. -/
 def witnessAvoids (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr) (xc : Nat)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (tid : SeLe4n.ThreadId)
@@ -202,16 +199,25 @@ run_cmd Command.liftTermElabM do
     if w.parent.contains d then
       failures := failures.push m!"compiled code reaches the specification dispatch \
         `{d}` through {" → ".intercalate ((pathTo w.parent d).map toString)}"
-  -- The receive arms run the receive in place.
+  -- The receive's specification forms are noncomputable: the compiler refuses
+  -- compiled code that names one, through an `@[inline]` body or a
+  -- specialisation alike, so no entry can run them.  What is checked here is
+  -- that each still is, and that the arms run the in-place take instead.
   for d in receiveSpecifications do
     unless env.contains d do
       throwError "specification-dispatch check: `{d}` is not in the environment; the \
         receive check would pass vacuously."
-  let wr ← walk #[`SeLe4n.Testing.SpecificationDispatchUnreached.witnessReceiveReaches]
-  unless receiveSpecifications.any wr.parent.contains do
-    throwError "specification-dispatch check: the witness that reaches \
-      `endpointReceiveDualOnCore` through a helper is not found to reach it; a green \
-      result would assert nothing."
+    unless isNoncomputable env d do
+      failures := failures.push m!"the receive's specification `{d}` has compiled code; \
+        it is proof-only, and a compiled copy is one the kernel could fall back to"
+  let all := CompiledReachAnalysis.allIRDecls env
+  let emitted : Std.HashSet Name :=
+    (CompiledReachAnalysis.irReach all {} roots).fold
+      (fun acc n => acc.insert (CompiledReachAnalysis.baseOf env n)) {}
+  unless emitted.contains `SeLe4n.Kernel.endpointReceiveTakePerform do
+    throwError "specification-dispatch check: the emitted IR of the kernel entries does not \
+      reach the in-place take; the IR walk was not derived, and a green result would \
+      assert nothing."
   for arm in inPlaceReceiveArms do
     unless w.parent.contains arm do
       throwError "specification-dispatch check: the kernel entries do not reach the \
@@ -220,16 +226,12 @@ run_cmd Command.liftTermElabM do
     unless wa.parent.contains `SeLe4n.Kernel.endpointReceiveTakePerform do
       failures := failures.push m!"the receive arm `{arm}` does not reach the in-place \
         take `endpointReceiveTakePerform`"
-    for d in receiveSpecifications do
-      if wa.parent.contains d then
-        failures := failures.push m!"the receive arm `{arm}` reaches the receive's \
-          specification `{d}` through {" → ".intercalate ((pathTo wa.parent d).map toString)}"
   unless failures.isEmpty do
     throwError m!"specification-dispatch check: {failures.size} failure(s):\n" ++
       MessageData.joinSep failures.toList "\n"
   logInfo m!"specification-dispatch check: {w.parent.size} constants compiled-reachable \
     from {roots.size} kernel entries, none of them a specification dispatcher; \
-    {inPlaceReceiveArms.size} receive arm(s) reach the in-place take and none of the \
-    receive's {receiveSpecifications.size} specification forms"
+    {inPlaceReceiveArms.size} receive arm(s) reach the in-place take, and the receive's \
+    {receiveSpecifications.size} specification forms have no compiled code"
 
 end SeLe4n.Testing.SpecificationDispatchUnreached

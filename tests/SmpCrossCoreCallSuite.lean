@@ -259,7 +259,7 @@ private def stBase : SystemState :=
 supplying a Reply object so a later `Call` rendezvous can link to its stash (the
 #7.3b fold makes the rendezvous itself perform that link, atomically). -/
 private def stWithReceiver (recv : SeLe4n.ThreadId) : Option SystemState :=
-  match endpointReceiveDual epId recv (some replyId) stBase with
+  match SeLe4n.Testing.receiveTaking epId recv (some replyId) stBase with
   | .ok (_, st) => some st
   | .error _ => none
 
@@ -267,7 +267,7 @@ private def stWithReceiver (recv : SeLe4n.ThreadId) : Option SystemState :=
 a later `Call` rendezvous has no stash to link, so it delivers the message and
 leaves its caller `Inactive` (seL4's `sendIPC`). -/
 private def stWithReceiverNoReply (recv : SeLe4n.ThreadId) : Option SystemState :=
-  match endpointReceiveDual epId recv none stBase with
+  match SeLe4n.Testing.receiveTaking epId recv none stBase with
   | .ok (_, st) => some st
   | .error _ => none
 
@@ -1002,9 +1002,9 @@ example (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
 /-- **WS-OD OD3.11** fixture (rendezvous branch): two receivers queued, so the
 pop the `.call` performs promotes the *second* one to head and writes its TCB. -/
 private def stTwoReceivers? : Option SystemState :=
-  match endpointReceiveDual epId recvLocalTid (some replyId) stBase with
+  match SeLe4n.Testing.receiveTaking epId recvLocalTid (some replyId) stBase with
   | .ok (_, st1) =>
-      match endpointReceiveDual epId recvRemoteTid none st1 with
+      match SeLe4n.Testing.receiveTaking epId recvRemoteTid none st1 with
       | .ok (_, st2) => some st2
       | .error _ => none
   | .error _ => none
@@ -1092,7 +1092,7 @@ private def runQueueNeighbourFootprintChecks : IO Unit := do
       let lsR := lockSet_endpointReceiveOnCore st epId callerTid cnRoot none
       assertBool "the old tail's TCB write lock is declared (receive, blocking)"
         (decide ((tcbLock recvRemoteTid, AccessMode.write) ∈ lsR.pairs))
-      match endpointReceiveDualOnCore epId callerTid none bootCoreId st with
+      match SeLe4n.Testing.receiveOnCore epId callerTid none bootCoreId st with
       | (st', .ok _) =>
           assertBool "the receive rewrites the old tail's queueNext"
             (match st'.getTcb? recvRemoteTid with
@@ -1181,12 +1181,6 @@ private def bracketStepFn (st : SystemState) :=
     (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
     (x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0)
     (x6 := 0) (elr := 0) (spsr := 0) (spEl0 := 0) (x30 := 0) st
-
-/-- The seam's bracket at those same words (WS-LS LS2.4). -/
-private def bracketSpec :=
-  SeLe4n.Testing.dispatchBracket harnessLabelingContext bootCoreId
-    (trapped := .ofRegisterFile { (default : RegisterFile) with
-      x0 := 1, x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0, x7 := Syscall.call.word })
 
 private def bracketRun (st : SystemState) :=
   SeLe4n.Testing.dispatchCrossCoreBracketedStep harnessLabelingContext bootCoreId
@@ -1318,26 +1312,10 @@ private def runDeclaredFootprintBracketChecks : IO Unit := do
           decide (ops.caller = tid)
         | none => false)
      | none => false)
-  -- **The seam's bracket declares this footprint** (WS-LS LS2.4): the record's
-  -- `declared` field at this state is the unified footprint the decode
-  -- resolves, so the coverage proof the record carries is about this set.
-  assertBool "the seam's bracket declares the decode's unified footprint"
-    (decide (bracketSpec.declared bracketState
-      = declaredUnifiedLockSetForAbiEntry harnessLabelingContext bootCoreId
-          (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0) (x6 := 0)
-          bracketState))
-  -- **The ghost bracket starts and ends all-free** (plan O3): run the proven
-  -- path from the unheld table and every declared member is unheld after —
-  -- the acquire and the release both happened on the ghost table, and the
-  -- next syscall on these objects is not blocked by this one.
-  assertBool "every declared member is unheld on the ghost table after the bracket"
-    (match bracketSpec.declared bracketState with
-     | some fp =>
-       let ghost := (bracketSpec.runGhost bootCoreId ⟨bracketState, Concurrency.LockState.unheld⟩).2
-       fp.pairs.all (fun p =>
-         decide (ghost.locks p.1 = Concurrency.RwLockState.unheld))
-     | none => false)
+  -- The bracket record's declared footprint and its ghost run are proof-only
+  -- (the unified footprint's receive arms re-run the receive's specification,
+  -- which the compiled kernel never runs): `syscallDispatchBracket`'s fields
+  -- carry their coverage proofs, and the step it brackets is the one below.
   -- **Bracketing does not change what the syscall returns.** The declared
   -- footprint is a proof obligation, not semantics: the executed path is the
   -- step (`syscallDispatchCrossCoreBracketedStep_run`), so the caller's frame
@@ -1368,218 +1346,16 @@ private def runDeclaredFootprintBracketChecks : IO Unit := do
      decide ((undeclaredRun bracketState).1.1.tagWord
                = (undeclaredBare bracketState).1.1.tagWord))
 
-/-- **WS-RR RR8.12 Cut C4b: the scheduler domain's footprint at the same ABI
-entry.**
-
-`bracketDecl` is the object domain's answer at these words; this is the
-scheduler domain's, resolved from the *same* `abiEntryPlan` and the same
-`abiEntryLockOperands`.  That sharing is what
-`declaredSchedulerLockSetForAbiEntry_shares_decode` states and what this group
-measures on a state: the syscall id, the caller and the operands the two
-footprints are functions of are one decode, so neither domain can bracket one
-syscall's locks around another's transition. -/
-private def bracketSchedDecl (st : SystemState) : Option LockSet :=
-  declaredSchedulerLockSetForAbiEntry harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0) (x6 := 0) st
-
-/-- The same entry's scheduler-domain footprint at an **undeclared** arm. -/
-private def undeclaredSchedDecl (st : SystemState) : Option LockSet :=
-  declaredSchedulerLockSetForAbiEntry harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.cspaceMint.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0) (x6 := 0) st
-
-/-- The same state with the victim **active**, so the suspend arm's footprint is
-its full one rather than the `.Inactive` refusal's.  One field apart from
-`bracketState`, which is what makes the pair a statement about the resolver
-reading the state. -/
-private def bracketActiveVictimState : SystemState :=
-  { bracketState with
-    objects := bracketState.objects.insert bracketVictim.toObjId
-      (.tcb { mkTcb 431 30 none with threadState := .Ready }) }
-
-private def runAbiSchedFootprintChecks : IO Unit := do
-  IO.println "--- WS-RR RR8.12 Cut C4b: the scheduler footprint at the live ABI seam ---"
-  -- The seam declares a scheduler footprint for this entry at all.
-  assertBool "the ABI seam declares a SCHEDULER footprint for a `.tcbSuspend` decode"
-    (bracketSchedDecl bracketState).isSome
-  -- ...and it is the resolver's own answer at the operands the entry resolved,
-  -- not a set the test supplied — the relation, not a presence check.
-  assertBool "it is `schedLockSetForSyscall`'s answer at the entry's own decode"
-    (match bracketPlan bracketState with
-     | some (tid, decoded, stSpilled) =>
-       decide (decoded.syscallId = .tcbSuspend) &&
-       (match abiEntryLockOperands harnessLabelingContext decoded tid stSpilled with
-        | some ops =>
-          decide (schedLockSetForSyscall decoded.syscallId ops bootCoreId stSpilled
-                    = bracketSchedDecl bracketState) &&
-          decide (ops.caller = tid)
-        | none => false)
-     | none => false)
-  -- **One decode, two domains.** Both footprints are functions of the same
-  -- `(tid, decoded, stSpilled)` and the same operands — which is what stops one
-  -- domain's footprint being acquired around the other domain's transition.
-  assertBool "both domains resolve ONE decode and ONE operand record"
-    (match bracketPlan bracketState with
-     | some (tid, decoded, stSpilled) =>
-       (match abiEntryLockOperands harnessLabelingContext decoded tid stSpilled with
-        | some ops =>
-          decide (Concurrency.lockSetForSyscall decoded.syscallId ops stSpilled
-                    = bracketDecl bracketState) &&
-          decide (schedLockSetForSyscall decoded.syscallId ops bootCoreId stSpilled
-                    = bracketSchedDecl bracketState)
-        | none => false)
-     | none => false)
-  -- The five scheduler operands are invisible to the object domain, which is what
-  -- makes ONE record for two domains safe: `lockSetForSyscall_ignores_sched_operands`
-  -- states it for every arm, and this measures it at the entry's own operands.
-  assertBool "the five scheduler operands do not move the OBJECT domain's answer"
-    (match bracketPlan bracketState with
-     | some (tid, decoded, stSpilled) =>
-       (match abiEntryLockOperands harnessLabelingContext decoded tid stSpilled with
-        | some ops =>
-          decide (Concurrency.lockSetForSyscall decoded.syscallId
-                    { ops with message := none,
-                               replyMessageInfo := none, replyRegisters := none,
-                               affinity := none } stSpilled
-                    = Concurrency.lockSetForSyscall decoded.syscallId ops stSpilled)
-        | none => false)
-     | none => false)
-  -- **The footprint is read off the STATE, not emitted as a fixed set.**  The
-  -- fixture's victim is `.Inactive`, which the suspend arm leaves as it is — so its
-  -- footprint is the object-store write lock and nothing else
-  -- (`schedLockSet_suspendThreadOnCore_of_inactive`).  Flip that one field and
-  -- the executing core's run-queue lock appears, which is what a resolver that
-  -- ignored the state could not do.
-  assertBool "an INACTIVE victim declares the object-store write lock alone"
-    (match bracketSchedDecl bracketState with
-     | some fp =>
-         decide (fp.pairs = [(LockKey.objStore,
-                              Concurrency.AccessMode.write)])
-     | none => false)
-  assertBool "...and an ACTIVE one additionally declares the executing core's run queue"
-    (match bracketSchedDecl bracketActiveVictimState with
-     | some fp =>
-         decide ((LockKey.runQueue bootCoreId, Concurrency.AccessMode.write) ∈ fp.pairs)
-     | none => false)
-  -- NEGATIVE: an undeclared arm declares nothing in the scheduler domain either,
-  -- so the seam keeps the coarse serialisation rather than acquiring a footprint
-  -- nobody proved covers it.
-  assertBool "NEGATIVE: an undeclared arm declares no scheduler footprint"
-    (decide (undeclaredSchedDecl bracketState = none) &&
-     decide (undeclaredDecl bracketState = none))
-  -- CONTROL: and the object domain still declares for the same entry, so the
-  -- `none` above is the arm's and not the fixture's.
-  assertBool "CONTROL: the object domain declares for this entry too"
-    ((bracketDecl bracketState).isSome && (bracketSchedDecl bracketState).isSome)
-
-/-- **WS-RR RR8.12 Cut C6h: the UNIFIED footprint the seam acquires.**
-
-`bracketDecl` is the object domain's answer at these words and `bracketSchedDecl`
-the scheduler domain's; this is the one the bracket takes.  The two are not two
-lock *words* — `acquireLock`'s `.object` arm calls SM3.C's own
-`acquireLockOnObject` — so the seam acquires one set rather than nesting two
-brackets that would take the object-store table lock twice. -/
-private def bracketUnifiedDecl (st : SystemState) : Option LockSet :=
-  declaredUnifiedLockSetForAbiEntry harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0) (x6 := 0) st
-
-/-- The same entry at an **undeclared** arm. -/
-private def undeclaredUnifiedDecl (st : SystemState) : Option LockSet :=
-  declaredUnifiedLockSetForAbiEntry harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.cspaceMint.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0) (x6 := 0) st
-
-/-- **Cut C6h**: every mutation of the production side here fails to ELABORATE
-rather than failing this suite — the membership theorems and the bracket's own
-`_refused` proof name the unified resolver, so dropping either domain's members,
-un-canonicalising the table lock, or repointing the bracket at a single-domain
-footprint each stop the build.  That is §3.23's situation and the stronger
-outcome; what makes these assertions discriminate rather than merely pass is the
-**differential inside the suite**: each claim about the unified footprint is taken
-beside the same claim over `bracketDecl`, the object domain's answer, which must
-give the opposite verdict. -/
-private def runUnifiedBracketChecks : IO Unit := do
-  IO.println "--- WS-RR RR8.12 Cut C6h: the syscall seam's unified bracket ---"
-  -- (a) the seam declares a unified footprint, and it contains BOTH domains'.
-  assertBool "(a) the ABI seam declares a unified footprint for this decode"
-    (bracketUnifiedDecl bracketActiveVictimState).isSome
-  assertBool "(a) it contains every member the SCHEDULER domain declared"
-    (match bracketSchedDecl bracketActiveVictimState,
-           bracketUnifiedDecl bracketActiveVictimState with
-     | some sched, some uni => sched.pairs.all (fun p => uni.pairs.contains p)
-     | _, _ => false)
-  assertBool "(a) ...and every member the OBJECT domain declared, canonicalised"
-    (match bracketDecl bracketActiveVictimState,
-           bracketUnifiedDecl bracketActiveVictimState with
-     | some obj, some uni =>
-         obj.pairs.all (fun p =>
-           uni.pairs.contains (p.fst, p.snd)
-             || uni.pairs.contains (p.fst,
-                  Concurrency.AccessMode.write))
-     | _, _ => false)
-  -- (b) THE POINT OF THE CUT: the acquired set names the per-core scheduler
-  --     locks the object domain's `LockId` cannot express at all, which is what
-  --     `UncoveredLockDomain.syscallSeamSchedulerDomain` recorded as uncovered.
-  assertBool "(b) the unified footprint names the executing core's run-queue write lock"
-    (match bracketUnifiedDecl bracketActiveVictimState with
-     | some uni =>
-         decide ((LockKey.runQueue bootCoreId, Concurrency.AccessMode.write)
-           ∈ uni.pairs)
-     | none => false)
-  assertBool "(b) NEGATIVE: the OBJECT domain's footprint names no run-queue lock at all"
-    (match bracketDecl bracketActiveVictimState with
-     | some obj =>
-         Concurrency.allCores.all (fun c =>
-           !obj.pairs.any (fun p => decide (p.fst
-             = LockKey.runQueue c)))
-     | none => false)
-  -- ...and the negative is not vacuous: that footprint has members, and the
-  -- unified one is STRICTLY larger, so the claim is about what was added rather
-  -- than about an empty set.
-  assertBool "(b) CONTROL: the object footprint is non-empty and the unified one strictly larger"
-    (match bracketDecl bracketActiveVictimState, bracketUnifiedDecl bracketActiveVictimState with
-     | some obj, some uni => decide (0 < obj.pairs.length) && decide (obj.pairs.length < uni.pairs.length)
-     | _, _ => false)
-  -- (c) ONE table lock, not two.  `stateLevelLock` is `LockKey.objStore`
-  --     itself since LS1.2: the table lock has one spelling, which is what
-  --     keeps the unified set's `Nodup` true and its acquisition sequence
-  --     one ladder.
-  assertBool "(c) the object domain's table lock is the one table-lock key"
-    (decide (Concurrency.stateLevelLock
-      = LockKey.objStore))
-  assertBool "(c) ...and the unified footprint names it exactly once"
-    (match bracketUnifiedDecl bracketActiveVictimState with
-     | some uni =>
-         decide ((uni.pairs.filter (fun p =>
-           decide (p.fst = LockKey.objStore))).length = 1)
-     | none => false)
-  -- (d) the ladder: what the bracket acquires is `LockKey`-ascending, which
-  --     is `lockAcquireSequence`'s job and not the resolver's.
-  assertBool "(d) the acquisition sequence is the SM0.I ladder, object < runQueue < replenishQueue"
-    (match bracketUnifiedDecl bracketActiveVictimState with
-     | some uni =>
-         let seq := uni.lockAcquireSequence
-         decide (seq.length = uni.pairs.length) &&
-         (List.range (seq.length - 1)).all (fun i =>
-           match seq[i]?, seq[i + 1]? with
-           | some a, some b => decide (a.fst ≤ b.fst)
-           | _, _ => true)
-     | none => false)
-  -- (e) NEGATIVE: an arm neither domain declares yields no unified footprint, so
-  --     the seam falls back to the unbracketed step exactly as before.
-  assertBool "(e) NEGATIVE: an arm undeclared in both domains declares nothing unified"
-    (decide (undeclaredUnifiedDecl bracketState = none) &&
-     decide (undeclaredSchedDecl bracketState = none) &&
-     decide (undeclaredDecl bracketState = none))
-  -- (f) the coverage bridge exists and takes the two footprints it must relate.
-  --     (The uncovered-domain inventory falling from two to one is measured in
-  --     `tests/SmpInformationFlowSuite.lean`, where `FineLockFlow` is in scope.)
-  assertBool "(f) the per-arm coverage claim reaches the set the bracket acquires"
-    (have _h := @SeLe4n.Kernel.unifiedLockSetForSyscall_coversWrites
-     have _m := @SeLe4n.Kernel.footprintCoversWrites_mono
-     true)
+/- The scheduler domain's footprint at the ABI entry
+(`declaredSchedulerLockSetForAbiEntry`) and the unified one the seam brackets
+(`declaredUnifiedLockSetForAbiEntry`) are proof-only: their receive and
+reply-receive arms re-run the receive's specification, which the compiled kernel
+never runs, so no executable can evaluate them.  What their groups here read off
+one state is stated for every state: one decode for both domains
+(`declaredSchedulerLockSetForAbiEntry_shares_decode`), the unified footprint
+holding both domains' members and covering the writes
+(`unifiedLockSetForSyscall_coversWrites`), and the bracket's own coverage
+proofs. -/
 
 def runSmpCrossCoreCallChecks : IO Unit := do
   IO.println "WS-SM SM6.A — Cross-core endpoint call suite"
@@ -1592,8 +1368,6 @@ def runSmpCrossCoreCallChecks : IO Unit := do
   runPerCoreBundleChecks
   runDeclaredFootprintBracketChecks
   runDelegatedReplyRecvFootprintChecks
-  runAbiSchedFootprintChecks
-  runUnifiedBracketChecks
   IO.println "===================================="
   IO.println "All SM6.A cross-core call checks PASS."
 

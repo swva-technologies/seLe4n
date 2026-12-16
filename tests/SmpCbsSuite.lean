@@ -1245,110 +1245,44 @@ private def runSchedContextFootprintScenarios : IO Unit := do
 
 /-- §4.7 **WS-RR RR8.12 Cut C4 — the syscall-level scheduler resolver.**
 
-`schedLockSetForSyscall` is the scheduler domain's `lockSetForSyscall`, and this
-group measures the two things no theorem in the tree states of a *state*: that a
-declared arm's answer IS that arm's own footprint (not a set the test supplied,
-and not a neighbouring arm's), and that the operand each arm needs is the one it
-refuses without.
+`schedLockSetForSyscall` is the scheduler domain's `lockSetForSyscall`.  It is
+proof-only: its receive and reply-receive arms re-run the receive's
+specification, which the compiled kernel never runs, so no executable can call
+it.  What this group once read off one state is stated here for every state:
+a declared arm answers that arm's own footprint at the operand the caller
+supplied (not a neighbouring arm's), and an arm whose operand is missing
+answers nothing.  The per-arm operand conditions are the `_isSome_iff` family
+(`schedLockSetForSyscall_priority_isSome_iff`,
+`schedLockSetForSyscall_tcbSetAffinity_isSome_iff`,
+`schedLockSetForSyscall_cspaceDelete_isSome_iff`, …), and every undeclared arm
+answers `none` by `schedLockSetForSyscall_undeclared_none`. -/
+theorem syscallSchedResolver_priority_arm (ops : Concurrency.SyscallLockOperands)
+    (t : SeLe4n.ThreadId) (c : CoreId) (st : SystemState) (h : ops.targetThread = some t) :
+    schedLockSetForSyscall .tcbSetPriority ops c st =
+      LockSet.ofList? (schedLockSet_priorityControlOnCore st t c) := by
+  simp only [schedLockSetForSyscall, h, Option.bind_some]
 
-The negative half — every undeclared arm answers `none` whatever the operands —
-is `schedLockSetForSyscall_undeclared_none`, quantified over all nineteen, so
-what is exercised here is the **declared** side and the per-arm operand
-conditions the theorem cannot reach.
+/-- ...and `.schedContextUnbind` answers the unbind's, at its own operand. -/
+theorem syscallSchedResolver_unbind_arm (ops : Concurrency.SyscallLockOperands)
+    (o : SeLe4n.ObjId) (c : CoreId) (st : SystemState) (h : ops.targetObject = some o) :
+    schedLockSetForSyscall .schedContextUnbind ops c st =
+      LockSet.ofList? (schedLockSet_schedContextUnbindOnCore st o) := by
+  simp only [schedLockSetForSyscall, h, Option.bind_some]
 
-The control matters as much as the cases: `.tcbSetAffinity` is asserted to
-refuse when only its *thread* operand is supplied, which is the one arm whose
-missing operand is itself an `Option` — collapsing the two layers would make an
-unsupplied operand read as an unpin request. -/
-private def runSyscallSchedResolverScenarios : IO Unit := do
-  IO.println "--- §4.7 Cut C4: the syscall-level scheduler footprint resolver ---"
-  let st := stAffinityFp
-  let opsThread : Concurrency.SyscallLockOperands :=
-    { caller := tid0, targetThread := some tid0 }
-  let opsObject : Concurrency.SyscallLockOperands :=
-    { caller := tid0, targetObject := some scId0.toObjId }
-  -- (i) A declared arm's answer IS its own resolved footprint, at the operands
-  -- the caller supplied — the relation, not a presence check.
-  assertBool "the .tcbSetPriority arm answers the priority-control footprint"
-    (match schedLockSetForSyscall .tcbSetPriority opsThread bootCoreId st with
-     | some fp => decide (fp.pairs = schedLockSet_priorityControlOnCore st tid0 bootCoreId)
-     | none => false)
-  assertBool "...and .schedContextUnbind answers the unbind's, at its own operand"
-    (match schedLockSetForSyscall .schedContextUnbind opsObject bootCoreId st with
-     | some fp =>
-         decide (fp.pairs
-           = schedLockSet_schedContextUnbindOnCore st scId0.toObjId)
-     | none => false)
-  assertBool "...and .notificationWait answers the wait's, at its own operands"
-    (match schedLockSetForSyscall .notificationWait opsThread bootCoreId st with
-     | some fp => decide (fp.pairs = schedLockSet_notificationWaitOnCore st opsThread.targetObject
-         opsThread.caller bootCoreId)
-     | none => false)
-  -- (ii) Two arms do not answer the same set: a resolver that dispatched to one
-  -- footprint for every arm would pass (i) three times over.
-  assertBool "NEGATIVE: the priority arm and the unbind arm declare DIFFERENT sets"
-    (match schedLockSetForSyscall .tcbSetPriority opsThread bootCoreId st,
-           schedLockSetForSyscall .schedContextUnbind opsObject bootCoreId st with
-     | some a, some b => decide (a.pairs ≠ b.pairs)
-     | _, _ => false)
-  -- (iii) The operand each arm needs is the one it refuses without.
-  assertBool "NEGATIVE: a thread-directed arm with no thread operand declares nothing"
-    (decide (schedLockSetForSyscall .tcbSetPriority { caller := tid0 } bootCoreId st = none))
-  assertBool "NEGATIVE: an object-directed arm with no object operand declares nothing"
-    (decide (schedLockSetForSyscall .schedContextUnbind { caller := tid0 } bootCoreId st
-      = none))
-  -- The destination core is a second operand, and its own `none` is an unpin
-  -- request — so an unsupplied operand must not read as one.
-  assertBool "CONTROL: .tcbSetAffinity refuses on the thread operand ALONE"
-    (decide (schedLockSetForSyscall .tcbSetAffinity opsThread bootCoreId st = none) &&
-     (schedLockSetForSyscall .tcbSetAffinity
-        { caller := tid0, targetThread := some tid0, affinity := some (some core2) }
-        bootCoreId st).isSome &&
-     (schedLockSetForSyscall .tcbSetAffinity
-        { caller := tid0, targetThread := some tid0, affinity := some none }
-        bootCoreId st).isSome)
-  -- (iv) The undeclared arms, on a state and operands that would satisfy a
-  -- declared one — so the `none` is the inventory's answer rather than a
-  -- missing operand's.
-  assertBool "NEGATIVE: seventeen arms declare nothing on fully-supplied operands"
-    ([SyscallId.cspaceMint, .cspaceCopy, .cspaceMove, .mintReplyCap,
-      .vspaceMap, .vspaceUnmap, .vspaceUnifyInstruction,
-      .serviceRegister, .serviceRevoke, .serviceQuery,
-      .tcbSetIPCBuffer,
-      .tcbBindNotification, .tcbUnbindNotification,
-      .declassify, .declassifySignal, .auditRead, .auditDrain].all fun sid =>
-        decide (declaredSchedFootprintSyscall sid = false) &&
-        decide (schedLockSetForSyscall sid
-          { caller := tid0, targetThread := some tid0, targetObject := some scId0.toObjId,
-            affinity := some (some core2) } bootCoreId st = none))
-  -- (v) ...and the fifteen the inventory names here are exactly the ones the `match`
-  -- can answer: a declared arm listed here that had become unconditionally
-  -- `none` is what the per-arm `_isSome_iff` family refuses, and this is the
-  -- runtime reading of the same fact for the arms this fixture can supply.
-  assertBool "the inventory names fifteen of these arms"
-    (decide (([SyscallId.tcbSuspend, .tcbResume, .tcbSetPriority, .tcbSetMCPriority,
-      .tcbSetAffinity, .schedContextConfigure, .schedContextBind, .schedContextUnbind,
-      .notificationSignal, .notificationWait,
-      .send, .receive, .call, .reply, .replyRecv].filter
-        (fun sid => declaredSchedFootprintSyscall sid)).length = 15))
-  -- (vi) WS-ZA ZA5.4 part 23: the revocation declares whatever the operands —
-  -- every core's run queue, since a destroyed endpoint's or notification's
-  -- cancelled waiters wake on their own cores.  Part 26: and the space change,
-  -- whose old CSpace root may be deleted by the zombie loop.
-  assertBool "the revocation and the space change declare unconditionally"
-    ([SyscallId.cspaceRevoke, .tcbSetSpace].all fun sid =>
-      declaredSchedFootprintSyscall sid &&
-        (schedLockSetForSyscall sid { caller := tid0 } bootCoreId st).isSome)
-  -- (vii) WS-ZA ZA6.37: the delete reads its cores off the slot it empties, so
-  -- it declares exactly when the CNode and the slot are supplied.
-  assertBool "the delete declares exactly when its CNode and slot are supplied"
-    (declaredSchedFootprintSyscall .cspaceDelete &&
-      (schedLockSetForSyscall .cspaceDelete { caller := tid0 } bootCoreId st).isNone &&
-      (schedLockSetForSyscall .cspaceDelete
-        { caller := tid0, targetObject := some scId0.toObjId } bootCoreId st).isNone &&
-      (schedLockSetForSyscall .cspaceDelete
-        { caller := tid0, targetObject := some scId0.toObjId,
-          targetSlot := some (SeLe4n.Slot.ofNat 0) } bootCoreId st).isSome)
+/-- ...and `.notificationWait` answers the wait's, at its own operands. -/
+theorem syscallSchedResolver_wait_arm (ops : Concurrency.SyscallLockOperands)
+    (c : CoreId) (st : SystemState) :
+    schedLockSetForSyscall .notificationWait ops c st =
+      LockSet.ofList? (schedLockSet_notificationWaitOnCore st ops.targetObject ops.caller c) := by
+  simp only [schedLockSetForSyscall]
+
+/-- The destination core is a second operand, and its own `none` is an unpin
+request, so an unsupplied operand must not read as one: `.tcbSetAffinity`
+refuses on the thread operand alone. -/
+theorem syscallSchedResolver_affinity_needs_core (ops : Concurrency.SyscallLockOperands)
+    (c : CoreId) (st : SystemState) (h : ops.affinity = none) :
+    schedLockSetForSyscall .tcbSetAffinity ops c st = none := by
+  cases ht : ops.targetThread <;> simp [schedLockSetForSyscall, ht, h]
 
 /-- WS-ZA ZA6.4: **the no-stranded-refill check bites**.  The check reads the
 links: a bound context with its head used up must be on a core's chain at its
@@ -1396,7 +1330,6 @@ def main : IO Unit := do
   runBindingLifecycleScenarios
   runAffinityFootprintScenarios
   runSchedContextFootprintScenarios
-  runSyscallSchedResolverScenarios
   runRefillStrandedWitness
   IO.println "=== SM5.H suite: all assertions passed ==="
 

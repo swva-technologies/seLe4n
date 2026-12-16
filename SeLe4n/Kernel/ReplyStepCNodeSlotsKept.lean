@@ -543,31 +543,6 @@ theorem endpointReceiveDualOnCore_cnodeSlotsKept {endpointId : SeLe4n.ObjId}
       ((endpointReceiveDual_kindPreservingWrite _ _ _ _ _ _ hInv hS) oid).trans
         (hA.objects.kindPreservingAt oid)
 
-/-- **The capability-carrying receive leg keeps every CNode**: the receive leg,
-then the rendezvous transfer (`receiveTransferCaps_cnodeSlotsKept`). -/
-theorem endpointReceiveDualWithCapsOnCore_cnodeSlotsKept {endpointId : SeLe4n.ObjId}
-    {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
-    {executingCore : Concurrency.CoreId} {st : SystemState} (hInv : st.objects.invExt) :
-    CNodeSlotsKept st
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
-  unfold endpointReceiveDualWithCapsOnCore
-  have hRcv := endpointReceiveDualOnCore_cnodeSlotsKept (endpointId := endpointId)
-    (receiver := receiver) (replyId := replyId) (executingCore := executingCore) hInv
-  have hI1 := endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId
-    executingCore st hInv
-  generalize endpointReceiveDualOnCore endpointId receiver replyId executingCore st = r at hRcv hI1
-  obtain ⟨st1, res⟩ := r
-  dsimp only at hRcv hI1 ⊢
-  cases res with
-  | error _ => exact hRcv
-  | ok p =>
-    obtain ⟨senderId, sgi⟩ := p
-    dsimp only
-    repeat' split
-    all_goals first
-      | exact hRcv
-      | (rename_i hU; exact hRcv.trans (receiveTransferCaps_cnodeSlotsKept hI1 hU))
-
 /-- **The receive's return of a bound notification's context keeps every
 CNode**: it rewrites the receiver's TCB and the context alone
 (`receiveReturnSchedContext_objects`), neither a CNode. -/

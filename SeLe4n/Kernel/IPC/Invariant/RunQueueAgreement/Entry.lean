@@ -552,21 +552,10 @@ theorem replyRecvTransferStoppedState_runQueueEntryStage {epId : SeLe4n.ObjId}
   obtain ⟨hIa, hRa⟩ := AS.1.links hIp hRp
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a
     at AS hHa hCura hActa hIa hRa hTail
+  rw [hTail]
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
-  obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts true hIa hHa hCura hActa
-  have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
-  have hAll := (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans hR
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) = q at hAll hTail
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]; exact hAll.trans (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
-  subst hV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]; exact hAll.trans (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
-  rw [hS]
-  exact hAll.trans ((replyRecvHolderDeschedule_runQueueStage tid holder st2).trans
-    (replyRecvNothingReceived_runQueueStage _ _ _ _)).entry
+  exact (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans
+    (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
 
 open SeLe4n.Model.SystemState in
 /-- **The run queues agree across a reply-receive whose receive is read after
@@ -675,21 +664,10 @@ theorem replyRecvTransferThenStoppedState_runQueueEntryStage
   · -- the receive's endpoint, read on the answered state, refused
     rw [hS]
     exact ((hE.trans hPopS).entry.trans AS).trans (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
+  rw [hTail]
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
-  obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts true hIa hHa hCura hActa
-  have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
-  have hAll := (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans hR
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) = q at hAll hTail
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]; exact hAll.trans (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
-  subst hV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]; exact hAll.trans (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
-  rw [hS]
-  exact hAll.trans ((replyRecvHolderDeschedule_runQueueStage tid holder st2).trans
-    (replyRecvNothingReceived_runQueueStage _ _ _ _)).entry
+  exact (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans
+    (replyRecvNothingReceived_runQueueStage _ _ _ _).entry
 
 /-- **The caller's answer keeps the executing core's current thread** where the
 answered caller is another thread: the staged frame and the restart write a TCB

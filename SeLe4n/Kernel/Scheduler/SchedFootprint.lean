@@ -425,7 +425,7 @@ when the caller is bound, that core's replenish queue (the refill).  It times
 out no IPC and wakes no thread, so no other core's queue is touched; the cores
 whose decision the caller's moved key stales are flagged through their
 reschedule-pending flags, which no lock covers. -/
-def schedLockSet_yieldOnCore (executingCore : CoreId) :
+noncomputable def schedLockSet_yieldOnCore (executingCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores [executingCore] [executingCore]
 
@@ -440,7 +440,7 @@ core the state names (WS-ZA ZA5.4 part 24), so the footprint names those cores'
 run queues and replenish queues alike.  The delete reads its set off the state
 before it runs (`cspaceDeleteSlotFinalisingCores`); the revocation, whose deletes
 the walk discovers as it runs, names every core. -/
-def schedLockSet_capabilityDestroyOnCore (cores : List CoreId) :
+noncomputable def schedLockSet_capabilityDestroyOnCore (cores : List CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores cores cores
 

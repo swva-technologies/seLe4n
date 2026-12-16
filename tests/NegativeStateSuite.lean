@@ -372,11 +372,11 @@ private def runCspaceMutationAndRevokeNegativeChecks : IO Unit := do
     preserves byte-for-byte stdout equivalence with the pre-refactor capture. -/
 private def runVSpaceAndNotificationF03NegativeChecks : IO SystemState := do
   expectErr "dual-queue receive on non-endpoint object"
-    (SeLe4n.Kernel.endpointReceiveDual cnodeId (SeLe4n.ThreadId.ofNat 1) none baseState)
+    (SeLe4n.Testing.receiveTaking cnodeId (SeLe4n.ThreadId.ofNat 1) none baseState)
     (.invalidCapability 0)
 
   expectErr "dual-queue receive on missing object"
-    (SeLe4n.Kernel.endpointReceiveDual (SeLe4n.ObjId.ofNat 9999) (SeLe4n.ThreadId.ofNat 1) none baseState)
+    (SeLe4n.Testing.receiveTaking (SeLe4n.ObjId.ofNat 9999) (SeLe4n.ThreadId.ofNat 1) none baseState)
     .objectNotFound
 
   expectErr "vspace lookup missing asid"
@@ -402,7 +402,7 @@ private def runVSpaceAndNotificationF03NegativeChecks : IO SystemState := do
     .targetSlotOccupied
 
   let (_, _stAwait) ← expectOkSt "dual-queue receive enqueue seed"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 7) none baseState)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 7) none baseState)
 
   -- F-03 fix: Notification wait — consistently check TCB ipcState across ALL variants
   let (waitBadge, stN1) ← expectOkSt "notification wait blocks with none"
@@ -556,11 +556,11 @@ private def runIpcPayloadBoundsNegativeChecks : IO Unit := do
       { registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none } baseState)
     .ipcMessageTooLarge
 
-  -- endpointReplyRecv rejects oversized registers
+  -- endpointReplyRecv's reply leg (`endpointReplyOnCore`) rejects oversized registers
   expectErr "endpointReplyRecv rejects oversized registers"
-    (SeLe4n.Kernel.endpointReplyRecv endpointId (SeLe4n.ThreadId.ofNat 1)
+    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 1)
       (SeLe4n.ThreadId.ofNat 2)
-      { registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none } none baseState)
+      { registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none } bootCoreId baseState).2
     .ipcMessageTooLarge
 
   -- The boundary message (exactly 120 registers, 3 extra caps) decodes.
@@ -590,7 +590,7 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
     stDualSend1 (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) none
 
   let (firstSender, _) ← expectOkSt "dual queue receive dequeues sender"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 8) none stDualSend1)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 8) none stDualSend1)
   if firstSender = SeLe4n.ThreadId.ofNat 7 then
     IO.println "positive check passed [dual queue first sender delivered]"
   else
@@ -606,13 +606,13 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
   expectThreadQueueLinks "dual queue fifo sender 8 links from sender 7"
     stDualFifo2 (SeLe4n.ThreadId.ofNat 8) (some (SeLe4n.ThreadId.ofNat 7)) (some (.tcbNext (SeLe4n.ThreadId.ofNat 7))) none
   let (fifoFirst, stDualFifo3) ← expectOkSt "dual queue fifo receive #1"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 9) none stDualFifo2)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 9) none stDualFifo2)
   expectThreadQueueLinks "dual queue fifo dequeue #1 clears sender 7 links"
     stDualFifo3 (SeLe4n.ThreadId.ofNat 7) none none none
   expectThreadQueueLinks "dual queue fifo dequeue #1 keeps sender 8 singleton head"
     stDualFifo3 (SeLe4n.ThreadId.ofNat 8) none (some .endpointHead) none
   let (fifoSecond, stDualFifo4) ← expectOkSt "dual queue fifo receive #2"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 9) none stDualFifo3)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 9) none stDualFifo3)
   expectThreadQueueLinks "dual queue fifo dequeue #2 clears sender 8 links"
     stDualFifo4 (SeLe4n.ThreadId.ofNat 8) none none none
 
@@ -632,9 +632,9 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
   expectThreadQueueLinks "dual queue remove middle repairs sender 9 <- sender 7"
     stDualRemove4 (SeLe4n.ThreadId.ofNat 9) (some (SeLe4n.ThreadId.ofNat 7)) (some (.tcbNext (SeLe4n.ThreadId.ofNat 7))) none
   let (rmFirst, stDualRemove5) ← expectOkSt "dual queue remove receive #1"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 6) none stDualRemove4)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 6) none stDualRemove4)
   let (rmSecond, _) ← expectOkSt "dual queue remove receive #2"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 6) none stDualRemove5)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 6) none stDualRemove5)
   if rmFirst = SeLe4n.ThreadId.ofNat 7 ∧ rmSecond = SeLe4n.ThreadId.ofNat 9 then
     IO.println "positive check passed [dual queue remove preserves remaining FIFO order]"
   else
@@ -668,11 +668,11 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
     .alreadyWaiting
 
   let (_, stDualRecvWait1) ← expectOkSt "dual queue receiver wait #1"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 9) none baseState)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 9) none baseState)
   expectThreadQueueLinks "dual queue receiver wait keeps lone waiter detached"
     stDualRecvWait1 (SeLe4n.ThreadId.ofNat 9) none (some .endpointHead) none
   let (_, stDualRecvWait2) ← expectOkSt "dual queue receiver fifo enqueue receiver 8"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 8) none stDualRecvWait1)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 8) none stDualRecvWait1)
   expectThreadQueueLinks "dual queue receiver fifo receiver 9 links to receiver 8"
     stDualRecvWait2 (SeLe4n.ThreadId.ofNat 9) none (some .endpointHead) (some (SeLe4n.ThreadId.ofNat 8))
   expectThreadQueueLinks "dual queue receiver fifo receiver 8 links from receiver 9"
@@ -684,7 +684,7 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
   expectThreadQueueLinks "dual queue sender wake keeps second receiver singleton head"
     stDualRecvWake (SeLe4n.ThreadId.ofNat 8) none (some .endpointHead) none
   expectErr "dual queue receiver double-wait prevention"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 9) none stDualRecvWait1)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 9) none stDualRecvWait1)
     .alreadyWaiting
 
   match (stDualFifo4.objects[endpointId]? : Option KernelObject) with
@@ -1719,16 +1719,16 @@ private def runNegativeChecks : IO Unit := do
     Split into a separate function to avoid maxRecDepth limits in the main do block. -/
 private def runAuditCoverageChecks : IO Unit := do
   -- ── Audit: endpointReplyRecv coverage ────────────────────────────────
-  -- NEG-REPLYRECV-01: replyRecv with non-existent reply target
+  -- NEG-REPLYRECV-01: the reply leg with a non-existent reply target
   expectErr "endpointReplyRecv non-existent reply target"
-    (SeLe4n.Kernel.endpointReplyRecv endpointId (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 999)
-      .empty none baseState)
+    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 999)
+      .empty bootCoreId baseState).2
     .objectNotFound
 
-  -- NEG-REPLYRECV-02: replyRecv when reply target is not in blockedOnReply state
+  -- NEG-REPLYRECV-02: the reply leg when the reply target is not in blockedOnReply state
   expectErr "endpointReplyRecv target not blocked on reply"
-    (SeLe4n.Kernel.endpointReplyRecv endpointId (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 7)
-      .empty none baseState)
+    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 7)
+      .empty bootCoreId baseState).2
     .replyCapInvalid
 
   -- POS-REPLYRECV: Set up a valid blockedOnReply scenario via endpointCall, then replyRecv
@@ -1743,7 +1743,7 @@ private def runAuditCoverageChecks : IO Unit := do
   -- caller on the server's reply-waiter queue (the single-core references do
   -- not; `docs/REGISTERED_DEBT.md`), so the invariant checks hold.
   let (_, stCallSetup1) ← expectOkOnCore "replyRecv setup: receiver blocks on receive"
-    (SeLe4n.Kernel.endpointReceiveDualOnCore endpointId (SeLe4n.ThreadId.ofNat 8) (some rrReplyId)
+    (SeLe4n.Testing.receiveOnCore endpointId (SeLe4n.ThreadId.ofNat 8) (some rrReplyId)
       bootCoreId rrSetupState)
   -- Caller calls endpoint (handshakes with queued receiver, caller blocks for reply)
   let (_, stCallSetup2) ← expectOkOnCore "replyRecv setup: caller calls endpoint"
@@ -1760,8 +1760,8 @@ private def runAuditCoverageChecks : IO Unit := do
   | _ => throw <| IO.userError "replyRecv setup: expected caller TCB"
   -- Now execute replyRecv: receiver replies to caller and waits on endpoint
   let (_, stReplyRecv) ← expectOkSt "replyRecv success"
-    (SeLe4n.Kernel.endpointReplyRecvOnCore endpointId (SeLe4n.ThreadId.ofNat 8) rrReplyId
-      (SeLe4n.ThreadId.ofNat 7) .empty false bootCoreId stCallSetup2)
+    (SeLe4n.Testing.replyRecvAsCurrent endpointId (SeLe4n.ThreadId.ofNat 8) rrReplyId
+      .empty false bootCoreId stCallSetup2)
   -- Verify caller is unblocked (ready)
   match (stReplyRecv.objects[(SeLe4n.ThreadId.ofNat 7).toObjId]? : Option KernelObject) with
   | some (KernelObject.tcb unblocked) =>
@@ -1775,7 +1775,7 @@ private def runAuditCoverageChecks : IO Unit := do
   -- transition strands a caller `.blockedOnReply` with no Reply to answer it (the
   -- transition-level `blockedOnReply ⇒ replyObject` guarantee, negative direction).
   let (_, stNoStashRecv) ← expectOkSt "no-reply receive setup (server blocks, no stash)"
-    (SeLe4n.Kernel.endpointReceiveDual endpointId (SeLe4n.ThreadId.ofNat 8) none baseState)
+    (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 8) none baseState)
   let (_, stNoLinkCall) ← expectOkSt "Call with no server reply object links nothing"
     (SeLe4n.Kernel.endpointCall endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stNoStashRecv)
   match stNoLinkCall.getTcb? (SeLe4n.ThreadId.ofNat 7) with
@@ -2828,8 +2828,7 @@ def runWSJ1DecodeChecks : IO Unit := do
   -- J1-NEG-18: Full syscallEntryChecked with no current thread → illegalState
   let emptyState : SystemState := BootstrapBuilder.empty.buildChecked
   expectErr "J1 syscallEntryChecked no current thread"
-    (SeLe4n.Kernel.syscallEntryChecked SeLe4n.Kernel.harnessLabelingContext
-      SeLe4n.arm64DefaultLayout bootCoreId 32 emptyState)
+    (SeLe4n.Testing.syscallEntryCompiled SeLe4n.Kernel.harnessLabelingContext bootCoreId emptyState)
     .illegalState
 
   IO.println "all WS-J1-E register decode negative checks passed"
@@ -3159,11 +3158,11 @@ def runWSL4BlockedThreadChecks : IO Unit := do
 
   -- Block thread 7 on receive instead
   let (_, stRecvBlocked) ← expectOkSt "setup: receive blocks thread 7"
-    (SeLe4n.Kernel.endpointReceiveDual epId tid7 none blockedState)
+    (SeLe4n.Testing.receiveTaking epId tid7 none blockedState)
 
   -- Attempt second receive on same endpoint while already blocked → alreadyWaiting
   expectErr "blocked-on-receive rejects second receive"
-    (SeLe4n.Kernel.endpointReceiveDual epId tid7 none stRecvBlocked)
+    (SeLe4n.Testing.receiveTaking epId tid7 none stRecvBlocked)
     .alreadyWaiting
 
   -- Block thread 7 on notification wait
@@ -3189,7 +3188,7 @@ def runWSL4BlockedThreadChecks : IO Unit := do
   let stSendBlockedWithEp2 : SystemState := { stSendBlocked with
     objects := stSendBlocked.objects.insert epId2 (.endpoint (Endpoint.ofQueues {} {})) }
   expectErr "blocked-on-send rejects receive from different endpoint"
-    (SeLe4n.Kernel.endpointReceiveDual epId2 tid7 none stSendBlockedWithEp2)
+    (SeLe4n.Testing.receiveTaking epId2 tid7 none stSendBlockedWithEp2)
     .alreadyWaiting
 
   IO.println "all WS-L4-C blocked thread IPC rejection tests passed"
@@ -3616,17 +3615,18 @@ def runThreadSlotInvocationRefusalChecks : IO Unit := do
       |>.buildChecked)
   let threadCap : Capability :=
     { target := .object tId, rights := AccessRightSet.ofList [.read, .write, .grant] }
-  let gate : SeLe4n.Kernel.SyscallGate :=
-    { callerId := ⟨6⟩, cspaceRootCap := some (cnodeCapOf cnId 0 61),
-      capAddr := SeLe4n.CPtr.ofNat 0, requiredRight := some .write }
+  -- The CNode arm handed a thread capability (`invokeWithCapAsCurrent`): through
+  -- the entry a thread capability never selects a CNode invocation (the label
+  -- selects among the TCB's own), so the arm's refusal is reached here directly.
   for (sid, name) in [(SyscallId.cspaceDelete, "CNode_Delete"), (SyscallId.cspaceRevoke, "CNode_Revoke")] do
     for slot in [0, 1] do
       let decoded : SyscallDecodeResult :=
         { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := { length := 1, extraCaps := 0, label := 0 },
           syscallId := sid, msgRegs := #[SeLe4n.RegValue.ofNat slot] }
       expectErr s!"{name} on a thread capability, space slot {slot}"
-        (SeLe4n.Kernel.dispatchWithCapChecked SeLe4n.Kernel.harnessLabelingContext decoded ⟨6⟩ bootCoreId gate threadCap st)
-        .objectNotFound
+        (invokeWithCapAsCurrent SeLe4n.Kernel.harnessLabelingContext decoded ⟨6⟩ bootCoreId
+          threadCap st)
+        (.invalidCapability 0)
   -- A refusal commits nothing: the state it leaves is `st`, whose thread still
   -- holds both roots.
   let rootsKept (s : SystemState) : Bool :=
@@ -4369,7 +4369,7 @@ private def r1BaseState : SystemState :=
     |>.buildChecked)
 
 private def r1QueuedState : Except KernelError SystemState :=
-  match SeLe4n.Kernel.endpointReceiveDual r1EpId r1ReceiverTid (some r1ReplyId) r1BaseState with
+  match SeLe4n.Testing.receiveTaking r1EpId r1ReceiverTid (some r1ReplyId) r1BaseState with
   | .error e => .error e
   | .ok (_, st) => .ok st
 

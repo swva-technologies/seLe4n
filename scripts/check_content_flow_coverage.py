@@ -237,8 +237,11 @@ DECLARED_TAINT_CONSUMERS = {
     # WS-SX SX36: the after-reply route, compiled and specified: its one
     # compiled form (`replyRecvAfterReplyRunR`, proven the specification's by
     # `replyRecvAfterReplyRunR_eq`) and a refusal's taint, the receive leg's
-    # step then the reply leg's (`replyRecvAfterReplyRefusalTaint`).
+    # step then the reply leg's (`replyRecvAfterReplyRefusalTaint`).  Its body
+    # is the route over a receive leg (`replyRecvAfterReplyRunWith`), lowered
+    # once over the specified leg and once over the compiled one.
     "SeLe4n.Kernel.replyRecvAfterReplyRunR",
+    "SeLe4n.Kernel.replyRecvAfterReplyRunWith",
     "SeLe4n.Kernel.replyRecvAfterReplyRefusalTaint",
     # WS-SX SX38: the after-reply route with its reply leg in place, its taint
     # steps on words captured before the reply, proven the compiled form's
@@ -1227,7 +1230,7 @@ def return_shapes() -> dict[str, str]:
     if m is None:
         raise RuntimeError("`syscallReturnShape` not found in SyscallReturn.lean")
     body = src[m.end():]
-    nxt = re.search(r"\n(?:private )?(?:def|theorem|abbrev|instance)\s", body)
+    nxt = re.search(r"\n(?:@\[[^\]\n]*\][ \t]*)?(?:private )?(?:noncomputable )?(?:def|theorem|abbrev|instance)\s", body)
     if nxt is not None:
         body = body[: nxt.start()]
     out = {}
@@ -1304,11 +1307,11 @@ def arm_roots() -> dict[str, set[str]]:
     src = code_view(API)
     roots: dict[str, set[str]] = {}
     for dispatcher in DISPATCHERS:
-        m = re.search(rf"^(?:private )?def {dispatcher}\b", src, re.M)
+        m = re.search(rf"^(?:@\[[^\]\n]*\][ \t]*)?(?:private )?(?:noncomputable )?def {dispatcher}\b", src, re.M)
         if m is None:
             raise RuntimeError(f"dispatcher `{dispatcher}` not found in API.lean")
         body = src[m.start():]
-        nxt = re.search(r"\n(?:private )?(?:def|theorem|abbrev|instance)\s", body[1:])
+        nxt = re.search(r"\n(?:@\[[^\]\n]*\][ \t]*)?(?:private )?(?:noncomputable )?(?:def|theorem|abbrev|instance)\s", body[1:])
         if nxt is not None:
             body = body[: nxt.start() + 1]
         for arm, text in split_dispatch_arms(body):
@@ -1331,7 +1334,7 @@ def recording_classification() -> dict[str, bool]:
         raise RuntimeError(
             "`syscallRecordsDeclassification` not found in TaintPropagation.lean")
     body = src[m.end():]
-    nxt = re.search(r"\n(?:private )?(?:def|theorem|abbrev|instance)\s", body)
+    nxt = re.search(r"\n(?:@\[[^\]\n]*\][ \t]*)?(?:private )?(?:noncomputable )?(?:def|theorem|abbrev|instance)\s", body)
     if nxt is not None:
         body = body[: nxt.start()]
     out: dict[str, bool] = {}
@@ -1351,7 +1354,7 @@ def classification() -> dict[str, str]:
     if m is None:
         raise RuntimeError("`contentFlowClass` not found in TaintPropagation.lean")
     body = src[m.end():]
-    nxt = re.search(r"\n(?:private )?(?:def|theorem|abbrev|instance)\s", body)
+    nxt = re.search(r"\n(?:@\[[^\]\n]*\][ \t]*)?(?:private )?(?:noncomputable )?(?:def|theorem|abbrev|instance)\s", body)
     if nxt is not None:
         body = body[: nxt.start()]
     out = {}
@@ -1382,7 +1385,7 @@ def tracked_fields() -> list[tuple[str, str]]:
     if m is None:
         raise RuntimeError("`contentTrackedFields` not found in TaintPropagation.lean")
     body = src[m.end():]
-    nxt = re.search(r"\n(?:private )?(?:def|theorem|abbrev|instance)\s", body)
+    nxt = re.search(r"\n(?:@\[[^\]\n]*\][ \t]*)?(?:private )?(?:noncomputable )?(?:def|theorem|abbrev|instance)\s", body)
     if nxt is not None:
         body = body[: nxt.start()]
     return re.findall(r'\("([A-Za-z0-9_]+)",\s*"([A-Za-z0-9_]+)"\)', body)

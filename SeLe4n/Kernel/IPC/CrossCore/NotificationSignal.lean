@@ -972,7 +972,7 @@ notification the wait names holds a word (`notificationPending`: the wait
 consumes it and completes) and seL4's `maybeDonateSchedContext` guard holds on
 it (`signalDonationCores`); none for a wait that blocks or names no
 notification. -/
-def waitDonationCores (st : SystemState) (notificationId? : Option SeLe4n.ObjId)
+noncomputable def waitDonationCores (st : SystemState) (notificationId? : Option SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) : List CoreId :=
   (notificationId?.map fun n =>
     if notificationPending st n then signalDonationCores st n waiter else []).getD []
@@ -982,7 +982,7 @@ state: the purge's, where the notification the wait names holds no word (the
 wait blocks) and seL4's `maybeReturnSchedContext` guard holds on it.  The return
 writes no run queue, current slot or active domain
 (`maybeReturnSchedContext_runSlots`), so it adds no run-queue lock. -/
-def waitReturnReplenishCores (st : SystemState) (notificationId? : Option SeLe4n.ObjId)
+noncomputable def waitReturnReplenishCores (st : SystemState) (notificationId? : Option SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) : List CoreId :=
   (notificationId?.map fun n =>
     if notificationPending st n then [] else signalReturnReplenishCores st n waiter).getD []
@@ -1006,7 +1006,7 @@ from the waiter where seL4's guard holds: two binding links, a reschedule flag
 and the purge's replenish queue (`waitReturnReplenishCores`), no run queue.  The
 block writes nothing the return's guard or release core reads
 (`notificationWaitOnCore_blocked_signalReturn_eq`). -/
-def schedLockSet_notificationWaitOnCore (st : SystemState)
+noncomputable def schedLockSet_notificationWaitOnCore (st : SystemState)
     (notificationId? : Option SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
     (executingCore : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores

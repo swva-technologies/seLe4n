@@ -490,25 +490,11 @@ theorem replyRecvTransferStoppedState_readyKeptStage {epId : SeLe4n.ObjId}
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a
     at AS AK hHa hCura hActa hIa hRa hTail
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
-  obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts true hIa hHa hCura hActa
-  have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
-  have rR := endpointReceiveDualWithCapsOnCore_readyKeptStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
   have P := hE.trans hPopS
-  have K := (readyKeptStage.of_stage P).trans P.1 (AK.trans AS.1 ((readyKeptStage.of_stage RR).trans
-    RR.1 rR))
-  have hAll := (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans hR
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) = q at hAll K hTail
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]; exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
-  subst hV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]; exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
-  rw [hS]
-  exact K.trans hAll.1 (.of_stage ((replyRecvHolderDeschedule_runQueueStage tid holder st2).trans
-    (replyRecvNothingReceived_runQueueStage _ _ _ _)))
+  have K := (readyKeptStage.of_stage P).trans P.1 (AK.trans AS.1 (readyKeptStage.of_stage RR))
+  have hAll := ((hE.trans hPopS).entry.trans AS).trans RR.entry
+  rw [hTail]
+  exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
 
 /-- **The after-reply composite's stop blocks no thread but the receiver**
 (WS-SX SX36.1): `replyRecvTransferStoppedState_readyKeptStage` for the composite
@@ -623,25 +609,11 @@ theorem replyRecvTransferThenStoppedState_readyKeptStage
     exact ((readyKeptStage.of_stage P0).trans P0.1 AK).trans E0.1
       (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
   have RR := receiveReturnSchedContext_runQueueStage true st1a tid
-  obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts true hIa hHa hCura hActa
-  have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
-  have rR := endpointReceiveDualWithCapsOnCore_readyKeptStage epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) hHR hCurR hNI hActR
   have P := hE.trans hPopS
-  have K := (readyKeptStage.of_stage P).trans P.1 (AK.trans AS.1 ((readyKeptStage.of_stage RR).trans
-    RR.1 rR))
-  have hAll := (((hE.trans hPopS).entry.trans AS).trans RR.entry).trans hR
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) c
-    (receiveReturnSchedContext true st1a tid) = q at hAll K hTail
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]; exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
-  subst hV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]; exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
-  rw [hS]
-  exact K.trans hAll.1 (.of_stage ((replyRecvHolderDeschedule_runQueueStage tid holder st2).trans
-    (replyRecvNothingReceived_runQueueStage _ _ _ _)))
+  have K := (readyKeptStage.of_stage P).trans P.1 (AK.trans AS.1 (readyKeptStage.of_stage RR))
+  have hAll := ((hE.trans hPopS).entry.trans AS).trans RR.entry
+  rw [hTail]
+  exact K.trans hAll.1 (.of_stage (replyRecvNothingReceived_runQueueStage _ _ _ _))
 
 /-! ### The scheduling arms -/
 

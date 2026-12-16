@@ -751,7 +751,7 @@ this is definitionally a no-op on every state where there is nothing to donate �
 which is what lets every result taken before OD3.6 survive on the states it held
 for.  `.invalidArgument` is reserved for a reserved (idle) thread id, which
 `ThreadId.toValid?` refuses and which no rendezvous can produce. -/
-def applyRendezvousCallDonation (st : SystemState)
+noncomputable def applyRendezvousCallDonation (st : SystemState)
     (receiver donor : SeLe4n.ThreadId) : Except KernelError SystemState :=
   match donor.toValid?, receiver.toValid? with
   | some donorV, some receiverV =>
@@ -822,7 +822,7 @@ receive that dequeued nothing returns the receiver's own id — which is
 
 Reads through `lookupTcb`, not `getTcb?`, because `lookupTcb` refuses a reserved
 (idle) thread id and the donation must never fire on one. -/
-def rendezvousDequeuedCall (st : SystemState) (dequeued : SeLe4n.ThreadId) : Bool :=
+@[inline] def rendezvousDequeuedCall (st : SystemState) (dequeued : SeLe4n.ThreadId) : Bool :=
   match lookupTcb st dequeued with
   | some tcb =>
       match tcb.ipcState with
@@ -846,7 +846,7 @@ theorem rendezvousDequeuedCall_of_objectsAgreeOffRunLinks {s1 s2 : SystemState}
 
 /-- **WS-OD OD3.6**: the guarded step — donate when the rendezvous dequeued a
 `Call`, and otherwise change nothing.  This is what a receiving arm calls. -/
-def applyReceiveRendezvousDonation (st : SystemState)
+noncomputable def applyReceiveRendezvousDonation (st : SystemState)
     (receiver dequeued : SeLe4n.ThreadId) : Except KernelError SystemState :=
   if rendezvousDequeuedCall st dequeued then
     applyRendezvousCallDonation st receiver dequeued
@@ -947,7 +947,7 @@ on the donation's OWN state and needs no bridge.  The two are not merged, and
 deliberately: a pre-state reading of `callDonationSchedContext?` at the `.replyRecv`
 arm would be a proxy for the guard the transition reads two legs later, after the
 pop has rewritten the receiver's binding. -/
-def rendezvousCallDonationReplenishCores (st : SystemState)
+noncomputable def rendezvousCallDonationReplenishCores (st : SystemState)
     (receiver donor : SeLe4n.ThreadId) : List CoreId :=
   match callDonationSchedContext? st donor receiver with
   | some _ => [determineTargetCore st donor, determineTargetCore st receiver]
@@ -1187,7 +1187,7 @@ derives its cross-core pokes from the `(pre, post)` diff
 (`computeCrossCoreSgis`), so a run-queue bucket this walk migrates on a remote
 core surfaces there.  The walk's **state** does not depend on `executingCore` at
 all — that argument decides only which SGIs the discarded list carries. -/
-def applyReceiverPipHandoff (st : SystemState) (receiver : SeLe4n.ThreadId)
+noncomputable def applyReceiverPipHandoff (st : SystemState) (receiver : SeLe4n.ThreadId)
     (executingCore : CoreId) : SystemState :=
   (PriorityInheritance.propagatePipChainCrossCore st receiver executingCore).1
 
@@ -1214,31 +1214,6 @@ noncomputable def applyReceiveRendezvousHandoff (st : SystemState)
       .ok (if rendezvousDequeuedCall st dequeued then
              applyReceiverPipHandoff stDon receiver executingCore
            else stDon)
-
-/-- **The rendezvous handoff, its guard first.**  The specification reads
-whether the receive dequeued a `Call` off the state the donation ran on, after
-the donation wrote; this form branches on it before the donation, so no entry
-state is alive across the donation's writes.  The guard is still read once.
-It is the handoff, with no assumption
-(`applyReceiveRendezvousHandoff_eq_checked`), through which the compiler runs
-it. -/
-def applyReceiveRendezvousHandoffChecked (st : SystemState)
-    (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId) :
-    Except KernelError SystemState :=
-  if rendezvousDequeuedCall st dequeued then
-    match applyReceiveRendezvousDonation st receiver dequeued with
-    | .error e => .error e
-    | .ok stDon => .ok (applyReceiverPipHandoff stDon receiver executingCore)
-  else applyReceiveRendezvousDonation st receiver dequeued
-
-/-- The handoff's guard-first form is the handoff, with no assumption; the
-compiler runs it in its place. -/
-@[csimp] theorem applyReceiveRendezvousHandoff_eq_checked :
-    @applyReceiveRendezvousHandoff = @applyReceiveRendezvousHandoffChecked := by
-  funext st receiver dequeued executingCore
-  unfold applyReceiveRendezvousHandoff applyReceiveRendezvousHandoffChecked
-  cases rendezvousDequeuedCall st dequeued <;>
-    cases applyReceiveRendezvousDonation st receiver dequeued <;> rfl
 
 /-- WS-OD OD3.14: a receive that dequeued no `Call` commits nothing at all —
 neither a donation nor a boost. -/
@@ -1332,7 +1307,7 @@ the equality that makes that walk **be** this one, not an enumeration of cases.
 The rendezvous guard is read at the state this step runs on, which needs no frame
 lemma about the steps between: the question it asks is "is there a caller blocked
 on the receiver *here*", and that is the state whose boost is being recomputed. -/
-def applyReceiveLegPipHandoff (st : SystemState) (receiver dequeued : SeLe4n.ThreadId)
+noncomputable def applyReceiveLegPipHandoff (st : SystemState) (receiver dequeued : SeLe4n.ThreadId)
     (alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId) : SystemState :=
   if alreadyWalked == receiver then st
   else if rendezvousDequeuedCall st dequeued then
@@ -1349,7 +1324,7 @@ the production `SlotConfinement/Legs.lean` since WS-LS LS2.3.  The
 Unlike the receive arm's `receiveRendezvousHandoffWriteSet`, this one *is*
 computable from the pre-state: the step runs at the very state it reads, because
 the arm that calls it has already committed its donation return. -/
-def receiveLegPipHandoffWriteSet (st : SystemState)
+noncomputable def receiveLegPipHandoffWriteSet (st : SystemState)
     (receiver dequeued alreadyWalked : SeLe4n.ThreadId) (executingCore : CoreId) :
     List CoreId :=
   if alreadyWalked == receiver then []

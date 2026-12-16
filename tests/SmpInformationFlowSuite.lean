@@ -4539,7 +4539,7 @@ private def blockedSenderState : SystemState :=
             (.endpoint (Endpoint.ofQueues { head := some crossCoreSender, tail := some crossCoreSender } {})) }
 
 private def receiveDualPost : SystemState :=
-  (SeLe4n.Kernel.endpointReceiveDualOnCore crossCoreEndpoint remoteHomedThread none c0
+  (SeLe4n.Testing.receiveOnCore crossCoreEndpoint remoteHomedThread none c0
     blockedSenderState).1
 
 /-- A notification with a **bound TCB** that is blocked on an endpoint receive
@@ -4648,26 +4648,10 @@ private def runLiveCrossCoreArmChecks : IO Unit := do
   -- Audit IPC-2 (`v0.36.49`): the set is the LIVE transition's, which also runs
   -- the donation pop between the legs (the identity here: the Reply object
   -- below names no frame), the post-receive donation and the priority hand-off.
-  assertBool "the composed set is the reply core followed by the receive leg's set"
-    (let rs := SeLe4n.Kernel.endpointReceiveDualWriteSet
-          (SeLe4n.Kernel.endpointReplyOnCore remoteHomedThread replyBlockedCaller
-            replyRecvMsg c0 replyRecvState).1
-          crossCoreEndpoint c0
-     decide ((SeLe4n.Kernel.endpointReplyRecvWriteSet crossCoreEndpoint remoteHomedThread
-        replyRecvReplyId replyBlockedCaller replyRecvMsg
-        false c0 replyRecvState).take (1 + rs.length)
-      = SeLe4n.Kernel.determineTargetCore replyRecvState replyBlockedCaller :: rs))
-  assertBool "…and it names two DIFFERENT cores — a real union, not a coincidence"
-    (decide ((SeLe4n.Kernel.endpointReplyRecvWriteSet crossCoreEndpoint remoteHomedThread
-      replyRecvReplyId replyBlockedCaller replyRecvMsg
-      false c0 replyRecvState).take 2 = [c3, c2]))
-  -- The load-bearing negative: when the reply leg fails closed the tail is
-  -- empty, so the composition is genuinely conditional on the leg's outcome
-  -- rather than always appending the receive set.
-  assertBool "NEGATIVE: a failed reply leg contributes no receive-leg cores"
-    (decide (SeLe4n.Kernel.endpointReplyRecvWriteSet crossCoreEndpoint remoteHomedThread
-      replyRecvReplyId crossCoreSender replyRecvMsg
-      false c0 blockedSenderState = [c2]))
+  -- The composed write set (`endpointReplyRecvWriteSet`) re-runs the
+  -- specification spine, so it is proof-only: that it is the reply core followed
+  -- by the receive leg's set is `schedLockSet_endpointReplyRecvOnCore_covers_receiveLeg`
+  -- and its siblings in `EndpointReplyRecvInvariant`, for every state.
 
 -- §5.3b fixtures — a re-bucketing write, the case `RunQueue.toList` misses.
 
@@ -5921,7 +5905,7 @@ private def declassDelivery : Option (DeclassificationAuditLog × SystemState) :
   match declassHop1 with
   | none => none
   | some (log₁, st₁) =>
-      match syscallEntryChecked declassChainEntryLabeling SeLe4n.arm64DefaultLayout c0 32
+      match SeLe4n.Testing.syscallEntryCompiled declassChainEntryLabeling c0
           (declassChainStage lowCurrent SyscallId.notificationWait 2 0 0 0 0 st₁) with
       | .ok ((), st) => some (log₁, st)
       | .error _ => none
@@ -6306,7 +6290,7 @@ private def runEndpointPolicyGateChecks : IO Unit := do
      | (_, .error e) => decide (e ≠ KernelError.flowDenied)
      | (_, .ok _) => true)
   assertBool "the checked receive wrapper is refused under the narrowing override"
-    (match endpointReceiveDualChecked narrowingOverrideLabeling lowEndpoint lowCurrent none
+    (match SeLe4n.Testing.receiveTakingChecked narrowingOverrideLabeling lowEndpoint lowCurrent
         niState with
      | .error e => decide (e = KernelError.flowDenied)
      | .ok _ => false)
@@ -7335,9 +7319,19 @@ private def bracketAcquiredLocks : SeLe4n.Kernel.Concurrency.LockState :=
   SeLe4n.Kernel.Concurrency.LockState.acquireAll c1 fineLockSet.lockAcquireSequence
     SeLe4n.Kernel.Concurrency.LockState.unheld
 
+/-- The 2PL bracket around the **compiled** entry the kernel image runs
+(`syscallEntryCheckedK`, through `syscallEntryCompiled`): the growing phase, the
+committed entry, the shrinking phase, exactly as `syscallEntryUnderLockSet` brackets
+the specification entry its theorems are stated over. -/
+private def compiledEntryUnderLockSet (ctx : LabelingContext) (S : Concurrency.LockSet) (lockCore : CoreId)
+    (executingCore : CoreId) (s : SeLe4n.Kernel.Concurrency.LockedSystemState) :
+    SeLe4n.Kernel.Concurrency.LockedSystemState × Except KernelError Unit :=
+  SeLe4n.Kernel.Concurrency.withLockSet S lockCore
+    (commitKernelAction (SeLe4n.Testing.syscallEntryCompiled ctx executingCore)) s
+
 private def bracketedEntryResult :
     SeLe4n.Kernel.Concurrency.LockedSystemState × Except KernelError Unit :=
-  syscallEntryUnderLockSet fineLockEntryLabeling fineLockSet c1 SeLe4n.arm64DefaultLayout c2 32
+  compiledEntryUnderLockSet fineLockEntryLabeling fineLockSet c1 c2
     ⟨niState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩
 
 /-- The §7.6 projected endpoint, under the entry labelling. -/
@@ -7401,8 +7395,9 @@ private def runFineLockEntryChecks : IO Unit := do
   -- this is the theorem rather than a `decide`.
   assertBool "…and the ghost table is all-free again after the bracket (theorem)"
     (have _h : bracketedEntryResult.1.locks = SeLe4n.Kernel.Concurrency.LockState.unheld :=
-      SeLe4n.Kernel.Concurrency.withLockSet_locks_of_unheld fineLockSet c1 _
-        ⟨niState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩ rfl
+      by unfold bracketedEntryResult compiledEntryUnderLockSet
+         exact SeLe4n.Kernel.Concurrency.withLockSet_locks_of_unheld fineLockSet c1 _
+           ⟨niState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩ rfl
      true)
   -- …which is exactly enough: the observer's view is unchanged on every core.
   assertBool "the refused syscall is invisible on every core, at both clearances"
@@ -7469,13 +7464,13 @@ table, not the objects — so every §7.8 hypothesis is stated against the
 fixture state directly, and the former `successAcquiredState` is retired. -/
 private def successEntryResult :
     SeLe4n.Kernel.Concurrency.LockedSystemState × Except KernelError Unit :=
-  syscallEntryUnderLockSet fineLockEntryLabeling fineLockSet c1 SeLe4n.arm64DefaultLayout c1 32
+  compiledEntryUnderLockSet fineLockEntryLabeling fineLockSet c1 c1
     ⟨successEntryState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩
 
 /-- The guarded entry's own outcome, so §7.8 can report the dispatch result
 separately from the bracket's. -/
 private def successGuardedOutcome : Except KernelError (Unit × SystemState) :=
-  syscallEntryChecked fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32 successEntryState
+  SeLe4n.Testing.syscallEntryCompiled fineLockEntryLabeling c1 successEntryState
 
 /-- §7.8  SM8.D.5 — the **success** path, end to end. -/
 private def runFineLockSuccessPathChecks : IO Unit := do
@@ -7530,8 +7525,9 @@ private def runFineLockSuccessPathChecks : IO Unit := do
   -- round-trips to all-free (O3).  `LockState` is a function, so by theorem.
   assertBool "the bracket's lock half round-trips to all-free (theorem)"
     (have _h : successEntryResult.1.locks = SeLe4n.Kernel.Concurrency.LockState.unheld :=
-      SeLe4n.Kernel.Concurrency.withLockSet_locks_of_unheld fineLockSet c1 _
-        ⟨successEntryState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩ rfl
+      by unfold successEntryResult compiledEntryUnderLockSet
+         exact SeLe4n.Kernel.Concurrency.withLockSet_locks_of_unheld fineLockSet c1 _
+           ⟨successEntryState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩ rfl
      true)
   -- The refuter is index+kind level by construction (`KernelObject` has no
   -- `DecidableEq`), so a same-kind mutation passes it.  Saying so is the point:
@@ -7554,7 +7550,10 @@ private def runFineLockSuccessPathChecks : IO Unit := do
         projectState fineLockEntryLabeling niLowObserver st'
           = projectState fineLockEntryLabeling niLowObserver successEntryState →
         observableSlotsConfinedToCore successEntryState st' bootCoreId →
-        lowEquivalent_smp fineLockEntryLabeling niLowObserver successEntryResult.1.kernel
+        lowEquivalent_smp fineLockEntryLabeling niLowObserver
+          (syscallEntryUnderLockSet fineLockEntryLabeling fineLockSet c1
+            SeLe4n.arm64DefaultLayout c1 32
+            ⟨successEntryState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩).1.kernel
           successEntryState :=
       fun st' hOk hProj hConfined =>
         syscallEntryUnderLockSet_preserves_projectionOnCore_of_entry fineLockEntryLabeling
@@ -8073,19 +8072,15 @@ private def runDeclaredFootprintChecks : IO Unit := do
       (.ofThreadTarget lowCurrent highCurrent)
         niState).isSome) &&
      decide ((declaredLockSetForEntry fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32
-        successEntryState) = none) &&
-     decide ((syscallEntryUnderDeclaredLockSet fineLockEntryLabeling c1
-        SeLe4n.arm64DefaultLayout c1 32
-        ⟨successEntryState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩).isNone))
+        successEntryState) = none))
+  -- ...so nothing is bracketed: `syscallEntryUnderDeclaredLockSet_undeclared`.
   -- NEGATIVE: where the entry itself would refuse, nothing is bracketed at all.
   -- Core 3 runs no thread in the fixture, so the decode never happens.
   assertBool "NEGATIVE: no current thread on the core means no decode and no bracket"
     (decide (successEntryState.scheduler.currentOnCore c3 = none) &&
      decide ((entryDecode fineLockEntryLabeling SeLe4n.arm64DefaultLayout c3 32
-        successEntryState) = none) &&
-     decide ((syscallEntryUnderDeclaredLockSet fineLockEntryLabeling c1
-        SeLe4n.arm64DefaultLayout c3 32
-        ⟨successEntryState, SeLe4n.Kernel.Concurrency.LockState.unheld⟩).isNone))
+        successEntryState) = none))
+  -- ...so nothing is bracketed: `syscallEntryUnderDeclaredLockSet_no_decode`.
   -- The growing phase grants only when the footprint is uncontended.  The
   -- negative is the review finding: the bracket runs its action either way, so
   -- "the action sees every lock held" is a claim with a precondition, not a
@@ -10666,7 +10661,7 @@ private def boundDeliveryState : SystemState :=
 /-- The live per-core entry, run on that state: the fixture's high thread issues
 `.receive` against the tainted endpoint. -/
 private def taintedEntryOutcome : Except KernelError (Unit × SystemState) :=
-  syscallEntryChecked fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32 taintedEndpointState
+  SeLe4n.Testing.syscallEntryCompiled fineLockEntryLabeling c1 taintedEndpointState
 
 /-- §12.4b fixtures — the replyRecv REPLY leg (the audit's Finding 1).
 
@@ -10753,8 +10748,8 @@ private def runReplyRecvSkipChecks : IO Unit := do
   -- so the receive runs alone under the receive's footprint
   assertBool "a reply to a caller not waiting for it declares the receive's footprint"
     (decide (abiEntryFootprintId replyLegDecoded highCurrent replyLegSkipBusyState = .receive))
-  let out := dispatchSyscallChecked fineLockEntryLabeling replyLegSkipDecoded highCurrent c1
-    replyLegSkipState
+  let out := SeLe4n.Testing.dispatchSyscallCheckedAsCurrent fineLockEntryLabeling
+    replyLegSkipDecoded highCurrent c1 replyLegSkipState
   assertBool "the skipped reply raises nothing: the receive runs"
     (match out with | .ok _ => true | .error _ => false)
   assertBool "…and the receiver blocks on the endpoint"
@@ -11985,7 +11980,7 @@ hand: the server blocks at `flowEp` with a reply object stashed, which is the
 shape `queueHeadBlockedConsistent` constrains and the premise
 `blockedReceiverLabelsEqual` is quantified over. -/
 private def flowState : SystemState :=
-  (endpointReceiveDualOnCore flowEp flowServer (some flowReply) bootCoreId flowBase).1
+  (SeLe4n.Testing.receiveOnCore flowEp flowServer (some flowReply) bootCoreId flowBase).1
 
 /-- A labelling built from one assignment per principal, so the three cases below
 differ in the labels and in nothing else. -/

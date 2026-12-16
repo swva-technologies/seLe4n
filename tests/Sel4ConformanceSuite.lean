@@ -411,8 +411,7 @@ private def bCheckReceiveReturns : Bool :=
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
       notificationCode := bNtfn.val, boundThreadCode := bWaiter.val }),
     (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.val })]
-  let returned := SeLe4n.Kernel.receiveReturnSchedContext true st bWaiter
-  match SeLe4n.Kernel.endpointReceiveDualOnCore bEp bWaiter none bootCoreId returned with
+  match SeLe4n.Testing.receiveOnCore bEp bWaiter none bootCoreId st with
   | (st', .ok _) =>
     bHolds st && bHoldsNothing st' &&
       (st'.getTcb? bWaiter).any (fun t => decide (t.ipcState = .blockedOnReceive bEp)) &&
@@ -478,8 +477,8 @@ private def bCheckCrossSend : Bool :=
   bRefused (endpointSendDualChecked bUpCtx bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState) &&
   !bRefused (endpointSendDualChecked bSameCtx bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState)
 private def bCheckCrossReceive : Bool :=
-  bRefused (endpointReceiveDualChecked bCrossCtx bLabelObj bWaiter none bEpState) &&
-  !bRefused (endpointReceiveDualChecked bSameCtx bLabelObj bWaiter none bEpState)
+  bRefused (SeLe4n.Testing.receiveTakingChecked bCrossCtx bLabelObj bWaiter bEpState) &&
+  !bRefused (SeLe4n.Testing.receiveTakingChecked bSameCtx bLabelObj bWaiter bEpState)
 private def bCheckCrossWait : Bool :=
   bRefused (notificationWaitChecked bCrossCtx bLabelObj bWaiter bNtfnLabelState) &&
   !bRefused (notificationWaitChecked bSameCtx bLabelObj bWaiter bNtfnLabelState)

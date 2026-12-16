@@ -2762,7 +2762,7 @@ would otherwise reach only after a store -- the frame pushed onto itself, a fram
 below that does not resolve, a server that is not a thread -- asked of the state
 handed in, with the error the later check gives.  On a state whose object table
 is well formed the stores move none of these answers
-(`donateSchedContextR_stops_at_entry`, `donationPushRefusal?_some_exact`),
+(`donationPushRefusal?_some_exact`),
 so the admission refuses exactly what the later checks would, and they stay as
 defensive checks that run only off `objects.invExt`. -/
 def donationPushRefusal? (st : SystemState) (serverTid : SeLe4n.ThreadId)
@@ -8884,7 +8884,7 @@ proofs that case on `lookupTcb` and the binding directly, and by a Tier 3 anchor
 the `Checked` variant's own match.  `cleanupPreReceiveDonationChecked_of_no_donation`
 and `_of_donation` are the two characterisations that hold this reading and the
 cleanups' to one answer. -/
-def preReceiveDonation? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+@[inline] def preReceiveDonation? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match lookupTcb st receiver with
   | some recvTcb =>
@@ -9009,7 +9009,7 @@ either a missing SchedContext/TCB or a mistyped object, all of which are
 excluded by `donationOwnerValid` + `boundThreadConsistent` + `objects.invExt`.
 This is discharged in
 `cleanupPreReceiveDonationChecked_never_errors_under_ipcInvariantFull`. -/
-def cleanupPreReceiveDonationChecked
+noncomputable def cleanupPreReceiveDonationChecked
     (st : SystemState) (receiver : SeLe4n.ThreadId) : Except KernelError SystemState :=
   match lookupTcb st receiver with
   | none => .ok st

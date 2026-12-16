@@ -3366,7 +3366,7 @@ a CNode's or a thread's last capability is deleted by the zombie loop, which
 deletes every capability the object holds, each a finalising delete of its own.
 Every other kind's finalisation is nothing (`finaliseFinalObject`), and its
 retire writes no scheduler and no machine state (`retireFinalObject_fields`). -/
-def finalObjectWritesCores : Option KernelObjectType → Bool
+noncomputable def finalObjectWritesCores : Option KernelObjectType → Bool
   | some .endpoint | some .notification | some .tcb | some .schedContext
   | some .reply | some .cnode => true
   | _ => false
@@ -3382,7 +3382,7 @@ every core shares, or an object whose destroy wakes, suspends or unbinds threads
 or runs the zombie loop: the cores those threads are homed on are read by the
 walk as it runs (`docs/REGISTERED_DEBT.md`, "The final delete's and the
 revocation's core sets are every core"). -/
-def cspaceDeleteSlotFinalisingCores (st : SystemState) (addr : CSpaceAddr) :
+noncomputable def cspaceDeleteSlotFinalisingCores (st : SystemState) (addr : CSpaceAddr) :
     List Concurrency.CoreId :=
   let target := slotRetireTarget st addr.cnode addr.slot
   if target = 0 then []

@@ -26,7 +26,7 @@ open SeLe4n.Kernel.Lifecycle.Suspend
 
 /-- The state the restart's cancelling arm hands its resume, the fault retire
 run: `some` exactly on that arm. -/
-def restartCancelledState? (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def restartCancelledState? (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : Option SystemState :=
   match st.getTcb? vtid.val with
   | none => none
@@ -39,7 +39,7 @@ def restartCancelledState? (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     else none
 
 /-- The cores whose run queue and current slot the restart may write. -/
-def restartThreadOnCoreWriteSet (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def restartThreadOnCoreWriteSet (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : List CoreId :=
   match restartCancelledState? st vtid executingCore with
   | some st1 => suspendThreadOnCoreWriteSet st vtid executingCore ++
@@ -47,7 +47,7 @@ def restartThreadOnCoreWriteSet (st : SystemState) (vtid : SeLe4n.ValidThreadId)
   | none => resumeThreadOnCoreWriteSet st vtid executingCore
 
 /-- The cores whose replenish queue the restart may write. -/
-def restartThreadOnCoreReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def restartThreadOnCoreReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : List CoreId :=
   match restartCancelledState? st vtid executingCore with
   | some st1 => suspendThreadReplenishCores st vtid executingCore ++
@@ -55,7 +55,7 @@ def restartThreadOnCoreReplenishCores (st : SystemState) (vtid : SeLe4n.ValidThr
   | none => resumeThreadOnCoreReplenishCores st vtid
 
 /-- **The live `.tcbResume` arm's scheduler-domain footprint.** -/
-def schedLockSet_restartThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+noncomputable def schedLockSet_restartThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (executingCore : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (restartThreadOnCoreWriteSet st vtid executingCore)
     (restartThreadOnCoreReplenishCores st vtid executingCore)

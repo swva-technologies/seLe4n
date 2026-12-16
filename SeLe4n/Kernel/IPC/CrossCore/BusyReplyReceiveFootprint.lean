@@ -34,7 +34,7 @@ read off the leg run from `st`: the leg's own pre-receive return
 (`rendezvousCallDonationReplenishCores`, at the state the donation runs on).
 Each is the set its step's own frame names, so the footprint and the frame read
 one answer; the chain walk that follows moves no reservation. -/
-def endpointReceiveLegReplenishCores (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointReceiveLegReplenishCores (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) :
     List CoreId :=
   receivePreReturnReplenishCores st endpointId receiver ++
@@ -49,7 +49,7 @@ which is the busy reply's cancelled state when the reply names a holder and the
 entry's own state otherwise.  The wait's consumption and the badge register
 leave the guard's reads alone (`completeSignalArm_signalDonationCores_eq`), so
 this is exact: no over-approximation. -/
-def receiveDonationCores (st : SystemState) (receiver : SeLe4n.ThreadId)
+noncomputable def receiveDonationCores (st : SystemState) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) : List CoreId :=
   match busyReplyHolder? st receiver replyId with
   | none => signalDonationCores st (receiverBoundNotification st receiver) receiver
@@ -79,7 +79,7 @@ that one core (`receiveReturnReplenishCores`, read on the state the return runs
 on).  Both
 segments also name the cores a completion of the receiver's bound notification
 donates on (`receiveDonationCores`, seL4-MCS `maybeDonateSchedContext`). -/
-def schedLockSet_receiveCancellingHolderOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def schedLockSet_receiveCancellingHolderOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   -- The canonical ladder at the top, each segment chosen by the busy reply,

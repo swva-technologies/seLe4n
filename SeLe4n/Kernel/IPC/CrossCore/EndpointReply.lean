@@ -483,36 +483,6 @@ noncomputable def cleanupPreReceiveDonationMigrated (st : SystemState) (receiver
   | .error e => .error e
   | .ok stClean => .ok (preReceiveReturnMigration st stClean receiver)
 
-/-- **The migrated cleanup, its reads first.**  The migration reads the loan and
-the receiver's home core off the state the cleanup ran on
-(`preReceiveReturnMigration st stClean`), after the cleanup wrote.  This form
-reads both before the cleanup, so no entry state is alive across its writes.
-It is the migrated cleanup, with no assumption
-(`cleanupPreReceiveDonationMigrated_eq_checked`), through which the compiler
-runs it. -/
-def cleanupPreReceiveDonationMigratedChecked (st : SystemState) (receiver : SeLe4n.ThreadId) :
-    Except KernelError SystemState :=
-  match preReceiveDonation? st receiver with
-  | some (scId, _) =>
-      let fromCore := determineTargetCore st receiver
-      match cleanupPreReceiveDonationChecked st receiver with
-      | .error e => .error e
-      | .ok stClean =>
-          .ok (migrateSchedContextReplenishment stClean scId fromCore
-            (replenishHomeOfSchedContext stClean scId fromCore))
-  | none => cleanupPreReceiveDonationChecked st receiver
-
-/-- The migrated cleanup's reads-first form is the migrated cleanup, with no
-assumption; the compiler runs it in its place. -/
-@[csimp] theorem cleanupPreReceiveDonationMigrated_eq_checked :
-    @cleanupPreReceiveDonationMigrated = @cleanupPreReceiveDonationMigratedChecked := by
-  funext st receiver
-  unfold cleanupPreReceiveDonationMigrated cleanupPreReceiveDonationMigratedChecked
-    preReceiveReturnMigration
-  cases preReceiveDonation? st receiver with
-  | none => cases cleanupPreReceiveDonationChecked st receiver <;> rfl
-  | some p => cases cleanupPreReceiveDonationChecked st receiver <;> rfl
-
 /-- A successful migrated cleanup is a successful checked cleanup, migrated. -/
 theorem cleanupPreReceiveDonationMigrated_ok_decompose {st st' : SystemState}
     {receiver : SeLe4n.ThreadId}
@@ -717,7 +687,7 @@ matching the Call contract), so it surfaces no SGI.
 Returns the post-state paired with `Except KernelError (ThreadId × Option (CoreId
 × SgiKind))`: the rendezvous/blocked thread id and the optional cross-core SGI
 (the woken `blockedOnSend` sender's, else `none`). -/
-def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+noncomputable def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (SeLe4n.ThreadId × Option (CoreId × SgiKind)) :=
@@ -870,20 +840,6 @@ theorem replyStashValidCode_eq (st : SystemState) (replyCode : Nat) :
   · simp only [hk, ↓reduceIte, SystemState.replyStashValid, SeLe4n.ReplyId.isReserved,
       decide_false, Bool.not_false, Bool.and_true]
     rfl
-
-/-- `SystemState.replyStashValid` of an optional reply, asked of its **code**:
-the reserved id `0` reads as no reply in the code, so it is refused by name. -/
-theorem replyStashValid_eq_code (st : SystemState) (replyId : Option SeLe4n.ReplyId) :
-    st.replyStashValid replyId =
-      (!SeLe4n.ReplyId.linkReserved replyId &&
-        replyStashValidCode st (SeLe4n.ReplyId.linkCode replyId)) := by
-  rcases replyId with _ | ⟨_ | k⟩
-  · rfl
-  · show st.replyStashValid (some ⟨0⟩) = false
-    simp only [SystemState.replyStashValid]
-    split <;> simp [SeLe4n.ReplyId.isReserved]
-  · rw [replyStashValidCode_eq]
-    simp [SeLe4n.ReplyId.linkReserved, SeLe4n.ReplyId.linkCode, SeLe4n.ReplyId.ofLinkCode]
 
 /-- `receiveBlocksInPlace` asked of the receive queue's tail **code** and the
 reply object's code, as the compiled guard reads them: each is decoded by a
@@ -1243,7 +1199,7 @@ sender met a non-granting receiver.
 
 Returns the post-state, the dequeued sender, the transfer summary, and the
 receive's cross-core SGI. -/
-def endpointReceiveDualWithCapsOnCore
+noncomputable def endpointReceiveDualWithCapsOnCore
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) :
@@ -6423,7 +6379,7 @@ write set (`pipChainWriteSet`) at the state the walk really runs on, exactly as
 resolved before the transition runs, naming every core the whole hand-off
 writes, so `schedLockSet_endpointReceiveOnCore_coversWrites` is stated of the
 arm's step and not of its donation half. -/
-def endpointReceiveHandoffChainWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointReceiveHandoffChainWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) : List CoreId :=
   match endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st with
@@ -6437,7 +6393,7 @@ def endpointReceiveHandoffChainWriteSet (st : SystemState) (endpointId : SeLe4n.
           stDon.objects.size
       else []
 
-def schedLockSet_endpointReceiveOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def schedLockSet_endpointReceiveOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=

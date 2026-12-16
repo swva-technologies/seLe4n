@@ -2308,7 +2308,7 @@ passes the whole pre-state to it after the arm keeps that state alive across
 the arm, so every table the arm writes is shared and the runtime copies it
 whole.  Passing the three fields instead lets the dispatcher release the
 state before the arm (`applySyscallTaintAfter_pre` says the two agree). -/
-def applySyscallTaintAfter (plan : TaintPlan) (preEpoch : Nat)
+noncomputable def applySyscallTaintAfter (plan : TaintPlan) (preEpoch : Nat)
     (preLength : Nat) (preTaint : TaintMap)
     (post : SystemState) : SystemState :=
   applyTaintStep plan
@@ -2329,12 +2329,12 @@ pair per flow edge, its source and the words stored there.  What the general
 compiled dispatcher reads of the pre-state's taint (`sourceTaint`), so the arm
 owns the state it writes; the IPC dispatchers capture their one or two sources
 as scalars instead. -/
-def planSourceWords (plan : TaintPlan) (st : SystemState) : List (SeLe4n.ObjId × TaintWords) :=
+noncomputable def planSourceWords (plan : TaintPlan) (st : SystemState) : List (SeLe4n.ObjId × TaintWords) :=
   plan.edges.map fun e => (e.source, st.taintWordsAt e.source)
 
 /-- WS-ZA ZA5.12: the taint the captured words name at each source, empty off
 them. -/
-def sourceTaint (srcs : List (SeLe4n.ObjId × TaintWords)) : TaintMap := fun k =>
+noncomputable def sourceTaint (srcs : List (SeLe4n.ObjId × TaintWords)) : TaintMap := fun k =>
   match srcs.lookup k with
   | some w => w.decode
   | none => DeclassificationTaint.empty

@@ -168,18 +168,16 @@ theorem RecordsFrame.replyRecvNothingReceived (rs : SeLe4n.ThreadId) (c : CoreId
 open SeLe4n.Model.SystemState in
 /-- **A refused reply-receive keeps the records** (WS-SX SX34): the legs it ran
 before it stopped are the success path's prefix -- the reply leg, the pop, the
-transfer, the caller's answer, the context return and the receive leg, a records
-step on either outcome that keeps the reply-waiter queues -- and the
-nothing-received outcome, after the holder's deschedule where the post-receive
-donation refused, is a records frame. -/
+transfer, the caller's answer and the context return, a records step that keeps
+the reply-waiter queues -- and the nothing-received outcome is a records frame.
+A refused receive leg reports the state the receive was handed. -/
 theorem RecordsStage.replyRecvTransferStoppedState {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage}
     {grant : Bool} {c : CoreId} {st : SystemState}
-    (hR : ipcReachable st) (hC : CallerReady st tid) :
+    (hR : ipcReachable st) :
     RecordsStage st (_root_.SeLe4n.Kernel.replyRecvTransferStoppedState epId tid rid prevCaller
       label msg grant c st) := by
   have hInv := hR.objects_invExt
-  have hQ := hR.ipcInvariantFull.queueHeadBlockedConsistent
   rcases replyRecvTransferStoppedState_cases epId tid rid prevCaller label msg grant c st with
     hE | ⟨hA, e, hB⟩
   · rw [hE]; exact .refl _
@@ -214,7 +212,6 @@ theorem RecordsStage.replyRecvTransferStoppedState {epId : SeLe4n.ObjId} {tid : 
   obtain ⟨xs, st1p⟩ := Dn
   dsimp only at hTail
   have hPop := hPop1
-  obtain ⟨hQp, hRp, hEp⟩ := replyRecvReceiveLegFacts hInv hQ hRl hPop hX hC.ready
   have F0 := RecordsFrame.replyRecvPopDonation A.1.invExt hPop
   have F1 := F0.trans (RecordsFrame.receiveTransferCaps F0.invExt
     (by rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX; exact hX))
@@ -227,53 +224,26 @@ theorem RecordsStage.replyRecvTransferStoppedState {epId : SeLe4n.ObjId} {tid : 
     have hX' := hX
     rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX'
     rw [receiveTransferCaps_replyViews_eq hInvP hX', replyRecvPopDonation_replyViews_eq hI1 hPop]
-  obtain ⟨hQa, hRa, hEa⟩ := replyRecvAnswerCaller_receiveLegFacts answer (st := st) prevCaller tid
-    xs.capInfo hIp hQp hRp hEp
   have hIa := replyRecvAnswerCaller_preserves_objects_invExt answer st1p prevCaller xs.capInfo hIp
   have hBa : st.replyWaitersConsistent →
       (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo).replyWaitersConsistent := fun h =>
     SystemState.replyWaitersConsistent.of_views (replyRecvAnswerCaller_replyViews_eq _ _ _ _ hIp)
       (hBp h)
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a
-    at Ans hQa hRa hEa hIa hBa hTail
+    at Ans hIa hBa hTail
   have FR : RecordsFrame st1a (receiveReturnSchedContext true st1a tid) :=
     receiveReturnSchedContext_induct (fun a b => RecordsFrame a b) true st1a tid
       (RecordsFrame.refl Ans.invExt)
       (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid Ans.invExt)
-  obtain ⟨hQr, hRr, hEpR⟩ := receiveReturnSchedContext_receiveLegFacts true st1a tid hIa hQa hRa
   have hIr := receiveReturnSchedContext_objects_invExt true st1a tid hIa
   have hBr : st.replyWaitersConsistent →
       (receiveReturnSchedContext true st1a tid).replyWaitersConsistent := fun h =>
     SystemState.replyWaitersConsistent.of_views
       (receiveReturnSchedContext_replyViews_eq true st1a tid hIa) (hBa h)
-  have S2 := RecordsStep.endpointReceiveDualWithCapsOnCore (endpointId := epId)
-    (replyId := some rid) (c := c) FR.invExt hQr (fun x hx => by rw [hRr x hx]; exact ipcParked_ready)
-  have St2 : RecordsStage st (_root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore epId tid (some rid) c
-      (receiveReturnSchedContext true st1a tid)).1 :=
-    RecordsStage.of_step ((Ans.trans (.of_frame FR)).trans S2) fun h =>
-      endpointReceiveDualWithCapsOnCore_preserves_replyWaitersConsistent epId tid (some rid) c _
-        hIr (hBr h)
-        (by
-          intro v hv
-          obtain ⟨t, hT, rfl⟩ := tcb_of_replyViews hv
-          have hS := hRr t ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT)
-          simp only [TCB.replyView, TCB.blockingServer?, hS])
-        (by
-          intro ep s hE hH
-          refine ⟨fun hs => ?_, sendHead_serverFree hQr hE hH⟩
-          subst hs
-          obtain ⟨tcb, hT, hRd⟩ := hC
-          rcases (hQ epId ep s tcb (hEa epId ep (hEpR epId ep hE)) hT).2 hH with hS | hS <;>
-            rw [hRd] at hS <;> cases hS)
-  have hI2 := _root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) c _ hIr
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]; exact St2.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hI2))
-  rw [hV] at St2 hI2
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]; exact St2.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hI2))
-  rw [hS]
-  have H := RecordsFrame.replyRecvHolderDeschedule tid holder st2 hI2
-  exact St2.trans (.of_frame (H.trans (RecordsFrame.replyRecvNothingReceived _ _ _ _ H.invExt)))
+  have St1 : RecordsStage st (receiveReturnSchedContext true st1a tid) :=
+    RecordsStage.of_step (Ans.trans (.of_frame FR)) hBr
+  rw [hTail]
+  exact St1.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hIr))
 
 open SeLe4n.Model.SystemState in
 /-- **A reply-receive whose receive is read after its reply keeps the records**
@@ -284,11 +254,10 @@ theorem RecordsStage.replyRecvTransferThenStoppedState
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage}
     {grant : Bool} {c : CoreId} {st : SystemState}
-    (hR : ipcReachable st) (hC : CallerReady st tid) :
+    (hR : ipcReachable st) :
     RecordsStage st (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState
       (replyRecvTransferThenR recvEp tid rid prevCaller label msg grant c) st) := by
   have hInv := hR.objects_invExt
-  have hQ := hR.ipcInvariantFull.queueHeadBlockedConsistent
   rcases replyRecvTransferThenR_stoppedState_cases recvEp tid rid prevCaller label msg grant c st
     with hE | ⟨hA, e, hB⟩
   · rw [hE]; exact .refl _
@@ -323,7 +292,6 @@ theorem RecordsStage.replyRecvTransferThenStoppedState
   obtain ⟨xs, st1p⟩ := Dn
   dsimp only at hTail
   have hPop := hPop1
-  obtain ⟨hQp, hRp, hEp⟩ := replyRecvReceiveLegFacts hInv hQ hRl hPop hX hC.ready
   have F0 := RecordsFrame.replyRecvPopDonation A.1.invExt hPop
   have F1 := F0.trans (RecordsFrame.receiveTransferCaps F0.invExt
     (by rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX; exact hX))
@@ -336,15 +304,13 @@ theorem RecordsStage.replyRecvTransferThenStoppedState
     have hX' := hX
     rw [replyRecvReplyTransfer_eq_receiveTransferCaps] at hX'
     rw [receiveTransferCaps_replyViews_eq hInvP hX', replyRecvPopDonation_replyViews_eq hI1 hPop]
-  obtain ⟨hQa, hRa, hEa⟩ := replyRecvAnswerCaller_receiveLegFacts answer (st := st) prevCaller tid
-    xs.capInfo hIp hQp hRp hEp
   have hIa := replyRecvAnswerCaller_preserves_objects_invExt answer st1p prevCaller xs.capInfo hIp
   have hBa : st.replyWaitersConsistent →
       (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo).replyWaitersConsistent := fun h =>
     SystemState.replyWaitersConsistent.of_views (replyRecvAnswerCaller_replyViews_eq _ _ _ _ hIp)
       (hBp h)
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a
-    at Ans hQa hRa hEa hIa hBa hTail
+    at Ans hIa hBa hTail
   rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hTail⟩
   · -- the receive's endpoint, read on the answered state, refused
     rw [hS]
@@ -354,40 +320,15 @@ theorem RecordsStage.replyRecvTransferThenStoppedState
     receiveReturnSchedContext_induct (fun a b => RecordsFrame a b) true st1a tid
       (RecordsFrame.refl Ans.invExt)
       (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid Ans.invExt)
-  obtain ⟨hQr, hRr, hEpR⟩ := receiveReturnSchedContext_receiveLegFacts true st1a tid hIa hQa hRa
   have hIr := receiveReturnSchedContext_objects_invExt true st1a tid hIa
   have hBr : st.replyWaitersConsistent →
       (receiveReturnSchedContext true st1a tid).replyWaitersConsistent := fun h =>
     SystemState.replyWaitersConsistent.of_views
       (receiveReturnSchedContext_replyViews_eq true st1a tid hIa) (hBa h)
-  have S2 := RecordsStep.endpointReceiveDualWithCapsOnCore (endpointId := epId)
-    (replyId := some rid) (c := c) FR.invExt hQr (fun x hx => by rw [hRr x hx]; exact ipcParked_ready)
-  have St2 : RecordsStage st (_root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore epId tid (some rid) c
-      (receiveReturnSchedContext true st1a tid)).1 :=
-    RecordsStage.of_step ((Ans.trans (.of_frame FR)).trans S2) fun h =>
-      endpointReceiveDualWithCapsOnCore_preserves_replyWaitersConsistent epId tid (some rid) c _
-        hIr (hBr h)
-        (by
-          intro v hv
-          obtain ⟨t, hT, rfl⟩ := tcb_of_replyViews hv
-          have hS := hRr t ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT)
-          simp only [TCB.replyView, TCB.blockingServer?, hS])
-        (by
-          intro ep s hE hH
-          refine ⟨fun hs => ?_, sendHead_serverFree hQr hE hH⟩
-          subst hs
-          obtain ⟨tcb, hT, hRd⟩ := hC
-          rcases (hQ epId ep s tcb (hEa epId ep (hEpR epId ep hE)) hT).2 hH with hS | hS <;>
-            rw [hRd] at hS <;> cases hS)
-  have hI2 := _root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) c _ hIr
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]; exact St2.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hI2))
-  rw [hV] at St2 hI2
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]; exact St2.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hI2))
-  rw [hS]
-  have H := RecordsFrame.replyRecvHolderDeschedule tid holder st2 hI2
-  exact St2.trans (.of_frame (H.trans (RecordsFrame.replyRecvNothingReceived _ _ _ _ H.invExt)))
+  have St1 : RecordsStage st (receiveReturnSchedContext true st1a tid) :=
+    RecordsStage.of_step (Ans.trans (.of_frame FR)) hBr
+  rw [hTail]
+  exact St1.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ _ _ _ hIr))
 
 /-- **The nothing-received state after a reply keeps the endpoint heads blocked
 and the caller `.ready`** (WS-SX SX36.1): the reply leg, the pop and the reply's
@@ -489,7 +430,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
         rw [hEq]
         refine replyRecvEntryRefusalTaint_induct (fun x => RecordsStage _ x)
           (fun _ _ x hx => RecordsStage.trans hx (applySyscallTaint_recordsStage _ _ _)) ?_
-        exact RecordsStage.replyRecvTransferStoppedState P1.deletes.1 (hR1 e tid hCur1)
+        exact RecordsStage.replyRecvTransferStoppedState P1.deletes.1
       · -- WS-SX SX36.1: the after-reply stop keeps the records
         obtain ⟨t, -, decoded', gate, rid, prev, badge, grant, -, hCt, -, -, -, -, hEq⟩ := hB
         rw [hCur1] at hCt
@@ -502,7 +443,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
         · rw [h0]; exact .refl _
         · rw [h1]; exact RecordsStage.replyTransferOnCoreChecked hR
         · rw [h2]
-          exact RecordsStage.replyRecvTransferThenStoppedState P1.deletes.1 (hR1 e tid hCur1)
+          exact RecordsStage.replyRecvTransferThenStoppedState P1.deletes.1
     have hFF : ∀ f, Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
           (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
           (cancelReceiveBusyReply ctx e

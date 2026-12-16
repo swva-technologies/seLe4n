@@ -1202,6 +1202,11 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.performFaultReceiveDelivered
   , `SeLe4n.Kernel.performFaultReceiveDonatingDelivered
   , `SeLe4n.Kernel.endpointReceiveTakeR
+  -- The take's proof forms over either receive leg's words (`rr`, `dn`,
+  -- `holder`, `rs`): the compiled take is `endpointReceiveTakePerform`, equal
+  -- to these where they succeed (`endpointReceiveTakeG_of_ok`).
+  , `SeLe4n.Kernel.endpointReceiveRendezvousGR
+  , `SeLe4n.Kernel.receiveRendezvousHandoffG
   , `SeLe4n.Kernel.endpointReply
   , `SeLe4n.Kernel.endpointReplyChecked
   , `SeLe4n.Kernel.endpointReplyRecv
@@ -1273,7 +1278,7 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.receiveCallTakeState
   -- A receive's take of a queued caller that links no reply (seL4
   -- `receiveIPC` without Grant/GrantReply or without a reply object): the
-  -- specification state of `receiveCallNoLinkTake_inPlace`, run as
+  -- specification state of its no-link arm, run as
   -- `performReceiveCallNoLinkDelivered` (`receiveCallNoLinkTake_delivered_ok`).
   , `SeLe4n.Kernel.receiveCallNoLinkTakeState
   , `SeLe4n.Kernel.faultSuspend

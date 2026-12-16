@@ -2352,7 +2352,7 @@ installed by a receive that dequeued nothing.
 The live arms already re-derived this same read three times inline (each one's
 `wokenSender?`), which is the shape that lets four copies drift apart; naming it
 once is the `signalDelivery` remedy applied to the receive. -/
-def receiveRendezvousSender? (st : SystemState) (endpointId : SeLe4n.ObjId) :
+@[inline] def receiveRendezvousSender? (st : SystemState) (endpointId : SeLe4n.ObjId) :
     Option SeLe4n.ThreadId :=
   (st.getEndpoint? endpointId).bind (·.sendQ.head)
 
@@ -2414,7 +2414,7 @@ request of the sender it dequeues (`blockedSenderCapRequest`), read from the
 pre-state, or `none` when it dequeues nothing or the sender asks for nothing.
 The WithCaps receives resolve and install exactly this (`receiveTransferCaps`),
 and `receiveInstallsCaps` is its `isSome`. -/
-def receiveCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId) :
+@[inline] def receiveCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match receiveRendezvousSender? st endpointId with
   | none => none
@@ -2507,7 +2507,7 @@ receive:
 * **No-sender block** (receiver → `.blockedOnReceive`): `replyId` is stashed on
   the now-blocked receiver (`pendingReceiveReply`) as the server-first reply
   object a later `Call` rendezvous links to; `none` clears any stale stash. -/
-def endpointReceiveDual (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+noncomputable def endpointReceiveDual (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     : Kernel SeLe4n.ThreadId :=
   fun st =>
@@ -2889,7 +2889,7 @@ WS-SM SM6.D (PR #827 review #3 fold): the reply leg consumes the answered
 caller↔Reply link atomically (see `endpointReply`), so the prior Reply object is
 freed *before* the receive leg runs — a server-supplied `replyId` naming the
 same object re-links it to the next caller (one-object reuse). -/
-def endpointReplyRecv
+noncomputable def endpointReplyRecv
     (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
     (replyTarget : SeLe4n.ThreadId)

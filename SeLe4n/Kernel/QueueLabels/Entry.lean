@@ -248,9 +248,8 @@ theorem QueueLabelsFrame.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
   exact F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived _ e ret? _ F4.invExt))
 
 /-- **A refused reply-receive blocks at most its server, on its endpoint**
-(WS-SX SX34): every leg it ran before it stopped is a frame but the receive,
-which blocks at most the server on the endpoint, whether it returned or
-refused (`QueueLabelsGrowFrame.endpointReceiveDualWithCapsOnCore`). -/
+(WS-SX SX34): every leg whose state it reports is a frame -- a refused receive
+leg reports the state the receive was handed -- and a frame grows no queue. -/
 theorem QueueLabelsGrowFrame.replyRecvTransferStoppedState {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat}
     {msg : IpcMessage} {grant : Bool} {core : CoreId} {st : SystemState}
@@ -274,7 +273,6 @@ theorem QueueLabelsGrowFrame.replyRecvTransferStoppedState {epId : SeLe4n.ObjId}
     (fun s t h => (QueueLabelsFrame.of_frame (receiveReturnSchedContext_induct
       (fun a b => RecordsFrame a b) true s t (RecordsFrame.refl h)
       (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS t h))).growAt tid epId)
-    (fun _ h => QueueLabelsGrowFrame.endpointReceiveDualWithCapsOnCore h)
     (fun s t h => (QueueLabelsFrame.of_frame (RecordsFrame.descheduleAtPlacement s t h)).growAt
       tid epId)
     (fun s t c h => (QueueLabelsFrame.of_frame
@@ -293,10 +291,9 @@ theorem QueueLabelsStage.replyRecvTransferStoppedState {ctx : LabelingContext}
     (endpointFlowGate_implies_eq ctx epId _ _ hGate).symm
 
 /-- **A reply-receive whose receive is read after its reply carries the
-waiters' labels where it stops** (WS-SX SX36.1): every leg before the receive
-is a frame, and the receive, where it ran, ran on the endpoint the read on the
-answered state admitted through its gate, so it blocks at most the server there,
-whose label is the endpoint's. -/
+waiters' labels where it stops** (WS-SX SX36.1): every leg whose state it
+reports is a frame -- a refused receive leg reports the state the receive was
+handed. -/
 theorem QueueLabelsStage.replyRecvTransferThenStoppedState {ctx : LabelingContext}
     {gate : SyscallGate} {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool} {c : CoreId}
@@ -337,25 +334,16 @@ theorem QueueLabelsStage.replyRecvTransferThenStoppedState {ctx : LabelingContex
     | none => exact .of_frame (RecordsFrame.stageDeliveredMessage st1p prevCaller xs.capInfo F3.invExt)
     | some o => exact QueueLabelsFrame.faultReplyApplyOnCore st1p prevCaller o F3.invExt
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at F4 hTail
-  rcases hTail with ⟨-, -, hS⟩ | ⟨epId, hEok, hTail⟩
+  rcases hTail with ⟨-, -, hS⟩ | ⟨epId, -, hS⟩
   · rw [hS]
     have F := F4.trans (.of_frame (RecordsFrame.replyRecvNothingReceived rs c ret? _ F4.invExt))
     exact ⟨F.stage, F.invExt⟩
+  rw [hS]
   have F5 := F4.trans (QueueLabelsFrame.of_frame (receiveReturnSchedContext_induct
     (fun a b => RecordsFrame a b) true st1a tid (RecordsFrame.refl F4.invExt)
     (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid F4.invExt)))
-  have G := (F5.growAt tid epId).trans
-    (QueueLabelsGrowFrame.endpointReceiveDualWithCapsOnCore (replyId := some rid) (c := c) F5.invExt)
-  have hL := (endpointFlowGate_implies_eq ctx epId _ _ (replyRecvReceiveEndpoint_flow hEok)).symm
-  suffices hG : QueueLabelsGrowFrame tid epId st s from ⟨hG.stage hL, hG.invExt⟩
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hRv, hS | ⟨sc, holder, -, hS⟩⟩
-  · rw [hS]
-    exact G.thenFrame (.of_frame (RecordsFrame.replyRecvNothingReceived rs c ret? _ G.invExt))
-  · rw [hRv] at G; rw [hS]
-    exact G.thenFrame (.of_frame (RecordsFrame.replyRecvNothingReceived rs c ret? _ G.invExt))
-  · rw [hRv] at G; rw [hS]
-    have H := RecordsFrame.replyRecvHolderDeschedule tid holder st2 G.invExt
-    exact G.thenFrame (.of_frame (H.trans (RecordsFrame.replyRecvNothingReceived rs c ret? _ H.invExt)))
+  have F := F5.trans (.of_frame (RecordsFrame.replyRecvNothingReceived rs c ret? _ F5.invExt))
+  exact ⟨F.stage, F.invExt⟩
 
 /-- **The state a refusal of the checked entry reports carries the waiters'
 labels** (WS-SX SX34): the state itself, its busy reply's holder cancelled, or

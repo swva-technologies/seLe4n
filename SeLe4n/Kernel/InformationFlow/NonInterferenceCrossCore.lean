@@ -1150,7 +1150,7 @@ state: the executing core the wait blocks on and the donation's where the
 notification holds a word (`waitDonationCores`) — the run segment of the arm's
 scheduler footprint.  A blocked wait's return writes no observable slot
 (`maybeReturnSchedContext_confinedToCores`), so it adds no core. -/
-def waitArmWriteSet (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+noncomputable def waitArmWriteSet (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) : List CoreId :=
   executingCore :: waitDonationCores st (some n) tid
 

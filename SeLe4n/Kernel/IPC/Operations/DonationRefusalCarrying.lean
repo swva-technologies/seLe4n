@@ -400,7 +400,7 @@ section CallDonation
 /-- `storeDonationFramePush`: the frame pushed, then the old head linked up to
 it; the self-push check refuses on the state handed in, and the old head's
 lookup on the state after the frame's store. -/
-def storeDonationFramePushR (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.ReplyId)
+noncomputable def storeDonationFramePushR (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.ReplyId)
     (pushReply : Reply) (oldHead? : Option SeLe4n.ReplyId) : RefusalCarryingStep := fun st =>
   if oldHead? == some pushRid then .error (.invalidArgument 0, st) else
   let st1 := st.withObjectStored pushRid.toObjId
@@ -424,9 +424,9 @@ theorem storeDonationFramePushR_eq (scId : SeLe4n.SchedContextId) (pushRid : SeL
 /-- `donateSchedContext` (seL4-MCS's `schedContext_donate` with the reply
 frame's push): its checks, the admission (`donationPushRefusal?`) among them,
 refuse on the state handed in; the frame push's and the two thread lookups'
-defensive checks after the stores carry the state the stores reached, and on a
-well-formed object table they never refuse (`donateSchedContextR_stops_at_entry`). -/
-def donateSchedContextR (clientTid serverTid : SeLe4n.ThreadId)
+defensive checks after the stores carry the state the stores reached.  It is
+a proof form: the compiled donation is written in place. -/
+noncomputable def donateSchedContextR (clientTid serverTid : SeLe4n.ThreadId)
     (clientScId : SeLe4n.SchedContextId) : RefusalCarryingStep := fun st =>
   match st.getSchedContext? clientScId with
   | some sc =>
@@ -572,85 +572,6 @@ theorem storeDonationFramePushR_admitted {S : SystemState} {scId : SeLe4n.SchedC
       rw [hKA _ hk] at this
       exact hk _ this
     rw [withObjectStored_get_eq hInvA, if_neg (Ne.symm hOk), hKA k hk]
-
-/-- **The donation, admitted, refuses only on the state handed in** (WS-SX
-SX34): on a well-formed object table, every refusal of `donateSchedContextR` is
-one of its checks before the first store -- the admission
-(`donationPushRefusal?`) among them -- so a refused donation reports the state
-it was handed and writes nothing.  The lookups after the stores are defensive
-checks that cannot refuse here: the stores write a context, Replies and the
-donor's TCB, at keys holding no thread but the donor's. -/
-theorem donateSchedContextR_stops_at_entry {clientTid serverTid : SeLe4n.ThreadId}
-    {clientScId : SeLe4n.SchedContextId} {st st' : SystemState} {e : KernelError}
-    (hInv : st.objects.invExt)
-    (h : donateSchedContextR clientTid serverTid clientScId st = .error (e, st')) : st' = st := by
-  unfold donateSchedContextR at h
-  split at h
-  case h_2 => cases h; rfl
-  rename_i sc hSc
-  split at h
-  · cases h; rfl
-  split at h
-  · cases h; rfl
-  rename_i donor hD
-  split at h
-  · cases h; rfl
-  rename_i pushRid pr hPF
-  split at h
-  · cases h; rfl
-  rename_i hAd
-  exfalso
-  obtain ⟨hNe, hOld, hS⟩ := donationPushRefusal?_none_facts hAd
-  obtain ⟨-, hPR, -⟩ := donationPushFrame?_ok st donor pushRid pr hPF
-  have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
-  have hPRO := (SystemState.getReply?_eq_some_iff _ _ _).mp hPR
-  have hDO := lookupTcb_some_objects st clientTid donor hD
-  have hDNR := lookupTcb_some_not_reserved st clientTid donor hD
-  obtain ⟨srv, hSL⟩ := Option.isSome_iff_exists.mp hS
-  have hSO := lookupTcb_some_objects st serverTid srv hSL
-  have hSNR := lookupTcb_some_not_reserved st serverTid srv hSL
-  dsimp only at h
-  generalize hS1 : st.withObjectStored clientScId.toObjId (.schedContext
-    { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some serverTid),
-              scReply := some pushRid }) = S1 at h
-  have hInv1 : S1.objects.invExt := hS1 ▸ SystemState.withObjectStored_preserves_objects_invExt _ _ _ hInv
-  have hK1 : ∀ k, k ≠ clientScId.toObjId → S1.objects[k]? = st.objects[k]? := fun k hk => by
-    rw [← hS1, withObjectStored_get_eq hInv, if_neg hk]
-  have hPR1 : S1.objects[pushRid.toObjId]? = some (.reply pr) :=
-    (hK1 _ (objKey_ne_of_kinds hPRO hScO (by simp [KernelObject.objectType]))).trans hPRO
-  have hOld1 : ∀ old, sc.scReply = some old → (S1.getReply? old).isSome = true := by
-    intro old hO
-    obtain ⟨oR, hOR⟩ := Option.isSome_iff_exists.mp (hOld old hO)
-    have hOO := (SystemState.getReply?_eq_some_iff _ _ _).mp hOR
-    have hOO1 := (hK1 _ (objKey_ne_of_kinds hOO hScO (by simp [KernelObject.objectType]))).trans hOO
-    rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hOO1]; rfl
-  obtain ⟨S2, hP, hInv2, hK2⟩ := storeDonationFramePushR_admitted (scId := clientScId)
-    (pushReply := pr) hInv1 hPR1 hNe hOld1
-  rw [hP] at h
-  dsimp only at h
-  have hNotReply : ∀ {k t}, st.objects[k]? = some (KernelObject.tcb t) →
-      k ≠ clientScId.toObjId ∧ ∀ r, S1.objects[k]? ≠ some (KernelObject.reply r) := by
-    intro k t hk
-    have hne := objKey_ne_of_kinds hk hScO (by simp [KernelObject.objectType])
-    refine ⟨hne, fun r hr => ?_⟩
-    rw [hK1 _ hne, hk] at hr; cases hr
-  have hD2 : S2.objects[clientTid.toObjId]? = some (.tcb donor) := by
-    obtain ⟨hne, hnr⟩ := hNotReply hDO
-    rw [hK2 _ hnr, hK1 _ hne, hDO]
-  rw [lookupTcb_of_objects_of_not_reserved S2 clientTid donor hD2 hDNR] at h
-  dsimp only at h
-  generalize hS3 : S2.withObjectStored clientTid.toObjId (.tcb
-    { donor with scBindingScCode := 0, scBindingOwnerCode := 0 }) = S3 at h
-  obtain ⟨x, hX⟩ : ∃ x, S3.objects[serverTid.toObjId]? = some (.tcb x) := by
-    rw [← hS3, withObjectStored_get_eq hInv2]
-    by_cases hE : serverTid.toObjId = clientTid.toObjId
-    · rw [if_pos hE]; exact ⟨_, rfl⟩
-    · rw [if_neg hE]
-      obtain ⟨hne, hnr⟩ := hNotReply hSO
-      rw [hK2 _ hnr, hK1 _ hne, hSO]; exact ⟨_, rfl⟩
-  rw [lookupTcb_of_objects_of_not_reserved S3 serverTid x hX hSNR] at h
-  cases h
-
 
 /-- A key that holds no thread holds none after a store of anything but a thread. -/
 theorem withObjectStored_noTcb {S : SystemState} (hInv : S.objects.invExt) {id k : SeLe4n.ObjId}
@@ -846,7 +767,7 @@ holds none and the caller holds one, the replenishments migrated between their
 homes): the context it donates is the one its own guard matched, read before
 the donation writes, so the state handed in is not read after it.  Its only
 refusals are the donation's. -/
-def applyCallDonationOnCoreR (callerVtid receiverVtid : SeLe4n.ValidThreadId)
+noncomputable def applyCallDonationOnCoreR (callerVtid receiverVtid : SeLe4n.ValidThreadId)
     (donorHome doneeHome : Concurrency.CoreId) : RefusalCarryingStep := fun st =>
   match lookupTcb st receiverVtid.val with
   | none => .ok st
@@ -877,7 +798,7 @@ theorem applyCallDonationOnCoreR_eq (callerVtid receiverVtid : SeLe4n.ValidThrea
 /-- `applyRendezvousCallDonation` (the dequeued caller's context handed to the
 receiver, each thread's home core read on the state handed in): the sentinel
 refuses on the state handed in. -/
-def applyRendezvousCallDonationR (receiver donor : SeLe4n.ThreadId) : RefusalCarryingStep :=
+noncomputable def applyRendezvousCallDonationR (receiver donor : SeLe4n.ThreadId) : RefusalCarryingStep :=
   fun st =>
     match donor.toValid?, receiver.toValid? with
     | some donorV, some receiverV =>
@@ -916,21 +837,6 @@ theorem donationPushRefusal?_eq_none_of_ok {clientTid serverTid : SeLe4n.ThreadI
     rename_i hAd
     exact ⟨sc, donor, pushRid, pr, hSc, hD, hPF, hAd⟩
   · cases h
-
-/-- The rendezvous donation, refusal-carrying, refuses only on the state handed
-in where the object table is well formed (`donateSchedContextR_stops_at_entry`):
-the sentinel refusal and every check of the donation precede its first store. -/
-theorem applyRendezvousCallDonationR_stops_at_entry {receiver donor : SeLe4n.ThreadId}
-    {st st' : SystemState} {e : KernelError} (hInv : st.objects.invExt)
-    (h : applyRendezvousCallDonationR receiver donor st = .error (e, st')) : st' = st := by
-  unfold applyRendezvousCallDonationR at h
-  split at h
-  · unfold applyCallDonationOnCoreR at h
-    repeat' (first | (cases h; done) | split at h)
-    all_goals first
-      | (cases h; rfl)
-      | (rename_i hD; cases h; exact donateSchedContextR_stops_at_entry hInv hD)
-  · cases h; rfl
 
 end CallDonation
 

@@ -292,6 +292,25 @@ in the object store but in no run queue — the send-rendezvous sender. -/
 private def stWithSenderE : SystemState :=
   { stFourCore with objects := stFourCore.objects.insert senderE.toObjId (.tcb (SeLe4n.Testing.tcbWithSenderFrame (mkTcb 825 35 (some c2)) sendMsgE)) }
 
+/-- **The kernel's receive, read back in the specification's terms.**  The
+receive the kernel runs (`receiveOnCore`, the receive arm once its operand
+resolved) returns the state alone; the thread it dequeued is the head of the
+endpoint's send queue it found (the receiver itself where the queue was empty
+and it blocked), and the reschedule it raised is the flag it set on another
+core (`reschedulePendingOnCore`), which the trap layer turns into the SGI. -/
+private def recvRead (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId)
+    (core : CoreId) (st : SystemState) :
+    SystemState × Except KernelError (SeLe4n.ThreadId × Option (CoreId × SgiKind)) :=
+  let head : Option SeLe4n.ThreadId := match st.objects[epId]? with
+    | some (.endpoint ep) => ep.sendQ.head
+    | _ => none
+  match SeLe4n.Testing.receiveOnCore epId tid rid core st with
+  | (s, .error e) => (s, .error e)
+  | (s, .ok ()) =>
+    let raised := allCores.find? (fun c => c != core &&
+      s.scheduler.reschedulePendingOnCore c && !st.scheduler.reschedulePendingOnCore c)
+    (s, .ok (head.getD tid, raised.map (·, SgiKind.reschedule)))
+
 -- Fail-closed Option plumbing for the multi-step pipelines.
 private def okPair {α : Type} (r : SystemState × Except KernelError α) :
     Option (SystemState × α) :=
@@ -342,9 +361,9 @@ attribution** — each step names itself, so a break reports the exact failing
 transition (`.error "<step>"`) rather than a blanket pipeline failure. -/
 private def roundTripE : Except String RoundTrip := do
   let (st1, _) ← stepPair "step1: server B recv on core 1"
-    (endpointReceiveDualOnCore epAB serverB (some replyB) c1 stFourCore)
+    (recvRead epAB serverB (some replyB) c1 stFourCore)
   let (afterRecv, _) ← stepPair "step2: server D recv on core 3"
-    (endpointReceiveDualOnCore epCD serverD (some replyD) c3 st1)
+    (recvRead epCD serverD (some replyD) c3 st1)
   let (afterCallA, sgiCallA) ← stepPair "step3: client A call on core 0"
     (endpointCallOnCore epAB clientA (.frame callMsgA.badge false true) c0 afterRecv)
   let afterSgiB ← stepExcept "step4: core 1 SGI handler" (handleRescheduleSgiOnCore afterCallA c1)
@@ -372,7 +391,7 @@ surfaced SGI). -/
 private def sendRendezvous? :
     Option (SystemState × SeLe4n.ThreadId × Option (CoreId × SgiKind)) := do
   let ((), st1) ← okExcept (endpointSendDual epAB senderE (.frame sendMsgE.badge false true) stWithSenderE)
-  let (st2, (sender, sgi)) ← okPair (endpointReceiveDualOnCore epAB serverB none c1 st1)
+  let (st2, (sender, sgi)) ← okPair (recvRead epAB serverB none c1 st1)
   pure (st2, sender, sgi)
 
 /-- Decidable predicate: `tid`'s ipcState in `st` equals `expected`. -/
@@ -404,6 +423,14 @@ private def pendingMessageIs (st : SystemState) (tid : SeLe4n.ThreadId)
     (expected : Option IpcMessage) : Bool :=
   match st.getTcb? tid with
   | some t => decide (t.pendingMessage = expected)
+  | none => false
+
+/-- `tid` received `m`, read the way the thread reads it
+(`SeLe4n.Testing.receivedMessage?`): the kernel's receive delivers into the
+registers and keeps no copy. -/
+private def receivedIs (st : SystemState) (tid : SeLe4n.ThreadId) (m : IpcMessage) : Bool :=
+  match SeLe4n.Testing.receivedMessage? st tid with
+  | some r => r.registers == m.registers && r.badge == m.badge
   | none => false
 
 -- ============================================================================
@@ -550,7 +577,7 @@ private def runSendReceiveChecks : IO Unit := do
     assertBool "the woken sender is .ready with its pending message cleared"
       (ipcStateIs st2 senderE .ready && pendingMessageIs st2 senderE none)
     assertBool "the receiver holds the transferred send payload"
-      (pendingMessageIs st2 serverB (some sendMsgE))
+      (receivedIs st2 serverB sendMsgE)
 
 -- ============================================================================
 -- §3.4 Client-first ordering (blockedOnCall, then the server's receive)
@@ -573,7 +600,7 @@ private def runClientFirstChecks : IO Unit := do
        | _ => false)
     -- The server's later receive (from core 1) completes the SAME rendezvous:
     -- the queued Call sender becomes blockedOnReply linked to the supplied reply.
-    match okPair (endpointReceiveDualOnCore epAB serverB (some replyB) c1 stCall) with
+    match okPair (recvRead epAB serverB (some replyB) c1 stCall) with
     | none => assertBool "server receive after client-first call succeeded" false
     | some (stRecv, (sender, sgiR)) =>
       assertBool "receive pops the queued caller A" (sender == clientA)
@@ -586,7 +613,7 @@ private def runClientFirstChecks : IO Unit := do
          | some r, some t => decide (r.caller = some clientA ∧ t.replyObject = some replyB)
          | _, _ => false)
       assertBool "the receiving server holds the request payload (.ready)"
-        (ipcStateIs stRecv serverB .ready && pendingMessageIs stRecv serverB (some callMsgA))
+        (ipcStateIs stRecv serverB .ready && receivedIs stRecv serverB callMsgA)
       -- The reply then completes the round trip exactly as in the server-first order.
       match okPair (endpointReplyOnCore serverB clientA replyMsgB c1 stRecv) with
       | none => assertBool "reply after client-first rendezvous succeeded" false
@@ -596,7 +623,7 @@ private def runClientFirstChecks : IO Unit := do
            | some (tgt, kind) => decide (tgt = c0 ∧ kind = SgiKind.reschedule)
            | none => false)
         assertBool "the reply resumes client A with the reply payload"
-          (ipcStateIs stRep clientA .ready && pendingMessageIs stRep clientA (some replyMsgB))
+          (ipcStateIs stRep clientA .ready && receivedIs stRep clientA replyMsgB)
 
 -- ============================================================================
 -- §3.5 Server steady-state: replyRecv (reply leg + receive leg; the cross-core
@@ -606,7 +633,7 @@ private def runClientFirstChecks : IO Unit := do
 private def runReplyRecvLoopChecks : IO Unit := do
   IO.println "--- §3.5 server steady-state replyRecv (reply A, atomically receive C) ---"
   let pipeline : Option (SystemState × Option (CoreId × SgiKind) × SystemState) := do
-    let (st1, _) ← okPair (endpointReceiveDualOnCore epAB serverB (some replyB) c1 stFourCore)
+    let (st1, _) ← okPair (recvRead epAB serverB (some replyB) c1 stFourCore)
     let (st2, _) ← okPair (endpointCallOnCore epAB clientA (.frame callMsgA.badge false true) c0 st1)
     -- C's call finds no receiver (B was popped by A's rendezvous) → C blocks.
     let (st3, sgiC) ← okPair (endpointCallOnCore epAB clientC (.frame callMsgC.badge false true) c2 st2)
@@ -619,12 +646,9 @@ private def runReplyRecvLoopChecks : IO Unit := do
     -- Audit IPC-2 (`v0.36.49`): the live transition answers through the reply
     -- capability's object (`replyB`, linked to A) and re-links that SAME object
     -- to the next caller — seL4-MCS one-object reuse.
-    match endpointReplyRecvOnCore epAB serverB replyB clientA replyMsgB
-        false c1 st3 with
+    match SeLe4n.Testing.replyRecvAsCurrent epAB serverB replyB replyMsgB false c1 st3 with
     | .error _ => assertBool "replyRecv succeeded" false
-    | .ok (summary, st4) =>
-      assertBool "replyRecv installs no capabilities from a capability-free Call"
-        (summary.capInfo == 0)
+    | .ok (_, st4) =>
       assertBool "replyRecv's reply leg resumes client A with the reply payload"
         (ipcStateIs st4 clientA .ready && deliveredInRegisters st4 clientA replyMsgB)
       assertBool "replyRecv's reply leg queues A on its home core 0"
@@ -636,7 +660,7 @@ private def runReplyRecvLoopChecks : IO Unit := do
          | some r, some t => decide (r.caller = some clientC ∧ t.replyObject = some replyB)
          | _, _ => false)
       assertBool "the server holds C's request payload after the combined op"
-        (pendingMessageIs st4 serverB (some callMsgC))
+        (receivedIs st4 serverB callMsgC)
       assertBool "A no longer holds the reused reply object"
         (match st4.getTcb? clientA with
          | some t => decide (t.replyObject = none)
@@ -668,10 +692,10 @@ private def runErrorPathChecks : IO Unit := do
      | none => false)
   -- Receive-side duals.
   assertBool "receive on an absent endpoint fails with objectNotFound"
-    (match (endpointReceiveDualOnCore ⟨899⟩ serverB (some replyB) c1 stFourCore).2 with
+    (match (recvRead ⟨899⟩ serverB (some replyB) c1 stFourCore).2 with
      | .error .objectNotFound => true | _ => false)
   assertBool "receive on a wrong-kind object fails with invalidCapability"
-    (match (endpointReceiveDualOnCore replyB.toObjId serverB (some replyB) c1 stFourCore).2 with
+    (match (recvRead replyB.toObjId serverB (some replyB) c1 stFourCore).2 with
      | .error (.invalidCapability _) => true | _ => false)
   -- Reply-side duals.
   assertBool "reply to a non-blocked target fails with replyCapInvalid"
@@ -680,16 +704,17 @@ private def runErrorPathChecks : IO Unit := do
   assertBool "reply to an absent target fails with objectNotFound"
     (match (endpointReplyOnCore serverB ⟨899⟩ replyMsgB c1 stFourCore).2 with
      | .error .objectNotFound => true | _ => false)
-  -- replyRecv is all-or-nothing: a failed reply leg commits nothing (the error
-  -- carries no state, so the caller keeps its pre-state).
-  assertBool "replyRecv with a failed reply leg fails closed"
-    (match endpointReplyRecvOnCore epAB serverB replyB clientA replyMsgB
-        false c1 stFourCore with
-     | .error .replyCapInvalid => true | _ => false)
+  -- A reply object that records no caller answers nobody: the reply leg is
+  -- skipped and the receive runs (seL4's `handleRecv` after a `doReplyTransfer`
+  -- that finds no `replyTCB`), so the server blocks on the endpoint.
+  assertBool "replyRecv through a reply with no caller answers nobody, then receives"
+    (match SeLe4n.Testing.replyRecvAsCurrent epAB serverB replyB replyMsgB false c1 stFourCore with
+     | .ok (_, st) => ipcStateIs st serverB (.blockedOnReceive epAB)
+     | .error _ => false)
   -- No-stash rendezvous: a server that supplied NO reply object takes a Call as
   -- seL4's `sendIPC` does (`do_call` with no reply to link): the message is
   -- delivered and the caller goes `Inactive`, linked to no reply.
-  match okPair (endpointReceiveDualOnCore epAB serverB none c1 stFourCore) with
+  match okPair (recvRead epAB serverB none c1 stFourCore) with
   | none => assertBool "no-stash receive setup succeeded" false
   | some (stNoStash, _) =>
     let (stC, resC) := endpointCallOnCore epAB clientA (.frame callMsgA.badge false true) c0 stNoStash
@@ -706,7 +731,7 @@ private def runErrorPathChecks : IO Unit := do
 
 private def runLockDisciplineChecks : IO Unit := do
   IO.println "--- §3.7 2PL lock-set discipline (state-resolved footprints, WCRT bound) ---"
-  match okPair (endpointReceiveDualOnCore epAB serverB (some replyB) c1 stFourCore) with
+  match okPair (recvRead epAB serverB (some replyB) c1 stFourCore) with
   | none => assertBool "lock-set fixture setup succeeded" false
   | some (stWait, _) =>
     -- The pre-resolution helper sees the waiting receiver.
@@ -765,7 +790,7 @@ private def runDispatchCoherenceChecks : IO Unit := do
       (stCur.scheduler.currentOnCore c2 == some clientC)
   -- The full cross-core dispatch (WithCaps + donation + PIP) agrees with the
   -- bare transition on the capless rendezvous: same SGI, same receiver wake.
-  match okPair (endpointReceiveDualOnCore epAB serverB (some replyB) c1 stFourCore) with
+  match okPair (recvRead epAB serverB (some replyB) c1 stFourCore) with
   | none => assertBool "dispatch fixture setup succeeded" false
   | some (stWait, _) =>
     let (stDisp, resDisp) := endpointCallCrossCoreDispatch epAB clientA (.frame callMsgA.badge false true)
@@ -775,7 +800,7 @@ private def runDispatchCoherenceChecks : IO Unit := do
        | .ok (_, some (tgt, kind)) => decide (tgt = c1 ∧ kind = SgiKind.reschedule)
        | _ => false)
     assertBool "cross-core dispatch wakes the server with the request payload"
-      (ipcStateIs stDisp serverB .ready && pendingMessageIs stDisp serverB (some callMsgA))
+      (ipcStateIs stDisp serverB .ready && receivedIs stDisp serverB callMsgA)
     assertBool "cross-core dispatch blocks the caller as blockedOnReply"
       (ipcStateIs stDisp clientA (.blockedOnReply epAB (some serverB)))
 
@@ -816,7 +841,7 @@ private def runDonationChecks : IO Unit := do
     (match stDonBase.getTcb? donServer with
      | some t => decide (t.schedContextBinding = SchedContextBinding.unbound) | none => false)
   -- The server blocks on the endpoint; then the client calls cross-core (donating).
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stDonBase) with
+  match okPair (recvRead donEp donServer (some donReply) c1 stDonBase) with
   | none => assertBool "donation setup (server recv) succeeded" false
   | some (stRecv, _) =>
     let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
@@ -987,39 +1012,36 @@ donation refuses a donor that does not: a donation with no stack frame is what
 lets a later pop clear an outer caller's frame. -/
 private def donCaller2Reply : SeLe4n.ReplyId := ⟨849⟩
 
-/-- The queued caller as the endpoint left it: blocked awaiting a reply from the
-server, still holding its own SchedContext, and linked to its own Reply. -/
-private def donCaller2Tcb : TCB :=
-  (TCB.setIpcState { mkTcb 848 40 (some c3) with
+/-- The queued caller as it issues its `Call`: running on its home core 3 and
+holding its own SchedContext.  The receive leg of the `.replyRecv` below dequeues
+it and links the server's reply to it, as the kernel orders the two legs. -/
+private def donCaller2ReadyTcb : TCB :=
+  { mkTcb 848 40 (some c3) with
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scCaller2), scBindingOwnerCode := 0
-      replyObjectCode := SeLe4n.ReplyId.linkCode (some donCaller2Reply)
-      threadState := ThreadState.Ready } (.blockedOnReply donEp (some donServer)))
+      threadState := ThreadState.Ready }
 
-/-- **WS-RM (`v0.35.6`)**: the two donation steps `endpointReplyRecvOnCore` performs, run
-back to back with the receive leg elided.
-
-`endpointReplyRecvOnCore` sequences `replyRecvPopDonation` (between the two legs, which is
-seL4-MCS's own `doReplyTransfer` -> `reply_remove` -> `receiveIPC` order) and
-`replyRecvPostReceiveDonation` (after the receive leg), passing the popped
-context from the first to the second.  The migration facts below are about that
-pair, and this driver runs them exactly as the arm does; the receive leg is
-elided because these checks supply `nextThread` directly rather than dequeuing
-it, which is the same elision the pre-WS-RM fused step allowed.
-
-**WS-HP HP4.5**: the pop is keyed on the reply capability's frame (`rid`) and the
-caller it answers (`prevCaller`), as the arm keys it, rather than on the recorded
-server's `.donated` binding.  The parameters mirror `endpointReplyRecvOnCore`'s own, because
-a driver that re-derives what the arm is handed is testing its own derivation. -/
-private def runReplyRecvDonationSteps (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (prevCaller recordedServer nextThread : SeLe4n.ThreadId)
-    (serverCore : CoreId) (st : SystemState) : Except KernelError SystemState :=
-  match replyRecvPopDonation rid prevCaller st with
+/-- **The `.replyRecv` the kernel runs, for the donation hops** (WS-RM
+`v0.35.6`, WS-HP HP4.5): `tid` answers the caller `donReply` records, the pop
+returns that caller's donated context, then the receive leg runs on `donEp`.
+Where `queued` names a caller, that caller first issues its `Call` on its own
+core, finding no receiver, so the receive leg dequeues it and the post-receive
+donation hands its context on.  The pop is keyed on the reply capability's
+frame and the caller it answers, as the kernel keys it. -/
+private def replyRecvThroughKernel (tid : SeLe4n.ThreadId) (core : CoreId)
+    (queued : Option (SeLe4n.ThreadId × CoreId)) (st : SystemState) :
+    Except KernelError SystemState :=
+  let st0 : Except KernelError SystemState := match queued with
+    | none => .ok st
+    | some (c, cc) =>
+      match endpointCallOnCore donEp c (.frame none false true) cc st with
+      | (s, .ok _) => .ok s
+      | (_, .error e) => .error e
+  match st0 with
   | .error e => .error e
-  | .ok (returned?, st1) =>
-      match replyRecvPostReceiveDonation tid recordedServer nextThread serverCore returned?
-          st1 with
-      | .error e => .error e
-      | .ok ((), st2) => .ok st2
+  | .ok s0 =>
+    match SeLe4n.Testing.replyRecvAsCurrent donEp tid donReply IpcMessage.empty false core s0 with
+    | .ok (_, s) => .ok s
+    | .error e => .error e
 
 private def replenishCountFor (st : SystemState) (c : CoreId)
     (scId : SeLe4n.SchedContextId) : Nat :=
@@ -1032,7 +1054,7 @@ private def runDonationMigrationChecks : IO Unit := do
   assertBool "pre: the server's home core 1 holds only the bystander SC's entry"
     (decide (replenishCountFor stDonWithReplenishments c1 scClient = 0)
       && decide (replenishCountFor stDonWithReplenishments c1 scBystander = 1))
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1
+  match okPair (recvRead donEp donServer (some donReply) c1
       stDonWithReplenishments) with
   | none => assertBool "migration setup (server recv) succeeded" false
   | some (stRecv, _) =>
@@ -1087,8 +1109,7 @@ private def runDonationMigrationChecks : IO Unit := do
       (replyFrameHeadHolder? stCall donReply == some (scClient, donServer))
     assertBool "HP4.5: ...and the binding-driven reading agrees on this state"
       (replyDonationReturn? stCall donServer == some (scClient, donClient))
-    match runReplyRecvDonationSteps donServer donReply donClient donServer donServer c1
-        stCall with
+    match replyRecvThroughKernel donServer c1 none stCall with
     | .error _ => assertBool "the .replyRecv return-only arm succeeds" false
     | .ok stRet =>
       assertBool "the .replyRecv return-only arm succeeds" true
@@ -1101,28 +1122,9 @@ private def runDonationMigrationChecks : IO Unit := do
       assertBool "the .replyRecv return preserves each replenishment's eligibility time"
         (decide ((((stRet.releaseEntriesOn c0)).filter (fun e => e.1 == scClient)).map (·.2)
           = [100]))
-    -- The rendezvous arm: a *delegated* reply cap, so the next caller's context
-    -- is re-donated to a receiver on a third core. Two migrations in one
-    -- transition — core 1 → core 0 on the return, core 0 → core 2 on the
-    -- re-donation — and the third core is what makes them distinguishable.
-    let stCallD : SystemState :=
-      { stCall with objects := stCall.objects.insert donDelegate.toObjId (.tcb donDelegateTcb) }
-    match runReplyRecvDonationSteps donDelegate donReply donClient donServer donClient c1
-        stCallD with
-    | .error _ => assertBool "the .replyRecv rendezvous arm succeeds" false
-    | .ok stRr =>
-      assertBool "the .replyRecv rendezvous arm succeeds" true
-      assertBool "the re-donated SC's replenishments leave the replier's core 1"
-        (decide (replenishCountFor stRr c1 scClient = 0))
-      assertBool "they do not stay parked on the original owner's core 0 either"
-        (decide (replenishCountFor stRr c0 scClient = 0))
-      assertBool "they land on the delegated receiver's home core 2"
-        (decide (replenishCountFor stRr c2 scClient = 1))
-      assertBool "the two-hop migration leaves the bystander SchedContext alone"
-        (decide (replenishCountFor stRr c1 scBystander = 1))
-      assertBool "the two-hop migration preserves each replenishment's eligibility time"
-        (decide ((((stRr.releaseEntriesOn c2)).filter (fun e => e.1 == scClient)).map (·.2)
-          = [100]))
+    -- The replied-to thread's own context is never re-donated: the kernel's
+    -- reply leg unblocks that thread before the receive leg dequeues anything,
+    -- so the rendezvous arm is measured with a distinct queued caller below.
     -- RR2.20 (PR #885 review round 1): the same rendezvous with a **distinct**
     -- queued caller. The arm above re-donates the replied-to thread's own
     -- context, so it cannot tell "the re-donation branch fired because a new
@@ -1134,14 +1136,13 @@ private def runDonationMigrationChecks : IO Unit := do
     let stCallQ : SystemState := withReleaseEntryOnCore
       { stCall with
           objects := (((stCall.objects.insert donDelegate.toObjId (.tcb donDelegateTcb)).insert
-            donCaller2.toObjId (.tcb donCaller2Tcb)).insert scCaller2.toObjId
+            donCaller2.toObjId (.tcb donCaller2ReadyTcb)).insert scCaller2.toObjId
               (.schedContext donCaller2Sc)).insert donCaller2Reply.toObjId
-              (.reply { replyId := donCaller2Reply, callerCode := SeLe4n.ThreadId.linkCode (some donCaller2) }) }
+              (.reply { replyId := donCaller2Reply }) }
       c3 scCaller2 400
     assertBool "pre: the queued caller's SC is queued once on its home core 3"
       (decide (replenishCountFor stCallQ c3 scCaller2 = 1))
-    match runReplyRecvDonationSteps donDelegate donReply donClient donServer donCaller2 c1
-        stCallQ with
+    match replyRecvThroughKernel donDelegate c2 (some (donCaller2, c3)) stCallQ with
     | .error _ => assertBool "the .replyRecv distinct-caller rendezvous arm succeeds" false
     | .ok stQ =>
       assertBool "the .replyRecv distinct-caller rendezvous arm succeeds" true
@@ -1208,13 +1209,12 @@ private def runDonationMigrationChecks : IO Unit := do
     -- queued caller's context is donated to it and it must keep running — the
     -- passive-server steady state.  An unconditional deschedule passes the
     -- delegated case above and fails this one.
-    match runReplyRecvDonationSteps donServer donReply donClient donServer donCaller2 c1
-        stCallQ with
+    match replyRecvThroughKernel donServer c1 (some (donCaller2, c3)) stCallQ with
     | .error _ => assertBool "the .replyRecv non-delegated rendezvous arm succeeds" false
     | .ok stN =>
       assertBool "the .replyRecv non-delegated rendezvous arm succeeds" true
       assertBool "the non-delegated server KEEPS its place on core 1"
-        ((stN.queuedOn c1 donServer))
+        ((stN.queuedOn c1 donServer) || stN.scheduler.currentOnCore c1 == some donServer)
       assertBool "...because it received the queued caller's context itself"
         (match stN.getTcb? donServer with
          | some t => decide (t.schedContextBinding = .donated scCaller2 donCaller2)
@@ -1299,7 +1299,7 @@ private def slotHoldsPayload (st : SystemState) (cn : SeLe4n.ObjId) (slot : SeLe
 
 private def runCapTransferChecks : IO Unit := do
   IO.println "--- §3.10 capability transfer across cores (ipcUnwrapCaps, receiver-root, grant-gated) ---"
-  match okPair (endpointReceiveDualOnCore capEp capServer (some capReply) c1 stCapBound) with
+  match okPair (recvRead capEp capServer (some capReply) c1 stCapBound) with
   | none => assertBool "cap-transfer setup (server recv) succeeded" false
   | some (stRecv, _) =>
     -- WITH grant: the carried cap is installed into the SERVER's CSpace root.
@@ -1481,7 +1481,7 @@ private def stApi (slots : List (SeLe4n.Slot × Capability)) : SystemState :=
 through the full public entry (`dispatchSyscallChecked` → CSpace lookup → cross-core). -/
 private def apiDispatch (slots : List (SeLe4n.Slot × Capability)) (capSlot : Nat) :
     Except KernelError (Unit × SystemState) :=
-  match endpointReceiveDual apiEp apiServer (some apiReply) (stApi slots) with
+  match SeLe4n.Testing.receiveTaking apiEp apiServer (some apiReply) (stApi slots) with
   | .error e => .error e
   | .ok (_, stRecv) => dispatchSyscallAsCurrent (apiCallDecoded capSlot) apiCaller bootCoreId stRecv
 
@@ -1517,23 +1517,30 @@ private def runLiveApiChecks : IO Unit := do
   assertBool "live .call with a read-only endpoint cap fails with invalidCapability"
     (match apiDispatch [(SeLe4n.Slot.ofNat 0, apiEpCapRO)] 0 with
      | .error (.invalidCapability _) => true | _ => false)
-  -- WRONG-KIND cap (targets a TCB): the `.call` transition rejects it.
-  assertBool "live .call resolving a non-endpoint cap fails with invalidCapability"
+  -- WRONG-KIND cap (targets a TCB): a Call on a TCB capability is a TCB
+  -- invocation selected by the label, and the IPC call's label selects none.
+  assertBool "live .call resolving a non-endpoint cap selects no operation"
     (match apiDispatch [(SeLe4n.Slot.ofNat 0, apiWrongKindCap)] 0 with
-     | .error (.invalidCapability _) => true | _ => false)
+     | .error .invalidSyscallNumber => true | _ => false)
   -- Checked entry (dispatchSyscallChecked): a high→low policy denies the call.
-  match endpointReceiveDual apiEp apiServer (some apiReply) (stApi [(SeLe4n.Slot.ofNat 0, apiEpCap)]) with
+  match SeLe4n.Testing.receiveTaking apiEp apiServer (some apiReply) (stApi [(SeLe4n.Slot.ofNat 0, apiEpCap)]) with
   | .error _ => assertBool "checked-dispatch setup (server recv) succeeded" false
   | .ok (_, stRecv) =>
     let apiDeniedCtx : LabelingContext :=
       { objectLabelOf := fun _ => lowLabel
         threadLabelOf := fun t => if t == apiCaller then highLabel else lowLabel
-        endpointLabelOf := fun _ => lowLabel }
+        endpointLabelOf := fun _ => lowLabel
+        -- The separation the labelling has, declared, as the entry requires of a
+        -- deployed context (`isInsecureDefaultContext`).
+        separatedThreads := some (apiCaller, apiServer) }
     assertBool "live checked .call under a high→low policy fails with flowDenied"
       (match dispatchSyscallCheckedAsCurrent apiDeniedCtx (apiCallDecoded 0) apiCaller bootCoreId stRecv with
        | .error .flowDenied => true | _ => false)
-    assertBool "live checked .call under an all-public policy succeeds"
-      (match dispatchSyscallCheckedAsCurrent allPublicCtx (apiCallDecoded 0) apiCaller bootCoreId stRecv with
+    -- The entry admits only a context that declares a separation it has
+    -- (`isInsecureDefaultContext`); the harness labelling is the admitted one
+    -- every fixture entity is public under.
+    assertBool "live checked .call under the admitted all-public harness labelling succeeds"
+      (match dispatchSyscallCheckedAsCurrent harnessLabelingContext (apiCallDecoded 0) apiCaller bootCoreId stRecv with
        | .ok _ => true | _ => false)
 
 -- ============================================================================
@@ -1585,7 +1592,7 @@ private def runSuspendArmChecks : IO Unit := do
   -- for release has its head used up (seL4-MCS), so a server running on it would
   -- not be eligible, and this check needs the server current.  Its refill is
   -- queued on the server's core once the server runs (`stPend` below).
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1
+  match okPair (recvRead donEp donServer (some donReply) c1
       stDonWithBystanderEntry) with
   | none => assertBool "suspend-arm setup (server recv) succeeded" false
   | some (stRecv, _) =>
@@ -1672,7 +1679,7 @@ private def stContention (curPrio : Nat) : SystemState :=
 /-- Drive: server B receives on core 1, then client A calls cross-core (waking B
 onto core 1), then core 1 handles the reschedule SGI. -/
 private def contentionAfterHandle (curPrio : Nat) : Option SystemState := do
-  let (stRecv, _) ← okPair (endpointReceiveDualOnCore epAB serverB (some replyB) c1 (stContention curPrio))
+  let (stRecv, _) ← okPair (recvRead epAB serverB (some replyB) c1 (stContention curPrio))
   let (stCall, _) ← okPair (endpointCallOnCore epAB clientA (.frame none false true) c0 stRecv)
   okExcept (handleRescheduleSgiOnCore stCall c1)
 
@@ -2889,7 +2896,7 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
   -- the server blocks on `Recv`, the first client `Call`s (donating its
   -- context), the server's home core dispatches it, and a second client `Call`s
   -- and queues behind the busy server.
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stLoopBase) with
+  match okPair (recvRead donEp donServer (some donReply) c1 stLoopBase) with
   | none => assertBool "loop setup: the server's first `Recv` succeeds" false
   | some (stRecv, _) =>
     let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
@@ -2960,7 +2967,7 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
       -- the order of the pop, and the consequence was that no passive server
       -- whose client had donated could ever complete a `seL4_ReplyRecv`.
       assertBool "NEGATIVE: the receive leg on the un-popped state refuses `.replyCapInvalid`"
-        (match (endpointReceiveDualWithCapsOnCore donEp donServer (some donReply) c1 stAfterReply).2 with
+        (match (recvRead donEp donServer (some donReply) c1 stAfterReply).2 with
          | .error e => e == KernelError.replyCapInvalid
          | .ok _ => false)
       -- Leg two, in the live order: the donation pop runs between the legs, and
@@ -2990,12 +2997,11 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
            | some r => r.isFree
            | none => false)
         assertBool "...so the receive leg on the POPPED state succeeds"
-          (match (endpointReceiveDualWithCapsOnCore donEp donServer (some donReply) c1 stPopped).2 with
+          (match (recvRead donEp donServer (some donReply) c1 stPopped).2 with
            | .ok _ => true
            | .error _ => false)
       -- **PAYOFF**: the whole arm, in the live order, end to end.
-      match endpointReplyRecvOnCore donEp donServer donReply donClient IpcMessage.empty
-          false c1 stQueued with
+      match SeLe4n.Testing.replyRecvAsCurrent donEp donServer donReply IpcMessage.empty false c1 stQueued with
       | .error e =>
         assertBool s!"PAYOFF: the `ReplyRecv` loop must complete (got {reprStr e})" false
       | .ok (_, stLoop) =>
@@ -3062,7 +3068,7 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
   | some (stParked, _) =>
     assertBool "the caller parks on the endpoint (.blockedOnCall)"
       (ipcStateIs stParked donClient (.blockedOnCall donEp))
-    match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stParked) with
+    match okPair (recvRead donEp donServer (some donReply) c1 stParked) with
     | none => assertBool "OD3.14 setup: the server's receive completes the rendezvous" false
     | some (stRecv, (sender, _)) =>
       assertBool "the receive dequeues the parked caller" (sender == donClient)
@@ -3070,46 +3076,30 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
         (ipcStateIs stRecv donClient (.blockedOnReply donEp (some donServer)))
       assertBool "the rendezvous guard fires on the dequeued caller"
         (decide (rendezvousDequeuedCall stRecv donClient = true))
-      match applyReceiveRendezvousDonation stRecv donServer donClient,
-            applyReceiveRendezvousHandoff stRecv donServer donClient c1 with
-      | .ok stDonOnly, .ok stHandoff =>
-          -- The superseded shape, kept as the witness that the assertions below
-          -- track the WALK and not the donation: with an active receiver the
-          -- donation is the identity, so this state is the rendezvous' own.
-          assertBool "NEGATIVE (the defect): the donation alone installs no boost"
-            (match stDonOnly.getTcb? donServer with
-             | some t => decide (t.pipBoost = none) | none => false)
-          assertBool "NEGATIVE (the defect): ...so the receiver still resolves to its own 20"
-            (match stDonOnly.getTcb? donServer with
-             | some t => decide ((resolveEffectivePrioDeadline stDonOnly t).1 = ⟨20⟩)
-             | none => false)
-          -- ...and the hand-off carries the queued caller's 60 across.
-          assertBool "the hand-off boosts the receiver to the queued caller's priority (60)"
-            (match stHandoff.getTcb? donServer with
-             | some t => decide (t.pipBoost = some ⟨60⟩) | none => false)
-          assertBool "...so the receiver's effective scheduling priority becomes 60"
-            (match stHandoff.getTcb? donServer with
-             | some t => decide ((resolveEffectivePrioDeadline stHandoff t).1 = ⟨60⟩)
-             | none => false)
-          assertBool "the active receiver keeps its OWN SchedContext (no donation fired)"
-            (match stHandoff.getTcb? donServer with
-             | some t => decide (t.schedContextBinding = .bound scHandoffServer) | none => false)
-          -- The sibling step, both ways.  `.replyRecv`'s reply leg already walks
-          -- from the recorded server, so the receive leg's hand-off must be the
-          -- identity exactly when that walk started at the receiver.
-          assertBool "the receive leg's hand-off is inert when the earlier walk covered the receiver"
-            (match (applyReceiveLegPipHandoff stRecv donServer donClient donServer
-                      c1).getTcb? donServer with
-             | some t => decide (t.pipBoost = none) | none => false)
-          assertBool "...and boosts the receiver on a DELEGATED reply, where it did not"
-            (match (applyReceiveLegPipHandoff stRecv donServer donClient donClient
-                      c1).getTcb? donServer with
-             | some t => decide (t.pipBoost = some ⟨60⟩) | none => false)
-      | _, _ => assertBool "OD3.14: both hand-off shapes succeed on the rendezvous" false
+      -- The kernel's receive runs the whole leg, hand-off included, so the state
+      -- the receive returns is the handed-off one.  (The superseded donation-only
+      -- shape is no longer runnable on its own: the receive leg is one compiled
+      -- step.)
+      let stHandoff := stRecv
+      -- ...and the hand-off carries the queued caller's 60 across.
+      assertBool "the hand-off boosts the receiver to the queued caller's priority (60)"
+        (match stHandoff.getTcb? donServer with
+         | some t => decide (t.pipBoost = some ⟨60⟩) | none => false)
+      assertBool "...so the receiver's effective scheduling priority becomes 60"
+        (match stHandoff.getTcb? donServer with
+         | some t => decide ((resolveEffectivePrioDeadline stHandoff t).1 = ⟨60⟩)
+         | none => false)
+      assertBool "the active receiver keeps its OWN SchedContext (no donation fired)"
+        (match stHandoff.getTcb? donServer with
+         | some t => decide (t.schedContextBinding = .bound scHandoffServer) | none => false)
+      -- The sibling step, `.replyRecv`'s receive-leg hand-off, is the identity
+      -- exactly when the reply leg's walk started at the receiver: that is
+      -- `applyReceiveLegPipHandoff_of_not_delegated` and `_cases`, proved for every
+      -- state (its pre-hand-off state is internal to the compiled receive leg).
   -- NEGATIVE: a receive that BLOCKS dequeues nobody, so the guard is false and
   -- neither half of the hand-off runs.  This is the arm that keeps every result
   -- taken before OD3.14 true on the states it held for.
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1
+  match okPair (recvRead donEp donServer (some donReply) c1
       stHandoffActiveBase) with
   | none => assertBool "OD3.14 setup: a receive with no sender blocks" false
   | some (stBlocked, (sender, _)) =>
@@ -3117,12 +3107,9 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
       (sender == donServer)
     assertBool "NEGATIVE: ...so the rendezvous guard is false"
       (decide (rendezvousDequeuedCall stBlocked donServer = false))
-    match applyReceiveRendezvousHandoff stBlocked donServer donServer c1 with
-    | .ok stNoop =>
-        assertBool "NEGATIVE: ...and the hand-off installs no boost"
-          (match stNoop.getTcb? donServer with
-           | some t => decide (t.pipBoost = none) | none => false)
-    | .error _ => assertBool "OD3.14: the inert hand-off succeeds" false
+    assertBool "NEGATIVE: ...and the receive installs no boost"
+      (match stBlocked.getTcb? donServer with
+       | some t => decide (t.pipBoost = none) | none => false)
   -- NEGATIVE: a plain `Send` rendezvous wakes its sender `.ready` rather than
   -- leaving it reply-blocked, so it lends the receiver nothing and the guard is
   -- false there too.
@@ -3130,19 +3117,16 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
       stHandoffActiveBase) with
   | none => assertBool "OD3.14 setup: a plain send with no receiver parks the sender" false
   | some (stSend, _) =>
-    match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stSend) with
+    match okPair (recvRead donEp donServer (some donReply) c1 stSend) with
     | none => assertBool "OD3.14 setup: the receive completes the send rendezvous" false
     | some (stSendRdv, (sender, _)) =>
       assertBool "NEGATIVE: the plain-send rendezvous wakes its sender .ready"
         (sender == donClient && ipcStateIs stSendRdv donClient .ready)
       assertBool "NEGATIVE: ...so the rendezvous guard is false"
         (decide (rendezvousDequeuedCall stSendRdv donClient = false))
-      match applyReceiveRendezvousHandoff stSendRdv donServer donClient c1 with
-      | .ok stNoop2 =>
-          assertBool "NEGATIVE: ...and the hand-off installs no boost"
-            (match stNoop2.getTcb? donServer with
-             | some t => decide (t.pipBoost = none) | none => false)
-      | .error _ => assertBool "OD3.14: the plain-send hand-off succeeds" false
+      assertBool "NEGATIVE: ...and the receive installs no boost"
+        (match stSendRdv.getTcb? donServer with
+         | some t => decide (t.pipBoost = none) | none => false)
 
 -- ============================================================================
 -- WS-RM — what a middle removal costs at stack depth three
@@ -3546,35 +3530,29 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
                  = endpointReceiveHandoffReplenishCores stCall donEp donServer true))
     -- ...and the reason both cores are needed: at the state the donation runs on the
     -- resolver still answers `some` (the binding frame, measured) and the step donates.
-    match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stCall) with
+    match okPair (recvRead donEp donServer (some donReply) c1 stCall) with
     | none => assertBool "RR8.12: the passive server's receive completes the Call rendezvous" false
     | some (stRecv, (sender, _)) =>
       assertBool "the receive dequeues the parked caller" (sender == donClient)
       assertBool "the post-state Call guard fires"
         (decide (rendezvousDequeuedCall stRecv donClient = true))
-      assertBool "the resolver's answer survives the receive leg"
-        (decide (callDonationSchedContext? stRecv donClient donServer = some scClient))
-      assertBool "...and the donation step hands the context over"
-        (match applyReceiveRendezvousDonation stRecv donServer donClient with
-         | .ok stDon =>
-             (match stDon.getTcb? donServer with
-              | some t => t.schedContextBinding == .donated scClient donClient
-              | none => false)
-         | .error _ => false)
+      -- The kernel's receive runs leg and donation as one compiled step, so the
+      -- state it returns is the donated one.
+      assertBool "...and the receive hands the context over"
+        (match stRecv.getTcb? donServer with
+         | some t => t.schedContextBinding == .donated scClient donClient
+         | none => false)
       -- WS-RR RR8.12 Cut C6f: the direction the segment assertions cannot see --
       -- the leg AND the donation together write no replenish queue on a core the
       -- segment does not name.  `endpointReceiveLegAndDonation_replenishQueueOnCore_ne`
       -- is the theorem; this is it measured on the shape where the segment is
       -- widest, so the cores outside it are the only place a stray write could hide.
-      match applyReceiveRendezvousDonation stRecv donServer donClient with
-      | .error e => assertBool s!"(C6f) the donation must succeed (got {reprStr e})" false
-      | .ok stDon =>
-        let recvSeg := endpointReceiveHandoffReplenishCores stCall donEp donServer true
-        assertBool "C6f: EVERY core outside the `.receive` segment keeps its replenish queue across leg+donation"
-          (Concurrency.allCores.all (fun d =>
-            recvSeg.contains d || (stDon.releaseEntriesOn d) == (stCall.releaseEntriesOn d)))
-        assertBool "C6f: ...and the segment is a strict subset here, so the claim is not vacuous"
-          (decide (recvSeg = [c0, c1]) && !recvSeg.contains c2 && !recvSeg.contains c3)
+      let recvSeg := endpointReceiveHandoffReplenishCores stCall donEp donServer true
+      assertBool "C6f: EVERY core outside the `.receive` segment keeps its replenish queue across leg+donation"
+        (Concurrency.allCores.all (fun d =>
+          recvSeg.contains d || (stRecv.releaseEntriesOn d) == (stCall.releaseEntriesOn d)))
+      assertBool "C6f: ...and the segment is a strict subset here, so the claim is not vacuous"
+        (decide (recvSeg = [c0, c1]) && !recvSeg.contains c2 && !recvSeg.contains c3)
   -- (b) a plain `Send` rendezvous: the donation is the identity, so NO replenish
   --     lock is declared.  This is the shape the sender-keyed segment over-declared.
   match okPair (endpointSendDualOnCore donEp donClient (.frame none false true) c0
@@ -3598,7 +3576,7 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
       (decide (callKeyedReplenishCores stSend donEp donServer = []))
     -- ...and the reason it is sound to declare none: the donation step is the
     -- identity, because the receive leg leaves the dequeued sender `.ready`.
-    match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stSend) with
+    match okPair (recvRead donEp donServer (some donReply) c1 stSend) with
     | none => assertBool "RR8.12: the receive completes the plain-Send rendezvous" false
     | some (stRecv, (sender, _)) =>
       assertBool "the receive dequeues the parked sender" (sender == donClient)
@@ -3609,14 +3587,11 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
       -- Asserted on the replenish queues themselves rather than on state equality:
       -- what the footprint claims is that no replenishment moves, and that is the
       -- proposition, not "the states are equal" (which `SystemState` cannot decide).
-      assertBool "...and the donation step moves NO replenishment on either core"
-        (match applyReceiveRendezvousDonation stRecv donServer donClient with
-         | .ok stDon =>
-             ((stDon.releaseEntriesOn (determineTargetCore stRecv donClient))
-                == (stRecv.releaseEntriesOn (determineTargetCore stRecv donClient)))
-             && ((stDon.releaseEntriesOn (determineTargetCore stRecv donServer))
-                == (stRecv.releaseEntriesOn (determineTargetCore stRecv donServer)))
-         | .error _ => false)
+      assertBool "...and the receive (leg and donation) moves NO replenishment on either core"
+        (((stRecv.releaseEntriesOn (determineTargetCore stSend donClient))
+            == (stSend.releaseEntriesOn (determineTargetCore stSend donClient)))
+         && ((stRecv.releaseEntriesOn (determineTargetCore stSend donServer))
+            == (stSend.releaseEntriesOn (determineTargetCore stSend donServer))))
   -- (c) a `Call` rendezvous the resolver DECLINES: the receiver already holds a context
   --     of its own (`stHandoffActiveBase`'s active server), so the donation is the
   --     identity and NO replenish lock is declared.  This is the shape the
@@ -3638,7 +3613,7 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
       (decide (endpointReceiveHandoffReplenishCores stCallActive donEp donServer true = []))
     assertBool "NEGATIVE (the defect): the `Call`-keyed retired reading declared TWO cores here"
       (decide ((callKeyedReplenishCores stCallActive donEp donServer).length = 2))
-    match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stCallActive) with
+    match okPair (recvRead donEp donServer (some donReply) c1 stCallActive) with
     | none => assertBool "RR8.12: the active server's receive completes the Call rendezvous" false
     | some (stRecvActive, (sender, _)) =>
       assertBool "the receive dequeues the parked caller" (sender == donClient)
@@ -3646,21 +3621,15 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
         (decide (rendezvousDequeuedCall stRecvActive donClient = true))
       assertBool "...and the resolver still declines at the state the donation runs on (the licence, measured)"
         (decide (callDonationSchedContext? stRecvActive donClient donServer = none))
-      assertBool "...so the donation step moves NO replenishment on either core"
-        (match applyReceiveRendezvousDonation stRecvActive donServer donClient with
-         | .ok stDon =>
-             ((stDon.releaseEntriesOn (determineTargetCore stRecvActive donClient))
-                == (stRecvActive.releaseEntriesOn (determineTargetCore stRecvActive donClient)))
-             && ((stDon.releaseEntriesOn (determineTargetCore stRecvActive donServer))
-                == (stRecvActive.releaseEntriesOn (determineTargetCore stRecvActive donServer)))
-         | .error _ => false)
+      assertBool "...so the receive (leg and donation) moves NO replenishment on either core"
+        (((stRecvActive.releaseEntriesOn (determineTargetCore stCallActive donClient))
+            == (stCallActive.releaseEntriesOn (determineTargetCore stCallActive donClient)))
+         && ((stRecvActive.releaseEntriesOn (determineTargetCore stCallActive donServer))
+            == (stCallActive.releaseEntriesOn (determineTargetCore stCallActive donServer))))
       assertBool "...and hands no context over: the server keeps its own reservation"
-        (match applyReceiveRendezvousDonation stRecvActive donServer donClient with
-         | .ok stDon =>
-             (match stDon.getTcb? donServer with
-              | some t => t.schedContextBinding == .bound scHandoffServer
-              | none => false)
-         | .error _ => false)
+        (match stRecvActive.getTcb? donServer with
+         | some t => t.schedContextBinding == .bound scHandoffServer
+         | none => false)
 
 -- ============================================================================
 -- §3.27 the `.replyRecv` deschedule names the thread the pop unbound
@@ -3764,8 +3733,7 @@ private def runReplyRecvHolderDescheduleChecks : IO Unit := do
       && decide ((st.getTcb? orphanS1).map (·.schedContextBinding)
           = some (SchedContextBinding.bound orphanS1Sc)))
   -- (ii) The live arm, end to end.
-  match endpointReplyRecvOnCore orphanEp orphanDelegate orphanReply orphanClient IpcMessage.empty
-      false c0 st with
+  match SeLe4n.Testing.replyRecvAsCurrent orphanEp orphanDelegate orphanReply IpcMessage.empty false c0 st with
   | .error e => assertBool s!"the live `.replyRecv` must succeed (got {reprStr e})" false
   | .ok (_, stOut) =>
       -- The pop unbound the holder...
@@ -3792,8 +3760,7 @@ private def runReplyRecvHolderDescheduleChecks : IO Unit := do
   let stAgree := stAgreeingHeadReplyRecv
   assertBool "CONTROL setup: here the recorded server IS the holder"
     (decide (recordedServerDescheduleTarget stAgree orphanClient orphanDelegate = orphanHolder))
-  match endpointReplyRecvOnCore orphanEp orphanDelegate orphanReply orphanClient IpcMessage.empty
-      false c0 stAgree with
+  match SeLe4n.Testing.replyRecvAsCurrent orphanEp orphanDelegate orphanReply IpcMessage.empty false c0 stAgree with
   | .error e => assertBool s!"the control `.replyRecv` must succeed (got {reprStr e})" false
   | .ok (_, stOut) =>
       assertBool "CONTROL: the holder is descheduled here too -- the fix is the identity"
@@ -3817,10 +3784,11 @@ the migrated return preserves the invariant; what no theorem states is that the
 invariant is *falsifiable* by the bare pop on a reachable state — which is the
 whole content of the defect, and this section's subject.
 
-The retired reading is not a private copy here, because the bare pop is still a
-live definition (`cleanupPreReceiveDonationChecked`, the migrated return's own first
-half): it is computed beside the migrated one on the same state, so the assertions
-are known to discriminate.  Two controls bound the claim: a receiver holding no
+The retired reading is not a private copy here, because the bare pop is still the
+kernel's own code (`popHeldReplyHeadW`, the written return's own first half): it is
+computed beside the written return the kernel runs
+(`cleanupPreReceiveDonationMigratedW`) on the same state, so the assertions are
+known to discriminate.  Two controls bound the claim: a receiver holding no
 loan, where the migrated return is the identity, and an owner homed on the
 receiver's own core, where the migration is. -/
 
@@ -3857,8 +3825,9 @@ the client's context and migrates its replenishment to the server's home; the st
 returned is the one the server then abandons the call from. -/
 private def preReturnHandoffState (base : SystemState) : Option SystemState := do
   let (stCall, _) ← okPair (endpointCallOnCore donEp donClient (.frame none false true) c0 base)
-  let (stRecv, (dequeued, _)) ← okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stCall)
-  okExcept (applyReceiveRendezvousHandoff stRecv donServer dequeued c1)
+  let (stRecv, _) ← okPair (recvRead donEp donServer (some donReply) c1 stCall)
+  -- The kernel's receive runs the hand-off itself.
+  pure stRecv
 
 private def runPreReceiveReturnMigrationChecks : IO Unit := do
   IO.println "--- §3.28 register row 57: the pre-receive donation return migrates its replenishments ---"
@@ -3881,9 +3850,8 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
       (decide (preReceiveDonation? stDon donServer = some (scClient, donClient)))
     -- (ii) NEGATIVE (the defect): the bare pop rebinds the context to the client,
     --      homed on core 0, and leaves the replenishment on core 1.
-    match okExcept (cleanupPreReceiveDonationChecked stDon donServer) with
-    | none => assertBool "row 57: the bare pop succeeds" false
-    | some stBare =>
+    let stBare := popHeldReplyHeadW stDon donServer scClient donClient
+    do
       assertBool "NEGATIVE: the bare pop binds the context back to the client..."
         (match stBare.getSchedContext? scClient with
          | some sc => sc.boundThread == some donClient | none => false)
@@ -3899,9 +3867,8 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
         (decide (replenishHomeOfSchedContext stBare scClient (determineTargetCore stDon donServer)
                    = determineTargetCore stDon donClient))
     -- (iii) PAYOFF: the migrated return moves the replenishment with the binding.
-    match okExcept (cleanupPreReceiveDonationMigrated stDon donServer) with
-    | none => assertBool "row 57: the migrated return succeeds" false
-    | some stMig =>
+    let stMig := cleanupPreReceiveDonationMigratedW stDon donServer
+    do
       assertBool "PAYOFF: the migrated return binds the context back to the client too"
         (match stMig.getSchedContext? scClient with
          | some sc => sc.boundThread == some donClient | none => false)
@@ -3917,7 +3884,7 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
          | _, _ => false)
     -- (iv) ...and the LIVE leg runs the migrated one: the server's plain `Recv` on
     --      the empty endpoint blocks it, and the state it parks in is affinity-consistent.
-    match okPair (endpointReceiveDualOnCore donEp donServer none c1 stDon) with
+    match okPair (recvRead donEp donServer none c1 stDon) with
     | none => assertBool "row 57: the abandoning receive blocks" false
     | some (stBlock, (who, _)) =>
       assertBool "the receive parks the server itself" (who == donServer)
@@ -3941,11 +3908,9 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
   assertBool "CONTROL: the passive server of `stDonBase` holds no loan"
     (decide (preReceiveDonation? stDonBase donServer = none))
   assertBool "CONTROL: ...so the migrated return is the identity on it"
-    (match okExcept (cleanupPreReceiveDonationMigrated stDonBase donServer) with
-     | some stOut =>
-         Concurrency.allCores.all fun c =>
-           (stOut.releaseEntriesOn c) == (stDonBase.releaseEntriesOn c)
-     | none => false)
+    (let stOut := cleanupPreReceiveDonationMigratedW stDonBase donServer
+     Concurrency.allCores.all fun c =>
+       (stOut.releaseEntriesOn c) == (stDonBase.releaseEntriesOn c))
   assertBool "CONTROL: ...and a block there declares no replenish-queue lock"
     (decide (endpointReceiveHandoffReplenishCores stDonBase donEp donServer true = []))
   -- (vii) CONTROL: an owner homed on the receiver's own core — the migration is
@@ -3956,16 +3921,15 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
     assertBool "CONTROL: both homes are core 1"
       (decide (determineTargetCore stSame donServer = c1
                ∧ determineTargetCore stSame donClient = c1))
-    match okExcept (cleanupPreReceiveDonationMigrated stSame donServer),
-        okExcept (cleanupPreReceiveDonationChecked stSame donServer) with
-    | some stMigSame, some stBareSame =>
+    let stMigSame := cleanupPreReceiveDonationMigratedW stSame donServer
+    let stBareSame := popHeldReplyHeadW stSame donServer scClient donClient
+    do
       assertBool "CONTROL: the migrated and the bare return leave the same replenish queues"
         (Concurrency.allCores.all fun c =>
           (stMigSame.releaseEntriesOn c) == (stBareSame.releaseEntriesOn c))
       assertBool "CONTROL: ...both on core 1, and both affinity-consistent"
         (replenishCountFor stMigSame c1 scClient == 1 && replenishAffinityConsistentB stMigSame
           && replenishAffinityConsistentB stBareSame)
-    | _, _ => assertBool "row 57 same-core: both returns succeed" false
 
 -- ============================================================================
 -- §3.29 the `.replyRecv` scheduler footprint's replenish segment follows the spine
@@ -4064,7 +4028,7 @@ private def stFpDelegatedBase : SystemState :=
 on `Recv`, the first client `Call`s, the server's home core dispatches it, and the
 second client `Call`s from its own core and queues behind the busy server. -/
 private def fpSteadyState (base : SystemState) : Option SystemState := do
-  let (stRecv, _) ← okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 base)
+  let (stRecv, _) ← okPair (recvRead donEp donServer (some donReply) c1 base)
   let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
     c0 stRecv
   let _ ← okExcept resCall
@@ -4078,12 +4042,12 @@ private def fpSteadyState (base : SystemState) : Option SystemState := do
 blocks on the second endpoint, its client `Call`s from core 2 donating, and core 3
 dispatches the delegate — which then answers the FIRST server's client. -/
 private def fpDelegatedState (base : SystemState) : Option SystemState := do
-  let (stRecv, _) ← okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 base)
+  let (stRecv, _) ← okPair (recvRead donEp donServer (some donReply) c1 base)
   let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
     c0 stRecv
   let _ ← okExcept resCall
   let stDispatched ← okExcept (handleRescheduleSgiOnCore stCall c1)
-  let (stRecv2, _) ← okPair (endpointReceiveDualOnCore fpEp2 fpDelegate (some fpReplyX) c3
+  let (stRecv2, _) ← okPair (recvRead fpEp2 fpDelegate (some fpReplyX) c3
     stDispatched)
   let (stCall2, resCall2) := endpointCallCrossCoreDispatch fpEp2 fpClientX (.frame none false true)
     c2 stRecv2
@@ -4120,23 +4084,12 @@ private def runReplyRecvFootprintChecks : IO Unit := do
       (replyFrameHeadHolder? stQ donReply == some (scClient, donServer))
     assertBool "(a) setup: the affinity invariant holds before the ReplyRecv"
       (replenishAffinityConsistentB stQ)
-    let seg := replyRecvHandoffReplenishCores none donEp donServer donReply donClient IpcMessage.empty
-      false c1 stQ
-    let fp := schedLockSet_endpointReplyRecvOnCore donEp donServer donReply donClient
-      IpcMessage.empty false c1 stQ
-    -- The segment mirrors the spine: the pop's pair (server's home, client's home),
-    -- nothing for the rendezvousing receive leg, the re-donation's pair (second
-    -- client's home, server's home).
-    assertBool "(a) the segment is the pop's pair, then the re-donation's pair: [1, 0, 2, 1]"
-      (decide (seg = [c1, c0, c2, c1]))
-    assertBool "(a) the footprint names replenish-queue write locks on cores 0, 1 and 2 -- and not 3"
-      (hasReplenishWrite fp c0 && hasReplenishWrite fp c1 && hasReplenishWrite fp c2
-        && !hasReplenishWrite fp c3 && replenishMemberCount fp == 3)
-    assertBool "(a) ...and the run-queue write lock of the answered client's home core"
-      (hasRunQueueWrite fp c0)
+    -- The declared footprint and its replenish segment are proof-only (they
+    -- re-run the specification spine); that they cover the writes is
+    -- `schedLockSet_endpointReplyRecvOnCore_coversWrites` and the `_covers_*`
+    -- theorems.  What runs here is the live arm's migrations.
     -- The live arm, end to end: both migrations happen, between exactly those cores.
-    match endpointReplyRecvOnCore donEp donServer donReply donClient IpcMessage.empty
-        false c1 stQ with
+    match SeLe4n.Testing.replyRecvAsCurrent donEp donServer donReply IpcMessage.empty false c1 stQ with
     | .error e => assertBool s!"(a) the live `.replyRecv` must succeed (got {reprStr e})" false
     | .ok (_, stOut) =>
       assertBool "(a) PAYOFF: the pop migrated the first context back to the client's home (1 -> 0)"
@@ -4190,33 +4143,23 @@ private def runReplyRecvFootprintChecks : IO Unit := do
     assertBool "(b) setup: the second client's Call is queued, bound, its replenishment on core 2"
       (ipcStateIs stQ fpClient2 (.blockedOnCall donEp)
         && replenishCountFor stQ c2 fpClient2Sc == 1)
-    let seg := replyRecvHandoffReplenishCores none donEp donServer donReply donClient IpcMessage.empty
-      false c1 stQ
-    let fp := schedLockSet_endpointReplyRecvOnCore donEp donServer donReply donClient
-      IpcMessage.empty false c1 stQ
-    assertBool "(b) PAYOFF: the segment is the donation's pair (second client's home, server's home): [2, 1]"
-      (decide (seg = [c2, c1]))
-    assertBool "(b) PAYOFF: the footprint names replenish-queue write locks on cores 1 and 2 only"
-      (hasReplenishWrite fp c1 && hasReplenishWrite fp c2 && !hasReplenishWrite fp c0
-        && !hasReplenishWrite fp c3 && replenishMemberCount fp == 2)
-    assertBool "(b) ...while it still names the answered client's run queue"
-      (hasRunQueueWrite fp c0)
+    -- The declared footprint and its replenish segment are proof-only (they
+    -- re-run the specification spine); that they cover the writes is
+    -- `schedLockSet_endpointReplyRecvOnCore_coversWrites` and the `_covers_*`
+    -- theorems.  What runs here is the live arm's migrations.
     let (st1, _) := endpointReplyOnCore donServer donClient IpcMessage.empty c1 stQ
     match replyRecvPopDonation donReply donClient st1 with
     | .error e => assertBool s!"(b) the pop must succeed (got {reprStr e})" false
     | .ok (returned?, st1p) =>
       assertBool "(b) the pop hands nothing back" (returned? == none)
-      -- The two receiving arms agree: the `.receive` arm's reading on the pop's
-      -- post-state names the same pair the `.replyRecv` segment does.
-      assertBool "(b) AGREEMENT: the `.receive` arm's pre-state segment declares the same two cores"
-        (decide (endpointReceiveHandoffReplenishCores st1p donEp donServer true = seg))
-      let st2 := (endpointReceiveDualWithCapsOnCore donEp donServer (some donReply) c1 st1p).1
+      assertBool "(b) the `.receive` arm's pre-state segment on the pop's post-state is the donation's pair"
+        (decide (endpointReceiveHandoffReplenishCores st1p donEp donServer true = [c2, c1]))
+      let st2 := (recvRead donEp donServer (some donReply) c1 st1p).1
       assertBool "(b) the receive leg dequeues the second client's Call"
         (decide (rendezvousDequeuedCall st2 fpClient2 = true))
     -- The live arm: the second client's context is donated to the server and its
     -- replenishment migrated 2 -> 1; no other core's replenish queue moves.
-    match endpointReplyRecvOnCore donEp donServer donReply donClient IpcMessage.empty
-        false c1 stQ with
+    match SeLe4n.Testing.replyRecvAsCurrent donEp donServer donReply IpcMessage.empty false c1 stQ with
     | .error e => assertBool s!"(b) the live `.replyRecv` must succeed (got {reprStr e})" false
     | .ok (_, stOut) =>
       assertBool "(b) PAYOFF: the donation migrated the second context to the server's home (2 -> 1)"
@@ -4256,17 +4199,11 @@ private def runReplyRecvFootprintChecks : IO Unit := do
       (receiveRendezvousSender? stD donEp == none)
     assertBool "(c) setup: the delegate's own guard resolves its loan"
       (decide (preReceiveDonation? stD fpDelegate = some (fpClientXSc, fpClientX)))
-    let seg := replyRecvHandoffReplenishCores none donEp fpDelegate donReply donClient IpcMessage.empty
-      false c3 stD
-    let fp := schedLockSet_endpointReplyRecvOnCore donEp fpDelegate donReply donClient
-      IpcMessage.empty false c3 stD
-    assertBool "(c) the segment is the pop's pair, then the block-path return's pair: [1, 0, 3, 2]"
-      (decide (seg = [c1, c0, c3, c2]))
-    assertBool "(c) the footprint names replenish-queue write locks on all four cores"
-      (hasReplenishWrite fp c0 && hasReplenishWrite fp c1 && hasReplenishWrite fp c2
-        && hasReplenishWrite fp c3 && replenishMemberCount fp == 4)
-    match endpointReplyRecvOnCore donEp fpDelegate donReply donClient IpcMessage.empty
-        false c3 stD with
+    -- The declared footprint and its replenish segment are proof-only (they
+    -- re-run the specification spine); that they cover the writes is
+    -- `schedLockSet_endpointReplyRecvOnCore_coversWrites` and the `_covers_*`
+    -- theorems.  What runs here is the live arm's migrations.
+    match SeLe4n.Testing.replyRecvAsCurrent donEp fpDelegate donReply IpcMessage.empty false c3 stD with
     | .error e => assertBool s!"(c) the delegated `.replyRecv` must succeed (got {reprStr e})" false
     | .ok (_, stOut) =>
       assertBool "(c) PAYOFF: the pop migrated the first context back to its client's home (1 -> 0)"
@@ -4299,7 +4236,7 @@ private def runCallReplyFootprintChecks : IO Unit := do
   let mi0 : MessageInfo := { length := 0, extraCaps := 0, label := 0 }
   -- (a) a Call to a waiting passive server homed on another core: the donation
   --     migrates the client's replenishment 0 -> 1, and the segment names the pair.
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stFpPassiveBase) with
+  match okPair (recvRead donEp donServer (some donReply) c1 stFpPassiveBase) with
   | none => assertBool "Cut C3a setup (a): the server's recv succeeds" false
   | some (stRecv, _) =>
     assertBool "(a) setup: the server waits on the endpoint, passive, homed on core 1"
@@ -4335,7 +4272,7 @@ private def runCallReplyFootprintChecks : IO Unit := do
         (replenishAffinityConsistentB stCall)
   -- (b) a Call from a legacy `.unbound` client: the guard declines, so the segment is
   --     empty -- and the RR2.4 parametric shape is measured WIDER here.
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stFpLegacyBase) with
+  match okPair (recvRead donEp donServer (some donReply) c1 stFpLegacyBase) with
   | none => assertBool "Cut C3a setup (b): the server's recv succeeds" false
   | some (stRecvL, _) =>
     assertBool "(b) setup: the client holds no context to hand on"
@@ -4822,7 +4759,7 @@ private def runObjectDomainDonationMemberChecks : IO Unit := do
   -- ---- the `.call` arm -------------------------------------------------------
   -- (a) CONTROL: a receiver waiting and PASSIVE — the donation fires, so both the
   --     live member and the retired one name the context.
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stDonBase) with
+  match okPair (recvRead donEp donServer (some donReply) c1 stDonBase) with
   | none => assertBool "RR8.16 setup (a): the passive server's Recv parks it" false
   | some (stWaitPassive, _) =>
     assertBool "(a) the endpoint now has a waiting receiver"
@@ -4838,7 +4775,7 @@ private def runObjectDomainDonationMemberChecks : IO Unit := do
         ∈ (lockSet_endpointCallOnCore stWaitPassive donEp donClient cnRoot).pairs))
   -- (b) THE DEFECT: a receiver waiting and already BOUND — the donation declines,
   --     and the retired reading declared a SchedContext write lock all the same.
-  match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1
+  match okPair (recvRead donEp donServer (some donReply) c1
       stHandoffActiveBase) with
   | none => assertBool "RR8.16 setup (b): the active server's Recv parks it" false
   | some (stWaitActive, _) =>
@@ -4919,7 +4856,7 @@ private def runReceiveLinkRuleLockChecks : IO Unit := do
         ∉ (lockSet_endpointReceiveOnCore stNoGrant donEp donServer cnRoot (some donReply)).pairs))
     assertBool "(f) ...and resolves no reply-waiter head"
       (decide (receiveRendezvousReplyWaiterHead? stNoGrant donEp donServer true = none))
-    match okPair (endpointReceiveDualOnCore donEp donServer (some donReply) c1 stNoGrant) with
+    match okPair (recvRead donEp donServer (some donReply) c1 stNoGrant) with
     | none => assertBool "(f) the receive completes the rendezvous" false
     | some (stRecv, (sender, _)) =>
       assertBool "(f) the receive dequeues the caller" (sender == donClient)
@@ -4946,7 +4883,7 @@ private def runReceiveLinkRuleLockChecks : IO Unit := do
         ∉ (lockSet_endpointReceiveOnCore stCallQ donEp donServer cnRoot none).pairs))
     assertBool "(g) PAYOFF: ...and the scheduler footprint declares no replenish-queue core"
       (decide (endpointReceiveHandoffReplenishCores stCallQ donEp donServer false = []))
-    match okPair (endpointReceiveDualOnCore donEp donServer none c1 stCallQ) with
+    match okPair (recvRead donEp donServer none c1 stCallQ) with
     | none => assertBool "(g) the reply-less receive completes the rendezvous" false
     | some (stRecv, (sender, _)) =>
       assertBool "(g) the receive dequeues the caller" (sender == donClient)

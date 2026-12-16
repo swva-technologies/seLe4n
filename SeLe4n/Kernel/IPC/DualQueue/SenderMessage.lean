@@ -11,6 +11,11 @@ import SeLe4n.Kernel.IPC.DualQueue.Core
 import SeLe4n.Kernel.Architecture.RegisterDecode
 import SeLe4n.Kernel.Architecture.SyscallArgDecode
 import SeLe4n.Kernel.Architecture.Fault
+-- The extra capabilities' lookup walks the CSpace exactly as the operation's
+-- selection does (`operationCodeOfWords`); importing the selection lets this
+-- module reuse its compiled specialisation of `resolveAddressBitsWalk` rather
+-- than compile a second copy of the same walk.
+import SeLe4n.Kernel.Architecture.SyscallSelect
 
 /-!
 # The message a blocked sender holds
@@ -177,7 +182,7 @@ definition. -/
 /-- WS-ZA ZA4.7: **the message a blocked sender holds**, read at the
 rendezvous from where seL4 keeps it (`blockedSenderMessageOf` of the live
 decode of its saved frame). -/
-def blockedSenderMessage (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def blockedSenderMessage (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     IpcMessage :=
   blockedSenderMessageOf tcb (blockedSenderDecode st sender tcb)
 
@@ -644,7 +649,7 @@ right, a frame that no longer decodes, no capability addresses, or a missing
 CSpace root.  `resolveExtraCaps` of the request is what the receive installs;
 `receiveInstallsCaps` is this function's `isSome`, so the receive's lock
 footprint and its install read one answer. -/
-def blockedSenderCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+@[inline] def blockedSenderCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     Option (Capability × Array SeLe4n.CPtr) :=
   if tcb.ipcFaultSend then none else senderFrameCapRequest st sender tcb tcb.ipcCanGrant
 

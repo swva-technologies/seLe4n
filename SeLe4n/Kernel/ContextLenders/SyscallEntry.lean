@@ -80,18 +80,13 @@ theorem syscallEntryChecked_lendersStage {ctx : LabelingContext}
 /-- **A refused reply-receive carries equal lending labels** (WS-SX SX34): the
 legs it ran before it stopped -- the reply leg, the pop (its owner the reply's
 recorded caller, `calledFrame_labelEq`), the reply's capability transfer, the
-caller's answer, the receiver's context return and the receive leg, whose
-returned or refused state keeps the labels on a well-formed donation chain --
-then the nothing-received outcome, which deschedules and walks the
-priority-inheritance chain only.  No lend runs: a post-receive donation refuses
-on the state it was handed (`applyRendezvousCallDonationR_stops_at_entry`). -/
+caller's answer and the receiver's context return -- then the nothing-received
+outcome, which deschedules and walks the priority-inheritance chain only.  A refused receive
+leg reports the state the receive was handed, so no part of it runs. -/
 theorem LendersStep.replyRecvTransferStoppedState {ctx : LabelingContext}
     {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
     {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool} {core : CoreId}
-    {st : SystemState} (hInv : st.objects.invExt) (hC : replyAnsweredCaller? st rid = some prevCaller)
-    (hP : ReplyRecvLendersPremises st (replyRecvCallerFaultAnswer? st prevCaller label msg)
-      epId tid rid prevCaller
-      (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg) grant core) :
+    {st : SystemState} (hInv : st.objects.invExt) (hC : replyAnsweredCaller? st rid = some prevCaller) :
     LendersStep ctx st
       (replyRecvTransferStoppedState epId tid rid prevCaller label msg grant core st) := by
   refine ⟨fun hF => ?_, replyRecvTransferStoppedState_objects_invExt hInv⟩
@@ -131,10 +126,6 @@ theorem LendersStep.replyRecvTransferStoppedState {ctx : LabelingContext}
     (if (replyRecvCallerFaultAnswer? st prevCaller label msg).isSome then none
       else replyCapRequest st tid grant) none (receiverCapTarget? st prevCaller) popped = D
     at hTail hXo
-  have hX : replyRecvReplyTransfer (replyRecvCallerFaultAnswer? st prevCaller label msg) st tid
-      prevCaller grant popped = .ok (D.1, D.2) := by
-    rw [replyRecvReplyTransfer_eq_receiveTransferCaps]; exact hXo
-  obtain ⟨hChain, -⟩ := hP _ sgi (Prod.ext rfl hR1) ret? popped hPop1 D.1 D.2 hX
   have F1 : LendersFrame popped D.2 :=
     LendersFrame.of_kept (chainObjectsKept.receiveTransferCaps hInvP hXo)
       (RecordsFrame.receiveTransferCaps hInvP hXo)
@@ -142,33 +133,19 @@ theorem LendersStep.replyRecvTransferStoppedState {ctx : LabelingContext}
     D.2 prevCaller D.1.capInfo F1.invExt
   have FR := LendersStep.receiveReturnSchedContext (ctx := ctx) true _ tid FA.invExt
   have S1 := FR.stage (FA.stage (F1.stage (F0.stage (A.stage hF))))
-  have h1 := endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual epId tid (some rid)
-    core _ FR.invExt hChain S1
-  have hInvV := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid)
-    core _ FR.invExt
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]; exact (hNR _ _ _ hInvV).stage h1
-  rw [hV] at h1 hInvV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]; exact (hNR _ _ _ hInvV).stage h1
-  rw [hS]
-  have HD := LendersFrame.replyRecvHolderDeschedule tid holder st2 hInvV
-  exact (hNR _ _ _ HD.invExt).stage (HD.stage h1)
+  rw [hTail]
+  exact (hNR _ _ _ FR.invExt).stage S1
 
 /-- **A reply-receive whose receive is read after its reply carries equal
 lending labels where it stops** (WS-SX SX36.1): the legs before the receive as
 in `LendersStep.replyRecvTransferStoppedState`, then the nothing-received
 outcome on the answered state where the read of the receive's endpoint refused,
-or the receive leg on the endpoint it admitted, whose chain facts the premises
-give at every endpoint (`hP`). -/
+or on the state the context return left where the receive leg refused. -/
 theorem LendersStep.replyRecvTransferThenStoppedState {ctx : LabelingContext}
     {recvEp : SystemState → Except KernelError SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage}
     {grant : Bool} {core : CoreId} {st : SystemState} (hInv : st.objects.invExt)
-    (hC : replyAnsweredCaller? st rid = some prevCaller)
-    (hP : ∀ epId, ReplyRecvLendersPremises st (replyRecvCallerFaultAnswer? st prevCaller label msg)
-      epId tid rid prevCaller
-      (replyRecvLegMessage (replyRecvCallerFaultAnswer? st prevCaller label msg) msg) grant core) :
+    (hC : replyAnsweredCaller? st rid = some prevCaller) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.RefusalCarrying.stoppedState
       (replyRecvTransferThenR recvEp tid rid prevCaller label msg grant core) st) := by
   have hNR : ∀ (rs : SeLe4n.ThreadId) (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
@@ -205,9 +182,6 @@ theorem LendersStep.replyRecvTransferThenStoppedState {ctx : LabelingContext}
     (if (replyRecvCallerFaultAnswer? st prevCaller label msg).isSome then none
       else replyCapRequest st tid grant) none (receiverCapTarget? st prevCaller) popped = D
     at hTail hXo
-  have hX : replyRecvReplyTransfer (replyRecvCallerFaultAnswer? st prevCaller label msg) st tid
-      prevCaller grant popped = .ok (D.1, D.2) := by
-    rw [replyRecvReplyTransfer_eq_receiveTransferCaps]; exact hXo
   have F1 : LendersFrame popped D.2 :=
     LendersFrame.of_kept (chainObjectsKept.receiveTransferCaps hInvP hXo)
       (RecordsFrame.receiveTransferCaps hInvP hXo)
@@ -221,28 +195,10 @@ theorem LendersStep.replyRecvTransferThenStoppedState {ctx : LabelingContext}
   · rw [hS]
     have N := hNR ((recordedReplyServer? st prevCaller).getD tid) ret? _ FA.invExt
     exact ⟨fun hF => N.stage (S0 hF), N.invExt⟩
-  obtain ⟨hChain, -⟩ := hP epId _ sgi (Prod.ext rfl hR1) ret? popped hPop1 D.1 D.2 hX
   have FR := LendersStep.receiveReturnSchedContext (ctx := ctx) true _ tid FA.invExt
-  have h1 : LendersStage ctx st (_root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore epId tid
-      (some rid) core (_root_.SeLe4n.Kernel.receiveReturnSchedContext true (replyRecvAnswerCaller
-        (replyRecvCallerFaultAnswer? st prevCaller label msg) D.2 prevCaller D.1.capInfo) tid)).1 :=
-    fun hF => endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual epId tid (some rid)
-      core _ FR.invExt hChain (FR.stage (S0 hF))
-  have hInvV := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid)
-    core _ FR.invExt
-  rcases hTail with hS | ⟨st2, next, summary, sgi', hV, hS⟩
-  · rw [hS]
-    have N := hNR ((recordedReplyServer? st prevCaller).getD tid) ret? _ hInvV
-    exact ⟨fun hF => N.stage (h1 hF), N.invExt⟩
-  rw [hV] at h1 hInvV
-  rcases hS with hS | ⟨sc, holder, -, hS⟩
-  · rw [hS]
-    have N := hNR ((recordedReplyServer? st prevCaller).getD tid) ret? _ hInvV
-    exact ⟨fun hF => N.stage (h1 hF), N.invExt⟩
-  rw [hS]
-  have HD := LendersFrame.replyRecvHolderDeschedule tid holder st2 hInvV
-  have N := hNR ((recordedReplyServer? st prevCaller).getD tid) ret? _ HD.invExt
-  exact ⟨fun hF => N.stage (HD.stage (h1 hF)), N.invExt⟩
+  rw [hTail]
+  have N := hNR ((recordedReplyServer? st prevCaller).getD tid) ret? _ FR.invExt
+  exact ⟨fun hF => N.stage (FR.stage (S0 hF)), N.invExt⟩
 
 /-- **The state a refusal of the checked entry reports**, a labelled step:
 nothing, a reply holder's cancel (its reply arm's pop to the frame's recorded
@@ -259,16 +215,13 @@ theorem LendersStep.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
       -, -, -, hTgt, -, -, hR, -, -, hS⟩ := hA
     have hRegs : lookupThreadRegisterContext tid st = .ok (tcb.registerContext, st) := by
       simp only [lookupThreadRegisterContext, hObj]
-    have hD := (P tid _ decoded hCur hRegs hDec tcb hObj cap).replyRecv epId rid c badge grant hTgt
-      (by rw [← resolveReplyRecvReplyR_eq st tid _ decoded rfl
-        (by simp only [callerCspaceRoot, hObj]), hR])
     rw [hS]
     refine replyRecvEntryRefusalTaint_induct (fun x => LendersStep ctx st x)
       (fun _ _ x hx => ⟨hx.stage.trans (LendersStage.of_viewsAgree
           (contextStackViewsAgree_of_objectsAgreeOffTaint
             (applySyscallTaint_objectsAgreeOffTaint _ _ _))),
         applySyscallTaint_invExt hx.invExt⟩) ?_
-    exact LendersStep.replyRecvTransferStoppedState hInv (resolveReplyRecvReplyR_some_caller hR) hD
+    exact LendersStep.replyRecvTransferStoppedState hInv (resolveReplyRecvReplyR_some_caller hR)
   · -- WS-SX SX36.1: the after-reply stop, its receive read on the answered state
     obtain ⟨tid, tcb, decoded, gate, rid, prevCaller, replyBadge, replyGrant, -, hCur, hObj, hDec,
       -, hRO, hS⟩ := hB
@@ -296,9 +249,7 @@ theorem LendersStep.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
     · exact LendersStep.refl hInv
     · exact LendersStep.replyTransferOnCoreChecked hInv
         (P0 Capability.null).reach.ipcInvariantFull.replyCallerLinkage.1 hR
-    · exact LendersStep.replyRecvTransferThenStoppedState hInv hC fun epId =>
-        (P0 { target := .object epId, rights := AccessRightSet.empty }).replyRecv epId rid prevCaller
-          replyBadge replyGrant rfl hRes
+    · exact LendersStep.replyRecvTransferThenStoppedState hInv hC
 
 /-- **What the ABI dispatch reads**: for the caller the core runs, the checked
 entry's premises at the state the arguments are spilled to, and a capability

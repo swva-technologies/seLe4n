@@ -121,14 +121,6 @@ theorem replyCapRequest_of_routedReplyRecv (st : SystemState) (replier : SeLe4n.
     blockedSenderDecode, hDec, hMi, routedExtraCaps_eq_of_replyRecv hR]
   rfl
 
-/-- A deschedule at the thread's placement keeps every buffer read. -/
-theorem ipcBufferReadsAgree_descheduleAtPlacement (s : SystemState) (t : SeLe4n.ThreadId) :
-    ipcBufferReadsAgree (descheduleAtPlacement s t) s := by
-  unfold descheduleAtPlacement descheduleAt
-  split
-  · exact ipcBufferReadsAgree_removeRunnableOnCore _ _ _
-  · exact .refl _
-
 /-! ### The reply-receive that blocks -/
 
 /-- **The reply-receive that blocks, its reply leg transferring**: under the

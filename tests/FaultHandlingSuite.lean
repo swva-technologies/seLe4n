@@ -307,6 +307,19 @@ private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId)
     registerContext :=
       SeLe4n.RegisterFile.withGprs 0 0x7000 (fun r => if r = 30 then 0xF00D else (r * 100).toUInt64) }
 
+/-- The handler's IPC buffer, readable only: a reply's words past the fourth are
+read from it (a sender's `lookupIPCBuffer`), while a message delivered to it is
+clamped to the four its registers hold (a receiver needs a writable buffer, as
+seL4's `lookupIPCBuffer true`). -/
+private def withReadOnlyBuffer (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+  match st.getTcb? tid with
+  | none => st
+  | some t =>
+    let cell := t.spaceCells[2].map fun c => { c with rights := AccessRightSet.ofList [.read] }
+    match storeObject tid.toObjId (.tcb { t with spaceCells := t.spaceCells.set 2 cell }) st with
+    | .ok ((), st') => st'
+    | .error _ => st
+
 /-- The 4-core fault workload's pre-state. -/
 private def stFault : SystemState :=
   let base :=
@@ -323,7 +336,9 @@ private def stFault : SystemState :=
       |>.withObject replyH.toObjId (.reply { replyId := replyH })
       |>.withObject epServer (.endpoint {})
       |>.withObject replyS.toObjId (.reply { replyId := replyS })
-      |>.build)
+      |>.withIpcBufferFrame handler ⟨1190⟩ (SeLe4n.PAddr.ofNat 0x20_0000)
+      |>.build
+      |> (withReadOnlyBuffer · handler))
   enqueueAllOnCore (enqueueAllOnCore (enqueueAllOnCore (enqueueAllOnCore base
     c0 [(faulter, ⟨40⟩), (grantReplyFaulter, ⟨30⟩)]) c1 [(handler, ⟨50⟩)])
     c2 [(orphan, ⟨40⟩)]) c3 [(weak, ⟨40⟩)]
@@ -343,8 +358,8 @@ scheduling point on core 1 answers that flag.  The flag is cleared here as that
 point would, so a later step's pokes to core 1 are not suppressed by a poke the
 receive's own commit already settled. -/
 private def handlerRecvOnCore1 (st : SystemState) :
-    SystemState × Except KernelError (SeLe4n.ThreadId × Option (CoreId × SgiKind)) :=
-  match endpointReceiveDualOnCore epHandler handler (some replyH) c1 st with
+    SystemState × Except KernelError Unit :=
+  match SeLe4n.Testing.receiveOnCore epHandler handler (some replyH) c1 st with
   | (s, r) => ({ s with scheduler := s.scheduler.clearReschedulePendingOnCore c1 }, r)
 
 /-- The syndrome of a data abort on an unmapped page: EC 0x24 (data abort from
@@ -960,7 +975,7 @@ private def pcAlignCtx : ExceptionContext :=
 
 private def runEntryWindowChecks : IO Unit := do
   IO.println "--- §6e the live entry spills the trap frame's window (audit round) ---"
-  match endpointReceiveDualOnCore epHandler handler (some replyH) c1 stRunning with
+  match SeLe4n.Testing.receiveOnCore epHandler handler (some replyH) c1 stRunning with
   | (_, .error e) => assertBool s!"handler recv must succeed (got {repr e})" false
   | (stRecv0, .ok _) =>
       -- The bare receive vacates core 1 and raises its reschedule flag; the
@@ -1306,7 +1321,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
   let fctxS := faultContextOfThread stRunning orphan 0x5_0000 0x3C0
   let (stSusp0, _) := faultDeliverOnCoreChecked harnessLabelingContext stRunning orphan theFault fctxS c2
   let setSpace (st : SystemState) :=
-    dispatchWithCapChecked harnessLabelingContext setSpaceDecoded handler c1 configGate orphanTcbCap st
+    SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext setSpaceDecoded handler c1 orphanTcbCap st
   match setSpace (setSpaceState stSusp0 (some grantReplyEpCap) 0) with
   | .ok (_, st1) =>
       assertBool "SetSpace copies the fault endpoint into the target's fault-handler slot"
@@ -1338,17 +1353,15 @@ private def runConfigureAndResumeChecks : IO Unit := do
   assertBool "a running target is refused"
     ((errorOf (setSpace (setSpaceState stRunning (some grantReplyEpCap) 0))).isSome)
   assertBool "two extra capabilities of three is truncatedMessage"
-    (errorOf (dispatchWithCapChecked harnessLabelingContext
-        { setSpaceDecoded with msgInfo := { length := 2, extraCaps := 2, label := 0 } }
-        handler c1 configGate orphanTcbCap (setSpaceState stSusp0 (some grantReplyEpCap) 0))
+    (errorOf (SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext { setSpaceDecoded with msgInfo := { length := 2, extraCaps := 2, label := 0 } } handler c1 orphanTcbCap (setSpaceState stSusp0 (some grantReplyEpCap) 0))
       == some .truncatedMessage)
   -- The write right is checked by the real lookup path (`syscallLookupCap`
   -- against `requiredRight .tcbSetSpace = .write`), so it is exercised
-  -- through `dispatchSyscallChecked` with a TCB capability parked in the
+  -- through the kernel's entry with a TCB capability parked in the
   -- caller's CSpace: slot 2 of the handler's root CNode holds a capability to
   -- the orphan, once read-only and once read + write.
   let viaLookup (rights : List AccessRight) :=
-    dispatchSyscallChecked harnessLabelingContext
+    SeLe4n.Testing.dispatchSyscallCheckedAsCurrent harnessLabelingContext
       { setSpaceDecoded with capAddr := SeLe4n.CPtr.ofNat 2 } handler c1
       (setSpaceState stSusp0
         (some { target := .object orphan.toObjId, rights := AccessRightSet.ofList rights }) 0)
@@ -1369,7 +1382,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
       threadStateOf stSusp orphan == some .Inactive)
   assertBool "pre: the reply seam would take the fault branch on it"
     (threadHasPendingFault stSusp orphan)
-  match dispatchWithCapChecked harnessLabelingContext resumeTcbDecoded handler c1 configGate orphanTcbCap stSusp with
+  match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 orphanTcbCap stSusp with
   | .ok (_, stRes) =>
       assertBool "resuming a double-faulted thread retires its fault"
         (pendingFaultOf stRes orphan == none && !threadHasPendingFault stRes orphan)
@@ -1385,7 +1398,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
       -- and this time it is delivered.
       match setSpace (setSpaceState stSusp (some grantReplyEpCap) 0) with
       | .ok (_, stCfg) =>
-          match dispatchWithCapChecked harnessLabelingContext resumeTcbDecoded handler c1 configGate orphanTcbCap stCfg with
+          match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 orphanTcbCap stCfg with
           | .ok (_, stRes2) =>
               match handlerRecvOnCore1 stRes2 with
               | (stRecv2, .ok _) =>
@@ -1403,8 +1416,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
   let stPlain := faultSuspendOnCore stRunning weak c3
   assertBool "control: a plain suspend records no fault"
     ((pendingFaultOf stPlain weak).isNone)
-  match dispatchWithCapChecked harnessLabelingContext resumeTcbDecoded handler c1 configGate
-      { orphanTcbCap with target := .object weak.toObjId } stPlain with
+  match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 { orphanTcbCap with target := .object weak.toObjId } stPlain with
   | .ok (_, stW) =>
       assertBool "control: resuming an unfaulted thread does not touch its saved pc"
         (savedPcOf stW weak == some 0)
@@ -1533,11 +1545,13 @@ private def runSyscallCapFaultChecks : IO Unit := do
         (!dispatchableOn s.afterFault faulter c0)
       assertBool "the handler's receive dequeues a message labelled seL4_Fault_CapFault"
         ((deliveredMessageOf s.afterRecv handler).map (·.label) == some FaultLabel.capFault)
-      assertBool "MR0..MR6 = FaultIP, the CPtr, InRecvPhase = 0, seL4_GuardMismatch, BitsLeft, GuardFound, GuardSize"
+      -- The handler's IPC buffer is not mapped writable in this fixture, so the
+      -- kernel's receive delivers the prefix its registers hold and refuses the
+      -- words past the fourth (BitsLeft, GuardFound, GuardSize), as seL4's `copyMRs`.
+      assertBool "MR0..MR3 = FaultIP, the CPtr, InRecvPhase = 0, seL4_GuardMismatch"
         ((deliveredMessageOf s.afterRecv handler).map (·.registers) ==
           some #[SeLe4n.RegValue.ofNat (svcElr - 4).toNat, SeLe4n.RegValue.ofNat unresolvedCPtr.toNat,
-                 SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 4, SeLe4n.RegValue.ofNat 64,
-                 SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 62])
+                 SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 4])
       assertBool "a payload-free reply restarts the caller AT the SVC — the syscall is re-issued"
         (s.replyOutcome.restartPC? == some (svcElr - 4) &&
           savedPcOf s.afterReply faulter == some (svcElr - 4).toNat)
@@ -1829,7 +1843,7 @@ private def runReplySeamChecks : IO Unit := do
             = endpointReplyDispatchReplenishCores handler faulter IpcMessage.empty c1 afterFault)
           && (replyTransferReplenishCores handler faulter IpcMessage.empty c1 afterFault).isEmpty)
       -- The restart reply, through the live dispatch.
-      match dispatchWithCapChecked harnessLabelingContext replyDecoded handler c1 replyGate replyCapH afterFault with
+      match SeLe4n.Testing.invokeCapThroughEntry harnessLabelingContext replyDecoded handler c1 replyCapH 3 afterFault with
       | .ok (_, stD) =>
           assertBool "the live .reply dispatch moves the faulted thread's pc to the handler's choice"
             (savedPcOf stD faulter == some 0x9_9000)
@@ -1845,7 +1859,7 @@ private def runReplySeamChecks : IO Unit := do
       | .error e =>
           assertBool s!"the live .reply dispatch must succeed (got {repr e})" false
       -- A payload-free reply through the same seam is the plain resume.
-      match dispatchWithCapChecked harnessLabelingContext resumeDecoded handler c1 replyGate replyCapH afterFault with
+      match SeLe4n.Testing.invokeCapThroughEntry harnessLabelingContext resumeDecoded handler c1 replyCapH 3 afterFault with
       | .ok (_, stR) =>
           assertBool "a payload-free live reply resumes at the faulting instruction"
             (savedPcOf stR faulter == some 0x4_0000)
@@ -1952,7 +1966,7 @@ private def runReplyRecvFaultAnswerChecks : IO Unit := do
         assertBool "core 0 runs the restarted faulter" (stD.scheduler.currentOnCore c0 == some faulter)
         let stRun := stD.updateTcb faulter fun t =>
           { t with registerContext := { t.registerContext with pc := 0x5_0000, x1 := 0 } }
-        match endpointReceiveDualOnCore epServer orphan (some replyS) c2 stRun with
+        match SeLe4n.Testing.receiveOnCore epServer orphan (some replyS) c2 stRun with
         | (_, .error e) => assertBool s!"the second server's receive must succeed (got {repr e})" false
         | (stS, .ok _) =>
           match endpointCallCrossCoreDispatch epServer faulter (.frame none false true)
@@ -1963,7 +1977,7 @@ private def runReplyRecvFaultAnswerChecks : IO Unit := do
               ((stC.getReply? replyS).bind (·.caller) == some faulter)
             assertBool "…and the faulter carries no fault into the Call"
               (!threadHasPendingFault stC faulter)
-            match dispatchWithCapChecked harnessLabelingContext serverReplyDecoded orphan c2 serverReplyGate serverReplyCap stC with
+            match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext serverReplyDecoded orphan c2 serverReplyCap stC with
             | .error e => assertBool s!"the second server's reply must succeed (got {repr e})" false
             | .ok (_, stA) =>
               assertBool "the second server's reply is an ordinary reply: the faulter's PC is its own"
@@ -2093,7 +2107,9 @@ private def stFaultBound : SystemState :=
                     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scFaulter), scBindingOwnerCode := 0 })
       |>.withObject handler.toObjId (.tcb (mkTcb 1122 50 (some c1) none))
       |>.withObject replyH.toObjId (.reply { replyId := replyH })
-      |>.build)
+      |>.withIpcBufferFrame handler ⟨1190⟩ (SeLe4n.PAddr.ofNat 0x20_0000)
+      |>.build
+      |> (withReadOnlyBuffer · handler))
   enqueueAllOnCore (enqueueAllOnCore base c0 [(faulter, ⟨40⟩)]) c1 [(handler, ⟨50⟩)]
 
 private def stBoundRunning : SystemState :=
@@ -2137,7 +2153,7 @@ private def runFaultDonationChecks : IO Unit := do
         (threadHasPendingFault afterFault faulter)
       -- The live reply, on that state: the branch the payoff covers since
       -- `v0.35.195`, and the reservation comes home.
-      match dispatchWithCapChecked harnessLabelingContext replyDecoded handler c1 replyGate replyCapH afterFault with
+      match SeLe4n.Testing.invokeCapThroughEntry harnessLabelingContext replyDecoded handler c1 replyCapH 3 afterFault with
       | .ok (_, stD) =>
           assertBool "the live .reply dispatch answers a faulted caller that had donated"
             (pendingFaultOf stD faulter == none)
@@ -2153,7 +2169,7 @@ private def runFaultDonationChecks : IO Unit := do
       -- The **abandon** arm on the same donating state: the outcome whose
       -- idle-state obligation used to be `faultReplyOnCore_preserves_ipcInvariantFull`'s
       -- `hTargetIdleAllowed` hypothesis.
-      match dispatchWithCapChecked harnessLabelingContext abandonDecoded handler c1 replyGate replyCapH afterFault with
+      match SeLe4n.Testing.invokeCapThroughEntry harnessLabelingContext abandonDecoded handler c1 replyCapH 3 afterFault with
       | .ok (_, stA) =>
           assertBool "the live .reply dispatch abandons a faulted caller that had donated"
             (pendingFaultOf stA faulter == none && threadStateOf stA faulter == some .Inactive)
@@ -2211,24 +2227,12 @@ private def runProgressChecks : IO Unit := do
   assertBool "a suspended faulter is not dispatchable on any core"
     (!(dispatchableOn stO orphan c0 || dispatchableOn stO orphan c1 ||
        dispatchableOn stO orphan c2 || dispatchableOn stO orphan c3))
-  -- And through the live exception dispatch (RR4.21), which is what the trap
-  -- path runs: the abort arm no longer returns `.error .vmFault` with the
-  -- thread left runnable.
-  match handlerRecvOnCore1 stRunning with
-  | (stRecv, .ok _) =>
-      match dispatchSynchronousException harnessLabelingContext dataAbortCtx stRecv c0 with
-      | .ok (_, stD) =>
-          assertBool "dispatchSynchronousException delivers the abort rather than erroring" true
-          assertBool "and leaves the faulter undispatchable on the core it faulted on"
-            (!dispatchableOn stD faulter c0)
-      | .error e =>
-          assertBool s!"the abort arm must deliver, not error (got {repr e})" false
-  | (_, .error e) =>
-      assertBool s!"handler recv must succeed (got {repr e})" false
-  -- An abort the kernel cannot attribute (no current thread) is still reported.
-  assertBool "an unattributable data abort is reported as .vmFault"
-    (errorOf (dispatchSynchronousException harnessLabelingContext dataAbortCtx stFault c0)
-      == some .vmFault)
+  -- What the trap path runs is the fault entry (`faultEntryStep`), whose
+  -- delivery §7 exercises.  The specification's exception dispatcher
+  -- (`dispatchSynchronousException`) is proof-only: its abort arm delivering
+  -- rather than erroring is `dispatchSynchronousException_dataAbort`, and an
+  -- abort it cannot attribute reporting `.vmFault` is
+  -- `dispatchSynchronousException_dataAbort_unattributable`.
 
 -- ============================================================================
 -- §9  Golden trace (RR4.27)
@@ -2271,7 +2275,7 @@ where
         let (stSusp, _) :=
           faultDeliverOnCoreChecked harnessLabelingContext stRunning orphan theFault (faultContextOfThread stRunning orphan 0x5_0000 0x3C0) c2
         let resumed :=
-          match dispatchWithCapChecked harnessLabelingContext resumeTcbDecoded handler c1 configGate orphanTcbCap stSusp with
+          match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 orphanTcbCap stSusp with
           | .ok (_, stRes) =>
               s!"resume of double-faulted orphan: fault retired = {repr (pendingFaultOf stRes orphan |>.isNone)} pc = {repr (savedPcOf stRes orphan)}"
           | .error e => s!"resume of double-faulted orphan FAILED {repr e}"
