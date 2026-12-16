@@ -497,7 +497,7 @@ with the frame the entry saves, so the closure the entry hands
 boxed `UInt64`s.  It is the core's in-flight object (WS-CV CV3.1), read here
 and never kept: the state receives its words through the save's copy.  Inlined, with `BracketSpec.run`, so the executed path is the
 step's own application and the record is never built at runtime. -/
-@[inline] def syscallDispatchBracket (ctx : LabelingContext) (execCore : CoreId)
+@[inline] noncomputable def syscallDispatchBracket (ctx : LabelingContext) (execCore : CoreId)
     (trapped : Architecture.InFlightContext) :
     BracketSpec (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
@@ -516,7 +516,7 @@ step's own application and the record is never built at runtime. -/
 
 /-- The step the seam commits: the syscall bracket, run.  Kept under the name
 the entry, its definitional marker and the suites call. -/
-@[inline] def syscallDispatchCrossCoreBracketedStep (ctx : LabelingContext)
+@[inline] noncomputable def syscallDispatchCrossCoreBracketedStep (ctx : LabelingContext)
     (execCore : CoreId) (trapped : Architecture.InFlightContext)
     (st : SystemState) :
     (Architecture.SyscallOutcome × PerCoreFlags × List CoreId ×

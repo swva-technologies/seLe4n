@@ -389,7 +389,7 @@ frame's head context's `boundThread`, and HP6.8's splice makes the two differ on
 reachable states.  Both deschedule arms therefore name the holder the pop
 returned and both walks keep `recordedServer`; the two coincide on every
 non-delegated reply, so this is the pre-fix body verbatim there. -/
-def replyRecvPostReceiveDonation (tid recordedServer : SeLe4n.ThreadId)
+noncomputable def replyRecvPostReceiveDonation (tid recordedServer : SeLe4n.ThreadId)
     (nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) : Except KernelError (Unit × SystemState) :=
     match returned? with
@@ -893,7 +893,7 @@ handed in -- the recorded server, the reply's capability request and the
 answered caller's receive target -- so that nothing reads the entry state once
 the reply leg has written.  Out of line, so its arguments are computed before
 the leg runs and the entry state is handed to the leg alone. -/
-@[noinline] def endpointReplyRecvAnsweringBody (answer : Option Architecture.FaultReplyOutcome)
+@[noinline] noncomputable def endpointReplyRecvAnsweringBody (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
@@ -922,7 +922,7 @@ the leg runs and the entry state is handed to the leg alone. -/
 
 /-- The composite with its entry-state reads taken first, so the reply leg is
 handed the entry state alone (`endpointReplyRecvAnsweringOnCore_eq_checked`). -/
-def endpointReplyRecvAnsweringOnCoreChecked (answer : Option Architecture.FaultReplyOutcome)
+noncomputable def endpointReplyRecvAnsweringOnCoreChecked (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage) (grant : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) :
@@ -960,7 +960,7 @@ theorem replyRecvCallerAwaitsReply_of_endpointReplyRecvAnsweringOnCore_ok
 /-- The `.replyRecv` composite for a caller carrying **no** fault: the reply leg
 delivers `msg` and its return frame is staged (`endpointReplyRecvAnsweringOnCore`
 at `none`).  Every in-place form of the arm is proven equal to this one. -/
-def endpointReplyRecvOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+noncomputable def endpointReplyRecvOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage) (grant : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) :
     Except KernelError (CapTransferSummary × SystemState) :=
@@ -988,7 +988,7 @@ pop's admission (`replyRecvPopAdmits`) is read on the entry state, before the
 reply leg writes anything, so a pop the kernel refuses leaves the state as it
 found it.  It is exact against the pop on the leg's state
 (`replyRecvPopDonation_ok_of_admits`, `replyRecvPopAdmits_of_pop_ok`). -/
-def replyRecvTransferOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvTransferOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage)
     (grant : Bool) (executingCore : Concurrency.CoreId) (st : SystemState) : Except KernelError (CapTransferSummary × SystemState) :=
     if replyRecvPopAdmits st rid prevCaller then
@@ -1122,7 +1122,7 @@ walk from `recordedServer` on the donation's post-state.  A refused donation
 names none here: the whole receive is refused, and the nothing-received outcome
 it reports is named, on the receive's own state, by the tail
 (`replyRecvPostDonationTailCores`). -/
-def replyRecvRendezvousChainCores (st : SystemState) (tid nextThread recordedServer : SeLe4n.ThreadId)
+noncomputable def replyRecvRendezvousChainCores (st : SystemState) (tid nextThread recordedServer : SeLe4n.ThreadId)
     (serverCore : Concurrency.CoreId) : List Concurrency.CoreId :=
   match applyRendezvousCallDonation st tid nextThread with
   | .error _ => []
@@ -1139,7 +1139,7 @@ nothing-received outcome the tail names (`replyRecvPostDonationTailCores`).
 The arm is selected by `returned?` — the context the pop handed back — rather
 than by re-reading a binding the pop has already cleared, which is the same
 reason the transition takes it as an argument. -/
-def replyRecvPostReceiveDonationWriteSet (tid recordedServer nextThread : SeLe4n.ThreadId)
+noncomputable def replyRecvPostReceiveDonationWriteSet (tid recordedServer nextThread : SeLe4n.ThreadId)
     (serverCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
     (st : SystemState) : List Concurrency.CoreId :=
@@ -1165,7 +1165,7 @@ leg was handed (checks first: no part of the receive survives), so that
 outcome's cores are named on `stR`.  The answer to the replied-to caller is no
 longer here: it is written in the reply step (WS-SX SX32), and its cores are
 read there. -/
-def replyRecvPostDonationTailCores
+noncomputable def replyRecvPostDonationTailCores
     (receiver nextThread recordedServer : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (stR st2 : SystemState) :
@@ -1187,7 +1187,7 @@ The fourth leg is empty on every **non-delegated** reply, because there the
 donation return's own walk already started at the receiver and OD3.14's gate
 makes this step the identity — so no pin taken against the three-leg set moves
 on any state a non-delegated `.replyRecv` reaches. -/
-def endpointReplyRecvAnsweringWriteSet (answer : Option Architecture.FaultReplyOutcome)
+noncomputable def endpointReplyRecvAnsweringWriteSet (answer : Option Architecture.FaultReplyOutcome)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage) (grant : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) : List Concurrency.CoreId :=
@@ -1239,7 +1239,7 @@ def endpointReplyRecvAnsweringWriteSet (answer : Option Architecture.FaultReplyO
 
 /-- The cores the ordinary `.replyRecv` composite (`endpointReplyRecvOnCore`) may
 write: `endpointReplyRecvAnsweringWriteSet` at `none`. -/
-def endpointReplyRecvWriteSet (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+noncomputable def endpointReplyRecvWriteSet (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage) (grant : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) : List Concurrency.CoreId :=
   endpointReplyRecvAnsweringWriteSet none endpointId receiver replyId prevCaller msg grant
@@ -1247,7 +1247,7 @@ def endpointReplyRecvWriteSet (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.Thr
 
 /-- The cores the `.replyRecv` arm's transition (`replyRecvTransferOnCore`) may
 write: the composite's at the answer the caller's fault record selects. -/
-def replyRecvTransferWriteSet (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+noncomputable def replyRecvTransferWriteSet (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage)
     (grant : Bool) (executingCore : Concurrency.CoreId) (st : SystemState) :
     List Concurrency.CoreId :=
@@ -1348,7 +1348,7 @@ at the state that leg actually runs at, which is the discipline
 
 A failed leg contributes nothing, because the body then commits nothing and there
 is no migration to cover. -/
-def replyRecvHandoffReplenishCores (answer : Option Architecture.FaultReplyOutcome)
+noncomputable def replyRecvHandoffReplenishCores (answer : Option Architecture.FaultReplyOutcome)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage) (grant : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) : List Concurrency.CoreId :=
@@ -1397,7 +1397,7 @@ actually resolves on the state it runs on
 (`endpointReplyRecvOnCore_replenishQueueOnCore_of_no_donation`), so the declaration is exact
 in both directions on that shape.  The run segment's coverage is
 `endpointReplyRecvOnCore_confinedToCores`, stated at the same list. -/
-def schedLockSet_endpointReplyRecvOnCore (endpointId : SeLe4n.ObjId)
+noncomputable def schedLockSet_endpointReplyRecvOnCore (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
     (msg : IpcMessage) (grant : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) :
@@ -1411,7 +1411,7 @@ def schedLockSet_endpointReplyRecvOnCore (endpointId : SeLe4n.ObjId)
 (`replyRecvTransferOnCore`): the composite's write set and replenish cores at the
 answer the caller's fault record selects and the message the reply leg then
 delivers.  On a caller carrying no fault it is `schedLockSet_endpointReplyRecvOnCore`. -/
-def schedLockSet_replyRecvTransferOnCore (endpointId : SeLe4n.ObjId)
+noncomputable def schedLockSet_replyRecvTransferOnCore (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
     (label : Nat) (msg : IpcMessage) (grant : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) :
@@ -1506,7 +1506,7 @@ the receive is refused after it, so the arm names the cores that stop writes
 too (`replyRecvAfterReplyStopCores`); an admitted receive's footprint is the
 one without them (`schedLockSet_replyRecvArmOnCore_receiveAdmitted`).  The
 canonical segments deduplicate the shared cores. -/
-def schedLockSet_replyRecvArmOnCore (endpointId : SeLe4n.ObjId)
+noncomputable def schedLockSet_replyRecvArmOnCore (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
     (label : Nat) (msg : IpcMessage) (grant receiveRefused : Bool)
     (executingCore : Concurrency.CoreId) (st : SystemState) :

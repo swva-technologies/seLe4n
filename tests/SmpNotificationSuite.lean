@@ -393,7 +393,7 @@ private def runBadgeAccumulationChecks : IO Unit := do
 private def runBoundDeliveryChecks : IO Unit := do
   IO.println "--- §3.5 remote bound-TCB delivery (bind, signal-bound, SGI to core 1, dispatch) ---"
   let pipeline : Option (SystemState × SystemState × Option (CoreId × SgiKind) × SystemState) := do
-    let (stRecv, _) ← okPair (endpointReceiveDualOnCore epId boundT none c1 stFourCore)
+    let (stRecv, _) ← okPair (SeLe4n.Testing.receiveOnCore epId boundT none c1 stFourCore)
     let stBound ← okExcept (bindNotification nId boundT stRecv) |>.map (·.2)
     let (stSig, sgi) ← okPair (notificationSignalBoundOnCore nId badge1 c0 stBound)
     let stH1 ← okExcept (handleRescheduleSgiOnCore stSig c1)
@@ -648,7 +648,7 @@ private def runCheckedDispatchChecks : IO Unit := do
     assertBool "wait dispatch descheds the caller on its own core (core 2 current cleared)"
       (stWaited.scheduler.currentOnCore c2 != some waiter2)
   -- (b) The bound-signal checked dispatch: build the bound-delivery target.
-  match okPair (endpointReceiveDualOnCore epId boundT none c1 stFourCore) with
+  match okPair (SeLe4n.Testing.receiveOnCore epId boundT none c1 stFourCore) with
   | none => assertBool "checked bound-signal setup (bound TCB recv)" false
   | some (stRecv, _) =>
     match (okExcept (bindNotification nId boundT stRecv)).map (·.2) with

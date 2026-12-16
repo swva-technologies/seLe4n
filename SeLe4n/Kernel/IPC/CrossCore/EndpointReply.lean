@@ -717,7 +717,7 @@ matching the Call contract), so it surfaces no SGI.
 Returns the post-state paired with `Except KernelError (ThreadId × Option (CoreId
 × SgiKind))`: the rendezvous/blocked thread id and the optional cross-core SGI
 (the woken `blockedOnSend` sender's, else `none`). -/
-def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+noncomputable def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (SeLe4n.ThreadId × Option (CoreId × SgiKind)) :=
@@ -1243,7 +1243,7 @@ sender met a non-granting receiver.
 
 Returns the post-state, the dequeued sender, the transfer summary, and the
 receive's cross-core SGI. -/
-def endpointReceiveDualWithCapsOnCore
+noncomputable def endpointReceiveDualWithCapsOnCore
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) :
@@ -6423,7 +6423,7 @@ write set (`pipChainWriteSet`) at the state the walk really runs on, exactly as
 resolved before the transition runs, naming every core the whole hand-off
 writes, so `schedLockSet_endpointReceiveOnCore_coversWrites` is stated of the
 arm's step and not of its donation half. -/
-def endpointReceiveHandoffChainWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointReceiveHandoffChainWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) : List CoreId :=
   match endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st with
@@ -6437,7 +6437,7 @@ def endpointReceiveHandoffChainWriteSet (st : SystemState) (endpointId : SeLe4n.
           stDon.objects.size
       else []
 
-def schedLockSet_endpointReceiveOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def schedLockSet_endpointReceiveOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=

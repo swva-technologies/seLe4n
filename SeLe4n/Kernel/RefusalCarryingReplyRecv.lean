@@ -197,7 +197,7 @@ case) through the specification's path
 answered reports the state it was handed, and a refusal of the receive leg
 after it reports the state the refusing step stopped in
 (`replyRecvTransferOnCoreR`, `replyRecvAnsweringReport`). -/
-def endpointReplyRecvCheckedArmGeneralR (ctx : LabelingContext) (mi : MessageInfo)
+noncomputable def endpointReplyRecvCheckedArmGeneralR (ctx : LabelingContext) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (replyAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
     RefusalCarrying Unit :=
@@ -339,7 +339,7 @@ specification's path (`replyRecvTransferOnCore`, which answers a faulted caller
 with its fault reply), a refusal reporting the state the refusing step stopped
 in (`replyRecvTransferOnCoreR`).  Out of line, so the reply's message record is
 built only here. -/
-@[noinline] def replyRecvRendezvousR (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
+@[noinline] noncomputable def replyRecvRendezvousR (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
@@ -1031,7 +1031,7 @@ completes the replier's bound notification (`receiveCompletesSignal`) runs
 /-- The general reply-receive arm on a message read in registers: the reply
 capability at the reply register (`layout.replyReg`, x6), its receive half
 `handleRecv` with `canReply` true, as `SysReplyRecv` runs it (WS-SX SX7.3). -/
-@[inline] def endpointReplyRecvCheckedArmRegsR (ctx : LabelingContext)
+@[inline] noncomputable def endpointReplyRecvCheckedArmRegsR (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
     RefusalCarrying Unit :=
@@ -1201,7 +1201,7 @@ noncomputable def replyRecvOperandReport (ctx : LabelingContext) (tid : SeLe4n.T
 message read in the replier's registers and IPC buffer (`longReplyRecvRegs`), a
 refusal reporting the state the refusing step stopped in
 (`replyRecvTransferOnCoreR`). -/
-@[noinline] def replyRecvLongRendezvousR (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
+@[noinline] noncomputable def replyRecvLongRendezvousR (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool) (rf : SeLe4n.RegisterFile)
     (len label : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
@@ -1571,7 +1571,7 @@ specification's path. -/
       else replyRecvLongCapsR epId tid c rid badge grant rf len label executingCore st
 
 /-- The long reply-receive's general arm, its words read where it runs. -/
-@[inline] def endpointReplyRecvLongGeneralR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+@[inline] noncomputable def endpointReplyRecvLongGeneralR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len extraCaps label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (cap : Capability) : RefusalCarrying Unit :=
   fun st => endpointReplyRecvCheckedArmGeneralR ctx

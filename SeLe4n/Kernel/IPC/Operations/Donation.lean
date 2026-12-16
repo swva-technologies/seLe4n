@@ -751,7 +751,7 @@ this is definitionally a no-op on every state where there is nothing to donate �
 which is what lets every result taken before OD3.6 survive on the states it held
 for.  `.invalidArgument` is reserved for a reserved (idle) thread id, which
 `ThreadId.toValid?` refuses and which no rendezvous can produce. -/
-def applyRendezvousCallDonation (st : SystemState)
+noncomputable def applyRendezvousCallDonation (st : SystemState)
     (receiver donor : SeLe4n.ThreadId) : Except KernelError SystemState :=
   match donor.toValid?, receiver.toValid? with
   | some donorV, some receiverV =>
@@ -846,7 +846,7 @@ theorem rendezvousDequeuedCall_of_objectsAgreeOffRunLinks {s1 s2 : SystemState}
 
 /-- **WS-OD OD3.6**: the guarded step — donate when the rendezvous dequeued a
 `Call`, and otherwise change nothing.  This is what a receiving arm calls. -/
-def applyReceiveRendezvousDonation (st : SystemState)
+noncomputable def applyReceiveRendezvousDonation (st : SystemState)
     (receiver dequeued : SeLe4n.ThreadId) : Except KernelError SystemState :=
   if rendezvousDequeuedCall st dequeued then
     applyRendezvousCallDonation st receiver dequeued
@@ -1205,7 +1205,7 @@ Total, and inert where it must be: on a receive that blocked, and on a plain
 `Send` rendezvous, `rendezvousDequeuedCall` is false and this is `.ok st` — so
 every result taken before OD3.14 survives on the states it held for, exactly as
 OD3.6's donation did. -/
-def applyReceiveRendezvousHandoff (st : SystemState)
+noncomputable def applyReceiveRendezvousHandoff (st : SystemState)
     (receiver dequeued : SeLe4n.ThreadId) (executingCore : CoreId) :
     Except KernelError SystemState :=
   match applyReceiveRendezvousDonation st receiver dequeued with

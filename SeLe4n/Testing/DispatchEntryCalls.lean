@@ -93,7 +93,7 @@ def dispatchCrossCoreBracketedStep (ctx : LabelingContext)
     trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st
 
 /-- `syscallDispatchBracket`, with its step the out-of-line cross-core step. -/
-@[noinline] def dispatchBracket (ctx : LabelingContext)
+@[noinline] noncomputable def dispatchBracket (ctx : LabelingContext)
     (execCore : SeLe4n.Kernel.Concurrency.CoreId)
     (trapped : Architecture.InFlightContext) :
     SeLe4n.Kernel.Concurrency.BracketSpec

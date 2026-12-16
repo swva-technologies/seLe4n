@@ -1022,12 +1022,13 @@ private def sd050_bindNotification_requires_ntfn_cap : IO Unit := do
      | .error .illegalState => true | _ => false)
     "bind of a notification with a waiting thread should fail with illegalState (seL4 IllegalOperation)"
 
-/-- **The caller and the executing core are one fact.**  The dispatcher refuses a
-pair whose `tid` is not the thread current on `executingCore` with `.illegalState`,
-before any lookup — so the declassification and audit arms, which read their
-subject off `currentOnCore executingCore`, can never act for a different thread
-than the one capability resolution and the flow checks acted as.  The positive
-control is the same authorised bind with the caller made current on the core. -/
+/-- **The caller and the executing core are one fact.**  The kernel's entry takes
+its caller from the thread current on the executing core, and a core with none
+refuses the trap with `.illegalState` before any lookup, so the declassification
+and audit arms, which read their subject off `currentOnCore executingCore`, can
+never act for a different thread than the one capability resolution and the flow
+checks acted as.  The positive control is the same authorised bind with the
+caller current on the core. -/
 private def dispatcherRefusesCallerNotCurrentOnCore : IO Unit := do
   let caller : SeLe4n.ThreadId := ⟨1⟩
   let other  : SeLe4n.ThreadId := ⟨70⟩
@@ -1050,23 +1051,24 @@ private def dispatcherRefusesCallerNotCurrentOnCore : IO Unit := do
   let core1 : SeLe4n.Kernel.Concurrency.CoreId := ⟨1, by decide⟩
   let isIllegalState (r : Except KernelError (Unit × SystemState)) : Bool :=
     match r with | .error .illegalState => true | _ => false
-  -- Another thread is current on the boot core: the pair (caller, boot core) is refused.
-  let stOther := SeLe4n.Testing.withCurrentOnCore base bootCoreId other
-  expect "dispatch_mismatched_core_refused"
-    (isIllegalState (dispatchSyscallChecked defaultLabelingContext decoded caller bootCoreId stOther))
-    "dispatchSyscallChecked must refuse a caller that is not current on the executing core"
-  -- The caller IS current, but on core 1: naming the boot core is still a mismatch.
+  -- The compiled entry reads its caller off the core it runs on, so a caller
+  -- that is not current there cannot be named to it: the specification's
+  -- refusal of such a pair is `dispatchSyscallChecked_refuses_mismatched_core`.
+  -- What the entry can meet is a core with no current thread.
   let stElsewhere := SeLe4n.Testing.withCurrentOnCore base core1 caller
   expect "dispatch_caller_current_on_other_core_refused"
-    (isIllegalState (dispatchSyscallChecked defaultLabelingContext decoded caller bootCoreId stElsewhere))
-    "a caller current on another core must be refused on the named core"
+    (isIllegalState (SeLe4n.Testing.syscallEntryCompiled harnessLabelingContext bootCoreId
+      (SeLe4n.Testing.withDecodedRegisters stElsewhere caller decoded)))
+    "a core whose current thread is elsewhere must refuse the trap"
   -- No thread current at all on the named core: refused, not defaulted.
   expect "dispatch_no_current_on_core_refused"
-    (isIllegalState (dispatchSyscallChecked harnessLabelingContext decoded caller bootCoreId base))
+    (isIllegalState (SeLe4n.Testing.syscallEntryCompiled harnessLabelingContext bootCoreId
+      (SeLe4n.Testing.withDecodedRegisters base caller decoded)))
     "a core with no current thread must refuse every caller"
   -- Positive control: the same bind with the caller current on the named core succeeds.
   expect "dispatch_consistent_pair_admitted"
-    (match dispatchSyscallChecked harnessLabelingContext decoded caller core1 stElsewhere with
+    (match SeLe4n.Testing.syscallEntryCompiled harnessLabelingContext core1
+        (SeLe4n.Testing.withDecodedRegisters stElsewhere caller decoded) with
      | .ok ((), st') => (st'.getTcb? other).any (fun t => decide (t.boundNotification = some ntfnId))
      | .error _ => false)
     "the consistent (caller, core) pair must dispatch the authorised bind"
@@ -1721,9 +1723,12 @@ private def sd058_mintReplyCapThroughTheSyscallGate : IO Unit := do
         (match SeLe4n.Kernel.cspaceLookupSlot dst stBad with
          | .error _ => true | .ok _ => false)
         "a source naming a non-Reply object must not mint anything"
-  -- 5. A primary capability of the wrong target kind: the arm's fail-closed arm.
+  -- 5. A primary capability of the wrong target kind: the arm's fail-closed arm,
+  --    handed the capability (through the entry a reply capability selects no
+  --    CNode invocation, so the arm is reached only this way).
   expect "sd058_wrong_primary_kind_refused"
-    (match dispatchSyscallAsCurrent (decoded 1 2) caller bootCoreId (mkSt wrongKindCap) with
+    (match invokeWithCapAsCurrent SeLe4n.Kernel.harnessLabelingContext (decoded 1 2) caller
+        bootCoreId wrongKindCap (mkSt wrongKindCap) with
      | .error (.invalidCapability _) => true
      | _ => false)
     "a primary capability that is not an `.object` must be refused"
@@ -2353,9 +2358,11 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
     (s.getSchedContext? id).any (fun sc =>
       sc.budget.val == 100 && sc.period.val == 1000 && sc.badge == 0xB4D6E && sc.sporadic)
   -- The regression: the context's own capability configures nothing.
+  -- `SchedControl_Configure`'s label selects no operation on a
+  -- scheduling-context capability (`Syscall.selectOperation`).
   expect "sd063_configure_through_sched_context_cap_refused"
     (match dispatchSyscallAsCurrent (decoded 0) caller bootCoreId (cfgSt 0) with
-     | .error (.invalidCapability _) => true
+     | .error .invalidSyscallNumber => true
      | _ => false)
     "a configure invoked on a scheduling-context capability must be refused"
   expect "sd063_refused_configure_leaves_the_context"
@@ -2442,18 +2449,31 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
     "a four-word configure whose extra capability does not look up is refused by the lookup, not TruncatedMessage"
   -- The same order on every invocation that looks extra capabilities up: a
   -- message of no words naming one extra capability that does not look up is
-  -- refused by the lookup, whatever the invocation and its capability.
+  -- refused by the lookup, whatever the invocation.  Through the entry the
+  -- invocation is the one the capability's type and the label select, so each
+  -- operation the capability at address 3 takes is issued on it.
+  let mut issued : Nat := 0
   for sid in SyscallId.all do
     if syscallReceivesOnCap sid || sid == .yield then continue
     let short : SyscallDecodeResult :=
       { capAddr := SeLe4n.CPtr.ofNat 3,
         msgInfo := { length := 0, extraCaps := 1, label := 0 },
         syscallId := sid, msgRegs := #[], inlineCount := 0, overflowCount := 0 }
+    let staged := withDecodedRegisters
+      (withCurrentOnCore (cfgSt (0xFFFF_FFFF_FFFF_FFF0)) bootCoreId caller) caller short
+    let selected := match staged.getTcb? caller with
+      | some tcb => SyscallId.ofNat? (SeLe4n.Model.selectedOperationCode staged tcb
+          SeLe4n.arm64DefaultLayout tcb.registerContext)
+      | none => none
+    if selected != some sid then continue
     expect s!"sd063_extra_cap_lookup_before_the_length_{sid.toNat}"
       (match dispatchSyscallAsCurrent short caller bootCoreId (cfgSt (0xFFFF_FFFF_FFFF_FFF0)) with
        | .error (.failedLookup false _) => true
        | _ => false)
       s!"syscall {sid.toNat}: an extra capability that does not look up is refused before the message length is read"
+    issued := issued + 1
+  expect "sd063_extra_cap_lookup_order_issued"
+    (issued > 0) "the capability at address 3 takes at least one invocation"
   expect "sd063_extra_cap_without_rights_configures"
     (match dispatchSyscallAsCurrent (decoded 1) caller bootCoreId (cfgSt 5) with
      | .ok ((), st') => configured st' scId
@@ -2722,8 +2742,7 @@ private def sd052_endpointReplyRecvOnCore : IO Unit := do
       |>.build)
   let msg : IpcMessage :=
     { registers := #[SeLe4n.RegValue.ofNat 99], badge := Badge.ofNatMasked 0 }
-  match SeLe4n.Kernel.endpointReplyRecvOnCore epId server rid clientA msg
-      false bootCoreId st with
+  match SeLe4n.Testing.replyRecvAsCurrent epId server rid msg false bootCoreId st with
   | .ok (_, st') =>
       expect "sd052a_prev_caller_replied"
         ((st'.getTcb? clientA).any (fun t => decide (t.ipcState = .ready)))
@@ -2796,15 +2815,17 @@ private def sd052b_replyRecv_donation_switch : IO Unit := do
   | (st1, .ok _) =>
       let msg : IpcMessage :=
         { registers := #[SeLe4n.RegValue.ofNat 99], badge := Badge.ofNatMasked 0 }
-      match SeLe4n.Kernel.endpointReplyRecvOnCore epId server rid clientA msg
-          false bootCoreId st1 with
+      match SeLe4n.Testing.replyRecvAsCurrent epId server rid msg false bootCoreId st1 with
       | .error _ => failLine "sd052b" "endpointReplyRecvOnCore should succeed"
       | .ok (_, st') =>
           expect "sd052b_prev_caller_replied"
             ((st'.getTcb? clientA).any (fun t => decide (t.ipcState = .ready)))
             "the previous caller should be unblocked by the reply leg"
+          -- Issued through the entry, the server is the core's running thread:
+          -- it stays runnable as that thread or back on the run queue.
           expect "sd052b_server_stays_runnable"
-            ((st'.queuedOn bootCoreId server))
+            ((st'.queuedOn bootCoreId server) ||
+              st'.scheduler.currentOnCore bootCoreId == some server)
             "the passive server must stay runnable after rendezvousing with a queued Call"
           expect "sd052b_donation_switched"
             ((st'.getTcb? server).any (fun t => decide (t.schedContextBinding = .donated scB clientB)))
@@ -2860,8 +2881,7 @@ private def sd052c_replyRecv_delegated_returns_recorded_server_donation : IO Uni
     (SeLe4n.Kernel.replyFrameHeadHolder? st0 rid == some (scA, server))
     "the frame must head the context the RECORDED server holds, not the delegate"
   -- No queued sender on the endpoint → the delegate blocks on the receive leg.
-  match SeLe4n.Kernel.endpointReplyRecvOnCore epId delegate rid clientA msg
-      false bootCoreId st0 with
+  match SeLe4n.Testing.replyRecvAsCurrent epId delegate rid msg false bootCoreId st0 with
   | .error _ => failLine "sd052c" "delegated endpointReplyRecvOnCore should succeed (cap-based authority)"
   | .ok (_, st') =>
       expect "sd052c_prev_caller_replied"

@@ -327,8 +327,8 @@ private def row_illegalState_no_current : KernelErrorRejection :=
                      " on the executing core cannot identify the caller and" ++
                      " rejects with .illegalState"
     runScenario   := fun _ =>
-      runUnit (syscallEntryChecked harnessLabelingContext SeLe4n.arm64DefaultLayout
-        Concurrency.bootCoreId 32 (default : SystemState)) }
+      runUnit (SeLe4n.Testing.syscallEntryCompiled harnessLabelingContext
+        Concurrency.bootCoreId (default : SystemState)) }
 
 /-- Row: `syscallEntryChecked` with the insecure default labeling context
 rejects with `.policyDenied` (AI5-C / M-19). -/
@@ -340,9 +340,8 @@ private def row_policyDenied_insecure_default : KernelErrorRejection :=
                      " context (publicLabel everywhere) is rejected by" ++
                      " isInsecureDefaultContext as .policyDenied"
     runScenario   := fun _ =>
-      runUnit (syscallEntryChecked
-        SeLe4n.Kernel.defaultLabelingContext
-        SeLe4n.arm64DefaultLayout SeLe4n.Kernel.Concurrency.bootCoreId 32
+      runUnit (SeLe4n.Testing.syscallEntryCompiled
+        SeLe4n.Kernel.defaultLabelingContext SeLe4n.Kernel.Concurrency.bootCoreId
         (default : SystemState)) }
 
 /-- Row: `cspaceMint` rejects null cap with `.nullCapability`.  Builds a
@@ -695,77 +694,15 @@ private def row_addressOutOfBounds_paddr : KernelErrorRejection :=
         (SeLe4n.PAddr.ofNat (2 ^ st.machine.physicalAddressWidth))
         PagePermissions.readOnly st) }
 
-/-- Row: `dispatchException .fiq` returns `.notSupported`. -/
-private def row_notSupported_fiq : KernelErrorRejection :=
-  { syscall       := "dispatchException"
-    expectedError := .notSupported
-    scenarioTag   := "AN11A.5.notSupported.fiq"
-    scenarioDesc  := "AG3-C: FIQ exceptions are not modeled by seLe4n;" ++
-                     " dispatch returns .notSupported"
-    runScenario   := fun _ =>
-      let ectx : SeLe4n.Kernel.Architecture.ExceptionContext :=
-        { esr := 0, elr := 0, spsr := 0, far := 0 }
-      runUnit (SeLe4n.Kernel.Architecture.dispatchException harnessLabelingContext .fiq ectx 0
-        (default : SystemState)) }
-
-/-- Row: `dispatchException .serror` returns `.hardwareFault`. -/
-private def row_hardwareFault_serror : KernelErrorRejection :=
-  { syscall       := "dispatchException"
-    expectedError := .hardwareFault
-    scenarioTag   := "AN11A.5.hardwareFault.serror"
-    scenarioDesc  := "AG3-C: SError (asynchronous external abort) is" ++
-                     " surfaced as .hardwareFault"
-    runScenario   := fun _ =>
-      let ectx : SeLe4n.Kernel.Architecture.ExceptionContext :=
-        { esr := 0, elr := 0, spsr := 0, far := 0 }
-      runUnit (SeLe4n.Kernel.Architecture.dispatchException harnessLabelingContext .serror ectx 0
-        (default : SystemState)) }
-
-/-- Row: `dispatchSynchronousException` on a data abort **the kernel cannot
-attribute to a thread** returns `.vmFault`.
-
-WS-RR RR4.21 changed what this row means, and the change is the phase's whole
-point.  Before RR4 this arm returned `.error .vmFault` for *every* data abort:
-a pure error, no state change, and the faulting thread left runnable at the
-instruction that faulted.  Now an abort taken by a running thread is
-**delivered** to that thread's fault handler (`faultDeliverOnCoreChecked`), and
-`.vmFault` survives only for an abort on a core with **no current thread** —
-an idle core or the kernel itself — where there is no thread to contain and
-reporting is the fail-closed answer.  The state here is `default`, whose boot
-core has no current thread, so the row exercises exactly that arm
-(`dispatchSynchronousException_dataAbort_unattributable`). -/
-private def row_vmFault_data_abort : KernelErrorRejection :=
-  { syscall       := "dispatchSynchronousException"
-    expectedError := .vmFault
-    scenarioTag   := "AN11A.5.vmFault.data_abort_unattributable"
-    scenarioDesc  := "WS-RR RR4.21: ESR with EC=0x24 classifies as dataAbort;" ++
-                     " with no current thread on the executing core the fault" ++
-                     " is unattributable and reported as .vmFault"
-    runScenario   := fun _ =>
-      -- ESR with EC field = 0x24 (data abort, lower EL).  EC sits at bits
-      -- [31:26] of the ESR register, so the raw value is 0x24 << 26.
-      let ectx : SeLe4n.Kernel.Architecture.ExceptionContext :=
-        { esr := UInt64.ofNat (0x24 <<< 26), elr := 0, spsr := 0, far := 0 }
-      runUnit (SeLe4n.Kernel.Architecture.dispatchSynchronousException
-        harnessLabelingContext ectx
-        (default : SystemState)) }
-
-/-- Row: `dispatchSynchronousException` on a PC-alignment fault the kernel
-cannot attribute returns `.userException` — the alignment-fault twin of the
-row above, and the same RR4.21 change of meaning. -/
-private def row_userException_pc_alignment : KernelErrorRejection :=
-  { syscall       := "dispatchSynchronousException"
-    expectedError := .userException
-    scenarioTag   := "AN11A.5.userException.pc_alignment_unattributable"
-    scenarioDesc  := "WS-RR RR4.21: ESR with EC=0x22 classifies as a PC" ++
-                     " alignment fault; with no current thread it is" ++
-                     " unattributable and reported as .userException"
-    runScenario   := fun _ =>
-      let ectx : SeLe4n.Kernel.Architecture.ExceptionContext :=
-        { esr := UInt64.ofNat (0x22 <<< 26), elr := 0, spsr := 0, far := 0 }
-      runUnit (SeLe4n.Kernel.Architecture.dispatchSynchronousException
-        harnessLabelingContext ectx
-        (default : SystemState)) }
+/- The exception model's error arms (an FIQ reports `.notSupported`, an SError
+`.hardwareFault`, and a data abort or a PC-alignment fault with no current
+thread `.vmFault` / `.userException`) are not rows: they belong to the
+specification dispatcher `dispatchException`, which the compiled kernel never
+runs (its fault entry is `faultEntryStep`, and the trap layer handles FIQ and
+SError itself), so it is proof-only and no executable can call it.  Each arm is
+a theorem instead: `dispatchException_fiq`, `dispatchException_serror`,
+`dispatchSynchronousException_dataAbort_unattributable` and
+`dispatchSynchronousException_alignment_unattributable`. -/
 
 /-- Row: `cspaceMint` on absent CNode returns `.objectNotFound`. -/
 private def row_objectNotFound_mint_missing_cnode : KernelErrorRejection :=
@@ -1037,10 +974,6 @@ def errorMatrix : List KernelErrorRejection :=
     row_addressOutOfBounds_vaddr,
     row_invalidSyscallArgument_auditOpcode,
     row_addressOutOfBounds_paddr,
-    row_notSupported_fiq,
-    row_hardwareFault_serror,
-    row_vmFault_data_abort,
-    row_userException_pc_alignment,
     row_objectNotFound_mint_missing_cnode,
     row_illegalState_ipcBuffer_not_frame,
     -- AN11-A.6 audit-pass v2 additions
@@ -1065,9 +998,10 @@ theorem errorMatrix_covers_at_least_35 :
 
 /-- AN11-A.6: The matrix never decreases below the post-AN11 floor
 `errorMatrixFloor` (the AN11 closing count, less the two service-graph
-rows that WS-ZA ZA5.4 part 32 removed with the graph).  CI's monotonicity
+rows that WS-ZA ZA5.4 part 32 removed with the graph and the four
+exception-model rows whose dispatcher became proof-only).  CI's monotonicity
 guard turns any future deletion into a pipeline failure. -/
-def errorMatrixFloor : Nat := 46
+def errorMatrixFloor : Nat := 42
 
 /-- AN11-A.6: The audit's security-priority variants are the targets
 the matrix MUST exercise.  We verify coverage at runtime in `runAll` (via

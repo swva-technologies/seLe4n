@@ -1271,8 +1271,7 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
       |>.withRunnable []
       |>.withCurrent (some ⟨500⟩)
       |>.buildChecked)
-  match SeLe4n.Kernel.syscallEntryChecked SeLe4n.Kernel.harnessLabelingContext
-      SeLe4n.arm64DefaultLayout bootCoreId 32 stRdt with
+  match syscallEntryCompiled SeLe4n.Kernel.harnessLabelingContext bootCoreId stRdt with
   | .ok (_, stPost) =>
       match stPost.getEndpoint? rdtEp with
       | some ep =>
@@ -1306,8 +1305,7 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
       |>.withRunnable []
       |>.withCurrent (some ⟨500⟩)
       |>.buildChecked)
-  match SeLe4n.Kernel.syscallEntryChecked SeLe4n.Kernel.harnessLabelingContext
-      SeLe4n.arm64DefaultLayout bootCoreId 32 stInvalidSyscall with
+  match syscallEntryCompiled SeLe4n.Kernel.harnessLabelingContext bootCoreId stInvalidSyscall with
   | .error err =>
       IO.println s!"[RDT-006] syscallEntryChecked invalid syscall decode error: {reprStr err}"
   | .ok _ =>
@@ -1339,8 +1337,7 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
       |>.withRunnable []
       |>.withCurrent (some ⟨500⟩)
       |>.buildChecked)
-  match SeLe4n.Kernel.syscallEntryChecked SeLe4n.Kernel.harnessLabelingContext
-      SeLe4n.arm64DefaultLayout bootCoreId 32 stMalformedMsgInfo with
+  match syscallEntryCompiled SeLe4n.Kernel.harnessLabelingContext bootCoreId stMalformedMsgInfo with
   | .error err =>
       IO.println s!"[RDT-009] unexpected syscallEntryChecked error with over-length msgInfo: {reprStr err}"
   | .ok _ =>
@@ -1354,12 +1351,23 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
     replyReg      := ⟨6⟩
     syscallNumReg := ⟨7⟩
   }
-  match SeLe4n.Kernel.syscallEntryChecked SeLe4n.Kernel.harnessLabelingContext
-      outOfBoundsLayout bootCoreId 32 stRdt with
+  -- The kernel runs one layout; a layout naming a register past the file is
+  -- refused by the register decode itself.
+  let oobDecode : Except KernelError SyscallDecodeResult :=
+    match stRdt.scheduler.currentOnCore bootCoreId with
+    | none => .error .illegalState
+    | some tid =>
+      match stRdt.getTcb? tid with
+      | none => .error .objectNotFound
+      | some tcb =>
+        SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+          (SeLe4n.Model.threadOperationCode stRdt tid outOfBoundsLayout tcb.registerContext)
+          stRdt tid outOfBoundsLayout tcb.registerContext 32
+  match oobDecode with
   | .error err =>
-      IO.println s!"[RDT-010] syscallEntryChecked out-of-bounds layout error: {reprStr err}"
+      IO.println s!"[RDT-010] register decode out-of-bounds layout error: {reprStr err}"
   | .ok _ =>
-      IO.println "[RDT-011] unexpected syscallEntryChecked success with out-of-bounds layout"
+      IO.println "[RDT-011] unexpected register decode success with out-of-bounds layout"
 
   checkInvariants counter "post-register-decode-trace" st1
 
@@ -1638,8 +1646,7 @@ private def runCheckedPipelineTrace (counter : IO.Ref Nat) (_st1 : SystemState) 
   -- a real two-domain context the fail-closed guard admits.  It used to be
   -- `testLabelingContext`, which passed only by evading the sentinel probe.
   let ctx := SeLe4n.Kernel.harnessLabelingContext
-  match SeLe4n.Kernel.syscallEntryChecked ctx SeLe4n.arm64DefaultLayout
-      SeLe4n.Kernel.Concurrency.bootCoreId 32 stPipe with
+  match syscallEntryCompiled ctx SeLe4n.Kernel.Concurrency.bootCoreId stPipe with
   | .error e => IO.println s!"[PIP-004] A4 syscallEntryChecked error: {reprStr e}"
   | .ok (_, stChecked) =>
     -- Verify the send succeeded: endpoint should have a sender in sendQ

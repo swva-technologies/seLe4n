@@ -1743,7 +1743,7 @@ private def runAuditCoverageChecks : IO Unit := do
   -- caller on the server's reply-waiter queue (the single-core references do
   -- not; `docs/REGISTERED_DEBT.md`), so the invariant checks hold.
   let (_, stCallSetup1) ← expectOkOnCore "replyRecv setup: receiver blocks on receive"
-    (SeLe4n.Kernel.endpointReceiveDualOnCore endpointId (SeLe4n.ThreadId.ofNat 8) (some rrReplyId)
+    (SeLe4n.Testing.receiveOnCore endpointId (SeLe4n.ThreadId.ofNat 8) (some rrReplyId)
       bootCoreId rrSetupState)
   -- Caller calls endpoint (handshakes with queued receiver, caller blocks for reply)
   let (_, stCallSetup2) ← expectOkOnCore "replyRecv setup: caller calls endpoint"
@@ -1760,8 +1760,8 @@ private def runAuditCoverageChecks : IO Unit := do
   | _ => throw <| IO.userError "replyRecv setup: expected caller TCB"
   -- Now execute replyRecv: receiver replies to caller and waits on endpoint
   let (_, stReplyRecv) ← expectOkSt "replyRecv success"
-    (SeLe4n.Kernel.endpointReplyRecvOnCore endpointId (SeLe4n.ThreadId.ofNat 8) rrReplyId
-      (SeLe4n.ThreadId.ofNat 7) .empty false bootCoreId stCallSetup2)
+    (SeLe4n.Testing.replyRecvAsCurrent endpointId (SeLe4n.ThreadId.ofNat 8) rrReplyId
+      .empty false bootCoreId stCallSetup2)
   -- Verify caller is unblocked (ready)
   match (stReplyRecv.objects[(SeLe4n.ThreadId.ofNat 7).toObjId]? : Option KernelObject) with
   | some (KernelObject.tcb unblocked) =>
@@ -2828,8 +2828,7 @@ def runWSJ1DecodeChecks : IO Unit := do
   -- J1-NEG-18: Full syscallEntryChecked with no current thread → illegalState
   let emptyState : SystemState := BootstrapBuilder.empty.buildChecked
   expectErr "J1 syscallEntryChecked no current thread"
-    (SeLe4n.Kernel.syscallEntryChecked SeLe4n.Kernel.harnessLabelingContext
-      SeLe4n.arm64DefaultLayout bootCoreId 32 emptyState)
+    (SeLe4n.Testing.syscallEntryCompiled SeLe4n.Kernel.harnessLabelingContext bootCoreId emptyState)
     .illegalState
 
   IO.println "all WS-J1-E register decode negative checks passed"
@@ -3616,17 +3615,18 @@ def runThreadSlotInvocationRefusalChecks : IO Unit := do
       |>.buildChecked)
   let threadCap : Capability :=
     { target := .object tId, rights := AccessRightSet.ofList [.read, .write, .grant] }
-  let gate : SeLe4n.Kernel.SyscallGate :=
-    { callerId := ⟨6⟩, cspaceRootCap := some (cnodeCapOf cnId 0 61),
-      capAddr := SeLe4n.CPtr.ofNat 0, requiredRight := some .write }
+  -- The CNode arm handed a thread capability (`invokeWithCapAsCurrent`): through
+  -- the entry a thread capability never selects a CNode invocation (the label
+  -- selects among the TCB's own), so the arm's refusal is reached here directly.
   for (sid, name) in [(SyscallId.cspaceDelete, "CNode_Delete"), (SyscallId.cspaceRevoke, "CNode_Revoke")] do
     for slot in [0, 1] do
       let decoded : SyscallDecodeResult :=
         { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := { length := 1, extraCaps := 0, label := 0 },
           syscallId := sid, msgRegs := #[SeLe4n.RegValue.ofNat slot] }
       expectErr s!"{name} on a thread capability, space slot {slot}"
-        (SeLe4n.Kernel.dispatchWithCapChecked SeLe4n.Kernel.harnessLabelingContext decoded ⟨6⟩ bootCoreId gate threadCap st)
-        .objectNotFound
+        (invokeWithCapAsCurrent SeLe4n.Kernel.harnessLabelingContext decoded ⟨6⟩ bootCoreId
+          threadCap st)
+        (.invalidCapability 0)
   -- A refusal commits nothing: the state it leaves is `st`, whose thread still
   -- holds both roots.
   let rootsKept (s : SystemState) : Bool :=

@@ -7354,7 +7354,7 @@ theorem receiveCompletesSignal_lowEquivalent (ctx : LabelingContext)
 cancelled** (`dispatchWithCapChecked`'s `.receive` arm, WS-SX SX4): the reply
 object resolved, the per-core receive with its capabilities, the rendezvous
 hand-off and the delivery staged. -/
-def receiveResolvedArm (ctx : LabelingContext) (decoded : SyscallDecodeResult) (gate : SyscallGate)
+noncomputable def receiveResolvedArm (ctx : LabelingContext) (decoded : SyscallDecodeResult) (gate : SyscallGate)
     (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (executingCore : Concurrency.CoreId) :
     Kernel Unit :=
   fun st =>
@@ -7606,7 +7606,7 @@ The entry reaches it through `dispatchSyscallChecked`, whose first step refuses
 a `tid` that is not current on `executingCore`
 (`dispatchSyscallChecked_ok_caller_current`), so it only ever runs on a
 consistent pair. -/
-def dispatchWithCapChecked (ctx : LabelingContext)
+noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability) : Kernel Unit :=
   match dispatchCapabilityOnly decoded cap tid executingCore with
@@ -8147,7 +8147,7 @@ reply**: `endpointReplyRecvAnsweringBody` with the endpoint the receive runs on
 read by `recvEp` on the state the reply step left (the reply leg, the pop, the
 reply's capability transfer and the caller's answer), before the receive's
 return of a bound notification's context and its leg. -/
-def endpointReplyRecvAnsweringBodyThen (answer : Option Architecture.FaultReplyOutcome)
+noncomputable def endpointReplyRecvAnsweringBodyThen (answer : Option Architecture.FaultReplyOutcome)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
@@ -8179,7 +8179,7 @@ def endpointReplyRecvAnsweringBodyThen (answer : Option Architecture.FaultReplyO
 
 /-- **The arm's transition, its receive's endpoint read after the reply**:
 `replyRecvTransferOnCore` over `endpointReplyRecvAnsweringBodyThen`. -/
-def replyRecvTransferThen (recvEp : SystemState → Except KernelError SeLe4n.ObjId)
+noncomputable def replyRecvTransferThen (recvEp : SystemState → Except KernelError SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (label : Nat)
     (msg : IpcMessage) (grant : Bool) (executingCore : Concurrency.CoreId) (st : SystemState) :
     Except KernelError (CapTransferSummary × SystemState) :=
@@ -8232,7 +8232,7 @@ def replyRecvAnsweringReply? (ctx : LabelingContext) (gate : SyscallGate)
 /-- **An answering reply-receive, its receive capability read after the
 reply**: the `.replyRecv` arm's answering case with the receive's endpoint
 read by `recvEp` once the caller is answered. -/
-def replyRecvAnsweringThen (ctx : LabelingContext)
+noncomputable def replyRecvAnsweringThen (ctx : LabelingContext)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge) (replyGrant : Bool) :
@@ -8263,7 +8263,7 @@ orders are one there (`dispatchReplyRecvAfterReply_eq_sel4Order`): the entry's
 resolution is the one `handleRecv` reads after the reply.  Only a capability
 the entry refuses can read differently after the reply (an empty slot the
 reply's capability transfer filled), and that case is read after the reply. -/
-def dispatchReplyRecvAfterReply (ctx : LabelingContext) (decoded : SyscallDecodeResult)
+noncomputable def dispatchReplyRecvAfterReply (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate) :
     Kernel Unit :=
   fun st =>
@@ -8595,7 +8595,7 @@ line, so the state it returns is the one value the route holds across it. -/
 stopped in**: the receive on `epId` and the post-receive donation of
 `endpointReplyRecvAnsweringBodyThenR`, a refusal reporting the nothing-received
 outcome.  Out of line, as the composite is. -/
-@[noinline] def replyRecvAnsweringReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+@[noinline] noncomputable def replyRecvAnsweringReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
     (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :
     RefusalCarrying CapTransferSummary := fun stA =>
@@ -8617,7 +8617,7 @@ outcome.  Out of line, as the composite is. -/
 receiver's frame.  The compiler runs the checked, written leg in its place
 (`replyRecvReceiveLegC`, by `replyRecvAnsweringReceiveLegS_eq_legC`), which
 runs no part of the receive's specification. -/
-def replyRecvAnsweringReceiveLegS (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvAnsweringReceiveLegS (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
     (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :
     RefusalCarrying Unit := fun stA =>
@@ -9006,7 +9006,7 @@ the routed reply-receive and the general dispatcher both run it. -/
 (`replyRecvAfterReplyRunC`, by `replyRecvAfterReplyRunR_eq_runC`) is the same
 route over the written leg, built where the leg's own compiled form is in
 scope: an inlined body keeps the code it was lowered to where it was defined. -/
-@[inline] def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
+@[inline] noncomputable def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
     (replyGrant : Bool) : RefusalCarrying Unit :=
@@ -9303,7 +9303,7 @@ theorem checkedArmTaint_of_entryOrder {ctx : LabelingContext} {decoded : Syscall
 capability read after the reply), every other syscall through the syscall gate
 (`syscallInvokeTyped`) on the entry state.  A receive looks no extra capability
 up, so the `.replyRecv` case reads no extra-capability fault. -/
-def dispatchSyscallArmChecked (ctx : LabelingContext) (decoded : SyscallDecodeResult)
+noncomputable def dispatchSyscallArmChecked (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault)) : Kernel Unit :=
   if decoded.syscallId = .replyRecv then
@@ -9766,7 +9766,7 @@ noncomputable def dispatchSyscallChecked (ctx : LabelingContext)
 taint step reads of the pre-state (`applySyscallTaintAfter`): the audit epoch,
 the trail's length and the taint at the plan's flow sources.  A separate,
 non-inlined function so its arguments are read before the arm runs. -/
-@[noinline] def dispatchCheckedArmThenTaint (ctx : LabelingContext)
+@[noinline] noncomputable def dispatchCheckedArmThenTaint (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
@@ -9817,7 +9817,7 @@ theorem dispatchCheckedArmThenTaint_of_ne {ctx : LabelingContext}
 /-- WS-ZA ZA5.12: a `.declassify`'s arm, then its fused taint step
 (`declassifyTaintStep`), given the scalars standing for its plan's `noRelease`
 and the audit epoch and trail length read before the arm. -/
-@[noinline] def dispatchCheckedArmThenDeclassifyTaint (ctx : LabelingContext)
+@[noinline] noncomputable def dispatchCheckedArmThenDeclassifyTaint (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
@@ -9831,7 +9831,7 @@ and the audit epoch and trail length read before the arm. -/
 (`declassifySignalTaintStep`), given its taint case as a word, the notification
 its operand names, the caller's and the notification's taint words as scalars,
 and the audit epoch and trail length — all read before the arm. -/
-@[noinline] def dispatchCheckedArmThenDeclassifySignalTaint (ctx : LabelingContext)
+@[noinline] noncomputable def dispatchCheckedArmThenDeclassifySignalTaint (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
@@ -9849,7 +9849,7 @@ and the audit epoch and trail length — all read before the arm. -/
 
 /-- WS-ZA ZA5.12: an audit call's arm; its taint step is the identity
 (`auditTaintStep_eq`). -/
-@[noinline] def dispatchCheckedArmOnly (ctx : LabelingContext)
+@[noinline] noncomputable def dispatchCheckedArmOnly (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault)) : Kernel Unit :=
@@ -9864,7 +9864,7 @@ source words and plan scalars captured before the arm; every other syscall
 reaching the general dispatcher takes the specification's step over the words
 captured at its plan's flow sources (`planSourceWords`).  Equal to the arm and
 step over the pre-state's taint (`dispatchCheckedArmThenTaintFused_eq`). -/
-@[inline] def dispatchCheckedArmThenTaintFused (ctx : LabelingContext)
+@[inline] noncomputable def dispatchCheckedArmThenTaintFused (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) : Kernel Unit :=
   fun st =>
@@ -9900,7 +9900,7 @@ gate is known** (WS-SX SX36): a reply-receive whose reply answers and whose
 receive capability the gate refuses runs the one compiled after-reply route
 (`replyRecvAfterReplyRunR`), its refusal's state forgotten; every other syscall
 runs the fused arm and taint step (`dispatchCheckedArmThenTaintFused`). -/
-@[inline] def dispatchCheckedImplArm (ctx : LabelingContext) (decoded : SyscallDecodeResult)
+@[inline] noncomputable def dispatchCheckedImplArm (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate) :
     Kernel Unit := fun st =>
   if decoded.syscallId = .replyRecv then
@@ -9943,7 +9943,7 @@ step needs of the pre-state before the arm, so the arm owns the state it writes
 (WS-ZA D1).  WS-ZA ZA5.12: the taint it reads is the
 words stored at the plan's flow sources, captured before the arm
 (`planSourceWords`), never the reader over the whole store. -/
-def dispatchSyscallCheckedImpl (ctx : LabelingContext)
+noncomputable def dispatchSyscallCheckedImpl (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) : Kernel Unit :=
   fun st =>
@@ -10102,7 +10102,7 @@ theorem dispatchCheckedImplArm_eq {ctx : LabelingContext} {decoded : SyscallDeco
     labeling context, and the model's exception dispatch, the trace harness
     and the suites run it too.  The unchecked, boot-pinned entry it once sat
     beside was retired (owner decision 2026-11-13). -/
-def syscallEntryChecked (ctx : LabelingContext)
+noncomputable def syscallEntryChecked (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout)
     (executingCore : Concurrency.CoreId)
     (regCount : Nat := 32) : Kernel Unit :=

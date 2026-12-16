@@ -267,7 +267,7 @@ diagnostic says what actually happened.  That arm is a kernel-side fault (the
 core was idle, or the kernel itself faulted); there is no thread to contain, so
 reporting is the fail-closed answer.  `faultOfExceptionContext` is `none` only
 for the SVC class, which this match has already routed away. -/
-def dispatchSynchronousException (ctx : LabelingContext) (ectx : ExceptionContext)
+noncomputable def dispatchSynchronousException (ctx : LabelingContext) (ectx : ExceptionContext)
     (st : SystemState) (executingCore : CoreId := bootCoreId) :
     Except KernelError (Option (CoreId × SgiKind) × SystemState) :=
   match classifySynchronousException ectx with
@@ -311,7 +311,7 @@ def dispatchSynchronousException (ctx : LabelingContext) (ectx : ExceptionContex
     WS-RR RR4.21: the result carries the synchronous path's optional cross-core
     SGI; the IRQ path surfaces none of its own here (the per-core IRQ handler
     fires its own). -/
-def dispatchException (ctx : LabelingContext) (etype : ExceptionType)
+noncomputable def dispatchException (ctx : LabelingContext) (etype : ExceptionType)
     (ectx : ExceptionContext) (rawIntId : Nat := 0)
     (st : SystemState) (executingCore : CoreId := bootCoreId) :
     Except KernelError (Option (CoreId × SgiKind) × SystemState) :=

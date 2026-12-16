@@ -2276,12 +2276,12 @@ run_check "INVARIANT" rg -n '^@\[simp\] theorem receivePreReturnStack\?_of_sende
 #
 # The action is ONE definition; the guarded pair reads its guard ONCE.
 run_check "INVARIANT" rg -n '^def applyReceiverPipHandoff($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Donation.lean
-run_check "INVARIANT" rg -n '^def applyReceiveRendezvousHandoff($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Donation.lean
+run_check "INVARIANT" rg -n '^noncomputable def applyReceiveRendezvousHandoff($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Donation.lean
 run_check "INVARIANT" rg -n '^def applyReceiveLegPipHandoff($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/Donation.lean
 # The guard is read from the PRE-state, inside the hand-off, so the donation and
 # the boost provably fire on the same states.  Region-bounded to the definition:
 # a Lean declaration header sits at column 0, so the gap cannot leave it.
-run_check "INVARIANT" bash -lc 'rg -U -n "^def applyReceiveRendezvousHandoff[^\n]*(\n([ \t][^\n]*)?)*if rendezvousDequeuedCall st dequeued then" SeLe4n/Kernel/IPC/Operations/Donation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def applyReceiveRendezvousHandoff[^\n]*(\n([ \t][^\n]*)?)*if rendezvousDequeuedCall st dequeued then" SeLe4n/Kernel/IPC/Operations/Donation.lean'
 # NEGATIVE: and NOT from the post-donation state, which would be a second answer
 # to the question the first `if` already asks -- a mutation that keeps every
 # name in the file and silently owes an `ipcState` frame lemma nothing supplies.
@@ -19616,13 +19616,11 @@ run_check "INVARIANT" rg -F -n 'replyRegisters : Option (Array SeLe4n.RegValue) 
 # The per-arm characterisations close the inventory's other drift direction: an
 # arm listed as declared that had become unconditionally `none` could not
 # satisfy its own `iff`.
-# The witness: a declared arm's answer IS its own footprint, two arms do not
-# answer the same set, and the operand each arm needs is the one it refuses
-# without.
-run_check "INVARIANT" rg -n 'private def runSyscallSchedResolverScenarios($|[ ({:\[\]])' tests/SmpCbsSuite.lean
-run_check "INVARIANT" rg -n '^  runSyscallSchedResolverScenarios$' tests/SmpCbsSuite.lean
-run_check "INVARIANT" rg -F -n 'NEGATIVE: the priority arm and the unbind arm declare DIFFERENT sets' tests/SmpCbsSuite.lean
-run_check "INVARIANT" rg -F -n 'CONTROL: .tcbSetAffinity refuses on the thread operand ALONE' tests/SmpCbsSuite.lean
+# The resolver is proof-only: a declared arm's answer IS its own footprint at
+# the operand supplied, and the affinity arm refuses without its core.
+run_check "INVARIANT" rg -n '^theorem syscallSchedResolver_priority_arm($|[ ({:\[\]])' tests/SmpCbsSuite.lean
+run_check "INVARIANT" rg -n '^theorem syscallSchedResolver_unbind_arm($|[ ({:\[\]])' tests/SmpCbsSuite.lean
+run_check "INVARIANT" rg -n '^theorem syscallSchedResolver_affinity_needs_core($|[ ({:\[\]])' tests/SmpCbsSuite.lean
 
 # ============================================================================
 # WS-RR RR8.12 Cut C4b (`v0.35.172`): the ABI entry's scheduler-domain resolver.

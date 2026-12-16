@@ -411,8 +411,7 @@ private def bCheckReceiveReturns : Bool :=
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
       notificationCode := bNtfn.val, boundThreadCode := bWaiter.val }),
     (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.val })]
-  let returned := SeLe4n.Kernel.receiveReturnSchedContext true st bWaiter
-  match SeLe4n.Kernel.endpointReceiveDualOnCore bEp bWaiter none bootCoreId returned with
+  match SeLe4n.Testing.receiveOnCore bEp bWaiter none bootCoreId st with
   | (st', .ok _) =>
     bHolds st && bHoldsNothing st' &&
       (st'.getTcb? bWaiter).any (fun t => decide (t.ipcState = .blockedOnReceive bEp)) &&

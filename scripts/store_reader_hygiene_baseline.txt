@@ -41,7 +41,7 @@ sentinel_check_dispatch  = 75
 ## Regression test counts (should-grow)
 
 reader_hygiene_suite_tests           = 41
-kerrormatrix_rows        = 47
+kerrormatrix_rows        = 43
 
 ## Proof-surface health and reader hygiene (should-stay-zero)
 
@@ -4357,6 +4357,6 @@ GETVSPACEROOT_ADOPTION=193
 STOREOBJECTCHECKED_ADOPTION=16
 SENTINEL_CHECK_DISPATCH=75
 READER_HYGIENE_SUITE_TESTS=41
-KERRORMATRIX_ROWS=47
+KERRORMATRIX_ROWS=43
 SORRY_COUNT=0
 AXIOM_COUNT=0

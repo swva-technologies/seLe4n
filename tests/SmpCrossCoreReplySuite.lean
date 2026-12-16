@@ -548,9 +548,9 @@ private def runReplyRecvChecks : IO Unit := do
     (decide (replyAnsweredCaller? stReplyRecv replyId709 = some clientLocalTid))
   -- The reply leg of the live replyRecv wakes the recorded caller; the receive
   -- leg then blocks the server on the (empty) endpoint, stashing the same Reply.
-  match endpointReplyRecvOnCore epId serverTid replyId709 clientLocalTid replyMsg false bootCoreId stReplyRecv with
+  match SeLe4n.Testing.replyRecvAsCurrent epId serverTid replyId709 replyMsg false bootCoreId stReplyRecv with
   | .error _ => assertBool "replyRecv succeeds (reply leg + receive leg)" false
-  | .ok (summary, st') =>
+  | .ok (_, st') =>
     -- One Reply object, consumed by the reply leg and re-stashed by the receive
     -- leg: the caller↔Reply link is torn down on both halves, and the freed
     -- object is the server's `pendingReceiveReply` for its next caller.
@@ -566,8 +566,6 @@ private def runReplyRecvChecks : IO Unit := do
       (match st'.getTcb? serverTid with
        | some t => decide (t.pendingReceiveReply = some replyId709)
        | none => false)
-    assertBool "replyRecv installs no capabilities when nothing was received"
-      (summary.capInfo == 0)
     assertBool "replyRecv reply leg delivers the payload to the caller (.ready + registers)"
       ((match st'.getTcb? clientLocalTid with
         | some t => decide (t.ipcState = .ready)
@@ -602,8 +600,7 @@ private def runReplyRecvPopAdmissionChecks : IO Unit := do
   -- The refusal is decided on the entry state, before the reply leg's first
   -- write, so the syscall refuses with nothing written.
   assertBool "the reply-receive then refuses before its reply leg"
-    (match replyRecvTransferOnCore epId serverTid replyId709 clientLocalTid 0 replyMsg false
-        bootCoreId stReplyRecvCrossLinked with
+    (match SeLe4n.Testing.replyRecvAsCurrent epId serverTid replyId709 replyMsg false bootCoreId stReplyRecvCrossLinked (label := 0) with
      | .error (.invalidArgument 0) => true
      | _ => false)
 

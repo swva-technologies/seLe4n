@@ -47,7 +47,7 @@ handed: the donation's refusal is the receive's own check, read before any of
 its writes (`receiveLegRefusal?`), so a refused leg commits no part of the
 receive.  Out of line, as the body is, so its arguments are computed before
 the leg runs and the entry state is handed to the leg alone. -/
-@[noinline] def endpointReplyRecvAnsweringBodyR (answer : Option Architecture.FaultReplyOutcome)
+@[noinline] noncomputable def endpointReplyRecvAnsweringBodyR (answer : Option Architecture.FaultReplyOutcome)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
@@ -98,7 +98,7 @@ step stopped in**: `replyRecvTransferOnCore` with the composite in its
 refusal-carrying form, its entry-state reads taken first
 (`endpointReplyRecvAnsweringOnCoreChecked`'s).  A refused pop admission
 carries the state handed in, since it precedes every write. -/
-def replyRecvTransferOnCoreR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+noncomputable def replyRecvTransferOnCoreR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage)
     (grant : Bool) (executingCore : Concurrency.CoreId) : RefusalCarrying CapTransferSummary :=
   fun st =>

@@ -507,13 +507,50 @@ def withCurrentOnCore (st : SystemState) (core : SeLe4n.Kernel.Concurrency.CoreI
     SystemState :=
   { st with scheduler := st.scheduler.setCurrentOnCore core (some tid) }
 
-/-- The kernel's syscall dispatcher, `dispatchSyscallChecked`, under `ctx`, from a
-fixture whose caller is made current on `core` first (`withCurrentOnCore`) — the
-consistent caller/core pair the entry supplies. -/
+/-- **The compiled syscall entry**, its result in the specification's shape:
+`syscallEntryCheckedK`, which the compiler runs as the routed entry the kernel
+exports (`syscallEntryCheckedK_eq_routed`), each refusal handed back with its
+error and a failed operand lookup refused with its lookup error.  The suites
+drive the kernel through this: the specification's dispatcher is proof-only,
+and the entry agrees with it on every route (`syscallEntryCheckedR_agrees`). -/
+@[noinline] def syscallEntryCompiled (ctx : SeLe4n.Kernel.LabelingContext)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
+    Except KernelError (Unit × SystemState) :=
+  SeLe4n.Kernel.syscallEntryCheckedK ctx core st (fun r => r.mapError Prod.fst)
+    (fun r => r.mapError Prod.fst) (fun _ _ e _ => .error e)
+
+/-- The caller's registers as a user sets them to issue `decoded`: the operand
+in `x0`, the message-info word carrying the operation's label in `x1`, the
+inline message words in `x2`..`x5`, the reply capability in `x6` and the seL4
+syscall the operation is issued with in `x7` (`writeFfiRegistersToTcb`, the
+seam's own spill), and the words past the fourth in its IPC buffer. -/
+def withDecodedRegisters (st : SystemState) (tid : SeLe4n.ThreadId)
+    (decoded : SyscallDecodeResult) : SystemState :=
+  let w (i : Nat) : UInt64 := (decoded.msgRegs[i]?.map (·.word)).getD 0
+  let st1 := SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid
+    decoded.syscallId.syscall.number.toUInt32 decoded.capAddr.word
+    (decoded.syscallId.msgInfoWithLabel decoded.msgInfo.encode.toUInt64)
+    (w 0) (w 1) (w 2) (w 3) decoded.replyCPtr.word
+  -- Words past the fourth go where a user puts them, the caller's IPC buffer
+  -- (`ipcBufferSlotPAddr?`, a sender's read); without a buffer they are dropped,
+  -- as the kernel clamps such a message to its inline words.
+  match st1.getTcb? tid with
+  | none => st1
+  | some tcb =>
+    let mem := (List.range (decoded.msgRegs.size - 4)).foldl (fun mem i =>
+      match SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferSlotPAddr? st1 tcb i false with
+      | some pa => SeLe4n.Kernel.Architecture.writeUInt64 mem pa (w (4 + i))
+      | none => mem) st1.machine.memory
+    if decoded.msgRegs.size ≤ 4 then st1
+    else { st1 with machine := { st1.machine with memory := mem } }
+
+/-- The kernel issuing `decoded` from `tid` on `core` under `ctx`: the caller
+made current on `core` (`withCurrentOnCore`), its registers set as a user sets
+them (`withDecodedRegisters`), then the compiled entry. -/
 def dispatchSyscallCheckedAsCurrent (ctx : SeLe4n.Kernel.LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (st : SystemState) : Except KernelError (Unit × SystemState) :=
-  SeLe4n.Kernel.dispatchSyscallChecked ctx decoded tid core (withCurrentOnCore st core tid)
+  syscallEntryCompiled ctx core (withDecodedRegisters (withCurrentOnCore st core tid) tid decoded)
 
 /-- `dispatchSyscallCheckedAsCurrent` under the harness deployment labeling
 (`harnessLabelingContext`), the context the simulation paths install.  Every
@@ -524,6 +561,172 @@ def dispatchSyscallAsCurrent (decoded : SyscallDecodeResult) (tid : SeLe4n.Threa
     (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
     Except KernelError (Unit × SystemState) :=
   dispatchSyscallCheckedAsCurrent SeLe4n.Kernel.harnessLabelingContext decoded tid core st
+
+/-- **The kernel's receive once its operand has resolved**: the receive arm's
+body at endpoint `epId` and reply object `rid` (`endpointReceiveResolvedR`,
+seL4-MCS `receiveIPC`): an active bound notification completed, a
+non-blocking receive that finds nothing answered, a bound notification's lent
+context returned before a blocking receive, then the leg (the dual receive, its
+capability transfer and its donation handoff), each refusal read first and
+carrying the state it was handed.  It is compiled as the receive arm runs it;
+the suites call it where they name the endpoint rather than a capability to it.
+The state is the one the receive left, or the one it refused in. -/
+@[noinline] def receiveOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : Option SeLe4n.ReplyId) (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
+    SystemState × Except KernelError Unit :=
+  match SeLe4n.Kernel.endpointReceiveResolvedR SeLe4n.Kernel.harnessLabelingContext epId tid
+      (SeLe4n.ReplyId.linkCode rid) core st with
+  | .ok ((), s) => (s, .ok ())
+  | .error (e, s) => (s, .error e)
+
+/-- The CNode a thread with no CSpace root of its own is given by
+`withCapsInRoot`: one per thread, in an id range apart from the fixtures' and
+from `builderSenderFrameId`'s frames. -/
+def builderHelperCNodeId (tid : SeLe4n.ThreadId) : SeLe4n.ObjId :=
+  SeLe4n.ObjId.ofNat (0x10_E000 + tid.toNat % 4096)
+
+/-- The last two slots below the top of thread `tid`'s root CNode (a radix-4
+CNode of its own where it has none, `withCapsInRoot`): the slots the IPC
+helpers below place an endpoint and a reply capability in.  The top slot is
+left to `withReceiveSlot`'s path. -/
+def helperCapSlots (st : SystemState) (tid : SeLe4n.ThreadId) : Nat × Nat :=
+  let r := match st.getTcb? tid with
+    | some tcb => ((st.getCNode? tcb.cspaceRoot).map (·.radixWidth)).getD 4
+    | none => 4
+  (2 ^ r - 3, 2 ^ r - 2)
+
+/-- **The capability address naming `slot` of thread `tid`'s CSpace root**: the
+root capability's guard, then `slot` in the root CNode's radix, in the top bits of
+the 64-bit word, as seL4's `resolveAddressBits` consumes an address (guard first,
+then the index, from the most significant bit).  On the radix-4 root
+`withCapsInRoot` makes (guard size 60, guard 0) it is `slot` itself. -/
+def rootCapAddr (st : SystemState) (tid : SeLe4n.ThreadId) (slot : Nat) : Nat :=
+  match st.getTcb? tid with
+  | none => slot
+  | some tcb =>
+    match tcb.spaceCells[0], st.getCNode? tcb.cspaceRoot with
+    | some cell, some cn =>
+      let g := cell.cnodeGuardSize.toNat
+      let r := cn.radixWidth
+      if g + r ≤ 64 then ((cell.cnodeGuard.toNat <<< r) ||| slot) <<< (64 - g - r) else slot
+    | _, _ => slot
+
+/-- **The message thread `tid` received**, read the way the thread reads it: the
+kernel's receive delivers into the registers (badge `x0`, label and length from
+the `MessageInfo` in `x1`, words from `x2`..`x5`, the rest from the IPC-buffer
+stores the delivery left on the physical-write ledger) and keeps no copy; a step
+taken below the syscall arm that stages it still holds the message itself, and
+that copy is what it received.  `none` while the thread is blocked. -/
+def receivedMessage? (st : SystemState) (tid : SeLe4n.ThreadId) : Option IpcMessage :=
+  match st.getTcb? tid with
+  | none => none
+  | some t =>
+    if t.ipcState != .ready then none else
+    match t.pendingMessage with
+    | some m => some m
+    | none =>
+      let fr := SeLe4n.Kernel.Architecture.readReturnFrame st tid
+      (MessageInfo.decode fr.x1.toNat).map fun info =>
+        let overflow : List UInt64 := (List.range (info.length - 4)).filterMap fun idx =>
+          (SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferSlotPAddr? st t idx true).bind
+            fun pa => ((pendingWrites st).reverse.findSome? fun w =>
+              match w with
+              | .storeUserWord a v => if a == pa then some v else none
+              | _ => none)
+        { registers := ((#[fr.x2, fr.x3, fr.x4, fr.x5] ++ overflow.toArray).map
+            (fun w => (⟨w⟩ : SeLe4n.RegValue))).extract 0 info.length
+          badge := if fr.x0 == 0 then none else some (SeLe4n.Badge.ofWord fr.x0)
+          label := info.label }
+
+/-- **Give thread `tid` capabilities in its CSpace root**: each `(slot, cap)`
+written into the root CNode its root slot names, or, where it names none, into a
+radix-4 CNode of its own (`builderHelperCNodeId`) made its root with seL4's
+root-task guard, so a capability address is its
+slot number. -/
+def withCapsInRoot (st : SystemState) (tid : SeLe4n.ThreadId)
+    (caps : List (Nat × Capability)) : SystemState :=
+  match st.getTcb? tid with
+  | none => st
+  | some tcb =>
+    match st.getCNode? tcb.cspaceRoot with
+    | some _ =>
+      caps.foldl (fun s ic => s.storeCNodeWith tcb.cspaceRoot (·.insert (SeLe4n.Slot.ofNat ic.1) ic.2)) st
+    | none =>
+      let cn := builderHelperCNodeId tid
+      match storeObject cn (.cnode (CNode.ofList 4 (caps.map fun ic => (SeLe4n.Slot.ofNat ic.1, ic.2)))) st with
+      | .error _ => st
+      | .ok ((), st1) =>
+        let cell := (TCB.spaceCellOf cn TCB.cspaceRootRights).map
+          (fun cap => { cap with cnodeGuardSize := 60 })
+        match storeObject tid.toObjId (.tcb { tcb with spaceCells := tcb.spaceCells.set 0 cell }) st1 with
+        | .ok ((), st2) => st2
+        | .error _ => st
+
+/-- **A reply-receive issued through the kernel's entry**: thread `tid` given a
+capability to endpoint `epId` and one to reply object `rid` (granting as
+`grant`) in its CSpace root (`withCapsInRoot`, `helperCapSlots`), then
+`.replyRecv` issued from it on `core`, dispatched there (off the core's run
+queue), with `msg`'s words as its message and
+`label` as its label (`dispatchSyscallAsCurrent`).  The caller the reply answers
+is the one the reply object records, as the kernel reads it.  The suites call it
+where they name the endpoint and the reply rather than capabilities to them. -/
+def replyRecvAsCurrent (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (grant : Bool) (core : SeLe4n.Kernel.Concurrency.CoreId)
+    (st : SystemState) (label : Nat := 0) : Except KernelError (Unit × SystemState) :=
+  let (epSlot, replySlot) := helperCapSlots st tid
+  let epCap : Capability :=
+    { target := .object epId, rights := AccessRightSet.ofList [.read, .write, .grant, .grantReply] }
+  let replyCap : Capability :=
+    { target := .replyCap rid,
+      rights := AccessRightSet.ofList (if grant then [.write, .grant] else [.write]) }
+  -- Dispatched first: the thread running on `core` is off that core's run queue.
+  let st1 := SeLe4n.Kernel.removeRunnableOnCore
+    (withCapsInRoot st tid [(epSlot, epCap), (replySlot, replyCap)]) tid core
+  dispatchSyscallAsCurrent
+    { capAddr := SeLe4n.CPtr.ofNat (rootCapAddr st1 tid epSlot),
+      msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
+      syscallId := .replyRecv, msgRegs := msg.registers,
+      replyCPtr := SeLe4n.CPtr.ofNat (rootCapAddr st1 tid replySlot) }
+    tid core st1
+
+/-- **`decoded` issued through the kernel's entry on `cap`**: `cap` written into
+slot `slot` of thread `tid`'s CSpace root (`withCapsInRoot`) and `decoded` issued
+from `tid` on `core` with its operand naming that slot (`rootCapAddr`,
+`dispatchSyscallCheckedAsCurrent`), so the entry looks it up, selects the
+operation from its type and routes the message as it does every other. -/
+def invokeCapThroughEntry (ctx : SeLe4n.Kernel.LabelingContext) (decoded : SyscallDecodeResult)
+    (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId) (cap : Capability)
+    (slot : Nat) (st : SystemState) : Except KernelError (Unit × SystemState) :=
+  let st1 := withCapsInRoot st tid [(slot, cap)]
+  dispatchSyscallCheckedAsCurrent ctx
+    { decoded with capAddr := SeLe4n.CPtr.ofNat (rootCapAddr st1 tid slot) } tid core st1
+
+/-- **The kernel's arm for `decoded` on an operand that resolved to `cap`**:
+`tid` made current on `core` with its registers set to issue `decoded`
+(`withCurrentOnCore`, `withDecodedRegisters`), then the arm the entry runs once
+its operand capability and extra capabilities have looked up
+(`replyOperandArmThenTaintR` for a reply, `invocationOperandArmR` for an object
+invocation), handed `cap`.  These are the arms of a message its registers hold
+(at most four words); a longer message goes through the entry
+(`invokeCapThroughEntry`), which routes it.  The suites call it where a fixture
+names the capability rather than placing it in the caller's CSpace. -/
+def invokeWithCapAsCurrent (ctx : SeLe4n.Kernel.LabelingContext) (decoded : SyscallDecodeResult)
+    (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId) (cap : Capability)
+    (st : SystemState) : Except KernelError (Unit × SystemState) :=
+  let st1 := withDecodedRegisters (withCurrentOnCore st core tid) tid decoded
+  match st1.getTcb? tid with
+  | none => .error .objectNotFound
+  | some tcb =>
+    let rf := tcb.registerContext
+    let arm : Option Capability → RefusalCarrying Unit :=
+      if decoded.syscallId == .reply then
+        SeLe4n.Kernel.replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf
+          decoded.msgInfo.length decoded.msgInfo.extraCaps decoded.msgInfo.label tid core
+          (SeLe4n.Kernel.syscallRequiredRight .reply)
+      else
+        SeLe4n.Kernel.invocationOperandArmR ctx decoded.syscallId decoded.capAddr
+          (SeLe4n.Kernel.routedExtraCapCount decoded.syscallId rf) rf tid core
+    (arm (some cap) st1).mapError Prod.fst
 
 /-- **Seed the object-id ranges so the next carve draws `id`** (WS-SX SX53.1,
 D87): one range `[0, bound)`, which holds every fixture untyped's id, whose

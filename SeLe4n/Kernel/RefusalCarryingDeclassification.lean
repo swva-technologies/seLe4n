@@ -3130,6 +3130,10 @@ theorem auditedArmSpec_declassifySignal_planRefused (ctx : LabelingContext)
   simp only [hR'.1, hR'.2, ↓reduceIte, declassificationDecision, liftLegacyContext_policy,
     legacyLattice_canFlow_embed, Bool.false_eq_true]
 
+/- Compiling this form specialises the taint-word seeding afresh (about 11 s): the
+   specification dispatcher that once compiled those specialisations first is
+   proof-only now. -/
+set_option maxHeartbeats 800000 in
 /-- `.declassifySignal`'s general form: the specification's arm, then its fused
 taint step over the pre-state's words (`declassifySignalTaintStep_eq`), every
 refusal carrying the state it was handed. -/
