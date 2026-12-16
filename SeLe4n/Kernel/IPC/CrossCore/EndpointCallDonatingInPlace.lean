@@ -341,29 +341,6 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
     Architecture.returnFrameOfMessage_regMessageBody]
   rfl
 
-theorem callRendezvousDonatingDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId)
-    (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) (hG : callDonatesInPlace st endpointId caller r rt rid = true) :
-    callRendezvousDonatingDelivered st endpointId caller r rt.queueNextCode rid scId donorHome
-        doneeHome layout rf len badgeWord badged core =
-      Architecture.stageWokenDelivery
-        (performCallDonating st endpointId caller r rt.queueNext rid scId donorHome doneeHome
-          { registers := Architecture.regMessageBody layout rf len,
-            badge := SeLe4n.Badge.opt badgeWord badged } core)
-        (some r) 0 := by
-  simp only [callDonatesInPlace, Bool.and_eq_true] at hG
-  unfold callRendezvousDonatingDelivered
-  split
-  · next hSz =>
-    rw [← TCB.linkCode_queueNext]
-    exact (stageWokenDelivery_performCallDonating _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-       (callTakesReplyInPlace_ne hG.1) hSz (TCB.queueNext_ne_reserved _)).symm
-  · unfold callDonatingStaged
-    rw [TCB.ofLinkCode_queueNextCode]
-
 /-- **The donating call dispatch, in place**: under
 `callDonatesInPlace`, a call that finds a passive server and transfers no
 capability commits `performCallDonating`'s state with an empty transfer

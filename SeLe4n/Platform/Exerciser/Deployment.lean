@@ -139,11 +139,6 @@ bit, `kernelTrusted` (domain 3) to `highUntrusted` (domain 2), at
 `3 * 4 + 2`. -/
 def declassificationMask : UInt64 := 0x4000
 
-/-- The mask is the policy's: the one downgrade it authorizes. -/
-theorem declassificationMask_eq :
-    declassificationMask = SeLe4n.Kernel.legacyMaskOf declassificationPolicy.canDeclassify := by
-  decide
-
 /-- The exerciser's entity labels: the shipped partition, its lower half at the
     top of the lattice. -/
 def entityLabel (index : Nat) : SeLe4n.Kernel.SecurityLabel :=

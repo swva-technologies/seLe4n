@@ -503,15 +503,6 @@ theorem linkServerStashedReply_linksShrinkOff {st st' : SystemState}
       contextStackLinksShrinkOff st st' rid ∧ st'.objects.invExt :=
   linkServerStashedReplyCore_linksShrinkOff hInv (SystemState.linkServerStashedReply_core h)
 
-/-- **The lenders across `linkServerStashedReply`**: its core's. -/
-theorem linkServerStashedReply_preserves_lendingLabelsEqual {ctx : LabelingContext}
-    {st st' : SystemState} {caller server : SeLe4n.ThreadId} (hInv : st.objects.invExt)
-    (hChain : donationChainWellFormed st) (hFlow : lendingLabelsEqual ctx st)
-    (h : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
-    lendingLabelsEqual ctx st' :=
-  linkServerStashedReplyCore_preserves_lendingLabelsEqual hInv hChain hFlow
-    (SystemState.linkServerStashedReply_core h)
-
 /-- **A reply object's caller written in its slot** (`replyWithCaller`, the
 in-place link); an object of another kind is left as it is. -/
 theorem modifyObject_replyWithCaller_linksShrinkOff (st : SystemState) (rid : SeLe4n.ReplyId)

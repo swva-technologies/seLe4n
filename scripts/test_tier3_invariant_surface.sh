@@ -1007,7 +1007,6 @@ run_check "INVARIANT" rg -n '^theorem replyTransferChecked_unheldCaps_inPlace($|
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_capsLong_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyCapsLongDelivered.lean
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_donatedCapsLong_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyCapsLongDelivered.lean
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_unheldCapsLong_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyCapsLongDelivered.lean
-run_check "INVARIANT" rg -n '^theorem capTransferInert_sendCapRequest_of_W($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/InertCapTransferInPlace.lean
 run_check "INVARIANT" rg -n '^theorem capTransferInert_receiveCapRequest_of_W($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/InertCapTransferInPlace.lean
 # A sender names its extra capabilities in its IPC buffer's caps_or_badges
 # words (seL4's lookupExtraCaps), never in message registers.

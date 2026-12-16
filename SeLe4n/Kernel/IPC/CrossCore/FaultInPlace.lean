@@ -229,8 +229,8 @@ theorem faultWordsOf_fields (w : ThreadFaultWords) :
 -- §2a  The delivered fault, written into the handler's registers
 -- ============================================================================
 
-/-- **The unchecked call dispatch, in place** (`callDispatchChecked_inPlace`
-without the flow gate, which the fault delivery has already passed): a call that
+/-- **The unchecked call dispatch, in place** (the fault delivery has already
+passed the flow gate): a call that
 finds a receiver and transfers no capability commits `performCallRendezvous`'s
 state with an empty transfer summary. -/
 theorem callDispatch_inPlace (st : SystemState)
@@ -1054,8 +1054,8 @@ message (`storeSendBlock` for a call). -/
   (storeEndpointEnqueueCode st endpointId false caller tailCode).updateTcb caller
     (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnCall endpointId))
 
-/-- **The guarded blocking call is the specification's block path**
-(`sendBlock_inPlace_eq` for a call): with no receiver waiting, a caller that may
+/-- **The guarded blocking call is the specification's block path**: with no
+receiver waiting, a caller that may
 be enqueued and every write in its slot, the call is the in-place enqueue and
 block, the caller descheduled and its capability's badge and grant bit
 recorded. -/

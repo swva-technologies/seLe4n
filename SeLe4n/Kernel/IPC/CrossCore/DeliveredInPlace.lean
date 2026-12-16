@@ -387,26 +387,6 @@ theorem callTakesReplyInPlace_ne {st : SystemState} {endpointId : SeLe4n.ObjId}
   simp only [callTakesReplyInPlace, Bool.and_eq_true] at h
   exact bne_iff_ne.mp h.1.1.1.1.1.1.1.2
 
-theorem callRendezvousDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) (hG : callTakesReplyInPlace st endpointId caller r rt rid = true) :
-    callRendezvousDelivered st endpointId caller r rt.queueNextCode rid layout rf len badgeWord
-        badged core =
-      Architecture.stageWokenDelivery
-        (performCallRendezvous st endpointId caller r rt.queueNext rid
-          { registers := Architecture.regMessageBody layout rf len,
-            badge := SeLe4n.Badge.opt badgeWord badged } core)
-        (some r) 0 := by
-  unfold callRendezvousDelivered
-  split
-  · next hSz =>
-    rw [← TCB.linkCode_queueNext]
-    exact (stageWokenDelivery_performCallRendezvous _ _ _ _ _ _ _ _ _ _ _ _
-       (callTakesReplyInPlace_ne hG) hSz (TCB.queueNext_ne_reserved _)).symm
-  · unfold callRendezvousStaged; rfl
-
 /-- The rendezvous of a reply longer than four words, its message read from the
 registers where it runs.  Out of line: the read (`Architecture.regMessageBody`)
 is a closure over the register file, and an inlined copy lets the compiler

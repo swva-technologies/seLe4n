@@ -49,6 +49,12 @@ boxed words 112 → 107, bignum 6,806 → 6,502, indirect 241 → 44, closure
   word rows on `LabelingContext.declassificationPolicy` and two bignum sites
   in `legacyMaskAllows`. The next row writes the signal, declassify-signal
   and interrupt-signal arms in place and removes them.
+- **Retired routing lemmas.** The lemmas that routed the old arms' inert and
+  in-place branches to the specification (`sendDispatchChecked_inPlace[_inert]`,
+  `callDispatchChecked_inPlace[_inert|_transfer]`,
+  `callDispatchChecked_noReply_inPlace[_transfer]`,
+  `callDispatchChecked_donating_inPlace`, `sendBlock_inPlace_eq` and their
+  helpers) are deleted: the written forms' theorems replace them.
 - **Tests.** Suites build their labellings with `LabelMap.ofFn` and
   `overlay` over `harnessLabelTableSize`, which covers every id a test state
   names. Overrides and declassification policies become masks. Kernel code

@@ -282,7 +282,7 @@ open SeLe4n.Kernel.Concurrency
 #check @lendingLabelsEqual_of_linksShrinkOff
 #check @chainObjectsKept.endpointQueuePopHead
 #check @chainObjectsKept.endpointQueueEnqueue
-#check @linkServerStashedReply_preserves_lendingLabelsEqual
+#check @linkServerStashedReplyCore_preserves_lendingLabelsEqual
 #check @storeCallRendezvous_preserves_lendingLabelsEqual
 #check @storeCallRendezvousReady_preserves_lendingLabelsEqual
 #check @storeReceiveCallReady_preserves_lendingLabelsEqual

@@ -348,74 +348,6 @@ theorem callRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
     returnFrameOfMessage_regMessageBody_caps]
   rfl
 
-/-- **A checked call to a waiting receiver, in place up to its transfer**: the
-in-place call rendezvous, then the specification's transfer of the caller's
-request to the receiver's side, both read before the rendezvous, then the
-receiver's priority walk.  The transfer writes no thread's binding, so the
-rendezvous still donates nothing after it. -/
-theorem callDispatchChecked_inPlace_transfer (ctx : LabelingContext) (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB)
-    (rid : SeLe4n.ReplyId) (payload : SendPayload) (msg : IpcMessage)
-    (core : Concurrency.CoreId)
-    (hM : sendPayloadMessage st caller payload = msg)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt)) (hRid : rt.pendingReceiveReply = some rid)
-    (hGr : payload.canLinkReply = true)
-    (hG : callWakesInPlace st endpointId caller r rt rid
-      = true)
-    (hFlow : endpointFlowGate ctx endpointId (ctx.threadLabelOf caller)
-      (ctx.endpointLabelOf endpointId) = true) :
-    ∃ sgi, endpointCallCrossCoreDispatchChecked ctx endpointId caller payload core st =
-      match receiveTransferCaps (sendCapRequest st endpointId caller payload) (some endpointId)
-          (receiverCapTarget? st r)
-          (storeCallRendezvous st endpointId caller r rt.queueNext rid msg core) with
-      | .ok (s, st'') =>
-        ((PriorityInheritance.propagatePipChainCrossCore st'' r core).1, .ok (s, sgi))
-      | .error e => (storeCallRendezvous st endpointId caller r rt.queueNext rid msg core,
-          .error e) := by
-  have hG' := (callWakesInPlace_takesReply hG).1
-  simp only [callTakesReplyInPlace, sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG'
-  have hCRes : caller.isReserved = false := hG'.1.1.1.1.1.1.1.1.2
-  have hRRes : r.isReserved = false := hG'.1.1.1.1.1.1.1.1.1.1.1.1.1.1
-  have hEp : st.getEndpoint? endpointId = some ep :=
-    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
-  have hK0 : KeepsBindings (storeCallRendezvous st endpointId caller r rt.queueNext rid msg core)
-      (storeCallRendezvous st endpointId caller r rt.queueNext rid msg core) := by
-    exact KeepsBindings.refl _
-  obtain ⟨hEq, hDon⟩ := callRendezvous_inPlace st endpointId ep caller r rt rid payload msg
-    core hM hE hH hT hRid hGr hG
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff caller).mpr hCRes)
-  obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff r).mpr hRRes)
-  have hcv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv
-  have hrv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hrv
-  refine ⟨(wakeThread ((storePopHead st endpointId true r rt.queueNext).updateTcb r
-    (callReceiverTcb msg)) r core).2, ?_⟩
-  obtain ⟨s, st'', hTr⟩ := receiveTransferCaps_ok (sendCapRequest st endpointId caller payload)
-    (some endpointId) (receiverCapTarget? st r)
-    (storeCallRendezvous st endpointId caller r rt.queueNext rid msg core)
-  have hDon' := callDonationSchedContext?_none_of_sameSchedContextBindings
-    (receiveTransferCaps_keepsBindings _ _ _ hK0 hTr).sameSchedContextBindings caller r hDon
-  rw [hTr]
-  unfold endpointCallCrossCoreDispatchChecked
-  rw [if_pos hFlow]
-  unfold endpointCallCrossCoreDispatch endpointCallWithCapsOnCore
-  rw [hEq]
-  have hLk : callRendezvousLinks st r payload = true := by
-    rw [callRendezvousLinks_of_stash payload ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT) hRid]
-    exact hGr
-  simp only [hEp, hH, Option.bind_some, hLk, ↓reduceIte, hcv, hrv]
-  cases hReq : sendCapRequest st endpointId caller payload with
-  | none =>
-    rw [hReq] at hTr
-    simp only [receiveTransferCaps, Except.ok.injEq, Prod.mk.injEq] at hTr
-    obtain ⟨rfl, rfl⟩ := hTr
-    simp only [Option.isNone_none, ↓reduceIte]
-    rw [applyCallDonationOnCore_ok_self_of_no_donation (by rw [hcv', hrv']; exact hDon)]
-  | some q =>
-    rw [hReq] at hTr
-    simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, hTr]
-    rw [applyCallDonationOnCore_ok_self_of_no_donation (by rw [hcv', hrv']; exact hDon')]
-
 /-! ## The call that links no reply, with a transfer -/
 
 /-- **The call that links no reply and transfers capabilities, delivered**:
@@ -491,47 +423,6 @@ theorem callNoReplyCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.Obj
       (by rw [Architecture.regMessageBody_size]; exact hSz),
     returnFrameOfMessage_regMessageBody_caps]
   rfl
-
-/-- **A checked call that links no reply, in place up to its transfer**: the
-in-place no-reply call, then the specification's transfer of the caller's
-request to the receiver's side, both read before the rendezvous; no donation
-and no priority walk follow. -/
-theorem callDispatchChecked_noReply_inPlace_transfer (ctx : LabelingContext) (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB)
-    (payload : SendPayload) (msg : IpcMessage) (core : Concurrency.CoreId)
-    (hM : sendPayloadMessage st caller payload = msg)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt))
-    (hLinks : callRendezvousLinks st r payload = false)
-    (hG : sendWakesInPlace st endpointId r rt.queueNext = true)
-    (hC : (lookupTcb st caller).isSome = true)
-    (hFlow : endpointFlowGate ctx endpointId (ctx.threadLabelOf caller)
-      (ctx.endpointLabelOf endpointId) = true) :
-    endpointCallCrossCoreDispatchChecked ctx endpointId caller payload core st =
-      match receiveTransferCaps (sendCapRequest st endpointId caller payload) (some endpointId)
-          (receiverCapTarget? st r)
-          (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r rt.queueNext msg) r
-            core).1 caller payload.rewindsCaller core) with
-      | .ok (s, st'') => (st'', .ok (s, (wakeThread (storeSendRendezvous st endpointId r
-          rt.queueNext msg) r core).2))
-      | .error e => (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r
-          rt.queueNext msg) r core).1 caller payload.rewindsCaller core, .error e) := by
-  have hEp : st.getEndpoint? endpointId = some ep :=
-    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
-  unfold endpointCallCrossCoreDispatchChecked
-  rw [if_pos hFlow]
-  unfold endpointCallCrossCoreDispatch endpointCallWithCapsOnCore
-  rw [callNoReply_inPlace st endpointId ep caller r rt payload msg core hM hE hH hT hLinks hG hC]
-  simp only [hEp, hH, Option.bind_some]
-  cases hReq : sendCapRequest st endpointId caller payload with
-  | none =>
-    simp only [Option.isNone_none, ↓reduceIte, receiveTransferCaps, hLinks, Bool.false_eq_true]
-  | some q =>
-    simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-    rcases receiveTransferCaps (some q) (some endpointId) (receiverCapTarget? st r) _ with
-      e | ⟨s, st''⟩
-    · rfl
-    · simp only [hLinks, Bool.false_eq_true, ↓reduceIte]
 
 /-! ## The take of a blocked send, delivered -/
 
