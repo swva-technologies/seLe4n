@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel9",
-      "commit_sha": "7d113f296cc7438172958edc6427b2580304fb1d",
-      "tree_sha": "29769f52683897b1d93d6b20c9db7daa356b3c34",
-      "committed_at_utc": "2026-12-16T01:38:22+00:00"
+      "commit_sha": "c73fad496c1edbab9d278f9d3e428305ad168488",
+      "tree_sha": "a1022011891cf0bdd0f4088392c1d4be06c605a0",
+      "committed_at_utc": "2026-12-16T02:12:07+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "b8c31ba29c0ca335ad8f48b0dcba39984df3f63b2d73b9b2ff2075d139efe45f"
+    "source_digest": "fff966f2bb31da5c34f5008a2dc4bbc3d6008ed866ea572fb60bc6c830544fe3"
   },
   "summary": {
     "module_count": 858,
-    "declaration_count": 42746
+    "declaration_count": 42744
   },
   "readme_sync": {
     "version": "0.37.156",
     "lean_toolchain": "v4.28.0",
     "production_files": 784,
-    "production_loc": 757750,
+    "production_loc": 757714,
     "test_files": 74,
     "test_loc": 97159,
-    "proved_theorem_lemma_decls": 28409,
+    "proved_theorem_lemma_decls": 28407,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -111925,7 +111925,7 @@
     {
       "module": "SeLe4n.Kernel.IPC.CrossCore.AnswerCommute",
       "path": "SeLe4n/Kernel/IPC/CrossCore/AnswerCommute.lean",
-      "declaration_count": 36,
+      "declaration_count": 35,
       "declarations": [
         {
           "kind": "theorem",
@@ -111949,30 +111949,14 @@
         },
         {
           "kind": "theorem",
-          "name": "storeLeavesIndexAndTypes_tcb_of_getTcb?",
-          "full_name": "SeLe4n.Kernel.storeLeavesIndexAndTypes_tcb_of_getTcb?",
-          "line": 71,
-          "called": [
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.getTcb?",
-            "SeLe4n.Model.SystemState.getTcb?_eq_some_iff",
-            "SeLe4n.Model.TCB",
-            "SeLe4n.Model.storeKeepsKind",
-            "SeLe4n.Model.storeLeavesIndexAndTypes",
-            "SeLe4n.ThreadId",
-            "SeLe4n.ThreadId.toObjId"
-          ]
-        },
-        {
-          "kind": "theorem",
           "name": "modifyTcb_mapTcbInPlace",
           "full_name": "SeLe4n.Kernel.modifyTcb_mapTcbInPlace",
-          "line": 79,
+          "line": 72,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.modifyTcb",
             "SeLe4n.Kernel.modifyTcb_eq_updateTcb",
-            "SeLe4n.Kernel.storeLeavesIndexAndTypes_tcb_of_getTcb?",
+            "SeLe4n.Kernel.storeLeavesIndexAndTypes_of_getTcb?",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.SystemState.getTcb?_mapTcbInPlace",
@@ -111988,7 +111972,7 @@
           "kind": "theorem",
           "name": "storeObject_mapTcbInPlace_of_fixed",
           "full_name": "SeLe4n.Kernel.storeObject_mapTcbInPlace_of_fixed",
-          "line": 102,
+          "line": 95,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.KernelObject.mapTcb",
@@ -112009,7 +111993,7 @@
           "kind": "theorem",
           "name": "lookupTcb_answer_ne",
           "full_name": "SeLe4n.Kernel.lookupTcb_answer_ne",
-          "line": 132,
+          "line": 125,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Model.SystemState",
@@ -112023,7 +112007,7 @@
           "kind": "theorem",
           "name": "lookupTcb_answer",
           "full_name": "SeLe4n.Kernel.lookupTcb_answer",
-          "line": 137,
+          "line": 130,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Model.SystemState",
@@ -112037,7 +112021,7 @@
           "kind": "theorem",
           "name": "storeTcbQueueLinks_answer",
           "full_name": "SeLe4n.Kernel.storeTcbQueueLinks_answer",
-          "line": 144,
+          "line": 137,
           "called": [
             "SeLe4n.Kernel.modifyTcb_mapTcbInPlace",
             "SeLe4n.Kernel.storeTcbQueueLinks",
@@ -112052,7 +112036,7 @@
           "kind": "theorem",
           "name": "getObject?_answer_endpoint",
           "full_name": "SeLe4n.Kernel.getObject?_answer_endpoint",
-          "line": 151,
+          "line": 144,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.SystemState",
@@ -112067,7 +112051,7 @@
           "kind": "theorem",
           "name": "popTail_answer",
           "full_name": "SeLe4n.Kernel.popTail_answer",
-          "line": 160,
+          "line": 153,
           "called": [
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.lookupTcb_answer",
@@ -112086,7 +112070,7 @@
           "kind": "theorem",
           "name": "endpointQueuePopHead_answer",
           "full_name": "SeLe4n.Kernel.endpointQueuePopHead_answer",
-          "line": 237,
+          "line": 230,
           "called": [
             "SeLe4n.Kernel.endpointQueuePopHead",
             "SeLe4n.Kernel.getObject?_answer_endpoint",
@@ -112113,7 +112097,7 @@
           "kind": "theorem",
           "name": "mapTcbInPlace_ledger",
           "full_name": "SeLe4n.Kernel.mapTcbInPlace_ledger",
-          "line": 281,
+          "line": 274,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Model.SystemState",
@@ -112126,7 +112110,7 @@
           "kind": "theorem",
           "name": "updateTcbAtCode_ledger",
           "full_name": "SeLe4n.Kernel.updateTcbAtCode_ledger",
-          "line": 284,
+          "line": 277,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Model.SystemState",
@@ -112138,7 +112122,7 @@
           "kind": "theorem",
           "name": "runLinkOn_ledger",
           "full_name": "SeLe4n.Kernel.runLinkOn_ledger",
-          "line": 288,
+          "line": 281,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112151,7 +112135,7 @@
           "kind": "theorem",
           "name": "runUnlinkLinks_ledger",
           "full_name": "SeLe4n.Kernel.runUnlinkLinks_ledger",
-          "line": 291,
+          "line": 284,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Model.SystemState",
@@ -112164,7 +112148,7 @@
           "kind": "theorem",
           "name": "runRemoveOnCore_ledger",
           "full_name": "SeLe4n.Kernel.runRemoveOnCore_ledger",
-          "line": 296,
+          "line": 289,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112180,7 +112164,7 @@
           "kind": "theorem",
           "name": "removeRunnableOnCore_ledger",
           "full_name": "SeLe4n.Kernel.removeRunnableOnCore_ledger",
-          "line": 304,
+          "line": 297,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112195,7 +112179,7 @@
           "kind": "theorem",
           "name": "modifyObject_ledger",
           "full_name": "SeLe4n.Kernel.modifyObject_ledger",
-          "line": 310,
+          "line": 303,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Model.KernelObject",
@@ -112208,7 +112192,7 @@
           "kind": "theorem",
           "name": "updateTcb_ledger",
           "full_name": "SeLe4n.Kernel.updateTcb_ledger",
-          "line": 313,
+          "line": 306,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Model.SystemState",
@@ -112224,7 +112208,7 @@
           "kind": "theorem",
           "name": "runAppendLinks_ledger",
           "full_name": "SeLe4n.Kernel.runAppendLinks_ledger",
-          "line": 323,
+          "line": 316,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites_scheduler",
@@ -112241,7 +112225,7 @@
           "kind": "theorem",
           "name": "runAppendOnCore_ledger",
           "full_name": "SeLe4n.Kernel.runAppendOnCore_ledger",
-          "line": 328,
+          "line": 321,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112256,7 +112240,7 @@
           "kind": "theorem",
           "name": "runEnqueueAdmitted_ledger",
           "full_name": "SeLe4n.Kernel.runEnqueueAdmitted_ledger",
-          "line": 332,
+          "line": 325,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112273,7 +112257,7 @@
           "kind": "theorem",
           "name": "enqueueRunnableOnCore_ledger",
           "full_name": "SeLe4n.Kernel.enqueueRunnableOnCore_ledger",
-          "line": 341,
+          "line": 334,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112292,7 +112276,7 @@
           "kind": "theorem",
           "name": "runRequeueOnCore_ledger",
           "full_name": "SeLe4n.Kernel.runRequeueOnCore_ledger",
-          "line": 358,
+          "line": 351,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112308,7 +112292,7 @@
           "kind": "theorem",
           "name": "linkReplyWaiter_ledger",
           "full_name": "SeLe4n.Kernel.linkReplyWaiter_ledger",
-          "line": 363,
+          "line": 356,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.mapTcbInPlace_ledger",
@@ -112323,7 +112307,7 @@
           "kind": "theorem",
           "name": "unlinkReplyWaiter_ledger",
           "full_name": "SeLe4n.Kernel.unlinkReplyWaiter_ledger",
-          "line": 368,
+          "line": 361,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.mapTcbInPlace_ledger",
@@ -112338,7 +112322,7 @@
           "kind": "theorem",
           "name": "markKeyFlagsOver_ledger",
           "full_name": "SeLe4n.Kernel.markKeyFlagsOver_ledger",
-          "line": 373,
+          "line": 366,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites_scheduler",
@@ -112353,7 +112337,7 @@
           "kind": "theorem",
           "name": "markKeyChangeParts_ledger",
           "full_name": "SeLe4n.Kernel.markKeyChangeParts_ledger",
-          "line": 386,
+          "line": 379,
           "called": [
             "SeLe4n.Deadline",
             "SeLe4n.DomainId",
@@ -112370,7 +112354,7 @@
           "kind": "theorem",
           "name": "updatePipBoostOnCore_ledger",
           "full_name": "SeLe4n.Kernel.updatePipBoostOnCore_ledger",
-          "line": 400,
+          "line": 393,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112391,7 +112375,7 @@
           "kind": "theorem",
           "name": "propagatePipChainStateWalk_ledger",
           "full_name": "SeLe4n.Kernel.propagatePipChainStateWalk_ledger",
-          "line": 420,
+          "line": 413,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.PriorityInheritance.blockingServer",
@@ -112406,7 +112390,7 @@
           "kind": "theorem",
           "name": "propagatePipChainCrossCore_ledger",
           "full_name": "SeLe4n.Kernel.propagatePipChainCrossCore_ledger",
-          "line": 434,
+          "line": 427,
           "called": [
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -112421,7 +112405,7 @@
           "kind": "theorem",
           "name": "stageDeliveredMessage_eq_answerSlots",
           "full_name": "SeLe4n.Kernel.stageDeliveredMessage_eq_answerSlots",
-          "line": 452,
+          "line": 445,
           "called": [
             "SeLe4n.Kernel.Architecture.messageOverflowWrites",
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
@@ -112442,7 +112426,7 @@
           "kind": "theorem",
           "name": "applyFaultRestart_eq_answerSlots",
           "full_name": "SeLe4n.Kernel.applyFaultRestart_eq_answerSlots",
-          "line": 489,
+          "line": 482,
           "called": [
             "SeLe4n.Kernel.Architecture.FaultRestartFrame",
             "SeLe4n.Kernel.applyFaultRestart",
@@ -112457,7 +112441,7 @@
           "kind": "theorem",
           "name": "overflowDeliveryWrites_congr_tcb",
           "full_name": "SeLe4n.Kernel.overflowDeliveryWrites_congr_tcb",
-          "line": 499,
+          "line": 492,
           "called": [
             "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferSlotPAddr?",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.lookupIPCBuffer",
@@ -112471,7 +112455,7 @@
           "kind": "theorem",
           "name": "messageOverflowWrites_congr_tcb",
           "full_name": "SeLe4n.Kernel.messageOverflowWrites_congr_tcb",
-          "line": 512,
+          "line": 505,
           "called": [
             "SeLe4n.Kernel.Architecture.messageOverflowWrites",
             "SeLe4n.Kernel.overflowDeliveryWrites_congr_tcb",
@@ -112484,7 +112468,7 @@
           "kind": "theorem",
           "name": "stageDeliveredMessage_commute",
           "full_name": "SeLe4n.Kernel.stageDeliveredMessage_commute",
-          "line": 521,
+          "line": 514,
           "called": [
             "SeLe4n.Kernel.Architecture.messageOverflowWrites",
             "SeLe4n.Kernel.Architecture.recordPhysicalWrites",
@@ -112504,7 +112488,7 @@
           "kind": "theorem",
           "name": "applyFaultRestart_commute",
           "full_name": "SeLe4n.Kernel.applyFaultRestart_commute",
-          "line": 546,
+          "line": 539,
           "called": [
             "SeLe4n.Kernel.Architecture.FaultRestartFrame",
             "SeLe4n.Kernel.applyFaultRestart",
@@ -148145,7 +148129,7 @@
     {
       "module": "SeLe4n.Kernel.IPC.CrossCore.LongReceiveInPlace",
       "path": "SeLe4n/Kernel/IPC/CrossCore/LongReceiveInPlace.lean",
-      "declaration_count": 35,
+      "declaration_count": 34,
       "declarations": [
         {
           "kind": "def",
@@ -148866,41 +148850,9 @@
         },
         {
           "kind": "theorem",
-          "name": "receiveCallNoLinkTake_dequeuedNoCall",
-          "full_name": "SeLe4n.Kernel.receiveCallNoLinkTake_dequeuedNoCall",
-          "line": 848,
-          "called": [
-            "SeLe4n.Kernel.lookupTcb",
-            "SeLe4n.Kernel.popHead_inPlace",
-            "SeLe4n.Kernel.receiveCallNoLinkTakeState",
-            "SeLe4n.Kernel.receiveCallNoLinkTakesInPlace",
-            "SeLe4n.Kernel.receiverReady",
-            "SeLe4n.Kernel.rendezvousDequeuedCall",
-            "SeLe4n.Kernel.sendWakesInPlace",
-            "SeLe4n.Kernel.storePopHead",
-            "SeLe4n.Kernel.updateTcb_findsKey",
-            "SeLe4n.Kernel.updateTcb_getTcb?_self_of_findsKey",
-            "SeLe4n.Model.Endpoint",
-            "SeLe4n.Model.Endpoint.sendQ",
-            "SeLe4n.Model.IntrusiveQueue",
-            "SeLe4n.Model.ObjectStore.findsKey",
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.getTcb?_mapTcbInPlace",
-            "SeLe4n.Model.SystemState.updateTcb",
-            "SeLe4n.Model.SystemState.updateTcb_eq_mapTcbInPlace",
-            "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.inactiveAfterCall",
-            "SeLe4n.Model.TCB.queueNext",
-            "SeLe4n.ObjId",
-            "SeLe4n.ThreadId",
-            "SeLe4n.ThreadId.toObjId"
-          ]
-        },
-        {
-          "kind": "theorem",
           "name": "receiveCallNoLinkTake_ok_take",
           "full_name": "SeLe4n.Kernel.receiveCallNoLinkTake_ok_take",
-          "line": 888,
+          "line": 849,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -148939,7 +148891,7 @@
           "kind": "def",
           "name": "performReceiveCallNoLinkDelivered",
           "full_name": "SeLe4n.Kernel.performReceiveCallNoLinkDelivered",
-          "line": 939,
+          "line": 900,
           "called": [
             "SeLe4n.Kernel.receiverReady",
             "SeLe4n.Kernel.storePopHead",
@@ -148957,7 +148909,7 @@
           "kind": "theorem",
           "name": "receiveCallNoLinkTake_delivered_ok",
           "full_name": "SeLe4n.Kernel.receiveCallNoLinkTake_delivered_ok",
-          "line": 950,
+          "line": 911,
           "called": [
             "SeLe4n.Kernel.Architecture.regMessageBody_size",
             "SeLe4n.Kernel.Architecture.regMessageFrame",
@@ -149023,7 +148975,7 @@
           "kind": "def",
           "name": "performReceiveDeliveredLong",
           "full_name": "SeLe4n.Kernel.performReceiveDeliveredLong",
-          "line": 1058,
+          "line": 1019,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -149042,7 +148994,7 @@
           "kind": "theorem",
           "name": "receiveTakeLong_delivered_ok",
           "full_name": "SeLe4n.Kernel.receiveTakeLong_delivered_ok",
-          "line": 1072,
+          "line": 1033,
           "called": [
             "SeLe4n.Badge.ofWord",
             "SeLe4n.CPtr",
@@ -149122,7 +149074,7 @@
           "kind": "def",
           "name": "performReceiveCallNoLinkDeliveredLong",
           "full_name": "SeLe4n.Kernel.performReceiveCallNoLinkDeliveredLong",
-          "line": 1203,
+          "line": 1164,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.deliverLongSendFrameWords",
@@ -149140,7 +149092,7 @@
           "kind": "theorem",
           "name": "receiveCallNoLinkTakeLong_delivered_ok",
           "full_name": "SeLe4n.Kernel.receiveCallNoLinkTakeLong_delivered_ok",
-          "line": 1217,
+          "line": 1178,
           "called": [
             "SeLe4n.Badge.ofWord",
             "SeLe4n.CPtr",
@@ -149213,7 +149165,7 @@
           "kind": "def",
           "name": "performFaultReceiveNoLinkDelivered",
           "full_name": "SeLe4n.Kernel.performFaultReceiveNoLinkDelivered",
-          "line": 1340,
+          "line": 1301,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.deliverFaultFrame",
@@ -149231,7 +149183,7 @@
           "kind": "theorem",
           "name": "receiveFaultNoLinkTake_delivered_ok",
           "full_name": "SeLe4n.Kernel.receiveFaultNoLinkTake_delivered_ok",
-          "line": 1356,
+          "line": 1317,
           "called": [
             "SeLe4n.Badge.ofWord",
             "SeLe4n.Badge.opt",
@@ -154208,7 +154160,7 @@
             "SeLe4n.Kernel.getTcb?_answer_ne",
             "SeLe4n.Kernel.linkReply_answer",
             "SeLe4n.Kernel.mapStepState",
-            "SeLe4n.Kernel.storeLeavesIndexAndTypes_tcb_of_getTcb?",
+            "SeLe4n.Kernel.storeLeavesIndexAndTypes_of_getTcb?",
             "SeLe4n.Kernel.storeObject_answer",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?_eq_some_iff",
@@ -154300,7 +154252,7 @@
           "line": 365,
           "called": [
             "SeLe4n.Kernel.mapStepState",
-            "SeLe4n.Kernel.storeLeavesIndexAndTypes_tcb_of_getTcb?",
+            "SeLe4n.Kernel.storeLeavesIndexAndTypes_of_getTcb?",
             "SeLe4n.Kernel.storeObject_answer",
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.KernelObject.mapTcb",
@@ -154995,7 +154947,7 @@
             "SeLe4n.Kernel.recordReplyStasher_getTcb?_inPlace",
             "SeLe4n.Kernel.removeRunnableOnCore_answer",
             "SeLe4n.Kernel.replyStashValid_answer",
-            "SeLe4n.Kernel.storeLeavesIndexAndTypes_tcb_of_getTcb?",
+            "SeLe4n.Kernel.storeLeavesIndexAndTypes_of_getTcb?",
             "SeLe4n.Kernel.storeObject_answer",
             "SeLe4n.Kernel.storeTcbIpcStateAndMessage",
             "SeLe4n.Kernel.storeTcbIpcStateAndMessage_answer",
@@ -155246,7 +155198,7 @@
             "SeLe4n.Kernel.lookupTcb",
             "SeLe4n.Kernel.modifyTcb",
             "SeLe4n.Kernel.modifyTcb_eq_updateTcb",
-            "SeLe4n.Kernel.storeLeavesIndexAndTypes_tcb_of_getTcb?",
+            "SeLe4n.Kernel.storeLeavesIndexAndTypes_of_getTcb?",
             "SeLe4n.Kernel.tcbAnswerReads",
             "SeLe4n.Kernel.updateTcb_answerReadsKept",
             "SeLe4n.Model.SystemState",
@@ -621598,7 +621550,7 @@
           "kind": "def",
           "name": "nonExecutedTransitionsPrivate",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPrivate",
-          "line": 1465,
+          "line": 1475,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.privateIn"
           ]
@@ -621607,7 +621559,7 @@
           "kind": "def",
           "name": "nonExecutedTransitions",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitions",
-          "line": 1511,
+          "line": 1521,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPlain",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPrivate"
@@ -621617,21 +621569,21 @@
           "kind": "def",
           "name": "standsBesideLive",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.standsBesideLive",
-          "line": 1537,
+          "line": 1547,
           "called": []
         },
         {
           "kind": "def",
           "name": "reconciliationViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.reconciliationViolations",
-          "line": 1556,
+          "line": 1566,
           "called": []
         },
         {
           "kind": "def",
           "name": "pinSides",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinSides",
-          "line": 1589,
+          "line": 1599,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf"
           ]
@@ -621640,7 +621592,7 @@
           "kind": "def",
           "name": "pinRelatesPrograms",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinRelatesPrograms",
-          "line": 1621,
+          "line": 1631,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinSides"
           ]
@@ -621649,7 +621601,7 @@
           "kind": "def",
           "name": "pinViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinViolations",
-          "line": 1634,
+          "line": 1644,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinRelatesPrograms"
           ]
@@ -621658,7 +621610,7 @@
           "kind": "theorem",
           "name": "pinWitnessConjunctionOfReflexivity",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessConjunctionOfReflexivity",
-          "line": 1674,
+          "line": 1684,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -621668,7 +621620,7 @@
           "kind": "theorem",
           "name": "pinWitnessReflexiveOverBoth",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessReflexiveOverBoth",
-          "line": 1682,
+          "line": 1692,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -621678,7 +621630,7 @@
           "kind": "theorem",
           "name": "pinWitnessBothOnOneSide",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessBothOnOneSide",
-          "line": 1689,
+          "line": 1699,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -621688,7 +621640,7 @@
           "kind": "def",
           "name": "pinCheckWitnesses",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinCheckWitnesses",
-          "line": 1694,
+          "line": 1704,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessBothOnOneSide",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessConjunctionOfReflexivity",
@@ -621699,7 +621651,7 @@
           "kind": "def",
           "name": "pinCheckWitnessViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinCheckWitnessViolations",
-          "line": 1706,
+          "line": 1716,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.carrierFixpointRefusalViolations",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.committingExports",
