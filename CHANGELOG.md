@@ -1,3 +1,40 @@
+## v0.37.158 — A label nothing selects is looked up before it is refused (WS-SX SX53.3)
+
+seL4's `handleInvocation` finds the invoked capability (`lookupCapAndSlot`)
+and looks the message's extra capabilities up (`lookupExtraCaps`) before
+`decodeInvocation` refuses a label the capability's type does not take
+(`seL4_IllegalOperation`). The entry refused such a label first, so an extra
+capability that does not resolve answered IllegalOperation where seL4 raises
+a capability fault. The entry now follows seL4's order. No pin grows: state
+holds 1,977, census rows unchanged (fresh 889, boxed words 112, bignum
+6,806); compiled-reach unreached pin 2,576 → 2,574.
+
+- **The label runs a send's operand dispatch.** A label nothing selects, on
+  a number that names a syscall, is routed to the short-arguments arm with an
+  `unselected` flag (`labelOperandArmR`): the operand is looked up, then the
+  extra capabilities, then a null operand is refused `InvalidCapability`, and
+  only then the label `invalidSyscallNumber`. A failed lookup is delivered as
+  a send-phase capability fault at the address that failed. The arm is the
+  one the short route already calls, so the entry gains no code of its own.
+- **The specification states it.** `unselectedLabelAnswer` is the refusal
+  the specification's decode answers (`decodeRefusalAnswer`), and the fault
+  decision raises the lookup's fault (`unselectedLabelFault` in
+  `syscallCapFaultAt`). `dispatchOperandCheckedR_unselected` proves the
+  dispatch equal to it, `UnselectedLabelOutcome` is restated over
+  `dispatchOperandCheckedK`, and `syscallEntryCheckedK_outcome_eq_unselected`
+  delivers it as the specification decides. `registerRoutedSyscall_of_decodeError`
+  proves a decode's refusal is the entry's refused route.
+- **The number test reads the word.** `Syscall.wordNames` decides whether
+  `x7` names a syscall without a heap number (`isSome_ofWord?`).
+- **Spec-only fault forms are `noncomputable`.** `syscallCapFaultAt`,
+  `syscallCapFaultOf`, `receiveReplyFaults`, the reply-receive caller gate and
+  the forms only they reach ran nowhere; they had counted as reached only
+  through a match helper the compiler shared with a compiled function.
+- **Tests.** `syscall_dispatch_suite` checks that an unselected label naming
+  an extra capability that does not resolve faults in the send phase at its
+  address, and that one whose capabilities resolve is refused without a fault
+  (`syscallEntryLookupFault?`).
+
 ## v0.37.157 — The compiled kernel no longer carries the receive specification (WS-SX SX53.3)
 
 The receive path's third part, after the owner's ruling of 2026-12-15 that the
