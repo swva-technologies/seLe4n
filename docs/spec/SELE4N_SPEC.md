@@ -6264,7 +6264,8 @@ fails), each under an unconditional `@[csimp]` equality to its specification.
 Since `v0.37.156` (SX53.3) the receive arm never runs the receive's
 specification: its take (`endpointReceiveTakePerform`) writes every shape in
 place (a plain, call or fault sender, short or long, with or without a
-capability transfer, lending or not, and the block), and each arm is proved
+capability transfer, lending or not, and the block, whose reply-stack
+clean-up is written too), and each arm is proved
 equal to the specification wherever the specification succeeds
 (`endpointReceiveTakeR_of_ok`), which is every state the take runs on, since
 the arm reads the leg's refusal first. A linked caller that is the receiver
