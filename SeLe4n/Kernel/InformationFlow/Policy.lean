@@ -1027,21 +1027,18 @@ theorem defaultLabelingContext_separates_no_threads
     `confinedLabelingContext`. -/
 def testLabelingContext : LabelingContext :=
   {
-    objectLabels := .ofFn 1 fun n =>
-      if n == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
-    threadLabels := .ofFn 1 fun n =>
-      if n == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
-    endpointLabels := .ofFn 1 fun n =>
-      if n == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
+    objectLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
+    threadLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
+    endpointLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
   }
 
 /-- A thread's label under the test labeling. -/
 theorem testLabelingContext_threadLabelOf (tid : SeLe4n.ThreadId) :
     testLabelingContext.threadLabelOf tid =
-      if tid.toNat == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel :=
-  LabelMap.apply_ofFn_of_tail 1 _ (fun k hk => by
-    have h0 : (k == 0) = false := by simp only [beq_eq_false_iff_ne]; omega
-    simp [h0]) _
+      if tid.toNat == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel := by
+  show (LabelMap.threshold 1 _ _).apply tid.toNat = _
+  rw [LabelMap.apply_threshold]
+  by_cases h : tid.toNat = 0 <;> simp [h]
 
 /-- WS-RR RR5.5 (the closing half): the all-public-except-the-sentinel context is
     **rejected**.  Under the retired sentinel probe this theorem read `= false` —
