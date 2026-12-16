@@ -8925,7 +8925,10 @@ taken through words captured as scalars -- the server's before the reply
 receive capability is read on (`wN`, `wS`) -- so the step reads no taint map
 (`replyRecvAfterReplyRunR_eq`).  The one compiled form of the after-reply route:
 the routed reply-receive and the general dispatcher both run it. -/
-@[inline] def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
+@[inline] def replyRecvAfterReplyRunWith
+    (leg : SeLe4n.ObjId → SeLe4n.ThreadId → SeLe4n.ReplyId → Concurrency.CoreId →
+      SeLe4n.ThreadId → Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) → RefusalCarrying Unit)
+    (ctx : LabelingContext) (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
     (replyGrant : Bool) : RefusalCarrying Unit := fun st =>
@@ -8983,7 +8986,7 @@ the routed reply-receive and the general dispatcher both run it. -/
         let aw := senderAwaitsReceiveOfCode stA so
         withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        match replyRecvAnsweringReceiveLegS epId tid rid executingCore recordedServer returnedSc?
+        match leg epId tid rid executingCore recordedServer returnedSc?
             stA with
         | .error (e, s) =>
           .error (e, replyRecvRefusalTaintStep prevCaller
@@ -8997,6 +9000,18 @@ the routed reply-receive and the general dispatcher both run it. -/
   else
     .error (.invalidArgument 0, replyRecvRefusalTaintStep prevCaller
       ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+
+/-- The after-reply route over the staged receive leg
+(`replyRecvAnsweringReceiveLegS`).  Its compiled copy
+(`replyRecvAfterReplyRunC`, by `replyRecvAfterReplyRunR_eq_runC`) is the same
+route over the written leg, built where the leg's own compiled form is in
+scope: an inlined body keeps the code it was lowered to where it was defined. -/
+@[inline] def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
+    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
+    (replyGrant : Bool) : RefusalCarrying Unit :=
+  replyRecvAfterReplyRunWith replyRecvAnsweringReceiveLegS ctx gate decoded tid executingCore rid
+    prevCaller replyBadge replyGrant
 
 /-- **The reply leg's plan is the compiled step** where its one edge is to
 `prevCaller`: the server's words captured on the entry state join the
@@ -9115,7 +9130,8 @@ theorem replyRecvAfterReplyRunR_eq {ctx : LabelingContext} {gate : SyscallGate}
         .error (e, replyRecvAfterReplyRefusalTaint ctx decoded tid executingCore gate rid
           prevCaller replyBadge replyGrant st s) := by
   have hR := applySyscallTaint_replyLegPlan_of_edges hEdges
-  unfold replyRecvAfterReplyRunR replyRecvAnsweringThenR replyRecvAfterReplyRefusalTaint
+  unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAnsweringThenR
+    replyRecvAfterReplyRefusalTaint
     replyRecvAfterReplyTaint replyRecvAnsweringReadState? replyRecvAnsweringReceiveLegS
   simp only [withTaintWordsAt_eq, TaintWords.mk_fields, replyRecvRefusalTaint_eq_step, hR,
     applySyscallTaint_receiveLegPlan]

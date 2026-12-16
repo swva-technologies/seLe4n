@@ -661,7 +661,7 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
           ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).legReady st c tid
             rid) c tid ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c)) c
         SeLe4n.arm64DefaultLayout rf len badge) = stA at hLeg ⊢
-    unfold replyRecvAfterReplyRunR replyRecvAfterReplyDecode replyRecvRoutedDecode
+    unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAfterReplyDecode replyRecvRoutedDecode
     rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
     dsimp only [cond_false]
     rw [if_neg (by rw [hSig]; exact Bool.false_ne_true), if_pos hPop,

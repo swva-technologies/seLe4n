@@ -224,6 +224,34 @@ run_cmd Command.liftTermElabM do
     if w.parent.contains d then
       failures := failures.push m!"compiled code reaches the receive's specification \
         `{d}` through {" → ".intercalate ((pathTo w.parent d).map toString)}"
+  -- The same over the code the compiler emitted.  Lowering a body again under
+  -- the final environment applies every `@[csimp]` in scope there, but an
+  -- `@[inline]` body is inlined as it was lowered where it was defined, before
+  -- a later `@[csimp]`; only the emitted IR says what the kernel runs.
+  let all := CompiledReachAnalysis.allIRDecls env
+  let loc : Std.HashMap Name IR.Decl := Id.run do
+    let mut m := {}
+    for n in [`SeLe4n.Testing.SpecificationDispatchUnreached.witnessReceiveReaches,
+        `SeLe4n.Testing.SpecificationDispatchUnreached.witnessReceiveHelper] do
+      if let some d := IR.findEnvDecl env n then m := m.insert n d
+    return m
+  let irBases (roots : Array Name) : Std.HashSet Name :=
+    (CompiledReachAnalysis.irReach all loc roots).fold
+      (fun acc n => acc.insert (CompiledReachAnalysis.baseOf env n)) {}
+  unless (irBases #[`SeLe4n.Testing.SpecificationDispatchUnreached.witnessReceiveReaches]).contains
+      `SeLe4n.Kernel.endpointReceiveDualOnCore do
+    throwError "specification-dispatch check: the witness that reaches \
+      `endpointReceiveDualOnCore` through a helper is not found to reach it in the emitted \
+      IR; a green result would assert nothing."
+  let emitted := irBases roots
+  unless emitted.contains `SeLe4n.Kernel.endpointReceiveTakePerform do
+    throwError "specification-dispatch check: the emitted IR of the kernel entries does not \
+      reach the in-place take; the IR walk was not derived, and a green result would \
+      assert nothing."
+  for d in receiveSpecifications do
+    if emitted.contains d then
+      failures := failures.push m!"the kernel's emitted IR reaches the receive's \
+        specification `{d}` (code compiled from it, specialisations included)"
   for arm in inPlaceReceiveArms do
     unless w.parent.contains arm do
       throwError "specification-dispatch check: the kernel entries do not reach the \

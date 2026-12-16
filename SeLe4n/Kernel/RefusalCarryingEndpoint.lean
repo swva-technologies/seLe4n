@@ -6677,6 +6677,25 @@ specification leg's place: the two are equal with no assumption. -/
   rw [replyRecvReceiveLegC_eq]
   rfl
 
+/-- **The after-reply route as compiled**: the route over the written receive
+leg (`replyRecvReceiveLegC`).  It is lowered here, where the leg's compiled
+form is in scope, because the route is inlined and an inlined body keeps the
+code it was lowered to where it was defined. -/
+@[inline] def replyRecvAfterReplyRunC (ctx : LabelingContext) (gate : SyscallGate)
+    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
+    (replyGrant : Bool) : RefusalCarrying Unit :=
+  replyRecvAfterReplyRunWith replyRecvReceiveLegC ctx gate decoded tid executingCore rid
+    prevCaller replyBadge replyGrant
+
+/-- The compiler runs the after-reply route over the written receive leg, with
+no assumption. -/
+@[csimp] theorem replyRecvAfterReplyRunR_eq_runC :
+    @replyRecvAfterReplyRunR = @replyRecvAfterReplyRunC := by
+  funext ctx gate decoded tid executingCore rid prevCaller replyBadge replyGrant
+  unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunC
+  rw [replyRecvAnsweringReceiveLegS_eq_legC]
+
 /-- The checked receive arm once its reply object is resolved, given as its
 code: the blocking receive written in place when it may be
 (`receiveBlocksFast`), the rendezvous otherwise (`endpointReceiveTakeR`).

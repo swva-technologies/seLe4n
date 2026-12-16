@@ -1202,6 +1202,11 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.performFaultReceiveDelivered
   , `SeLe4n.Kernel.performFaultReceiveDonatingDelivered
   , `SeLe4n.Kernel.endpointReceiveTakeR
+  -- The take's proof forms over either receive leg's words (`rr`, `dn`,
+  -- `holder`, `rs`): the compiled take is `endpointReceiveTakePerform`, equal
+  -- to these where they succeed (`endpointReceiveTakeG_of_ok`).
+  , `SeLe4n.Kernel.endpointReceiveRendezvousGR
+  , `SeLe4n.Kernel.receiveRendezvousHandoffG
   , `SeLe4n.Kernel.endpointReply
   , `SeLe4n.Kernel.endpointReplyChecked
   , `SeLe4n.Kernel.endpointReplyRecv
