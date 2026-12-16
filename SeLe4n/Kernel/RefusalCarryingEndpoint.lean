@@ -29,6 +29,7 @@ import SeLe4n.Kernel.IPC.CrossCore.LongFaultAnswerInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallDonatingInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReplyLegFrame
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveReturnRefusal
+import SeLe4n.Kernel.IPC.CrossCore.ReceiveCleanupWritten
 
 /-!
 # The endpoint syscalls, refusing in the state they were refused in
@@ -4932,46 +4933,18 @@ in place (`receiveBlocksInPlace`). -/
        | none => false)
   | none => false
 
-/-- The receiver holds a loaned scheduling context (`preReceiveDonation?`),
-read as a word test on its binding, so no pair is built for it. -/
-@[inline] def receiverHoldsLoan (st : SystemState) (receiver : SeLe4n.ThreadId) : Bool :=
-  match st.getTcb? receiver with
-  | some t =>
-      match t.schedContextBinding with
-      | .donated _ _ => true
-      | _ => false
-  | none => false
-
-theorem preReceiveDonation?_of_holdsLoan {st : SystemState} {receiver : SeLe4n.ThreadId}
-    (h : receiverHoldsLoan st receiver = false) : preReceiveDonation? st receiver = none := by
-  unfold preReceiveDonation? lookupTcb
-  unfold receiverHoldsLoan at h
-  by_cases hR : receiver.isReserved = true
-  · simp only [hR, ↓reduceIte]
-  · simp only [hR, Bool.false_eq_true, ↓reduceIte]
-    cases hT : st.getTcb? receiver with
-    | none => rfl
-    | some t =>
-      rw [hT] at h
-      simp only [] at h
-      cases hb : t.schedContextBinding <;> simp_all
-
 /-- **The blocking receive, written**: the receiver's loaned scheduling context
 returned first where it holds one (`cleanupPreReceiveDonationMigrated`), then
 the block's writes, each in its slot (`storeReceiveBlock`), and the receiver
 removed from its core.  Whatever the in-place guard reads, a block that
-succeeds is this (`receiveBlock_ok_eq`); a clean-up that refuses, which the
-receive's refusal rules out first, leaves the state as it is. -/
+succeeds is this (`receiveBlock_ok_eq`), and so is the clean-up, written in
+place (`cleanupPreReceiveDonationMigratedW`): the receive's refusal rules out
+a clean-up that refuses, so no state is kept for one. -/
 @[inline] def receiveBlockW (st : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyCode : Nat) (core : Concurrency.CoreId) : SystemState :=
-  if receiverHoldsLoan st receiver then
-    match cleanupPreReceiveDonationMigrated st receiver with
-    | .ok stC => removeRunnableOnCore
-        (storeReceiveBlock stC endpointId receiver (receiveQueueTailCode stC endpointId) replyCode)
-        receiver core
-    | .error _ => st
-  else removeRunnableOnCore
-    (storeReceiveBlock st endpointId receiver (receiveQueueTailCode st endpointId) replyCode)
+  let stC := cleanupPreReceiveDonationMigratedW st receiver
+  removeRunnableOnCore
+    (storeReceiveBlock stC endpointId receiver (receiveQueueTailCode stC endpointId) replyCode)
     receiver core
 
 /-- `resolveRecvReplyId` on `handleRecv`'s `canReply` and the reply register
@@ -5612,13 +5585,8 @@ theorem receiveBlockW_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {reply
         have hTail : receiveQueueTailCode stC epId = ep'.recvTailCode := by
           simp only [receiveQueueTailCode, hE']
         unfold receiveBlockW
-        split
-        · rw [hC]; simp only [hTail]
-        · rename_i hL
-          rw [cleanupPreReceiveDonationMigrated_of_no_donation st tid
-            (preReceiveDonation?_of_holdsLoan (Bool.eq_false_iff.mpr hL))] at hC
-          cases hC
-          simp only [hTail]
+        rw [← cleanupPreReceiveDonationMigrated_ok_written hC]
+        simp only [hTail]
   · cases h
 
 /-- The take as a refusal-carrying step: every arm answers its written state. -/
