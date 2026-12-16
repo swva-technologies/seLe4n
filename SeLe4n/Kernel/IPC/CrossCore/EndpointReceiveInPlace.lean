@@ -1636,6 +1636,107 @@ theorem receiveBlock_stashRefused_eq (st : SystemState) (endpointId : SeLe4n.Obj
   rw [updateTcb_getTcb?_self_of_findsKey g2 hT hF]
   simp only [hV, Bool.false_eq_true, ↓reduceIte]
 
+/-- **The receive body as compiled where its checks-first form falls back**
+(`endpointReceiveDualOnCoreChecked`): the specification, with the refusal of
+a caller that is the receiver itself answered through the refusal arm of the
+caller's block, so the two refusals share one arm.  It is the specification,
+with no assumption (`endpointReceiveDualOnCoreImpl_eq`). -/
+def endpointReceiveDualOnCoreImpl (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (replyId : Option SeLe4n.ReplyId)
+    (executingCore : CoreId) (st : SystemState) :
+    SystemState × Except KernelError (SeLe4n.ThreadId × Option (CoreId × SgiKind)) :=
+  match st.getEndpoint? endpointId with
+  | some ep =>
+      match ep.sendQ.head with
+      | some _ =>
+          match endpointQueuePopHead endpointId false st with
+          | .error e => (st, .error e)
+          | .ok (sender, senderTcb, st') =>
+              let (senderMsg, senderWasCall) :=
+                (some (blockedSenderMessage st' sender senderTcb), match senderTcb.ipcState with
+                  | .blockedOnCall _ => true
+                  | _ => false)
+              if senderWasCall then
+                if (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome then
+                  match (if sender == receiver then .error .illegalState else
+                      storeTcbIpcStateAndMessage st' sender
+                        (.blockedOnReply endpointId (some receiver)) none) with
+                  | .error e => (st, .error e)
+                  | .ok st'' =>
+                      match replyId with
+                      | none => (st, .error .replyCapInvalid)
+                      | some rid =>
+                          match SystemState.linkCallerReply sender rid st'' with
+                          | .error e => (st, .error e)
+                          | .ok ((), stLinked) =>
+                              match storeTcbIpcStateAndMessage stLinked receiver .ready senderMsg with
+                              | .ok st''' => (st'''.linkReplyWaiter sender receiver, .ok (sender, none))
+                              | .error e => (st, .error e)
+                else
+                  match storeTcbIpcStateAndMessage st' sender .ready none with
+                  | .error e => (st, .error e)
+                  | .ok st'' =>
+                      match storeTcbIpcStateAndMessage
+                          (st''.updateTcb sender (TCB.inactiveAfterCall true))
+                          receiver .ready senderMsg with
+                      | .ok st4 => (st4, .ok (sender, none))
+                      | .error e => (st, .error e)
+              else
+                match storeTcbIpcStateAndMessage st' sender .ready none with
+                | .error e => (st, .error e)
+                | .ok st'' =>
+                    match storeTcbIpcStateAndMessage (wakeThread st'' sender executingCore).1
+                        receiver .ready senderMsg with
+                    | .ok st4 => (st4, .ok (sender, (wakeThread st'' sender executingCore).2))
+                    | .error e => (st, .error e)
+      | none =>
+          match cleanupPreReceiveDonationMigrated st receiver with
+          | .error e => (st, .error e)
+          | .ok stClean =>
+            match endpointQueueEnqueue endpointId true receiver stClean with
+            | .error e => (st, .error e)
+            | .ok st' =>
+                match storeTcbIpcStateAndMessage st' receiver (.blockedOnReceive endpointId) none with
+                | .error e => (st, .error e)
+                | .ok st'' =>
+                    match st''.getTcb? receiver with
+                    | none => (removeRunnableOnCore st'' receiver executingCore, .ok (receiver, none))
+                    | some rTcb =>
+                        if st.replyStashValid replyId then
+                          match storeObject receiver.toObjId
+                              (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
+                              (st''.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) with
+                          | .error e => (st, .error e)
+                          | .ok ((), stStashed) =>
+                              (removeRunnableOnCore stStashed receiver executingCore, .ok (receiver, none))
+                        else (st, .error .replyCapInvalid)
+  | none =>
+      if (st.getObject? endpointId).isSome then (st, .error (.invalidCapability 0))
+      else (st, .error .objectNotFound)
+
+theorem endpointReceiveDualOnCoreImpl_eq :
+    @endpointReceiveDualOnCoreImpl = @endpointReceiveDualOnCore := by
+  funext endpointId receiver replyId executingCore st
+  unfold endpointReceiveDualOnCoreImpl endpointReceiveDualOnCore
+  cases st.getEndpoint? endpointId with
+  | none => rfl
+  | some ep =>
+    dsimp only
+    cases ep.sendQ.head with
+    | none => rfl
+    | some _ =>
+      dsimp only
+      cases endpointQueuePopHead endpointId false st with
+      | error e => rfl
+      | ok p =>
+        obtain ⟨sender, senderTcb, st'⟩ := p
+        dsimp only
+        cases hA : sender == receiver
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          rfl
+        · simp only [↓reduceIte]
+          rfl
+
 /-- **The receive body, its checks first.**  The specification's rendezvous
 pops the sender, then looks up the TCBs it writes, refusing with its entry
 state where a lookup fails, so that state is alive across the pop.  Where
@@ -1655,7 +1756,7 @@ and the block; where the receiver may block and its enqueue stays in its slots
 they are decided first too: a reply object the receive may not stash refuses
 with the untouched entry state (`receiveBlock_stashRefused_eq`), and one whose
 stasher record stays in its slot blocks the receiver in place
-(`receiveBlock_inPlace_eq`).  Any other receive runs the specification.  It is the specification, with no assumption
+(`receiveBlock_inPlace_eq`).  Any other receive runs the specification (`endpointReceiveDualOnCoreImpl`).  It is the specification, with no assumption
 (`endpointReceiveDualOnCore_eq_checked`), through which the compiler runs
 it. -/
 def endpointReceiveDualOnCoreChecked (endpointId : SeLe4n.ObjId)
@@ -1688,9 +1789,9 @@ def endpointReceiveDualOnCoreChecked (endpointId : SeLe4n.ObjId)
                   rid.toObjId (replyWithCaller s)).updateTcb s
                   (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb
                   receiver (callReceiverTcb msg)).linkReplyWaiter s receiver), .ok (s, none))
-            else endpointReceiveDualOnCore endpointId receiver replyId executingCore st
-          | none => endpointReceiveDualOnCore endpointId receiver replyId executingCore st
-      | none => endpointReceiveDualOnCore endpointId receiver replyId executingCore st
+            else endpointReceiveDualOnCoreImpl endpointId receiver replyId executingCore st
+          | none => endpointReceiveDualOnCoreImpl endpointId receiver replyId executingCore st
+      | none => endpointReceiveDualOnCoreImpl endpointId receiver replyId executingCore st
     | none =>
       match st.getTcb? receiver with
       | some rt =>
@@ -1701,11 +1802,11 @@ def endpointReceiveDualOnCoreChecked (endpointId : SeLe4n.ObjId)
             if replyRecordsInPlace st (SeLe4n.ReplyId.linkCode replyId) then
               (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.recvTailCode
                 (SeLe4n.ReplyId.linkCode replyId)) receiver executingCore, .ok (receiver, none))
-            else endpointReceiveDualOnCore endpointId receiver replyId executingCore st
+            else endpointReceiveDualOnCoreImpl endpointId receiver replyId executingCore st
           else (st, .error .replyCapInvalid)
-        else endpointReceiveDualOnCore endpointId receiver replyId executingCore st
-      | none => endpointReceiveDualOnCore endpointId receiver replyId executingCore st
-  | none => endpointReceiveDualOnCore endpointId receiver replyId executingCore st
+        else endpointReceiveDualOnCoreImpl endpointId receiver replyId executingCore st
+      | none => endpointReceiveDualOnCoreImpl endpointId receiver replyId executingCore st
+  | none => endpointReceiveDualOnCoreImpl endpointId receiver replyId executingCore st
 
 /-- The receive body's checks-first form is the specification, with no
 assumption; the compiler runs it in the specification's place. -/
@@ -1713,6 +1814,7 @@ assumption; the compiler runs it in the specification's place. -/
     @endpointReceiveDualOnCore = @endpointReceiveDualOnCoreChecked := by
   funext endpointId receiver replyId executingCore st
   unfold endpointReceiveDualOnCoreChecked
+  rw [endpointReceiveDualOnCoreImpl_eq]
   split
   · rename_i ep hE
     split
