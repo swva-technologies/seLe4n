@@ -590,7 +590,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
         let aw := senderAwaitsReceiveOfCode stA so
         withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        match replyRecvAnsweringReceiveLegR epId tid rid executingCore tid (arm.returned scId tid)
+        match replyRecvAnsweringReceiveLegS epId tid rid executingCore tid (arm.returned scId tid)
             stA with
         | .error (e, s) =>
           replyRecvAfterReplyOutcomeW tid root? capAddr replyAddr entryOk e.toDiscriminant
@@ -598,11 +598,11 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
             (e.payloadWord 4)
             (replyRecvRefusalTaintStep c ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
               (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
-        | .ok (summary, s) =>
+        | .ok ((), s) =>
           entryReportPushOk 1 (joinTaintAt
             (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
-              (Architecture.stageDeliveredMessage s tid summary.capInfo)) c.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) c.toObjId
+              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
   else
     liftReport (entryReportPushOk 1)
       (fun d w0 w1 w2 w3 w4 s =>
@@ -686,11 +686,11 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
     | ok epId =>
       dsimp only
       rw [withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq]
-      cases replyRecvAnsweringReceiveLegR epId tid rid executingCore tid
+      cases replyRecvAnsweringReceiveLegS epId tid rid executingCore tid
           ((ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).returned
             ⟨replyHeadContextCode st rid⟩ tid) stA with
       | error es => obtain ⟨e, s⟩ := es; rfl
-      | ok r => obtain ⟨summary, s⟩ := r; rfl
+      | ok r => obtain ⟨u, s⟩ := r; rfl
   · rw [if_neg hG]
 
 /-- **Whether a reply-receive's reply answers a caller, its answer handed on**

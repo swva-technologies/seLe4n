@@ -351,6 +351,119 @@ built only here. -/
         .ok ((), Architecture.stageDeliveredMessage st' tid summary.capInfo)
     | .error es => .error es
 
+/-- **The reply-receive composite after its entry-state reads, its message
+staged**: the reply step (`replyRecvAnsweringReplyLegR`), then the staged
+receive step (`replyRecvAnsweringReceiveLegS`, which the compiler runs checks
+first and written).  Out of line, as `endpointReplyRecvAnsweringBodyR` is, so
+its arguments are computed before the reply step runs. -/
+@[noinline] def endpointReplyRecvAnsweringBodyS (answer : Option Architecture.FaultReplyOutcome)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
+    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr)) :
+    RefusalCarrying Unit := fun st =>
+  match replyRecvAnsweringReplyLegR answer tid rid prevCaller msg executingCore req target st with
+  | .error es => .error es
+  | .ok (returnedSc?, stA) =>
+      replyRecvAnsweringReceiveLegS epId tid rid executingCore recordedServer returnedSc? stA
+
+/-- The composite is its reply step, then its receive step, with no
+assumption. -/
+theorem endpointReplyRecvAnsweringBodyR_split (answer : Option Architecture.FaultReplyOutcome)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
+    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
+    (st : SystemState) :
+    endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg executingCore
+        recordedServer req target st =
+      match replyRecvAnsweringReplyLegR answer tid rid prevCaller msg executingCore req target st with
+      | .error es => .error es
+      | .ok (returnedSc?, stA) =>
+          replyRecvAnsweringReceiveLegR epId tid rid executingCore recordedServer returnedSc? stA := by
+  unfold endpointReplyRecvAnsweringBodyR replyRecvAnsweringReplyLegR
+    replyRecvAnsweringReceiveLegR
+  cases endpointReplyOnCore tid prevCaller msg executingCore st with
+  | mk st1 r1 =>
+    cases r1 with
+    | error e => rfl
+    | ok sgi =>
+      dsimp only
+      cases replyRecvPopDonationR rid prevCaller st1 with
+      | error es => rfl
+      | ok p =>
+        obtain ⟨ret, st1q⟩ := p
+        dsimp only
+        cases receiveTransferCapsDone req none target st1q
+        rfl
+
+/-- The staged composite is the composite with its message staged, with no
+assumption. -/
+theorem endpointReplyRecvAnsweringBodyS_eq (answer : Option Architecture.FaultReplyOutcome)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (prevCaller : SeLe4n.ThreadId) (msg : IpcMessage)
+    (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr))
+    (st : SystemState) :
+    endpointReplyRecvAnsweringBodyS answer epId tid rid prevCaller msg executingCore recordedServer
+        req target st =
+      match endpointReplyRecvAnsweringBodyR answer epId tid rid prevCaller msg executingCore
+          recordedServer req target st with
+      | .ok (summary, s) => .ok ((), Architecture.stageDeliveredMessage s tid summary.capInfo)
+      | .error es => .error es := by
+  rw [endpointReplyRecvAnsweringBodyR_split]
+  unfold endpointReplyRecvAnsweringBodyS replyRecvAnsweringReceiveLegS
+  cases replyRecvAnsweringReplyLegR answer tid rid prevCaller msg executingCore req target st with
+  | error es => rfl
+  | ok p => rfl
+
+/-- **The `.replyRecv` arm's transition, its message staged**
+(`replyRecvTransferOnCoreR` with the received message staged), its
+entry-state reads taken first and its composite staged
+(`endpointReplyRecvAnsweringBodyS`), so the compiler runs the written receive
+leg in it. -/
+@[inline] def replyRecvTransferOnCoreS (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage)
+    (grant : Bool) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+  fun st =>
+    if replyRecvPopAdmits st rid prevCaller then
+      let answer := replyRecvCallerFaultAnswer? st prevCaller label msg
+      endpointReplyRecvAnsweringBodyS answer epId tid rid prevCaller
+        (replyRecvLegMessage answer msg) executingCore
+        ((recordedReplyServer? st prevCaller).getD tid)
+        (if answer.isSome then none else replyCapRequest st tid grant)
+        (receiverCapTarget? st prevCaller) st
+    else .error (.invalidArgument 0, st)
+
+theorem replyRecvTransferOnCoreS_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage)
+    (grant : Bool) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    replyRecvTransferOnCoreS epId tid rid prevCaller label msg grant executingCore st =
+      match replyRecvTransferOnCoreR epId tid rid prevCaller label msg grant executingCore st with
+      | .ok (summary, st') => .ok ((), Architecture.stageDeliveredMessage st' tid summary.capInfo)
+      | .error es => .error es := by
+  unfold replyRecvTransferOnCoreS replyRecvTransferOnCoreR
+  dsimp only
+  by_cases hA : replyRecvPopAdmits st rid prevCaller = true
+  · rw [if_pos hA, if_pos hA, endpointReplyRecvAnsweringBodyS_eq]
+  · rw [if_neg hA, if_neg hA]
+
+/-- **The reply-receive's rendezvous arm, its receive leg written**:
+`replyRecvRendezvousR` through the staged transition
+(`replyRecvTransferOnCoreS`), which the compiler runs in its place
+(`replyRecvRendezvousR_eq_c`). -/
+@[noinline] def replyRecvRendezvousC (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+  replyRecvTransferOnCoreS epId tid rid c label
+    { registers := Architecture.regMessageBody layout rf len, badge := badge } grant executingCore
+
+@[csimp] theorem replyRecvRendezvousR_eq_c : @replyRecvRendezvousR = @replyRecvRendezvousC := by
+  funext epId tid c rid badge grant layout rf len label executingCore st
+  unfold replyRecvRendezvousR replyRecvRendezvousC
+  rw [replyRecvTransferOnCoreS_eq]
+
 /-- WS-ZA ZA6.34: **a reply-receive answering a caller recording no server that
 may block in place**, read on the pre-state: the caller `c` blocked on reply
 object `rid` with no server recorded (its server finalised, seL4-MCS's
@@ -1098,6 +1211,22 @@ refusal reporting the state the refusing step stopped in
     | .ok (summary, st') =>
         .ok ((), Architecture.stageDeliveredMessage st' tid summary.capInfo)
     | .error es => .error es
+
+/-- **The long reply-receive's rendezvous, its receive leg written**, which
+the compiler runs in `replyRecvLongRendezvousR`'s place
+(`replyRecvLongRendezvousR_eq_c`). -/
+@[noinline] def replyRecvLongRendezvousC (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool) (rf : SeLe4n.RegisterFile)
+    (len label : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+  fun st =>
+    replyRecvTransferOnCoreS epId tid rid c label
+      { registers := longReplyRecvRegs rf st tid len, badge := badge } grant executingCore st
+
+@[csimp] theorem replyRecvLongRendezvousR_eq_c :
+    @replyRecvLongRendezvousR = @replyRecvLongRendezvousC := by
+  funext epId tid c rid badge grant rf len label executingCore st
+  unfold replyRecvLongRendezvousR replyRecvLongRendezvousC
+  rw [replyRecvTransferOnCoreS_eq]
 
 /-- Whether the long reply-receive's transferring arm may block in place: the
 grant right, an unfaulted caller and `replyRecvBlocksFast`.  Out of line, so

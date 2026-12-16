@@ -31,6 +31,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyLegFrame
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveReturnRefusal
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveCleanupWritten
 import SeLe4n.Kernel.IPC.CrossCore.ReceivePostCommute
+import SeLe4n.Kernel.IPC.CrossCore.ReplyRecvLegRefusal
 
 /-!
 # The endpoint syscalls, refusing in the state they were refused in
@@ -6543,6 +6544,138 @@ theorem endpointReceiveReturnedLegR_eq (blocks : Bool) (epId : SeLe4n.ObjId)
     rw [if_pos hF', hT]
   · rw [if_neg hF]
     exact endpointReceiveReturnedRendezvousR_eq blocks epId tid replyCode executingCore st
+
+/-- **The written take answers the general rendezvous**: where the
+rendezvous at the words `rr dn holder rs` succeeds, its state is the one the
+take writes. -/
+theorem endpointReceiveTakePerform_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (rr dn : Bool)
+    (holder rs : SeLe4n.ThreadId) (st : SystemState) (u : Unit) (s : SystemState)
+    (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st =
+      .ok (u, s)) :
+    endpointReceiveTakePerform epId tid replyCode executingCore rr dn holder rs st = s := by
+  have hT := endpointReceiveTakeG_of_ok epId tid replyCode executingCore st u s rr dn holder rs h
+  revert hT
+  unfold endpointReceiveTakePerform
+  exact fun hT => (endpointReceiveTakeG_rel
+    (fun (r : Except (KernelError × SystemState) (Unit × SystemState)) (w : SystemState) =>
+      ∀ u s, r = Except.ok (u, s) → s = w)
+    (fun s => Except.ok ((), s))
+    (fun s => s)
+    (fun s u s' h => by cases h; rfl)
+    epId tid replyCode executingCore rr dn holder rs st u s hT).symm
+
+/-- The holder of the context a reply's pop returned, the receiver where it
+returned none: read off the pop's answer without building anything. -/
+@[inline] def replyRecvReturnedHolder (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
+    (tid : SeLe4n.ThreadId) : SeLe4n.ThreadId :=
+  match ret? with
+  | some (_, h) => h
+  | none => tid
+
+theorem replyRecvReturnedHolder_eq (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId))
+    (tid : SeLe4n.ThreadId) : replyRecvReturnedHolder ret? tid = (ret?.map Prod.snd).getD tid := by
+  rcases ret? with _ | ⟨_, _⟩ <;> rfl
+
+/-- **The reply-receive's receive leg refusal**, read on the state the leg is
+handed, before seL4's `maybeReturnSchedContext` (`receiveLegRefusal?_returned`).
+Out of line: it reads, and writes nothing. -/
+@[noinline] def replyRecvReceiveLegRefusal? (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (st : SystemState) : Option KernelError :=
+  receiveLegRefusal? epId tid (some rid) st (receiveReturnFires true st tid)
+
+/-- **The reply-receive's receive leg, written**: seL4's return of the
+receiver's context, then the take, at the reply leg's words (whether the pop
+returned a context, its holder, the recorded server).  Out of line: it takes
+words and the state and returns the state. -/
+@[noinline] def replyRecvReceiveLegPerform (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (dn : Bool)
+    (holder rs : SeLe4n.ThreadId) (stA : SystemState) : SystemState :=
+  endpointReceiveTakePerform epId tid replyCode executingCore true dn holder rs
+    (receiveReturnSchedContextFast true stA tid.val)
+
+/-- **The reply-receive's receive leg, checks first, staged**: the leg's
+refusal read on the state it is handed (`replyRecvReceiveLegRefusal?`), a
+refusal reporting the nothing-received outcome on the state the receive was
+handed; otherwise the leg written (`replyRecvReceiveLegPerform`).  It runs no
+part of the receive's specification (`replyRecvReceiveLegC_eq`). -/
+@[inline] def replyRecvReceiveLegC (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) : RefusalCarrying Unit :=
+  fun stA =>
+    match replyRecvReceiveLegRefusal? epId tid rid stA with
+    | some e =>
+        .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
+          (receiveReturnSchedContextFast true stA tid.val))
+    | none =>
+        .ok ((), replyRecvReceiveLegPerform epId tid rid.val executingCore returnedSc?.isSome
+          (replyRecvReturnedHolder returnedSc? tid) recordedServer stA)
+
+/-- **The compiled reply-receive leg is the specification's leg, staged**, on
+any state. -/
+theorem replyRecvReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (stA : SystemState) :
+    replyRecvReceiveLegC epId tid rid executingCore recordedServer returnedSc? stA =
+      match replyRecvAnsweringReceiveLegR epId tid rid executingCore recordedServer returnedSc?
+          stA with
+      | .ok (summary, s) => .ok ((), Architecture.stageDeliveredMessage s tid summary.capInfo)
+      | .error es => .error es := by
+  unfold replyRecvReceiveLegC replyRecvReceiveLegRefusal? replyRecvReceiveLegPerform
+    replyRecvAnsweringReceiveLegR
+  rw [receiveReturnSchedContextFast_eq, ← receiveLegRefusal?_returned, replyRecvReturnedHolder_eq]
+  have hG := receiveLegG_refusal true returnedSc?.isSome ((returnedSc?.map Prod.snd).getD tid)
+    recordedServer epId tid (some rid) executingCore (receiveReturnSchedContext true stA tid)
+  generalize receiveReturnSchedContext true stA tid = X at hG ⊢
+  cases hD : endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore X with
+  | mk s1 r =>
+  rw [hD] at hG
+  cases r with
+  | error e =>
+    obtain rfl := endpointReceiveDualWithCapsOnCore_error_state hD
+    simp only [refusalOf] at hG
+    rw [← hG]
+  | ok v =>
+    obtain ⟨d, summary, sgi⟩ := v
+    dsimp only at hG ⊢
+    cases hP : replyRecvPostReceiveDonationR tid recordedServer d executingCore returnedSc? s1 with
+    | error es =>
+      obtain ⟨e, s'⟩ := es
+      rw [replyRecvPostReceiveDonationR_handoffG_error tid recordedServer d executingCore
+        returnedSc? s1 s' e hP] at hG
+      simp only [refusalOf] at hG
+      rw [← hG]
+    | ok p =>
+      obtain ⟨u, S3⟩ := p
+      have hB := replyRecvPostReceiveDonationR_handoffG tid recordedServer d executingCore
+        returnedSc? s1 S3 u hP
+      rw [hB] at hG
+      simp only [refusalOf] at hG
+      rw [← hG]
+      dsimp only
+      congr 2
+      apply endpointReceiveTakePerform_of_ok (u := ())
+      unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
+      by_cases h0 : rid.val = 0
+      · have hN : SeLe4n.ReplyId.ofLinkCode rid.val = none := by
+          simp [SeLe4n.ReplyId.ofLinkCode, h0]
+        rw [hN, endpointReceiveDualWithCapsOnCore_reserved_ok h0 hD]
+        dsimp only
+        rw [hB]
+      · have hS : SeLe4n.ReplyId.ofLinkCode rid.val = some rid :=
+          SeLe4n.ReplyId.ofLinkCode_linkCode (some rid) (by
+            intro e; apply h0; cases e; rfl)
+        rw [hS, hD]
+        dsimp only
+        rw [hB]
+
+/-- **The compiler runs the written reply-receive leg** in the staged
+specification leg's place: the two are equal with no assumption. -/
+@[csimp] theorem replyRecvAnsweringReceiveLegS_eq_legC :
+    @replyRecvAnsweringReceiveLegS = @replyRecvReceiveLegC := by
+  funext epId tid rid executingCore recordedServer returnedSc? stA
+  rw [replyRecvReceiveLegC_eq]
+  rfl
 
 /-- The checked receive arm once its reply object is resolved, given as its
 code: the blocking receive written in place when it may be

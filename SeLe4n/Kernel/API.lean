@@ -8612,6 +8612,19 @@ outcome.  Out of line, as the composite is. -/
       | .ok ((), st3) =>
           .ok (summary, applyReceiveLegPipHandoff st3 tid nextThread recordedServer executingCore)
 
+/-- **The composite's receive step, its message staged**: the receive step
+(`replyRecvAnsweringReceiveLegR`) with the received message staged in the
+receiver's frame.  The compiler runs the checked, written leg in its place
+(`replyRecvReceiveLegC`, by `replyRecvAnsweringReceiveLegS_eq_legC`), which
+runs no part of the receive's specification. -/
+def replyRecvAnsweringReceiveLegS (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (recordedServer : SeLe4n.ThreadId)
+    (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :
+    RefusalCarrying Unit := fun stA =>
+  match replyRecvAnsweringReceiveLegR epId tid rid executingCore recordedServer returnedSc? stA with
+  | .ok (summary, s) => .ok ((), Architecture.stageDeliveredMessage s tid summary.capInfo)
+  | .error es => .error es
+
 /-- The composite is its reply step, the receive's endpoint read on the state
 that step returns, then its receive step, with no assumption. -/
 theorem endpointReplyRecvAnsweringBodyThenR_split (answer : Option Architecture.FaultReplyOutcome)
@@ -8970,17 +8983,17 @@ the routed reply-receive and the general dispatcher both run it. -/
         let aw := senderAwaitsReceiveOfCode stA so
         withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        match replyRecvAnsweringReceiveLegR epId tid rid executingCore recordedServer returnedSc?
+        match replyRecvAnsweringReceiveLegS epId tid rid executingCore recordedServer returnedSc?
             stA with
         | .error (e, s) =>
           .error (e, replyRecvRefusalTaintStep prevCaller
             ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
             (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
-        | .ok (summary, s) =>
+        | .ok ((), s) =>
           .ok ((), joinTaintAt
             (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
-              (Architecture.stageDeliveredMessage s tid summary.capInfo)) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId
+              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
   else
     .error (.invalidArgument 0, replyRecvRefusalTaintStep prevCaller
       ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
@@ -9103,7 +9116,7 @@ theorem replyRecvAfterReplyRunR_eq {ctx : LabelingContext} {gate : SyscallGate}
           prevCaller replyBadge replyGrant st s) := by
   have hR := applySyscallTaint_replyLegPlan_of_edges hEdges
   unfold replyRecvAfterReplyRunR replyRecvAnsweringThenR replyRecvAfterReplyRefusalTaint
-    replyRecvAfterReplyTaint replyRecvAnsweringReadState?
+    replyRecvAfterReplyTaint replyRecvAnsweringReadState? replyRecvAnsweringReceiveLegS
   simp only [withTaintWordsAt_eq, TaintWords.mk_fields, replyRecvRefusalTaint_eq_step, hR,
     applySyscallTaint_receiveLegPlan]
   by_cases hSig : receiveCompletesSignal ctx st tid = true
