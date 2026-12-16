@@ -806,10 +806,10 @@ private def highLabel : SeLe4n.Kernel.SecurityLabel :=
   { confidentiality := .high, integrity := .trusted }
 
 private def boundDeliveryLabeling : SeLe4n.Kernel.LabelingContext :=
-  { objectLabelOf := fun oid =>
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩;
       if oid = epId ∨ oid = boundTid.toObjId ∨ oid = nId then highLabel else lowLabel
-    threadLabelOf := fun tid => if tid = boundTid then highLabel else lowLabel
-    endpointLabelOf := fun oid => if oid = epId then highLabel else lowLabel }
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩; if tid = boundTid then highLabel else lowLabel
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = epId then highLabel else lowLabel }
 
 /-- The low observer for `boundDeliveryLabeling`: it is cleared for the public
 domain and therefore for none of the three objects the bound delivery writes. -/

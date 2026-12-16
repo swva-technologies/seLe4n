@@ -1062,7 +1062,7 @@ theorem idPoolsLabelled_deployment {d : DeploymentLabeling} {ranges : List (Nat 
   unfold ObjIdPool.holds at hx
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hx
   have h := hC _ (hE k p hp) x.toNat hx.1 hx.2
-  simp only [deploymentLabelingContext]
+  simp only [deploymentLabelingContext_objectLabelOf]
   rw [h]; simp [SeLe4n.ObjId.toNat_ofNat]
 
 /-- **Returning a hidden id keeps the free ids the observer sees**: the pool it

@@ -3066,6 +3066,21 @@ private def unownedPage : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x40002000
 private def lowDomain : SeLe4n.DomainId := ⟨1⟩
 private def highDomain : SeLe4n.DomainId := ⟨2⟩
 
+/-- The probe fixture's object labels, by object id. -/
+private def probeObjectLabel (n : Nat) : SecurityLabel :=
+  let oid : SeLe4n.ObjId := ⟨n⟩
+  if oid = highEndpoint then highLabel
+  else if oid = highCurrent.toObjId then highLabel
+  else if oid = highQueued.toObjId then highLabel
+  else if oid = midEndpoint then midLabel
+  -- WS-ZA ZA6.32: the high line's interrupt node carries the line's label,
+  -- as seL4 labels an `irq_node` slot by its IRQ's label.
+  else if oid = irqNodeId highIrq.toNat then highLabel
+  -- WS-SX SX53.2 part 8: the pool object of ASID slot 64 carries the high
+  -- label, so the slot does.
+  else if oid = SeLe4n.Testing.BootstrapBuilder.builderAsidPoolId 64 then highLabel
+  else lowLabel
+
 /-- The suite's labeling context: the high endpoint and the two high threads (and
 their backing objects) carry `kernelTrusted`; everything
 else carries `publicLabel`.
@@ -3074,23 +3089,30 @@ Deliberately **not** `defaultLabelingContext`, under which every observability
 gate is unconditionally `true` (`defaultLabelingContext_insecure`) and every
 label assertion below would be vacuous. -/
 private def probeLabeling : LabelingContext :=
-  { objectLabelOf := fun oid =>
-      if oid = highEndpoint then highLabel
-      else if oid = highCurrent.toObjId then highLabel
-      else if oid = highQueued.toObjId then highLabel
-      else if oid = midEndpoint then midLabel
-      -- WS-ZA ZA6.32: the high line's interrupt node carries the line's label,
-      -- as seL4 labels an `irq_node` slot by its IRQ's label.
-      else if oid = irqNodeId highIrq.toNat then highLabel
-      -- WS-SX SX53.2 part 8: the pool object of ASID slot 64 carries the high
-      -- label, so the slot does.
-      else if oid = SeLe4n.Testing.BootstrapBuilder.builderAsidPoolId 64 then highLabel
-      else lowLabel
-    threadLabelOf := fun tid =>
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize probeObjectLabel
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩;
       if tid = highCurrent then highLabel
       else if tid = highQueued then highLabel
       else lowLabel
-    endpointLabelOf := fun oid => if oid = highEndpoint then highLabel else lowLabel }
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = highEndpoint then highLabel else lowLabel }
+
+/-- The probe labelling's object table reads back the function it was built
+from at every id, so a claim about an object's label is decided on the
+function: the table is too wide for `decide` to read. -/
+private theorem probeLabeling_objectLabelOf (oid : SeLe4n.ObjId) :
+    probeLabeling.objectLabelOf oid = probeObjectLabel oid.toNat := by
+  simp only [probeLabeling, LabelingContext.objectLabelOf_mk]
+  refine SeLe4n.Kernel.LabelMap.apply_ofFn_of_tail _ _ (fun k hk => ?_) _
+  have hb : SeLe4n.Testing.harnessLabelTableSize = 0x11_0000 := rfl
+  rw [hb] at hk ⊢
+  have hlow : ∀ m, 0x11_0000 ≤ m → probeObjectLabel m = lowLabel := by
+    intro m hm
+    simp only [probeObjectLabel, highEndpoint, highCurrent, highQueued, midEndpoint, irqNodeId,
+      irqNodeIdBase, highIrq, SeLe4n.Testing.BootstrapBuilder.builderAsidPoolId,
+      SeLe4n.ThreadId.toObjId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.mk.injEq, SeLe4n.Irq.toNat,
+      SeLe4n.ThreadId.toNat]
+    repeat rw [if_neg (by omega)]
+  rw [hlow k hk, hlow _ (Nat.le_refl _)]
 
 /-- `probeLabeling` **with a memory-ownership model configured**.
 
@@ -3102,11 +3124,22 @@ exercises all three branches of the gate on real values. -/
 private def probeLabelingWithMemory : LabelingContext :=
   { probeLabeling with
     memoryOwnership := some
-      { regionOwner := fun pa =>
-          if pa = lowPage then some lowDomain
-          else if pa = highPage then some highDomain
-          else none
-        domainLabelOf := fun d => if d = highDomain then highLabel else lowLabel } }
+      { regions := #[(lowPage.toNat, lowPage.toNat + 1, lowDomain.val),
+                     (highPage.toNat, highPage.toNat + 1, highDomain.val)]
+        domainLabels := SeLe4n.Kernel.LabelMap.ofFn 16 fun d =>
+          if d = highDomain.val then highLabel else lowLabel } }
+
+/-- Decides a claim about the probe labellings through what their tables were
+built from: each object-label read becomes `probeObjectLabel`, each memory
+read the regions and domain labels, and the rest is decided. -/
+macro "probe_label_decide" : tactic => `(tactic| first
+  | decide
+  | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable,
+      objectObservable, probeLabeling_objectLabelOf]; decide)
+  | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells]; decide)
+  | (simp [memoryAddressObservable, probeLabelingWithMemory, probeLabeling,
+      MemoryDomainOwnership.regionOwner, MemoryDomainOwnership.domainLabelOf,
+      SeLe4n.Kernel.LabelMap.apply_ofFn] <;> decide))
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
   { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
@@ -3191,7 +3224,7 @@ private theorem lowEndpoint_view_low :
     (ObservableState.onCore probeLabeling c0 lowLabel probeState).objects lowEndpoint
       = some (.endpoint {}) := by
   simp only [onCore_objects, projectObjects, SystemState.getObject?, probeState_holds_lowEndpoint,
-    show objectObservable probeLabeling (IfObserver.ofLabel lowLabel) lowEndpoint = true by decide,
+    show objectObservable probeLabeling (IfObserver.ofLabel lowLabel) lowEndpoint = true by probe_label_decide,
     if_true, Option.map_some]
   rfl
 
@@ -3747,7 +3780,7 @@ private def runCNodeRedactionChecks : IO Unit := do
     (have _h : (projectCNode probeLabeling highObserver probeCNodeValue).lookup lowSlot
         = some lowSlotCap :=
       projectCNode_lookup_monotone probeLabeling lowLabel_flowsTo_highLabel probeCNodeValue
-        lowSlot lowSlotCap (by first | decide | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells]; decide))
+        lowSlot lowSlotCap (by probe_label_decide)
      true)
   -- The same story at the observable-state layer, on every core.
   assertBool "the observable CNode IS the filtered CNode, on every core (theorem level)"
@@ -3756,7 +3789,7 @@ private def runCNodeRedactionChecks : IO Unit := do
           = some (.cnode (projectCNode probeLabeling (IfObserver.ofLabel lowLabel)
               probeCNodeValue)) :=
         onCore_objects_cnode probeLabeling c lowLabel probeState probeCNode probeCNodeValue
-          probeState_holds_probeCNode (by first | decide | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells]; decide))
+          probeState_holds_probeCNode (by probe_label_decide)
       true))
   assertBool "END-TO-END: through the observable state the low observer sees only the low slot"
     (allCores.all (fun c =>
@@ -3776,11 +3809,11 @@ private def runCNodeRedactionChecks : IO Unit := do
           (ObservableState.onCore probeLabeling c highLabel probeState).objects probeCNode
             = some (.cnode cn₂) ∧ cn₂.lookup lowSlot = some lowSlotCap :=
         onCore_objects_cnode_slot_monotone probeLabeling c lowLabel_flowsTo_highLabel probeState
-          probeCNode probeCNodeValue lowSlot lowSlotCap probeState_holds_probeCNode (by first | decide | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells]; decide))
+          probeCNode probeCNodeValue lowSlot lowSlotCap probeState_holds_probeCNode (by probe_label_decide)
           (fun cn₁ h => by
             rw [onCore_objects_cnode probeLabeling c lowLabel probeState probeCNode
-              probeCNodeValue probeState_holds_probeCNode (by first | decide | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells]; decide))] at h
-            injection h with h; injection h with h; subst h; first | decide | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells]; decide))
+              probeCNodeValue probeState_holds_probeCNode (by probe_label_decide)] at h
+            injection h with h; injection h with h; subst h; probe_label_decide)
       true))
   -- Capability-target observability: all three CapTarget arms.
   assertBool "capTargetObservable gates .object by the target's label"
@@ -3840,13 +3873,13 @@ private def runCNodeRedactionChecks : IO Unit := do
     (objView lowObserver lowBound 0 != objView lowObserver poolState 0)
   assertBool "capTargetObservable_monotone applies on all three arms"
     (have _a : capTargetObservable probeLabeling highObserver (.object lowEndpoint) = true :=
-      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by decide)
+      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by probe_label_decide)
      have _b : capTargetObservable probeLabeling highObserver
          (.cnodeSlot probeCNode highSlot) = true :=
-      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by decide)
+      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by probe_label_decide)
      have _c : capTargetObservable probeLabeling highObserver
          (.replyCap ⟨lowEndpoint.toNat⟩) = true :=
-      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by decide)
+      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by probe_label_decide)
      true)
 
 /-- §3.9  Memory projection under a configured ownership model.
@@ -3873,7 +3906,7 @@ private def runMemoryProjectionChecks : IO Unit := do
   assertBool "memoryAddressObservable_monotone applies on the owned page"
     (have _h : memoryAddressObservable probeLabelingWithMemory highObserver lowPage = true :=
       memoryAddressObservable_monotone probeLabelingWithMemory lowLabel_flowsTo_highLabel
-        lowPage (by decide)
+        lowPage (by probe_label_decide)
      true)
   -- Through the observable state: the projected byte is the real memory content.
   assertBool "the projected memory byte is the machine's actual byte where observable"
@@ -4089,7 +4122,7 @@ high.  Written as a fresh context rather than a `with`-update on the object
 labeller so the added case is visible at the definition. -/
 private def niLabeling : LabelingContext :=
   { probeLabeling with
-    objectLabelOf := fun oid =>
+    objectLabels := probeLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩;
       if oid = highNotification then highLabel else probeLabeling.objectLabelOf oid }
 
 private def niLowObserver : IfObserver := IfObserver.ofLabel lowLabel
@@ -4926,7 +4959,7 @@ private def niGenericCtx : GenericLabelingContext :=
     objectDomainOf := fun _ => ⟨0⟩, threadDomainOf := fun _ => ⟨0⟩
     endpointDomainOf := fun _ => ⟨0⟩ }
 
-private def niEpPolicy : EndpointFlowPolicy := { endpointPolicy := fun _ => none }
+private def niEpPolicy : EndpointFlowPolicy := EndpointFlowPolicy.noOverride
 
 private def gateAt (st : SystemState) (c : CoreId) : Bool :=
   SeLe4n.Kernel.endpointFlowCheckAtCore niGenericCtx niEpPolicy lowEndpoint st c
@@ -5738,7 +5771,7 @@ private def runPolicyAndReleaseBridgeChecks : IO Unit := do
   IO.println "--- §4.10 per-core endpoint policy + release bridge ---"
   assertBool "with no overrides the per-core restriction holds on every core"
     (have _h : ∀ p : DomainFlowPolicy,
-        endpointPolicyRestricted_perCore p { endpointPolicy := fun _ => none } :=
+        endpointPolicyRestricted_perCore p EndpointFlowPolicy.noOverride :=
       fun p => endpointPolicyRestricted_perCore_no_overrides p
      true)
   assertBool "the per-core restriction is the single-core one (iff)"
@@ -6231,12 +6264,12 @@ one everywhere.  The widening case is the load-bearing one: the gate conjoins, s
 a policy that says "allow everything" cannot open a flow the lattice denies. -/
 private def narrowingOverrideLabeling : LabelingContext :=
   { niLabeling with
-    endpointPolicy := { endpointPolicy := fun oid =>
-      if oid = lowEndpoint then some { canFlow := fun _ _ => false } else none } }
+    endpointPolicy := SeLe4n.Kernel.EndpointFlowPolicy.ofFn SeLe4n.Testing.harnessLabelTableSize fun oid =>
+      if oid = lowEndpoint then some { canFlow := fun _ _ => false } else none }
 
 private def wideningOverrideLabeling : LabelingContext :=
   { niLabeling with
-    endpointPolicy := { endpointPolicy := fun _ => some { canFlow := fun _ _ => true } } }
+    endpointPolicy := EndpointFlowPolicy.uniform (some { canFlow := fun _ _ => true }) }
 
 /-- The live cross-core checked send, run under a given labeling. -/
 private def crossCoreSendUnder (ctx : LabelingContext) (epId : SeLe4n.ObjId) :
@@ -6312,10 +6345,9 @@ lattice into domains 0–3, so a `.high`-confidentiality subject sits above a
 `.low` object and the base policy denies the flow. -/
 private def liveDeclassLabeling : LabelingContext :=
   { niLabeling with
-    declassificationPolicy :=
-      { canDeclassify := fun src dst =>
-          decide (src.id = (embedLegacyLabel highLabel).id) &&
-          decide (dst.id = (embedLegacyLabel lowLabel).id) } }
+    declassMask := SeLe4n.Kernel.legacyMaskOf fun src dst =>
+      decide (src.id = (embedLegacyLabel highLabel).id) &&
+      decide (dst.id = (embedLegacyLabel lowLabel).id) }
 
 /-- The same labeling with **no** declassification policy configured — the
 default, which must refuse every downgrade. -/
@@ -6668,9 +6700,9 @@ private def legacyPairDeclPolicy : DeclassificationPolicy :=
       decide (s = embedLegacyLabel legacySrcLabel ∧ d = embedLegacyLabel legacyDstLabel) }
 
 private def legacyPairLabeling : LabelingContext :=
-  { objectLabelOf := fun _ => legacyDstLabel
-    threadLabelOf := fun _ => legacySrcLabel
-    endpointLabelOf := fun _ => legacyDstLabel }
+  { objectLabels := SeLe4n.Kernel.LabelMap.const <| legacyDstLabel
+    threadLabels := SeLe4n.Kernel.LabelMap.const <| legacySrcLabel
+    endpointLabels := SeLe4n.Kernel.LabelMap.const <| legacyDstLabel }
 
 private def runFaithfulLegacyLiftChecks : IO Unit := do
   IO.println "--- §6.15 the faithful lift of the legacy lattice ---"
@@ -7233,7 +7265,7 @@ public, so an untrusted subject writing it is exactly the standard-BIBA
 write-up the D.4 row asks about. -/
 private def fineLockLabeling : LabelingContext :=
   { niLabeling with
-    objectLabelOf := fun oid =>
+    objectLabels := niLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩;
       if oid = lowEndpoint then SecurityLabel.kernelTrusted else niLabeling.objectLabelOf oid }
 
 /-- The untrusted subject. -/
@@ -11571,26 +11603,25 @@ private def signalSeamLabeling : LabelingContext :=
       -- relabelled the sentinel object id `0` instead, which defeated the
       -- three-sample probe without separating anything that runs.
       separatedThreads := some (highCurrent, crossCoreWaiter)
-      threadLabelOf := fun tid =>
+      threadLabels := niLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩;
         if tid = highCurrent then SecurityLabel.kernelTrusted
         else if tid = crossCoreWaiter then { confidentiality := .high, integrity := .untrusted }
         else niLabeling.threadLabelOf tid
-      objectLabelOf := fun oid =>
+      objectLabels := niLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩;
         if oid = highNotification then
           { confidentiality := .high, integrity := .untrusted }
         else niLabeling.objectLabelOf oid
-      declassificationPolicy :=
-        { canDeclassify := fun src dst =>
-            decide (src = embedLegacyLabel SecurityLabel.kernelTrusted) &&
-            decide (dst = embedLegacyLabel
-              { confidentiality := .high, integrity := .untrusted }) } }
+      declassMask := SeLe4n.Kernel.legacyMaskOf fun src dst =>
+        decide (src = embedLegacyLabel SecurityLabel.kernelTrusted) &&
+        decide (dst = embedLegacyLabel
+          { confidentiality := .high, integrity := .untrusted }) }
 
 /-- §13.2 fixture — the deny-all control deployment: the same labelers (and the
 same declared separation), with NO declassification policy configured, so both
 syscalls' refusals are `.declassificationDenied` itself. -/
 private def declassifyDenyAllLabeling : LabelingContext :=
   { signalSeamLabeling with
-      declassificationPolicy := { canDeclassify := fun _ _ => false } }
+      declassMask := 0 }
 
 /-- §13.2 fixture — the seam CSpace with a second slot: a write capability to
 the PUBLIC notification, so the `.declassify` control below reaches the policy
@@ -11985,14 +12016,14 @@ private def flowState : SystemState :=
 /-- A labelling built from one assignment per principal, so the three cases below
 differ in the labels and in nothing else. -/
 private def flowLabeling (clientL epL serverL : SecurityLabel) : LabelingContext :=
-  { objectLabelOf := fun oid =>
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩;
       if oid = flowEp then epL
       else if oid = flowClient.toObjId then clientL
       else if oid = flowServer.toObjId then serverL
       else highLabel
-    threadLabelOf := fun t =>
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩;
       if t = flowClient then clientL else if t = flowServer then serverL else highLabel
-    endpointLabelOf := fun oid => if oid = flowEp then epL else highLabel }
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = flowEp then epL else highLabel }
 
 /-- Both gates pass: `client(low) ⊑ ep(low)` on the way in, `ep(low) ⊑ server(high)`
 when the server blocked. -/

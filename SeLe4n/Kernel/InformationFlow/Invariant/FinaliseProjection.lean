@@ -1820,7 +1820,8 @@ theorem finaliseSchedContextCleanupImpl_hidden (ctx : LabelingContext) (observer
   unfold finaliseSchedContextCleanupImpl
   split
   · split
-    · exact (projectedObjectsWrite.completeYieldFrom s _ hInv hX).projection
+    · have hx : (SeLe4n.SchedContextId.ofObjId x).toObjId = x := rfl
+      exact (projectedObjectsWrite.completeYieldFrom s _ hInv (hx ▸ hX)).projection
     · rfl
   · rfl
 
@@ -1847,9 +1848,10 @@ theorem finaliseSchedContext_hidden (ctx : LabelingContext) (observer : IfObserv
     have hFU := schedContextUnbindReply_closed (FinaliseFrameAny st)
       (FinaliseFrameAny.unstackStep st) x st (.refl hInv) hA _ rfl hF.any
     have hU := hFU.invExt
+    have hxc : (SeLe4n.SchedContextId.ofObjId x).toObjId = x := rfl
     refine ((projectedObjectsWrite.unbindSchedContextNotification _ _
       ((FinaliseFrameAny.yieldStep st).schedContextCleanup _ x hFU).invExt
-      (Or.inl hX)).projection).trans ?_
+      (Or.inl (hxc ▸ hX))).projection).trans ?_
     refine (finaliseSchedContextCleanupImpl_hidden ctx observer hU hX).trans
       ((schedContextUnbindReply_hidden ctx observer hF.invExt hX).trans
         ((finaliseSchedContextUnbind_hidden ctx observer hD.invExt hX hH.deschedule).trans

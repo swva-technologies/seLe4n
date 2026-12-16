@@ -853,8 +853,12 @@ theorem deploymentLabelingContext_valid (d : DeploymentLabeling) :
     simpa only [objectObservable, threadObservable,
       deploymentLabelingContext_thread_object_label_eq d tid] using h
   labelNonTriviality :=
-    ⟨d.separatedLower, d.separatedUpper, d.hSeparated⟩
-  endpointObjectCoherence := d.hEndpointObjectCoherence
+    ⟨d.separatedLower, d.separatedUpper, by
+      rw [deploymentLabelingContext_threadLabelOf, deploymentLabelingContext_threadLabelOf]
+      exact d.hSeparated⟩
+  endpointObjectCoherence := fun oid => by
+    rw [deploymentLabelingContext_endpointLabelOf, deploymentLabelingContext_objectLabelOf]
+    exact d.hEndpointObjectCoherence oid
 
 /-- **WS-RR RR5.1**: the production two-domain context is `LabelingContextValid`
     — the corollary a platform binding cites when it installs

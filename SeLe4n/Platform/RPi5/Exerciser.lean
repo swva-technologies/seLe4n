@@ -133,7 +133,7 @@ theorem rpi5_shippedLabeling_denies :
     (PlatformBinding.labeling (platform := RPi5Platform)).auditMonitorClearance = none ∧
     SeLe4n.Kernel.validatedAuditMonitorClearance
         (PlatformBinding.labeling (platform := RPi5Platform)) = none :=
-  ⟨fun _ _ => rfl, rfl, rfl⟩
+  ⟨fun a b => SeLe4n.Kernel.legacyMaskAllows_zero a b, rfl, rfl⟩
 
 /-- The exerciser's monitor clearance validates on the Pi 5. -/
 theorem rpi5Exerciser_validatedAuditMonitorClearance :

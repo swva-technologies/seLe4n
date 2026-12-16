@@ -357,9 +357,11 @@ theorem schedContextUnbindAllOnCore_preserves_projection {st st' : SystemState}
         schedContextUnbind_preserves_objects_invExt vScId st stU hObjInv h⟩
   have hInvN := unbindSchedContextNotification_preserves_objects_invExt stU
     (SeLe4n.SchedContextId.ofObjId vScId.val) hPU.2
+  have hxc : (SeLe4n.SchedContextId.ofObjId vScId.val).toObjId = vScId.val := rfl
   exact (schedContextUnbindReply_hidden ctx observer hInvN hScHigh).trans
-    (((projectedObjectsWrite.unbindSchedContextNotification _ _ hPU.2
-      (Or.inl hScHigh)).projection).trans hPU.1)
+    (((projectedObjectsWrite.unbindSchedContextNotification stU
+      (SeLe4n.SchedContextId.ofObjId vScId.val) hPU.2
+      (Or.inl (hxc ▸ hScHigh))).projection).trans hPU.1)
 
 /-- **One page's unmap is invisible** when the root its ASID resolves to is
 hidden: the root is stored without the page in its hidden slot, and (WS-SX

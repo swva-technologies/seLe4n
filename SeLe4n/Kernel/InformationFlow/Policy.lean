@@ -456,7 +456,7 @@ structure DeclassificationPolicy where
 namespace DeclassificationPolicy
 
 /-- No declassification allowed (strictest policy). -/
-def none : DeclassificationPolicy :=
+noncomputable def none : DeclassificationPolicy :=
   { canDeclassify := fun _ _ => false }
 
 /-- Declassification is authorized iff: the base policy does NOT allow the
@@ -480,28 +480,235 @@ theorem isDeclassificationAuthorized_not_reflexive
 
 end DeclassificationPolicy
 
+-- ============================================================================
+-- Labels as data
+-- ============================================================================
+
+namespace SecurityLabel
+
+/-- A label's code: its point of the 2×2 lattice as two bits, confidentiality
+high and integrity low — the numbering `embedLegacyLabel` gives the four
+domains. -/
+def code (l : SecurityLabel) : UInt8 :=
+  match l.confidentiality, l.integrity with
+  | .low, .untrusted => 0
+  | .low, .trusted => 1
+  | .high, .untrusted => 2
+  | .high, .trusted => 3
+
+/-- The label a code names (codes past 3 read as the top).  Each arm is one of
+the four label constants, so reading a label builds nothing. -/
+@[inline] def ofCode (c : UInt8) : SecurityLabel :=
+  match c with
+  | 0 => publicLabel
+  | 1 => lowTrusted
+  | 2 => highUntrusted
+  | _ => kernelTrusted
+
+theorem ofCode_code (l : SecurityLabel) : ofCode l.code = l := by
+  cases l with
+  | mk c i => cases c <;> cases i <;> rfl
+
+end SecurityLabel
+
+/-- **A label for every index, held as data**: one byte per index below the
+table's size, then one label for every index below `split`, and one for every
+index past both.  A labeling the kernel reads is a value of this type, not a
+function, so a context carrying one holds no closure (a closure may capture
+anything, the kernel state included) and a label read is a byte read and two
+comparisons.  A partition at an index (`threshold`) needs no table at all. -/
+structure LabelMap where
+  /-- The code (`SecurityLabel.code`) of each index below `bytes.size`. -/
+  bytes : ByteArray
+  /-- Past the table, the indices below `split` carry `mid`. -/
+  split : Nat
+  /-- The code of every index past the table and below `split`. -/
+  mid : UInt8
+  /-- The code of every index past the table and `split`. -/
+  tail : UInt8
+
+namespace LabelMap
+
+/-- The label at index `n`.  Out of line: every read returns one of the four
+label constants, so a caller holds one call rather than the code's four-way
+branch, and the join points that branch would add do not stop the caller's
+cells being reused. -/
+@[noinline] def apply (m : LabelMap) (n : Nat) : SecurityLabel :=
+  SecurityLabel.ofCode
+    (if n < m.bytes.size then m.bytes.get! n else if n < m.split then m.mid else m.tail)
+
+/-- The same label at every index. -/
+def const (l : SecurityLabel) : LabelMap := ⟨ByteArray.empty, 0, l.code, l.code⟩
+
+/-- `lower` below `b`, `upper` from `b` on. -/
+def threshold (b : Nat) (lower upper : SecurityLabel) : LabelMap :=
+  ⟨ByteArray.empty, b, lower.code, upper.code⟩
+
+/-- `f` below `n`, and `f n` at every index from `n` on. -/
+def ofFn (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
+  ⟨⟨(Array.range n).map (fun i => (f i).code)⟩, 0, (f n).code, (f n).code⟩
+
+@[simp] theorem apply_const (l : SecurityLabel) (n : Nat) : (const l).apply n = l := by
+  have hs : (const l).bytes.size = 0 := rfl
+  unfold apply
+  rw [hs, if_neg (Nat.not_lt_zero n)]
+  split <;> exact SecurityLabel.ofCode_code l
+
+/-- `m` with the labels of the first `n` ids (or of its own table, if that is
+longer) read off `f`; past them, `m`'s own.  A harness overrides a few ids of a
+context this way, `f` answering `m.apply` at every id it does not override. -/
+def overlay (m : LabelMap) (n : Nat) (f : Nat → SecurityLabel) : LabelMap :=
+  { m with bytes := ⟨(Array.range (max n m.bytes.size)).map fun i => (f i).code⟩ }
+
+theorem apply_threshold (b : Nat) (lower upper : SecurityLabel) (n : Nat) :
+    (threshold b lower upper).apply n = if n < b then lower else upper := by
+  have hs : (threshold b lower upper).bytes.size = 0 := rfl
+  have hsp : (threshold b lower upper).split = b := rfl
+  have hm : (threshold b lower upper).mid = lower.code := rfl
+  have ht : (threshold b lower upper).tail = upper.code := rfl
+  unfold apply
+  rw [hs, if_neg (Nat.not_lt_zero n), hsp, hm, ht]
+  by_cases h : n < b
+  · rw [if_pos h, if_pos h]; exact SecurityLabel.ofCode_code lower
+  · rw [if_neg h, if_neg h]; exact SecurityLabel.ofCode_code upper
+
+theorem apply_ofFn (n : Nat) (f : Nat → SecurityLabel) (k : Nat) :
+    (ofFn n f).apply k = if k < n then f k else f n := by
+  have hs : (ofFn n f).bytes.size = n := by simp [ofFn, ByteArray.size]
+  unfold apply
+  rw [hs]
+  by_cases hk : k < n
+  · simp only [hk, if_true]
+    have : (ofFn n f).bytes.get! k = (f k).code := by
+      simp [ofFn, ByteArray.get!, hk]
+    rw [this, SecurityLabel.ofCode_code]
+  · simp only [hk, if_false]
+    split <;> exact SecurityLabel.ofCode_code (f n)
+
+/-- A map is `f` everywhere when `f` is constant from `n` on. -/
+theorem apply_ofFn_of_tail (n : Nat) (f : Nat → SecurityLabel)
+    (hTail : ∀ k, n ≤ k → f k = f n) (k : Nat) : (ofFn n f).apply k = f k := by
+  rw [apply_ofFn]
+  by_cases hk : k < n
+  · simp [hk]
+  · simp only [hk, if_false]; exact (hTail k (Nat.le_of_not_lt hk)).symm
+
+end LabelMap
+
+/-- Whether a mask admits `a → b` over the four legacy domains (bit
+`4 * a + b` of its low sixteen); no other domain is admitted. -/
+def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
+  decide (a.id < 4) && decide (b.id < 4) &&
+    ((mask >>> UInt64.ofNat (a.id * 4 + b.id)) &&& 1) == 1
+
+/-- The empty mask admits nothing. -/
+@[simp] theorem legacyMaskAllows_zero (a b : SecurityDomain) : legacyMaskAllows 0 a b = false := by
+  simp [legacyMaskAllows]
+
+/-- A domain relation's mask over the four legacy domains. -/
+def legacyMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
+  (List.range 16).foldl
+    (fun m k => if r ⟨k / 4⟩ ⟨k % 4⟩ then m ||| ((1 : UInt64) <<< k.toUInt64) else m) 0
+
 /-- WS-E5/H-04: Per-endpoint flow policy allowing fine-grained overrides.
 
 Each endpoint may optionally specify a custom flow policy that restricts which
 domains can send/receive through it, independent of the global domain policy.
-When `endpointPolicy` returns `none`, the global policy applies. -/
+When `endpointPolicy` returns `none`, the global policy applies.
+
+Held as data: each endpoint's override is the 16-bit mask of the flows it
+admits among the four legacy domains (the only domains a label embeds to),
+`0xFFFF` — every flow admitted — standing for no override, which admits the
+same flows.  The low and high bytes of each endpoint's mask are kept by
+endpoint id, and `maskTail` is the mask of every endpoint past the tables. -/
 structure EndpointFlowPolicy where
-  endpointPolicy : SeLe4n.ObjId → Option DomainFlowPolicy
+  /-- The low byte of each endpoint's mask, by endpoint id. -/
+  maskLo : ByteArray := ByteArray.empty
+  /-- The high byte of each endpoint's mask, by endpoint id. -/
+  maskHi : ByteArray := ByteArray.empty
+  /-- The mask of every endpoint past the tables. -/
+  maskTail : UInt64 := 0xFFFF
+
+namespace EndpointFlowPolicy
+
+/-- The mask of endpoint `oid`. -/
+@[inline] def maskAt (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : UInt64 :=
+  let n := oid.toNat
+  if n < p.maskLo.size && n < p.maskHi.size then
+    (p.maskLo.get! n).toUInt64 ||| ((p.maskHi.get! n).toUInt64 <<< 8)
+  else p.maskTail
+
+/-- The override an endpoint carries: none where every flow is admitted, else
+the flows its mask admits. -/
+def endpointPolicy (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : Option DomainFlowPolicy :=
+  let m := p.maskAt oid
+  if m == 0xFFFF then none else some ⟨legacyMaskAllows m⟩
+
+/-- No endpoint carries an override. -/
+def noOverride : EndpointFlowPolicy := {}
+
+/-- The mask of an optional override (`0xFFFF` for none). -/
+def maskOf : Option DomainFlowPolicy → UInt64
+  | none => 0xFFFF
+  | some q => legacyMaskOf q.canFlow
+
+/-- Every endpoint carries the same override. -/
+def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy := { maskTail := maskOf q }
+
+/-- `f` for each endpoint below `n`, and `f ⟨n⟩` for every endpoint from `n` on. -/
+def ofFn (n : Nat) (f : SeLe4n.ObjId → Option DomainFlowPolicy) : EndpointFlowPolicy :=
+  { maskLo := ⟨(Array.range n).map (fun i => (maskOf (f ⟨i⟩)).toUInt8)⟩
+    maskHi := ⟨(Array.range n).map (fun i => ((maskOf (f ⟨i⟩)) >>> 8).toUInt8)⟩
+    maskTail := maskOf (f ⟨n⟩) }
+
+@[simp] theorem maskAt_noOverride (oid : SeLe4n.ObjId) : noOverride.maskAt oid = 0xFFFF := by
+  have hs : noOverride.maskLo.size = 0 := rfl
+  unfold maskAt
+  rw [hs]
+  simp only [Nat.not_lt_zero, decide_false, Bool.false_and, Bool.false_eq_true, if_false]
+  rfl
+
+@[simp] theorem endpointPolicy_noOverride (oid : SeLe4n.ObjId) :
+    noOverride.endpointPolicy oid = none := by
+  simp [endpointPolicy]
+
+end EndpointFlowPolicy
 
 -- ============================================================================
 -- IF-M1: legacy labeling context
 -- ============================================================================
 
-/-- WS-I2/R-16: Ownership metadata for optional memory projection. -/
+/-- WS-I2/R-16: Ownership metadata for optional memory projection, held as
+data: each owned region `[base, limit)` with its owning domain's id, and each
+domain's label. -/
 structure MemoryDomainOwnership where
-  regionOwner : SeLe4n.PAddr → Option SeLe4n.DomainId
-  domainLabelOf : SeLe4n.DomainId → SecurityLabel
+  /-- The owned regions, as `(base, limit, domain)`; the first that holds an
+      address owns it. -/
+  regions : Array (Nat × Nat × Nat) := #[]
+  /-- Each domain's label, by domain id. -/
+  domainLabels : LabelMap
+
+namespace MemoryDomainOwnership
+
+/-- The domain owning `paddr`, if any region holds it. -/
+def regionOwner (o : MemoryDomainOwnership) (paddr : SeLe4n.PAddr) : Option SeLe4n.DomainId :=
+  (o.regions.find? (fun r => decide (r.1 ≤ paddr.toNat) && decide (paddr.toNat < r.2.1))).map
+    (fun r => ⟨r.2.2⟩)
+
+/-- A domain's label. -/
+def domainLabelOf (o : MemoryDomainOwnership) (d : SeLe4n.DomainId) : SecurityLabel :=
+  o.domainLabels.apply d.toNat
+
+end MemoryDomainOwnership
 
 /-- IF-M1 context: explicit label assignment entrypoints for each primary entity class. -/
 structure LabelingContext where
-  objectLabelOf : SeLe4n.ObjId → SecurityLabel
-  threadLabelOf : SeLe4n.ThreadId → SecurityLabel
-  endpointLabelOf : SeLe4n.ObjId → SecurityLabel
+  /-- Each object's label, by object id (`objectLabelOf`). -/
+  objectLabels : LabelMap
+  /-- Each thread's label, by thread id (`threadLabelOf`). -/
+  threadLabels : LabelMap
+  /-- Each endpoint's flow label, by endpoint id (`endpointLabelOf`). -/
+  endpointLabels : LabelMap
   memoryOwnership : Option MemoryDomainOwnership := none
   /-- WS-SM SM8.C: the **per-endpoint flow policy** the live IPC gates consult.
 
@@ -519,7 +726,7 @@ structure LabelingContext where
       `SecurityLabel`s, and the total embedding `embedLegacyLabel` bridges them —
       so an override is written against domains 0–3, one per point of the legacy
       2×2 lattice. -/
-  endpointPolicy : EndpointFlowPolicy := { endpointPolicy := fun _ => none }
+  endpointPolicy : EndpointFlowPolicy := {}
   /-- WS-SM SM8.C.9: the **declassification policy** the live `.declassify`
       syscall consults — which domain pairs may be downgraded along.
 
@@ -531,8 +738,11 @@ structure LabelingContext where
 
       Stated over `SecurityDomain`, like `endpointPolicy`, and reached from the
       live path through `liftLegacyContext` — so a policy is written against
-      domains 0–3, one per point of the legacy 2×2 lattice. -/
-  declassificationPolicy : DeclassificationPolicy := { canDeclassify := fun _ _ => false }
+      domains 0–3, one per point of the legacy 2×2 lattice.
+
+      Held as data: the 16-bit mask of the legacy pairs it admits (bit
+      `4 * src + dst`), read through `LabelingContext.declassificationPolicy`. -/
+  declassMask : UInt64 := 0
   /-- WS-SM SM9.A: the **audit-monitor clearance** — the deployment's single
       privileged-reader gate.
 
@@ -598,6 +808,35 @@ structure LabelingContext where
       `deploymentLabelingContext`. -/
   separatedThreads : Option (SeLe4n.ThreadId × SeLe4n.ThreadId) := none
 
+namespace LabelingContext
+
+/-- An object's label. -/
+@[inline] def objectLabelOf (ctx : LabelingContext) (oid : SeLe4n.ObjId) : SecurityLabel :=
+  ctx.objectLabels.apply oid.toNat
+
+/-- A thread's label. -/
+@[inline] def threadLabelOf (ctx : LabelingContext) (tid : SeLe4n.ThreadId) : SecurityLabel :=
+  ctx.threadLabels.apply tid.toNat
+
+/-- An endpoint's flow label. -/
+@[inline] def endpointLabelOf (ctx : LabelingContext) (oid : SeLe4n.ObjId) : SecurityLabel :=
+  ctx.endpointLabels.apply oid.toNat
+
+/-- The declassification policy: the legacy pairs `declassMask` admits. -/
+def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=
+  ⟨legacyMaskAllows ctx.declassMask⟩
+
+@[simp] theorem objectLabelOf_mk (o t e : LabelMap) m p d a w (oid : SeLe4n.ObjId) :
+    (LabelingContext.mk o t e m p d a w).objectLabelOf oid = o.apply oid.toNat := rfl
+
+@[simp] theorem threadLabelOf_mk (o t e : LabelMap) m p d a w (tid : SeLe4n.ThreadId) :
+    (LabelingContext.mk o t e m p d a w).threadLabelOf tid = t.apply tid.toNat := rfl
+
+@[simp] theorem endpointLabelOf_mk (o t e : LabelMap) m p d a w (oid : SeLe4n.ObjId) :
+    (LabelingContext.mk o t e m p d a w).endpointLabelOf oid = e.apply oid.toNat := rfl
+
+end LabelingContext
+
 /-- Minimal default labeling: everything is publicly observable and untrusted.
 
     X5-H (M-2): **PRODUCTION WARNING** — This default labeling context assigns
@@ -607,9 +846,9 @@ structure LabelingContext where
     with a domain-specific labeling policy. See also `docs/SECURITY_ADVISORY.md` SA-2. -/
 def defaultLabelingContext : LabelingContext :=
   {
-    objectLabelOf := fun _ => SecurityLabel.publicLabel
-    threadLabelOf := fun _ => SecurityLabel.publicLabel
-    endpointLabelOf := fun _ => SecurityLabel.publicLabel
+    objectLabels := .const SecurityLabel.publicLabel
+    threadLabels := .const SecurityLabel.publicLabel
+    endpointLabels := .const SecurityLabel.publicLabel
   }
 
 /-- V6-K (L-IF-2): Warning theorem — the default labeling context assigns
@@ -788,16 +1027,21 @@ theorem defaultLabelingContext_separates_no_threads
     `confinedLabelingContext`. -/
 def testLabelingContext : LabelingContext :=
   {
-    objectLabelOf := fun oid =>
-      if oid.toNat == 0 then SecurityLabel.kernelTrusted
-      else SecurityLabel.publicLabel
-    threadLabelOf := fun tid =>
-      if tid.toNat == 0 then SecurityLabel.kernelTrusted
-      else SecurityLabel.publicLabel
-    endpointLabelOf := fun oid =>
-      if oid.toNat == 0 then SecurityLabel.kernelTrusted
-      else SecurityLabel.publicLabel
+    objectLabels := .ofFn 1 fun n =>
+      if n == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
+    threadLabels := .ofFn 1 fun n =>
+      if n == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
+    endpointLabels := .ofFn 1 fun n =>
+      if n == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
   }
+
+/-- A thread's label under the test labeling. -/
+theorem testLabelingContext_threadLabelOf (tid : SeLe4n.ThreadId) :
+    testLabelingContext.threadLabelOf tid =
+      if tid.toNat == 0 then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel :=
+  LabelMap.apply_ofFn_of_tail 1 _ (fun k hk => by
+    have h0 : (k == 0) = false := by simp only [beq_eq_false_iff_ne]; omega
+    simp [h0]) _
 
 /-- WS-RR RR5.5 (the closing half): the all-public-except-the-sentinel context is
     **rejected**.  Under the retired sentinel probe this theorem read `= false` —
@@ -816,7 +1060,8 @@ theorem testLabelingContext_separates_no_real_threads
     (h₁ : tid₁.isReserved = false) (h₂ : tid₂.isReserved = false) :
     testLabelingContext.threadLabelOf tid₁ = testLabelingContext.threadLabelOf tid₂ := by
   simp only [SeLe4n.ThreadId.isReserved, decide_eq_false_iff_not] at h₁ h₂
-  simp only [testLabelingContext, SeLe4n.ThreadId.toNat]
+  rw [testLabelingContext_threadLabelOf, testLabelingContext_threadLabelOf]
+  simp only [SeLe4n.ThreadId.toNat]
   rw [if_neg (by simpa using h₁), if_neg (by simpa using h₂)]
 
 /-- WS-RR RR5.4: the guard **decides** `LabelingContextValid.labelNonTriviality`.
@@ -926,10 +1171,11 @@ structure DeploymentLabeling where
       consult (`LabelingContext.endpointPolicy`) — default: no override
       anywhere.  Its subset obligation, `endpointPolicyRestricted`, is stated
       where the gate consumes it and stays the deployment's. -/
-  endpointPolicy : EndpointFlowPolicy := { endpointPolicy := fun _ => none }
+  endpointPolicy : EndpointFlowPolicy := {}
   /-- PR #889 review round 2: the declassification policy the live `.declassify`
-      syscall consults — default: deny every downgrade. -/
-  declassificationPolicy : DeclassificationPolicy := { canDeclassify := fun _ _ => false }
+      syscall consults — default: deny every downgrade.  The mask of the legacy
+      pairs it admits (`LabelingContext.declassMask`). -/
+  declassMask : UInt64 := 0
   /-- PR #889 review round 2: the audit-monitor clearance — default: `none`,
       which denies every audit reader.  `auditMonitorClearanceIsTop` is the
       operator obligation that makes it a full-dominance gate. -/
@@ -974,6 +1220,14 @@ structure DeploymentLabeling where
       index. -/
   hEndpointObjectCoherence : ∀ oid : SeLe4n.ObjId,
     securityFlowsTo (endpointLabelOf oid) (entityLabelOf oid.toNat) = true
+  /-- The entity labeling as data, the table the context reads. -/
+  entityMap : LabelMap
+  /-- The table is the entity labeling. -/
+  hEntityMap : ∀ k, entityMap.apply k = entityLabelOf k
+  /-- The endpoint labeling as data, the table the context reads. -/
+  endpointMap : LabelMap
+  /-- The table is the endpoint labeling. -/
+  hEndpointMap : ∀ k, endpointMap.apply k = endpointLabelOf ⟨k⟩
 
 /-- WS-RR RR5.1: build the deployment's `LabelingContext` from its
     `DeploymentLabeling`.
@@ -1001,14 +1255,32 @@ structure DeploymentLabeling where
     (`endpointPolicyRestricted`, `auditMonitorClearanceIsTop`) are stated where
     the live gates consume them and remain the deployment's. -/
 def deploymentLabelingContext (d : DeploymentLabeling) : LabelingContext :=
-  { objectLabelOf          := fun oid => d.entityLabelOf oid.toNat
-    threadLabelOf          := fun tid => d.entityLabelOf tid.toNat
-    endpointLabelOf        := d.endpointLabelOf
-    memoryOwnership        := d.memoryOwnership
-    endpointPolicy         := d.endpointPolicy
-    declassificationPolicy := d.declassificationPolicy
-    auditMonitorClearance  := d.auditMonitorClearance
-    separatedThreads       := some (d.separatedLower, d.separatedUpper) }
+  { objectLabels          := d.entityMap
+    threadLabels          := d.entityMap
+    endpointLabels        := d.endpointMap
+    memoryOwnership       := d.memoryOwnership
+    endpointPolicy        := d.endpointPolicy
+    declassMask           := d.declassMask
+    auditMonitorClearance := d.auditMonitorClearance
+    separatedThreads      := some (d.separatedLower, d.separatedUpper) }
+
+/-- An object's label under a deployment's context is its entity label. -/
+@[simp] theorem deploymentLabelingContext_objectLabelOf (d : DeploymentLabeling)
+    (oid : SeLe4n.ObjId) :
+    (deploymentLabelingContext d).objectLabelOf oid = d.entityLabelOf oid.toNat :=
+  d.hEntityMap _
+
+/-- A thread's label under a deployment's context is its entity label. -/
+@[simp] theorem deploymentLabelingContext_threadLabelOf (d : DeploymentLabeling)
+    (tid : SeLe4n.ThreadId) :
+    (deploymentLabelingContext d).threadLabelOf tid = d.entityLabelOf tid.toNat :=
+  d.hEntityMap _
+
+/-- An endpoint's label under a deployment's context is its endpoint label. -/
+@[simp] theorem deploymentLabelingContext_endpointLabelOf (d : DeploymentLabeling)
+    (oid : SeLe4n.ObjId) :
+    (deploymentLabelingContext d).endpointLabelOf oid = d.endpointLabelOf oid :=
+  d.hEndpointMap _
 
 /-- PR #889 review round 2: the constructor carries each policy field of its
     source through unchanged — the fact a binding relies on when it configures
@@ -1016,7 +1288,7 @@ def deploymentLabelingContext (d : DeploymentLabeling) : LabelingContext :=
 theorem deploymentLabelingContext_policy_fields (d : DeploymentLabeling) :
     (deploymentLabelingContext d).memoryOwnership = d.memoryOwnership ∧
     (deploymentLabelingContext d).endpointPolicy = d.endpointPolicy ∧
-    (deploymentLabelingContext d).declassificationPolicy = d.declassificationPolicy ∧
+    (deploymentLabelingContext d).declassMask = d.declassMask ∧
     (deploymentLabelingContext d).auditMonitorClearance = d.auditMonitorClearance :=
   ⟨rfl, rfl, rfl, rfl⟩
 
@@ -1117,7 +1389,8 @@ def tableLabelsFollowRoots (ctx : LabelingContext) (st : SystemState) : Prop :=
 theorem isInsecureDefaultContext_deploymentLabelingContext (d : DeploymentLabeling) :
     isInsecureDefaultContext (deploymentLabelingContext d) = false := by
   have hSep : verifiesDeclaredSeparation (deploymentLabelingContext d) = true := by
-    show (separationWitnessAdmissible d.separatedLower &&
+    simp only [verifiesDeclaredSeparation, deploymentLabelingContext_threadLabelOf]
+    change (separationWitnessAdmissible d.separatedLower &&
       separationWitnessAdmissible d.separatedUpper &&
       (d.entityLabelOf d.separatedLower.toNat != d.entityLabelOf d.separatedUpper.toNat)) = true
     rw [d.hLowerReal, d.hUpperReal]
@@ -1220,7 +1493,11 @@ def indexPartitionedDeploymentLabeling
       exact hLabels
     -- WS-RR RR8.8: the family's endpoint label and entity label are the *same*
     -- partition read at the same index, so the coherence flow is reflexive.
-    hEndpointObjectCoherence := fun _ => securityFlowsTo_refl _ }
+    hEndpointObjectCoherence := fun _ => securityFlowsTo_refl _
+    entityMap       := .threshold (separationBoundary upperDomainBase) lowerLabel upperLabel
+    hEntityMap      := fun k => LabelMap.apply_threshold _ _ _ k
+    endpointMap     := .threshold (separationBoundary upperDomainBase) lowerLabel upperLabel
+    hEndpointMap    := fun k => LabelMap.apply_threshold _ _ _ k }
 
 /-- PR #889 review round 5: the family's witnesses are the ones it was given —
     the lower one verbatim, the upper one at `upperWitnessIndex`.  Definitional;
@@ -1273,7 +1550,7 @@ theorem indexPartitionedLabelingContext_threadLabel_below
     (tid : SeLe4n.ThreadId) (h : tid.toNat < separationBoundary upperDomainBase) :
     (indexPartitionedLabelingContext upperDomainBase lowerWitness lowerLabel upperLabel
         hLabels hLowerAdmissible hLowerBelow).threadLabelOf tid = lowerLabel := by
-  simp only [indexPartitionedLabelingContext, deploymentLabelingContext,
+  simp only [indexPartitionedLabelingContext, deploymentLabelingContext_threadLabelOf,
     indexPartitionedDeploymentLabeling, indexPartitionedLabel, if_pos h]
 
 /-- WS-RR RR5.1: the companion of the lemma above for the upper domain. -/
@@ -1285,7 +1562,7 @@ theorem indexPartitionedLabelingContext_threadLabel_above
     (tid : SeLe4n.ThreadId) (h : separationBoundary upperDomainBase ≤ tid.toNat) :
     (indexPartitionedLabelingContext upperDomainBase lowerWitness lowerLabel upperLabel
         hLabels hLowerAdmissible hLowerBelow).threadLabelOf tid = upperLabel := by
-  simp only [indexPartitionedLabelingContext, deploymentLabelingContext,
+  simp only [indexPartitionedLabelingContext, deploymentLabelingContext_threadLabelOf,
     indexPartitionedDeploymentLabeling, indexPartitionedLabel,
     if_neg (Nat.not_lt.mpr h)]
 
@@ -1678,6 +1955,21 @@ def embedLegacyLabel (l : SecurityLabel) : SecurityDomain :=
   | .high, .untrusted => ⟨2⟩
   | .high, .trusted   => ⟨3⟩
 
+/-- Whether the declassification mask admits `src → dst`, read on the labels'
+codes as the compiled kernel reads it, so the test builds no policy. -/
+@[inline] def LabelingContext.declassifiesLabels (ctx : LabelingContext)
+    (src dst : SecurityLabel) : Bool :=
+  ((ctx.declassMask >>> ((src.code.toUInt64 <<< 2) ||| dst.code.toUInt64)) &&& 1) == 1
+
+/-- The declassification policy at two labels' domains is the mask's bit. -/
+theorem LabelingContext.declassificationPolicy_embed (ctx : LabelingContext)
+    (src dst : SecurityLabel) :
+    ctx.declassificationPolicy.canDeclassify (embedLegacyLabel src) (embedLegacyLabel dst) =
+      ctx.declassifiesLabels src dst := by
+  rcases src with ⟨c₁, i₁⟩
+  rcases dst with ⟨c₂, i₂⟩
+  cases c₁ <;> cases i₁ <;> cases c₂ <;> cases i₂ <;> rfl
+
 /-- The legacy `publicLabel` maps to domain 0. -/
 theorem embedLegacyLabel_public :
     embedLegacyLabel SecurityLabel.publicLabel = ⟨0⟩ := rfl
@@ -1842,12 +2134,32 @@ theorem DomainFlowPolicy.legacyLattice_wellFormed :
 `true` when the endpoint carries no override — that is the whole content of the
 "endpoints without an override inherit the global policy" rule, stated so the
 gate below can conjoin unconditionally instead of branching. -/
-def endpointOverrideAllows (ctx : LabelingContext) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointOverrideAllows (ctx : LabelingContext) (endpointId : SeLe4n.ObjId)
     (srcLabel dstLabel : SecurityLabel) : Bool :=
   match ctx.endpointPolicy.endpointPolicy endpointId with
   | none => true
   | some customPolicy =>
       customPolicy.canFlow (embedLegacyLabel srcLabel) (embedLegacyLabel dstLabel)
+
+/-- The override read as the compiled kernel reads it: the endpoint's mask and
+the bit the two labels' codes pick, so the test builds no policy. -/
+@[inline] def endpointOverrideAllowsImpl (ctx : LabelingContext) (endpointId : SeLe4n.ObjId)
+    (srcLabel dstLabel : SecurityLabel) : Bool :=
+  let m := ctx.endpointPolicy.maskAt endpointId
+  m == 0xFFFF ||
+    ((m >>> ((srcLabel.code.toUInt64 <<< 2) ||| dstLabel.code.toUInt64)) &&& 1) == 1
+
+@[csimp] theorem endpointOverrideAllows_eq_impl :
+    @endpointOverrideAllows = @endpointOverrideAllowsImpl := by
+  funext ctx endpointId srcLabel dstLabel
+  simp only [endpointOverrideAllows, endpointOverrideAllowsImpl,
+    EndpointFlowPolicy.endpointPolicy]
+  by_cases h : ctx.endpointPolicy.maskAt endpointId == 0xFFFF
+  · simp [h]
+  · simp only [h, Bool.false_eq_true, if_false, Bool.false_or]
+    rcases srcLabel with ⟨c₁, i₁⟩
+    rcases dstLabel with ⟨c₂, i₂⟩
+    cases c₁ <;> cases i₁ <;> cases c₂ <;> cases i₂ <;> rfl
 
 /-- WS-SM SM8.C: **the flow gate every endpoint-keyed IPC check runs.**
 
@@ -1994,7 +2306,7 @@ theorem notificationFlowGate_backward {ctx : LabelingContext} {notificationId : 
 gate is the global check at every endpoint unless a deployment says otherwise. -/
 theorem endpointOverrideAllows_default (ctx : LabelingContext) (endpointId : SeLe4n.ObjId)
     (srcLabel dstLabel : SecurityLabel)
-    (hDefault : ctx.endpointPolicy = { endpointPolicy := fun _ => none }) :
+    (hDefault : ctx.endpointPolicy = EndpointFlowPolicy.noOverride) :
     endpointOverrideAllows ctx endpointId srcLabel dstLabel = true := by
   simp [endpointOverrideAllows, hDefault]
 
@@ -2005,10 +2317,10 @@ theorem endpointFlowGate_is_not_securityFlowsTo :
     ∃ (ctx : LabelingContext) (endpointId : SeLe4n.ObjId) (srcLabel dstLabel : SecurityLabel),
       securityFlowsTo srcLabel dstLabel = true ∧
       endpointFlowGate ctx endpointId srcLabel dstLabel = false := by
-  refine ⟨{ objectLabelOf := fun _ => SecurityLabel.publicLabel
-            threadLabelOf := fun _ => SecurityLabel.publicLabel
-            endpointLabelOf := fun _ => SecurityLabel.publicLabel
-            endpointPolicy := { endpointPolicy := fun _ => some { canFlow := fun _ _ => false } } },
+  refine ⟨{ objectLabels := LabelMap.const <| SecurityLabel.publicLabel
+            threadLabels := LabelMap.const <| SecurityLabel.publicLabel
+            endpointLabels := LabelMap.const <| SecurityLabel.publicLabel
+            endpointPolicy := EndpointFlowPolicy.uniform (some { canFlow := fun _ _ => false }) },
           ⟨0⟩, SecurityLabel.publicLabel, SecurityLabel.publicLabel, by decide, by decide⟩
 
 /-- WS-SM SM8.C (**V6-G at the label level**): the live gate's restriction
@@ -2051,10 +2363,10 @@ theorem endpointGateRestricted_survives_widening_override :
       endpointOverrideAllows ctx endpointId srcLabel dstLabel = true ∧
       securityFlowsTo srcLabel dstLabel = false ∧
       endpointFlowGate ctx endpointId srcLabel dstLabel = false := by
-  refine ⟨{ objectLabelOf := fun _ => SecurityLabel.publicLabel
-            threadLabelOf := fun _ => SecurityLabel.publicLabel
-            endpointLabelOf := fun _ => SecurityLabel.publicLabel
-            endpointPolicy := { endpointPolicy := fun _ => some { canFlow := fun _ _ => true } } },
+  refine ⟨{ objectLabels := LabelMap.const <| SecurityLabel.publicLabel
+            threadLabels := LabelMap.const <| SecurityLabel.publicLabel
+            endpointLabels := LabelMap.const <| SecurityLabel.publicLabel
+            endpointPolicy := EndpointFlowPolicy.uniform (some { canFlow := fun _ _ => true }) },
           ⟨0⟩, SecurityLabel.kernelTrusted, SecurityLabel.publicLabel,
           by decide, by decide, by decide⟩
 
@@ -2167,7 +2479,7 @@ theorem endpointFlowPolicyWellFormed_no_overrides
     (globalPolicy : DomainFlowPolicy)
     (hWF : globalPolicy.wellFormed) :
     endpointFlowPolicyWellFormed globalPolicy
-      { endpointPolicy := fun _ => none } := by
+      EndpointFlowPolicy.noOverride := by
   constructor
   · exact hWF
   · intro _ _ h; simp at h
@@ -2234,7 +2546,7 @@ def endpointPolicyRestricted
     satisfied. -/
 theorem endpointPolicyRestricted_no_overrides
     (globalPolicy : DomainFlowPolicy) :
-    endpointPolicyRestricted globalPolicy { endpointPolicy := fun _ => none } := by
+    endpointPolicyRestricted globalPolicy EndpointFlowPolicy.noOverride := by
   intro _ _ h; simp at h
 
 /-- V6-G (M-IF-5): Under restriction, the effective endpoint flow check is at

@@ -914,6 +914,14 @@ enough that the object store's array, indexed by id, stays a few megabytes. -/
 def builderSenderFrameId (tid : SeLe4n.ThreadId) : SeLe4n.ObjId :=
   SeLe4n.ObjId.ofNat (0x10_F000 + tid.toNat % 4096)
 
+/-- **How many ids a test labelling's tables cover**: every id a test state
+can name — the builder's ASID pools (`BootstrapBuilder.builderAsidPoolId`),
+the interrupt nodes and the sender frames (`builderSenderFrameId`) — lies
+below it.  A test builds its label tables (`LabelMap.ofFn`,
+`LabelMap.overlay`) this wide, so a labelling written as a function over ids
+reads back the same at every id the test can reach. -/
+def harnessLabelTableSize : Nat := 0x11_0000
+
 /-- **Name a sender's extra capability addresses** where seL4's
 `lookupExtraCaps` reads them: the `caps_or_badges` words of its IPC buffer.  A
 thread whose buffer the kernel cannot read is first given one, in a frame of

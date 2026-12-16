@@ -176,8 +176,7 @@ permits it, and the trail has room. -/
     (actorTid : SeLe4n.ThreadId) (targetId : SeLe4n.ObjId) : Bool :=
   (st.getObjectType? targetId).isSome &&
     !securityFlowsTo (ctx.threadLabelOf actorTid) (ctx.objectLabelOf targetId) &&
-    ctx.declassificationPolicy.canDeclassify (embedLegacyLabel (ctx.threadLabelOf actorTid))
-      (embedLegacyLabel (ctx.objectLabelOf targetId)) &&
+    ctx.declassifiesLabels (ctx.threadLabelOf actorTid) (ctx.objectLabelOf targetId) &&
     decide (st.declassificationAudit.length < maxDeclassificationAuditEntries)
 
 /-- **A downgrade's event written over the audit ring's next slot**
@@ -289,7 +288,8 @@ theorem auditedArmSpec_declassify_admitted (ctx : LabelingContext)
   obtain ⟨ty, hTy⟩ := Option.isSome_iff_exists.mp hPresent
   simp only [declassifyTargetSpec, hT,
     declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
-    declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed, hFlow, hDecl,
+    declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
+      LabelingContext.declassificationPolicy_embed, hFlow, hDecl,
     Bool.false_eq_true, ↓reduceIte, recordDeclassificationChecked, hRoom,
     declassificationActorOf]
 
@@ -304,8 +304,7 @@ policy denying it (`.declassificationDenied`), and otherwise the trail full
   if (st.getObjectType? targetId).isNone then .objectNotFound
   else if securityFlowsTo (ctx.threadLabelOf actorTid) (ctx.objectLabelOf targetId) then
     .flowDenied
-  else if !ctx.declassificationPolicy.canDeclassify (embedLegacyLabel (ctx.threadLabelOf actorTid))
-      (embedLegacyLabel (ctx.objectLabelOf targetId)) then .declassificationDenied
+  else if !ctx.declassifiesLabels (ctx.threadLabelOf actorTid) (ctx.objectLabelOf targetId) then .declassificationDenied
   else .auditLogCapacityExceeded
 
 /-- A `.declassify` the admission refuses is the specification's refusal, with
@@ -329,23 +328,25 @@ theorem auditedArmSpec_declassify_refused (ctx : LabelingContext)
     by_cases hFlow : securityFlowsTo (ctx.threadLabelOf actorTid) (ctx.objectLabelOf targetId) = true
     · simp only [declassifyTargetSpec, hT,
         declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
-        declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed, hFlow,
+        declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
+      hFlow,
         Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
     · simp only [Bool.not_eq_true] at hFlow
-      by_cases hDecl : ctx.declassificationPolicy.canDeclassify
-          (embedLegacyLabel (ctx.threadLabelOf actorTid))
-          (embedLegacyLabel (ctx.objectLabelOf targetId)) = true
+      by_cases hDecl : ctx.declassifiesLabels (ctx.threadLabelOf actorTid)
+          (ctx.objectLabelOf targetId) = true
       · have hRoom : ¬ st.declassificationAudit.length < maxDeclassificationAuditEntries := by
           intro h; simp [hFlow, hDecl, h] at hA
         simp only [declassifyTargetSpec,
           hT, declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
-          declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed, hFlow, hDecl,
+          declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
+      LabelingContext.declassificationPolicy_embed, hFlow, hDecl,
           Option.isNone_some, Bool.false_eq_true, ↓reduceIte, recordDeclassificationChecked, hRoom,
           Bool.not_true]
       · simp only [Bool.not_eq_true] at hDecl
         simp only [declassifyTargetSpec,
           hT, declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
-          declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed, hFlow, hDecl,
+          declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
+      LabelingContext.declassificationPolicy_embed, hFlow, hDecl,
           Option.isNone_some, Bool.false_eq_true, ↓reduceIte, 
           Bool.not_false]
 
@@ -353,7 +354,7 @@ theorem auditedArmSpec_declassify_refused (ctx : LabelingContext)
 specification's arm, then its fused taint step over the pre-state's bypass bit
 and trail position (`declassifyTaintStep_eq`), every refusal carrying the state
 it was handed. -/
-def declassifyGeneralR (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
+noncomputable def declassifyGeneralR (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (cap : Capability) : RefusalCarrying Unit :=
   fun st =>
     match declassifyTargetSpec ctx executingCore cap st with
@@ -379,7 +380,8 @@ before any write (`declassifyRefusal`), or the general one
             (!declassifyTargetHoldsContent st targetId) st.declassificationAudit.epoch
             st.declassificationAudit.length a0 a1 a2 a3 a4 a5 a6 a7 ac as st)
       else .error (declassifyRefusal ctx st actorTid targetId, st)
-    | _, _ => declassifyGeneralR ctx executingCore cap st
+    | .object _, none => .error (.illegalState, st)
+    | _, _ => .error (.invalidCapability 0, st)
 
 theorem declassifyTargetArmR_eq (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (cap : Capability) (st : SystemState) :
@@ -397,7 +399,17 @@ theorem declassifyTargetArmR_eq (ctx : LabelingContext) (executingCore : Concurr
       unfold declassifyGeneralR
       rw [auditedArmSpec_declassify_refused ctx executingCore cap st targetId actorTid hT hCur
         (by simpa using hA)]
-  · rfl
+  · next hTgt hCur =>
+    unfold declassifyGeneralR declassifyTargetSpec
+    simp only [hTgt, declassifyObjectFromCore, hCur]
+  · next hNo1 hNo2 =>
+    unfold declassifyGeneralR declassifyTargetSpec
+    cases hTgt : cap.target with
+    | object targetId =>
+      cases hCur : st.scheduler.currentOnCore executingCore with
+      | none => exact absurd hCur (hNo2 targetId hTgt)
+      | some a => exact absurd hCur (hNo1 targetId a hTgt)
+    | _ => rfl
 
 /-- A capability the declassifications' type gate admits is the audit trail's. -/
 theorem auditTrail_of_declassifyAccepted {sid : SyscallId} {st : SystemState} {cap : Capability}
@@ -2776,8 +2788,7 @@ receiver takes the general form. -/
   decide (signaler = tid) && (st.getNotification? nid).isSome &&
     (boundDeliveryTarget? st nid).isNone && (notificationSignalWaiter? st nid).isNone &&
     (securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) ||
-      (ctx.declassificationPolicy.canDeclassify (embedLegacyLabel (ctx.threadLabelOf signaler))
-          (embedLegacyLabel (ctx.objectLabelOf nid)) &&
+      (ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
         decide (st.declassificationAudit.length < maxDeclassificationAuditEntries)))
 
 /-- The stored signal's record: when its hop is a downgrade (`hop`), the event
@@ -2920,8 +2931,7 @@ in the trail for the record a downgrade owes. -/
   decide (signaler = tid) && (boundDeliveryTarget? st nid).isNone &&
     signalWakesInPlace st nid waiter &&
     (securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) ||
-      ctx.declassificationPolicy.canDeclassify (embedLegacyLabel (ctx.threadLabelOf signaler))
-        (embedLegacyLabel (ctx.objectLabelOf nid))) &&
+      ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) &&
     decide (st.declassificationAudit.length +
         (if !securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) then 1 else 0) ≤
       maxDeclassificationAuditEntries)
@@ -2965,8 +2975,7 @@ owes. -/
     (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB) : Bool :=
   decide (signaler = tid) && queueRemoveInPlace st epId true t ep tcb &&
     (securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) ||
-      ctx.declassificationPolicy.canDeclassify (embedLegacyLabel (ctx.threadLabelOf signaler))
-        (embedLegacyLabel (ctx.objectLabelOf nid))) &&
+      ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) &&
     decide (st.declassificationAudit.length +
         (if !securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) then 1 else 0) ≤
       maxDeclassificationAuditEntries)
@@ -3051,6 +3060,7 @@ theorem auditedArmSpec_declassifySignal_bound (ctx : LabelingContext)
   by_cases hF1 : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true <;>
   simp only [hF1, ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_eq_true,
     declassificationDecision, liftLegacyContext_policy, legacyLattice_canFlow_embed,
+      LabelingContext.declassificationPolicy_embed,
     hopAuthorizationOf] at hRec hHop1 ⊢
   all_goals simp only [false_or, true_or] at hHop1
   all_goals (try simp only [hHop1, ↓reduceIte])
@@ -3061,7 +3071,7 @@ flow and the declassification policy does not authorize it
 (`declassifiedSignalHopAuthorization` on the lifted legacy context). -/
 @[inline] def declassifySignalHopRefused (ctx : LabelingContext) (src dst : SecurityLabel) : Bool :=
   !securityFlowsTo src dst &&
-    !ctx.declassificationPolicy.canDeclassify (embedLegacyLabel src) (embedLegacyLabel dst)
+    !ctx.declassifiesLabels src dst
 
 /-- **Whether `.declassifySignal`'s plan refuses on a present notification**:
 the capability names a notification and the caller's hop into it is refused
@@ -3128,7 +3138,8 @@ theorem auditedArmSpec_declassifySignal_planRefused (ctx : LabelingContext)
   have hR' := hR
   simp only [declassifySignalHopRefused, Bool.and_eq_true, Bool.not_eq_true'] at hR'
   simp only [hR'.1, hR'.2, ↓reduceIte, declassificationDecision, liftLegacyContext_policy,
-    legacyLattice_canFlow_embed, Bool.false_eq_true]
+    legacyLattice_canFlow_embed,
+      LabelingContext.declassificationPolicy_embed, Bool.false_eq_true]
 
 /- Compiling this form specialises the taint-word seeding afresh (about 11 s): the
    specification dispatcher that once compiled those specialisations first is
@@ -3270,7 +3281,8 @@ theorem auditedArmSpec_declassifySignal_stored (ctx : LabelingContext)
     · simp only [hFlow, ↓reduceIte]
     · obtain ⟨hDecl, -⟩ := hHop.resolve_left hFlow
       simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
-        liftLegacyContext_policy, legacyLattice_canFlow_embed, hDecl]
+        liftLegacyContext_policy, legacyLattice_canFlow_embed,
+      LabelingContext.declassificationPolicy_embed, hDecl]
   · rw [hS] at hLen
     simp only at hLen
     by_cases hFlow : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true
@@ -3280,7 +3292,8 @@ theorem auditedArmSpec_declassifySignal_stored (ctx : LabelingContext)
       have hRoom1 : st1.declassificationAudit.length < maxDeclassificationAuditEntries := by
         rw [hLen]; exact hRoom
       simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
-        liftLegacyContext_policy, legacyLattice_canFlow_embed, hDecl, declassifiedHopRecords,
+        liftLegacyContext_policy, legacyLattice_canFlow_embed,
+      LabelingContext.declassificationPolicy_embed, hDecl, declassifiedHopRecords,
         recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
         hRoom1, declassifySignalRecord, Bool.not_false,
         withTaintWordsAt_eq]
@@ -3343,6 +3356,7 @@ theorem auditedArmSpec_declassifySignal_woken (ctx : LabelingContext)
   by_cases hF1 : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true <;>
   simp only [hF1, ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_eq_true,
     declassificationDecision, liftLegacyContext_policy, legacyLattice_canFlow_embed,
+      LabelingContext.declassificationPolicy_embed,
     hopAuthorizationOf] at hRec hHop1 ⊢
   all_goals simp only [false_or, true_or] at hHop1
   all_goals (try simp only [hHop1, ↓reduceIte])

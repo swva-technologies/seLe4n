@@ -628,8 +628,8 @@ private def runThreeWaiterDrainChecks : IO Unit := do
 private def lowLabel : SecurityLabel := { confidentiality := .low, integrity := .untrusted }
 private def highLabel : SecurityLabel := { confidentiality := .high, integrity := .trusted }
 private def allPublicCtx : LabelingContext :=
-  { objectLabelOf := fun _ => lowLabel, threadLabelOf := fun _ => lowLabel,
-    endpointLabelOf := fun _ => lowLabel }
+  { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel, threadLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel,
+    endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
 
 private def runCheckedDispatchChecks : IO Unit := do
   IO.println "--- §3.10 checked cross-core dispatch (wait dispatch + bound-signal flow gates, review #3) ---"
@@ -663,9 +663,9 @@ private def runCheckedDispatchChecks : IO Unit := do
         (match resAllow with | .ok _ => deliveredBadgeIs stAllow boundT badge1 | .error _ => false)
       -- DENIED signaler→notification (high signaller → low notification): fail-closed.
       let sigDeniedCtx : LabelingContext :=
-        { objectLabelOf := fun _ => lowLabel
-          threadLabelOf := fun t => if t == signallerT then highLabel else lowLabel
-          endpointLabelOf := fun _ => lowLabel }
+        { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == signallerT then highLabel else lowLabel
+          endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
       let (stD1, resD1) :=
         notificationSignalBoundCrossCoreDispatchChecked sigDeniedCtx nId signallerT badge1 bootCoreId stBound
       assertBool "a high signaller → low notification signal is denied (.flowDenied)"
@@ -675,9 +675,9 @@ private def runCheckedDispatchChecks : IO Unit := do
       -- DENIED notification→receiver (review #3): signaler→notification permitted, but
       -- the badge must NOT reach a LOW bound receiver.  Notification HIGH, receiver LOW.
       let recvDeniedCtx : LabelingContext :=
-        { objectLabelOf := fun o => if o == nId then highLabel else lowLabel
-          threadLabelOf := fun t => if t == boundT then lowLabel else highLabel
-          endpointLabelOf := fun _ => lowLabel }
+        { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o == nId then highLabel else lowLabel
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == boundT then lowLabel else highLabel
+          endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
       let (stD2, resD2) :=
         notificationSignalBoundCrossCoreDispatchChecked recvDeniedCtx nId signallerT badge1 bootCoreId stBound
       assertBool "review #3: a bound delivery to a LOW receiver is denied (.flowDenied)"

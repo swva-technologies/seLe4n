@@ -216,9 +216,9 @@ only at its own label (the two-way gate), so the lend is seL4's, unchecked
 (WS-SX SX22). -/
 private def bLendersAbove : LabelingContext :=
   { defaultLabelingContext with
-    objectLabelOf := fun o =>
+    objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
       if o = bNtfn ∨ o = bScObj then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
-    threadLabelOf := fun t =>
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩;
       if t = bWaiter then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
 
 /-- Waiter 2 blocks on the notification, then a signal wakes it. -/
@@ -453,18 +453,18 @@ private def bCheckBindLender : Bool :=
 cross-label fixture for the label-gate rows. -/
 private def bLabelObj : SeLe4n.ObjId := ⟨90⟩
 private def bCrossCtx : LabelingContext :=
-  { objectLabelOf := fun o => if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
-    threadLabelOf := fun _ => SecurityLabel.kernelTrusted
-    endpointLabelOf := fun o => if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted }
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
+    threadLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted }
 /-- Every thread public, every object secret: a lower sender on a higher
 endpoint, which the lattice alone permits. -/
 private def bUpCtx : LabelingContext :=
-  { objectLabelOf := fun _ => SecurityLabel.kernelTrusted, threadLabelOf := fun _ => SecurityLabel.publicLabel
-    endpointLabelOf := fun _ => SecurityLabel.kernelTrusted }
+  { objectLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted, threadLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.publicLabel
+    endpointLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted }
 /-- Every label equal: the admitted half. -/
 private def bSameCtx : LabelingContext :=
-  { objectLabelOf := fun _ => SecurityLabel.kernelTrusted, threadLabelOf := fun _ => SecurityLabel.kernelTrusted
-    endpointLabelOf := fun _ => SecurityLabel.kernelTrusted }
+  { objectLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted, threadLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted
+    endpointLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted }
 private def bEpState : SystemState := bState [(bLabelObj, .endpoint {}), (bWaiter.toObjId, .tcb (bTcb 2))]
 private def bIdleNtfn : Notification :=
   { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero }

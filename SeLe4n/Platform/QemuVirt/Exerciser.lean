@@ -112,7 +112,7 @@ theorem qemuVirt_shippedLabeling_denies :
     (PlatformBinding.labeling (platform := QemuVirtPlatform)).auditMonitorClearance = none ∧
     SeLe4n.Kernel.validatedAuditMonitorClearance
         (PlatformBinding.labeling (platform := QemuVirtPlatform)) = none :=
-  ⟨fun _ _ => rfl, rfl, rfl⟩
+  ⟨fun a b => SeLe4n.Kernel.legacyMaskAllows_zero a b, rfl, rfl⟩
 
 /-- The exerciser's monitor clearance validates on `virt`. -/
 theorem qemuVirtExerciser_validatedAuditMonitorClearance :

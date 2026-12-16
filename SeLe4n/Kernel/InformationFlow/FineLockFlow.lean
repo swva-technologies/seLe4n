@@ -1321,11 +1321,9 @@ BIBA forbids the write (no write-up); seLe4n's authority direction permits it
 (authority receipt).  This is `integrityFlowsTo_is_not_biba` lifted to the write
 rules the section is stated over. -/
 def writeRulesWitnessContext : LabelingContext :=
-  { objectLabelOf := fun _ => SecurityLabel.kernelTrusted
-    threadLabelOf := fun tid =>
-      if tid = (⟨0⟩ : SeLe4n.ThreadId) then SecurityLabel.kernelTrusted
-      else SecurityLabel.publicLabel
-    endpointLabelOf := fun _ => SecurityLabel.publicLabel }
+  { objectLabels := LabelMap.const <| SecurityLabel.kernelTrusted
+    threadLabels := .threshold 1 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
+    endpointLabels := LabelMap.const <| SecurityLabel.publicLabel }
 
 /-- SM8.D.4: the witness context is **not** the degenerate all-public labelling.
 
