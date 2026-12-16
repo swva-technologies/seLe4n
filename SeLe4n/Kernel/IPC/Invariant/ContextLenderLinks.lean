@@ -470,7 +470,8 @@ theorem linkServerStashedReply_linksShrinkOff {st st' : SystemState}
     (h : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     ∃ rid, (∃ rep, st.getReply? rid = some rep ∧ rep.next = none) ∧
       contextStackLinksShrinkOff st st' rid ∧ st'.objects.invExt := by
-  unfold SystemState.linkServerStashedReply at h
+  replace h := SystemState.linkServerStashedReply_core h
+  unfold SystemState.linkServerStashedReplyCore at h
   split at h
   · cases h
   · rename_i rid _

@@ -81,7 +81,8 @@ theorem of_linkServerStashedReply {caller server : SeLe4n.ThreadId} {st st' : Sy
     (hInv : st.objects.invExt)
     (h : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     savedRegsUnwritten st st' := by
-  unfold SystemState.linkServerStashedReply at h
+  replace h := SystemState.linkServerStashedReply_core h
+  unfold SystemState.linkServerStashedReplyCore at h
   split at h
   · cases h
   · rename_i rid _

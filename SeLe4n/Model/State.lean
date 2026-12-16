@@ -5326,7 +5326,7 @@ the server provided no reply object (a plain `Recv` cannot answer a `Call`); the
 caller-side single-use barrier in `linkCallerReply` rejects an already-linked caller.
 Reads the server explicitly (the dequeued thread) rather than re-deriving it from the
 caller's `blockedOnReply` payload. -/
-def linkServerStashedReply (caller server : SeLe4n.ThreadId) : Kernel Unit :=
+def linkServerStashedReplyCore (caller server : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match (st.getTcb? server).bind (·.pendingReceiveReply) with
     | none => .error .replyCapInvalid
@@ -5338,6 +5338,41 @@ def linkServerStashedReply (caller server : SeLe4n.ThreadId) : Kernel Unit :=
             | none => .ok ((), st1)
             | some sTcb =>
                 storeObject server.toObjId (.tcb { sTcb with pendingReceiveReplyCode := 0 }) st1
+
+/-- The server-first link, refusing a caller that is its own server: a caller
+is running, so it waits on no queue, and a caller named at the head of the
+receive queue is a state no kernel path makes.  It is refused rather than
+linked to its own reply, as the receive refuses a sender that is its own
+receiver (`.illegalState`); otherwise the link is `linkServerStashedReplyCore`. -/
+def linkServerStashedReply (caller server : SeLe4n.ThreadId) : Kernel Unit :=
+  fun st =>
+    if caller == server then .error .illegalState
+    else linkServerStashedReplyCore caller server st
+
+/-- A link that succeeds is the core's: the caller is not its own server. -/
+theorem linkServerStashedReply_core {caller server : SeLe4n.ThreadId} {st : SystemState}
+    {x : Unit × SystemState} (h : linkServerStashedReply caller server st = .ok x) :
+    linkServerStashedReplyCore caller server st = .ok x := by
+  unfold linkServerStashedReply at h
+  split at h
+  · cases h
+  · exact h
+
+/-- A link that succeeds names a caller other than its server. -/
+theorem linkServerStashedReply_ok_ne {caller server : SeLe4n.ThreadId} {st : SystemState}
+    {x : Unit × SystemState} (h : linkServerStashedReply caller server st = .ok x) :
+    caller ≠ server := by
+  intro hE
+  unfold linkServerStashedReply at h
+  rw [if_pos (by simp [hE])] at h
+  cases h
+
+/-- A caller other than its server is linked by the core. -/
+theorem linkServerStashedReply_of_ne {caller server : SeLe4n.ThreadId} (st : SystemState)
+    (hNe : caller ≠ server) :
+    linkServerStashedReply caller server st = linkServerStashedReplyCore caller server st := by
+  unfold linkServerStashedReply
+  rw [if_neg (by simpa using hNe)]
 
 /-- WS-SM SM6.D (PR #822 review): does any TCB stash `rid` in its
 `pendingReceiveReply` (a *server-first* receive that is waiting to hand this Reply
@@ -6009,7 +6044,8 @@ theorem _root_.SeLe4n.Model.linkServerStashedReply_preserves_objects_invExt (st 
     (caller server : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hStep : linkServerStashedReply caller server st = .ok ((), st')) :
     st'.objects.invExt := by
-  unfold linkServerStashedReply at hStep
+  replace hStep := linkServerStashedReply_core hStep
+  unfold linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -6080,7 +6116,8 @@ theorem linkServerStashedReply_kindPreservingWrite (st st' : SystemState)
     (caller server : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hStep : linkServerStashedReply caller server st = .ok ((), st')) :
     kindPreservingWrite st st' := by
-  unfold linkServerStashedReply at hStep
+  replace hStep := linkServerStashedReply_core hStep
+  unfold linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -6143,7 +6180,8 @@ theorem linkServerStashedReply_cdt_eq (st st' : SystemState)
     (caller server : SeLe4n.ThreadId)
     (hStep : linkServerStashedReply caller server st = .ok ((), st')) :
     st'.cdt = st.cdt := by
-  unfold linkServerStashedReply at hStep
+  replace hStep := linkServerStashedReply_core hStep
+  unfold linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>

@@ -550,7 +550,8 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
     dsimp only
     rw [hW, hM4]
     dsimp only
-    unfold SystemState.linkServerStashedReply SystemState.linkCallerReply SystemState.linkReply
+    rw [SystemState.linkServerStashedReply_of_ne _ hCR]
+    unfold SystemState.linkServerStashedReplyCore SystemState.linkCallerReply SystemState.linkReply
     simp only [hT4r, Option.bind_some, hrt3rid, hRp4, hFree, ↓reduceIte, hStR, hT5c, hRO5, hSt6,
       hT6r, hSt7]
   · have hT6c := updateTcb_getTcb?_self_of_findsKey

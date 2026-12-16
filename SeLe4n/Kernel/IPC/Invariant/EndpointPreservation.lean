@@ -1218,7 +1218,8 @@ theorem linkServerStashedReply_tcb_forward
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st'))
     (hTcb : st.objects[y]? = some (.tcb tcbY)) :
     ∃ tcbY', st'.objects[y]? = some (.tcb tcbY') := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -1263,7 +1264,8 @@ theorem linkServerStashedReply_tcb_ipcState_backward
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st'))
     (hTcb : st'.objects[y.toObjId]? = some (.tcb tcbY')) :
     ∃ tcb, st.objects[y.toObjId]? = some (.tcb tcb) ∧ tcb.ipcState = tcbY'.ipcState := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>

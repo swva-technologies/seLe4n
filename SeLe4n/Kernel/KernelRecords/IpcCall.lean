@@ -31,7 +31,8 @@ theorem linkServerStashedReply {caller server : SeLe4n.ThreadId} {st st' : Syste
     (hInv : st.objects.invExt)
     (h : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     RecordsFrame st st' := by
-  unfold SystemState.linkServerStashedReply at h
+  replace h := SystemState.linkServerStashedReply_core h
+  unfold SystemState.linkServerStashedReplyCore at h
   split at h
   · cases h
   · rename_i rid _
