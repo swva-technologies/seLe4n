@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.156-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.37.157-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.28.0-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -155,7 +155,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 | 項目 | 値 |
 |------|-----|
-| **バージョン** | `0.37.156` |
+| **バージョン** | `0.37.157` |
 | **Lean ツールチェーン** | `v4.28.0` |
 | **本番 Lean コード行数** | 784 ファイルにわたる 757,714 行 |
 | **テスト Lean コード行数** | 74 テストスイートにわたる 97,159 行 |

@@ -1,3 +1,73 @@
+## v0.37.157 — The compiled kernel no longer carries the receive specification (WS-SX SX53.3)
+
+The receive path's third part, after the owner's ruling of 2026-12-15 that the
+compiled kernel must never fall back to a specification function. The
+reply-and-receive arm's receive leg now runs in place, the last compiled copy
+of the receive specification is deleted, and the specification, the
+specification dispatcher above it and every form only they reached are
+`noncomputable`: the compiler itself now refuses any compiled path to them.
+The test suites drive the compiled entry instead. No pin grows. Census rows
+983 → 969: fresh 961 → 889, boxed words 117 → 112 (bignum 6,806 unchanged);
+state holds 2,051 → 1,977; compiled-reach pins: suite-only kernel code
+1,436 → 1,347, unreached 2,581 → 2,576; image survivors 2,095 → 2,083 on each
+platform.
+
+- **Reply-and-receive's receive leg checks first and writes in place.** The
+  leg's refusal is read on the state it is handed (`replyRecvReceiveLegRefusal?`,
+  `receiveLegG_refusal`), then the return and the take are written
+  (`replyRecvReceiveLegPerform` over `endpointReceiveTakePerform` at the reply
+  leg's words). `replyRecvReceiveLegC_eq` proves the written leg equal to the
+  specification's staged leg with no assumption, and `@[csimp]` equations put
+  it in place at the staged leg and the short and long rendezvous arms. A
+  reserved reply id 0 is the receive with no reply object wherever the receive
+  succeeds (`endpointReceiveDualOnCore_reserved_ok`).
+- **One take for both receive legs.** The take and the five linked-caller
+  performs take the reply leg's words (whether this is a reply-receive's leg,
+  whether the pop returned a context, its holder, the reply's recorded
+  server); a plain receive passes `false` and is unchanged by `rfl`
+  (`receiveCallMidW_false`, `receiveOtherPostW_false`). The hand-off is stated
+  once for both legs (`receiveRendezvousHandoffG`).
+- **A refused post-receive donation reports the state the receive was
+  handed** (`receiveReturnSchedContext true stA tid`), not the half-written
+  receive's, so no part of a refused receive survives; the reply-receive
+  write set mirrors it.
+- **The fallback is deleted.** `endpointReceiveDualOnCoreImpl`, the
+  checks-first copies of the receive body and of the hand-off, and
+  `cleanupPreReceiveDonationMigratedChecked` go with their csimps; the kernel
+  runs the written clean-up (`cleanupPreReceiveDonationMigratedW`).
+- **An `@[inline]` body keeps the code it was lowered with.** The routed
+  reply-receive inlined `replyRecvAfterReplyRunR`, lowered before the staged
+  leg's csimp existed, so the kernel still reached the specification through
+  it. The route now takes its receive leg as an argument
+  (`replyRecvAfterReplyRunWith`), and its compiled copy over the written leg
+  (`replyRecvAfterReplyRunC`) replaces it by csimp.
+- **The specification is noncomputable.** `endpointReceiveDual` and its
+  checked and capability-carrying forms, `endpointReplyRecv` and its checked
+  form, every receive specification form, the specification dispatcher
+  (`syscallEntryChecked`, `dispatchWithCapChecked`,
+  `dispatchCapabilityOnlyChecked`, `schedLockSetForSyscall`) and every form
+  the compiled-reach gate then found reached by no root are proof-only. The small
+  receive readers they shared with the kernel are `@[inline]`.
+  `SpecificationDispatchUnreached` now checks that each receive
+  specification form has no compiled code and that each receive arm reaches
+  the in-place take.
+- **The suites drive the compiled entry.** Suites that ran the specification
+  dispatcher now run `syscallEntryCheckedK` through `StateBuilder` helpers
+  that stage the caller as current, write the decoded registers and IPC-buffer
+  words, and place capabilities at their root addresses; receives go through
+  `receiveTaking`, `receiveTakingChecked` and `receivedMessage?` (the compiled
+  receive delivers into registers). Expectations that changed because the
+  entry selects the operation by the invoked capability's type and label now
+  expect `invalidSyscallNumber` (seL4's IllegalOperation). Runtime asserts
+  over specification footprints and write sets are retired to the theorems
+  that state them; the kernel-error matrix keeps its 42 rows.
+- **The frozen receive runs the receive leg's priority hand-off**, as the live
+  receive does; the frozen-stack differential reads the live receive's
+  register delivery back as a pending message (`liveReceiveAsFrozen`).
+- `declassifySignalGeneralR` compiles under a higher heartbeat budget
+  (800,000): it now specialises the taint-word seeding itself, which the
+  specification dispatcher used to compile first.
+
 ## v0.37.156 — The receive arm no longer falls back to the specification (WS-SX SX53.3)
 
 The receive path's second part, after the owner's ruling of 2026-12-15 that

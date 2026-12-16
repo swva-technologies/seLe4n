@@ -294,7 +294,7 @@ private def censusPlantedInlined (executingCore : SeLe4n.Kernel.Concurrency.Core
 
 /-- A planted **direct** namer: a definition whose own value mentions a real
 footprint.  `namedBy` must contain it. -/
-private def censusPlantedNamer :
+private noncomputable def censusPlantedNamer :
     List (SeLe4n.Kernel.Concurrency.LockKey × SeLe4n.Kernel.Concurrency.AccessMode) :=
   SeLe4n.Kernel.schedLockSet_yieldOnCore SeLe4n.Kernel.Concurrency.bootCoreId
 
@@ -304,7 +304,7 @@ This is the pair that witnesses the walk's boundedness: a transitive closure
 would put the footprint in this definition's set, and "consumed" would then mean
 *reached* rather than *dispatched to*, so a footprint no arm names could be
 counted as acquired because some helper mentions it. -/
-private def censusPlantedIndirectNamer :
+private noncomputable def censusPlantedIndirectNamer :
     List (SeLe4n.Kernel.Concurrency.LockKey × SeLe4n.Kernel.Concurrency.AccessMode) :=
   censusPlantedNamer
 
