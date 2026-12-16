@@ -2100,7 +2100,7 @@ theorem entryDecode_none_entry_error (ctx : LabelingContext)
         simp only at h
         cases hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
             (threadOperationCode s tid layout regs) s tid layout regs regCount with
-        | error e => exact ⟨e, by simp [hRegs, hDec]⟩
+        | error e => exact ⟨decodeRefusalAnswer s tid layout regs e, by simp [hRegs, hDec]⟩
         | ok decoded =>
           rw [hDec] at h
           exact absurd h (by simp)

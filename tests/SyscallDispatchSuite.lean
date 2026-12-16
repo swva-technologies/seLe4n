@@ -2365,6 +2365,26 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
      | .error .invalidSyscallNumber => true
      | _ => false)
     "a configure invoked on a scheduling-context capability must be refused"
+  -- seL4's `handleInvocation` looks the extra capabilities up before
+  -- `decodeInvocation` refuses the label: one that does not resolve is the
+  -- send phase's capability fault at its address, not IllegalOperation.
+  let badExtra : Nat := 0xFFFF000000000000
+  expect "sd063_unselected_label_faults_on_its_extra_cap_first"
+    (match dispatchSyscallAsCurrent (decoded 0) caller bootCoreId (cfgSt badExtra) with
+     | .error (.failedLookup false _) => true
+     | _ => false)
+    "an unselected label naming an extra capability that does not resolve must fault on it"
+  expect "sd063_unselected_label_extra_cap_fault_is_send_phase_at_its_address"
+    (SeLe4n.Testing.syscallEntryLookupFault? harnessLabelingContext bootCoreId
+        (withDecodedRegisters (withCurrentOnCore (cfgSt badExtra) bootCoreId caller) caller
+          (decoded 0)) ==
+      some (.send, SeLe4n.CPtr.ofNat badExtra))
+    "the fault is raised in the send phase at the extra capability's address"
+  expect "sd063_unselected_label_with_resolving_caps_raises_no_fault"
+    ((SeLe4n.Testing.syscallEntryLookupFault? harnessLabelingContext bootCoreId
+        (withDecodedRegisters (withCurrentOnCore (cfgSt 0) bootCoreId caller) caller
+          (decoded 0))).isNone)
+    "once the extra capabilities resolve the label is refused, not faulted"
   expect "sd063_refused_configure_leaves_the_context"
     (!configured st scId)
     "the fixture's context starts unconfigured"

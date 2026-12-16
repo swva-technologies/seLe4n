@@ -40,6 +40,25 @@ so the entry builds no message info; none on a receive-phase syscall. -/
   syscallExtraCapCount sid
     ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3).toNat
 
+/-- **What a route the decode refuses answers**, read on the caller `tcb`
+the entry found: a label the invoked capability's type does not take is
+refused once the operand and the message's extra capabilities are looked up,
+as seL4's `handleInvocation` orders `lookupCapAndSlot` and `lookupExtraCaps`
+before `decodeInvocation` (`unselectedLabelAnswer`); a number naming no
+syscall and a message-info refusal answer as the decode does. -/
+@[inline] noncomputable def routedRefusalOf (st : SystemState) (tcb : TCB) (e : KernelError) :
+    KernelError :=
+  match e with
+  | .invalidSyscallNumber =>
+    if Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext
+        SeLe4n.arm64DefaultLayout.syscallNumReg) then
+      unselectedLabelAnswer st tcb (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord tcb.registerContext
+          SeLe4n.arm64DefaultLayout.capPtrReg))
+        (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+          SeLe4n.arm64DefaultLayout.msgInfoReg))
+    else .invalidSyscallNumber
+  | e => e
+
 /-- A routed frame's count is that of any decode of its frame. -/
 theorem routedExtraCapCount_of_msgInfo {st : SystemState} {tid : SeLe4n.ThreadId}
     {rf : SeLe4n.RegisterFile} {sid : SyscallId} {n : Nat}
@@ -295,8 +314,9 @@ noncomputable def syscallEntryCheckedR (ctx : LabelingContext)
         -- fifth argument: refused once its capability is found and checked.
         | .shortArgs sid capAddr => dispatchShortArgsCheckedR sid capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext) st
         -- A message-info word or a syscall number the decode refuses: refused
-        -- before any write.
-        | .refused e => .error (e, st)
+        -- before any write, a label nothing selects once the extra
+        -- capabilities are looked up (`routedRefusalOf`).
+        | .refused e => .error (routedRefusalOf st tcb e, st)
         | .viaDecode =>
           RefusalCarrying.ofKernel (syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32) st
       | some _ => .error (.illegalState, st)
@@ -2089,6 +2109,9 @@ theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
             st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 e hRefRegs
           simp only [RefusalCarrying.ofKernel, syscallEntryChecked, hCtx, hCur, hRegs, hD,
             Bool.false_eq_true, ↓reduceIte]
+          unfold routedRefusalOf decodeRefusalAnswer
+          rw [hObj, Syscall.isSome_ofWord?]
+          rfl
         · rfl
       · next o hNot hObj =>
         have hRegs : lookupThreadRegisterContext tid st = .error .illegalState := by
@@ -2470,7 +2493,7 @@ state or that is not the post-reply lookup's own failure, go to `kRes`, or to
 capability's own failed lookup (`receiveReplyFaults`); a refusal that is the
 failure of the receive capability's lookup on the state the reply step left
 goes to `kLook` at its address. -/
-def replyRecvAfterReplyOutcome {β : Type} (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult)
+noncomputable def replyRecvAfterReplyOutcome {β : Type} (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult)
     (gate : SyscallGate) (st : SystemState)
     (kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : SeLe4n.CPtr → KernelError → SystemState → β)
@@ -2741,12 +2764,57 @@ noncomputable def syscallEntryCheckedK {β : Type} (ctx : LabelingContext)
       | .shortArgs sid capAddr =>
         dispatchOperandCheckedK sid capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext) (shortArgsOperandArmR sid) st kGen kRes
           (kLook sid)
-      | .refused e => kGen (.error (e, st))
+      -- A label nothing selects: the operand and the extra capabilities
+      -- looked up first, a failed lookup faulting in the send phase at its
+      -- address, as seL4's `handleInvocation` faults before
+      -- `decodeInvocation` refuses the label (`labelOperandArmR`).
+      | .refused e =>
+        match e with
+        | .invalidSyscallNumber =>
+          if Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext
+              SeLe4n.arm64DefaultLayout.syscallNumReg) then
+            dispatchOperandCheckedK .send (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord
+                tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg)) tid executingCore
+              (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+                SeLe4n.arm64DefaultLayout.msgInfoReg))
+              (labelOperandArmR .send true) st kGen kRes (kLook .send)
+          else kGen (.error (.invalidSyscallNumber, st))
+        | e => kGen (.error (e, st))
       | .viaDecode =>
         kGen (RefusalCarrying.ofKernel
           (syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32) st)
     | some _ => kGen (.error (.illegalState, st))
     | none => kGen (.error (.objectNotFound, st))
+
+/-- **A label nothing selects, refused by the operand dispatch**: run on
+the operand and extra capabilities the caller's message names with the arm
+that refuses the label (`labelOperandArmR`), `dispatchOperandCheckedR` refuses
+as the specification does (`unselectedLabelAnswer`), in the state it was
+handed. -/
+theorem dispatchOperandCheckedR_unselected (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (xc : Nat) (st : SystemState) (tcb : TCB)
+    (hCur : st.scheduler.currentOnCore executingCore = some tid)
+    (hObj : st.getObject? tid.toObjId = some (.tcb tcb)) :
+    dispatchOperandCheckedR capAddr tid executingCore xc (labelOperandArmR .send true) st =
+      .error (unselectedLabelAnswer st tcb capAddr xc, st) := by
+  unfold dispatchOperandCheckedR unselectedLabelAnswer
+  simp only [(threadId_isEqSome_iff _ _).2 hCur, Bool.not_true, Bool.false_eq_true,
+    ↓reduceIte, hObj, lookupSlotK_eq]
+  cases lookupSlot tcb capAddr st with
+  | error f => simp only [LookupFault.ofWords_word]
+  | ok ref =>
+    dsimp only
+    cases extraCapsLookupFault? st tcb xc with
+    | some p => rfl
+    | none =>
+      dsimp only
+      cases SystemState.lookupSlotCap st ref with
+      | none => rfl
+      | some cap =>
+        simp only [capHeldNone]
+        by_cases hRes : capTargetsReservedKernelObject cap = true
+        · simp only [hRes, ↓reduceIte]
+        · simp only [hRes, Bool.false_eq_true, ↓reduceIte, labelOperandArmR]
 
 /-- The decode facts a capability fault reads: the caller current, its TCB, its
 saved frame's decode and its CSpace root, and what the continued entry handed
@@ -3231,6 +3299,41 @@ theorem replyRecvLong_entryOperandOutcome {β : Type} (ctx : LabelingContext)
       (replyRecvReplyAddr tcb.registerContext) (hFl := hFl) hCur hObj hDec rfl rfl hR
       (@receiveReplyAddr?_of_replyRecv' _ rfl))
 
+/-- **A label nothing selects, refused or faulted as an invocation is**: the
+entry accepts its labelling context, the caller is current and a thread, its
+decode refuses the operation code, and the number it trapped with names a
+syscall.  The entry then runs the operand
+dispatch of a send (`dispatchOperandCheckedK`) on the operand `x0` names and
+the extra capabilities the message names, its arm refusing the label
+(`labelOperandArmR`): a failed lookup is handed to `kLook` in the send phase,
+as seL4's `handleInvocation` faults on `lookupCapAndSlot` and
+`lookupExtraCaps` before `decodeInvocation` refuses the label; and the
+specification refuses as that dispatch does. -/
+def UnselectedLabelOutcome {β : Type} (ctx : LabelingContext)
+    (executingCore : Concurrency.CoreId) (st : SystemState)
+    (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
+    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) (result : β) : Prop :=
+  ∃ tid tcb,
+    isInsecureDefaultContext ctx = false ∧
+    st.scheduler.currentOnCore executingCore = some tid ∧
+    st.getObject? tid.toObjId = some (.tcb tcb) ∧
+    SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+      (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
+      SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .error .invalidSyscallNumber ∧
+    Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext
+      SeLe4n.arm64DefaultLayout.syscallNumReg) = true ∧
+    result = dispatchOperandCheckedK .send (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord
+        tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg)) tid executingCore
+      (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+        SeLe4n.arm64DefaultLayout.msgInfoReg))
+      (labelOperandArmR .send true) st kGen kRes (kLook .send) ∧
+    syscallEntryCheckedR ctx executingCore st =
+      dispatchOperandCheckedR (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord
+        tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg)) tid executingCore
+      (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+        SeLe4n.arm64DefaultLayout.msgInfoReg))
+      (labelOperandArmR .send true) st
+
 /-- **What `syscallEntryCheckedK` hands on**: `syscallEntryCheckedR`'s result to
 `kGen`, or, on a call routed to an operand dispatch whose caller's TCB, decode
 and CSpace root were found, the outcome `EntryOperandOutcome` names. -/
@@ -3243,6 +3346,8 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
       EntryOperandOutcome ctx executingCore st kRes kLook
         (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
       ReplyRecvAfterReplyOutcome ctx executingCore st kRes kLook
+        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
+      UnselectedLabelOutcome ctx executingCore st kGen kRes kLook
         (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) := by
   by_cases hCtx : isInsecureDefaultContext ctx = true
   · exact .inl (by simp only [syscallEntryCheckedK, syscallEntryCheckedR, hCtx, ↓reduceIte])
@@ -3333,8 +3438,8 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReplyRecv
           st tid _ _ 32 capAddr msgInfo hRt
       subst hCap hMI
-      exact .inr (replyRecv_entryOperandOutcome ctx executingCore st kGen kRes kLook tid tcb decoded
-        hCtx hCur hObj hRt hDec hSid hRegs hReply)
+      exact .inr ((replyRecv_entryOperandOutcome ctx executingCore st kGen kRes kLook tid tcb decoded
+        hCtx hCur hObj hRt hDec hSid hRegs hReply).imp_right Or.inl)
     | invoke sid capAddr =>
       refine Or.imp_right Or.inl ?_
       obtain ⟨decoded, hDec, hSid, hRI, hCap, -⟩ :=
@@ -3505,8 +3610,8 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
               ↓reduceIte, SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq, hR0]
             rfl)
     | replyRecvLong capAddr msgInfo =>
-      exact .inr (replyRecvLong_entryOperandOutcome ctx executingCore st kGen kRes kLook tid tcb
-        capAddr msgInfo hCtx hCur hObj hRt)
+      exact .inr ((replyRecvLong_entryOperandOutcome ctx executingCore st kGen kRes kLook tid tcb
+        capAddr msgInfo hCtx hCur hObj hRt).imp_right Or.inl)
     | transferring sid capAddr msgInfo =>
       refine Or.imp_right Or.inl ?_
       have hNRs : syscallNamesReply sid = false := by
@@ -3628,10 +3733,35 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
           · exact syscallNamesReply_of_routedOverflowOne h) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
-    | yield | viaDecode | refused _ =>
+    | yield | viaDecode =>
       refine Or.imp_right Or.inl ?_
       exact .inl (by simp only [syscallEntryCheckedK, syscallEntryCheckedR, hCtx, hCur, hObj,
         hRt, Bool.false_eq_true, ↓reduceIte])
+    | refused e =>
+      have hR : syscallEntryCheckedR ctx executingCore st = .error (routedRefusalOf st tcb e, st) := by
+        simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
+      by_cases hE : e = .invalidSyscallNumber
+      · subst hE
+        by_cases hS : Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext
+            SeLe4n.arm64DefaultLayout.syscallNumReg) = true
+        · refine .inr (.inr (.inr ⟨tid, tcb, Bool.eq_false_iff.2 hCtx, hCur, hObj,
+            SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedRefused
+              st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 _ hRt, hS, ?_, ?_⟩))
+          · simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, hS, Bool.false_eq_true,
+              ↓reduceIte]
+          · rw [hR, dispatchOperandCheckedR_unselected _ _ _ _ _ tcb hCur hObj]
+            simp only [routedRefusalOf, if_pos hS]
+        · refine .inl ?_
+          rw [hR]
+          simp only [syscallEntryCheckedK, routedRefusalOf, hCtx, hCur, hObj, hRt, hS,
+            Bool.false_eq_true, ↓reduceIte]
+      · refine .inl ?_
+        have hRO : routedRefusalOf st tcb e = e := by
+          unfold routedRefusalOf; split
+          · exact absurd rfl hE
+          · rfl
+        rw [hR, hRO]
+        simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
 
 
 /-- `syscallEntryCheckedK_spec` with the report told apart: a result handed to
@@ -3648,6 +3778,8 @@ theorem syscallEntryCheckedK_spec_fixedReport {β : Type} (ctx : LabelingContext
       EntryOperandOutcome ctx executingCore st kRes kLook
         (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
       ReplyRecvAfterReplyOutcome ctx executingCore st kRes kLook
+        (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) ∨
+      UnselectedLabelOutcome ctx executingCore st kGen kRes kLook
         (syscallEntryCheckedK ctx executingCore st kGen kRes kLook) := by
   by_cases hFix : cancelReceiveBusyReply ctx executingCore st = st
   · exact (syscallEntryCheckedK_spec ctx executingCore st kGen kRes kLook).imp_left
@@ -3683,11 +3815,11 @@ theorem syscallEntryCheckedK_spec_fixedReport {β : Type} (ctx : LabelingContext
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReplyRecv
           st tid _ _ 32 capAddr msgInfo hRt
       subst hCap hMI
-      exact replyRecv_entryOperandOutcome ctx executingCore st kGen kRes kLook tid tcb decoded
-        hCtx hCur hObj hRt hDec hSid hRegs hReply
+      exact (replyRecv_entryOperandOutcome ctx executingCore st kGen kRes kLook tid tcb decoded
+        hCtx hCur hObj hRt hDec hSid hRegs hReply).imp_right Or.inl
     · next capAddr msgInfo hRt =>
-      exact replyRecvLong_entryOperandOutcome ctx executingCore st kGen kRes kLook tid tcb capAddr
-        msgInfo hCtx hCur hObj hRt
+      exact (replyRecvLong_entryOperandOutcome ctx executingCore st kGen kRes kLook tid tcb capAddr
+        msgInfo hCtx hCur hObj hRt).imp_right Or.inl
     · exact absurd rfl hFix
   · exact absurd rfl hFix
 

@@ -1358,4 +1358,101 @@ theorem registerRoutedSyscall_code_of_replyRecv {opCode : Nat} {layout : Syscall
   · exact (registerRoutedSyscall_code h).2.2.2.2.2.2.1 _ _ rfl
   · exact (registerRoutedSyscall_code h).2.2.2.2.2.2.2.1 _ _ rfl
 
+/-- The overflow words' merge never refuses: a slot that does not read
+clamps the message to its inline words. -/
+theorem mergeOverflowWords_ok (st : SystemState) (tid : ThreadId) (base : SyscallDecodeResult) :
+    ∃ d, mergeOverflowWords st tid base = .ok d := by
+  unfold mergeOverflowWords
+  split
+  · dsimp only
+    split <;> exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
+/-- **A decode's refusal is the entry's refused route**: every other route
+names a frame the decode accepts (`decodeSyscallArgsFromState_of_routedRefused`
+is the converse). -/
+theorem registerRoutedSyscall_of_decodeError (st : SystemState) (tid : ThreadId)
+    (regs : RegisterFile) (e : KernelError)
+    (hD : decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout regs 32 = .error e) :
+    registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout regs 32 = .refused e := by
+  have hOk : ∀ d, decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout regs 32 ≠
+      .ok d := fun d h => by rw [h] at hD; cases hD
+  have hMerge : ∀ b, decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout regs 32 ≠
+      mergeOverflowWords st tid b := fun b h => by
+    obtain ⟨d, hd⟩ := mergeOverflowWords_ok st tid b
+    exact hOk d (h.trans hd)
+  cases hR : registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout regs 32 with
+  | signal c =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedSignal (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | wait c =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedWait (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | yield =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedYield (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | send c m =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedSend (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | call c m =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedCall (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | reply c m =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedReply (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | receive c r a =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedReceive (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | replyRecv c m =>
+    obtain ⟨d, h, -⟩ :=
+      decodeSyscallArgsFromState_of_routedReplyRecv (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | invoke sid c =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedInvoke (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | audited sid c =>
+    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedAudited (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | overflowOne sid c =>
+    obtain ⟨-, _, -, h⟩ :=
+      decodeSyscallArgsFromState_of_routedOverflowOne (st := st) (tid := tid) (h := hR)
+    rw [h] at hD
+    split at hD <;> cases hD
+  | sendLong c m =>
+    obtain ⟨-, -, -, h⟩ :=
+      decodeSyscallArgsFromState_of_routedSendLong (st := st) (tid := tid) (h := hR)
+    exact absurd h (hMerge _)
+  | callLong c m =>
+    obtain ⟨-, -, -, h⟩ :=
+      decodeSyscallArgsFromState_of_routedCallLong (st := st) (tid := tid) (h := hR)
+    exact absurd h (hMerge _)
+  | replyLong c m =>
+    obtain ⟨-, -, h⟩ :=
+      decodeSyscallArgsFromState_of_routedReplyLong (st := st) (tid := tid) (h := hR)
+    exact absurd h (hMerge _)
+  | replyRecvLong c m =>
+    obtain ⟨-, -, h⟩ :=
+      decodeSyscallArgsFromState_of_routedReplyRecvLong (st := st) (tid := tid) (h := hR)
+    exact absurd h (hMerge _)
+  | transferring sid c m =>
+    obtain ⟨-, -, -, hIn, hPast⟩ :=
+      decodeSyscallArgsFromState_of_routedTransferring (st := st) (tid := tid) (h := hR)
+    by_cases hL : m.length ≤ SeLe4n.arm64DefaultLayout.msgRegs.size
+    · exact absurd (hIn hL) (hOk _)
+    · exact absurd (hPast (by omega)) (hMerge _)
+  | overflowed sid c len =>
+    obtain ⟨_, -, -, -, -, -, h⟩ :=
+      decodeSyscallArgsFromState_of_routedOverflowed (st := st) (tid := tid) (h := hR)
+    exact absurd h (hMerge _)
+  | shortArgs sid c =>
+    obtain ⟨d, h, -⟩ :=
+      decodeSyscallArgsFromState_of_routedShortArgs (st := st) (tid := tid) (h := hR)
+    exact absurd h (hOk d)
+  | refused e' =>
+    have hE := decodeSyscallArgsFromState_of_routedRefused st tid _ _ _ e' hR
+    rw [hE] at hD
+    cases hD
+    rfl
+  | viaDecode => exact absurd hR (registerRoutedSyscall_viaDecode regs)
+
 end SeLe4n.Kernel.Architecture.RegisterDecode

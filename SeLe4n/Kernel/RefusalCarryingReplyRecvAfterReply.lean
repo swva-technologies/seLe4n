@@ -105,7 +105,7 @@ runs the reply step and reads the receive capability on the state it left
 
 /-- **A reply-receive whose reply answers and whose receive capability the
 entry refuses**: the caller's gate and the reply it answers, or `none`. -/
-def replyRecvRefusedOnEntry? (ctx : LabelingContext) (decoded : SyscallDecodeResult)
+noncomputable def replyRecvRefusedOnEntry? (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (st : SystemState) :
     Option (SyscallGate × SeLe4n.ReplyId × SeLe4n.ThreadId × Option SeLe4n.Badge × Bool) :=
   match st.getObject? tid.toObjId with
@@ -329,7 +329,7 @@ reply** (WS-SX SX36.1): the decode is a reply-receive whose reply answers and
 whose receive capability the entry refuses (`replyRecvRefusedOnEntry?`), so the
 lookup the capability fault reads ran on the state the reply step left, not on
 the entry's. -/
-def replyRecvLooksUpAfterReply (ctx : LabelingContext) (decoded : SyscallDecodeResult)
+noncomputable def replyRecvLooksUpAfterReply (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (st : SystemState) : Bool :=
   if decoded.syscallId = .replyRecv then (replyRecvRefusedOnEntry? ctx decoded tid st).isSome
   else false

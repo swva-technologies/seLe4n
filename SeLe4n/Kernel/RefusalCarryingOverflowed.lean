@@ -123,6 +123,21 @@ before any argument word. -/
         else if cap.admitsRight (syscallRequiredRight sid) then .error (.truncatedMessage, st)
         else .error (syscallMissingRightError sid, st)
 
+/-- The arm behind the operand check of a five-word invocation short of its
+arguments (`shortArgsOperandArmR`), or, when `unselected`, of an invocation
+whose label the invoked capability's type does not take: refused
+`.invalidSyscallNumber` (seL4's `IllegalOperation`) once the operand is found
+and holds a capability and the extra capabilities are looked up, as seL4's
+`handleInvocation` runs `lookupCapAndSlot` and `lookupExtraCaps` before
+`decodeInvocation` refuses the label. -/
+@[inline] def labelOperandArmR (sid : SyscallId) (unselected : Bool) :
+    Option Capability → RefusalCarrying Unit :=
+  fun operand st =>
+    if unselected then .error (.invalidSyscallNumber, st) else shortArgsOperandArmR sid operand st
+
+@[simp] theorem labelOperandArmR_false (sid : SyscallId) :
+    labelOperandArmR sid false = shortArgsOperandArmR sid := rfl
+
 /-- `dispatchSyscallChecked` for an invocation whose message is shorter than its
 arguments (`dispatchShortArgsCheckedR_eq`). -/
 @[inline] def dispatchShortArgsCheckedR (sid : SyscallId) (capAddr : SeLe4n.CPtr)

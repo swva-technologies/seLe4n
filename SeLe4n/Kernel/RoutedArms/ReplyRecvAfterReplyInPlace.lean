@@ -33,7 +33,7 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
 whether the operand's lookup passed there -- asked before the route runs
 (`entryLookupOk`), so the route is handed the state with nothing else holding
 it (`replyRecvAfterReplyOutcome_eq_of`). -/
-@[inline] def replyRecvAfterReplyOutcomeOf {β : Type} (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def replyRecvAfterReplyOutcomeOf {β : Type} (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (gate : SyscallGate) (entryLookupOk : Bool)
     (kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
     (kLook : SeLe4n.CPtr → KernelError → SystemState → β)

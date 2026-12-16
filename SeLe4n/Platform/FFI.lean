@@ -3168,6 +3168,33 @@ theorem capFaultReceivePhase?_none_iff_records_or_capabilityFree (sid : SyscallI
       (decide (refusalSeamClass sid = .records) || decide (sid = .yield)) := by
   cases sid <;> rfl
 
+/-- **The capability fault a label nothing selects raises**, the decode
+having refused the operation code `e`: seL4's `handleInvocation` finds the
+operand (`lookupCapAndSlot`) and looks the message's extra capabilities up
+(`lookupExtraCaps`) before `decodeInvocation` refuses the label, and a lookup
+that fails there is a capability fault in the send phase at the address
+whose lookup failed (`syscallOperandLookup` of a send), raised when it fails
+with the very error the entry returned.  Only a number that names a syscall
+looks anything up (one that names none is seL4's `UnknownSyscall`, which the
+HAL raises before the entry), and only under a labelling context the entry
+accepts. -/
+def unselectedLabelFault (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) (e ke : KernelError) :
+    Option Fault :=
+  match e with
+  | .invalidSyscallNumber =>
+    if !isInsecureDefaultContext ctx &&
+        Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext layout.syscallNumReg) then
+      match syscallOperandLookup .send
+          { callerId := tid, cspaceRootCap := tcb.spaceCells[0],
+            capAddr := SeLe4n.CPtr.ofWord (SeLe4n.readRegWord tcb.registerContext layout.capPtrReg),
+            requiredRight := syscallRequiredRight .send }
+          (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext layout.msgInfoReg)) st with
+      | .error (a, e') => if e' = ke then some (.capFault a.word false e'.capFaultLookup) else none
+      | .ok _ => none
+    else none
+  | _ => none
+
 /-- **The capability fault a refusal raises, its lookups read where they
 ran** (WS-SX SX4, SX6.1): the decode, the operand's resolution and, on a
 syscall that does not receive on its capability, its extra capabilities'
@@ -3178,14 +3205,14 @@ capability's lookup on the state the refusal hands back, `s`, from that state's
 own CSpace root, which is where the receive re-reads it once its busy reply's
 cancel is committed (`replyLookupRefusal`).  A refusal that writes nothing
 before it hands back `st` itself (`syscallCapFaultOf`). -/
-def syscallCapFaultAt (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout) (st s : SystemState)
+noncomputable def syscallCapFaultAt (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout) (st s : SystemState)
     (tid : SeLe4n.ThreadId) (ke : KernelError) : Option Fault :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>
     match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
         (threadOperationCode st tid layout tcb.registerContext)
         st tid layout tcb.registerContext 32 with
-    | .error _ => none
+    | .error e => unselectedLabelFault ctx layout st tid tcb e ke
     | .ok decoded =>
       match capFaultReceivePhase? decoded.syscallId with
       | none => none
@@ -3255,7 +3282,7 @@ failure (`receiveReplyFaults`) is raised as the capability fault at the reply
 capability's address, in the receive phase, with its lookup fault, as
 `lookupReply` raises it (`resolveRecvReplyId_failedLookup`,
 `resolveReplyRecvReply_failedLookup`). -/
-def syscallCapFaultOf (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
+noncomputable def syscallCapFaultOf (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
     (tid : SeLe4n.ThreadId) (ke : KernelError) : Option Fault :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>
@@ -3355,13 +3382,29 @@ theorem receiveReplyFaults_internal (gate : SyscallGate) (decoded : SyscallDecod
 /-- **An internal code raises no capability fault** (WS-SX SX53.3 part 2): a
 preempted or stuck delete is answered at the seam, never delivered to a fault
 handler. -/
+theorem unselectedLabelFault_internal (ctx : LabelingContext)
+    (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) (e : KernelError) {ke : KernelError} (hI : ke.isInternal = true) :
+    unselectedLabelFault ctx layout st tid tcb e ke = none := by
+  unfold unselectedLabelFault
+  split
+  · split
+    · split
+      · next a e' hL =>
+        have hE := syscallOperandLookup_error_not_internal hL
+        have hNe : e' ≠ ke := fun h => by rw [h, hI] at hE; cases hE
+        simp [hNe]
+      · rfl
+    · rfl
+  · rfl
+
 theorem syscallCapFaultAt_internal (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
     (st s : SystemState) (tid : SeLe4n.ThreadId) {ke : KernelError} (hI : ke.isInternal = true) :
     syscallCapFaultAt ctx layout st s tid ke = none := by
   unfold syscallCapFaultAt
   split
   · split
-    · rfl
+    · exact unselectedLabelFault_internal _ _ _ _ _ _ hI
     · split
       · rfl
       · dsimp only
@@ -3401,22 +3444,35 @@ theorem syscallCapFaultOf_internal (layout : SeLe4n.SyscallRegisterLayout) (st :
   · rfl
 
 /-- **The decision on a refusal that reports the state it was handed** is
-`syscallCapFaultOf`'s: the post-reply lookup a reply-receive's fault reads
+`syscallCapFaultOf`'s, unless the caller's label is one nothing selects
+(`unselectedLabelFault`, whose lookups the entry hands on as it runs them):
+the post-reply lookup a reply-receive's fault reads
 (`replyRecvLooksUpAfterReply`) then runs on that same state. -/
 theorem syscallCapFaultAt_self (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
-    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) :
+    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError)
+    (hU : ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) →
+      SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+        (threadOperationCode st tid layout tcb.registerContext)
+        st tid layout tcb.registerContext 32 = .error .invalidSyscallNumber →
+      (!isInsecureDefaultContext ctx &&
+        Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext layout.syscallNumReg)) = false) :
     syscallCapFaultAt ctx layout st st tid ke = syscallCapFaultOf layout st tid ke := by
   unfold syscallCapFaultAt syscallCapFaultOf
-  cases st.getObject? tid.toObjId with
+  cases hObj : st.getObject? tid.toObjId with
   | none => rfl
   | some o =>
     cases o <;> try rfl
     rename_i tcb
     dsimp only
-    cases SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+    cases hD : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
         (threadOperationCode st tid layout tcb.registerContext)
         st tid layout tcb.registerContext 32 with
-    | error _ => rfl
+    | error e =>
+      dsimp only
+      unfold unselectedLabelFault
+      split
+      · simp only [hU tcb hObj hD, Bool.false_eq_true, ↓reduceIte]
+      · rfl
     | ok decoded =>
       dsimp only
       cases capFaultReceivePhase? decoded.syscallId with
@@ -3837,7 +3893,7 @@ theorem writeFfiRegistersToTcb_scheduler
 /-- WS-ZA ZA6.31: a refusal of the entry, handed on as the specification hands
 it on: a refusal `syscallCapFaultOf` reads as a capability fault to `onFault`,
 any other refusal to `onRefuse`, a committed state to `onOk`. -/
-@[inline] def syscallRefusalOutcome {β : Type} (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def syscallRefusalOutcome {β : Type} (tid : SeLe4n.ThreadId)
     (onFault : SystemState → Fault → β) (onRefuse : KernelError → SystemState → β)
     (onOk : SystemState → β) (r : Except (KernelError × SystemState) (Unit × SystemState)) : β :=
   match r with
@@ -3851,7 +3907,7 @@ any other refusal to `onRefuse`, a committed state to `onOk`. -/
 fault it raises read where each lookup ran (`syscallCapFaultAt`, `st` the state
 the entry was handed): a capability fault to `onFault`, any other refusal to
 `onRefuse`, a committed state to `onOk`. -/
-@[inline] def syscallRefusalOutcomeAt {β : Type} (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def syscallRefusalOutcomeAt {β : Type} (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (st : SystemState)
     (onFault : SystemState → Fault → β) (onRefuse : KernelError → SystemState → β)
     (onOk : SystemState → β) (r : Except (KernelError × SystemState) (Unit × SystemState)) : β :=
@@ -3964,6 +4020,85 @@ theorem syscallEntryCheckedK_outcome_eq_afterReply {β : Type} (ctx : LabelingCo
         | none => rfl
         | some p => obtain ⟨ra, lf⟩ := p; simp only [hLO]; rfl
 
+/-- **A label nothing selects, delivered as the specification decides**: the
+entry runs a send's operand dispatch on the caller's operand and extra
+capabilities (`syscallEntryCheckedK`), so a lookup it finds failing is the
+send-phase capability fault `unselectedLabelFault` decides, raised from the
+words the entry already has, and any other refusal is returned. -/
+theorem syscallEntryCheckedK_outcome_eq_unselected {β : Type} (ctx : LabelingContext)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState)
+    (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (hCur : st.scheduler.currentOnCore executingCore = some tid)
+    (hObj : st.getObject? tid.toObjId = some (.tcb tcb))
+    (hCtx : isInsecureDefaultContext ctx = false)
+    (hD : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+      (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
+      SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .error .invalidSyscallNumber)
+    (hW : Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext
+      SeLe4n.arm64DefaultLayout.syscallNumReg) = true)
+    (onFault : SystemState → Fault → β) (onRefuse : KernelError → SystemState → β)
+    (onOk : SystemState → β) (onLookupFault : SystemState → UInt64 → Bool → KernelError → β)
+    (hF : ∀ s w b e, onLookupFault s w b e = onFault s (.capFault w b e.capFaultLookup)) :
+    syscallEntryCheckedK ctx executingCore st (syscallRefusalOutcome tid onFault onRefuse onOk)
+        (syscallArmOutcome onRefuse onOk) (syscallLookupOutcome onLookupFault onRefuse) =
+      syscallRefusalOutcomeAt ctx tid st onFault onRefuse onOk
+        (syscallEntryCheckedR ctx executingCore st) := by
+  have hRt := SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall_of_decodeError
+    st tid _ _ hD
+  have hK : syscallEntryCheckedK ctx executingCore st
+      (syscallRefusalOutcome tid onFault onRefuse onOk) (syscallArmOutcome onRefuse onOk)
+      (syscallLookupOutcome onLookupFault onRefuse) =
+      dispatchOperandCheckedK .send (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord
+          tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg)) tid executingCore
+        (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+          SeLe4n.arm64DefaultLayout.msgInfoReg))
+        (labelOperandArmR .send true) st (syscallRefusalOutcome tid onFault onRefuse onOk)
+        (syscallArmOutcome onRefuse onOk) (syscallLookupOutcome onLookupFault onRefuse .send) := by
+    simp only [syscallEntryCheckedK, hCtx, hCur, hObj, hRt, hW, Bool.false_eq_true, ↓reduceIte]
+  have hRD := dispatchOperandCheckedR_unselected (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord
+      tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg)) tid executingCore
+    (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+      SeLe4n.arm64DefaultLayout.msgInfoReg)) st tcb hCur hObj
+  have hR : syscallEntryCheckedR ctx executingCore st =
+      dispatchOperandCheckedR (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord
+          tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg)) tid executingCore
+        (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+          SeLe4n.arm64DefaultLayout.msgInfoReg)) (labelOperandArmR .send true) st := by
+    rw [hRD]
+    simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte,
+      routedRefusalOf, hW]
+  rw [hK, hR]
+  rcases dispatchOperandCheckedK_spec .send (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord
+      tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg)) tid executingCore
+    (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+      SeLe4n.arm64DefaultLayout.msgInfoReg)) (labelOperandArmR .send true) st
+    (syscallRefusalOutcome tid onFault onRefuse onOk) (syscallArmOutcome onRefuse onOk)
+    (syscallLookupOutcome onLookupFault onRefuse .send) (syscallRequiredRight .send) with
+    ⟨-, hNo⟩ | ⟨tcb', hObj', h⟩
+  · exact absurd hObj (hNo tcb hCur)
+  rw [hObj] at hObj'
+  cases hObj'
+  rcases h with ⟨hK2, hNe⟩ | ⟨a, e, s, hK2, hE, hL⟩
+  · rw [hK2, hRD]
+    have hNone : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout st st tid
+        (unselectedLabelAnswer st tcb (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord
+          tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg))
+          (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
+            SeLe4n.arm64DefaultLayout.msgInfoReg))) = none := by
+      unfold syscallCapFaultAt unselectedLabelFault
+      simp only [hObj, hD, hCtx, hW, Bool.not_false, Bool.and_self, ↓reduceIte]
+      split
+      · next a e hG =>
+        simp only [hNe _ _ hRD a e hG, ↓reduceIte]
+      · rfl
+    simp only [syscallArmOutcome, syscallRefusalOutcomeAt, hNone]
+  · rw [hK2]
+    rw [hRD] at hE
+    cases hE
+    simp only [syscallLookupOutcome, syscallRefusalOutcomeAt, capFaultReceivePhase?, hF]
+    unfold syscallCapFaultAt unselectedLabelFault
+    simp only [hObj, hD, hCtx, hW, Bool.not_false, Bool.and_self, ↓reduceIte, hL, hRD]
+
 /-- WS-ZA ZA6.31: **the entry's lookup reused.**  Running the entry as
 `syscallEntryCheckedK`, with a failed operand resolution delivered from the
 words the entry already holds, is the specification's handling of
@@ -3984,10 +4119,29 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
   have hState : ∀ ke s, syscallEntryCheckedR ctx executingCore st = .error (ke, s) →
       ke.isInternal = false → s = cancelReceiveBusyReply ctx executingCore st := fun ke s hE hI =>
     ((syscallEntryCheckedR_agrees ctx executingCore st).error_of_not_internal hE hI).2
+  -- a label nothing selects runs a send's operand dispatch
+  by_cases hU : ∃ tcb, st.getObject? tid.toObjId = some (.tcb tcb) ∧
+      SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+        (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext)
+        st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .error .invalidSyscallNumber ∧
+      (!isInsecureDefaultContext ctx && Syscall.wordNames (SeLe4n.readRegWord
+        tcb.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg)) = true
+  · obtain ⟨tcb, hObj, hD, hS⟩ := hU
+    rw [Bool.and_eq_true, Bool.not_eq_true'] at hS
+    exact syscallEntryCheckedK_outcome_eq_unselected ctx executingCore st tid tcb hCur hObj
+      hS.1 hD hS.2 onFault onRefuse onOk onLookupFault hF
+  have hNotU : ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) →
+      SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
+        (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext)
+        st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .error .invalidSyscallNumber →
+      (!isInsecureDefaultContext ctx && Syscall.wordNames (SeLe4n.readRegWord
+        tcb.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg)) = false :=
+    fun tcb hObj hD => Bool.eq_false_iff.2 (fun h => hU ⟨tcb, hObj, hD, h⟩)
   rcases syscallEntryCheckedK_spec_fixedReport ctx executingCore st
       (syscallRefusalOutcome tid onFault onRefuse onOk) (syscallArmOutcome onRefuse onOk)
       (syscallLookupOutcome onLookupFault onRefuse) with
-    ⟨h, hFix⟩ | ⟨tid', tcb, decoded, hCur', hObj, hDec, hFl, h⟩ | hA
+    ⟨h, hFix⟩ | ⟨tid', tcb, decoded, hCur', hObj, hDec, hFl, h⟩ | hA |
+      ⟨tidU, tcbU, hCtxU, hCurU, hObjU, hDecU, hSU, -, -⟩
   · rw [h]
     cases hR : syscallEntryCheckedR ctx executingCore st with
     | ok v => obtain ⟨⟨⟩, st'⟩ := v; rfl
@@ -3996,12 +4150,17 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
       cases hI : ke.isInternal
       · have hs : s = st := (hState ke s hR hI).trans hFix
         subst hs
-        simp only [syscallRefusalOutcome, syscallRefusalOutcomeAt, syscallCapFaultAt_self]
+        simp only [syscallRefusalOutcome, syscallRefusalOutcomeAt,
+          syscallCapFaultAt_self _ _ _ _ _ hNotU]
       · simp only [syscallRefusalOutcome, syscallRefusalOutcomeAt,
           syscallCapFaultOf_internal _ _ _ hI, syscallCapFaultAt_internal _ _ _ _ _ hI]
   rotate_left
   · exact syscallEntryCheckedK_outcome_eq_afterReply ctx executingCore st tid hCur onFault onRefuse
       onOk onLookupFault hF _ hA
+  · -- a label nothing selects took the first case
+    rw [hCur] at hCurU
+    cases hCurU
+    exact absurd ⟨tcbU, hObjU, hDecU, by rw [hCtxU, hSU]; rfl⟩ hU
   rw [hCur] at hCur'
   cases hCur'
   rcases h with ⟨hK, hNe⟩ | ⟨a, e, s, hK, hE, hRes⟩ | ⟨ke, s, replyAddr, lf, hK, hE, hNe, hRF⟩

@@ -519,6 +519,15 @@ and the entry agrees with it on every route (`syscallEntryCheckedR_agrees`). -/
   SeLe4n.Kernel.syscallEntryCheckedK ctx core st (fun r => r.mapError Prod.fst)
     (fun r => r.mapError Prod.fst) (fun _ _ e _ => .error e)
 
+/-- `syscallEntryCompiled`'s failed lookups, told apart: the syscall whose
+phase the entry delivers the capability fault in and the address whose lookup
+failed, or none where the entry returned or refused without a lookup failing. -/
+@[noinline] def syscallEntryLookupFault? (ctx : SeLe4n.Kernel.LabelingContext)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
+    Option (SyscallId × SeLe4n.CPtr) :=
+  SeLe4n.Kernel.syscallEntryCheckedK ctx core st (fun _ => none) (fun _ => none)
+    (fun sid a _ _ => some (sid, a))
+
 /-- The caller's registers as a user sets them to issue `decoded`: the operand
 in `x0`, the message-info word carrying the operation's label in `x1`, the
 inline message words in `x2`..`x5`, the reply capability in `x6` and the seL4

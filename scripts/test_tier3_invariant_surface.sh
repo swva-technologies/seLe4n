@@ -6445,7 +6445,7 @@ run_check "INVARIANT" rg -n '^fn handler_routing_status\(' rust/sele4n-hal/build
 run_check "INVARIANT" rg -n '^fn verify_handler_routing_scanner\(\)' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n '^    verify_handler_routing_scanner\(\);' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n -U 'words\[\.\.31\]\.copy_from_slice\(&frame\.gprs\);\n\s+words\[31\] = frame\.sp_el0;\n\s+words\[32\] = frame\.elr_el1;\n\s+words\[33\] = frame\.spsr_el1;' rust/sele4n-hal/src/trap.rs
-run_check "INVARIANT" rg -n '^def syscallCapFaultOf($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^noncomputable def syscallCapFaultOf($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^def capFaultReceivePhase\?' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem capFaultReceivePhase\?_none_iff_records' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^noncomputable def deliverSyscallCapFault($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean

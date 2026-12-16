@@ -58,6 +58,11 @@ continuations are compiled once. -/
   | some tid =>
     match st.getObject? tid.toObjId with
     | some (.tcb tcb) =>
+      -- one call of the short-arguments arm, shared by the short route and
+      -- a label nothing selects
+      let shortArm := fun (sid : SyscallId) (w : UInt64) (unselected : Bool) =>
+        finish sid w (shortArgsRoutedArm executingCore tid sid w
+          (routedExtraCapCount sid tcb.registerContext) st unselected)
       match hRt : SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall
               (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext)
               SeLe4n.arm64DefaultLayout tcb.registerContext 32 with
@@ -111,8 +116,18 @@ continuations are compiled once. -/
         finish sid capAddr.word
           (overflowedRoutedArm ctx executingCore tid sid capAddr.word (routedExtraCapCount sid tcb.registerContext) len st)
       | .shortArgs sid capAddr =>
-        finish sid capAddr.word (shortArgsRoutedArm executingCore tid sid capAddr.word (routedExtraCapCount sid tcb.registerContext) st)
-      | .refused e => finish .yield 0 (entryReportGeneral (.error (e, st)))
+        shortArm sid capAddr.word false
+      -- a label nothing selects: its operand and extra capabilities looked up
+      -- as a send's, then the label refused (`syscallEntryCheckedK`)
+      | .refused e =>
+        match e with
+        | .invalidSyscallNumber =>
+          if Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext
+              SeLe4n.arm64DefaultLayout.syscallNumReg) then
+            shortArm .send (SeLe4n.readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.capPtrReg)
+              true
+          else finish .yield 0 (entryReportGeneral (.error (.invalidSyscallNumber, st)))
+        | e => finish .yield 0 (entryReportGeneral (.error (e, st)))
       | .viaDecode =>
         absurd hRt (SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall_viaDecode _)
     | some _ => finish .yield 0 (entryReportGeneral (.error (.illegalState, st)))
@@ -432,8 +447,20 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
       simp only [shortArgsRoutedArm, dispatchOperandCheckedKW_report,
         finish_operand finish kGen kRes kLook hG hR hL hRL]; rfl
     next e hRt =>
-      rw [hRt]; symm
-      simp only [hG]
+      simp only [hRt]; symm
+      by_cases hE : e = .invalidSyscallNumber
+      · subst hE
+        dsimp only
+        split
+        · simp only [shortArgsRoutedArm, dispatchOperandCheckedKW_report,
+            finish_operand finish kGen kRes kLook hG hR hL hRL]
+          rfl
+        · simp only [hG]
+      · split
+        · exact absurd rfl hE
+        · split
+          · exact absurd rfl hE
+          · simp only [hG]
     next hRt =>
       exact absurd hRt (Architecture.RegisterDecode.registerRoutedSyscall_viaDecode _)
   | _ => simp only [hG]
