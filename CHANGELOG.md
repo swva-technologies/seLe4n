@@ -9,7 +9,8 @@ flow gates therefore hold no closure, and every arm-to-gate alias hold goes.
 State holds 1,977 → 1,264 (797 → 573 entries). Census: fresh 889 → 841,
 boxed words 112 → 107, bignum 6,806 → 6,502, indirect 241 → 44, closure
 25 → 26 (one declassify-signal row, below). Compiled-reach suite-only pin
-1,347 → 1,365; unreached 2,574 unchanged.
+1,347 → 1,365; unreached 2,574 unchanged; image survivors 2,081 → 2,088
+on each platform (the same suite-only specifications and table builders).
 
 - **Send arm.** `endpointSendCheckedArmR` gates the flow first and writes
   every shape in place (`SendWritten.lean`: writable checks, the pop and
