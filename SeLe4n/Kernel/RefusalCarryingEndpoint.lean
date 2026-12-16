@@ -30,6 +30,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallDonatingInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReplyLegFrame
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveReturnRefusal
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveCleanupWritten
+import SeLe4n.Kernel.IPC.CrossCore.ReceivePostCommute
 
 /-!
 # The endpoint syscalls, refusing in the state they were refused in
@@ -576,16 +577,18 @@ theorem receiveTakeCaps_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (∃ summary : CapTransferSummary, summary.capInfo = 0 ∧
       endpointReceiveDualWithCapsOnCore endpointId receiver replyId
         core st = (S4, .ok (s, summary, W.2))) ∧
-      applyReceiveRendezvousHandoff S4 receiver s core = .ok S4 ∧
+      rendezvousDequeuedCall S4 s = false ∧
       Architecture.stageDeliveredMessage S4
           receiver 0 =
         performReceiveDelivered st endpointId s sTcb.queueNextCode receiver core
           f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 := by
   intro P W S4 f
-  obtain ⟨hTake, h2, h3⟩ := receiveTake_delivered_of_message_ok st S0 endpointId ep receiver
+  obtain ⟨hTake, -, h3⟩ := receiveTake_delivered_of_message_ok st S0 endpointId ep receiver
     replyId core s d0 sTcb len sgi0 hE hH hT hNC hD
     hS.2
-  refine ⟨?_, h2, h3⟩
+  obtain ⟨-, hDQ, -⟩ := receiveTake_ok_take st S0 endpointId ep receiver replyId core s d0
+    sTcb sgi0 hE hH hT hNC hD
+  refine ⟨?_, hDQ, h3⟩
   have hSnd : receiveRendezvousSender? st endpointId = some s := by
     simp only [receiveRendezvousSender?, (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE,
       Option.bind_some, hH]
@@ -640,7 +643,7 @@ theorem receiveTakeCapsTransfer_delivered (st : SystemState) (endpointId : SeLe4
     ∃ (summary : CapTransferSummary) (st'' : SystemState),
       endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
         (st'', .ok (s, summary, W.2)) ∧
-      applyReceiveRendezvousHandoff st'' receiver s core = .ok st'' ∧
+      rendezvousDequeuedCall st'' s = false ∧
       Architecture.stageDeliveredMessage st''
           receiver summary.capInfo =
         performTakeCapsDelivered st endpointId s sTcb.queueNextCode receiver core
@@ -694,7 +697,6 @@ theorem receiveTakeCapsTransfer_delivered (st : SystemState) (endpointId : SeLe4
     rfl
   · have hK0 : KeepsBindings S4 S4 := KeepsBindings.refl S4
     have hK := receiveTransferCaps_keepsBindings _ _ _ hK0 hTr
-    apply applyReceiveRendezvousHandoff_of_no_call
     exact rendezvousDequeuedCall_of_keepsBindings hK s
       hDQ
   · rw [stageDeliveredMessage_holdMessage_caps _ _ _ _
@@ -787,21 +789,27 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
     (hNC : callerLinksReply sTcb true = true)
     (hDNL : callLendsNothing st receiver sTcb = true)
     {scId : SeLe4n.SchedContextId} {donorHome doneeHome : Concurrency.CoreId}
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
     (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0)))
     (hS : BlockedSenderCaps st endpointId s sTcb len) :
     ∃ (summary : CapTransferSummary) (st'' : SystemState),
       endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
         (st'', .ok (s, summary, none)) ∧
-      applyReceiveRendezvousHandoff st'' receiver s core =
-        .ok (applyReceiverPipHandoff st'' receiver core) ∧
-      Architecture.stageDeliveredMessage (applyReceiverPipHandoff st'' receiver core) receiver summary.capInfo =
+      receiveRendezvousHandoffG rr dn holder rs st'' receiver s core =
+        .ok (PriorityInheritance.propagatePipChainCrossCore
+          (receiveCallMidW rr dn holder rs st'' s receiver scId donorHome doneeHome core false)
+          receiver core).1 ∧
+      Architecture.stageDeliveredMessage (PriorityInheritance.propagatePipChainCrossCore
+          (receiveCallMidW rr dn holder rs st'' s receiver scId donorHome doneeHome core false)
+          receiver core).1
+        receiver summary.capInfo =
         performCallTakeCapsLending st endpointId s sTcb.queueNextCode receiver rid
           scId donorHome doneeHome core
           SeLe4n.arm64DefaultLayout sTcb.registerContext len
           (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
           sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
           rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false
-        false false receiver receiver := by
+        rr dn holder rs := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
   have hDN : callDonatesNothing sTcb rt = true := by
@@ -863,13 +871,11 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
         simp [donationOfBindings, SchedContextBinding.scId?]
     have hNone := callDonationSchedContext?_none_of_sameSchedContextBindings
       hK.sameSchedContextBindings s receiver hNone0
-    unfold applyReceiveRendezvousHandoff
-    rw [applyReceiveRendezvousDonation_of_no_donation _ receiver s sv rv hsv hrv hNone]
-    simp only [hCall, ↓reduceIte]
+    exact receiveRendezvousHandoffG_call_nothing_ok hsv hrv hCall hNone scId donorHome doneeHome
   · obtain ⟨x'', hx'', hxI''⟩ := propagatePipChainCrossCore_ipcStateCarried _ receiver core
       s x' ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hx')
-    unfold applyReceiverPipHandoff
-    rw [propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
+    rw [receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
+      propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
       stageDeliveredMessage_holdMessage_caps _ _ _ _
         (by rw [hMsg, Architecture.regMessageBody_size]
             simp only [Architecture.regMessageLength]
@@ -877,10 +883,11 @@ theorem receiveCallTakeCapsTransfer_delivered (st : SystemState) (endpointId : S
             omega),
       hMsg, TCB.ipcBadgeView_eq_opt, returnFrameOfMessage_regMessageBody_caps]
     unfold performCallTakeCapsLending
-    simp only [receiveCallMidW_false, Bool.false_eq_true, ↓reduceIte]
     have hK := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
       endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
-      (fun i Y => finishCallCaps i Y receiver core SeLe4n.arm64DefaultLayout sTcb.registerContext
+      (fun i Y => finishCallCaps i
+        (receiveCallMidW rr dn holder rs Y s receiver scId donorHome doneeHome core false)
+        receiver core SeLe4n.arm64DefaultLayout sTcb.registerContext
         len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
     simp only at hK
     rw [hK, hA.frameCapRequestOf, hA.capTargetOf, hTY]
@@ -927,7 +934,8 @@ theorem receiveCallTakeCapsDonating_delivered_ok (st S1 S2 : SystemState)
     (hS : BlockedSenderCaps st endpointId s sTcb len)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
-    (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
+    (h2 : receiveRendezvousHandoffG rr dn holder rs S1 receiver d core = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performCallTakeCapsLending st endpointId s sTcb.queueNextCode receiver rid
         ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) core
@@ -935,7 +943,7 @@ theorem receiveCallTakeCapsDonating_delivered_ok (st S1 S2 : SystemState)
         (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
         sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
         rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true
-        false false receiver receiver := by
+        rr dn holder rs := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
   have hDN : callDonatesNothing sTcb rt = false := by
@@ -1001,38 +1009,25 @@ theorem receiveCallTakeCapsDonating_delivered_ok (st S1 S2 : SystemState)
     simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRT, hTs,
       Option.map_some]
     exact donationOfBindings_of_lends hDN
-  unfold applyReceiveRendezvousHandoff at h2
-  rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall] at h2
-  simp only [hCall, ↓reduceIte] at h2
-  split at h2
-  · cases h2
-  · rename_i Y hY
-    have e2 := Except.ok.inj h2
-    subst e2
-    have hYe := applyRendezvousCallDonation_ok_lend hDonId hY
-    subst hYe
-    rw [hAff, hAff]
-    unfold applyReceiverPipHandoff
-    rw [donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ hRS,
-      migrateSchedContextReplenishment_mapTcbInPlace,
-      propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
-      stageDeliveredMessage_holdMessage_caps _ _ _ _
-        (by rw [hMsg, Architecture.regMessageBody_size]
-            simp only [Architecture.regMessageLength]
-            have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
-            omega),
-      hMsg, TCB.ipcBadgeView_eq_opt, returnFrameOfMessage_regMessageBody_caps]
-    unfold performCallTakeCapsLending
-    simp only [receiveCallMidW_false, ↓reduceIte]
-    have hKk := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
-      endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
-      (fun i Y => finishCallCaps i (migrateSchedContextReplenishment (donateSchedContextInPlace Y
-        s receiver ⟨sTcb.scBindingScCode⟩) ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
-        (determineTargetCore st receiver)) receiver core SeLe4n.arm64DefaultLayout
-        sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-    simp only at hKk
-    rw [hKk, hA.frameCapRequestOf, hA.capTargetOf, hTY]
-    rfl
+  obtain rfl := receiveRendezvousHandoffG_call_lend hCall hDonId h2
+  rw [hAff, hAff]
+  rw [receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
+    propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
+    stageDeliveredMessage_holdMessage_caps _ _ _ _
+      (by rw [hMsg, Architecture.regMessageBody_size]
+          simp only [Architecture.regMessageLength]
+          have : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+          omega),
+    hMsg, TCB.ipcBadgeView_eq_opt, returnFrameOfMessage_regMessageBody_caps]
+  unfold performCallTakeCapsLending
+  have hKk := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
+    endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
+    (fun i Y => finishCallCaps i (receiveCallMidW rr dn holder rs Y s receiver ⟨sTcb.scBindingScCode⟩
+      (determineTargetCore st s) (determineTargetCore st receiver) core true) receiver core SeLe4n.arm64DefaultLayout
+      sTcb.registerContext len (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+  simp only at hKk
+  rw [hKk, hA.frameCapRequestOf, hA.capTargetOf, hTY]
+  rfl
 
 /-- **The take of a blocked capability-carrying send of more than four words
 that transfers, delivered**: as `receiveTakeCapsTransfer_delivered`, the
@@ -1062,7 +1057,7 @@ theorem receiveTakeCapsTransferLong_delivered (st : SystemState) (endpointId : S
     ∃ (summary : CapTransferSummary) (st'' : SystemState),
       endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
         (st'', .ok (s, summary, W.2)) ∧
-      applyReceiveRendezvousHandoff st'' receiver s core = .ok st'' ∧
+      rendezvousDequeuedCall st'' s = false ∧
       Architecture.stageDeliveredMessage st''
           receiver summary.capInfo =
         performTakeCapsDeliveredLong st endpointId s sTcb.queueNextCode receiver core mi.length
@@ -1121,7 +1116,6 @@ theorem receiveTakeCapsTransferLong_delivered (st : SystemState) (endpointId : S
         (blockedSenderMessage P s sTcb))) (W.1.updateTcb receiver (callReceiverTcb
         (blockedSenderMessage P s sTcb))) := KeepsBindings.refl _
     have hK := receiveTransferCaps_keepsBindings _ _ _ hK0 hTr
-    apply applyReceiveRendezvousHandoff_of_no_call
     exact rendezvousDequeuedCall_of_keepsBindings hK s
       hDQ
   · have hKY : KeepsBindings (W.1.updateTcb receiver receiverReady) Y1 :=
@@ -1207,6 +1201,7 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
     (hNC : callerLinksReply sTcb true = true)
     (hDNL : callLendsNothing st receiver sTcb = true)
     {scId : SeLe4n.SchedContextId} {donorHome doneeHome : Concurrency.CoreId}
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
     (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0)))
     {sid : SyscallId}
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
@@ -1219,16 +1214,21 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
     ∃ (summary : CapTransferSummary) (st'' : SystemState),
       endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
         (st'', .ok (s, summary, none)) ∧
-      applyReceiveRendezvousHandoff st'' receiver s core =
-        .ok (applyReceiverPipHandoff st'' receiver core) ∧
-      Architecture.stageDeliveredMessage (applyReceiverPipHandoff st'' receiver core) receiver summary.capInfo =
+      receiveRendezvousHandoffG rr dn holder rs st'' receiver s core =
+        .ok (PriorityInheritance.propagatePipChainCrossCore
+          (receiveCallMidW rr dn holder rs st'' s receiver scId donorHome doneeHome core false)
+          receiver core).1 ∧
+      Architecture.stageDeliveredMessage (PriorityInheritance.propagatePipChainCrossCore
+          (receiveCallMidW rr dn holder rs st'' s receiver scId donorHome doneeHome core false)
+          receiver core).1
+        receiver summary.capInfo =
         performCallTakeCapsLendingLong st endpointId s sTcb.queueNextCode receiver rid
           scId donorHome doneeHome core
           SeLe4n.arm64DefaultLayout sTcb.registerContext mi.length
           (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
           sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
           rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] false
-        false false receiver receiver := by
+        rr dn holder rs := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
   have hDN : callDonatesNothing sTcb rt = true := by
@@ -1296,26 +1296,28 @@ theorem receiveCallTakeCapsTransferLong_delivered (st : SystemState)
         simp [donationOfBindings, SchedContextBinding.scId?]
     have hNone := callDonationSchedContext?_none_of_sameSchedContextBindings
       hK.sameSchedContextBindings s receiver hNone0
-    unfold applyReceiveRendezvousHandoff
-    rw [applyReceiveRendezvousDonation_of_no_donation _ receiver s sv rv hsv hrv hNone]
-    simp only [hCall, ↓reduceIte]
+    exact receiveRendezvousHandoffG_call_nothing_ok hsv hrv hCall hNone scId donorHome doneeHome
   · obtain ⟨x'', hx'', hxI''⟩ := propagatePipChainCrossCore_ipcStateCarried _ receiver core
       s x' ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hx')
-    unfold applyReceiverPipHandoff
     have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
-    have hAZ : ipcWordReadsAgree (PriorityInheritance.propagatePipChainCrossCore Y1 receiver core).1
-        (storePopHead st endpointId false s sTcb.queueNext) :=
-      (ipcBufferReadsAgree_propagatePipChainCrossCore Y1 receiver core).words.trans
-        ((ipcWordReadsAgree_receiveTransferCaps _ _ _ hTY).trans (hA.trans hAP.symm).words)
-    rw [propagatePipChainCrossCore_msg _ _ _ _ _ _ _, hMsg, TCB.ipcBadgeView_eq_opt,
+    have hAZ : ipcWordReadsAgree (PriorityInheritance.propagatePipChainCrossCore
+        (receiveCallMidW rr dn holder rs Y1 s receiver scId donorHome doneeHome core false)
+        receiver core).1 (storePopHead st endpointId false s sTcb.queueNext) :=
+      (ipcBufferReadsAgree_propagatePipChainCrossCore _ receiver core).words.trans
+        ((receiveCallMidW_noLend_bufferReadsAgree rr dn holder rs Y1 s receiver scId donorHome
+          doneeHome core).words.trans
+        ((ipcWordReadsAgree_receiveTransferCaps _ _ _ hTY).trans (hA.trans hAP.symm).words))
+    rw [receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
+      propagatePipChainCrossCore_msg _ _ _ _ _ _ _, hMsg, TCB.ipcBadgeView_eq_opt,
       ← deliverLongCapsFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
         mi.length _ _ summary.capInfo hAZ hSz
         (by omega)]
     unfold performCallTakeCapsLendingLong
-    simp only [receiveCallMidW_false, Bool.false_eq_true, ↓reduceIte]
     have hK := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
       endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
-      (fun i Y => finishCallCapsLong i Y receiver core SeLe4n.arm64DefaultLayout
+      (fun i Y => finishCallCapsLong i
+        (receiveCallMidW rr dn holder rs Y s receiver scId donorHome doneeHome core false)
+        receiver core SeLe4n.arm64DefaultLayout
         sTcb.registerContext mi.length s (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
     simp only at hK
     rw [hK, hA.frameCapRequestOf, hA.capTargetOf, hTY]
@@ -1348,7 +1350,8 @@ theorem receiveCallTakeCapsDonatingLong_delivered_ok (st S1 S2 : SystemState)
     (hF : sTcb.ipcFaultSend = false)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
-    (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
+    (h2 : receiveRendezvousHandoffG rr dn holder rs S1 receiver d core = .ok S2) :
     Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
       performCallTakeCapsLendingLong st endpointId s sTcb.queueNextCode receiver rid
         ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s) (determineTargetCore st receiver) core
@@ -1356,7 +1359,7 @@ theorem receiveCallTakeCapsDonatingLong_delivered_ok (st S1 S2 : SystemState)
         (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.spaceCells[2] sTcb.ipcBuffer
         sTcb.spaceCells[0] (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0)
         rt.spaceCells[2] rt.ipcBuffer rt.spaceCells[0] true
-        false false receiver receiver := by
+        rr dn holder rs := by
   obtain ⟨hTake, hIpc, hBs, hBr, hSRes, hRRes, hRS⟩ := receiveCallTake_ok_take st S0 endpointId ep
     receiver rid core s d0 sTcb sgi0 hE hH hT hNC hD
   have hDN : callDonatesNothing sTcb rt = false := by
@@ -1428,44 +1431,30 @@ theorem receiveCallTakeCapsDonatingLong_delivered_ok (st S1 S2 : SystemState)
     simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRT, hTs,
       Option.map_some]
     exact donationOfBindings_of_lends hDN
-  unfold applyReceiveRendezvousHandoff at h2
-  rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall] at h2
-  simp only [hCall, ↓reduceIte] at h2
-  split at h2
-  · cases h2
-  · rename_i Y hY
-    have e2 := Except.ok.inj h2
-    subst e2
-    have hYe := applyRendezvousCallDonation_ok_lend hDonId hY
-    subst hYe
-    rw [hAff, hAff]
-    unfold applyReceiverPipHandoff
-    have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
-    have hAZ : ipcWordReadsAgree (PriorityInheritance.propagatePipChainCrossCore
-        (migrateSchedContextReplenishment (donateSchedContextInPlace Y1 s receiver
-          ⟨sTcb.scBindingScCode⟩) ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
-          (determineTargetCore st receiver)) receiver core).1
-        (storePopHead st endpointId false s sTcb.queueNext) :=
-      (ipcBufferReadsAgree_propagatePipChainCrossCore _ receiver core).words.trans
-        ((ipcBufferReadsAgree_migrateDonateInPlace Y1 s receiver _ _ _).words.trans
-        ((ipcWordReadsAgree_receiveTransferCaps _ _ _ hTY).trans (hA.trans hAP.symm).words))
-    rw [donateSchedContextInPlace_msg _ _ _ _ _ _ _ _ hRS,
-      migrateSchedContextReplenishment_mapTcbInPlace,
-      propagatePipChainCrossCore_msg _ _ _ _ _ _ _, hMsg, TCB.ipcBadgeView_eq_opt,
-      ← deliverLongCapsFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
-        mi.length _ _ summary'.capInfo hAZ hSz
-        (by omega)]
-    unfold performCallTakeCapsLendingLong
-    simp only [receiveCallMidW_false, ↓reduceIte]
-    have hKk := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
-      endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
-      (fun i Y => finishCallCapsLong i (migrateSchedContextReplenishment (donateSchedContextInPlace Y
-        s receiver ⟨sTcb.scBindingScCode⟩) ⟨sTcb.scBindingScCode⟩ (determineTargetCore st s)
-        (determineTargetCore st receiver)) receiver core SeLe4n.arm64DefaultLayout
-        sTcb.registerContext mi.length s (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
-    simp only at hKk
-    rw [hKk, hA.frameCapRequestOf, hA.capTargetOf, hTY]
-    rfl
+  obtain rfl := receiveRendezvousHandoffG_call_lend hCall hDonId h2
+  rw [hAff, hAff]
+  have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+  have hAZ : ipcWordReadsAgree (PriorityInheritance.propagatePipChainCrossCore
+      (receiveCallMidW rr dn holder rs Y1 s receiver ⟨sTcb.scBindingScCode⟩
+        (determineTargetCore st s) (determineTargetCore st receiver) core true) receiver core).1
+      (storePopHead st endpointId false s sTcb.queueNext) :=
+    (ipcBufferReadsAgree_propagatePipChainCrossCore _ receiver core).words.trans
+      ((receiveCallMidW_bufferReadsAgree rr dn holder rs Y1 s receiver _ _ _ core true).words.trans
+      ((ipcWordReadsAgree_receiveTransferCaps _ _ _ hTY).trans (hA.trans hAP.symm).words))
+  rw [receiveCallMidW_msg _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hRS,
+    propagatePipChainCrossCore_msg _ _ _ _ _ _ _, hMsg, TCB.ipcBadgeView_eq_opt,
+    ← deliverLongCapsFrame_eq _ _ receiver s SeLe4n.arm64DefaultLayout sTcb.registerContext
+      mi.length _ _ summary'.capInfo hAZ hSz
+      (by omega)]
+  unfold performCallTakeCapsLendingLong
+  have hKk := capTransferK_eq (storeReceiveCallReady st endpointId s sTcb.queueNextCode receiver rid)
+    endpointId sTcb (if sTcb.ipcCanGrant then routedExtraCaps sTcb.registerContext else 0) rt
+    (fun i Y => finishCallCapsLong i (receiveCallMidW rr dn holder rs Y s receiver ⟨sTcb.scBindingScCode⟩
+      (determineTargetCore st s) (determineTargetCore st receiver) core true) receiver core SeLe4n.arm64DefaultLayout
+      sTcb.registerContext mi.length s (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged)
+  simp only at hKk
+  rw [hKk, hA.frameCapRequestOf, hA.capTargetOf, hTY]
+  rfl
 
 /-- **The no-link take of a blocked capability-carrying call that transfers,
 delivered**: under `receiveCallNoLinkTakesInPlace`, the WithCaps receive takes
@@ -1489,7 +1478,7 @@ theorem receiveCallNoLinkTakeCapsTransfer_delivered (st : SystemState)
     ∃ (summary : CapTransferSummary) (st'' : SystemState),
       endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
         (st'', .ok (s, summary, none)) ∧
-      applyReceiveRendezvousHandoff st'' receiver s core = .ok st'' ∧
+      rendezvousDequeuedCall st'' s = false ∧
       Architecture.stageDeliveredMessage st'' receiver summary.capInfo =
         performCallNoLinkTakeCapsDelivered st endpointId s sTcb.queueNextCode receiver
           SeLe4n.arm64DefaultLayout len
@@ -1544,7 +1533,6 @@ theorem receiveCallNoLinkTakeCapsTransfer_delivered (st : SystemState)
         (TCB.inactiveAfterCall true))).updateTcb receiver receiverReady).mapTcbInPlace receiver
           (holdMessage (blockedSenderMessage P s sTcb)))
     have hK := receiveTransferCaps_keepsBindings _ _ _ hK0 hTr
-    apply applyReceiveRendezvousHandoff_of_no_call
     exact rendezvousDequeuedCall_of_keepsBindings hK s hDq
   · rw [stageDeliveredMessage_holdMessage_caps _ _ _ _
         (by rw [hMsg, Architecture.regMessageBody_size]
@@ -1619,7 +1607,7 @@ theorem receiveCallNoLinkTakeCapsTransferLong_delivered (st : SystemState)
     ∃ (summary : CapTransferSummary) (st'' : SystemState),
       endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
         (st'', .ok (s, summary, none)) ∧
-      applyReceiveRendezvousHandoff st'' receiver s core = .ok st'' ∧
+      rendezvousDequeuedCall st'' s = false ∧
       Architecture.stageDeliveredMessage st'' receiver summary.capInfo =
         performCallNoLinkTakeCapsDeliveredLong st endpointId s sTcb.queueNextCode receiver
           mi.length (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged
@@ -1678,7 +1666,6 @@ theorem receiveCallNoLinkTakeCapsTransferLong_delivered (st : SystemState)
         (TCB.inactiveAfterCall true))).updateTcb receiver receiverReady).mapTcbInPlace receiver
           (holdMessage (blockedSenderMessage P s sTcb)))
     have hK := receiveTransferCaps_keepsBindings _ _ _ hK0 hTr
-    apply applyReceiveRendezvousHandoff_of_no_call
     exact rendezvousDequeuedCall_of_keepsBindings hK s hDq
   · have hKY : KeepsBindings ((((P.updateTcb s receiverReady).updateTcb s (TCB.inactiveAfterCall true))).updateTcb
         receiver receiverReady) Y1 :=
@@ -5123,6 +5110,33 @@ noncomputable def endpointReceiveRendezvousR (epId : SeLe4n.ObjId) (tid : SeLe4n
                 summary.capInfo)
       | (_, .error e) => .error (e, st)
 
+/-- **The rendezvous of a receive or of a reply-receive's receive leg**: as
+`endpointReceiveRendezvousR`, with the specification's hand-off generalised over
+the leg's words (`receiveRendezvousHandoffG`): on a reply-receive's leg (`rr`)
+the holder of the context the reply's pop returned (`dn`) is taken off its core
+and the chain walks from the reply's recorded server `rs`. -/
+noncomputable def endpointReceiveRendezvousGR (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+  fun st =>
+      match endpointReceiveDualWithCapsOnCoreCode epId tid replyCode
+      executingCore st with
+      | (st', .ok (dequeued, summary, _sgi)) =>
+          match receiveRendezvousHandoffG rr dn holder rs st' tid dequeued executingCore with
+          | .error e => .error (e, st)
+          | .ok stDon =>
+              .ok ((), Architecture.stageDeliveredMessage
+                stDon tid
+                summary.capInfo)
+      | (_, .error e) => .error (e, st)
+
+/-- On a plain receive the general rendezvous is the receive's. -/
+theorem endpointReceiveRendezvousGR_false (dn : Bool) (holder rs : SeLe4n.ThreadId)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (executingCore : Concurrency.CoreId) :
+    endpointReceiveRendezvousGR false dn holder rs epId tid replyCode executingCore =
+      endpointReceiveRendezvousR epId tid replyCode executingCore := rfl
+
 /-- **A caller is linked to the reply or to none**: a sender blocked by a call
 (`senderNotCaller` false) whose receive does not link it is linked to no
 reply. -/
@@ -5513,10 +5527,11 @@ theorem endpointReceiveTakeG_rel {β₁ β₂ : Type} (R : β₁ → β₂ → P
 specification's WithCaps receive succeeds only where its bare receive did. -/
 theorem endpointReceiveRendezvousR_ok_dual {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
     {replyCode : Nat} {executingCore : Concurrency.CoreId} {st S : SystemState} {u : Unit}
-    (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, S)) :
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
+    (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st = .ok (u, S)) :
     ∃ S0 d0 sgi0, endpointReceiveDualOnCore epId tid (SeLe4n.ReplyId.ofLinkCode replyCode)
       executingCore st = (S0, .ok (d0, sgi0)) := by
-  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
+  unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
     endpointReceiveDualWithCapsOnCore at h
   dsimp only at h
   split at h
@@ -5566,9 +5581,10 @@ since it is left blocked. -/
 theorem receiveBlockW_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {replyCode : Nat}
     {core : Concurrency.CoreId} {st s : SystemState} {u : Unit} {ep : Endpoint}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = none)
-    (h : endpointReceiveRendezvousR epId tid replyCode core st = .ok (u, s)) :
-    s = receiveBlockW st epId tid replyCode core := by
-  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
+    (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode core st = .ok (u, s)) :
+    s = receiveOtherPostW rr dn holder rs core (receiveBlockW st epId tid replyCode core) := by
+  unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
   split at h
   · rename_i S1 d summary sgi h1
     split at h
@@ -5592,14 +5608,15 @@ theorem receiveBlockW_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {reply
           rw [show lookupTcb S0 tid = some t from by
             simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]; exact hT]
           simp only [hB]
-        rw [applyReceiveRendezvousHandoff_of_no_call _ _ _ _ hNoCall] at h2
+        rw [receiveRendezvousHandoffG_of_no_call _ _ _ _ _ _ _ _ hNoCall] at h2
         have e5 := Except.ok.inj h2
         subst S2
         have hStage : Architecture.stageDeliveredMessage S0 tid
             ({ results := #[] } : CapTransferSummary).capInfo = S0 := by
           unfold Architecture.stageDeliveredMessage
           simp only [hT, hB, reduceCtorEq, ↓reduceIte]
-        rw [hStage, hS0, SeLe4n.ReplyId.linkCode_ofLinkCode]
+        rw [← stageDeliveredMessage_receiveOtherPostW, hStage, hS0,
+          SeLe4n.ReplyId.linkCode_ofLinkCode]
         have hTail : receiveQueueTailCode stC epId = ep'.recvTailCode := by
           simp only [receiveQueueTailCode, hE']
         unfold receiveBlockW
@@ -5622,9 +5639,10 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
     {s : SeLe4n.ThreadId} {sTcb : TCB} {len : Nat} {u : Unit} {S : SystemState}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
     (hT : st.getTcb? s = some sTcb) (hS : BlockedSenderShort st epId s sTcb len)
-    (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, S)) :
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
+    (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st = .ok (u, S)) :
     endpointReceiveTakeShortG (β := Except (KernelError × SystemState) (Unit × SystemState)) (fun s => .ok ((), s)) epId tid replyCode
-        executingCore false false tid tid st s sTcb len = .ok (u, S) := by
+        executingCore rr dn holder rs st s sTcb len = .ok (u, S) := by
   have hRx : ∃ rt, st.getTcb? tid = some rt := by
     obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
     exact receiveDual_ok_receiverTcb hEp hH hD
@@ -5632,20 +5650,20 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
   have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
   have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
   unfold endpointReceiveTakeShortG
-  dsimp (config := { zeta := false }) only [receiveOtherPostW_false]
   split
   · next hNC =>
     rw [h]
-    unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+    unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
     split at h
     · rename_i S1 d summary sgi h1
       split at h
       · cases h
       · rename_i S2 h2
         cases h
+        obtain ⟨hDQ, hEq⟩ := receiveTake_delivered_ok st S1 epId ep tid _ executingCore s d sTcb len
+            summary sgi hE hH hT' hNC hS h1
         rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
-          receiveTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d sTcb len
-            summary sgi hE hH hT' hNC hS h1 h2]
+          stage_handoffG_of_no_call _ hDQ h2, hEq]
     · cases h
   · split
     · next rid hRid =>
@@ -5655,7 +5673,7 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
         split
         · next hDN =>
           rw [h]
-          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
           rw [hRid] at h
           split at h
           · rename_i S1 d summary sgi h1
@@ -5668,7 +5686,7 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
           · cases h
         · next hDL =>
           rw [h]
-          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
           rw [hRid] at h
           split at h
           · rename_i S1 d summary sgi h1
@@ -5681,29 +5699,31 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
           · cases h
       · next hG =>
         rw [h]
-        unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+        unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
         split at h
         · rename_i S1 d summary sgi h1
           split at h
           · cases h
           · rename_i S2 h2
             cases h
+            obtain ⟨hDQ, hEq⟩ := receiveCallNoLinkTake_delivered_ok st S1 epId ep tid _ executingCore s d
+                sTcb len summary sgi hE hH hT' (by rw [hRid]; exact callerLinksNoReply_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›) (by simpa using hG)) hS h1
             rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
-              receiveCallNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d
-                sTcb len summary sgi hE hH hT' (by rw [hRid]; exact callerLinksNoReply_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›) (by simpa using hG)) hS h1 h2]
+              stage_handoffG_of_no_call _ hDQ h2, hEq]
         · cases h
     · next hRid =>
       rw [h]
-      unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+      unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
       split at h
       · rename_i S1 d summary sgi h1
         split at h
         · cases h
         · rename_i S2 h2
           cases h
+          obtain ⟨hDQ, hEq⟩ := receiveCallNoLinkTake_delivered_ok st S1 epId ep tid _ executingCore s d
+              sTcb len summary sgi hE hH hT' (by rw [hRid]; exact callerLinksNoReply_false_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›)) hS h1
           rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt,
-            receiveCallNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d
-              sTcb len summary sgi hE hH hT' (by rw [hRid]; exact callerLinksNoReply_false_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›)) hS h1 h2]
+            stage_handoffG_of_no_call _ hDQ h2, hEq]
       · cases h
 
 /-- **The long take of a rendezvous that succeeds is the specification's**:
@@ -5722,9 +5742,10 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
       (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
         SeLe4n.arm64DefaultLayout sTcb.registerContext 32 = .callLong capAddr mi)
     (hF : sTcb.ipcFaultSend = false) (hOk : overflowWordsRead st s = true)
-    (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, S)) :
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
+    (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st = .ok (u, S)) :
     endpointReceiveTakeLongG (β := Except (KernelError × SystemState) (Unit × SystemState)) (fun s => .ok ((), s)) epId tid replyCode
-        executingCore false false tid tid st s sTcb mi.length = .ok (u, S) := by
+        executingCore rr dn holder rs st s sTcb mi.length = .ok (u, S) := by
   have hMax := (routedLong_length hR).2
   have hn : mi.length - 4 ≤ Architecture.IpcBufferRead.maxOverflowSlots := by
     have h116 : Architecture.IpcBufferRead.maxOverflowSlots = 116 := rfl
@@ -5738,19 +5759,19 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
   have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
   have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
   unfold endpointReceiveTakeLongG
-  dsimp (config := { zeta := false }) only [receiveOtherPostW_false]
   split
   · next hNC =>
     rw [h]
-    unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+    unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
     split at h
     · rename_i S1 d summary sgi h1
       split at h
       · cases h
       · rename_i S2 h2
         cases h
-        rw [receiveTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore s d sTcb
-          capAddr mi summary sgi hE hH hT' hNC hR hRead hF h1 h2]
+        obtain ⟨hDQ, hEq⟩ := receiveTakeLong_delivered_ok st S1 epId ep tid _ executingCore s d sTcb
+          capAddr mi summary sgi hE hH hT' hNC hR hRead hF h1
+        rw [stage_handoffG_of_no_call _ hDQ h2, hEq]
     · cases h
   · split
     · next rid hRid =>
@@ -5760,7 +5781,7 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
         split
         · next hDN =>
           rw [h]
-          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
           rw [hRid] at h
           split at h
           · rename_i S1 d summary sgi h1
@@ -5773,7 +5794,7 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
           · cases h
         · next hDL =>
           rw [h]
-          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+          unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
           rw [hRid] at h
           split at h
           · rename_i S1 d summary sgi h1
@@ -5787,29 +5808,29 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
           · cases h
       · next hG =>
         rw [h]
-        unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+        unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
         split at h
         · rename_i S1 d summary sgi h1
           split at h
           · cases h
           · rename_i S2 h2
             cases h
-            rw [receiveCallNoLinkTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore
-              s d sTcb capAddr mi summary sgi hE hH hT' (by rw [hRid]; exact callerLinksNoReply_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›) (by simpa using hG)) hF hR hRead
-              h1 h2]
+            obtain ⟨hDQ, hEq⟩ := receiveCallNoLinkTakeLong_delivered_ok st S1 epId ep tid _ executingCore
+              s d sTcb capAddr mi summary sgi hE hH hT' (by rw [hRid]; exact callerLinksNoReply_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›) (by simpa using hG)) hF hR hRead h1
+            rw [stage_handoffG_of_no_call _ hDQ h2, hEq]
         · cases h
     · next hRid =>
       rw [h]
-      unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+      unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
       split at h
       · rename_i S1 d summary sgi h1
         split at h
         · cases h
         · rename_i S2 h2
           cases h
-          rw [receiveCallNoLinkTakeLong_delivered_ok st S1 S2 epId ep tid _ executingCore
-            s d sTcb capAddr mi summary sgi hE hH hT' (by rw [hRid]; exact callerLinksNoReply_false_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›)) hF hR hRead
-            h1 h2]
+          obtain ⟨hDQ, hEq⟩ := receiveCallNoLinkTakeLong_delivered_ok st S1 epId ep tid _ executingCore
+            s d sTcb capAddr mi summary sgi hE hH hT' (by rw [hRid]; exact callerLinksNoReply_false_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›)) hF hR hRead h1
+          rw [stage_handoffG_of_no_call _ hDQ h2, hEq]
       · cases h
 
 /-- **A rendezvous on a receiver that is no thread never succeeds**
@@ -5818,7 +5839,8 @@ theorem receiveTake_noReceiver {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {re
     {core : Concurrency.CoreId} {st S : SystemState} {u : Unit} {ep : Endpoint}
     {s : SeLe4n.ThreadId}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
-    (h : endpointReceiveRendezvousR epId tid replyCode core st = .ok (u, S))
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
+    (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode core st = .ok (u, S))
     (hN : st.getTcb? tid = none) : False := by
   obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
   obtain ⟨rt, hrt⟩ := receiveDual_ok_receiverTcb hEp hH hD
@@ -5839,12 +5861,12 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
       (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
         SeLe4n.arm64DefaultLayout sTcb.registerContext 32 = .transferring sid capAddr mi)
     (hF : sTcb.ipcFaultSend = false)
-    (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, S)) :
+    {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
+    (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st = .ok (u, S)) :
     endpointReceiveTakeCapsG (β := Except (KernelError × SystemState) (Unit × SystemState)) (fun s => .ok ((), s)) epId tid replyCode
-        executingCore false false tid tid st s sTcb mi.length = .ok (u, S) := by
+        executingCore rr dn holder rs st s sTcb mi.length = .ok (u, S) := by
   rw [← h]
   unfold endpointReceiveTakeCapsG
-  dsimp (config := { zeta := false }) only [receiveOtherPostW_false]
   split
   · next hNC =>
     obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
@@ -5859,18 +5881,18 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
           _ ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
           hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hD (BlockedSenderCaps.of_short hR hF hLen) hInert
         rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
-        unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-        simp only [h1, h2, hC]
-        rw [h3]
+        unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
+        simp only [h1, receiveRendezvousHandoffG_of_no_call _ _ _ _ _ _ _ _ h2, hC]
+        rw [← stageDeliveredMessage_receiveOtherPostW, h3]
       · split
         · next rt hRT =>
           obtain ⟨summary, st'', h1, h2, h3⟩ := receiveTakeCapsTransfer_delivered st epId
             ep tid (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb rt _
             ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
             ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT hNC hD (BlockedSenderCaps.of_short hR hF hLen)
-          unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-          simp only [h1, h2]
-          rw [h3]
+          unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
+          simp only [h1, receiveRendezvousHandoffG_of_no_call _ _ _ _ _ _ _ _ h2]
+          rw [← stageDeliveredMessage_receiveOtherPostW, h3]
         · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
     · next hLong =>
       obtain ⟨hGt, hOk⟩ := longCapsFrame_of_not hLong
@@ -5888,9 +5910,9 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
           mi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
           ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT hNC hD hR hGt
           (overflowWordsRead_spec hn hOk) hF
-        unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-        simp only [h1, h2]
-        rw [h3]
+        unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
+        simp only [h1, receiveRendezvousHandoffG_of_no_call _ _ _ _ _ _ _ _ h2]
+        rw [← stageDeliveredMessage_receiveOtherPostW, h3]
       · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
   · split
     · next rid hRid =>
@@ -5905,16 +5927,17 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
           · next hLen =>
             split
             · next hDN =>
-                obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallTakeCapsTransfer_delivered st
+                obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallTakeCapsTransfer_delivered (rr := rr) (dn := dn) (holder := holder) (rs := rs)
+                  (scId := ⟨0⟩) (donorHome := executingCore) (doneeHome := executingCore) st
                   epId ep tid rid executingCore s sTcb rt _
                   ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
                   ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT hNC hDN hD (BlockedSenderCaps.of_short hR hF hLen)
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
+                unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
                 simp only [hRid, h1, h2]
                 rw [h3]
             · next hDL =>
                 rw [h]
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
                 rw [hRid] at h
                 split at h
                 · rename_i S1 d summary sgi h1
@@ -5938,17 +5961,18 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
               rw [h116]; rw [h120] at hMax; omega
             split
             · next hDN =>
-                obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallTakeCapsTransferLong_delivered
+                obtain ⟨summary, st'', h1, h2, h3⟩ := receiveCallTakeCapsTransferLong_delivered (rr := rr) (dn := dn) (holder := holder) (rs := rs)
+                  (scId := ⟨0⟩) (donorHome := executingCore) (doneeHome := executingCore)
                   st epId ep tid rid executingCore s sTcb rt capAddr mi
                   ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
                   ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT hNC hDN hD hR hGt
                   (overflowWordsRead_spec hn hOk) hF
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
+                unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
                 simp only [hRid, h1, h2]
                 rw [h3]
             · next hDL =>
                 rw [h]
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
                 rw [hRid] at h
                 split at h
                 · rename_i S1 d summary sgi h1
@@ -5972,9 +5996,9 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
                 epId ep tid (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb rt _
                 ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
                 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact callerLinksNoReply_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›) (by simpa using hG)) hD (BlockedSenderCaps.of_short hR hF hLen)
-              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-              simp only [h1, h2]
-              rw [h3]
+              unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
+              simp only [h1, receiveRendezvousHandoffG_of_no_call _ _ _ _ _ _ _ _ h2]
+              rw [← stageDeliveredMessage_receiveOtherPostW, h3]
             · next hLong =>
               obtain ⟨hGt, hOk⟩ := longCapsFrame_of_not hLong
               obtain ⟨-, -, hMax, -, -⟩ :=
@@ -5988,9 +6012,9 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
                 ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
                 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact callerLinksNoReply_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›) (by simpa using hG)) hD hR hGt
                 (overflowWordsRead_spec hn hOk) hF
-              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-              simp only [h1, h2]
-              rw [h3]
+              unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
+              simp only [h1, receiveRendezvousHandoffG_of_no_call _ _ _ _ _ _ _ _ h2]
+              rw [← stageDeliveredMessage_receiveOtherPostW, h3]
           · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
     · next hRid =>
         obtain ⟨S0, d0, sgi0, hD⟩ := endpointReceiveRendezvousR_ok_dual h
@@ -6002,9 +6026,9 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
               epId ep tid (SeLe4n.ReplyId.ofLinkCode replyCode) executingCore s sTcb rt _
               ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
               ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact callerLinksNoReply_false_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›)) hD (BlockedSenderCaps.of_short hR hF hLen)
-            unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-            simp only [h1, h2]
-            rw [h3]
+            unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
+            simp only [h1, receiveRendezvousHandoffG_of_no_call _ _ _ _ _ _ _ _ h2]
+            rw [← stageDeliveredMessage_receiveOtherPostW, h3]
           · next hLong =>
             obtain ⟨hGt, hOk⟩ := longCapsFrame_of_not hLong
             obtain ⟨-, -, hMax, -, -⟩ :=
@@ -6018,19 +6042,23 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
               ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
               ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRT (by rw [hRid]; exact callerLinksNoReply_false_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›)) hD hR hGt
               (overflowWordsRead_spec hn hOk) hF
-            unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode
-            simp only [h1, h2]
-            rw [h3]
+            unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
+            simp only [h1, receiveRendezvousHandoffG_of_no_call _ _ _ _ _ _ _ _ h2]
+            rw [← stageDeliveredMessage_receiveOtherPostW, h3]
         · exact (receiveTake_noReceiver hEp hH h (by assumption)).elim
 
-theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+/-- **The generalized take answers the generalized rendezvous**: for any
+words `rr dn holder rs`, a rendezvous that succeeds is the take's written
+state. -/
+theorem endpointReceiveTakeG_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) (u : Unit)
-    (s : SystemState)
-    (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, s)) :
-    endpointReceiveTakeR epId tid replyCode executingCore st = .ok (u, s) := by
+    (s : SystemState) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+    (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st = .ok (u, s)) :
+    endpointReceiveTakeG (fun s => (Except.ok ((), s) : Except (KernelError × SystemState)
+      (Unit × SystemState))) epId tid replyCode executingCore rr dn holder rs st
+      = Except.ok (u, s) := by
   rw [← h]
-  unfold endpointReceiveTakeR endpointReceiveTakeG
-  dsimp (config := { zeta := false }) only [receiveOtherPostW_false]
+  unfold endpointReceiveTakeG
   simp only [← Architecture.RegisterDecode.registerRoutedSyscall_default]
   split
   · next ep hEp =>
@@ -6056,16 +6084,17 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
             split
             · next hNC =>
               rw [h]
-              unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+              unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
               split at h
               · rename_i S1 d summary sgi h1
                 split at h
                 · cases h
                 · rename_i S2 h2
                   cases h
-                  rw [receiveFaultSenderTake_delivered_ok st S1 S2 epId ep tid _ executingCore s d
+                  obtain ⟨hDQ, hEq⟩ := receiveFaultSenderTake_delivered_ok st S1 epId ep tid _ executingCore s d
                     sTcb f summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp) hH
-                    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hF hf h1 h2]
+                    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hNC hF hf h1
+                  rw [stage_handoffG_of_no_call _ hDQ h2, hEq]
               · cases h
             split
             · next rid hRid =>
@@ -6075,7 +6104,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                 split
                 · next hDN =>
                   rw [h]
-                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                  unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
                   rw [hRid] at h
                   split at h
                   · rename_i S1 d summary sgi h1
@@ -6089,7 +6118,7 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                   · cases h
                 · next hDL =>
                   rw [h]
-                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                  unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
                   rw [hRid] at h
                   split at h
                   · rename_i S1 d summary sgi h1
@@ -6105,31 +6134,33 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
                   · cases h
               · next hG =>
                   rw [h]
-                  unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                  unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
                   split at h
                   · rename_i S1 d summary sgi h1
                     split at h
                     · cases h
                     · rename_i S2 h2
                       cases h
-                      rw [receiveFaultNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore
+                      obtain ⟨hDQ, hEq⟩ := receiveFaultNoLinkTake_delivered_ok st S1 epId ep tid _ executingCore
                         s d sTcb f summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
                         hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact callerLinksNoReply_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›) (by simpa using hG))
-                        hF hf h1 h2]
+                        hF hf h1
+                      rw [stage_handoffG_of_no_call _ hDQ h2, hEq]
                   · cases h
             · next hRid =>
                 rw [h]
-                unfold endpointReceiveRendezvousR endpointReceiveDualWithCapsOnCoreCode at h
+                unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode at h
                 split at h
                 · rename_i S1 d summary sgi h1
                   split at h
                   · cases h
                   · rename_i S2 h2
                     cases h
-                    rw [receiveFaultNoLinkTake_delivered_ok st S1 S2 epId ep tid _ executingCore
+                    obtain ⟨hDQ, hEq⟩ := receiveFaultNoLinkTake_delivered_ok st S1 epId ep tid _ executingCore
                       s d sTcb f summary sgi ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp)
                       hH ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) (by rw [hRid]; exact callerLinksNoReply_false_of_caller (by simpa using ‹¬senderNotCaller sTcb = true›))
-                      hF hf h1 h2]
+                      hF hf h1
+                    rw [stage_handoffG_of_no_call _ hDQ h2, hEq]
                 · cases h
           · next hIF =>
             exact (endpointReceiveTakeShortG_of_ok hEp hH hT
@@ -6184,6 +6215,16 @@ theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     obtain ⟨ep, he⟩ := receiveDual_ok_endpoint hD
     rw [he] at hEp
     cases hEp
+
+/-- The plain receive's take answers its rendezvous (`endpointReceiveTakeG_of_ok`
+at the plain receive's words). -/
+theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) (u : Unit)
+    (s : SystemState)
+    (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, s)) :
+    endpointReceiveTakeR epId tid replyCode executingCore st = .ok (u, s) :=
+  endpointReceiveTakeG_of_ok epId tid replyCode executingCore st u s false false tid tid
+    (by rw [endpointReceiveRendezvousGR_false]; exact h)
 
 /-- **The receive's endpoint leg**: the blocking receive written in place when
 it may be (`receiveBlocksFast`), the rendezvous otherwise

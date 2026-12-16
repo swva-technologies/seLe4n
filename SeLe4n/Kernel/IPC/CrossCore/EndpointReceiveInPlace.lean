@@ -2,7 +2,7 @@
 Copyright (C) 2026 seLe4n contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -/
-import SeLe4n.Kernel.IPC.CrossCore.DeliveredInPlace
+import SeLe4n.Kernel.IPC.CrossCore.ReceiveHandoffWords
 import SeLe4n.Kernel.Architecture.RoutedRegisterDecode
 
 /-!
@@ -697,7 +697,7 @@ writes `performReceiveDelivered`'s state.  No in-place guard is asked: each
 write the specification made succeeded, so the take is the written take
 (`receiveTake_ok_eq`), and a receiver that is the sender is written as the
 specification writes it. -/
-theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.ObjId)
+theorem receiveTake_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.ObjId)
     (ep : Endpoint) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (core : CoreId) (s d : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat) (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendQ.head = some s)
@@ -705,11 +705,11 @@ theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.O
     (hNC : senderNotCaller sTcb = true)
     (hS : BlockedSenderShort st endpointId s sTcb len)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
-      (S1, .ok (d, summary, sgi)))
-    (h2 : applyReceiveRendezvousHandoff S1 receiver d core = .ok S2) :
+      (S1, .ok (d, summary, sgi)))  :
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
       len sTcb.ipcBadgeView
-    Architecture.stageDeliveredMessage S2 receiver summary.capInfo =
+    rendezvousDequeuedCall S1 d = false ∧
+      Architecture.stageDeliveredMessage S1 receiver summary.capInfo =
       performReceiveDelivered st endpointId s sTcb.queueNextCode receiver core
         f.x0 f.x1 f.x2 f.x3 f.x4 f.x5 := by
   intro f
@@ -778,9 +778,7 @@ theorem receiveTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe4n.O
         unfold rendezvousDequeuedCall
         simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte, hQs, receiverReady,
           TCB.ipcState_setIpcState]
-    rw [applyReceiveRendezvousHandoff_of_no_call _ _ _ _ hDQ] at h2
-    have e2 := Except.ok.inj h2
-    subst e2
+    refine ⟨hDQ, ?_⟩
     have hWr := getTcb?_of_lookupTcb _ _ _ hW
     have hS4 : S0 = (W1.updateTcb receiver receiverReady).mapTcbInPlace receiver
         (holdMessage msg) := by
