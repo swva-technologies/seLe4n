@@ -843,7 +843,7 @@ Defined over `endpointSendWriteSet`, so this footprint and
 than two that have to be kept in step.  No replenish segment: a plain send
 carries no scheduling context (only `.call` donates), so `.send` writes no
 replenish queue on any path. -/
-def schedLockSet_endpointSendOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def schedLockSet_endpointSendOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (executingCore : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (endpointSendWriteSet st endpointId executingCore) []
 

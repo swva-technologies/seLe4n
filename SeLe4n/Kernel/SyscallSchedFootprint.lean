@@ -278,7 +278,7 @@ slots and the derivation links alone (`copyThreadSpaces_ok`) until WS-ZA ZA5.4
 part 26 deleted an old CSpace root that is the last capability to a populated
 CNode through the zombie loop (`copyThreadSpacesZombie`), whose finalisations
 write every core's queues: it declares the capability destroys' footprint. -/
-def declaredSchedFootprintSyscall : SyscallId → Bool
+noncomputable def declaredSchedFootprintSyscall : SyscallId → Bool
   | .tcbSuspend | .tcbResume
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetAffinity
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject

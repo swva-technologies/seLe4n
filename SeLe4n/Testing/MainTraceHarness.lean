@@ -374,10 +374,10 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
       match SeLe4n.Kernel.endpointSendDualChecked SeLe4n.Kernel.harnessLabelingContext ⟨31⟩ ⟨12⟩ (.frame none false true) stEp1 with
       | .error err => IO.println s!"[SST-034] multi-endpoint send B error: {reprStr err}"
       | .ok (_, stEp2) =>
-          match SeLe4n.Kernel.endpointReceiveDual demoEndpoint ⟨12⟩ none stEp2 with
+          match SeLe4n.Testing.receiveTaking demoEndpoint ⟨12⟩ none stEp2 with
           | .error err => IO.println s!"[SST-035] multi-endpoint receive A error: {reprStr err}"
           | .ok (senderA, stEp3) =>
-              match SeLe4n.Kernel.endpointReceiveDual ⟨31⟩ ⟨1⟩ none stEp3 with
+              match SeLe4n.Testing.receiveTaking ⟨31⟩ ⟨1⟩ none stEp3 with
               | .error err => IO.println s!"[SST-036] multi-endpoint receive B error: {reprStr err}"
               | .ok (senderB, _) =>
                   IO.println s!"[SST-037] multi-endpoint receive senders: {senderA}, {senderB}"
@@ -400,7 +400,7 @@ private def runLifecycleAndEndpointTrace (counter : IO.Ref Nat) (st1 : SystemSta
           IO.println "[LEP-011] created sibling cap with the same target"
           -- WS-G7: handshake + send-queue test using dual-queue operations
           -- Use st3, where both TCBs (1, 12) exist
-          match SeLe4n.Kernel.endpointReceiveDual demoEndpoint ⟨12⟩ none st3 with
+          match SeLe4n.Testing.receiveTaking demoEndpoint ⟨12⟩ none st3 with
               | .error err => IO.println s!"[LEP-022] endpoint await-receive error: {reprStr err}"
               | .ok (_, st6) =>
                   match SeLe4n.Kernel.endpointSendDualChecked SeLe4n.Kernel.harnessLabelingContext demoEndpoint ⟨1⟩ (.frame none false true) st6 with
@@ -412,7 +412,7 @@ private def runLifecycleAndEndpointTrace (counter : IO.Ref Nat) (st1 : SystemSta
                       | .error err => IO.println s!"[LEP-025] endpoint send #1 error: {reprStr err}"
                       | .ok (_, st8) =>
                           IO.println "[LEP-026] queued sender on endpoint"
-                          match SeLe4n.Kernel.endpointReceiveDual demoEndpoint ⟨12⟩ none st8 with
+                          match SeLe4n.Testing.receiveTaking demoEndpoint ⟨12⟩ none st8 with
                           | .error err => IO.println s!"[LEP-027] endpoint receive #1 error: {reprStr err}"
                           | .ok (sender1, st9) =>
                               IO.println s!"[LEP-028] endpoint receive #1 sender: {sender1}"
@@ -435,7 +435,7 @@ private def runLifecycleAndEndpointTrace (counter : IO.Ref Nat) (st1 : SystemSta
       | .ok (cap, _) =>
           IO.println s!"[LEP-036] minted cap rights: {reprStr cap.rights}"
   -- T7-B: Post-mutation invariant check after IPC handshake chain
-  match SeLe4n.Kernel.endpointReceiveDual demoEndpoint ⟨12⟩ none st1 with
+  match SeLe4n.Testing.receiveTaking demoEndpoint ⟨12⟩ none st1 with
   | .ok (_, stIpcMut1) =>
     match SeLe4n.Kernel.endpointSendDualChecked SeLe4n.Kernel.harnessLabelingContext demoEndpoint ⟨1⟩ (.frame none false true) stIpcMut1 with
     | .ok (_, stIpcMut2) => checkInvariants counter "post-ipc-handshake-chain-mutated" stIpcMut2
@@ -603,12 +603,10 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
         | none => false
       IO.println s!"[IMT-002] blocked sender parks no message: {senderParksNone}"
       -- Receiver dequeues sender → message transferred to receiver
-      match SeLe4n.Kernel.endpointReceiveDual epId receiverId none stSent with
+      match SeLe4n.Testing.receiveTaking epId receiverId none stSent with
       | .error err => IO.println s!"[IMT-003] F1-01 receive error: {reprStr err}"
       | .ok (_, stRecv) =>
-          let recvMsg := match SeLe4n.Kernel.lookupTcb stRecv receiverId with
-            | some tcb => tcb.pendingMessage
-            | none => none
+          let recvMsg := (SeLe4n.Testing.receivedMessage? stRecv receiverId)
           let msgRegs := match recvMsg with
             | some m => m.registers.toList.map SeLe4n.RegValue.val
             | none => []
@@ -626,7 +624,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
   let ep1 : KernelObject := .endpoint (Endpoint.ofQueues {} {})
   let stR : SystemState := st1.withObjectStored epId ep1
   -- Receiver blocks first (no sender waiting → receiver enqueued)
-  match SeLe4n.Kernel.endpointReceiveDual epId receiverId none stR with
+  match SeLe4n.Testing.receiveTaking epId receiverId none stR with
   | .error err => IO.println s!"[IMT-007] F1-02 receive-first error: {reprStr err}"
   | .ok (_, stWait) =>
       -- Sender sends with message (receiver queued → rendezvous)
@@ -634,9 +632,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
       match SeLe4n.Kernel.endpointSendDual epId senderId (.frame rendezvousMsg.badge false true) (SeLe4n.Testing.withSenderFrame stWait senderId rendezvousMsg) with
       | .error err => IO.println s!"[IMT-008] F1-02 send error: {reprStr err}"
       | .ok (_, stRend) =>
-          let rendMsg := match SeLe4n.Kernel.lookupTcb stRend receiverId with
-            | some tcb => tcb.pendingMessage
-            | none => none
+          let rendMsg := (SeLe4n.Testing.receivedMessage? stRend receiverId)
           let rendRegs := match rendMsg with
             | some m => m.registers.toList.map SeLe4n.RegValue.val
             | none => []
@@ -644,7 +640,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
   -- T7-B: Post-mutation invariant check after IPC rendezvous
   let epRend : KernelObject := .endpoint (Endpoint.ofQueues {} {})
   let stRMut : SystemState := st1.withObjectStored demoEndpoint epRend
-  match SeLe4n.Kernel.endpointReceiveDual demoEndpoint ⟨12⟩ none stRMut with
+  match SeLe4n.Testing.receiveTaking demoEndpoint ⟨12⟩ none stRMut with
   | .ok (_, stWaitMut) =>
     let rendMsg : IpcMessage := { registers := #[⟨99⟩], badge := none }
     match SeLe4n.Kernel.endpointSendDual demoEndpoint ⟨1⟩ (.frame rendMsg.badge false true) (SeLe4n.Testing.withSenderFrame stWaitMut ⟨1⟩ rendMsg) with
@@ -661,7 +657,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
     st1.withObjectStored epId ep2
       |>.withObjectStored f103ReplyId.toObjId (.reply { replyId := f103ReplyId })
   -- Receiver waits first (server-first, stashing its reply object)
-  match SeLe4n.Kernel.endpointReceiveDual epId receiverId (some f103ReplyId) stC with
+  match SeLe4n.Testing.receiveTaking epId receiverId (some f103ReplyId) stC with
   | .error err => IO.println s!"[IMT-010] F1-03 receive error: {reprStr err}"
   | .ok (_, stWait2) =>
       -- Caller calls with message
@@ -682,9 +678,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
           match SeLe4n.Kernel.endpointReply receiverId senderId replyMsg stCalled with
           | .error err => IO.println s!"[IMT-013] F1-03 reply error: {reprStr err}"
           | .ok (_, stReplied) =>
-              let replyResult := match SeLe4n.Kernel.lookupTcb stReplied senderId with
-                | some tcb => tcb.pendingMessage
-                | none => none
+              let replyResult := (SeLe4n.Testing.receivedMessage? stReplied senderId)
               let replyRegs := match replyResult with
                 | some m => m.registers.toList.map SeLe4n.RegValue.val
                 | none => []
@@ -716,7 +710,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
       IO.println s!"[IMT-016] H1 caller blockedOnCall: {isBlockedOnCall}"
       -- Receiver dequeues the Call sender (server supplies its reply object;
       -- the fold links the caller to it atomically)
-      match SeLe4n.Kernel.endpointReceiveDual epId serverId (some h1ReplyId) stBlocked with
+      match SeLe4n.Testing.receiveTaking epId serverId (some h1ReplyId) stBlocked with
       | .error err => IO.println s!"[IMT-017] H1-02 receive error: {reprStr err}"
       | .ok (_, stDequeued) =>
           -- Verify caller transitioned to blockedOnReply (not .ready)
@@ -749,7 +743,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
               match SeLe4n.Kernel.endpointCall epId callerId (.frame h1CallMsg.badge false true) (SeLe4n.Testing.withSenderFrame stH1 callerId h1CallMsg) with
               | .error _ => IO.println "[IMT-022] H1 unauthorized setup skipped"
               | .ok (_, stBlocked2) =>
-                  match SeLe4n.Kernel.endpointReceiveDual epId serverId (some h1ReplyId) stBlocked2 with
+                  match SeLe4n.Testing.receiveTaking epId serverId (some h1ReplyId) stBlocked2 with
                   | .error _ => IO.println "[IMT-023] H1 unauthorized setup skipped"
                   | .ok (_, stForAuth) =>
                       match SeLe4n.Kernel.endpointReply unauthorizedId callerId h1ReplyMsg stForAuth with
@@ -1739,15 +1733,13 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
     tid := callerBId, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 12288),
   }
-  -- WS-SM SM6.D (#7.1 fold): the server supplies a distinct Reply object on each
-  -- receive (seL4-MCS): `replyA` for caller A's `Recv`, `replyB` for the
-  -- `ReplyRecv` that answers A and links B.  Both start free (`caller := none`).
+  -- seL4-MCS: the server's reply object `replyA` is linked to caller A by its
+  -- `Recv`; the `ReplyRecv` answers A through it and, receiving on it again,
+  -- links caller B to the same object.  It starts free (`caller := none`).
   let replyAId : SeLe4n.ReplyId := ⟨9002⟩
-  let replyBId : SeLe4n.ReplyId := ⟨9003⟩
   let stFresh : SystemState := st1.withObjectStored epId ep
       |>.withObjectStored ⟨13⟩ callerB
       |>.withObjectStored replyAId.toObjId (.reply { replyId := replyAId })
-      |>.withObjectStored replyBId.toObjId (.reply { replyId := replyBId })
   -- Step 1: Caller A calls endpoint (no receiver yet → enqueues on sendQ)
   let callMsgA : IpcMessage := { registers := #[⟨50⟩, ⟨60⟩], badge := some (Badge.ofNatMasked 789) }
   match SeLe4n.Kernel.endpointCall epId callerAId (.frame callMsgA.badge false true)
@@ -1756,7 +1748,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
   | .ok (_, stCalledA) =>
       -- Step 2: Server receives (dequeues caller A, A → blockedOnReply), supplying
       -- replyA — the fold links A to replyA atomically
-      match SeLe4n.Kernel.endpointReceiveDual epId serverId (some replyAId) stCalledA with
+      match SeLe4n.Testing.receiveTaking epId serverId (some replyAId) stCalledA with
       | .error err => IO.println s!"[RRC-002] replyRecv recv error: {reprStr err}"
       | .ok (_, stRecvd) =>
           -- Verify caller A is blockedOnReply
@@ -1777,7 +1769,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
               -- This exercises the rendezvous-after-reply path: reply delivers to A,
               -- then receive immediately dequeues B from sendQ
               let replyMsg : IpcMessage := { registers := #[⟨100⟩, ⟨200⟩, ⟨300⟩], badge := none }
-              match SeLe4n.Kernel.endpointReplyRecv epId serverId callerAId replyMsg (some replyBId) stCalledB with
+              match SeLe4n.Testing.replyRecvAsCurrent epId serverId replyAId replyMsg false bootCoreId stCalledB with
               | .error err =>
                   IO.println s!"[RRC-003] replyRecv operation error: {reprStr err}"
               | .ok (_, stReplyRecvd) =>
@@ -1789,9 +1781,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
                     | none => false
                   IO.println s!"[RRC-003] replyRecv caller unblocked: {callerAReady}"
                   -- Verify caller A received the reply message
-                  let callerAReply := match SeLe4n.Kernel.lookupTcb stReplyRecvd callerAId with
-                    | some tcb => tcb.pendingMessage.map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
-                    | none => none
+                  let callerAReply := (SeLe4n.Testing.receivedMessage? stReplyRecvd callerAId).map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
                   IO.println s!"[RRC-004] replyRecv caller reply registers: {reprStr callerAReply}"
                   -- L4-A2: Verify caller B transitioned to blockedOnReply
                   -- (server received B's message via rendezvous, so B awaits reply)
@@ -1810,9 +1800,7 @@ private def runReplyRecvRoundtripTrace (counter : IO.Ref Nat) (st1 : SystemState
                     | none => false
                   IO.println s!"[RRC-005] replyRecv server ready after rendezvous: {serverReady}"
                   -- L4-A2: Verify server received B's message registers
-                  let serverMsg := match SeLe4n.Kernel.lookupTcb stReplyRecvd serverId with
-                    | some tcb => tcb.pendingMessage.map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
-                    | none => none
+                  let serverMsg := (SeLe4n.Testing.receivedMessage? stReplyRecvd serverId).map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
                   IO.println s!"[RRC-006] replyRecv server received callerB registers: {reprStr serverMsg}"
 
   checkInvariants counter "post-replyrecv-roundtrip-trace" st1
@@ -1900,12 +1888,10 @@ private def runMultiEndpointInterleavingTrace (counter : IO.Ref Nat) (st1 : Syst
   | .error err => IO.println s!"[MEI-001] multi-ep send1 error: {reprStr err}"
   | .ok (_, stSent1) =>
       -- Receive from endpoint 1 — should get msg1
-      match SeLe4n.Kernel.endpointReceiveDual epId1 receiverId none stSent1 with
+      match SeLe4n.Testing.receiveTaking epId1 receiverId none stSent1 with
       | .error err => IO.println s!"[MEI-002] multi-ep recv1 error: {reprStr err}"
       | .ok (_, stRecv1) =>
-          let recvRegs1 := match SeLe4n.Kernel.lookupTcb stRecv1 receiverId with
-            | some tcb => tcb.pendingMessage.map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
-            | none => none
+          let recvRegs1 := (SeLe4n.Testing.receivedMessage? stRecv1 receiverId).map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
           IO.println s!"[MEI-001] multi-ep recv1 registers: {reprStr recvRegs1}"
           -- Send on endpoint 2
           let msg2 : IpcMessage := { registers := #[⟨33⟩, ⟨44⟩], badge := some (Badge.ofNatMasked 200) }
@@ -1914,12 +1900,10 @@ private def runMultiEndpointInterleavingTrace (counter : IO.Ref Nat) (st1 : Syst
           | .error err => IO.println s!"[MEI-003] multi-ep send2 error: {reprStr err}"
           | .ok (_, stSent2) =>
               -- Receive from endpoint 2 — should get msg2 (independent from ep1)
-              match SeLe4n.Kernel.endpointReceiveDual epId2 receiverId none stSent2 with
+              match SeLe4n.Testing.receiveTaking epId2 receiverId none stSent2 with
               | .error err => IO.println s!"[MEI-004] multi-ep recv2 error: {reprStr err}"
               | .ok (_, stRecv2) =>
-                  let recvRegs2 := match SeLe4n.Kernel.lookupTcb stRecv2 receiverId with
-                    | some tcb => tcb.pendingMessage.map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
-                    | none => none
+                  let recvRegs2 := (SeLe4n.Testing.receivedMessage? stRecv2 receiverId).map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
                   IO.println s!"[MEI-002] multi-ep recv2 registers: {reprStr recvRegs2}"
                   -- Verify cross-endpoint independence: ep1 queue is empty
                   let ep1Empty := match stRecv2.getEndpoint? epId1 with
@@ -1934,12 +1918,10 @@ private def runMultiEndpointInterleavingTrace (counter : IO.Ref Nat) (st1 : Syst
                   | .error err => IO.println s!"[MEI-004] multi-ep send3 error: {reprStr err}"
                   | .ok (_, stSent3) =>
                       -- Receive from EP3 first (out-of-order w.r.t. creation order)
-                      match SeLe4n.Kernel.endpointReceiveDual epId3 receiverId none stSent3 with
+                      match SeLe4n.Testing.receiveTaking epId3 receiverId none stSent3 with
                       | .error err => IO.println s!"[MEI-004] multi-ep recv-ep3 error: {reprStr err}"
                       | .ok (_, stRecv3) =>
-                          let recvRegs3 := match SeLe4n.Kernel.lookupTcb stRecv3 receiverId with
-                            | some tcb => tcb.pendingMessage.map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
-                            | none => none
+                          let recvRegs3 := (SeLe4n.Testing.receivedMessage? stRecv3 receiverId).map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
                           IO.println s!"[MEI-004] multi-ep ep3 out-of-order recv registers: {reprStr recvRegs3}"
                           -- Now sender is free again (unblocked by EP3 receive)
                           -- Send on EP1 again to verify FIFO with second message
@@ -1949,12 +1931,10 @@ private def runMultiEndpointInterleavingTrace (counter : IO.Ref Nat) (st1 : Syst
                           | .error err => IO.println s!"[MEI-005] multi-ep send4-ep1 error: {reprStr err}"
                           | .ok (_, stSent4) =>
                               -- Receive from EP1 (FIFO: should get msg4)
-                              match SeLe4n.Kernel.endpointReceiveDual epId1 receiverId none stSent4 with
+                              match SeLe4n.Testing.receiveTaking epId1 receiverId none stSent4 with
                               | .error err => IO.println s!"[MEI-005] multi-ep recv4-ep1 error: {reprStr err}"
                               | .ok (_, stRecv4) =>
-                                  let recvRegs4 := match SeLe4n.Kernel.lookupTcb stRecv4 receiverId with
-                                    | some tcb => tcb.pendingMessage.map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
-                                    | none => none
+                                  let recvRegs4 := (SeLe4n.Testing.receivedMessage? stRecv4 receiverId).map (fun (m : IpcMessage) => m.registers.toList.map SeLe4n.RegValue.val)
                                   IO.println s!"[MEI-005] multi-ep ep1 FIFO second recv registers: {reprStr recvRegs4}"
                                   -- Verify all 3 endpoints are now drained
                                   let allEmpty := [epId1, epId2, epId3].all fun eid =>

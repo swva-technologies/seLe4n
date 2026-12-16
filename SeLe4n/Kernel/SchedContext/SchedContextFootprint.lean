@@ -484,7 +484,7 @@ current slot, run queue and flag the linked branch writes, and the bound
 thread's home core, where the resume places the context and the unlinked
 branch re-queues the thread at its band's head.  A context with no bound
 thread is refused before any write, so its set is the executing core alone. -/
-def schedContextYieldToWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId)
+noncomputable def schedContextYieldToWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId)
     (executingCore : CoreId) : List CoreId :=
   match SchedContextOps.schedContextBoundThread? st scObjId with
   | some tid => [executingCore, determineTargetCore st tid]
@@ -493,14 +493,14 @@ def schedContextYieldToWriteSet (st : SystemState) (scObjId : SeLe4n.ObjId)
 /-- **The core a `.schedContextYieldTo` moves a reservation on** — the bound
 thread's home core, where the resume (`releasePlace`, seL4-MCS's
 `schedContext_resume`) postpones a context whose head refill is not ready. -/
-def schedContextYieldToReplenishCores (st : SystemState) (scObjId : SeLe4n.ObjId) :
+noncomputable def schedContextYieldToReplenishCores (st : SystemState) (scObjId : SeLe4n.ObjId) :
     List CoreId :=
   match SchedContextOps.schedContextBoundThread? st scObjId with
   | some tid => [determineTargetCore st tid]
   | none => []
 
 /-- **The live `.schedContextYieldTo` arm's scheduler-domain footprint.** -/
-def schedLockSet_schedContextYieldToOnCore (st : SystemState) (scObjId : SeLe4n.ObjId)
+noncomputable def schedLockSet_schedContextYieldToOnCore (st : SystemState) (scObjId : SeLe4n.ObjId)
     (executingCore : CoreId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (schedContextYieldToWriteSet st scObjId executingCore)
     (schedContextYieldToReplenishCores st scObjId)

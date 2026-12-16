@@ -549,7 +549,7 @@ private def runErrorChecks : IO Unit := do
 private def runBoundChecks : IO Unit := do
   IO.println "--- §3.8 SM6.B bound notification (bind / deliver / unbind) ---"
   -- Block the to-be-bound TCB on receive (it joins the endpoint's receive queue).
-  match endpointReceiveDual epId boundTid none stBoundBase with
+  match SeLe4n.Testing.receiveTaking epId boundTid none stBoundBase with
   | .ok (_, stRecv) =>
       match bindNotification nId boundTid stRecv with
       | .ok ((), stBound) =>
@@ -591,7 +591,7 @@ private def runBoundChecks : IO Unit := do
                  | none => false)
           | .error _ => assertBool "unbindNotification succeeded" false
       | .error _ => assertBool "bindNotification succeeded" false
-  | .error _ => assertBool "endpointReceiveDual (bound-TCB setup) succeeded" false
+  | .error _ => assertBool "SeLe4n.Testing.receiveTaking (bound-TCB setup) succeeded" false
   -- Fall-through: a signal to an UNBOUND notification takes the normal path.
   assertBool "unbound notification has no bound-delivery target"
     (decide (boundDeliveryTarget? stBoundBase nId = none))
@@ -599,7 +599,7 @@ private def runBoundChecks : IO Unit := do
     (((notificationSignalBoundOnCore nId badge bootCoreId stBoundBase).1.objects[nId]?) ==
      ((notificationSignalOnCore nId badge bootCoreId stBoundBase).1.objects[nId]?))
   -- Bind precondition: binding an already-bound notification fails (illegalState).
-  match endpointReceiveDual epId boundTid none stBoundBase with
+  match SeLe4n.Testing.receiveTaking epId boundTid none stBoundBase with
   | .ok (_, stRecv) =>
       match bindNotification nId boundTid stRecv with
       | .ok ((), stBound) =>
@@ -630,7 +630,7 @@ private def enqueueReceivers (st : SystemState) : List SeLe4n.ThreadId →
     Except KernelError SystemState
   | [] => .ok st
   | t :: rest =>
-      match endpointReceiveDual epId t none st with
+      match SeLe4n.Testing.receiveTaking epId t none st with
       | .ok (_, st') => enqueueReceivers st' rest
       | .error e => .error e
 
@@ -828,7 +828,7 @@ signaller — a low object the operation does not write — must be visible in t
 projection, so "the projections agree" is not "the projection is empty". -/
 private def runBoundDeliveryNonInterferenceChecks : IO Unit := do
   IO.println "--- §3.10 WS-RR RR7.22 bound-delivery non-interference ---"
-  match endpointReceiveDual epId boundTid none stBoundBase with
+  match SeLe4n.Testing.receiveTaking epId boundTid none stBoundBase with
   | .error _ => assertBool "receive setup (bound-delivery NI) succeeded" false
   | .ok (_, stRecv) =>
     match bindNotification nId boundTid stRecv with
@@ -899,7 +899,7 @@ private def runReviewFixChecks : IO Unit := do
   | .error _ => assertBool "review #2 bind setup succeeded" false
   -- review #5: on the bound-delivery path the lock-set covers the endpoint + bound TCB
   -- (the writes `notificationSignalBoundOnCore` performs), all with permitted kinds.
-  match endpointReceiveDual epId boundTid none stBoundBase with
+  match SeLe4n.Testing.receiveTaking epId boundTid none stBoundBase with
   | .ok (_, stRecv) =>
       match bindNotification nId boundTid stRecv with
       | .ok ((), stBnd) =>

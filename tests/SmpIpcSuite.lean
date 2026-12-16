@@ -1481,7 +1481,7 @@ private def stApi (slots : List (SeLe4n.Slot × Capability)) : SystemState :=
 through the full public entry (`dispatchSyscallChecked` → CSpace lookup → cross-core). -/
 private def apiDispatch (slots : List (SeLe4n.Slot × Capability)) (capSlot : Nat) :
     Except KernelError (Unit × SystemState) :=
-  match endpointReceiveDual apiEp apiServer (some apiReply) (stApi slots) with
+  match SeLe4n.Testing.receiveTaking apiEp apiServer (some apiReply) (stApi slots) with
   | .error e => .error e
   | .ok (_, stRecv) => dispatchSyscallAsCurrent (apiCallDecoded capSlot) apiCaller bootCoreId stRecv
 
@@ -1523,7 +1523,7 @@ private def runLiveApiChecks : IO Unit := do
     (match apiDispatch [(SeLe4n.Slot.ofNat 0, apiWrongKindCap)] 0 with
      | .error .invalidSyscallNumber => true | _ => false)
   -- Checked entry (dispatchSyscallChecked): a high→low policy denies the call.
-  match endpointReceiveDual apiEp apiServer (some apiReply) (stApi [(SeLe4n.Slot.ofNat 0, apiEpCap)]) with
+  match SeLe4n.Testing.receiveTaking apiEp apiServer (some apiReply) (stApi [(SeLe4n.Slot.ofNat 0, apiEpCap)]) with
   | .error _ => assertBool "checked-dispatch setup (server recv) succeeded" false
   | .ok (_, stRecv) =>
     let apiDeniedCtx : LabelingContext :=
@@ -3784,10 +3784,11 @@ the migrated return preserves the invariant; what no theorem states is that the
 invariant is *falsifiable* by the bare pop on a reachable state — which is the
 whole content of the defect, and this section's subject.
 
-The retired reading is not a private copy here, because the bare pop is still a
-live definition (`cleanupPreReceiveDonationChecked`, the migrated return's own first
-half): it is computed beside the migrated one on the same state, so the assertions
-are known to discriminate.  Two controls bound the claim: a receiver holding no
+The retired reading is not a private copy here, because the bare pop is still the
+kernel's own code (`popHeldReplyHeadW`, the written return's own first half): it is
+computed beside the written return the kernel runs
+(`cleanupPreReceiveDonationMigratedW`) on the same state, so the assertions are
+known to discriminate.  Two controls bound the claim: a receiver holding no
 loan, where the migrated return is the identity, and an owner homed on the
 receiver's own core, where the migration is. -/
 
@@ -3849,9 +3850,8 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
       (decide (preReceiveDonation? stDon donServer = some (scClient, donClient)))
     -- (ii) NEGATIVE (the defect): the bare pop rebinds the context to the client,
     --      homed on core 0, and leaves the replenishment on core 1.
-    match okExcept (cleanupPreReceiveDonationChecked stDon donServer) with
-    | none => assertBool "row 57: the bare pop succeeds" false
-    | some stBare =>
+    let stBare := popHeldReplyHeadW stDon donServer scClient donClient
+    do
       assertBool "NEGATIVE: the bare pop binds the context back to the client..."
         (match stBare.getSchedContext? scClient with
          | some sc => sc.boundThread == some donClient | none => false)
@@ -3867,9 +3867,8 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
         (decide (replenishHomeOfSchedContext stBare scClient (determineTargetCore stDon donServer)
                    = determineTargetCore stDon donClient))
     -- (iii) PAYOFF: the migrated return moves the replenishment with the binding.
-    match okExcept (cleanupPreReceiveDonationMigrated stDon donServer) with
-    | none => assertBool "row 57: the migrated return succeeds" false
-    | some stMig =>
+    let stMig := cleanupPreReceiveDonationMigratedW stDon donServer
+    do
       assertBool "PAYOFF: the migrated return binds the context back to the client too"
         (match stMig.getSchedContext? scClient with
          | some sc => sc.boundThread == some donClient | none => false)
@@ -3909,11 +3908,9 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
   assertBool "CONTROL: the passive server of `stDonBase` holds no loan"
     (decide (preReceiveDonation? stDonBase donServer = none))
   assertBool "CONTROL: ...so the migrated return is the identity on it"
-    (match okExcept (cleanupPreReceiveDonationMigrated stDonBase donServer) with
-     | some stOut =>
-         Concurrency.allCores.all fun c =>
-           (stOut.releaseEntriesOn c) == (stDonBase.releaseEntriesOn c)
-     | none => false)
+    (let stOut := cleanupPreReceiveDonationMigratedW stDonBase donServer
+     Concurrency.allCores.all fun c =>
+       (stOut.releaseEntriesOn c) == (stDonBase.releaseEntriesOn c))
   assertBool "CONTROL: ...and a block there declares no replenish-queue lock"
     (decide (endpointReceiveHandoffReplenishCores stDonBase donEp donServer true = []))
   -- (vii) CONTROL: an owner homed on the receiver's own core — the migration is
@@ -3924,16 +3921,15 @@ private def runPreReceiveReturnMigrationChecks : IO Unit := do
     assertBool "CONTROL: both homes are core 1"
       (decide (determineTargetCore stSame donServer = c1
                ∧ determineTargetCore stSame donClient = c1))
-    match okExcept (cleanupPreReceiveDonationMigrated stSame donServer),
-        okExcept (cleanupPreReceiveDonationChecked stSame donServer) with
-    | some stMigSame, some stBareSame =>
+    let stMigSame := cleanupPreReceiveDonationMigratedW stSame donServer
+    let stBareSame := popHeldReplyHeadW stSame donServer scClient donClient
+    do
       assertBool "CONTROL: the migrated and the bare return leave the same replenish queues"
         (Concurrency.allCores.all fun c =>
           (stMigSame.releaseEntriesOn c) == (stBareSame.releaseEntriesOn c))
       assertBool "CONTROL: ...both on core 1, and both affinity-consistent"
         (replenishCountFor stMigSame c1 scClient == 1 && replenishAffinityConsistentB stMigSame
           && replenishAffinityConsistentB stBareSame)
-    | _, _ => assertBool "row 57 same-core: both returns succeed" false
 
 -- ============================================================================
 -- §3.29 the `.replyRecv` scheduler footprint's replenish segment follows the spine

@@ -259,7 +259,7 @@ private def stBase : SystemState :=
 supplying a Reply object so a later `Call` rendezvous can link to its stash (the
 #7.3b fold makes the rendezvous itself perform that link, atomically). -/
 private def stWithReceiver (recv : SeLe4n.ThreadId) : Option SystemState :=
-  match endpointReceiveDual epId recv (some replyId) stBase with
+  match SeLe4n.Testing.receiveTaking epId recv (some replyId) stBase with
   | .ok (_, st) => some st
   | .error _ => none
 
@@ -267,7 +267,7 @@ private def stWithReceiver (recv : SeLe4n.ThreadId) : Option SystemState :=
 a later `Call` rendezvous has no stash to link, so it delivers the message and
 leaves its caller `Inactive` (seL4's `sendIPC`). -/
 private def stWithReceiverNoReply (recv : SeLe4n.ThreadId) : Option SystemState :=
-  match endpointReceiveDual epId recv none stBase with
+  match SeLe4n.Testing.receiveTaking epId recv none stBase with
   | .ok (_, st) => some st
   | .error _ => none
 
@@ -1002,9 +1002,9 @@ example (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
 /-- **WS-OD OD3.11** fixture (rendezvous branch): two receivers queued, so the
 pop the `.call` performs promotes the *second* one to head and writes its TCB. -/
 private def stTwoReceivers? : Option SystemState :=
-  match endpointReceiveDual epId recvLocalTid (some replyId) stBase with
+  match SeLe4n.Testing.receiveTaking epId recvLocalTid (some replyId) stBase with
   | .ok (_, st1) =>
-      match endpointReceiveDual epId recvRemoteTid none st1 with
+      match SeLe4n.Testing.receiveTaking epId recvRemoteTid none st1 with
       | .ok (_, st2) => some st2
       | .error _ => none
   | .error _ => none

@@ -973,7 +973,7 @@ asked of its link code (`receiveCallTakesReplyInPlace_eq_impl`). -/
 caller popped and blocked on the reply, the reply object and the caller linked,
 the receiver made ready holding the caller's message, and the caller queued on
 the receiver's reply waiters (`receiveCallTake_inPlace`). -/
-def receiveCallTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def receiveCallTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     SystemState :=
   (((((storePopHead st endpointId false s sTcb.queueNext).updateTcb s
@@ -1467,7 +1467,7 @@ asked of its link code, so no `some` cell is built for a caller with a successor
 
 /-- The state a no-link take commits: the caller popped, stored `.ready` and
 made `Inactive`, the receiver made ready holding the caller's message. -/
-def receiveCallNoLinkTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def receiveCallNoLinkTakeState (st : SystemState) (endpointId : SeLe4n.ObjId)
     (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) : SystemState :=
   (((storePopHead st endpointId false s sTcb.queueNext).updateTcb s receiverReady).updateTcb s
       (TCB.inactiveAfterCall true)).updateTcb receiver

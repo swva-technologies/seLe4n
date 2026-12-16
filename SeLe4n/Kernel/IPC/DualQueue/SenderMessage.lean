@@ -177,7 +177,7 @@ definition. -/
 /-- WS-ZA ZA4.7: **the message a blocked sender holds**, read at the
 rendezvous from where seL4 keeps it (`blockedSenderMessageOf` of the live
 decode of its saved frame). -/
-def blockedSenderMessage (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+noncomputable def blockedSenderMessage (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     IpcMessage :=
   blockedSenderMessageOf tcb (blockedSenderDecode st sender tcb)
 
@@ -644,7 +644,7 @@ right, a frame that no longer decodes, no capability addresses, or a missing
 CSpace root.  `resolveExtraCaps` of the request is what the receive installs;
 `receiveInstallsCaps` is this function's `isSome`, so the receive's lock
 footprint and its install read one answer. -/
-def blockedSenderCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+@[inline] def blockedSenderCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     Option (Capability × Array SeLe4n.CPtr) :=
   if tcb.ipcFaultSend then none else senderFrameCapRequest st sender tcb tcb.ipcCanGrant
 

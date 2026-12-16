@@ -571,13 +571,44 @@ capability transfer and its donation handoff), each refusal read first and
 carrying the state it was handed.  It is compiled as the receive arm runs it;
 the suites call it where they name the endpoint rather than a capability to it.
 The state is the one the receive left, or the one it refused in. -/
-@[noinline] def receiveOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (rid : Option SeLe4n.ReplyId) (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
+@[noinline] def receiveOnCoreUnder (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
     SystemState × Except KernelError Unit :=
-  match SeLe4n.Kernel.endpointReceiveResolvedR SeLe4n.Kernel.harnessLabelingContext epId tid
+  match SeLe4n.Kernel.endpointReceiveResolvedR ctx epId tid
       (SeLe4n.ReplyId.linkCode rid) core st with
   | .ok ((), s) => (s, .ok ())
   | .error (e, s) => (s, .error e)
+
+/-- `receiveOnCoreUnder` under the harness's labelling context. -/
+def receiveOnCore (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : Option SeLe4n.ReplyId) (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
+    SystemState × Except KernelError Unit :=
+  receiveOnCoreUnder SeLe4n.Kernel.harnessLabelingContext epId tid rid core st
+
+/-- The thread at the head of endpoint `epId`'s send queue, if any: the sender a
+receive at `epId` takes. -/
+def sendQueueHead? (st : SystemState) (epId : SeLe4n.ObjId) : Option SeLe4n.ThreadId :=
+  match st.getObject? epId with
+  | some (.endpoint ep) => ep.sendQ.head
+  | _ => none
+
+/-- **The kernel's receive, read as a `Kernel` step**: `receiveOnCoreUnder` on
+core `core`, answering the thread it took a message from (the send queue's
+head in the state it was handed) or, where it blocked, the receiver itself.  A
+refusal keeps only its error, as a `Kernel` step does. -/
+def receiveTakingUnder (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n.ObjId)
+    (receiver : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) : Kernel SeLe4n.ThreadId := fun st =>
+  match receiveOnCoreUnder ctx epId receiver rid core st with
+  | (s, .ok ()) => .ok ((sendQueueHead? st epId).getD receiver, s)
+  | (_, .error e) => .error e
+
+/-- `receiveTakingUnder` under the harness's labelling context, on the boot core. -/
+def receiveTaking (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (rid : Option SeLe4n.ReplyId) : Kernel SeLe4n.ThreadId :=
+  receiveTakingUnder SeLe4n.Kernel.harnessLabelingContext epId receiver rid
+    SeLe4n.Kernel.Concurrency.bootCoreId
 
 /-- The CNode a thread with no CSpace root of its own is given by
 `withCapsInRoot`: one per thread, in an id range apart from the fixtures' and
@@ -670,7 +701,8 @@ queue), with `msg`'s words as its message and
 `label` as its label (`dispatchSyscallAsCurrent`).  The caller the reply answers
 is the one the reply object records, as the kernel reads it.  The suites call it
 where they name the endpoint and the reply rather than capabilities to them. -/
-def replyRecvAsCurrent (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+def replyRecvAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (grant : Bool) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (st : SystemState) (label : Nat := 0) : Except KernelError (Unit × SystemState) :=
   let (epSlot, replySlot) := helperCapSlots st tid
@@ -682,12 +714,32 @@ def replyRecvAsCurrent (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe
   -- Dispatched first: the thread running on `core` is off that core's run queue.
   let st1 := SeLe4n.Kernel.removeRunnableOnCore
     (withCapsInRoot st tid [(epSlot, epCap), (replySlot, replyCap)]) tid core
-  dispatchSyscallAsCurrent
+  dispatchSyscallCheckedAsCurrent ctx
     { capAddr := SeLe4n.CPtr.ofNat (rootCapAddr st1 tid epSlot),
       msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
       syscallId := .replyRecv, msgRegs := msg.registers,
       replyCPtr := SeLe4n.CPtr.ofNat (rootCapAddr st1 tid replySlot) }
     tid core st1
+
+/-- `replyRecvAsCurrentUnder` under the harness's labelling context. -/
+def replyRecvAsCurrent (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (grant : Bool) (core : SeLe4n.Kernel.Concurrency.CoreId)
+    (st : SystemState) (label : Nat := 0) : Except KernelError (Unit × SystemState) :=
+  replyRecvAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext epId tid rid msg grant core st label
+
+/-- **The kernel's checked receive arm on an endpoint capability**, read as a
+`Kernel` step on the boot core: the arm (`endpointReceiveCheckedArmR`) on a
+capability to `epId`, with no reply object, so the endpoint's flow gate under
+`ctx` runs first, as the entry runs it once the operand has resolved.  It
+answers the thread it took a message from (the send queue's head in the state
+it was handed) or, where it blocked, the receiver itself. -/
+def receiveTakingChecked (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n.ObjId)
+    (receiver : SeLe4n.ThreadId) : Kernel SeLe4n.ThreadId := fun st =>
+  match SeLe4n.Kernel.endpointReceiveCheckedArmR ctx receiver false (SeLe4n.CPtr.ofNat 0)
+      SeLe4n.Kernel.Concurrency.bootCoreId
+      { target := .object epId, rights := AccessRightSet.ofList [.read] } st with
+  | .ok ((), s) => .ok ((sendQueueHead? st epId).getD receiver, s)
+  | .error (e, _) => .error e
 
 /-- **`decoded` issued through the kernel's entry on `cap`**: `cap` written into
 slot `slot` of thread `tid`'s CSpace root (`withCapsInRoot`) and `decoded` issued

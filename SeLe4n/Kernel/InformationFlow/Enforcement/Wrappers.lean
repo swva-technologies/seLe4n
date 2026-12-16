@@ -646,7 +646,7 @@ gates on the two-way `endpointFlowGate`.
 
 Returns `flowDenied` unless the endpoint's and the receiver's labels flow both
 ways and the endpoint's override admits the flow. -/
-def endpointReceiveDualChecked
+noncomputable def endpointReceiveDualChecked
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
@@ -994,7 +994,7 @@ This is a compound operation (reply + receive). Both legs must satisfy their
 respective flow checks.
 
 Returns `flowDenied` if either flow check fails. -/
-def endpointReplyRecvChecked
+noncomputable def endpointReplyRecvChecked
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)

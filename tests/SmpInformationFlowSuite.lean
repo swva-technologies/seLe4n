@@ -6290,7 +6290,7 @@ private def runEndpointPolicyGateChecks : IO Unit := do
      | (_, .error e) => decide (e ≠ KernelError.flowDenied)
      | (_, .ok _) => true)
   assertBool "the checked receive wrapper is refused under the narrowing override"
-    (match endpointReceiveDualChecked narrowingOverrideLabeling lowEndpoint lowCurrent none
+    (match SeLe4n.Testing.receiveTakingChecked narrowingOverrideLabeling lowEndpoint lowCurrent
         niState with
      | .error e => decide (e = KernelError.flowDenied)
      | .ok _ => false)

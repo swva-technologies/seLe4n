@@ -1193,6 +1193,28 @@ private def liveWithTaint {α : Type} (sid : SyscallId) (actor : SeLe4n.ThreadId
       .ok (a, SeLe4n.Kernel.applySyscallTaint
                 (SeLe4n.Kernel.syscallTaintPlan st actor (diffDecoded sid capAddr)) st post)
 
+/-- **The kernel's receive, read in the frozen surface's representation.**
+
+The frozen receive records a delivered message as the receiver's
+`pendingMessage`, the single-core specification's representation, which the
+frozen stack mirrors until it runs the kernel's own arms (WS-FZ); the kernel
+delivers into the receiver's saved frame (`receivedMessage?` reads it back).  So
+the live post-state is compared with the receiver's frame restored to the one it
+was handed and the message it received recorded where the frozen side records
+it.  Nothing else is adjusted: a disagreement anywhere else is a disagreement. -/
+private def liveReceiveAsFrozen (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (rid : Option SeLe4n.ReplyId) (st : SystemState) :
+    Except KernelError (SeLe4n.ThreadId × SystemState) :=
+  match SeLe4n.Testing.receiveTaking epId receiver rid st with
+  | .error e => .error e
+  | .ok (taken, post) =>
+      match st.getTcb? receiver, post.getTcb? receiver with
+      | some pre, some r =>
+          .ok (taken, post.withObjectStored receiver.toObjId
+            (.tcb { r with registerContext := pre.registerContext,
+                           pendingMessage := SeLe4n.Testing.receivedMessage? post receiver }))
+      | _, _ => .ok (taken, post)
+
 /-- **The live `.reply` spine, in the shape `liveWithTaint` consumes.**
 
 `endpointReplyCrossCoreDispatch` is what the live `.reply` arm routes through
@@ -1371,7 +1393,7 @@ private def differentialNotificationWaitConsumesBoundAgrees : IO Unit := do
       (liveWithTaint .notificationWait diffA (SeLe4n.CPtr.ofNat 0)
         (SeLe4n.Kernel.notificationWait diffNotifId diffA) ist.state))
 
-/-- FO-029: the receive, against `endpointReceiveDual`, dequeuing a parked
+/-- FO-029: the receive, against the kernel's (`liveReceiveAsFrozen`), dequeuing a parked
 sender whose message is in its saved frame (WS-ZA ZA4.7). -/
 private def differentialEndpointReceiveAgrees : IO Unit := do
   let msg : IpcMessage := { registers := #[⟨7⟩], badge := none }
@@ -1381,14 +1403,14 @@ private def differentialEndpointReceiveAgrees : IO Unit := do
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ()) [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) parked) (diffTcb 63)
   -- Control: the rendezvous really completes on both sides.
   expect "FO-029 control: the live receive succeeds (not a shared refusal)"
-    (SeLe4n.Kernel.endpointReceiveDual diffEpId diffB none ist.state).toOption.isSome
+    (SeLe4n.Testing.receiveTaking diffEpId diffB none ist.state).toOption.isSome
   expect "FO-029 control: and so does the frozen one"
     (frozenEndpointReceive diffEpId diffB none (freeze ist)).toOption.isSome
   expect "FO-029: the frozen receive agrees with the live receive"
     (frozenRunAgrees (fun a b => a == b)
       (frozenEndpointReceive diffEpId diffB none (freeze ist))
       (liveWithTaint .receive diffB (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointReceiveDual diffEpId diffB none) ist.state))
+        (liveReceiveAsFrozen diffEpId diffB none) ist.state))
 
 /-- FO-030: the call, against `endpointCall`, with no receiver — the parking
 branch again, on the arm that also stages a reply. -/
@@ -2042,8 +2064,8 @@ round 17).
 
 `frozenQueuePopHead` accepts a `.blockedOnCall` head as well as a
 `.blockedOnSend` one, and the frozen receive woke both -- `.ready`, back in the
-run queue.  A caller does not become runnable at rendezvous: the live
-`endpointReceiveDual` moves it to `.blockedOnReply` and links it to the
+run queue.  A caller does not become runnable at rendezvous: the kernel's
+receive moves it to `.blockedOnReply` and links it to the
 server-supplied reply object when the caller's cap grants and the receive
 supplied one.  The branch was unreachable from the suite because FO-029's queued
 sender is `.blockedOnSend`, and the coverage row said `.receive` was checked.
@@ -2064,14 +2086,14 @@ private def differentialReceiveFromBlockedCallerAgrees : IO Unit := do
     rid { replyId := rid, callerCode := 0 }
   let ist := istWith true
   expect "FO-035 control: the live receive completes the call rendezvous"
-    (SeLe4n.Kernel.endpointReceiveDual diffEpId diffB (some rid) ist.state).toOption.isSome
+    (SeLe4n.Testing.receiveTaking diffEpId diffB (some rid) ist.state).toOption.isSome
   expect "FO-035 control: and so does the frozen one"
     (frozenEndpointReceive diffEpId diffB (some rid) (freeze ist)).toOption.isSome
   expect "FO-035: the dequeued caller is parked for reply, not woken"
     (frozenRunAgrees (fun a b => a == b)
       (frozenEndpointReceive diffEpId diffB (some rid) (freeze ist))
       (liveWithTaint .receive diffB (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointReceiveDual diffEpId diffB (some rid)) ist.state))
+        (liveReceiveAsFrozen diffEpId diffB (some rid)) ist.state))
   -- The no-link halves: no reply object supplied, and a cap without a grant
   -- right.  Both sides complete the rendezvous and agree on the caller.
   let callerInactive (r : Except KernelError (SeLe4n.ThreadId × FrozenSystemState)) : Bool :=
@@ -2082,24 +2104,24 @@ private def differentialReceiveFromBlockedCallerAgrees : IO Unit := do
         | none => false
     | .error _ => false
   expect "FO-035 control: a receive supplying no reply object completes the call"
-    (SeLe4n.Kernel.endpointReceiveDual diffEpId diffB none ist.state).toOption.isSome
+    (SeLe4n.Testing.receiveTaking diffEpId diffB none ist.state).toOption.isSome
   expect "FO-035: with no reply object the caller is completed Inactive"
     (callerInactive (frozenEndpointReceive diffEpId diffB none (freeze ist)))
   expect "FO-035: both agree on a call rendezvous carrying no reply object"
     (frozenRunAgrees (fun a b => a == b)
       (frozenEndpointReceive diffEpId diffB none (freeze ist))
       (liveWithTaint .receive diffB (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointReceiveDual diffEpId diffB none) ist.state))
+        (liveReceiveAsFrozen diffEpId diffB none) ist.state))
   let istNoGrant := istWith false
   expect "FO-035 control: a call through a cap without a grant right completes"
-    (SeLe4n.Kernel.endpointReceiveDual diffEpId diffB (some rid) istNoGrant.state).toOption.isSome
+    (SeLe4n.Testing.receiveTaking diffEpId diffB (some rid) istNoGrant.state).toOption.isSome
   expect "FO-035: without a grant right the caller is completed Inactive"
     (callerInactive (frozenEndpointReceive diffEpId diffB (some rid) (freeze istNoGrant)))
   expect "FO-035: both agree on a call through a cap without a grant right"
     (frozenRunAgrees (fun a b => a == b)
       (frozenEndpointReceive diffEpId diffB (some rid) (freeze istNoGrant))
       (liveWithTaint .receive diffB (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointReceiveDual diffEpId diffB (some rid)) istNoGrant.state))
+        (liveReceiveAsFrozen diffEpId diffB (some rid)) istNoGrant.state))
 
 /-- The same signal, from an actor that **carries provenance**.
 

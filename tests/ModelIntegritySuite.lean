@@ -895,7 +895,7 @@ def replyCallerLinkage_holds_at_call_rendezvous_boundary : IO Unit := do
       |>.withObject rid.toObjId (.reply { replyId := rid })
       |>.withRunnable [server, caller]
       |>.build)
-  match SeLe4n.Kernel.endpointReceiveDual epId server (some rid) st0 with
+  match SeLe4n.Testing.receiveTaking epId server (some rid) st0 with
   | .error _ => throw <| IO.userError "server-first receive (stash) setup should succeed"
   | .ok (_, stRecv) =>
     match SeLe4n.Kernel.endpointCall epId caller (.frame none false true) stRecv with
@@ -936,7 +936,7 @@ def direct_reply_consumes_caller_link_single_use : IO Unit := do
       |>.withObject rid.toObjId (.reply { replyId := rid })
       |>.withRunnable [server, caller]
       |>.build)
-  match SeLe4n.Kernel.endpointReceiveDual epId server (some rid) st0 with
+  match SeLe4n.Testing.receiveTaking epId server (some rid) st0 with
   | .error _ => throw <| IO.userError "server-first receive (stash) setup should succeed"
   | .ok (_, stRecv) =>
     match SeLe4n.Kernel.endpointCall epId caller (.frame none false true) stRecv with
@@ -977,7 +977,7 @@ def call_without_reply_object_links_nothing_no_unanswerable_block : IO Unit := d
       |>.withRunnable [server, caller]
       |>.build)
   -- plain receive (no reply object): server blocks with no stash.
-  match SeLe4n.Kernel.endpointReceiveDual epId server none st0 with
+  match SeLe4n.Testing.receiveTaking epId server none st0 with
   | .error _ => throw <| IO.userError "plain (no-reply) receive setup should succeed"
   | .ok (_, stRecv) =>
     match SeLe4n.Kernel.endpointCall epId caller (.frame none false true) stRecv with

@@ -2670,7 +2670,7 @@ private def sd051_receiveLinkCaller : IO Unit := do
       -- (a) the receive transition dequeues the Call caller (→ `.blockedOnReply`) and
       -- links it to the server-supplied reply object in the same step.
       expect "sd051a_receive_links_caller"
-        (match SeLe4n.Kernel.endpointReceiveDual epId server (some rid) stCalled with
+        (match SeLe4n.Testing.receiveTaking epId server (some rid) stCalled with
          | .ok (_, st') =>
             (st'.getReply? rid).any (fun r => decide (r.caller = some caller)) &&
             (st'.getTcb? caller).any (fun t => decide (t.replyObject = some rid))
@@ -2680,10 +2680,10 @@ private def sd051_receiveLinkCaller : IO Unit := do
       -- is delivered and the caller completed `Inactive`, off every run queue
       -- (seL4 `receiveIPC`; formerly refused `.replyCapInvalid`).
       expect "sd051b_call_without_reply_completes_caller_inactive"
-        (match SeLe4n.Kernel.endpointReceiveDual epId server none stCalled with
+        (match SeLe4n.Testing.receiveTaking epId server none stCalled with
          | .ok (s, st') =>
             s == caller &&
-            (st'.getTcb? server).any (fun t => t.pendingMessage.isSome) &&
+            (SeLe4n.Testing.receivedMessage? st' server).isSome &&
             (st'.getTcb? caller).any (fun t =>
               decide (t.ipcState = .ready) && decide (t.threadState = .Inactive) &&
               decide (t.replyObject = none)) &&
@@ -2697,10 +2697,10 @@ private def sd051_receiveLinkCaller : IO Unit := do
   | .error _ => failLine "sd051b_nogrant_setup" "endpointCall setup should succeed"
   | .ok (_, stCalledNoGrant) =>
       expect "sd051b_call_without_grant_completes_caller_inactive"
-        (match SeLe4n.Kernel.endpointReceiveDual epId server (some rid) stCalledNoGrant with
+        (match SeLe4n.Testing.receiveTaking epId server (some rid) stCalledNoGrant with
          | .ok (s, st') =>
             s == caller &&
-            (st'.getTcb? server).any (fun t => t.pendingMessage.isSome) &&
+            (SeLe4n.Testing.receivedMessage? st' server).isSome &&
             (st'.getTcb? caller).any (fun t =>
               decide (t.ipcState = .ready) && decide (t.threadState = .Inactive) &&
               decide (t.replyObject = none)) &&
@@ -2713,7 +2713,7 @@ private def sd051_receiveLinkCaller : IO Unit := do
   | .error _ => failLine "sd051c_setup" "endpointSendDual setup should succeed"
   | .ok (_, stSent) =>
       expect "sd051c_ready_rendezvous_no_link"
-        (match SeLe4n.Kernel.endpointReceiveDual epId server (some rid) stSent with
+        (match SeLe4n.Testing.receiveTaking epId server (some rid) stSent with
          | .ok (_, st') =>
             (st'.getTcb? caller).all (fun t => decide (t.replyObject = none)) &&
             (st'.getReply? rid).all (fun r => decide (r.caller = none))
@@ -2915,7 +2915,7 @@ private def sd053_serverFirstLink : IO Unit := do
       |>.withObject rid.toObjId (.reply { replyId := rid })
       |>.withRunnable [server]
       |>.build)
-  match SeLe4n.Kernel.endpointReceiveDual epId server (some rid) stA with
+  match SeLe4n.Testing.receiveTaking epId server (some rid) stA with
   | .ok (_, st') =>
       expect "sd053a_server_stashes_reply"
         ((st'.getTcb? server).any (fun t => decide (t.pendingReceiveReply = some rid)))
@@ -2937,7 +2937,7 @@ private def sd053_serverFirstLink : IO Unit := do
       |>.withObject rid.toObjId (.reply { replyId := rid })
       |>.withRunnable [server, caller]
       |>.build)
-  match SeLe4n.Kernel.endpointReceiveDual epId server (some rid) stBBase with
+  match SeLe4n.Testing.receiveTaking epId server (some rid) stBBase with
   | .error _ => failLine "sd053b" "server-first receive (stash) setup should succeed"
   | .ok (_, stRecv) =>
     match SeLe4n.Kernel.endpointCall epId caller (.frame none false true) stRecv with
@@ -2981,7 +2981,7 @@ private def sd053_serverFirstLink : IO Unit := do
           (.tcb (TCB.setIpcState { mkTcb 1 with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) } .ready))
       |>.withRunnable [server]
       |>.build)
-  match SeLe4n.Kernel.endpointReceiveDual epId server none stStale with
+  match SeLe4n.Testing.receiveTaking epId server none stStale with
   | .ok (_, st') =>
       expect "sd053c_plain_receive_clears_stale_stash"
         ((st'.getTcb? server).all (fun t => decide (t.pendingReceiveReply = none)))
@@ -2999,7 +2999,7 @@ private def sd053_serverFirstLink : IO Unit := do
       |>.withObject caller.toObjId (.tcb ((mkTcb 2).setIpcState .ready))
       |>.withRunnable [server, caller]
       |>.build)
-  match SeLe4n.Kernel.endpointReceiveDual epId server none stDBase with
+  match SeLe4n.Testing.receiveTaking epId server none stDBase with
   | .error _ => failLine "sd053d" "plain receive (no-reply) setup should succeed"
   | .ok (_, stRecv) =>
     match SeLe4n.Kernel.endpointCall epId caller (.frame none false true) stRecv with

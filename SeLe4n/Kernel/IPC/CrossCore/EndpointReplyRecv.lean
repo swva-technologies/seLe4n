@@ -347,7 +347,7 @@ and `placedCoreOf?` is that witness.  Taking it as a parameter is what let a
 core computed for the priority-inheritance walk decide a run-queue removal, so
 the parameter is gone — a caller cannot pass the wrong core to a function that
 does not accept one. -/
-def replyRecvHolderDeschedule (tid holder : SeLe4n.ThreadId)
+noncomputable def replyRecvHolderDeschedule (tid holder : SeLe4n.ThreadId)
     (st : SystemState) : SystemState :=
   if holder = tid then st
   else descheduleAtPlacement st holder
@@ -460,7 +460,7 @@ deschedule where the pop handed a context back) and nothing reads the state
 handed in once the donation has written.  It is the post-receive donation with
 the refusal's state forgotten, with no assumption
 (`replyRecvPostReceiveDonationR_eq`). -/
-def replyRecvPostReceiveDonationR (tid recordedServer : SeLe4n.ThreadId)
+noncomputable def replyRecvPostReceiveDonationR (tid recordedServer : SeLe4n.ThreadId)
     (nextThread : SeLe4n.ThreadId) (serverCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) : RefusalCarrying Unit :=
   fun st =>
@@ -1079,7 +1079,7 @@ Two threads, because the arm performs two steps that ask different questions
 (PR #897 review): the deschedule is about the thread the pop unbound and the walk
 about the thread the answered caller recorded.  A write set that named one thread
 for both would be false of exactly the orphan head HP6.8's splice produces. -/
-def replyRecvDescheduleAndWalkWriteSet (holder recordedServer : SeLe4n.ThreadId)
+noncomputable def replyRecvDescheduleAndWalkWriteSet (holder recordedServer : SeLe4n.ThreadId)
     (serverCore : Concurrency.CoreId) (st : SystemState) : List Concurrency.CoreId :=
   -- The deschedule's cores come from the SAME resolver the step uses, not from
   -- `serverCore`: this arm removed the server at `determineExecutingCore`'s
@@ -1095,7 +1095,7 @@ None when the holder *is* the receiver, where the step is the identity because
 the receiver keeps the new request's budget; the holder's own placement
 otherwise, where it is a real deschedule.  Keyed on the holder since PR #897's
 review, with the step it mirrors. -/
-def replyRecvHolderDescheduleWriteSet (tid holder : SeLe4n.ThreadId)
+noncomputable def replyRecvHolderDescheduleWriteSet (tid holder : SeLe4n.ThreadId)
     (st : SystemState) : List Concurrency.CoreId :=
   if holder = tid then []
   else descheduleAtPlacementCores st holder
@@ -1105,7 +1105,7 @@ pop handed nothing back, and the holder's deschedule at its placement followed
 by that walk where it handed a context back.  A refused receive, and a refused
 post-receive donation, report that outcome (WS-SX SX34, D60's option (b)), so
 the reply-receive's footprint names these cores on both error arms. -/
-def replyRecvNothingReceivedWriteSet (recordedServer : SeLe4n.ThreadId)
+noncomputable def replyRecvNothingReceivedWriteSet (recordedServer : SeLe4n.ThreadId)
     (serverCore : Concurrency.CoreId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) :
     List Concurrency.CoreId :=
@@ -1322,7 +1322,7 @@ The three-way gate is the transition's own, clause for clause
 (`replyRecvPostReceiveDonation`): a footprint keyed on fewer conditions would
 declare two replenish locks for a migration that does not happen, and lock
 contention is an observable channel (SM8.D's CC-5). -/
-def replyRecvPostReceiveReplenishCores (tid nextThread : SeLe4n.ThreadId)
+noncomputable def replyRecvPostReceiveReplenishCores (tid nextThread : SeLe4n.ThreadId)
     (returned? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (st : SystemState) :
     List Concurrency.CoreId :=
   match returned? with
@@ -1459,7 +1459,7 @@ the entry state does not settle without running the reply is the guard itself
 (the reply may return the receiver's donated context, turning "the receiver
 holds no context" true), so the core is named whenever a donation is possible
 (`replyRecvDonationCores_eq_home_of_completes`): one core, never more. -/
-def replyRecvDonationCores (st : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def replyRecvDonationCores (st : SystemState) (receiver : SeLe4n.ThreadId) :
     List Concurrency.CoreId :=
   match st.getTcb? receiver with
   | some t => if t.boundNotificationCode = 0 then [] else [determineTargetCore st receiver]
@@ -1473,7 +1473,7 @@ answer, and the nothing-received outcome on the state the answer left
 receive capability is refused after the reply only where the entry refuses it
 (the flow gate), which the footprint does not read, so the arm names these cores
 too. -/
-def replyRecvAfterReplyStopCores (answer : Option Architecture.FaultReplyOutcome)
+noncomputable def replyRecvAfterReplyStopCores (answer : Option Architecture.FaultReplyOutcome)
     (receiver : SeLe4n.ThreadId) (replyId : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
     (msg : IpcMessage) (grant : Bool) (executingCore : Concurrency.CoreId) (st : SystemState) :
     List Concurrency.CoreId :=

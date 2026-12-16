@@ -49,7 +49,7 @@ which is the busy reply's cancelled state when the reply names a holder and the
 entry's own state otherwise.  The wait's consumption and the badge register
 leave the guard's reads alone (`completeSignalArm_signalDonationCores_eq`), so
 this is exact: no over-approximation. -/
-def receiveDonationCores (st : SystemState) (receiver : SeLe4n.ThreadId)
+noncomputable def receiveDonationCores (st : SystemState) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) : List CoreId :=
   match busyReplyHolder? st receiver replyId with
   | none => signalDonationCores st (receiverBoundNotification st receiver) receiver

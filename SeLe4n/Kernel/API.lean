@@ -603,7 +603,7 @@ resolved as `resolveRecvReplyId` resolves it, is busy with another thread
 (`busyReplyHolderCode`), and the receiver may flow to that thread, whose IPC it
 is about to cancel (the reply capability it presents is its authority over the
 reply's holder).  Every answer is read from the state the receive is handed. -/
-def recvBusyReplyHolderCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+noncomputable def recvBusyReplyHolderCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (gate : SyscallGate) (decoded : SyscallDecodeResult) (st : SystemState) : Nat :=
   match receiveReplyAddr? decoded with
   | none => 0
@@ -620,7 +620,7 @@ def recvBusyReplyHolderCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
 `cancelIPC(replyTCB)`): the holder `recvBusyReplyHolderCode` names cancelled in
 place (`cancelReplyHolder`), committed as seL4's `cancelIPC` is; the state as it
 was when there is none. -/
-def cancelRecvBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+noncomputable def cancelRecvBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (gate : SyscallGate) (decoded : SyscallDecodeResult) (executingCore : Concurrency.CoreId)
     (st : SystemState) : SystemState :=
   match recvBusyReplyHolderCode ctx tid gate decoded st with
@@ -6821,7 +6821,7 @@ back to `k` for a success.  The bind's thread path is gated the same way by its
 label rule (`schedContextBindLabelGate`), which reads only the context's head
 and two static labels.  The ASID pool's assign is gated by its label rule
 after seL4's own checks (`asidPoolAssignLabelGate`, D89). -/
-def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : SyscallId) (xc : Nat)
+noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : SyscallId) (xc : Nat)
     (tid : SeLe4n.ThreadId) (cap : Capability) (k : Kernel Unit) : Kernel Unit :=
   match sid with
   | .serviceQuery =>
@@ -7501,7 +7501,7 @@ returned stays the executing core's current thread, as seL4's
 (its notification's context, if any, is donated to it).  If it still holds no
 context at the scheduling point, the point drops it without re-enqueueing it
 (`dropReturnedContextCaller`), so no thread runs without a context. -/
-def replyRecvCompletesSignalArm (ctx : LabelingContext) (tid prevCaller : SeLe4n.ThreadId)
+noncomputable def replyRecvCompletesSignalArm (ctx : LabelingContext) (tid prevCaller : SeLe4n.ThreadId)
     (label : Nat) (msg : IpcMessage) (grant : Bool) (executingCore : Concurrency.CoreId) :
     Kernel Unit :=
   fun st =>
@@ -8112,7 +8112,7 @@ executing core, which the dispatcher has already confirmed the caller is
 current on.  A yield wakes no thread and so sends no SGI; a core whose decision
 the caller's moved key stales is flagged by the key hook, and the commit seam
 derives the pokes from the state it commits. -/
-def dispatchYield (executingCore : Concurrency.CoreId) : Kernel Unit :=
+noncomputable def dispatchYield (executingCore : Concurrency.CoreId) : Kernel Unit :=
   fun st =>
     match yieldOnCore st executingCore with
     | .error e => .error e
@@ -8196,7 +8196,7 @@ noncomputable def replyRecvTransferThen (recvEp : SystemState → Except KernelE
 after the reply**: the `.reply` arm's transition, then the receive's endpoint
 (`recvEp`, its lookup, verdicts and flow gate) on the state it left, then the
 completion of the bound notification. -/
-def replyRecvCompletesSignalArmThen (ctx : LabelingContext)
+noncomputable def replyRecvCompletesSignalArmThen (ctx : LabelingContext)
     (recvEp : SystemState → Except KernelError SeLe4n.ObjId) (tid prevCaller : SeLe4n.ThreadId)
     (label : Nat) (msg : IpcMessage) (grant : Bool) (executingCore : Concurrency.CoreId) :
     Kernel Unit :=

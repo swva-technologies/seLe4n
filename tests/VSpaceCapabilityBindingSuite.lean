@@ -3147,7 +3147,7 @@ private def runThreadFinaliseChecks : IO Unit := do
   let blocks : List (String × ThreadState × Bool × ThreadIpcState ×
       (SeLe4n.ThreadId → SystemState → Except KernelError SystemState)) :=
     [("receiving", .BlockedRecv, true, .blockedOnReceive epId,
-       fun t st => kernelState (SeLe4n.Kernel.endpointReceiveDual epId t none st)),
+       fun t st => kernelState (SeLe4n.Testing.receiveTaking epId t none st)),
      ("sending", .BlockedSend, false, .blockedOnSend epId,
        fun t st => kernelState (SeLe4n.Kernel.endpointSendDual epId t (.frame none false true) st)),
      ("calling", .BlockedCall, false, .blockedOnCall epId,
@@ -3483,7 +3483,7 @@ private def runReplyFinaliseChecks : IO Unit := do
        decodeCarve slotUtRetype endpointTag 962 14] with
   | .error e => assertBool s!"carving a receiver, a reply and an endpoint succeeds (got {repr e})" false
   | .ok st0 =>
-    match kernelState (SeLe4n.Kernel.endpointReceiveDual (SeLe4n.ObjId.ofNat 962) ⟨960⟩
+    match kernelState (SeLe4n.Testing.receiveTaking (SeLe4n.ObjId.ofNat 962) ⟨960⟩
         (some ⟨961⟩) (stageThreadState st0 960 .BlockedRecv)) with
     | .error e => assertBool s!"the carved receiver's receive with a reply blocks (got {repr e})" false
     | .ok st => do

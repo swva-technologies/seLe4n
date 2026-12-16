@@ -876,8 +876,16 @@ def frozenEndpointReceive (endpointId : SeLe4n.ObjId)
                                      else frozenEnsureRunnable stDelivered sender) with
                               | .error e => .error e
                               | .ok st4 =>
+                                -- A caller parked for its reply now waits on the
+                                -- receiver, so the receiver's inherited priority is
+                                -- recomputed up its chain, as the live receive's
+                                -- hand-off does (`applyReceiveLegPipHandoff`, which
+                                -- fires on exactly the linked call rendezvous).
+                                let st5 := if senderLinks then
+                                    frozenRevertPriorityInheritance st4 receiver
+                                  else st4
                                 .ok (sender,
-                                     frozenTaintFlow st4 receiver.toObjId sender.toObjId)
+                                     frozenTaintFlow st5 receiver.toObjId sender.toObjId)
                         | none => .error .objectNotFound
                 | none => .error .objectNotFound
         | none =>

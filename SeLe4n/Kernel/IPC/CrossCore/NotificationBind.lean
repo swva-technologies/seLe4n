@@ -616,7 +616,7 @@ seL4's `sendSignal` then donates the notification's context to the woken thread
 (`sendSignalOnCore`), which writes that thread's home core's run and replenish
 queues exactly when seL4's guard holds: `signalWakeDonationCores`, read on the
 entry state, joins both segments. -/
-def schedLockSet_notificationSignalBoundOnCore (st : SystemState)
+noncomputable def schedLockSet_notificationSignalBoundOnCore (st : SystemState)
     (notificationId : SeLe4n.ObjId) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores
     (notificationSignalBoundWriteSet st notificationId ++ signalWakeDonationCores st notificationId)

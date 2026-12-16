@@ -400,7 +400,7 @@ section CallDonation
 /-- `storeDonationFramePush`: the frame pushed, then the old head linked up to
 it; the self-push check refuses on the state handed in, and the old head's
 lookup on the state after the frame's store. -/
-def storeDonationFramePushR (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.ReplyId)
+noncomputable def storeDonationFramePushR (scId : SeLe4n.SchedContextId) (pushRid : SeLe4n.ReplyId)
     (pushReply : Reply) (oldHead? : Option SeLe4n.ReplyId) : RefusalCarryingStep := fun st =>
   if oldHead? == some pushRid then .error (.invalidArgument 0, st) else
   let st1 := st.withObjectStored pushRid.toObjId
@@ -426,7 +426,7 @@ frame's push): its checks, the admission (`donationPushRefusal?`) among them,
 refuse on the state handed in; the frame push's and the two thread lookups'
 defensive checks after the stores carry the state the stores reached, and on a
 well-formed object table they never refuse (`donateSchedContextR_stops_at_entry`). -/
-def donateSchedContextR (clientTid serverTid : SeLe4n.ThreadId)
+noncomputable def donateSchedContextR (clientTid serverTid : SeLe4n.ThreadId)
     (clientScId : SeLe4n.SchedContextId) : RefusalCarryingStep := fun st =>
   match st.getSchedContext? clientScId with
   | some sc =>
@@ -846,7 +846,7 @@ holds none and the caller holds one, the replenishments migrated between their
 homes): the context it donates is the one its own guard matched, read before
 the donation writes, so the state handed in is not read after it.  Its only
 refusals are the donation's. -/
-def applyCallDonationOnCoreR (callerVtid receiverVtid : SeLe4n.ValidThreadId)
+noncomputable def applyCallDonationOnCoreR (callerVtid receiverVtid : SeLe4n.ValidThreadId)
     (donorHome doneeHome : Concurrency.CoreId) : RefusalCarryingStep := fun st =>
   match lookupTcb st receiverVtid.val with
   | none => .ok st
@@ -877,7 +877,7 @@ theorem applyCallDonationOnCoreR_eq (callerVtid receiverVtid : SeLe4n.ValidThrea
 /-- `applyRendezvousCallDonation` (the dequeued caller's context handed to the
 receiver, each thread's home core read on the state handed in): the sentinel
 refuses on the state handed in. -/
-def applyRendezvousCallDonationR (receiver donor : SeLe4n.ThreadId) : RefusalCarryingStep :=
+noncomputable def applyRendezvousCallDonationR (receiver donor : SeLe4n.ThreadId) : RefusalCarryingStep :=
   fun st =>
     match donor.toValid?, receiver.toValid? with
     | some donorV, some receiverV =>

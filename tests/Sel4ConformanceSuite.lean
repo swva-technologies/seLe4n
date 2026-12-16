@@ -477,8 +477,8 @@ private def bCheckCrossSend : Bool :=
   bRefused (endpointSendDualChecked bUpCtx bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState) &&
   !bRefused (endpointSendDualChecked bSameCtx bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState)
 private def bCheckCrossReceive : Bool :=
-  bRefused (endpointReceiveDualChecked bCrossCtx bLabelObj bWaiter none bEpState) &&
-  !bRefused (endpointReceiveDualChecked bSameCtx bLabelObj bWaiter none bEpState)
+  bRefused (SeLe4n.Testing.receiveTakingChecked bCrossCtx bLabelObj bWaiter bEpState) &&
+  !bRefused (SeLe4n.Testing.receiveTakingChecked bSameCtx bLabelObj bWaiter bEpState)
 private def bCheckCrossWait : Bool :=
   bRefused (notificationWaitChecked bCrossCtx bLabelObj bWaiter bNtfnLabelState) &&
   !bRefused (notificationWaitChecked bSameCtx bLabelObj bWaiter bNtfnLabelState)
