@@ -1,3 +1,61 @@
+## v0.37.159 — Send and call run in place, and labels are tables (WS-SX SX53.3)
+
+The compiled kernel's send, call, send-with-caps and call-with-caps arms no
+longer fall back to the specification: every shape the entry can reach is
+written in place, the flow gate is read first, and each general
+specification arm is `noncomputable`. The information-flow labelling becomes
+data the boot installs: label tables and policy masks, not functions. The
+flow gates therefore hold no closure, and every arm-to-gate alias hold goes.
+State holds 1,977 → 1,264 (797 → 573 entries). Census: fresh 889 → 841,
+boxed words 112 → 107, bignum 6,806 → 6,502, indirect 241 → 44, closure
+25 → 26 (one declassify-signal row, below). Compiled-reach suite-only pin
+1,347 → 1,365; unreached 2,574 unchanged.
+
+- **Send arm.** `endpointSendCheckedArmR` gates the flow first and writes
+  every shape in place (`SendWritten.lean`: writable checks, the pop and
+  enqueue alias proofs, refusal lemmas). `endpointSendCheckedArmGeneralR`
+  is spec-only.
+- **Call arm.** The link branch reads its donation refusal and dispatch off
+  the entry state (`CallWritten.lean`: `callDispatchLinkRefusal?`,
+  `endpointCallCrossCoreDispatch_link_ok` / `_refusal`, the no-link and
+  block forms). A caller whose reply would link to itself is refused
+  `illegalState` (`linkServerStashedReply` over
+  `linkServerStashedReplyCore`), as no seL4 path links a thread's reply to
+  itself. The long call frame is delivered by one out-of-line
+  `deliverLongCallFrame`.
+- **Caps arms.** `CallCapsWritten.lean` writes the call-with-caps arm in
+  place, and the send-with-caps arm follows (`endpointSendDualWithCapsOnCore_of_error`,
+  `_rendezvous_transfer`). A lending call shares the non-lending call's
+  compiled code: `performCallCapsDelivered[Long]` take the donation words,
+  and a flag picks the finish.
+- **Labels are tables.** `LabelingContext` holds `objectLabels`,
+  `threadLabels` and `endpointLabels` as `LabelMap`s: a byte per id plus a
+  split and two labels for the ids past the table (`LabelMap.threshold`
+  needs no table; `LabelMap.ofFn` and `overlay` tabulate a function).
+  `objectLabelOf`, `threadLabelOf` and `endpointLabelOf` read them, so code
+  and proofs read as before (`*_mk` lemmas). Endpoint overrides are 16-bit
+  masks over the four legacy domains, and the all-allow mask is no override
+  (`endpointOverrideAllows` reads a mask bit through `@[csimp]`).
+  Declassification is a mask (`declassMask`, `legacyMaskOf`), read by the
+  compiled arms as `declassifiesLabels` and by the proofs as
+  `declassificationPolicy` (`declassificationPolicy_embed`). Memory
+  ownership is a region array and a domain label table. `DeploymentLabeling`
+  carries its tables (`entityMap`, `endpointMap`) and `declassMask`.
+- **Declassify target arm refuses in place.** The arm's last fallback becomes
+  its two refusals (`illegalState` for an object with no current thread,
+  `invalidCapability` otherwise), and `declassifyGeneralR` is spec-only.
+- **Pinned for the signal row.** The declassify-signal arm still falls back
+  to its specification, which builds the policy closure: closure and boxed
+  word rows on `LabelingContext.declassificationPolicy` and two bignum sites
+  in `legacyMaskAllows`. The next row writes the signal, declassify-signal
+  and interrupt-signal arms in place and removes them.
+- **Tests.** Suites build their labellings with `LabelMap.ofFn` and
+  `overlay` over `harnessLabelTableSize`, which covers every id a test state
+  names. Overrides and declassification policies become masks. Kernel code
+  now called only by suites (the specification forms the arms left, and the
+  table builders) is listed in the compiled-reach suite-only pin, which the
+  kernel-image plan moves out of the image.
+
 ## v0.37.158 — A label nothing selects is looked up before it is refused (WS-SX SX53.3)
 
 seL4's `handleInvocation` finds the invoked capability (`lookupCapAndSlot`)

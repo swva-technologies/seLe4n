@@ -347,8 +347,8 @@ def chainNeutralConstructors : List (Name × String) :=
       "WS-ZA ZA6.31: the receive's take of a queued caller; writes `Reply.caller` only (`replyWithCaller`) on a reply `receiveCallTakesInPlace` checks `isFree`, as `linkCallerReply`; no link field")
   , (`SeLe4n.Kernel.storeReceiveCallReady,
       "WS-ZA ZA6.31: `receiveCallTakeState` with the receiver woken holding no message; the same `Reply.caller` write (`replyWithCaller`) on a reply `receiveCallTakesInPlace` checks `isFree`; no link field")
-  , (`SeLe4n.Model.SystemState.linkServerStashedReply,
-      "`linkCallerReply` plus the server TCB's `pendingReceiveReply`; no chain field")
+  , (`SeLe4n.Model.SystemState.linkServerStashedReplyCore,
+      "`linkCallerReply` plus the server TCB's `pendingReceiveReply`; no chain field (`linkServerStashedReply` refuses a caller that is its own server, then runs it)")
   , (`SeLe4n.Kernel.endpointReceiveDual,
       "links a dequeued caller through `linkCallerReply`; writes no chain field itself")
   , (`SeLe4n.Kernel.endpointReceiveDualOnCore,
@@ -1303,8 +1303,8 @@ def neutralLenderRecords : List (Name × LenderRecord) :=
       .results [`SeLe4n.Kernel.linkReply_preserves_lendingLabelsEqual])
   , (`SeLe4n.Model.SystemState.linkCallerReply,
       .results [`SeLe4n.Kernel.linkCallerReply_preserves_lendingLabelsEqual])
-  , (`SeLe4n.Model.SystemState.linkServerStashedReply,
-      .results [`SeLe4n.Kernel.linkServerStashedReply_preserves_lendingLabelsEqual])
+  , (`SeLe4n.Model.SystemState.linkServerStashedReplyCore,
+      .results [`SeLe4n.Kernel.linkServerStashedReplyCore_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.storeCallRendezvous,
       .results [`SeLe4n.Kernel.storeCallRendezvous_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.storeCallRendezvousReady,
@@ -1324,7 +1324,7 @@ def neutralLenderRecords : List (Name × LenderRecord) :=
   , (`SeLe4n.Kernel.FrozenOps.frozenLinkCallerReply,
       .mirrors `SeLe4n.Model.SystemState.linkCallerReply)
   , (`SeLe4n.Kernel.FrozenOps.frozenLinkServerStashedReply,
-      .mirrors `SeLe4n.Model.SystemState.linkServerStashedReply) ]
+      .mirrors `SeLe4n.Model.SystemState.linkServerStashedReplyCore) ]
 
 /-- Where the derived lender writers and the records disagree; `[]` when they
 are the same set and every record holds up.  `linkers` is derived; both

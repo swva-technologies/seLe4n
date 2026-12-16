@@ -578,7 +578,6 @@ STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean|storeObject_g
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean|storeObject_reply_determineTargetCore_eq|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean|storeObject_reply_getSchedContext?_eq|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean|storeObject_schedContext_determineTargetCore_eq|1
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/EndpointCallDonatingInPlace.lean|callDispatchChecked_donating_inPlace|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/EndpointCallDonatingInPlace.lean|callDispatch_donating_inPlace|4
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/EndpointCallInPlace.lean|callDispatchChecked_inPlace|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/IPC/CrossCore/EndpointCallInPlace.lean|callRendezvous_inPlace|2

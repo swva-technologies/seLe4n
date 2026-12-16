@@ -3129,18 +3129,6 @@ private def probeLabelingWithMemory : LabelingContext :=
         domainLabels := SeLe4n.Kernel.LabelMap.ofFn 16 fun d =>
           if d = highDomain.val then highLabel else lowLabel } }
 
-/-- Decides a claim about the probe labellings through what their tables were
-built from: each object-label read becomes `probeObjectLabel`, each memory
-read the regions and domain labels, and the rest is decided. -/
-macro "probe_label_decide" : tactic => `(tactic| first
-  | decide
-  | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable,
-      objectObservable, probeLabeling_objectLabelOf]; decide)
-  | (simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells]; decide)
-  | (simp [memoryAddressObservable, probeLabelingWithMemory, probeLabeling,
-      MemoryDomainOwnership.regionOwner, MemoryDomainOwnership.domainLabelOf,
-      SeLe4n.Kernel.LabelMap.apply_ofFn] <;> decide))
-
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
   { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
@@ -3224,7 +3212,7 @@ private theorem lowEndpoint_view_low :
     (ObservableState.onCore probeLabeling c0 lowLabel probeState).objects lowEndpoint
       = some (.endpoint {}) := by
   simp only [onCore_objects, projectObjects, SystemState.getObject?, probeState_holds_lowEndpoint,
-    show objectObservable probeLabeling (IfObserver.ofLabel lowLabel) lowEndpoint = true by probe_label_decide,
+    show objectObservable probeLabeling (IfObserver.ofLabel lowLabel) lowEndpoint = true by simp only [objectObservable, probeLabeling_objectLabelOf]; decide,
     if_true, Option.map_some]
   rfl
 
@@ -3780,7 +3768,7 @@ private def runCNodeRedactionChecks : IO Unit := do
     (have _h : (projectCNode probeLabeling highObserver probeCNodeValue).lookup lowSlot
         = some lowSlotCap :=
       projectCNode_lookup_monotone probeLabeling lowLabel_flowsTo_highLabel probeCNodeValue
-        lowSlot lowSlotCap (by probe_label_decide)
+        lowSlot lowSlotCap (by simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
      true)
   -- The same story at the observable-state layer, on every core.
   assertBool "the observable CNode IS the filtered CNode, on every core (theorem level)"
@@ -3789,7 +3777,7 @@ private def runCNodeRedactionChecks : IO Unit := do
           = some (.cnode (projectCNode probeLabeling (IfObserver.ofLabel lowLabel)
               probeCNodeValue)) :=
         onCore_objects_cnode probeLabeling c lowLabel probeState probeCNode probeCNodeValue
-          probeState_holds_probeCNode (by probe_label_decide)
+          probeState_holds_probeCNode (by simp only [objectObservable, probeLabeling_objectLabelOf]; decide)
       true))
   assertBool "END-TO-END: through the observable state the low observer sees only the low slot"
     (allCores.all (fun c =>
@@ -3809,11 +3797,11 @@ private def runCNodeRedactionChecks : IO Unit := do
           (ObservableState.onCore probeLabeling c highLabel probeState).objects probeCNode
             = some (.cnode cn₂) ∧ cn₂.lookup lowSlot = some lowSlotCap :=
         onCore_objects_cnode_slot_monotone probeLabeling c lowLabel_flowsTo_highLabel probeState
-          probeCNode probeCNodeValue lowSlot lowSlotCap probeState_holds_probeCNode (by probe_label_decide)
+          probeCNode probeCNodeValue lowSlot lowSlotCap probeState_holds_probeCNode (by simp only [objectObservable, probeLabeling_objectLabelOf]; decide)
           (fun cn₁ h => by
             rw [onCore_objects_cnode probeLabeling c lowLabel probeState probeCNode
-              probeCNodeValue probeState_holds_probeCNode (by probe_label_decide)] at h
-            injection h with h; injection h with h; subst h; probe_label_decide)
+              probeCNodeValue probeState_holds_probeCNode (by simp only [objectObservable, probeLabeling_objectLabelOf]; decide)] at h
+            injection h with h; injection h with h; subst h; simp only [SeLe4n.Model.CNode.lookup_eq_lookupCells, projectCNode, capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
       true))
   -- Capability-target observability: all three CapTarget arms.
   assertBool "capTargetObservable gates .object by the target's label"
@@ -3873,13 +3861,13 @@ private def runCNodeRedactionChecks : IO Unit := do
     (objView lowObserver lowBound 0 != objView lowObserver poolState 0)
   assertBool "capTargetObservable_monotone applies on all three arms"
     (have _a : capTargetObservable probeLabeling highObserver (.object lowEndpoint) = true :=
-      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by probe_label_decide)
+      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by simp only [capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
      have _b : capTargetObservable probeLabeling highObserver
          (.cnodeSlot probeCNode highSlot) = true :=
-      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by probe_label_decide)
+      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by simp only [capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
      have _c : capTargetObservable probeLabeling highObserver
          (.replyCap ⟨lowEndpoint.toNat⟩) = true :=
-      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by probe_label_decide)
+      capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by simp only [capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
      true)
 
 /-- §3.9  Memory projection under a configured ownership model.
@@ -3906,7 +3894,7 @@ private def runMemoryProjectionChecks : IO Unit := do
   assertBool "memoryAddressObservable_monotone applies on the owned page"
     (have _h : memoryAddressObservable probeLabelingWithMemory highObserver lowPage = true :=
       memoryAddressObservable_monotone probeLabelingWithMemory lowLabel_flowsTo_highLabel
-        lowPage (by probe_label_decide)
+        lowPage (by simp [memoryAddressObservable, probeLabelingWithMemory, MemoryDomainOwnership.regionOwner, MemoryDomainOwnership.domainLabelOf, SeLe4n.Kernel.LabelMap.apply_ofFn] <;> decide)
      true)
   -- Through the observable state: the projected byte is the real memory content.
   assertBool "the projected memory byte is the machine's actual byte where observable"
