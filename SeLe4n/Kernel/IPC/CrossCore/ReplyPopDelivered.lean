@@ -297,8 +297,8 @@ private theorem replyWritten_entry (st : SystemState) (c : SeLe4n.ThreadId) (ct 
   rw [← replyPopRefusalCode_eq, hK]; rfl
 
 /-- **The checked reply to a caller whose server is recorded, written**: under
-it and the pop's refusal code reading nothing, its reply object present or not,
-it, its reply object present and the pop's refusal code reading nothing,
+the flow gate, a reply of at most four words to an unfaulted caller blocked on
+it, the pop's refusal code reading nothing (its reply object present or not),
 commits `performReplyPopDelivered`'s state, for every reply-stack shape. -/
 theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemState)
     (replier c server : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
