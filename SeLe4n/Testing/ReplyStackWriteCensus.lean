@@ -1542,7 +1542,11 @@ run_cmd Command.liftTermElabM do
   if usesDirectly env chainWritePrimitives ``censusWitnessRawTableWrite then
     throwError "reply-stack write census: the RAW TABLE WRITE witness calls a chain-write \
       primitive, so it no longer stands for the shape the primitive list cannot see"
-  unless (recordConstructingStoreCandidates env).contains ``censusWitnessRawTableWrite do
+  -- The record-constructing store candidates, derived once: each derivation walks
+  -- every constant of the environment, and the witnesses below and the census at
+  -- the end all ask the same set.
+  let storeCandidates := recordConstructingStoreCandidates env
+  unless storeCandidates.contains ``censusWitnessRawTableWrite do
     throwError "reply-stack write census: a definition that builds a `Reply` and writes it \
       with `st.objects.insert` is not a candidate — the store half of the frontier is \
       measuring a SPELLING, and a chain write escapes by being written the other way"
@@ -1551,10 +1555,10 @@ run_cmd Command.liftTermElabM do
   -- not (it constructs and stores nothing -- the site is where the store is).
   -- The delegated-STORE split: the writer is a candidate, the generic helper is
   -- not (it constructs nothing).  Fails without `storesObject`'s helper hop.
-  unless (recordConstructingStoreCandidates env).contains
+  unless storeCandidates.contains
       ``censusWitnessDelegatedStoreWriter do
     throwError "the census frontier misses a writer that delegates its STORE to a helper"
-  if (recordConstructingStoreCandidates env).contains
+  if storeCandidates.contains
       ``censusWitnessDelegatedStoreHelper then
     throwError "the census frontier reports a generic store helper that builds no record"
   -- A user name shaped like a compiler auxiliary is still inspected.  Two of
@@ -1564,12 +1568,12 @@ run_cmd Command.liftTermElabM do
   if isAuxiliary env ``eq_censusWitnessUserNamed then
     throwError "`isAuxiliary` filters a user definition whose name merely resembles \
       a generated one"
-  unless (recordConstructingStoreCandidates env).contains ``eq_censusWitnessUserNamed do
+  unless storeCandidates.contains ``eq_censusWitnessUserNamed do
     throwError "the census frontier misses a writer named like a compiler auxiliary"
   if isAuxiliary env ``eq_1 then
     throwError "`isAuxiliary` filters a user definition named exactly like a generated \
       equation lemma -- `eq_1` is a legal name a contributor may write"
-  unless (recordConstructingStoreCandidates env).contains ``eq_1 do
+  unless storeCandidates.contains ``eq_1 do
     throwError "the census frontier misses a writer named exactly `eq_1`"
   -- ...and the environment's own answer for a genuine auxiliary is still
   -- consulted, so the deletion above narrowed nothing.  Derived rather than
@@ -1583,18 +1587,18 @@ run_cmd Command.liftTermElabM do
           environment reports as one"
   if matchers == 0 then
     throwError "no matcher in this environment, so the auxiliary check is vacuous"
-  unless (recordConstructingStoreCandidates env).contains ``censusWitnessSplitWriter do
+  unless storeCandidates.contains ``censusWitnessSplitWriter do
     throwError "reply-stack write census: the SPLIT-CONJUNCTION witness is not derived as a \
       candidate — a writer that delegates its record update escapes the frontier, which is \
       how a chain write can land with nothing saying what it does"
-  if (recordConstructingStoreCandidates env).contains ``censusWitnessSplitHelper then
+  if storeCandidates.contains ``censusWitnessSplitHelper then
     throwError "reply-stack write census: the split-conjunction HELPER is derived as a \
       candidate — the frontier is following construction into definitions that store \
       nothing, so the site it names is not where the write happens"
-  unless (recordConstructingStoreCandidates env).contains ``censusWitnessDirectLinkWrite do
+  unless storeCandidates.contains ``censusWitnessDirectLinkWrite do
     throwError "reply-stack write census: the DIRECT LINK WRITE witness is not derived as a \
       candidate -- a definition can rewrite a Reply's stack links with nothing noticing"
-  unless (recordConstructingStoreCandidates env).contains ``censusWitnessNoWrite = false do
+  unless storeCandidates.contains ``censusWitnessNoWrite = false do
     throwError "reply-stack write census: a definition that only reads a Reply is derived as \
       a record-constructing store candidate"
   -- ...and the coverage check rejects it when it is not excluded, accepts the
@@ -1750,7 +1754,7 @@ run_cmd Command.liftTermElabM do
   -- is the independent half, and it is what stops the ten names from becoming
   -- an enumeration standing in for a derivation.
   let mut candidates : List Name := []
-  for n in recordConstructingStoreCandidates env do
+  for n in storeCandidates do
     if witnesses.contains n then continue
     let some info := env.find? n | continue
     if (← Meta.isProp info.type) then continue
