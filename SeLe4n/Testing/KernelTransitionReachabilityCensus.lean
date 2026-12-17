@@ -1274,6 +1274,11 @@ def nonExecutedTransitionsPlain : List Name :=
   -- (`declassifyTargetArmR_eq`).
   , `SeLe4n.Kernel.declassifyTargetSpec
   , `SeLe4n.Kernel.declassifyGeneralR
+  -- The declassified signal's specification arm and its general form, which
+  -- the compiled target arm, total and written in place, is proven equal to
+  -- (`declassifySignalTargetArmR_eq`).
+  , `SeLe4n.Kernel.declassifySignalTargetSpec
+  , `SeLe4n.Kernel.declassifySignalGeneralR
   -- The reply-receive's general arm and its register-read instance, the forms
   -- the compiled checked arm is proven equal to
   -- (`endpointReplyRecvCheckedArmR_eq_general`,

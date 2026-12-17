@@ -1092,7 +1092,7 @@ run_negative_check "INVARIANT" rg -n '^def cancelSpliceNeighbors\?' SeLe4n/Kerne
 run_check "INVARIANT" rg -n '^noncomputable def queueUnlinkPredecessor($|[ ({:\[\]])' SeLe4n/Model/Object/Types.lean
 run_check "INVARIANT" rg -n '^noncomputable def queueUnlinkSuccessor($|[ ({:\[\]])' SeLe4n/Model/Object/Types.lean
 # A *relation*, not a presence: the successor update writes both link fields.
-run_check "INVARIANT" bash -lc 'rg -U -n "def queueUnlinkSuccessor[^\n]*(\n([ \t][^\n]*)?)*queuePrevCode := removed\.queuePrevCode, queuePPrevCode := removed\.queuePPrevCode" SeLe4n/Model/Object/Types.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "def queueUnlinkSuccessor[^\n]*(\n([ \t][^\n]*)?)*queuePrevCode := removed\.queuePrevCode,\n\s*queuePPrevTag := removed\.queuePPrevTag" SeLe4n/Model/Object/Types.lean'
 # The two removals that spell their patches inline call the shared updates ...
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointQueueRemove[^\n]*(\n([ \t][^\n]*)?)*queueUnlinkSuccessor tcb nextTcb" SeLe4n/Kernel/IPC/DualQueue/Core.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointQueueRemove[^\n]*(\n([ \t][^\n]*)?)*queueUnlinkPredecessor tcb prevTcb" SeLe4n/Kernel/IPC/DualQueue/Core.lean'
@@ -10967,7 +10967,7 @@ run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=48 o
 # SM9.C.1: the transition, in a PRODUCTION module (the live arm calls it, so
 # staging it would break the production/staged partition gate).
 run_check "INVARIANT" rg -n '^def notificationSignalDeclassifiedOnCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/DeclassifiedSignal.lean
-run_check "INVARIANT" rg -n '^def notificationSignalDeclassifiedCrossCoreDispatch($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/DeclassifiedSignal.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def notificationSignalDeclassifiedCrossCoreDispatch($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/DeclassifiedSignal.lean
 run_check "INVARIANT" rg -n '^def declassifiedSignalPlan($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/DeclassifiedSignal.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def declassifiedSignalReceiver\?' SeLe4n/Kernel/InformationFlow/DeclassifiedSignal.lean
 run_check "INVARIANT" rg -n '^import SeLe4n.Kernel.InformationFlow.DeclassifiedSignal' SeLe4n/Kernel/API.lean
@@ -14334,7 +14334,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^theorem spliceOutMidQueueNode_binding
 # splice writes THREE link fields and nothing else, so an arbitrary projection
 # that ignores them crosses it.
 run_check "INVARIANT" rg -n '^def tcbQueueLinkRewrite \(a b : TCB\) : Prop :=' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^def tcbQueueLinkRewrite[^\n]*(\n([ \t][^\n]*)?)*queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn" SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def tcbQueueLinkRewrite[^\n]*(\n([ \t][^\n]*)?)*queuePrevCode := qp, queuePPrevTag := qpp\\.1, queuePPrevThread := qpp\\.2, queueNextCode := qn" SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean'
 # NEGATIVE: and a whole-record `getTcb?` equality for the splice, or for the
 # sweep built over it, must not be claimed -- both are FALSE, the splice
 # rewriting its neighbours' links by design (WS-OD OD3.9).  Mutation: add a
@@ -18784,7 +18784,7 @@ run_check "INVARIANT" rg -F -n 'def TCB.restoredToReady (tcb : TCB) : TCB :=' Se
 run_check "INVARIANT" bash -lc 'rg -n -U "^@\[inline\] def TCB.restoredToReady[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Model/Object/Types.lean | rg -F "pendingReceiveReplyCode := 0 } none) .ready"'
 run_check "INVARIANT" bash -lc 'rg -n -U "^@\[inline\] def TCB.restoredToReady[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Model/Object/Types.lean | rg -F "queuePrevCode := 0"'
 run_check "INVARIANT" bash -lc 'rg -n -U "^@\[inline\] def TCB.restoredToReady[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Model/Object/Types.lean | rg -F "queueNextCode := 0"'
-run_check "INVARIANT" bash -lc 'rg -n -U "^@\[inline\] def TCB.restoredToReady[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Model/Object/Types.lean | rg -F "queuePPrevCode := 0"'
+run_check "INVARIANT" bash -lc 'rg -n -U "^@\[inline\] def TCB.restoredToReady[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Model/Object/Types.lean | rg -F "queuePPrevTag := .detached"'
 run_check "INVARIANT" bash -lc 'rg -n -U "^@\[inline\] def TCB.restoredToReady[^\n]*(\n([ \t][^\n]*)?)*" SeLe4n/Model/Object/Types.lean | rg -F "pendingReceiveReplyCode := 0"'
 # ...and BOTH surfaces call it rather than spelling the list.  The negatives are
 # what make the positives a sharing claim rather than a presence check: an
@@ -19090,7 +19090,7 @@ run_negative_check "INVARIANT" rg -U -n 'def frozenQueueRemove[^\n]*(\n([ \t][^\
 # factor -- made every later removal of it `.illegalState`: stranded for good, by
 # the surface's own ordinary rendezvous.  The positive is what catches a revert,
 # since that mutation DELETES the store rather than respelling a read.
-run_check "INVARIANT" rg -U -n 'match frozenLookupTcb st1 nextTid with[^\n]*(\n([ \t][^\n]*)?)*queuePPrevCode := 1' SeLe4n/Kernel/FrozenOps/Operations.lean
+run_check "INVARIANT" rg -U -n 'match frozenLookupTcb st1 nextTid with[^\n]*(\n([ \t][^\n]*)?)*queuePPrevTag := \.endpointHead' SeLe4n/Kernel/FrozenOps/Operations.lean
 run_negative_check "INVARIANT" rg -U -n 'private def frozenQueuePopHead[^\n]*(\n([ \t][^\n]*)?)*getTcb\?' SeLe4n/Kernel/FrozenOps/Operations.lean
 # ...and FO-049's four halves.  Since queue links store the thread id itself (0 =
 # none, seL4's NULL), a link naming the reserved id is unrepresentable: the first
