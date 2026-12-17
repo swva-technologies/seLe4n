@@ -2841,6 +2841,35 @@ theorem replyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       simp [replyTaintCaller?, sendTaintStep, applySyscallTaintAfter,
         syscallRecordsDeclassification, applyOrigination, applyTaintStep]
 
+/-- **A reply to a caller that is not waiting for it refuses on the entry
+state**: a caller that is no thread is `objectNotFound`, one that is not blocked
+on the reply is `replyCapInvalid` (a reserved id `objectNotFound`), whether or
+not it carries a fault; the message is never too long
+(`extractMessageRegisters_length`). -/
+theorem replyTransferOnCoreChecked_notWaiting (ctx : LabelingContext)
+    (tid c : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
+    (badge : Option SeLe4n.Badge) (grant : Bool) (core : Concurrency.CoreId)
+    (st : SystemState) (keep : Bool)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true)
+    (hW : ∀ ct, st.getTcb? c = some ct → ∀ e s, ct.ipcState ≠ .blockedOnReply e s) :
+    replyTransferOnCoreChecked ctx tid c mi regs
+      { registers := extractMessageRegisters regs mi, badge := badge } grant core st keep =
+      .error (match st.getTcb? c with
+        | none => .objectNotFound
+        | some _ => if c.isReserved then .objectNotFound else .replyCapInvalid) := by
+  cases hT : st.getTcb? c with
+  | none =>
+    simp [replyTransferOnCoreChecked, threadHasPendingFault, hT,
+      endpointReplyCrossCoreDispatchChecked, hFlow, endpointReplyCrossCoreDispatch,
+      endpointReplyOnCore, Nat.not_lt.mpr (extractMessageRegisters_length regs mi), lookupTcb]
+  | some ct =>
+    have hNB := hW ct hT
+    cases hF : ct.pendingFault <;> cases hI : ct.ipcState <;> by_cases hR : c.isReserved <;>
+      simp_all [replyTransferOnCoreChecked, threadHasPendingFault, faultReplyOnCore,
+        endpointReplyCrossCoreDispatchChecked, endpointReplyCrossCoreDispatch,
+        endpointReplyOnCore, lookupTcb, IpcMessage.empty,
+        Nat.not_lt.mpr (extractMessageRegisters_length regs mi)]
+
 /-- WS-ZA ZA4.7: the checked reply arm (`dispatchWithCapChecked`'s `.reply`
 case), through the specification's transfer, refusing in the state it was
 handed (`endpointReplyCheckedArmGeneralR_eq`). -/
@@ -3410,11 +3439,12 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                         | none => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label
                             tid executingCore cap keep st
                     | _ =>
-                        endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label
-                          tid executingCore cap keep st
+                        .error ((if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
+                          (if c.isReserved then .objectNotFound else .replyCapInvalid)
+                          else .replyCapInvalid), st)
                 | none =>
-                    endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label
-                      tid executingCore cap keep st
+                    .error ((if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
+                      .objectNotFound else .replyCapInvalid), st)
             | none => .error (.replyCapInvalid, st)
         | none => .error (.replyCapInvalid, st)
     | _ => .error (.invalidCapability 0, st)
@@ -3605,8 +3635,28 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                     (replyTransferInert_of_W hI) hFlow keep]
                 · rfl
             · rfl
-          · rfl
-        · rfl
+          · next hIpcS hIpcO =>
+            have hAns : replyAnsweredCaller? st rid0 = some c := by
+              rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
+            simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns]
+            by_cases hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true
+            · rw [if_pos hFlow, replyTransferOnCoreChecked_notWaiting ctx tid c _ _ _ _ _ st keep hFlow
+                (fun ct' hT' e s hB => by
+                  rw [hT] at hT'; cases hT'
+                  cases s with
+                  | none => exact hIpcO e hB
+                  | some srv => exact hIpcS e srv hB)]
+              simp only [hT, hFlow, ↓reduceIte]
+            · simp only [hFlow, Bool.false_eq_true, ↓reduceIte]
+        · next hT =>
+          have hAns : replyAnsweredCaller? st rid0 = some c := by
+            rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
+          simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns]
+          by_cases hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true
+          · rw [if_pos hFlow, replyTransferOnCoreChecked_notWaiting ctx tid c _ _ _ _ _ st keep hFlow
+              (fun ct' hT' => by rw [hT] at hT'; cases hT')]
+            simp only [hT, hFlow, ↓reduceIte]
+          · simp only [hFlow, Bool.false_eq_true, ↓reduceIte]
       · next hC =>
         simp only [endpointReplyCheckedArmGeneralR, hTgt, replyAnsweredCaller?, hR0,
           Option.bind_some, hC]
