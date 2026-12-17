@@ -1,3 +1,35 @@
+## v0.37.161 — Fault delivery, wait and reply refusals run in place (WS-SX SX53.3)
+
+The compiled kernel's fault delivery and notification wait no longer fall
+back to the specification, and the reply arms refuse in the state they were
+handed. State holds 1,175 → 1,031 (546 → 515 entries). Census: fresh
+791 → 709, boxed words 106 → 65, bignum 6,386 → 6,376; closure 19, indirect
+35 unchanged. No census or hold row was added. Compiled-reach suite-only pin
+1,385 → 1,411: the fault and wait specifications the kernel no longer runs
+are reached only by suites, and image slimming removes them.
+
+- **Fault delivery written.** A fault's handler Call is now the call arm's
+  written forms (`FaultWritten.lean`): no link (the receiver popped and
+  woken), link (`callDispatchLinkRefusal?`, then `faultCallLinkDelivered`,
+  donating or not) and block, every refusal suspending the faulting thread.
+  `faultDeliverHandledWords_eq` proves the compiled form equals the
+  specification; `faultDeliverHandledSpec` is deleted.
+- **Wait arm total.** Every shape of `Wait` is written in place or refused on
+  the entry state (`notificationWaitOnCore_pending_refused`,
+  `notificationWaitOnCore_block_refused`); `waitBlocksInPlace` no longer
+  sends a waiter that is the queue's tail to the general form, which is
+  deleted (`notificationWaitArmGeneralR`).
+- **Reply refusals in place.** Both reply arms run the flow gate first, and
+  refuse in place a reply object that is gone or answers no caller, a caller
+  not blocked on a reply (`replyTransferOnCoreChecked_notWaiting`), and a
+  caller recording the reserved thread as its server
+  (`replyTransferOnCoreChecked_serverReserved`). The reply shapes that still
+  reach the general form (no reply object, a frame below another, a pop
+  that refuses) are the next PR.
+- **Retired proofs.** The in-place call theorems only the old fault path
+  used (`callDispatch_inPlace`, `callRendezvous_inPlace[_facts]`,
+  `callDispatch_donating_inPlace`, `callNoReply_inPlace`, …) are deleted.
+
 ## v0.37.160 — Signal, declassify-signal and interrupt arms run in place (WS-SX SX53.3)
 
 The compiled kernel's plain signal, declassify-signal and interrupt arms no
