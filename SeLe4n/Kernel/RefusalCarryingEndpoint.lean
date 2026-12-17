@@ -3091,12 +3091,18 @@ the writes rewrite is held across them. -/
     securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
     !server.isReserved && !cFault && replyPopsInPlace st c cBinding server rid
 
-/-- Whether a plain reply writes through the written pop in place: at most four
-words, and the answered reply object present.  Out of line, so each arm tests
-one word and reaches its general arm from one site. -/
-@[noinline] def replyPopDeliversInPlace (layout : SeLe4n.SyscallRegisterLayout) (len : Nat)
-    (rid : SeLe4n.ReplyId) (st : SystemState) : Bool :=
-  decide (Architecture.regMessageLength layout len ≤ 4) && (st.getReply? rid).isSome
+/-- Whether a plain reply writes through the written pop in place: the answered
+reply object present.  Its length needs no test: the kernel's layout carries
+four message registers (seL4's aarch64 `n_msgRegisters`), so the register
+words a reply reads are at most four (`regMessageLength_le_four`).  Out of
+line, so each arm tests one word and reaches its general arm from one site. -/
+@[noinline] def replyPopDeliversInPlace (rid : SeLe4n.ReplyId) (st : SystemState) : Bool :=
+  (st.getReply? rid).isSome
+
+/-- A layout of at most four message registers reads at most four words. -/
+theorem regMessageLength_le_four {layout : SeLe4n.SyscallRegisterLayout}
+    (hL : layout.msgRegs.size ≤ 4) (len : Nat) : Architecture.regMessageLength layout len ≤ 4 := by
+  unfold Architecture.regMessageLength; omega
 
 /-- The checked reply arm on a caller whose server is recorded, its pop refusing
 nothing (seL4-MCS's `doReplyTransfer` then `reply_pop`): a reply of at most four
@@ -3110,7 +3116,7 @@ context's holder the caller included.  A longer reply takes the general arm. -/
     (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (keep : Bool := false) :
     RefusalCarrying Unit :=
   fun st =>
-    if replyPopDeliversInPlace layout len rid st then
+    if replyPopDeliversInPlace rid st then
       .ok ((), performReplyPopDelivered st c server rid layout rf len cap.badgeWord cap.badged
         executingCore keep)
     else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap keep st
@@ -3149,7 +3155,7 @@ A longer reply takes the general arm. -/
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (keep : Bool := false) : RefusalCarrying Unit :=
   fun st =>
-    if replyPopDeliversInPlace layout len rid st then
+    if replyPopDeliversInPlace rid st then
       .ok ((), performReplyPopUnheldDelivered st c rid layout rf len cap.badgeWord cap.badged
         executingCore keep)
     else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap keep st
@@ -3565,7 +3571,7 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
 theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (keep : Bool := false) :
+    (keep : Bool) (hL : layout.msgRegs.size ≤ 4) :
     endpointReplyCheckedArmR ctx layout rf len extraCaps label tid executingCore cap keep =
       endpointReplyCheckedArmGeneralR ctx
       { length := len, extraCaps := extraCaps, label := label }
@@ -3675,8 +3681,9 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                 unfold endpointReplyDonatedArmR
                 split
                 · next hG =>
-                  simp only [replyPopDeliversInPlace, Bool.and_eq_true, decide_eq_true_eq] at hG
-                  obtain ⟨hSz4, hRp⟩ := hG
+                  simp only [replyPopDeliversInPlace] at hG
+                  have hRp := hG
+                  have hSz4 := regMessageLength_le_four hL len
                   have hAns : replyAnsweredCaller? st rid0 = some c := by
                     rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
                   have hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true := by
@@ -3759,8 +3766,9 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
               unfold endpointReplyUnheldArmR
               split
               · next hG =>
-                simp only [replyPopDeliversInPlace, Bool.and_eq_true, decide_eq_true_eq] at hG
-                obtain ⟨hSz4, hRp⟩ := hG
+                simp only [replyPopDeliversInPlace] at hG
+                have hRp := hG
+                have hSz4 := regMessageLength_le_four hL len
                 have hAns : replyAnsweredCaller? st rid0 = some c := by
                   rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
                 have hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true := by
@@ -3827,11 +3835,12 @@ theorem endpointReplyCheckedArmR_eq (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (hReply : decoded.syscallId = .reply)
-    (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs) :
+    (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs)
+    (hL : layout.msgRegs.size ≤ 4) :
     endpointReplyCheckedArmR ctx layout rf decoded.msgInfo.length decoded.msgInfo.extraCaps
         decoded.msgInfo.label tid executingCore cap false =
       RefusalCarrying.ofKernel (dispatchWithCapChecked ctx decoded tid executingCore gate cap) := by
-  rw [endpointReplyCheckedArmR_eq_general, hRegs]
+  rw [endpointReplyCheckedArmR_eq_general (hL := hL), hRegs]
   exact endpointReplyCheckedArmGeneralR_eq ctx decoded tid executingCore gate cap hReply
 
 /-- WS-ZA ZA4.7: the reply's slot check, gate, arm and taint step on the
@@ -3866,6 +3875,7 @@ theorem replyOperandArmThenTaintR_eq (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (hReply : decoded.syscallId = .reply)
     (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs)
+    (hL : layout.msgRegs.size ≤ 4)
     (hRef : gate.lookupSlot st = .ok ref)
     (hOperand : syscallOperandCap? st tid decoded.capAddr = SystemState.lookupSlotCap st ref) :
     replyOperandArmThenTaintR ctx layout rf decoded.msgInfo.length decoded.msgInfo.extraCaps
@@ -3890,7 +3900,7 @@ theorem replyOperandArmThenTaintR_eq (ctx : LabelingContext)
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true, withTaintWordsAt_eq,
           TaintWords.mk_fields]
         rw [endpointReplyCheckedArmR_eq ctx decoded tid executingCore gate cap layout rf hReply
-          hRegs]
+          hRegs hL]
         simp only [RefusalCarrying.ofKernel]
         rcases dispatchWithCapChecked ctx decoded tid executingCore gate cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -3914,7 +3924,8 @@ theorem dispatchReplyCheckedR_eq (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (hReply : decoded.syscallId = .reply)
-    (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs) :
+    (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs)
+    (hL : layout.msgRegs.size ≤ 4) :
     dispatchReplyCheckedR ctx decoded.capAddr layout rf decoded.msgInfo.length
         decoded.msgInfo.extraCaps
         decoded.msgInfo.label tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
@@ -3925,7 +3936,7 @@ theorem dispatchReplyCheckedR_eq (ctx : LabelingContext)
   have hArm := replyOperandArmThenTaintR_eq ctx decoded tid executingCore
     { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
-    st ref layout rf hReply hRegs hRef
+    st ref layout rf hReply hRegs hL hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)
   simp only [hReply] at hArm ⊢
   exact hArm
