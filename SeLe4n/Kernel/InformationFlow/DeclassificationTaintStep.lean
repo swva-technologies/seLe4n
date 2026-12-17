@@ -84,7 +84,7 @@ bound TCB `t`. -/
   | _ => .noObject
 
 /-- WS-ZA ZA2.4: the signal's taint case, from its resolved operand. -/
-def signalTaintCaseOf (st : SystemState) (operand : Option Capability) : SignalTaintCase :=
+@[inline] def signalTaintCaseOf (st : SystemState) (operand : Option Capability) : SignalTaintCase :=
   match operand with
   | some cap => signalTaintCaseOfCap st cap
   | none => .noObject

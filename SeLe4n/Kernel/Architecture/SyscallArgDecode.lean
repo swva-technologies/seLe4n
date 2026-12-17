@@ -1884,7 +1884,7 @@ structure AuditReadArgs where
 
 /-- WS-SM SM9.A.10: decode `auditRead` arguments from message registers.
     Requires 3 message registers. -/
-def decodeAuditReadArgs (decoded : SyscallDecodeResult)
+@[inline] def decodeAuditReadArgs (decoded : SyscallDecodeResult)
     : Except KernelError AuditReadArgs := do
   requireMessageLength decoded (truncationMinimum .auditRead)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -1915,7 +1915,7 @@ structure AuditDrainArgs where
 
 /-- WS-SM SM9.A.10: decode `auditDrain` arguments from message registers.
     Requires 1 message register. -/
-def decodeAuditDrainArgs (decoded : SyscallDecodeResult)
+@[inline] def decodeAuditDrainArgs (decoded : SyscallDecodeResult)
     : Except KernelError AuditDrainArgs := do
   requireMessageLength decoded (truncationMinimum .auditDrain)
   let r0 ← requireMsgReg decoded.msgRegs 0

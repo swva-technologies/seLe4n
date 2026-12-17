@@ -739,7 +739,7 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
               timeoutBudget := none
               queuePrevCode := 0
               queueNextCode := 0
-              queuePPrevCode := 0 })
+              queuePPrevTag := .detached })
             (fun _ _ => rfl)).trans
             (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
               (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
@@ -757,7 +757,7 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
                 timeoutBudget := none
                 queuePrevCode := 0
                 queueNextCode := 0
-                queuePPrevCode := 0 }).updateTcb vtid.val
+                queuePPrevTag := .detached }).updateTcb vtid.val
               fun t => { t with threadState := .Inactive }) := by
         intro M p hp hRun
         subst hp

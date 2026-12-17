@@ -680,7 +680,7 @@ private def sr028_restoreToReadyClearsIpcFields : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let tcb := (TCB.setIpcState { mkTcb 1 .Ready with
     queuePrevCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), queueNextCode := SeLe4n.ThreadId.linkCode (some ⟨4⟩),
-    queuePPrevCode := 1,
+    queuePPrevTag := .endpointHead,
     -- `v0.35.134`: the fifth field `TCB.restoredToReady` clears was asserted by
     -- nothing, which is how the frozen mirror came to omit it for as long as it
     -- did -- a clear nobody measures is a clear nobody notices missing.
@@ -792,7 +792,7 @@ private def sr032_frozenResumeClearsEveryRestoredField : IO Unit := do
   let tid : SeLe4n.ThreadId := ⟨1⟩
   let stale := (TCB.setIpcState { mkTcb 1 .Inactive with
     queuePrevCode := SeLe4n.ThreadId.linkCode (some ⟨3⟩), queueNextCode := SeLe4n.ThreadId.linkCode (some ⟨4⟩),
-    queuePPrevCode := 1,
+    queuePPrevTag := .endpointHead,
     pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some ⟨7⟩) } (.blockedOnSend ⟨50⟩))
   -- The retired clear leaves four of the five fields set, so the assertions
   -- below are known to separate the two readings.

@@ -358,12 +358,12 @@ relation* — the splice's own patches are link rewrites, so every non-link fiel
 framed by the same fact, and fixing one field meant the next conjunct to need one
 (here `schedContextBinding`) had to re-derive the whole case analysis. -/
 def tcbQueueLinkRewrite (a b : TCB) : Prop :=
-  ∃ qp qpp qn np nn, a = { b with
-    queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn,
+  ∃ (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn np nn : Nat), a = { b with
+    queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
     ntfnPrevCode := np, ntfnNextCode := nn }
 
 theorem tcbQueueLinkRewrite.refl (a : TCB) : tcbQueueLinkRewrite a a :=
-  ⟨a.queuePrevCode, a.queuePPrevCode, a.queueNextCode, a.ntfnPrevCode, a.ntfnNextCode, rfl⟩
+  ⟨a.queuePrevCode, (a.queuePPrevTag, a.queuePPrevThread), a.queueNextCode, a.ntfnPrevCode, a.ntfnNextCode, rfl⟩
 
 theorem tcbQueueLinkRewrite.trans {a b c : TCB}
     (h1 : tcbQueueLinkRewrite a b) (h2 : tcbQueueLinkRewrite b c) :
@@ -380,9 +380,9 @@ exactly those three, so `f` is fixed by `rfl` after the existential is opened.
 The two link-writing updates the splice performs are its instances
 (`tcbQueueLinkRewrite_queueUnlinkPredecessor` / `_Successor` below). -/
 theorem tcbQueueLinkRewrite.field {α : Type} (f : TCB → α) {a b : TCB}
-    (h : tcbQueueLinkRewrite a b) (hf : ∀ (t : TCB) qp qpp qn np nn,
+    (h : tcbQueueLinkRewrite a b) (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn np nn,
       f { t with
-        queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn,
+        queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = f t) :
     f a = f b := by
   obtain ⟨qp, qpp, qn, np, nn, rfl⟩ := h
@@ -391,19 +391,20 @@ theorem tcbQueueLinkRewrite.field {α : Type} (f : TCB → α) {a b : TCB}
 /-- **`v0.35.183`**: the predecessor patch is a link rewrite. -/
 theorem tcbQueueLinkRewrite_queueUnlinkPredecessor (removed p : TCB) :
     tcbQueueLinkRewrite (queueUnlinkPredecessor removed p) p :=
-  ⟨p.queuePrevCode, p.queuePPrevCode, removed.queueNextCode, p.ntfnPrevCode,
+  ⟨p.queuePrevCode, (p.queuePPrevTag, p.queuePPrevThread), removed.queueNextCode, p.ntfnPrevCode,
     p.ntfnNextCode, rfl⟩
 
 /-- **`v0.35.183`**: and so is the successor patch. -/
 theorem tcbQueueLinkRewrite_queueUnlinkSuccessor (removed n : TCB) :
     tcbQueueLinkRewrite (queueUnlinkSuccessor removed n) n :=
-  ⟨removed.queuePrevCode, removed.queuePPrevCode, n.queueNextCode, n.ntfnPrevCode,
+  ⟨removed.queuePrevCode,
+    (removed.queuePPrevTag, QueuePPrev.threadOf removed.queuePPrev n.queuePPrevThread), n.queueNextCode, n.ntfnPrevCode,
     n.ntfnNextCode, rfl⟩
 
 theorem _root_.SeLe4n.Model.tcbNtfnLinkRewrite.toQueueLinkRewrite {a b : TCB} (h : tcbNtfnLinkRewrite a b) :
     tcbQueueLinkRewrite a b := by
   obtain ⟨np, nn, rfl⟩ := h
-  exact ⟨b.queuePrevCode, b.queuePPrevCode, b.queueNextCode, np, nn, rfl⟩
+  exact ⟨b.queuePrevCode, (b.queuePPrevTag, b.queuePPrevThread), b.queueNextCode, np, nn, rfl⟩
 
 /-- WS-ZA ZA4.4: the unlink's notification rewrite is well formed — the head
 can only become `none` from a `.waiting` state it then corrects to `.idle`, and
@@ -894,9 +895,9 @@ theorem removeFromNotificationWaitQueue_other_slot
 /-- WS-ZA ZA4.4: every TCB field the intrusive links do not carry reads the same
 through `getTcb?` after the unlink. -/
 theorem removeFromNotificationWaitQueue_tcbField_frame {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) qp qpp qn np nn,
+    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn np nn,
       f { t with
-        queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn,
+        queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = f t)
     (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (x : SeLe4n.ThreadId) :
@@ -2747,11 +2748,12 @@ theorem spliceOutMidQueueNode_tcb_backward
   · exact ⟨t', hPost, tcbQueueLinkRewrite.refl t'⟩
   · rename_i tcb hT
     obtain ⟨t1, h1, r1⟩ := queueNeighbourPatch_backward _ tcb.queueNext _
-      (fun n => ⟨tcb.queuePrevCode, tcb.queuePPrevCode, n.queueNextCode, n.ntfnPrevCode,
+      (fun n => ⟨tcb.queuePrevCode,
+        (tcb.queuePPrevTag, QueuePPrev.threadOf tcb.queuePPrev n.queuePPrevThread), n.queueNextCode, n.ntfnPrevCode,
         n.ntfnNextCode, rfl⟩)
       (queueNeighbourPatch_invExt _ _ _ hInv) k t' hPost
     obtain ⟨t0, h0, r0⟩ := queueNeighbourPatch_backward st.objects tcb.queuePrev _
-      (fun p => ⟨p.queuePrevCode, p.queuePPrevCode, tcb.queueNextCode, p.ntfnPrevCode,
+      (fun p => ⟨p.queuePrevCode, (p.queuePPrevTag, p.queuePPrevThread), tcb.queueNextCode, p.ntfnPrevCode,
         p.ntfnNextCode, rfl⟩) hInv k t1 h1
     exact ⟨t0, h0, r1.trans r0⟩
 
@@ -2782,9 +2784,9 @@ cancellation bundle that first needed it (WS-RR RR8.11 wrote it `private` there,
 downstream of both the destroy path and the retype wrapper — so the retype's own
 reservation theorems could not be stated at all until `v0.35.166` moved it). -/
 theorem spliceOutMidQueueNode_tcbField_frame {α : Type} (f : TCB → α)
-    (hf : ∀ (t : TCB) qp qpp qn np nn,
+    (hf : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn np nn,
       f { t with
-        queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn,
+        queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = f t)
     (st : SystemState) (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt)
     (x : SeLe4n.ThreadId) :
@@ -2952,7 +2954,7 @@ theorem spliceOutMidQueueNode_next_queuePPrev (st : SystemState) (tid : SeLe4n.T
     (queueUnlinkPredecessor tcb) hInv nextTid.toObjId nextTcb
     ((SystemState.getTcb?_eq_some_iff st nextTid nextTcb).mp hNext)
   refine ⟨queueUnlinkSuccessor tcb t1,
-    (SystemState.getTcb?_eq_some_iff _ nextTid _).mpr ?_, rfl⟩
+    (SystemState.getTcb?_eq_some_iff _ nextTid _).mpr ?_, queueUnlinkSuccessor_queuePPrev tcb t1⟩
   rw [spliceOutMidQueueNode_eq_patches, hLookup]
   simp only
   exact queueNeighbourPatch_at_self' _ tcb.queueNext nextTid _

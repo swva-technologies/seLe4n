@@ -303,9 +303,13 @@ for driver in drivers:
         # id, so an object's entry in it is its slot's `some` cell (16), not
         # the hash table's `some` and entry record (16 + 32): every kind is
         # one cell and 32 bytes fewer than above.
+        # WS-SX SX53.3: the thread's queue back-pointer is a tag byte and the
+        # predecessor's id (`queuePPrevTag`, `queuePPrevThread`) where it was
+        # one code: the record gains one boxed field and moves from the
+        # 536-byte cell to the 544-byte cell (23 cells, 2312 bytes).
         carve_cells = {
             "endpoint/0": (5, 216), "notification/0": (5, 216), "reply/0": (9, 224),
-            "tcb/0": (23, 2304), "sched-context/7": (7, 400), "cnode/2": (22, 1104),
+            "tcb/0": (23, 2312), "sched-context/7": (7, 400), "cnode/2": (22, 1104),
             "frame/0": (5, 120), "page-table/0": (8, 12496), "vspace-root/0": (99, 15784),
             "untyped/12": (6, 152), "untyped/13": (6, 152),
             "asid-pool/0": (6, 8304),

@@ -2392,7 +2392,7 @@ private def stStrandedHolderReclaim : SystemState :=
       |>.withObject serverTid.toObjId (.tcb (TCB.setIpcState { mkTcb 716 50 (some core2) with
           threadState := .BlockedCall,
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid),
-          queuePPrevCode := 1 } (.blockedOnCall epId)))
+          queuePPrevTag := .endpointHead } (.blockedOnCall epId)))
       |>.withObject scId.toObjId (.schedContext (mkStackedSc (some serverTid) (some rId)))
       |>.build)
   withReleaseEntryOnCore base core2 scId 42

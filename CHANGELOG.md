@@ -1,3 +1,46 @@
+## v0.37.160 — Signal, declassify-signal and interrupt arms run in place (WS-SX SX53.3)
+
+The compiled kernel's plain signal, declassify-signal and interrupt arms no
+longer fall back to the specification, and the queue back-pointer is read
+with no arithmetic. State holds 1,264 → 1,175 (573 → 546 entries). Census:
+fresh 841 → 791, closure 26 → 19, boxed words 107 → 106, bignum
+6,502 → 6,386, indirect 44 → 35. The four declassify-signal rows pinned in
+v0.37.159 are gone, and no census or hold row was added.
+Compiled-reach suite-only pin 1,365 → 1,385 (the specifications above and
+the tag's printer); unreached 2,574 → 2,580 (the six helpers Lean writes for
+the new tag enum). Image slimming removes both. Image survivors
+2,088 → 2,098 on each platform (the same suite-only specifications and the
+tag's printer). A thread's record gains one word, so a thread carve reads
+2,312 bytes (was 2,304; the 544-byte record cell).
+
+- **Queue removal in place.** `queueRemoveRefusal` reads removal's refusal
+  off the pre-state as a code (1 `objectNotFound`, 2 `endpointQueueEmpty`,
+  3 `illegalState`), and `queueRemove_written` proves that
+  `endpointQueueRemoveDual` is that refusal or the total write
+  `storeQueueRemove` for every queue shape, the removed thread at either
+  end or alone included, with no invariant hypothesis
+  (`RemoveInPlace.lean`).
+- **Signal arms.** The bound-notification signal is written
+  (`notificationSignalBoundOnCore_bound_written`, `signalBoundK`); the
+  interrupt path signals through `signalOnCoreS` / `signalBoundS`
+  (`interruptSignalGeneral_eq`); `declassifySignalTargetArmR` is total and
+  its performs take the signaller. `declassifySignalGeneralR` is spec-only.
+  The specifications these arms no longer run (`endpointQueueRemoveDual`,
+  `notificationSignalDeclassifiedOnCore`, the declassification plan and
+  decision, `legacyMaskAllows`, …) are reached only by suites and are listed
+  as such for image slimming.
+- **Queue back-pointer as a tag and a thread.** A TCB's back-pointer was one
+  `Nat` code (0 detached, 1 endpoint head, t + 2 the predecessor `t`), and
+  decoding `t` was a bignum subtraction in every arm that removes from a
+  queue. It is now `queuePPrevTag : QueuePPrevTag` (detached, endpoint head,
+  TCB next) and `queuePPrevThread`, the predecessor's id, read only under
+  the TCB-next tag; writers keep the thread word under the other tags.
+  `TCB.queuePPrev` is the `Option QueuePPrev` view over the two
+  (`QueuePPrev.ofTag`, `tagOf`, `threadOf`), so the queue invariants read as
+  before. `TCB.ext` takes the thread word's equality, and unlinking a
+  successor copies the removed thread's tag and its thread word
+  (`queueUnlinkSuccessor_queuePPrev`).
+
 ## v0.37.159 — Send and call run in place, and labels are tables (WS-SX SX53.3)
 
 The compiled kernel's send, call, send-with-caps and call-with-caps arms no

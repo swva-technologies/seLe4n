@@ -435,20 +435,22 @@ theorem threadNamedAt.of_tcb {s : SystemState} {t y : SeLe4n.ThreadId} {tcb : TC
     threadNamedAt s y :=
   ⟨t.toObjId, .tcb tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hT, h⟩
 
-/-- An endpoint-queue predecessor link, read back as its code. -/
-theorem TCB.queuePPrevCode_of_tcbNext {u : TCB} {p : SeLe4n.ThreadId}
-    (h : u.queuePPrev = some (.tcbNext p)) : u.queuePPrevCode = p.val + 1 + 1 := by
-  have e : QueuePPrev.ofOptCode u.queuePPrevCode = some (.tcbNext p) := h
-  generalize u.queuePPrevCode = c at e ⊢
-  match c, e with
-  | k + 2, e =>
-    simp only [QueuePPrev.ofOptCode, Option.some.injEq, QueuePPrev.tcbNext.injEq] at e
-    subst e; rfl
+/-- An endpoint-queue predecessor link, read back as its tag and thread. -/
+theorem TCB.queuePPrevTag_of_tcbNext {u : TCB} {p : SeLe4n.ThreadId}
+    (h : u.queuePPrev = some (.tcbNext p)) :
+    u.queuePPrevTag = .tcbNext ∧ u.queuePPrevThread = p.val := by
+  have e : QueuePPrev.ofTag u.queuePPrevTag u.queuePPrevThread = some (.tcbNext p) := h
+  generalize u.queuePPrevTag = g at e ⊢
+  cases g with
+  | tcbNext =>
+    simp only [QueuePPrev.ofTag, Option.some.injEq, QueuePPrev.tcbNext.injEq] at e
+    subst e; exact ⟨rfl, rfl⟩
+  | _ => simp [QueuePPrev.ofTag] at e
 
 /-- The predecessor a thread's endpoint-queue link names is named by it. -/
 theorem threadNamedAt.of_queuePPrev {s : SystemState} {t p : SeLe4n.ThreadId} {tcb : TCB}
     (hT : s.getTcb? t = some tcb) (h : tcb.queuePPrev = some (.tcbNext p)) : threadNamedAt s p :=
-  .of_tcb hT (by simp [objectNamesThread, TCB.queuePPrevCode_of_tcbNext h])
+  .of_tcb hT (by simp [objectNamesThread, (TCB.queuePPrevTag_of_tcbNext h).1, (TCB.queuePPrevTag_of_tcbNext h).2])
 
 /-- The successor a thread's endpoint-queue link names is named by it. -/
 theorem threadNamedAt.of_queueNext {s : SystemState} {t n : SeLe4n.ThreadId} {tcb : TCB}
@@ -1029,7 +1031,7 @@ theorem threadLinksQuiescent_of_offRunLinks {t t' : TCB} {p : Nat}
     (hR : t'.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) (hV : t'.replyView = t.replyView) (hq : threadLinksQuiescent t = true) :
     threadLinksQuiescent t' = true ∧ t'.tid = t.tid := by
   have e := TCB.proj_eq_of_withoutRunLinks_eq (fun u : TCB => (u.threadState, u.ipcStateCode,
-    u.ipcObjectCode, u.pendingMessage, u.queueNextCode, u.queuePrevCode, u.queuePPrevCode,
+    u.ipcObjectCode, u.pendingMessage, u.queueNextCode, u.queuePrevCode, u.queuePPrevTag,
     u.ntfnNextCode, u.ntfnPrevCode, u.scBindingScCode, u.scBindingOwnerCode,
     u.boundNotificationCode, u.replyObjectCode, u.pendingReceiveReplyCode, u.timeoutBudget,
     u.yieldToCode, u.tid)) hE

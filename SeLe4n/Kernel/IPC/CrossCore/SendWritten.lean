@@ -506,11 +506,11 @@ theorem endpointSendDualOnCore_block_refused (st : SystemState)
             simp only [enqueueAdmits, hRdy, decide_true, Bool.true_and, Bool.and_eq_false_iff,
               ne_eq, beq_eq_false_iff_ne] at hA
             simp only [TCB.queuePPrev, TCB.queuePrev, TCB.queueNext]
-            generalize t.queuePPrevCode = a at *
+            generalize t.queuePPrevTag = a at *
             generalize t.queuePrevCode = b at *
             generalize t.queueNextCode = c at *
-            rcases a with _ | _ | a <;> rcases b with _ | b <;> rcases c with _ | c <;>
-              simp_all [SeLe4n.ThreadId.ofLinkCode, QueuePPrev.ofOptCode]
+            rcases a with _ | _ | _ <;> rcases b with _ | b <;> rcases c with _ | c <;>
+              simp_all [SeLe4n.ThreadId.ofLinkCode, QueuePPrev.ofTag]
           simp only [hL, ↓reduceIte, Bool.false_eq_true]
         | true =>
           simp only [hA, Bool.true_and] at hW

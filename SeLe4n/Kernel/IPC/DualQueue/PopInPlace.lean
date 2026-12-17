@@ -66,12 +66,12 @@ link code passes it without building an `Option`. -/
 /-- WS-ZA ZA4.7: a thread taken off an endpoint queue: its three link codes
 cleared (`tcbWithQueueLinks t none none none` by definition). -/
 @[inline] def tcbOffQueue (t : TCB) : TCB :=
-  { t with queuePrevCode := 0, queuePPrevCode := 0, queueNextCode := 0 }
+  { t with queuePrevCode := 0, queuePPrevTag := .detached, queueNextCode := 0 }
 
 /-- WS-ZA ZA4.7: a queue's new head: no predecessor, its back-pointer the
 queue head, as codes (`tcbAsQueueHead_eq`). -/
 @[inline] def tcbAsQueueHead (t : TCB) : TCB :=
-  { t with queuePrevCode := 0, queuePPrevCode := 1 }
+  { t with queuePrevCode := 0, queuePPrevTag := .endpointHead }
 
 theorem tcbAsQueueHead_eq (t : TCB) :
     tcbAsQueueHead t = tcbWithQueueLinks t none (some .endpointHead) t.queueNext := by

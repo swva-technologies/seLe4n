@@ -1177,8 +1177,8 @@ private theorem FieldRefines.insert_link_update {α : Type} (f : TCB → α)
     alone.  The four conditional inserts write queue links and the removed
     thread's own link clear, so `f` carries whenever it reads none of those. -/
 theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (qp qpp qn : Nat),
-      f { t with queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn } = f t)
+    (hLinkFree : ∀ (t : TCB) (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn : Nat),
+      f { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } = f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
     (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
@@ -1230,7 +1230,7 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
                   | tcb nt =>
                     simp only []
                     exact FieldRefines.insert_link_update f st.objects st.objects
-                      nextTid.toObjId nt _ hInv (FieldRefines.rfl_self f st.objects) hN1 (hLinkFree _ _ _ _).symm
+                      nextTid.toObjId nt _ hInv (FieldRefines.rfl_self f st.objects) hN1 (hLinkFree _ _ (_, _) _).symm
                   | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
                     simp only []; exact FieldRefines.rfl_self f st.objects
             | some prevTid =>
@@ -1245,7 +1245,7 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
                   | tcb pt =>
                     simp only []
                     exact FieldRefines.insert_link_update f st.objects st.objects
-                      prevTid.toObjId pt _ hInv (FieldRefines.rfl_self f st.objects) hP1 (hLinkFree _ _ _ _).symm
+                      prevTid.toObjId pt _ hInv (FieldRefines.rfl_self f st.objects) hP1 (hLinkFree _ _ (_, _) _).symm
                   | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
                     simp only []; exact FieldRefines.rfl_self f st.objects
               | some nextTid =>
@@ -1260,7 +1260,7 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
                     | tcb nt =>
                       simp only []
                       exact FieldRefines.insert_link_update f st.objects st.objects
-                        nextTid.toObjId nt _ hInv (FieldRefines.rfl_self f st.objects) hN1 (hLinkFree _ _ _ _).symm
+                        nextTid.toObjId nt _ hInv (FieldRefines.rfl_self f st.objects) hN1 (hLinkFree _ _ (_, _) _).symm
                     | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
                       (try simp only []); exact FieldRefines.rfl_self f st.objects
                 | some pobj => cases pobj with
@@ -1271,7 +1271,7 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
                         (st.objects.insert prevTid.toObjId
                           (.tcb { pt with queueNextCode := tcb.queueNextCode })) :=
                       FieldRefines.insert_link_update f st.objects st.objects prevTid.toObjId
-                        pt _ hInv (FieldRefines.rfl_self f st.objects) hP1 (hLinkFree _ _ _ _).symm
+                        pt _ hInv (FieldRefines.rfl_self f st.objects) hP1 (hLinkFree _ _ (_, _) _).symm
                     have hT1 : (st.objects.insert prevTid.toObjId
                         (.tcb { pt with queueNextCode := tcb.queueNextCode })).invExt :=
                       ObjectStore.invExt_insert _ _ _ hInv
@@ -1284,7 +1284,7 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
                         exact FieldRefines.insert_link_update f st.objects
                           (st.objects.insert prevTid.toObjId
                             (.tcb { pt with queueNextCode := tcb.queueNextCode }))
-                          nextTid.toObjId nt _ hT1 hR1 hN1 (hLinkFree _ _ _ _).symm
+                          nextTid.toObjId nt _ hT1 hR1 hN1 (hLinkFree _ _ (_, _) _).symm
                       | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
                         (try simp only []); exact hR1
                   | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
@@ -1296,7 +1296,7 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
                       | tcb nt =>
                         simp only []
                         exact FieldRefines.insert_link_update f st.objects st.objects
-                          nextTid.toObjId nt _ hInv (FieldRefines.rfl_self f st.objects) hN1 (hLinkFree _ _ _ _).symm
+                          nextTid.toObjId nt _ hInv (FieldRefines.rfl_self f st.objects) hN1 (hLinkFree _ _ (_, _) _).symm
                       | endpoint _ | notification _ | cnode _ | vspaceRoot _ | untyped _ | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ =>
                         simp only []; exact FieldRefines.rfl_self f st.objects
           · -- hSide (endpoint update): vacuous, base holds .endpoint at endpointId.
@@ -1310,8 +1310,8 @@ theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
           injection hx with hx2
           injection hx2 with hxt
           subst hxt
-          exact ⟨{ tcb with queuePrevCode := 0, queuePPrevCode := 0, queueNextCode := 0 },
-                 rfl, (hLinkFree _ _ _ _).symm⟩
+          exact ⟨{ tcb with queuePrevCode := 0, queuePPrevTag := .detached, queueNextCode := 0 },
+                 rfl, (hLinkFree _ _ (_, _) _).symm⟩
 
 /-- SM5.I: `endpointQueueRemove` preserves every pre-state TCB at its key with
     an unchanged `registerContext` — the `registerContext` instance of
@@ -1388,8 +1388,8 @@ private theorem FieldRefinesBack.insert_link_update {α : Type} {f : TCB → α}
 /-- WS-OD OD1.4: the splice's backward field frame — the donation invariants
     read post-state TCBs and need the pre-state one. -/
 theorem endpointQueueRemove_getTcb_backward_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (qp qpp qn : Nat),
-      f { t with queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn } = f t)
+    (hLinkFree : ∀ (t : TCB) (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn : Nat),
+      f { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } = f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
     (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st')
@@ -1415,13 +1415,13 @@ theorem endpointQueueRemove_getTcb_backward_upToField {α : Type} (f : TCB → �
           repeat (first
             | exact FieldRefinesBack.rfl_self hInv
             | (apply FieldRefinesBack.insert_link_update
-               case hf => exact (hLinkFree _ _ _ _).symm
+               case hf => exact (hLinkFree _ _ (_, _) _).symm
                case hTk => assumption)
             | (apply FieldRefinesBack.insert_step
                case hSide =>
                  intro y hy
                  cases hy
-                 all_goals exact ⟨tcb, hTidAt, (hLinkFree tcb _ _ _).symm⟩)
+                 all_goals exact ⟨tcb, hTidAt, (hLinkFree tcb _ (_, _) _).symm⟩)
             | split)
   obtain ⟨ot, hot, hf⟩ := hmain.2 a ot' ha
   exact ⟨ot, hot, hf⟩

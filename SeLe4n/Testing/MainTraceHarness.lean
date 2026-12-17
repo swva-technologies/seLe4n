@@ -2179,11 +2179,11 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1 : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevCode := 1 } (.blockedOnSend epId))
+    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevTag := .endpointHead } (.blockedOnSend epId))
   let tcb2 : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevCode := QueuePPrev.optCode (some (.tcbNext tid1)) } (.blockedOnSend epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.val } (.blockedOnSend epId))
   let ep : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid2 } {})
   let stQ := st1.withObjectStored epId (.endpoint ep)
       |>.withObjectStored tid1.toObjId (.tcb tcb1)
@@ -2256,7 +2256,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     tid := hTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scH vTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scH vTid),
-    queuePrevCode := 0, queueNextCode := 0, queuePPrevCode := 1 } (.blockedOnCall epH))
+    queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .endpointHead } (.blockedOnCall epH))
   -- The frame the victim's `Call` pushed: it heads `scH`, and `scH` names it back
   -- (`replyFrameHeadContext?` validates both directions).  `prev := none` makes it
   -- the bottom of the stack, so the pop's outer-caller resolution answers `none`
@@ -2336,7 +2336,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   -- servicing a request when its client is suspended.  The pop unbinds the server, and the deschedule takes it off core 1's run queue —
   -- where OD1.7's wake, whose guards declined a queued thread, left it running
   -- `.unbound` on nobody's budget.  The resolver names the core the step wrote.
-  let holderReady : TCB := (TCB.setIpcState { holderPinned with queuePPrevCode := 0 } .ready)
+  let holderReady : TCB := (TCB.setIpcState { holderPinned with queuePPrevTag := .detached } .ready)
   let epIdle : Endpoint := (Endpoint.ofQueues {} {})
   let stReady := stR.withObjectStored epH (.endpoint epIdle)
       |>.withObjectStored hTid.toObjId (.tcb holderReady)
@@ -2482,15 +2482,15 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1_3q : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevCode := 1 } (.blockedOnSend epId))
+    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevTag := .endpointHead } (.blockedOnSend epId))
   let tcb2_3q : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := SeLe4n.ThreadId.linkCode (some tid3), queuePPrevCode := QueuePPrev.optCode (some (.tcbNext tid1)) } (.blockedOnSend epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := SeLe4n.ThreadId.linkCode (some tid3), queuePPrevTag := .tcbNext, queuePPrevThread := tid1.val } (.blockedOnSend epId))
   let tcb3_3q : TCB := (TCB.setIpcState {
     tid := tid3, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 12288),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid2), queueNextCode := 0, queuePPrevCode := QueuePPrev.optCode (some (.tcbNext tid2)) } (.blockedOnSend epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid2), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid2.val } (.blockedOnSend epId))
   let ep3q : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid3 } {})
   let stQ3 := st1.withObjectStored epId (.endpoint ep3q)
       |>.withObjectStored tid1.toObjId (.tcb tcb1_3q)
@@ -2521,11 +2521,11 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1Recv : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevCode := 1 } (.blockedOnReceive epId))
+    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevTag := .endpointHead } (.blockedOnReceive epId))
   let tcb2Recv : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevCode := QueuePPrev.optCode (some (.tcbNext tid1)) } (.blockedOnReceive epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.val } (.blockedOnReceive epId))
   let stRecvQ := st1.withObjectStored epId (.endpoint epRecv)
       |>.withObjectStored tid1.toObjId (.tcb tcb1Recv)
       |>.withObjectStored tid2.toObjId (.tcb tcb2Recv)
@@ -2544,7 +2544,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1Call : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    queuePrevCode := 0, queueNextCode := 0, queuePPrevCode := 1 } (.blockedOnCall epId))
+    queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .endpointHead } (.blockedOnCall epId))
   let epCall : Endpoint := (Endpoint.ofQueues { head := some tid1, tail := some tid1 } {})
   let stCall := st1.withObjectStored epId (.endpoint epCall)
       |>.withObjectStored tid1.toObjId (.tcb tcb1Call)
@@ -2575,12 +2575,12 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdMulti), scBindingOwnerCode := 0,
-    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevCode := 1 } (.blockedOnSend epId))
+    queuePrevCode := 0, queueNextCode := SeLe4n.ThreadId.linkCode (some tid2), queuePPrevTag := .endpointHead } (.blockedOnSend epId))
   let tcbM2 : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scIdOther), scBindingOwnerCode := 0,
-    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevCode := QueuePPrev.optCode (some (.tcbNext tid1)) } (.blockedOnSend epId))
+    queuePrevCode := SeLe4n.ThreadId.linkCode (some tid1), queueNextCode := 0, queuePPrevTag := .tcbNext, queuePPrevThread := tid1.val } (.blockedOnSend epId))
   let stMulti := st1.withObjectStored scIdMulti.toObjId (.schedContext scMulti)
         |>.withObjectStored scIdOther.toObjId (.schedContext scOther)
         |>.withObjectStored epId (.endpoint epMulti)

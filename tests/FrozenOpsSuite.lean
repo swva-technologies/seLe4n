@@ -1000,7 +1000,7 @@ private def frozenBoundNotificationDelivery : IO Unit := do
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
       boundTCBCode := SeLe4n.ThreadId.linkCode (some bound) }
   let boundTcb : TCB :=
-    (TCB.setIpcState { mkTcb 42 with queuePPrevCode := 1 } (.blockedOnReceive epId))
+    (TCB.setIpcState { mkTcb 42 with queuePPrevTag := .endpointHead } (.blockedOnReceive epId))
   let fst := mkFrozenState
     [(epId, .endpoint ep),
      (notifId, .notification ntfn),
@@ -1259,7 +1259,7 @@ private def differentialNotificationSignalAgrees : IO Unit := do
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
       boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
-  let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
+  let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevTag := .endpointHead } (.blockedOnReceive diffEpId))
   let ist := diffAddTcb (diffAddTcb (diffAddNotification
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ()) [(SeLe4n.Slot.ofNat 0, diffObjCap diffNotifId)]) diffEpId ep) diffNotifId ntfn) boundTcb) (diffTcb 63)
   -- Control (the FO-031 discipline): both sides really deliver, so the
@@ -1398,7 +1398,7 @@ sender whose message is in its saved frame (WS-ZA ZA4.7). -/
 private def differentialEndpointReceiveAgrees : IO Unit := do
   let msg : IpcMessage := { registers := #[⟨7⟩], badge := none }
   let ep : Endpoint := (Endpoint.ofQueues { head := some diffA, tail := some diffA } {})
-  let parked : TCB := (TCB.setIpcState (SeLe4n.Testing.tcbWithSenderFrame { diffTcb 62 with queuePPrevCode := 1 } msg) (.blockedOnSend diffEpId))
+  let parked : TCB := (TCB.setIpcState (SeLe4n.Testing.tcbWithSenderFrame { diffTcb 62 with queuePPrevTag := .endpointHead } msg) (.blockedOnSend diffEpId))
   let ist := diffAddTcb (diffAddTcb
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ()) [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) parked) (diffTcb 63)
   -- Control: the rendezvous really completes on both sides.
@@ -1447,7 +1447,7 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
   let istWith (stash : Bool) := diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) (diffTcb 62))
-    (TCB.setIpcState { diffTcb 63 with queuePPrevCode := 1, pendingReceiveReplyCode := stashCode stash }
+    (TCB.setIpcState { diffTcb 63 with queuePPrevTag := .endpointHead, pendingReceiveReplyCode := stashCode stash }
       (.blockedOnReceive diffEpId)))
     rid { replyId := rid, callerCode := 0 }
   let grantReply : SeLe4n.Kernel.SendPayload := .frame msg.badge false true
@@ -2079,7 +2079,7 @@ private def differentialReceiveFromBlockedCallerAgrees : IO Unit := do
   let msg : IpcMessage := { registers := #[⟨21⟩], badge := none }
   let rid : SeLe4n.ReplyId := ⟨506⟩
   let ep : Endpoint := (Endpoint.ofQueues { head := some diffA, tail := some diffA } {})
-  let parkedWith (grant : Bool) : TCB := (TCB.setIpcState (SeLe4n.Testing.tcbWithSenderFrame { diffTcb 62 with queuePPrevCode := 1, ipcCanGrant := grant } msg) (.blockedOnCall diffEpId))
+  let parkedWith (grant : Bool) : TCB := (TCB.setIpcState (SeLe4n.Testing.tcbWithSenderFrame { diffTcb 62 with queuePPrevTag := .endpointHead, ipcCanGrant := grant } msg) (.blockedOnCall diffEpId))
   let istWith (grant : Bool) := diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) (parkedWith grant)) (diffTcb 63))
@@ -2135,7 +2135,7 @@ private def differentialTaintedSignalAgrees : IO Unit := do
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
       boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
-  let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
+  let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevTag := .endpointHead } (.blockedOnReceive diffEpId))
   let ist0 := diffAddTcb (diffAddTcb (diffAddNotification
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
         [(SeLe4n.Slot.ofNat 0, diffObjCap diffNotifId)]) diffEpId ep)
@@ -2228,12 +2228,12 @@ private def differentialRemovalGuardRefusalsAgree : IO Unit := do
   let tcbA : TCB :=
     (TCB.setIpcState { diffTcb 62 with
         queuePrevCode := 0,
-        queuePPrevCode := 1,
+        queuePPrevTag := .endpointHead,
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let tcbB : TCB :=
     (TCB.setIpcState { diffTcb 63 with
         queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA),
-        queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)),
+        queuePPrevTag := .tcbNext, queuePPrevThread := diffA.val,
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let ep : Endpoint :=
     (Endpoint.ofQueues { head := some diffA, tail := some diffB } {})
@@ -2293,7 +2293,7 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
   let tcbEmptyQ : TCB :=
     (TCB.setIpcState { diffTcb 62 with
         queuePrevCode := SeLe4n.ThreadId.linkCode (some diffB),
-        queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffB)),
+        queuePPrevTag := .tcbNext, queuePPrevThread := diffB.val,
         queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnSend diffEpId))
   let epEmpty : Endpoint := (Endpoint.ofQueues {} {})
   let istEmpty := diffAddEndpoint (diffAddTcb (mkEmptyIntermediateState ()) tcbEmptyQ) diffEpId epEmpty
@@ -2316,12 +2316,12 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
   let headNotNaming : TCB :=
     (TCB.setIpcState { diffTcb 62 with
         queuePrevCode := 0,
-        queuePPrevCode := 1,
+        queuePPrevTag := .endpointHead,
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let tailNamingIt : TCB :=
     (TCB.setIpcState { diffTcb 63 with
         queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA),
-        queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)),
+        queuePPrevTag := .tcbNext, queuePPrevThread := diffA.val,
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let epOneSided : Endpoint :=
     (Endpoint.ofQueues { head := some diffA, tail := some diffB } {})
@@ -2343,7 +2343,7 @@ private def differentialRemovalRefusalSetAgrees : IO Unit := do
   let detached : TCB :=
     (TCB.setIpcState { diffTcb 62 with
         queuePrevCode := 0,
-        queuePPrevCode := 0,
+        queuePPrevTag := .detached,
         queueNextCode := 0 } (.blockedOnSend diffEpId))
   let istDetached :=
     diffAddEndpoint (diffAddTcb (mkEmptyIntermediateState ()) detached) diffEpId
@@ -2432,7 +2432,7 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   let parked (t : SeLe4n.ThreadId) (prev : Option SeLe4n.ThreadId)
       (pprev : Option QueuePPrev) (next : Option SeLe4n.ThreadId) : TCB :=
     (TCB.setIpcState { SeLe4n.Testing.tcbWithSenderFrame (diffTcb t.toNat) msg with
-        queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevCode := QueuePPrev.optCode pprev, queueNextCode := SeLe4n.ThreadId.linkCode next } (.blockedOnSend epId))
+        queuePrevCode := SeLe4n.ThreadId.linkCode prev, queuePPrevTag := QueuePPrev.tagOf pprev, queuePPrevThread := QueuePPrev.threadOf pprev 0, queueNextCode := SeLe4n.ThreadId.linkCode next } (.blockedOnSend epId))
   -- One `IntermediateState` per half, through the **ordinary builder**, so each
   -- is the live state and its own freeze rather than two stores built side by
   -- side.  `Builder.createObject` accepts a reserved `ObjId` — measured rather
@@ -2500,10 +2500,10 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   -- in the store; this one needs only a receive queue two deep.
   let recvHead : TCB :=
     (TCB.setIpcState { diffTcb 62 with
-        queuePrevCode := 0, queuePPrevCode := 1, queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnReceive diffEpId))
+        queuePrevCode := 0, queuePPrevTag := .endpointHead, queueNextCode := SeLe4n.ThreadId.linkCode (some diffB) } (.blockedOnReceive diffEpId))
   let recvNext : TCB :=
     (TCB.setIpcState { diffTcb 63 with
-        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA), queuePPrevCode := QueuePPrev.optCode (some (.tcbNext diffA)), queueNextCode := 0 } (.blockedOnReceive diffEpId))
+        queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA), queuePPrevTag := .tcbNext, queuePPrevThread := diffA.val, queueNextCode := 0 } (.blockedOnReceive diffEpId))
   let twoDeep : Endpoint :=
     (Endpoint.ofQueues {} { head := some diffA, tail := some diffB })
   let ist := diffAddTcb (diffAddTcb (diffAddTcb
@@ -3190,7 +3190,7 @@ private def differentialSendFromAbsentSenderAgrees : IO Unit := do
   let msg : IpcMessage := { registers := #[⟨31⟩], badge := none }
   let ghost : SeLe4n.ThreadId := ⟨9997⟩
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some diffA, tail := some diffA })
-  let parkedReceiver : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
+  let parkedReceiver : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevTag := .endpointHead } (.blockedOnReceive diffEpId))
   let ist := diffAddTcb (diffAddTcb
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) parkedReceiver) (diffTcb 63)
@@ -3230,7 +3230,7 @@ private def differentialSendRendezvousDeliversAgrees : IO Unit := do
   let ep : Endpoint := (Endpoint.ofQueues {} { head := some diffA, tail := some diffA })
   -- The server parked on a server-first `Recv`, reply object stashed: the state
   -- the D3/F-1 clear exists for.
-  let parkedReceiver : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevCode := 1, pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReceive diffEpId))
+  let parkedReceiver : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevTag := .endpointHead, pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReceive diffEpId))
   let ist := diffAddReply (diffAddTcb (diffAddTcb
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) parkedReceiver) (diffTcb 63))
@@ -3269,7 +3269,7 @@ private def differentialWakeAtUnqueuedPriorityAgrees : IO Unit := do
       boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
   -- Priority 5: `diffTcb 63`, the only runnable thread, is at 0, so nothing put
   -- a bucket here and the wake is the first thing that needs one.
-  let parkedServer : TCB := (TCB.setIpcState { diffTcb 62 with priority := ⟨5⟩, queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
+  let parkedServer : TCB := (TCB.setIpcState { diffTcb 62 with priority := ⟨5⟩, queuePPrevTag := .endpointHead } (.blockedOnReceive diffEpId))
   let ist := diffAddTcb (diffAddTcb (diffAddNotification
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffNotifId)]) diffEpId ep) diffNotifId ntfn)
@@ -3298,7 +3298,7 @@ private def cancelQueuedSender (n : Nat) (prev next : Option SeLe4n.ThreadId)
   TCB.setIpcState (SeLe4n.Testing.tcbWithSenderFrame { diffTcb n with
     threadState := .BlockedSend
     queuePrevCode := SeLe4n.ThreadId.linkCode prev,
-    queuePPrevCode := QueuePPrev.optCode pprev,
+    queuePPrevTag := QueuePPrev.tagOf pprev, queuePPrevThread := QueuePPrev.threadOf pprev 0,
     queueNextCode := SeLe4n.ThreadId.linkCode next } msg) (.blockedOnSend diffEpId)
 
 private def cancelSenderC : SeLe4n.ThreadId := ⟨66⟩
@@ -3799,7 +3799,7 @@ private def differentialComparisonHasBite : IO Unit := do
   let ntfn : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
       boundTCBCode := SeLe4n.ThreadId.linkCode (some diffA) }
-  let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevCode := 1 } (.blockedOnReceive diffEpId))
+  let boundTcb : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevTag := .endpointHead } (.blockedOnReceive diffEpId))
   let ist := diffAddTcb (diffAddTcb (diffAddNotification
     (diffAddEndpoint (mkEmptyIntermediateState ()) diffEpId ep) diffNotifId ntfn) boundTcb) (diffTcb 63)
   expect "FO-033: NEGATIVE — the table-named counterpart does NOT agree"

@@ -273,9 +273,8 @@ DECLARED_TAINT_CONSUMERS = {
     "SeLe4n.Kernel.declassifyPerform",
     "SeLe4n.Kernel.declassifyGeneralR",
     "SeLe4n.Kernel.declassifySignalStoredPerform",
-    # WS-ZA ZA6.35: the woken and the bound signal's admitted writes in place,
-    # each proven the specification's arm (`auditedArmSpec_declassifySignal_woken`,
-    # `auditedArmSpec_declassifySignal_bound`).
+    # WS-ZA ZA6.35: the woken and the bound signal's writes in place, each
+    # proven the specification's arm (`declassifySignalTargetArmR_eq`).
     "SeLe4n.Kernel.declassifySignalWokenPerform",
     "SeLe4n.Kernel.declassifySignalBoundPerform",
     "SeLe4n.Kernel.declassifySignalGeneralR",

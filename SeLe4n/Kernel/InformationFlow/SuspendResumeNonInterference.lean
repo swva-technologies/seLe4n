@@ -307,7 +307,7 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
       timeoutBudget := none
       queuePrevCode := 0
       queueNextCode := 0
-      queuePPrevCode := 0 }) = S4 at hStep
+      queuePPrevTag := .detached }) = S4 at hStep
   have hI4 : S4.objects.invExt := hS4 ▸ SystemState.updateTcb_preserves_objects_invExt S3 vtid.val _ hL3.1
   have hP4 : projectState ctx observer S4 = projectState ctx observer S2 :=
     hS4 ▸ (updateTcb_high_preserves_projection ctx observer S3 vtid.val _ hObjHigh hL3.1).trans hP3
@@ -317,7 +317,7 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
       timeoutBudget := none
       queuePrevCode := 0
       queueNextCode := 0
-      queuePPrevCode := 0 }) (fun _ _ => rfl)).links hL3.1 hL3.2
+      queuePPrevTag := .detached }) (fun _ _ => rfl)).links hL3.1 hL3.2
   have hF4 : LendersFrame S2 S4 := hS4 ▸ hF3.andThen fun h => LendersFrame.updateTcb S3 vtid.val _ h
   have hK4 : schedulingPointShrink ec S2 S4 := hS4 ▸ hK3.trans (schedulingPointShrink.updateTcb ec S3 _ _)
   clear hS4 hP3 hL3 hF3 hK3

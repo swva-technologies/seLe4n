@@ -1755,7 +1755,7 @@ def clearPendingState (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :
     timeoutBudget := none
     queuePrevCode := 0
     queueNextCode := 0
-    queuePPrevCode := 0 }
+    queuePPrevTag := .detached }
 
 -- ============================================================================
 -- AN10 residual closure (H1–H4): typed entry-points for lifecycle handlers

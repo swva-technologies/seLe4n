@@ -38,7 +38,7 @@ def TCB.waiterKeyEq (a b : TCB) : Prop :=
   a.ipcObjectCode = b.ipcObjectCode ∧ a.ipcStateCode = b.ipcStateCode ∧
     a.replyObjectCode = b.replyObjectCode ∧ a.queueNextCode = b.queueNextCode ∧
     a.queuePrevCode = b.queuePrevCode ∧ a.timeoutBudget = b.timeoutBudget ∧
-    a.queuePPrevCode = b.queuePPrevCode ∧ a.boundNotificationCode = b.boundNotificationCode ∧
+    a.queuePPrevTag = b.queuePPrevTag ∧ a.boundNotificationCode = b.boundNotificationCode ∧
     a.tid = b.tid
 
 namespace TCB.waiterKeyEq
@@ -71,7 +71,7 @@ theorem of_withoutRunLinks {a b : TCB} (h : a.withoutRunLinks = b.withoutRunLink
     by have e := congrArg TCB.queueNextCode h; exact e,
     by have e := congrArg TCB.queuePrevCode h; exact e,
     by have e := congrArg TCB.timeoutBudget h; exact e,
-    by have e := congrArg TCB.queuePPrevCode h; exact e,
+    by have e := congrArg TCB.queuePPrevTag h; exact e,
     by have e := congrArg TCB.boundNotificationCode h; exact e,
     by have e := congrArg TCB.tid h; exact e⟩
 
@@ -84,7 +84,7 @@ theorem of_withoutReplyLinks {a b : TCB} (h : a.withoutReplyLinks = b.withoutRep
     by have e := congrArg TCB.queueNextCode h; exact e,
     by have e := congrArg TCB.queuePrevCode h; exact e,
     by have e := congrArg TCB.timeoutBudget h; exact e,
-    by have e := congrArg TCB.queuePPrevCode h; exact e,
+    by have e := congrArg TCB.queuePPrevTag h; exact e,
     by have e := congrArg TCB.boundNotificationCode h; exact e,
     by have e := congrArg TCB.tid h; exact e⟩
 

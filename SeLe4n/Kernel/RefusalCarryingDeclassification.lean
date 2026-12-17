@@ -41,7 +41,7 @@ open Architecture.RegisterDecode (routedAudited)
 /-- The decode record a routed declassification or audit call stands for, as
 far as its arm reads it: the syscall, the operand address and the layout's
 message registers read from the caller's file (`dispatchWithCapChecked_eq_auditedArmSpec`). -/
-def auditedDecoded (sid : SyscallId) (capAddr : SeLe4n.CPtr) (regs : SeLe4n.RegisterFile) :
+@[inline] def auditedDecoded (sid : SyscallId) (capAddr : SeLe4n.CPtr) (regs : SeLe4n.RegisterFile) :
     SyscallDecodeResult :=
   { capAddr, msgInfo := ⟨routedLength regs, 0, 0, 0⟩, syscallId := sid,
     msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs),
@@ -51,7 +51,7 @@ def auditedDecoded (sid : SyscallId) (capAddr : SeLe4n.CPtr) (regs : SeLe4n.Regi
 
 /-- The gate a routed declassification or audit call's arm reads: only its
 required right (`dispatchWithCapChecked_eq_auditedArmSpec`). -/
-def auditedGate (tid : SeLe4n.ThreadId) (capAddr : SeLe4n.CPtr) (sid : SyscallId) : SyscallGate :=
+@[inline] def auditedGate (tid : SeLe4n.ThreadId) (capAddr : SeLe4n.CPtr) (sid : SyscallId) : SyscallGate :=
   { callerId := tid, cspaceRootCap := none, capAddr,
     requiredRight := syscallRequiredRight sid }
 
@@ -2777,20 +2777,6 @@ theorem auditedArmSpec_declassifySignal_trail (ctx : LabelingContext) (capAddr :
         simp only [declassifySignalTargetSpec, hTg]
       · cases hR'
 
-/-- Whether a `.declassifySignal` to `nid` is admitted on the path that stores
-its badge: the core runs the caller, the notification is present with no bound
-receiver to deliver to and no waiter to wake (`signalDelivery` is `.stored`),
-and the hop is either an ordinary flow or a downgrade the policy permits with
-room in the trail.  A signal that wakes a
-receiver takes the general form. -/
-@[inline] def declassifySignalStoredAdmitted (ctx : LabelingContext) (st : SystemState)
-    (tid signaler : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) : Bool :=
-  decide (signaler = tid) && (st.getNotification? nid).isSome &&
-    (boundDeliveryTarget? st nid).isNone && (notificationSignalWaiter? st nid).isNone &&
-    (securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) ||
-      (ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
-        decide (st.declassificationAudit.length < maxDeclassificationAuditEntries)))
-
 /-- The stored signal's record: when its hop is a downgrade (`hop`), the event
 written over the ring's next slot, with the caller's words read from the
 signalled state as the specification reads them (`recordDeclassifiedHops`). -/
@@ -2803,36 +2789,21 @@ signalled state as the specification reads them (`recordDeclassifiedHops`). -/
         (st1.declassificationAudit.epoch + st1.declassificationAudit.length) c0 c1 c2 c3 c4 c5 c6 c7 cc cs st1
   else st1
 
-/-- **A stored signal succeeds**: with no bound receiver and no waiter on a
-present notification, the signal stores the badge and refuses nothing, so the
-admitted form needs no refusal arm. -/
-theorem notificationSignalBoundOnCore_stored_ok (nid : SeLe4n.ObjId) (badge : SeLe4n.Badge)
-    (c : Concurrency.CoreId) (st : SystemState) (ntfn : Notification)
-    (hN : st.getNotification? nid = some ntfn) (hBound : boundDeliveryTarget? st nid = none)
-    (hWait : notificationSignalWaiter? st nid = none) :
-    (notificationSignalBoundOnCore nid badge c st).2 = .ok none := by
-  have hHead : ntfn.waitHead = none := by
-    simpa only [notificationSignalWaiter?, hN] using hWait
-  unfold notificationSignalBoundOnCore
-  rw [hBound, notificationSignalOnCore_eq_impl]
-  unfold notificationSignalOnCoreImpl
-  simp only [hN, hHead]
-
-/-- **An admitted stored `.declassifySignal`'s writes**: the signal stores the
-badge (`notificationSignalBoundOnCore`, which refuses nothing here,
-`notificationSignalBoundOnCore_stored_ok`), then the record and the fused taint
-step over the caller's and the notification's words captured before the signal.
-Out of line, so the words reach it as scalars, and returning the state alone, so
-no result record is built across the call. -/
-@[noinline] def declassifySignalStoredPerform (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
+/-- **A stored `.declassifySignal`'s writes**: the badge stored in the
+notification (`storeSignalPending`, the signal of a notification with no bound
+receiver and no waiter), then the record the actor's hop owes and the fused
+taint step over the caller's and the notification's words captured before the
+signal.  Out of line, so the words reach it as scalars, and returning the state
+alone, so no result record is built across the call. -/
+@[noinline] def declassifySignalStoredPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (hop : Bool) (epoch len : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : Nat) (bs : Bool) (st : SystemState) :
     SystemState :=
   declassifySignalTaintStep .stored nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
-    (declassifySignalRecord c tid actorDomain notifDomain nid hop
-      (notificationSignalBoundOnCore nid badge c st).1)
+    (declassifySignalRecord c actor actorDomain notifDomain nid hop
+      (storeSignalPending st nid badge))
 
 /-- A write that leaves a thread's taint words where they are reads the same
 words at every id. -/
@@ -2873,29 +2844,6 @@ theorem declassifySignalRecord_objects (c : Concurrency.CoreId) (tid : SeLe4n.Th
   · rw [withTaintWordsAt_eq]; rfl
   · rfl
 
-/-- A hop's authorization as the plan reads it: a downgrade, or an ordinary
-flow. -/
-@[inline] def hopAuthorizationOf (downgrade : Bool) : DeclassifiedHopAuthorization :=
-  if downgrade then .declassified else .ordinary
-
-/-- **The in-place record is the specification's**: with room in the trail for
-the record owed, `recordDeclassifiedHops` records the caller's hop exactly as
-`declassifySignalRecord` writes it. -/
-theorem recordDeclassifiedHops_signalRecord (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
-    (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId) (hop : Bool)
-    (st1 : SystemState)
-    (hRoom : st1.declassificationAudit.length + (if hop then 1 else 0) ≤
-      maxDeclassificationAuditEntries) :
-    recordDeclassifiedHops c { subject := tid, domain := actorDomain }
-        (declassifiedHopRecords (hopAuthorizationOf hop) actorDomain notifDomain nid) st1 =
-      some (declassifySignalRecord c tid actorDomain notifDomain nid hop st1) := by
-  cases hop
-  · rfl
-  · simp only [hopAuthorizationOf, ↓reduceIte, declassifiedHopRecords, recordDeclassifiedHops,
-      recordDeclassifiedHopsFrom, recordDeclassificationChecked, declassificationActorWords,
-      declassifySignalRecord, withTaintWordsAt_eq] at hRoom ⊢
-    rw [if_pos (by omega), recordEventInPlace_eq]
-
 /-- **A declassified signal's wake**: the head waiter woken with the badge in
 its badge register (`storeSignalWoken`), then the record the caller's hop owes
 written over the trail (`declassifySignalWoken_eq_writes`). -/
@@ -2921,25 +2869,10 @@ theorem declassifySignalWoken_eq_writes (c : Concurrency.CoreId) (tid : SeLe4n.T
   unfold declassifySignalWokenWrites
   rw [SeLe4n.ThreadId.ofLinkCode_linkCode _ hNext, maybeDonateSchedContextFast_eq]
 
-/-- Whether a `.declassifySignal` to `nid` that wakes the notification's head
-waiter `waiter` is admitted in place: the core runs the caller, no bound
-receiver, every write of the wake in its slot (`signalWakesInPlace`), the
-caller's hop either an ordinary flow or a downgrade the policy permits, and room
-in the trail for the record a downgrade owes. -/
-@[inline] def declassifySignalWokenAdmitted (ctx : LabelingContext) (st : SystemState)
-    (tid signaler : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId) : Bool :=
-  decide (signaler = tid) && (boundDeliveryTarget? st nid).isNone &&
-    signalWakesInPlace st nid waiter &&
-    (securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) ||
-      ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) &&
-    decide (st.declassificationAudit.length +
-        (if !securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) then 1 else 0) ≤
-      maxDeclassificationAuditEntries)
-
-/-- **An admitted woken `.declassifySignal`'s writes**: the wake delivered with
-its records (`declassifySignalWokenWrites`), then the fused taint step over the
-caller's and the notification's words captured before the signal. -/
-@[noinline] def declassifySignalWokenPerform (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
+/-- **A woken `.declassifySignal`'s writes**: the wake delivered with the
+actor's record (`declassifySignalWokenWrites`), then the fused taint step over
+the caller's and the notification's words captured before the signal. -/
+@[noinline] def declassifySignalWokenPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (nextCode : Nat) (badge : SeLe4n.Badge) (hop : Bool)
     (epoch len : Nat) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : Nat) (as : Bool)
@@ -2947,7 +2880,7 @@ caller's and the notification's words captured before the signal. -/
     SystemState :=
   declassifySignalTaintStep (.toWaiter waiter) nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
-    (declassifySignalWokenWrites c tid actorDomain notifDomain nid waiter nextCode badge
+    (declassifySignalWokenWrites c actor actorDomain notifDomain nid waiter nextCode badge
       hop st)
 
 /-- **A declassified signal's bound delivery**: the bound thread `t` taken off
@@ -2964,26 +2897,10 @@ stash itself (`TCB.signalBoundWoken`). -/
       (wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
         (TCB.signalBoundWoken badge)) t c).1) nid.val t.val
 
-/-- Whether a `.declassifySignal` to `nid` that delivers to its bound thread `t`,
-blocked receiving on the endpoint `ep` at `epId` (whose TCB is `tcb`), is
-admitted in place: the core runs the caller, every write of the removal in its
-slot (`queueRemoveInPlace`), the caller's hop either an ordinary flow or a
-downgrade the policy permits, and room in the trail for the record a downgrade
-owes. -/
-@[inline] def declassifySignalBoundAdmitted (ctx : LabelingContext) (st : SystemState)
-    (tid signaler : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB) : Bool :=
-  decide (signaler = tid) && queueRemoveInPlace st epId true t ep tcb &&
-    (securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) ||
-      ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) &&
-    decide (st.declassificationAudit.length +
-        (if !securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) then 1 else 0) ≤
-      maxDeclassificationAuditEntries)
-
-/-- **An admitted bound `.declassifySignal`'s writes**: the bound delivery with
-its records (`declassifySignalBoundWrites`), then the fused taint step over the
-caller's and the notification's words captured before the signal. -/
-@[noinline] def declassifySignalBoundPerform (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
+/-- **A bound `.declassifySignal`'s writes**: the bound delivery with the
+actor's record (`declassifySignalBoundWrites`), then the fused taint step over
+the caller's and the notification's words captured before the signal. -/
+@[noinline] def declassifySignalBoundPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
     (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB)
     (badge : SeLe4n.Badge) (hop : Bool) (epoch len : Nat)
@@ -2992,7 +2909,7 @@ caller's and the notification's words captured before the signal. -/
     SystemState :=
   declassifySignalTaintStep (.toBound t) nid tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩
     ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ epoch len
-    (declassifySignalBoundWrites c tid actorDomain notifDomain nid t epId ep tcb badge
+    (declassifySignalBoundWrites c actor actorDomain notifDomain nid t epId ep tcb badge
       hop st)
 
 /-- A notification with a bound-delivery target has no waiter. -/
@@ -3009,62 +2926,6 @@ theorem notificationSignalWaiter?_of_boundDeliveryTarget (st : SystemState) (nid
     · next h0 => simp only [Notification.waitHead, h0]; rfl
     · cases h
   · cases h
-
-/-- An admitted bound `.declassifySignal` is the specification's: the bound
-thread taken off its endpoint and woken holding the badge, the record the
-caller's hop owes; the wake drops its stash. -/
-theorem auditedArmSpec_declassifySignal_bound (ctx : LabelingContext)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (cap : Capability) (st : SystemState) (nid : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (ep : Endpoint) (tcb : TCB)
-    (hT : cap.target = .object nid)
-    (hCur : st.scheduler.currentOnCore executingCore = some signaler)
-    (hTarget : boundDeliveryTarget? st nid = some (t, epId))
-    (hE : st.objects[epId]? = some (.endpoint ep))
-    (hTT : st.objects[t.toObjId]? = some (.tcb tcb))
-    (hA : declassifySignalBoundAdmitted ctx st tid signaler nid t epId ep tcb = true) :
-    declassifySignalTargetSpec ctx executingCore cap st =
-      .ok ((), maybeDonateSchedContext (declassifySignalRecord executingCore tid
-            (embedLegacyLabel (ctx.threadLabelOf tid)) (embedLegacyLabel (ctx.objectLabelOf nid))
-            nid (!securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf nid))
-            (wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
-              (TCB.signalBoundWoken cap.signalBadge))
-              t executingCore).1) nid t) := by
-  simp only [declassifySignalBoundAdmitted, Bool.and_eq_true, decide_eq_true_eq,
-    Bool.or_eq_true] at hA
-  obtain ⟨⟨⟨hSig, hG⟩, hHop1⟩, hRoom⟩ := hA
-  subst hSig
-  obtain ⟨ntfn, hN⟩ := declassifiedSignalReceiver?_some_notification st nid t
-    (declassifiedSignalReceiver?_bound st nid t epId hTarget)
-  have hWait := notificationSignalWaiter?_of_boundDeliveryTarget st nid t epId hTarget
-  have hS := notificationSignalBoundOnCore_bound_eq nid
-    cap.signalBadge executingCore st t epId ep tcb hTarget hE hTT hG
-  have hLen := congrArg List.length (notificationSignalBoundOnCore_declassificationAuditLog_eq nid
-    cap.signalBadge executingCore st)
-  rw [hS] at hLen
-  simp only [SystemState.declassificationAuditLog, AuditRing.length_toList] at hLen
-  generalize (wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
-      (TCB.signalBoundWoken cap.signalBadge))
-      t executingCore) = W at hS hLen ⊢
-  have hRec := recordDeclassifiedHops_signalRecord executingCore signaler
-    (embedLegacyLabel (ctx.threadLabelOf signaler)) (embedLegacyLabel (ctx.objectLabelOf nid)) nid
-    (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) W.1
-    (by rw [hLen]; exact hRoom)
-  simp only [declassifySignalTargetSpec, hT,
-    notificationSignalDeclassifiedCrossCoreDispatch,
-    notificationSignalDeclassifiedOnCore, hCur, hN, declassificationActorOf,
-    liftLegacyContext_threadDomainOf, liftLegacyContext_objectDomainOf, declassifiedSignalPlan,
-    declassifiedSignalHopAuthorization, liftLegacyContext_policy, legacyLattice_canFlow_embed,
-    hTarget, hS,
-    donateToSignalled, signalWokenThread?]
-  by_cases hF1 : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true <;>
-  simp only [hF1, ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_eq_true,
-    declassificationDecision, liftLegacyContext_policy, legacyLattice_canFlow_embed,
-      LabelingContext.declassificationPolicy_embed,
-    hopAuthorizationOf] at hRec hHop1 ⊢
-  all_goals simp only [false_or, true_or] at hHop1
-  all_goals (try simp only [hHop1, ↓reduceIte])
-  all_goals rw [hRec]
 
 /-- Whether a hop from `src` to `dst` is refused: the base lattice denies the
 flow and the declassification policy does not authorize it
@@ -3141,14 +3002,11 @@ theorem auditedArmSpec_declassifySignal_planRefused (ctx : LabelingContext)
     legacyLattice_canFlow_embed,
       LabelingContext.declassificationPolicy_embed, Bool.false_eq_true]
 
-/- Compiling this form specialises the taint-word seeding afresh (about 11 s): the
-   specification dispatcher that once compiled those specialisations first is
-   proof-only now. -/
-set_option maxHeartbeats 800000 in
 /-- `.declassifySignal`'s general form: the specification's arm, then its fused
 taint step over the pre-state's words (`declassifySignalTaintStep_eq`), every
-refusal carrying the state it was handed. -/
-def declassifySignalGeneralR (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+refusal carrying the state it was handed.  Proof-only: the compiled arm
+(`declassifySignalTargetArmR`) writes every shape (`declassifySignalTargetArmR_eq`). -/
+noncomputable def declassifySignalGeneralR (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (cap : Capability) : RefusalCarrying Unit :=
   fun st =>
     match declassifySignalTargetSpec ctx executingCore cap st with
@@ -3173,11 +3031,139 @@ theorem auditedArmSpec_declassifySignal_absent (ctx : LabelingContext)
     hAbsent, declassifySignalAbsentRefusal, declassifySignalAbsentRefusalError]
   by_cases hO : (st.getObjectType? nid).isSome = true <;> simp [hO]
 
+/-- **A `.declassifySignal` the plan admits** is the specification's: the
+signal, refused with its own error; then, when the hop is a downgrade and the
+trail is full, the trail's refusal; otherwise the record the hop owes and the
+donation to the thread the signal woke. -/
+theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
+    (executingCore : Concurrency.CoreId)
+    (cap : Capability) (st : SystemState) (nid : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId)
+    (ntfn : Notification)
+    (hT : cap.target = .object nid)
+    (hCur : st.scheduler.currentOnCore executingCore = some signaler)
+    (hN : st.getNotification? nid = some ntfn)
+    (hR : declassifySignalHopRefused ctx (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) =
+      false) :
+    declassifySignalTargetSpec ctx executingCore cap st =
+      match notificationSignalBoundOnCore nid cap.signalBadge executingCore st with
+      | (_, .error e) => .error e
+      | (st1, .ok _) =>
+        if !securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
+            !decide (st.declassificationAudit.length < maxDeclassificationAuditEntries) then
+          .error .auditLogCapacityExceeded
+        else .ok ((), donateToSignalled st (declassifySignalRecord executingCore signaler
+          (embedLegacyLabel (ctx.threadLabelOf signaler)) (embedLegacyLabel (ctx.objectLabelOf nid))
+          nid (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) st1) nid) := by
+  simp only [declassifySignalTargetSpec, hT,
+    notificationSignalDeclassifiedCrossCoreDispatch,
+    notificationSignalDeclassifiedOnCore, hCur, hN, declassificationActorOf,
+    liftLegacyContext_threadDomainOf, liftLegacyContext_objectDomainOf, declassifiedSignalPlan,
+    declassifiedSignalHopAuthorization, liftLegacyContext_policy, legacyLattice_canFlow_embed]
+  have hLen := congrArg List.length (notificationSignalBoundOnCore_declassificationAuditLog_eq nid
+    cap.signalBadge executingCore st)
+  simp only [SystemState.declassificationAuditLog, AuditRing.length_toList] at hLen
+  rcases hS : notificationSignalBoundOnCore nid cap.signalBadge
+      executingCore st with ⟨st1, e | sgi⟩
+  · by_cases hFlow : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true
+    · simp only [hFlow, ↓reduceIte]
+    · have hDecl : ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true := by
+        simpa [declassifySignalHopRefused, hFlow] using hR
+      simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
+        liftLegacyContext_policy, legacyLattice_canFlow_embed,
+        LabelingContext.declassificationPolicy_embed, hDecl]
+  · rw [hS] at hLen
+    simp only at hLen
+    by_cases hFlow : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true
+    · simp only [hFlow, ↓reduceIte, declassifiedHopRecords, recordDeclassifiedHops_nil,
+        declassifySignalRecord, Bool.not_true, Bool.false_eq_true, Bool.false_and]
+    · have hDecl : ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true := by
+        simpa [declassifySignalHopRefused, hFlow] using hR
+      by_cases hRoom : st.declassificationAudit.length < maxDeclassificationAuditEntries
+      · have hRoom1 : st1.declassificationAudit.length < maxDeclassificationAuditEntries := by
+          rw [hLen]; exact hRoom
+        simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
+          liftLegacyContext_policy, legacyLattice_canFlow_embed,
+          LabelingContext.declassificationPolicy_embed, hDecl, declassifiedHopRecords,
+          recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
+          hRoom1, hRoom, declassifySignalRecord, Bool.not_false, withTaintWordsAt_eq,
+          decide_true, Bool.not_true, Bool.and_false]
+        rw [recordEventInPlace_eq]
+      · have hRoom1 : ¬ st1.declassificationAudit.length < maxDeclassificationAuditEntries := by
+          rw [hLen]; exact hRoom
+        simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
+          liftLegacyContext_policy, legacyLattice_canFlow_embed,
+          LabelingContext.declassificationPolicy_embed, hDecl, declassifiedHopRecords,
+          recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
+          hRoom1, hRoom, Bool.not_false, decide_false, Bool.true_and, Bool.not_false]
+
+
+
+
+/-- Whether a `.declassifySignal`'s hop is a downgrade the trail has no room to
+record: the refusal the specification answers after a signal that succeeds. -/
+@[inline] def declassifySignalAuditFull (ctx : LabelingContext) (st : SystemState)
+    (signaler : SeLe4n.ThreadId) (nid : SeLe4n.ObjId) : Bool :=
+  !securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
+    !decide (st.declassificationAudit.length < maxDeclassificationAuditEntries)
+
+/-- The general form after a signal that succeeds: the trail's refusal when the
+hop is a downgrade with no room, else the record over the signalled state, the
+donation to the woken thread and the taint step. -/
+theorem declassifySignalGeneralR_of_signal (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (cap : Capability) (st : SystemState)
+    (nid : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId) (ntfn : Notification)
+    (hT : cap.target = .object nid)
+    (hCur : st.scheduler.currentOnCore executingCore = some signaler)
+    (hN : st.getNotification? nid = some ntfn)
+    (hR : declassifySignalHopRefused ctx (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) =
+      false)
+    (S : SystemState) (x : Option (Concurrency.CoreId × Concurrency.SgiKind))
+    (hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st = (S, .ok x)) :
+    declassifySignalGeneralR ctx tid executingCore cap st =
+      if declassifySignalAuditFull ctx st signaler nid then .error (.auditLogCapacityExceeded, st)
+      else .ok ((), declassifySignalTaintStep (signalTaintCaseOf st (some cap)) nid tid
+          (st.taintWordsAt tid.toObjId) (st.taintWordsAt nid)
+          st.declassificationAuditEpoch st.declassificationAudit.length
+          (donateToSignalled st (declassifySignalRecord executingCore signaler
+            (embedLegacyLabel (ctx.threadLabelOf signaler)) (embedLegacyLabel (ctx.objectLabelOf nid))
+            nid (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) S) nid)) := by
+  unfold declassifySignalGeneralR
+  rw [auditedArmSpec_declassifySignal_authorized ctx executingCore cap st nid signaler ntfn
+    hT hCur hN hR, hS]
+  simp only [declassifySignalAuditFull, capObjectId, hT]
+  by_cases hF : (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) &&
+      !decide (st.declassificationAudit.length < maxDeclassificationAuditEntries)) = true
+  · rw [if_pos hF, if_pos hF]
+  · rw [if_neg hF, if_neg hF]
+
+/-- The general form after a signal that refuses: the signal's refusal, in the
+state it was handed. -/
+theorem declassifySignalGeneralR_of_signal_error (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (cap : Capability) (st : SystemState)
+    (nid : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId) (ntfn : Notification)
+    (hT : cap.target = .object nid)
+    (hCur : st.scheduler.currentOnCore executingCore = some signaler)
+    (hN : st.getNotification? nid = some ntfn)
+    (hR : declassifySignalHopRefused ctx (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) =
+      false)
+    (S : SystemState) (e : KernelError)
+    (hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st = (S, .error e)) :
+    declassifySignalGeneralR ctx tid executingCore cap st = .error (e, st) := by
+  unfold declassifySignalGeneralR
+  rw [auditedArmSpec_declassifySignal_authorized ctx executingCore cap st nid signaler ntfn
+    hT hCur hN hR, hS]
+
+
 /-- **`.declassifySignal` on the notification capability it signals**, extra
-capability 0's: the admitted in-place form, the
-badge stored, the head waiter woken or the bound thread delivered to (each
-writing the record the caller's downgrade owes), or else the general one
-(`declassifySignalTargetArmR_eq`). -/
+capability 0's, written for every shape: the capability's and the plan's
+refusals; then a wake of the head waiter in place (`signalWakesInPlace`; a wake
+not in place is the signal's `objectNotFound`), a delivery to the bound thread
+by the written removal (`storeQueueRemove`, refused as `queueRemoveRefusal`
+reads), or the badge stored; the trail's refusal when the hop is a downgrade
+with no room; otherwise the writes in place with the actor's record and the
+fused taint step.  The labels and the downgrade's authorization are read off
+the labelling context's tables, so no policy is built, and no shape takes the
+specification (`declassifySignalTargetArmR_eq`). -/
 @[inline] def declassifySignalTargetArmR (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (cap : Capability) : RefusalCarrying Unit :=
   fun st =>
@@ -3189,295 +3175,230 @@ writing the record the caller's downgrade owes), or else the general one
       if declassifySignalPresentRefused ctx st signaler nid then
         .error (.declassificationDenied, st)
       else
-      if declassifySignalStoredAdmitted ctx st tid signaler nid then
-        withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
-        .ok ((), declassifySignalStoredPerform executingCore tid
-          (embedLegacyLabel (ctx.threadLabelOf tid)) (embedLegacyLabel (ctx.objectLabelOf nid))
-          nid cap.signalBadge
-          (!securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf nid))
-          st.declassificationAudit.epoch st.declassificationAudit.length
-          a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
-      else
         match st.getNotification? nid with
         | some ntfn =>
           match ntfn.waitHeadCode with
           | k@(_ + 1) =>
-            if declassifySignalWokenAdmitted ctx st tid signaler nid ⟨k⟩ then
-              withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-              withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
-              .ok ((), declassifySignalWokenPerform executingCore tid
-                (embedLegacyLabel (ctx.threadLabelOf tid))
-                (embedLegacyLabel (ctx.objectLabelOf nid)) nid ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩)
-                cap.signalBadge
-                (!securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf nid))
-                st.declassificationAudit.epoch st.declassificationAudit.length
-                a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
-            else declassifySignalGeneralR ctx tid executingCore cap st
+            if signalWakesInPlace st nid ⟨k⟩ then
+              if declassifySignalAuditFull ctx st signaler nid then
+                .error (.auditLogCapacityExceeded, st)
+              else
+                withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
+                withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
+                .ok ((), declassifySignalWokenPerform executingCore tid signaler
+                  (embedLegacyLabel (ctx.threadLabelOf signaler))
+                  (embedLegacyLabel (ctx.objectLabelOf nid)) nid ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩)
+                  cap.signalBadge
+                  (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
+                  st.declassificationAudit.epoch st.declassificationAudit.length
+                  a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
+            else .error (.objectNotFound, st)
           | 0 =>
-            -- No waiter: a bound thread blocked receiving takes the badge.
-            match ntfn.boundTCBCode with
-            | k@(_ + 1) =>
-              match st.getTcb? ⟨k⟩ with
-              | some tcb =>
-                if tcb.ipcStateCode = 1 then
-                  match st.getEndpoint? ⟨tcb.ipcObjectCode⟩ with
-                  | some ep =>
-                    if declassifySignalBoundAdmitted ctx st tid signaler nid ⟨k⟩
-                        ⟨tcb.ipcObjectCode⟩ ep tcb then
+            match boundDeliveryTarget? st nid with
+            | some (t, epId) =>
+              match st.getObject? epId with
+              | some (.endpoint ep) =>
+                match st.getTcb? t with
+                | some tcb =>
+                  let r := queueRemoveRefusal st true t ep tcb
+                  if r = 0 then
+                    if declassifySignalAuditFull ctx st signaler nid then
+                      .error (.auditLogCapacityExceeded, st)
+                    else
                       withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
                       withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
-                      .ok ((), declassifySignalBoundPerform executingCore tid
-                        (embedLegacyLabel (ctx.threadLabelOf tid))
-                        (embedLegacyLabel (ctx.objectLabelOf nid)) nid ⟨k⟩
-                        ⟨tcb.ipcObjectCode⟩ ep tcb cap.signalBadge
-                        (!securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf nid))
+                      .ok ((), declassifySignalBoundPerform executingCore tid signaler
+                        (embedLegacyLabel (ctx.threadLabelOf signaler))
+                        (embedLegacyLabel (ctx.objectLabelOf nid)) nid t epId ep tcb
+                        cap.signalBadge
+                        (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
                         st.declassificationAudit.epoch st.declassificationAudit.length
                         a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
-                    else declassifySignalGeneralR ctx tid executingCore cap st
-                  | _ => declassifySignalGeneralR ctx tid executingCore cap st
-                else declassifySignalGeneralR ctx tid executingCore cap st
-              | _ => declassifySignalGeneralR ctx tid executingCore cap st
-            | 0 => declassifySignalGeneralR ctx tid executingCore cap st
-        | none => declassifySignalGeneralR ctx tid executingCore cap st
-    | _, _ => declassifySignalGeneralR ctx tid executingCore cap st
+                  else .error (queueRemoveRefusalError r, st)
+                | none => .error (.objectNotFound, st)
+              | some _ => .error (.invalidCapability 0, st)
+              | none => .error (.objectNotFound, st)
+            | none =>
+              if declassifySignalAuditFull ctx st signaler nid then
+                .error (.auditLogCapacityExceeded, st)
+              else
+                withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
+                withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
+                .ok ((), declassifySignalStoredPerform executingCore tid signaler
+                  (embedLegacyLabel (ctx.threadLabelOf signaler))
+                  (embedLegacyLabel (ctx.objectLabelOf nid))
+                  nid cap.signalBadge
+                  (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
+                  st.declassificationAudit.epoch st.declassificationAudit.length
+                  a0 a1 a2 a3 a4 a5 a6 a7 ac as b0 b1 b2 b3 b4 b5 b6 b7 bc bs st)
+        | none => .error (.objectNotFound, st)
+    | .object _, none => .error (.illegalState, st)
+    | _, _ => .error (.invalidCapability 0, st)
 
-/-- An admitted stored `.declassifySignal` is the specification's: the signal,
-then the record its one hop owes when it is a downgrade. -/
-theorem auditedArmSpec_declassifySignal_stored (ctx : LabelingContext)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (cap : Capability) (st : SystemState) (nid : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId)
-    (hT : cap.target = .object nid)
-    (hCur : st.scheduler.currentOnCore executingCore = some signaler)
-    (hA : declassifySignalStoredAdmitted ctx st tid signaler nid = true) :
-    declassifySignalTargetSpec ctx executingCore cap st =
-      match notificationSignalBoundOnCore nid cap.signalBadge
-          executingCore st with
-      | (_, .error e) => .error e
-      | (st1, .ok _) => .ok ((), declassifySignalRecord executingCore tid
-          (embedLegacyLabel (ctx.threadLabelOf tid)) (embedLegacyLabel (ctx.objectLabelOf nid)) nid
-          (!securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf nid)) st1) := by
-  simp only [declassifySignalStoredAdmitted, Bool.and_eq_true, decide_eq_true_eq,
-    Option.isNone_iff_eq_none, Bool.or_eq_true] at hA
-  obtain ⟨⟨⟨⟨hSig, hPresent⟩, hBound⟩, hWait⟩, hHop⟩ := hA
-  subst hSig
-  obtain ⟨ntfn, hN⟩ := Option.isSome_iff_exists.mp hPresent
-  simp only [declassifySignalTargetSpec, hT,
-    notificationSignalDeclassifiedCrossCoreDispatch,
-    notificationSignalDeclassifiedOnCore, hCur, hN, declassificationActorOf,
-    liftLegacyContext_threadDomainOf, liftLegacyContext_objectDomainOf, declassifiedSignalPlan,
-    declassifiedSignalHopAuthorization, liftLegacyContext_policy, legacyLattice_canFlow_embed]
-  have hWk : signalWokenThread? st nid = none := by
-    simp only [signalWokenThread?, hBound]
-    simpa only [notificationSignalWaiter?, hN, Option.bind_some] using hWait
-  simp only [donateToSignalled, hWk]
-  have hLen := congrArg List.length (notificationSignalBoundOnCore_declassificationAuditLog_eq nid
-    cap.signalBadge executingCore st)
-  simp only [SystemState.declassificationAuditLog, AuditRing.length_toList] at hLen
-  rcases hS : notificationSignalBoundOnCore nid cap.signalBadge
-      executingCore st with ⟨st1, _ | sgi⟩
-  · rw [hS] at hLen
-    by_cases hFlow : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true
-    · simp only [hFlow, ↓reduceIte]
-    · obtain ⟨hDecl, -⟩ := hHop.resolve_left hFlow
-      simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
-        liftLegacyContext_policy, legacyLattice_canFlow_embed,
-      LabelingContext.declassificationPolicy_embed, hDecl]
-  · rw [hS] at hLen
-    simp only at hLen
-    by_cases hFlow : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true
-    · simp only [hFlow, ↓reduceIte, declassifiedHopRecords, recordDeclassifiedHops_nil,
-        declassifySignalRecord, Bool.not_true, Bool.false_eq_true]
-    · obtain ⟨hDecl, hRoom⟩ := hHop.resolve_left hFlow
-      have hRoom1 : st1.declassificationAudit.length < maxDeclassificationAuditEntries := by
-        rw [hLen]; exact hRoom
-      simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
-        liftLegacyContext_policy, legacyLattice_canFlow_embed,
-      LabelingContext.declassificationPolicy_embed, hDecl, declassifiedHopRecords,
-        recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
-        hRoom1, declassifySignalRecord, Bool.not_false,
-        withTaintWordsAt_eq]
-      rw [recordEventInPlace_eq]
 
-/-- An admitted woken `.declassifySignal` is the specification's: the wake,
-then the record the caller's hop owes, the wake writing the badge into the waiter's badge register. -/
-theorem auditedArmSpec_declassifySignal_woken (ctx : LabelingContext)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (cap : Capability) (st : SystemState) (nid : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId)
-    (ntfn : Notification) (k : Nat)
-    (hT : cap.target = .object nid)
-    (hCur : st.scheduler.currentOnCore executingCore = some signaler)
-    (hN : st.getNotification? nid = some ntfn) (hK : ntfn.waitHeadCode = k + 1)
-    (hA : declassifySignalWokenAdmitted ctx st tid signaler nid ⟨k + 1⟩ = true) :
-    declassifySignalTargetSpec ctx executingCore cap st =
-      .ok ((), maybeDonateSchedContext (declassifySignalRecord executingCore tid
-          (embedLegacyLabel (ctx.threadLabelOf tid)) (embedLegacyLabel (ctx.objectLabelOf nid))
-          nid (!securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf nid))
-          (wakeThread (storeSignalWoken st nid ⟨k + 1⟩ (ntfnSuccessor? st ⟨k + 1⟩)
-            cap.signalBadge)
-            ⟨k + 1⟩ executingCore).1) nid ⟨k + 1⟩) := by
-  simp only [declassifySignalWokenAdmitted, Bool.and_eq_true, decide_eq_true_eq,
-    Option.isNone_iff_eq_none, Bool.or_eq_true] at hA
-  obtain ⟨⟨⟨⟨hSig, hBound⟩, hW⟩, hHop1⟩, hRoom⟩ := hA
-  subst hSig
-  have hHead : ntfn.waitHead = some ⟨k + 1⟩ := by
-    rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
-  have hWait : notificationSignalWaiter? st nid = some ⟨k + 1⟩ := by
-    simp only [notificationSignalWaiter?, hN, hHead]
-  have hS : notificationSignalBoundOnCore nid cap.signalBadge
-      executingCore st =
-      ((wakeThread (storeSignalWoken st nid ⟨k + 1⟩ (ntfnSuccessor? st ⟨k + 1⟩)
-            cap.signalBadge)
-          ⟨k + 1⟩ executingCore).1,
-        .ok (wakeThread (storeSignalWoken st nid ⟨k + 1⟩ (ntfnSuccessor? st ⟨k + 1⟩)
-            cap.signalBadge)
-          ⟨k + 1⟩ executingCore).2) := by
-    simp only [notificationSignalBoundOnCore, hBound, notificationSignalOnCore_eq_impl,
-      notificationSignalOnCoreImpl, hN, hHead, hW, ↓reduceIte]
-  have hLen := congrArg List.length (notificationSignalBoundOnCore_declassificationAuditLog_eq nid
-    cap.signalBadge executingCore st)
-  rw [hS] at hLen
-  simp only [SystemState.declassificationAuditLog, AuditRing.length_toList] at hLen
-  generalize (wakeThread (storeSignalWoken st nid ⟨k + 1⟩ (ntfnSuccessor? st ⟨k + 1⟩)
-            cap.signalBadge)
-      ⟨k + 1⟩ executingCore) = W at hS hLen ⊢
-  have hRec := recordDeclassifiedHops_signalRecord executingCore signaler
-    (embedLegacyLabel (ctx.threadLabelOf signaler)) (embedLegacyLabel (ctx.objectLabelOf nid)) nid
-    (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) W.1
-    (by rw [hLen]; exact hRoom)
-  simp only [declassifySignalTargetSpec, hT,
-    notificationSignalDeclassifiedCrossCoreDispatch,
-    notificationSignalDeclassifiedOnCore, hCur, hN, declassificationActorOf,
-    liftLegacyContext_threadDomainOf, liftLegacyContext_objectDomainOf, declassifiedSignalPlan,
-    declassifiedSignalHopAuthorization, liftLegacyContext_policy, legacyLattice_canFlow_embed,
-    hBound, hS,
-    donateToSignalled, signalWokenThread?, Option.bind_some,
-    hHead]
-  by_cases hF1 : securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true <;>
-  simp only [hF1, ↓reduceIte, Bool.not_true, Bool.not_false, Bool.false_eq_true,
-    declassificationDecision, liftLegacyContext_policy, legacyLattice_canFlow_embed,
-      LabelingContext.declassificationPolicy_embed,
-    hopAuthorizationOf] at hRec hHop1 ⊢
-  all_goals simp only [false_or, true_or] at hHop1
-  all_goals (try simp only [hHop1, ↓reduceIte])
-  all_goals rw [hRec]
-
-/-- The arm on the notification capability is its general form. -/
+set_option maxHeartbeats 1600000 in
+/-- The written arm on the notification capability is the general form, for
+every shape of the notification, its bound thread and its queue. -/
 theorem declassifySignalTargetArmR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (cap : Capability) (st : SystemState) :
     declassifySignalTargetArmR ctx tid executingCore cap st =
       declassifySignalGeneralR ctx tid executingCore cap st := by
   unfold declassifySignalTargetArmR
-  conv => rhs; unfold declassifySignalGeneralR
   split
   · next nid signaler hT hCur =>
     split
     · next hAb =>
       simp only [bne_iff_ne, ne_eq] at hAb
+      unfold declassifySignalGeneralR
       rw [auditedArmSpec_declassifySignal_absent ctx executingCore
         cap st nid signaler hT hCur (declassifySignalAbsentRefusal_ne_zero hAb)]
-    · split
+    · next hAb =>
+      split
       · next hR =>
         obtain ⟨hP, hR'⟩ := declassifySignalPresentRefused_true hR
+        unfold declassifySignalGeneralR
         rw [auditedArmSpec_declassifySignal_planRefused ctx executingCore
           cap st nid signaler hT hCur hP hR']
-      · split
-        · next hA =>
-          have hA' := hA
-          simp only [declassifySignalStoredAdmitted, Bool.and_eq_true, decide_eq_true_eq,
-            Option.isNone_iff_eq_none] at hA'
-          obtain ⟨⟨⟨⟨-, hPresent⟩, hBound⟩, hWait⟩, -⟩ := hA'
-          obtain ⟨ntfn, hN⟩ := Option.isSome_iff_exists.mp hPresent
-          have hCase : signalTaintCaseOf st (some cap) = .stored := by
-            simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBound, hWait]
-          rw [auditedArmSpec_declassifySignal_stored ctx tid executingCore cap
-            st nid signaler hT hCur hA, withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
-          simp only [declassifySignalStoredPerform, TaintWords.mk_fields, 
-            capObjectId, hT]
-          have hOk := notificationSignalBoundOnCore_stored_ok nid
-            cap.signalBadge executingCore st ntfn hN hBound hWait
-          rcases hS : notificationSignalBoundOnCore nid cap.signalBadge
-              executingCore st with ⟨st1, e | sgi⟩
-          · rw [hS] at hOk; cases hOk
-          · rfl
-        · split
-          · next ntfn hN =>
+      · next hR =>
+        split
+        · next ntfn hN =>
+          have hR' : declassifySignalHopRefused ctx (ctx.threadLabelOf signaler)
+              (ctx.objectLabelOf nid) = false := by
+            simpa [declassifySignalPresentRefused, hN] using hR
+          split
+          · next k hK =>
+            have hHead : ntfn.waitHead = some ⟨k + 1⟩ := by
+              rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
+            have hBound : boundDeliveryTarget? st nid = none := by
+              simp only [boundDeliveryTarget?, hN, hK, Nat.add_one_ne_zero, ↓reduceIte]
+            have hWait : notificationSignalWaiter? st nid = some ⟨k + 1⟩ := by
+              simp only [notificationSignalWaiter?, hN, hHead]
             split
-            · next k hK =>
+            · next hW =>
+              have hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st =
+                  ((wakeThread (storeSignalWoken st nid ⟨k + 1⟩ (ntfnSuccessor? st ⟨k + 1⟩)
+                        cap.signalBadge) ⟨k + 1⟩ executingCore).1,
+                    .ok (wakeThread (storeSignalWoken st nid ⟨k + 1⟩ (ntfnSuccessor? st ⟨k + 1⟩)
+                        cap.signalBadge) ⟨k + 1⟩ executingCore).2) := by
+                simp only [notificationSignalBoundOnCore, hBound, notificationSignalOnCore_eq_impl,
+                  notificationSignalOnCoreImpl, hN, hHead, hW, ↓reduceIte]
+              rw [declassifySignalGeneralR_of_signal ctx tid executingCore cap st nid signaler ntfn
+                hT hCur hN hR' _ _ hS]
               split
-              · next hA =>
-                have hA' := hA
-                simp only [declassifySignalWokenAdmitted, Bool.and_eq_true, decide_eq_true_eq,
-                  Option.isNone_iff_eq_none] at hA'
-                obtain ⟨⟨⟨⟨-, hBound⟩, hW⟩, -⟩, -⟩ := hA'
-                have hHead : ntfn.waitHead = some ⟨k + 1⟩ := by
-                  rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
-                have hWait : notificationSignalWaiter? st nid = some ⟨k + 1⟩ := by
-                  simp only [notificationSignalWaiter?, hN, hHead]
-                have hCase : signalTaintCaseOf st (some cap) = .toWaiter ⟨k + 1⟩ := by
+              · rfl
+              · have hCase : signalTaintCaseOf st (some cap) = .toWaiter ⟨k + 1⟩ := by
                   simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBound,
                     hWait]
-                rw [auditedArmSpec_declassifySignal_woken ctx tid executingCore
-                  cap st nid signaler ntfn k hT hCur hN hK hA, withTaintWordsAt_eq,
-                  withTaintWordsAt_eq, hCase, declassifySignalWoken_eq_writes _ _ _ _ _ _ _ _ _ st (ntfnSuccessor?_ne_reserved _ _),
-                  ← linkCode_ntfnSuccessor?]
-                simp only [declassifySignalWokenPerform, TaintWords.mk_fields, 
-                  capObjectId, hT]
-              · unfold declassifySignalGeneralR
-                rcases declassifySignalTargetSpec ctx executingCore cap st with _ | ⟨⟨⟩, post⟩ <;> rfl
-            · next hK0 =>
+                have hWk : signalWokenThread? st nid = some ⟨k + 1⟩ := by
+                  simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
+                rw [withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
+                simp only [donateToSignalled, hWk]
+                rw [declassifySignalWoken_eq_writes _ _ _ _ _ _ _ _ _ st
+                  (ntfnSuccessor?_ne_reserved _ _), ← linkCode_ntfnSuccessor?]
+                simp only [declassifySignalWokenPerform, TaintWords.mk_fields]
+            · next hW =>
+              have hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st =
+                  (st, .error .objectNotFound) := by
+                simp only [notificationSignalBoundOnCore, hBound, notificationSignalOnCore_eq_impl,
+                  notificationSignalOnCoreImpl, hN, hHead, hW, Bool.false_eq_true, ↓reduceIte]
+              rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
+                signaler ntfn hT hCur hN hR' _ _ hS]
+          · next hK0 =>
+            have hHead : ntfn.waitHead = none := by
+              rw [← Notification.ofLinkCode_waitHeadCode, hK0]; rfl
+            split
+            · next t epId hBT =>
+              have hWait := notificationSignalWaiter?_of_boundDeliveryTarget st nid t epId hBT
+              have hWk : signalWokenThread? st nid = some t := by
+                simp only [signalWokenThread?, hBT]
               split
-              · next k hB =>
+              · next ep hE0 =>
+                have hE : st.objects[epId]? = some (.endpoint ep) := hE0
                 split
-                · next tcb hTT0 =>
-                  have hTT := (SystemState.getTcb?_eq_some_iff _ _ _).mp hTT0
+                · next tcb hTt =>
+                  have hS := notificationSignalBoundOnCore_bound_written nid cap.signalBadge
+                    executingCore st t epId ep tcb hBT hE hTt
+                  dsimp only
                   split
-                  · next hSt =>
+                  · next h0 =>
+                    rw [if_pos h0] at hS
+                    rw [declassifySignalGeneralR_of_signal ctx tid executingCore cap st nid
+                      signaler ntfn hT hCur hN hR' _ _ hS]
                     split
-                    · next ep hE0 =>
-                      have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE0
-                      split
-                      · next hA =>
-                        have hBT : boundDeliveryTarget? st nid =
-                            some (⟨k + 1⟩, ⟨tcb.ipcObjectCode⟩) := by
-                          have hBl := (blockedOnQueueSide_ipcState
-                            (isReceiveQ := true) (endpointId := ⟨tcb.ipcObjectCode⟩) (t := tcb)
-                            (by simp only [blockedOnQueueSide, ↓reduceIte, hSt, beq_self_eq_true,
-                              Bool.and_self])).1 rfl
-                          have hTg : st.getTcb? ⟨k + 1⟩ = some tcb :=
-                            (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTT
-                          simp only [boundDeliveryTarget?, hN, hK0, ↓reduceIte, Notification.boundTCB,
-                            hB, SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, hTg, hBl]
-                        have hCase : signalTaintCaseOf st (some cap) = .toBound ⟨k + 1⟩ := by
-                          simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBT]
-                        rw [auditedArmSpec_declassifySignal_bound ctx tid
-                          executingCore cap st nid signaler ⟨k + 1⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hT hCur hBT
-                          hE hTT hA, withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
-                        simp only [declassifySignalBoundPerform, declassifySignalBoundWrites,
-                          maybeDonateSchedContextFast_eq_code, TaintWords.mk_fields, 
-                          capObjectId, hT]
-                      all_goals
-                        unfold declassifySignalGeneralR
-                        rcases declassifySignalTargetSpec ctx executingCore cap st with _ | ⟨⟨⟩, post⟩ <;> rfl
-                    all_goals
-                      unfold declassifySignalGeneralR
-                      rcases declassifySignalTargetSpec ctx executingCore cap st with _ | ⟨⟨⟩, post⟩ <;> rfl
-                  all_goals
-                    unfold declassifySignalGeneralR
-                    rcases declassifySignalTargetSpec ctx executingCore cap st with _ | ⟨⟨⟩, post⟩ <;> rfl
-                all_goals
-                  unfold declassifySignalGeneralR
-                  rcases declassifySignalTargetSpec ctx executingCore cap st with _ | ⟨⟨⟩, post⟩ <;> rfl
-              all_goals
-                unfold declassifySignalGeneralR
-                rcases declassifySignalTargetSpec ctx executingCore cap st with _ | ⟨⟨⟩, post⟩ <;> rfl
-          · unfold declassifySignalGeneralR
-            rcases declassifySignalTargetSpec ctx executingCore cap st
-              with _ | ⟨⟨⟩, post⟩ <;> rfl
-  · unfold declassifySignalGeneralR
-    rcases declassifySignalTargetSpec ctx executingCore cap st
-      with _ | ⟨⟨⟩, post⟩ <;> rfl
-
+                    · rfl
+                    · have hCase : signalTaintCaseOf st (some cap) = .toBound t := by
+                        simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBT]
+                      rw [withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
+                      simp only [donateToSignalled, hWk, declassifySignalBoundPerform,
+                        declassifySignalBoundWrites, maybeDonateSchedContextFast_eq,
+                        TaintWords.mk_fields]
+                  · next h0 =>
+                    rw [if_neg h0] at hS
+                    rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
+                      signaler ntfn hT hCur hN hR' _ _ hS]
+                · next hTt =>
+                  exfalso
+                  obtain ⟨tcb, hT', -⟩ := boundDeliveryTarget?_some _ _ _ _ hBT
+                  rw [hTt] at hT'; cases hT'
+              · next o hNotEp hO =>
+                have hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st =
+                    (st, .error (.invalidCapability 0)) := by
+                  unfold notificationSignalBoundOnCore
+                  rw [hBT]
+                  dsimp only
+                  unfold endpointQueueRemoveDual
+                  rw [hO]
+                  cases o with
+                  | endpoint ep => exact absurd rfl (hNotEp ep)
+                  | _ => rfl
+                rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
+                  signaler ntfn hT hCur hN hR' _ _ hS]
+              · next hO =>
+                have hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st =
+                    (st, .error .objectNotFound) := by
+                  unfold notificationSignalBoundOnCore
+                  rw [hBT]
+                  dsimp only
+                  unfold endpointQueueRemoveDual
+                  rw [hO]
+                rw [declassifySignalGeneralR_of_signal_error ctx tid executingCore cap st nid
+                  signaler ntfn hT hCur hN hR' _ _ hS]
+            · next hBT =>
+              have hWait : notificationSignalWaiter? st nid = none := by
+                simp only [notificationSignalWaiter?, hN, hHead]
+              have hWk : signalWokenThread? st nid = none := by
+                simp only [signalWokenThread?, hBT, hN, Option.bind_some, hHead]
+              have hS : notificationSignalBoundOnCore nid cap.signalBadge executingCore st =
+                  (storeSignalPending st nid cap.signalBadge, .ok none) := by
+                simp only [notificationSignalBoundOnCore, hBT, notificationSignalOnCore_eq_impl,
+                  notificationSignalOnCoreImpl, hN, hHead]
+              rw [declassifySignalGeneralR_of_signal ctx tid executingCore cap st nid signaler ntfn
+                hT hCur hN hR' _ _ hS]
+              split
+              · rfl
+              · have hCase : signalTaintCaseOf st (some cap) = .stored := by
+                  simp only [signalTaintCaseOf, signalTaintCaseOfCap, hT, signalDelivery, hBT,
+                    hWait]
+                rw [withTaintWordsAt_eq, withTaintWordsAt_eq, hCase]
+                simp only [donateToSignalled, hWk, declassifySignalStoredPerform,
+                  TaintWords.mk_fields]
+        · next hNo =>
+          exfalso
+          simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hAb
+          unfold declassifySignalAbsentRefusal at hAb
+          rw [hNo] at hAb
+          dsimp only at hAb
+          split at hAb <;> simp at hAb
+  · next hTgt hCur =>
+    simp only [declassifySignalGeneralR, declassifySignalTargetSpec, hTgt,
+      notificationSignalDeclassifiedCrossCoreDispatch, notificationSignalDeclassifiedOnCore, hCur]
+  · next hNo1 hNo2 =>
+    cases hTgt : cap.target with
+    | object nid =>
+      cases hCur : st.scheduler.currentOnCore executingCore with
+      | none => exact absurd hCur (hNo2 nid hTgt)
+      | some a => exact absurd hCur (hNo1 nid a hTgt)
+    | _ => simp only [declassifySignalGeneralR, declassifySignalTargetSpec, hTgt]
 
 /-- **`.declassifySignal` behind its operand check**: the idle-object check, the
 audit-trail type and the trail's right of the classic lookup, then the

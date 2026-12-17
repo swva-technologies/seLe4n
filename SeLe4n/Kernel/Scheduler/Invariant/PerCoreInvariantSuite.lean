@@ -3312,7 +3312,9 @@ private theorem tsAgree_next_step (st : SystemState) (tcb : TCB)
         | some (.tcb nextTcb) =>
           objs1.insert nextTid.toObjId
             (.tcb { nextTcb with queuePrevCode := tcb.queuePrevCode,
-                                 queuePPrevCode := tcb.queuePPrevCode })
+                                 queuePPrevTag := tcb.queuePPrevTag,
+                                 queuePPrevThread :=
+                                   QueuePPrev.threadOf tcb.queuePPrev nextTcb.queuePPrevThread })
         | _ => objs1) := by
   cases tcb.queueNext with
   | none => simpa only [] using ha1

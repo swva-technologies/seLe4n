@@ -311,18 +311,27 @@ theorem signalOnCoreK_eq (k : SystemState → SystemState) (notificationId : SeL
       | some waiter => dsimp only; split <;> rfl
 
 /-- **The compiled bound signal, as a refusal-carrying step** (see
-`signalOnCoreK`). -/
+`signalOnCoreK`).  A delivery to the bound thread takes it off the endpoint's
+receive queue by the written removal (`storeQueueRemove`), refused as
+`queueRemoveRefusal` reads off the entry state, for every shape of the queue
+(`notificationSignalBoundOnCore_bound_written`): no shape takes the
+specification's removal. -/
 @[inline] def signalBoundK (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
     match boundDeliveryTarget? st notificationId with
     | some (t, epId) =>
-        match endpointQueueRemoveDual epId true t st with
-        | .error e => .error (e, st)
-        | .ok ((), st1) =>
-            match storeTcbSignalBoundWoken st1 t badge with
-            | .error e => .error (e, st)
-            | .ok st2 => .ok ((), k (wakeThread st2 t executingCore).1)
+        match st.getObject? epId with
+        | some (.endpoint ep) =>
+            match st.getTcb? t with
+            | some tcb =>
+                let r := queueRemoveRefusal st true t ep tcb
+                if r = 0 then
+                  .ok ((), k (performSignalBoundDelivered executingCore t epId ep tcb badge st))
+                else .error (queueRemoveRefusalError r, st)
+            | none => .error (.objectNotFound, st)
+        | some _ => .error (.invalidCapability 0, st)
+        | none => .error (.objectNotFound, st)
     | none => signalOnCoreK k notificationId badge executingCore st
 
 theorem signalBoundK_eq (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
@@ -331,18 +340,30 @@ theorem signalBoundK_eq (k : SystemState → SystemState) (notificationId : SeLe
       match notificationSignalBoundOnCore notificationId badge executingCore st with
       | (st', .ok _) => .ok ((), k st')
       | (st', .error e) => .error (e, st') := by
-  unfold signalBoundK notificationSignalBoundOnCore
-  cases boundDeliveryTarget? st notificationId with
-  | none => exact signalOnCoreK_eq k notificationId badge executingCore st
+  unfold signalBoundK
+  cases hB : boundDeliveryTarget? st notificationId with
+  | none =>
+      rw [notificationSignalBoundOnCore_fallthrough_eq _ _ _ _ hB]
+      exact signalOnCoreK_eq k notificationId badge executingCore st
   | some p =>
       obtain ⟨t, epId⟩ := p
+      obtain ⟨tcb, hT, -⟩ := boundDeliveryTarget?_some _ _ _ _ hB
       dsimp only
-      cases endpointQueueRemoveDual epId true t st with
-      | error e => rfl
-      | ok r =>
-          obtain ⟨⟨⟩, st1⟩ := r
-          dsimp only
-          cases storeTcbSignalBoundWoken st1 t badge <;> rfl
+      cases hE : st.objects[epId]? with
+      | none =>
+          simp only [SystemState.getObject?, hE]
+          unfold notificationSignalBoundOnCore
+          simp only [hB, endpointQueueRemoveDual, SystemState.getObject?, hE]
+      | some o =>
+          cases o with
+          | endpoint ep =>
+              simp only [SystemState.getObject?, hE, hT]
+              rw [notificationSignalBoundOnCore_bound_written _ _ _ _ _ _ ep tcb hB hE hT]
+              split <;> rfl
+          | _ =>
+              simp only [SystemState.getObject?, hE]
+              unfold notificationSignalBoundOnCore
+              simp only [hB, endpointQueueRemoveDual, SystemState.getObject?, hE]
 
 /-- **The compiled checked signal's general arm**: the flow gates, then the
 bound or unbound signal with the woken thread's donation handed in as the
@@ -415,10 +436,11 @@ success continuation (`signalBoundK`), so no answer pair is built. -/
 notification's head waiter, with the flow gate passed, no bound receiver and
 every write in its slot (`signalWakesInPlace`), makes the wake's writes in place
 (`performSignalWoken`, `signalWoken_eq_perform`).  A signal with no waiter whose
-bound thread is blocked receiving, both flow gates passed and every write of the
-removal in its slot (`queueRemoveInPlace`), wakes that thread with the badge
-(`performSignalBoundDelivered`, `signalBoundWrites`, WS-ZA ZA6.35); any
-other signal takes the general arm. -/
+bound thread is blocked receiving, both flow gates passed, wakes that thread
+with the badge (`performSignalBoundDelivered`, `signalBoundWrites`, WS-ZA
+ZA6.35) after the written removal, or answers the removal's refusal
+(`queueRemoveRefusal`) or the receiver's flow gate; any other signal takes the
+general arm, itself written for every shape (`signalBoundK`). -/
 @[inline] def notificationSignalCheckedArmR (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
     RefusalCarrying Unit :=
@@ -448,13 +470,14 @@ other signal takes the general arm. -/
                       if tcb.ipcStateCode = 1 then
                         match st.getEndpoint? ⟨tcb.ipcObjectCode⟩ with
                         | some ep =>
-                            if notificationFlowGate ctx notifId ⟨k⟩ &&
-                                queueRemoveInPlace st ⟨tcb.ipcObjectCode⟩ true ⟨k⟩ ep tcb then
-                              .ok ((), maybeDonateSchedContextFast
-                                (performSignalBoundDelivered executingCore ⟨k⟩
-                                  ⟨tcb.ipcObjectCode⟩ ep tcb cap.signalBadge st) notifId.val k)
-                            else notificationSignalCheckedArmGeneralR ctx tid executingCore
-                              cap st
+                            if notificationFlowGate ctx notifId ⟨k⟩ then
+                              let r := queueRemoveRefusal st true ⟨k⟩ ep tcb
+                              if r = 0 then
+                                .ok ((), maybeDonateSchedContextFast
+                                  (performSignalBoundDelivered executingCore ⟨k⟩
+                                    ⟨tcb.ipcObjectCode⟩ ep tcb cap.signalBadge st) notifId.val k)
+                              else .error (queueRemoveRefusalError r, st)
+                            else .error (.flowDenied, st)
                         | _ => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
                       else notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
                   | _ => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
@@ -510,22 +533,23 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
                   split
                   · next ep hE0 =>
                     have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE0
+                    have hBT := boundDeliveryTarget?_of_codes st notifId ntfn k tcb hN hK0 hB
+                      hTT hSt
                     split
-                    · next hA =>
-                      simp only [Bool.and_eq_true] at hA
-                      obtain ⟨hFlow2, hG⟩ := hA
-                      have hBT := boundDeliveryTarget?_of_codes st notifId ntfn k tcb hN hK0 hB
-                        hTT hSt
-                      have hS := notificationSignalBoundOnCore_bound_eq notifId cap.signalBadge
-                        executingCore st ⟨k + 1⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT hG
+                    · next hFlow2 =>
+                      have hS := notificationSignalBoundOnCore_bound_written notifId cap.signalBadge
+                        executingCore st ⟨k + 1⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT0
                       have hWk : signalWokenThread? st notifId = some ⟨k + 1⟩ := by
                         simp only [signalWokenThread?, hBT]
                       simp only [notificationSignalBoundCrossCoreDispatchChecked, hFlow, hBT,
                         hFlow2, ↓reduceIte, sendSignalOnCore, hS, donateToSignalled,
                         hWk]
-                      rw [maybeDonateSchedContextFast_eq]
-                      rfl
-                    · rfl
+                      split
+                      · rw [maybeDonateSchedContextFast_eq]; rfl
+                      · rfl
+                    · next hFlow2 =>
+                      simp only [notificationSignalBoundCrossCoreDispatchChecked, hFlow, hBT,
+                        hFlow2, ↓reduceIte, Bool.false_eq_true]
                   all_goals rfl
                 · rfl
               all_goals rfl

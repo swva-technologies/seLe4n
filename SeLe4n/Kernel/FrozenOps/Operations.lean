@@ -646,7 +646,7 @@ private def frozenQueuePopHead (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
               -- Clear queue links on dequeued TCB (U-H01: must also clear queuePPrev
               -- to allow re-enqueue via frozenQueuePushTail, which rejects
               -- threads with queuePPrev.isSome)
-              let headTcb' := { headTcb with queuePrevCode := 0, queueNextCode := 0, queuePPrevCode := 0 }
+              let headTcb' := { headTcb with queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .detached }
               match frozenWithObjectStored st endpointId (.endpoint ep') with
               | .ok st1 =>
                   -- **PR #897 review, swept: THE SUCCESSOR IS PROMOTED.**  The
@@ -691,7 +691,7 @@ private def frozenQueuePopHead (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
                       | none => .error .objectNotFound
                       | some nextTcb =>
                           frozenWithObjectStored st1 nextTid.toObjId (.tcb { nextTcb with
-                            queuePrevCode := 0, queuePPrevCode := 1 })
+                            queuePrevCode := 0, queuePPrevTag := .endpointHead })
                   match afterSuccessor with
                   | .error e => .error e
                   | .ok st2 =>
@@ -2079,7 +2079,7 @@ def frozenSuspendThread (tid : SeLe4n.ThreadId) : FrozenKernel Unit :=
           timeoutBudget := none
           queuePrevCode := 0
           queueNextCode := 0
-          queuePPrevCode := 0
+          queuePPrevTag := .detached
           yieldToCode := 0 } .ready)
         match frozenWithObjectStored stC tid.toObjId (.tcb tcb') with
         | .error e => .error e

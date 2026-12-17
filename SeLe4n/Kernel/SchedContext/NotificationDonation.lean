@@ -297,11 +297,6 @@ theorem maybeDonateSchedContextFast_eq (st : SystemState) (n : SeLe4n.ObjId)
 
 /-! ### The donation writes no register -/
 
-/-- The compiled donation at a thread named by its code. -/
-theorem maybeDonateSchedContextFast_eq_code (st : SystemState) (n : SeLe4n.ObjId) (k : Nat) :
-    maybeDonateSchedContextFast st n.val k = maybeDonateSchedContext st n ⟨k⟩ :=
-  maybeDonateSchedContextFast_eq st n ⟨k⟩
-
 /-- **Every thread's register file agrees** between two states. -/
 def registersAgree (st' st : SystemState) : Prop :=
   ∀ t : SeLe4n.ThreadId, (st'.getTcb? t).map TCB.registerContext = (st.getTcb? t).map TCB.registerContext

@@ -3697,7 +3697,7 @@ private def stOrphanHeadReplyRecv : SystemState :=
         scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated orphanSc orphanClient), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated orphanSc orphanClient) })
     |>.withObject orphanSender.toObjId (.tcb (TCB.setIpcState { mkTcb 864 20 (some c0) with
         threadState := .BlockedSend,
-        queuePPrevCode := 1,
+        queuePPrevTag := .endpointHead,
         pendingMessage := some IpcMessage.empty } (.blockedOnSend orphanEp)))
     |>.withObject orphanDelegate.toObjId (.tcb { mkTcb 865 25 (some c0) with
         scBindingScCode := 0, scBindingOwnerCode := 0 })
