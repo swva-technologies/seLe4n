@@ -3415,12 +3415,8 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                 | none =>
                     endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label
                       tid executingCore cap keep st
-            | none =>
-                endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label
-                  tid executingCore cap keep st
-        | none =>
-            endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label
-              tid executingCore cap keep st
+            | none => .error (.replyCapInvalid, st)
+        | none => .error (.replyCapInvalid, st)
     | _ => .error (.invalidCapability 0, st)
 
 theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
@@ -3611,8 +3607,12 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
             · rfl
           · rfl
         · rfl
-      · rfl
-    · rfl
+      · next hC =>
+        simp only [endpointReplyCheckedArmGeneralR, hTgt, replyAnsweredCaller?, hR0,
+          Option.bind_some, hC]
+    · next hR0 =>
+      simp only [endpointReplyCheckedArmGeneralR, hTgt, replyAnsweredCaller?, hR0,
+        Option.bind_none]
   · next hTgt =>
     unfold endpointReplyCheckedArmGeneralR
     split
