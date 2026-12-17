@@ -41,8 +41,6 @@ source "${SCRIPT_DIR}/qemu_boot_lib.sh"
 
 log_section "META" "=== WS-BP BP2.4: a refused Lean initialization halts the system (raspi5b and virt, four PEs) ==="
 
-qemu_temp_file PROBE_LOG qemu_init_probe
-
 # The window each run is given.  A boot reaches Phase 5 in about two seconds
 # under `-icount`, so the rest of the window is silence the halt must keep.
 WINDOW="${QEMU_PROBE_WINDOW:-20}"
@@ -59,21 +57,38 @@ PASS=true
 # probe_board BOARD: build the probe image for BOARD and run every case on
 # BOARD's machine at EL2 (`raspi5b`'s only entry; `virt` with
 # `virtualization=on`).
+#
+# The cases run side by side, each in its own QEMU with its own log: a window is
+# wall-clock silence the halt must keep, so run one after another the four
+# windows cost four times one.  Under `-icount` each QEMU is one host thread, so
+# the four fit the four cores a CI runner has.  Every log is checked after all
+# four windows have closed, by the same check, in case order.
 probe_board() {
 qemu_select_board "$1"
 qemu_build_image 1 0 1
 qemu_cut_image
+local logs=() pids=() i
 for case in "${CASES[@]}"; do
     mode="${case%%|*}"
-    refusal="${case#*|}"
     label="refusal probe, ${QEMU_BOARD_LABEL}, mode '${mode:-none}', EL2 entry, four PEs"
     append=()
     if [[ -n "${mode}" ]]; then
         append=(-append "lean_init_probe=${mode}")
     fi
+    qemu_temp_file PROBE_LOG qemu_init_probe
+    logs+=("${PROBE_LOG}")
     log_section "TRACE" "RUN: ${label} — ${WINDOW}s window"
     qemu_run "${label}" "${PROBE_LOG}" "${QEMU_BOARD_MACHINE}" 4 "${WINDOW}" "" 0 \
-        -icount "shift=0,sleep=off" "${append[@]}" || PASS=false
+        -icount "shift=0,sleep=off" "${append[@]}" &
+    pids+=("$!")
+done
+for i in "${!CASES[@]}"; do
+    case="${CASES[${i}]}"
+    mode="${case%%|*}"
+    refusal="${case#*|}"
+    label="refusal probe, ${QEMU_BOARD_LABEL}, mode '${mode:-none}', EL2 entry, four PEs"
+    PROBE_LOG="${logs[${i}]}"
+    wait "${pids[${i}]}" || PASS=false
     verdict=$(python3 - "${PROBE_LOG}" "${mode}" "${refusal}" <<'PY'
 import re
 import sys

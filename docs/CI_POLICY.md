@@ -6,14 +6,16 @@ This document is the canonical CI policy artifact for WS-A1, WS-A8, and WS-B10 C
 
 For pull requests into `main`, branch protection should require all of the following checks:
 
-1. `Tiered Tests / Fast (Tier 0 + Tier 1)`
-2. `Tiered Tests / Smoke (Tier 2)`
-3. `Tiered Tests / Full (Tier 3)`
-4. `Rust ABI Tests`
+1. `Tiered Tests / Hygiene (Tier 0)`
+2. `Tiered Tests / Build (Tier 1)`
+3. `Tiered Tests / Smoke (Tier 2)`
+4. `Tiered Tests / Full (Tier 3)`
+5. `Rust ABI Tests`
 
 These checks are produced by `.github/workflows/lean_action_ci.yml`. Each CI job runs only its incremental tier; earlier tiers are gated by job dependencies:
 
-- `test-fast`: `./scripts/test_fast.sh` (Tier 0 + Tier 1)
+- `test-hygiene`: `./scripts/test_tier0_hygiene.sh` (Tier 0). It builds nothing, so it runs beside the build rather than in front of it.
+- `test-fast`: `./scripts/test_tier1_build.sh` (Tier 1). Tier 1 builds every target a later tier runs: the kernel, the host archives, the censuses, every `lean_exe` (suites and gates) and every `lean_lib` (the Tier 3 snippet library), in one `lake build`, with the executables' C held to the suite C-function budget before clang compiles it. The later lanes restore this build and elaborate nothing.
 - `test-smoke` (after test-fast): `python3 scripts/scenario_catalog.py validate` + `./scripts/test_tier2_trace.sh` + `./scripts/test_tier2_determinism.sh` + `./scripts/test_tier2_negative.sh`
 - `test-full` (after test-fast, beside test-smoke): `./scripts/test_tier3_invariant_surface.sh`
 - `test-rust` (`Rust ABI Tests`): `./scripts/test_rust.sh` — workspace tests (incl. `--features std`), ABI conformance suite, `cargo fmt --check`, all-targets clippy. Runs on every PR/push alongside the Lean lanes.
@@ -21,7 +23,7 @@ These checks are produced by `.github/workflows/lean_action_ci.yml`. Each CI job
 The hardware target has two lanes of its own, also on every PR/push:
 
 - `test-aarch64-cross` (`aarch64 Cross Build`): `./scripts/test_aarch64_cross_build.sh` — `sele4n-hal` for `aarch64-unknown-none-softfloat` in both profiles, the four `.S` sources verified assembled, the cross target linted with `-D warnings`, the release objects disassembled by `scripts/check_fp_simd_free_objects.py`, and (WS-BP BP2.1) a probe linked under `link.ld` by `scripts/check_link_script.py`, which checks the Lean heap arena's placement and the section boundaries the boot map reads (WS-BP BP2.6) on the ELF and proves each of the script's `ASSERT`s live by mutation; and (WS-BP BP5.1) step [7/7] links `sele4n-kernel` — the bare-metal image, its Rust half — in both profiles and runs `scripts/check_kernel_image.py` on the release one.
-- `test-lean-aarch64-archive` (`Lean aarch64 Archive`, WS-BP BP1): `./scripts/test_lean_aarch64_archive.sh` — `libsele4n.a`, the kernel's Lean object code for the same target, built from the elaborator's closure of `SeLe4n` by `scripts/build_lean_aarch64_archive.py` and checked there (closure, allocator configuration, per-module initializers, stdlib fidelity, attributed unresolved symbols, no FP/SIMD register); then `check_kernel_entry_exports.py --require-cross` decides the kernel-entry reconciliation on it and the host archive together.  Since BP2.2 the builder also links the archive with `--gc-sections` from its initializer and every production `@[export]`, and requires every symbol that link leaves undefined to be a global function of the HAL's rlib (the kernel's Lean runtime included) or of `compiler_builtins`.  Then (WS-BP BP5.2–BP5.4) it links the Lean kernel into `sele4n-kernel`, checks the image with `check_kernel_image.py --lean-kernel` and the FP/SIMD gate, cuts `kernel8.img` / `config.txt` with `scripts/build_rpi5_image.sh` and publishes the image's size and section map.  Uploads the archive, `libsele4n.unresolved`, and the `rpi5-kernel-image` artifact.
+- `test-lean-aarch64-archive` (`Lean aarch64 Archive`, WS-BP BP1, after test-fast): `./scripts/test_lean_aarch64_archive.sh` — it restores the build job's host build, so its host-archive step and the compiled-reach gate's test roots are already built, and caches only its own cross-compiled objects; `libsele4n.a`, the kernel's Lean object code for the same target, built from the elaborator's closure of `SeLe4n` by `scripts/build_lean_aarch64_archive.py` and checked there (closure, allocator configuration, per-module initializers, stdlib fidelity, attributed unresolved symbols, no FP/SIMD register); then `check_kernel_entry_exports.py --require-cross` decides the kernel-entry reconciliation on it and the host archive together.  Since BP2.2 the builder also links the archive with `--gc-sections` from its initializer and every production `@[export]`, and requires every symbol that link leaves undefined to be a global function of the HAL's rlib (the kernel's Lean runtime included) or of `compiler_builtins`.  Then (WS-BP BP5.2–BP5.4) it links the Lean kernel into `sele4n-kernel`, checks the image with `check_kernel_image.py --lean-kernel` and the FP/SIMD gate, cuts `kernel8.img` / `config.txt` with `scripts/build_rpi5_image.sh` and publishes the image's size and section map.  Uploads the archive, `libsele4n.unresolved`, and the `rpi5-kernel-image` artifact.
 
 `scripts/check_aarch64_cross_target.py` (Tier 0) requires both jobs to execute their scripts and install the toolchain components they read object code with.
 
@@ -49,7 +51,7 @@ CI jobs restore shared caches for:
 - `.lake/build` (the ARM64 fast lane deliberately caches only `~/.elan` +
   `.lake/packages` under its `lean-nobuild` key)
 
-The Tiered Tests and `Lean aarch64 Archive` build caches are keyed per commit: the key is a hash of `lean-toolchain`, `lake-manifest.json` and `scripts/setup_lean_env.sh` (plus the Lean runtime's `config.h` for the archive lane) followed by the commit SHA, so toolchain, dependency and setup changes invalidate stale state.  `lakefile.toml` is deliberately not hashed: every pull request bumps its version, which would make every pull request's first run miss the cache.  The restore keys fall back to the newest cache with the same hash prefix, then to any earlier one, and Lake rebuilds only what changed.  The Fast lane alone saves `.lake/build` under the run's key; the Smoke and Full lanes restore that exact entry read-only (`actions/cache/restore`) and both start as soon as the Fast lane finishes.  The nightly and platform-baseline workflows keep their own keys.
+The Tiered Tests and `Lean aarch64 Archive` build caches are keyed per commit: the key is a hash of `lean-toolchain`, `lake-manifest.json` and `scripts/setup_lean_env.sh` (plus the Lean runtime's `config.h` for the archive lane) followed by the commit SHA, so toolchain, dependency and setup changes invalidate stale state.  `lakefile.toml` is deliberately not hashed: every pull request bumps its version, which would make every pull request's first run miss the cache.  The restore keys fall back to the newest cache with the same hash prefix, then to any earlier one, and Lake rebuilds only what changed.  The Build lane alone saves `.lake/build` under the run's key; the Smoke, Full and `Lean aarch64 Archive` lanes restore that exact entry read-only (`actions/cache/restore`) and all start as soon as the Build lane finishes.  The archive lane saves only `.lake/build/aarch64-unknown-none-softfloat` (its cross objects and the regenerated stdlib C), under a per-commit key of its own.  The nightly and platform-baseline workflows keep their own keys.
 
 ## 4. Manual branch-protection setup checklist
 
@@ -58,7 +60,8 @@ In GitHub repository settings for `main`:
 1. Enable **Require a pull request before merging**.
 2. Enable **Require status checks to pass before merging**.
 3. Mark these checks as required:
-   - `Tiered Tests / Fast (Tier 0 + Tier 1)`
+   - `Tiered Tests / Hygiene (Tier 0)`
+   - `Tiered Tests / Build (Tier 1)`
    - `Tiered Tests / Smoke (Tier 2)`
    - `Tiered Tests / Full (Tier 3)`
    - `Rust ABI Tests`
@@ -84,7 +87,7 @@ The `Platform and Security Baseline` workflow (`.github/workflows/platform_secur
    - CodeQL analysis for GitHub Actions workflows.
 
 The security scan runs on pull requests, pushes to `main`, weekly schedule, and manual dispatch.
-The ARM64 fast gate runs on pushes to `main`, the weekly schedule and manual dispatch, not on pull requests: it re-runs the `test_fast.sh` that `Tiered Tests / Fast` already runs on every pull request, rebuilding the whole Lean tree on an ARM64 host, so an ARM64-host regression surfaces on the push that merges it.
+The ARM64 fast gate runs on pushes to `main`, the weekly schedule and manual dispatch, not on pull requests: it re-runs Tier 0 and Tier 1 (`test_fast.sh`), which `Tiered Tests / Hygiene` and `Tiered Tests / Build` already run on every pull request, rebuilding the whole Lean tree on an ARM64 host, so an ARM64-host regression surfaces on the push that merges it.
 For fork-origin pull requests, the security-scan job is conditionally skipped because `security-events: write` permissions are unavailable in that context; the x86 `Tiered Tests` lanes still run.
 The workflow permissions include `pull-requests: read` so the Gitleaks PR commit-diff scan path can read pull request commits without `Resource not accessible by integration` failures.
 The security scan job performs a full-history checkout (`actions/checkout` with `fetch-depth: 0`) so Gitleaks PR commit-range scans do not fail with ambiguous revision errors on shallow clones.
