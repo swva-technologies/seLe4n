@@ -2870,6 +2870,65 @@ theorem replyTransferOnCoreChecked_notWaiting (ctx : LabelingContext)
         endpointReplyOnCore, lookupTcb, IpcMessage.empty,
         Nat.not_lt.mpr (extractMessageRegisters_length regs mi)]
 
+/-- The cross-core reply refuses a caller whose recorded server is reserved. -/
+theorem endpointReplyCrossCoreDispatch_serverReserved (replier c : SeLe4n.ThreadId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) (st : SystemState) (keep : Bool) (ct : TCB)
+    (e : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
+    (hSz : ¬ msg.registers.size > maxMessageRegisters)
+    (hT : st.getTcb? c = some ct) (hIpc : ct.ipcState = .blockedOnReply e (some s))
+    (hS : s.isReserved = true) :
+    (endpointReplyCrossCoreDispatch replier c msg core st keep).2 =
+      .error (if c.isReserved then .objectNotFound else .invalidArgument 0) := by
+  have hS0 : s = SeLe4n.ThreadId.sentinel := by
+    cases s; simp only [SeLe4n.ThreadId.isReserved, decide_eq_true_eq] at hS; subst hS; rfl
+  have hRec : recordedReplyServer? st c = some s := by
+    simp only [recordedReplyServer?, hT, hIpc]
+  unfold endpointReplyCrossCoreDispatch
+  rw [endpointReplyOnCore_eq_checked]
+  by_cases hR : c.isReserved = true
+  · simp [endpointReplyOnCoreChecked, hSz, lookupTcb, hR]
+  · simp only [Bool.not_eq_true] at hR
+    simp only [endpointReplyOnCoreChecked, hSz, lookupTcb, hR, hT, hIpc, if_false, hRec,
+      Bool.false_eq_true]
+    cases ct.replyObject <;> simp [SeLe4n.ThreadId.toValid?, hS0]
+
+/-- **A reply to a caller recording the reserved thread as its server is
+refused** on its entry state, whether or not the caller carries a fault: the
+reply leg finds the caller waiting and the dispatch then refuses the recorded
+server (`ThreadId.toValid?`), returning the state it was handed. -/
+theorem replyTransferOnCoreChecked_serverReserved (ctx : LabelingContext)
+    (tid c : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
+    (badge : Option SeLe4n.Badge) (grant : Bool) (core : Concurrency.CoreId)
+    (st : SystemState) (keep : Bool) (ct : TCB) (e : SeLe4n.ObjId) (s : SeLe4n.ThreadId)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true)
+    (hT : st.getTcb? c = some ct) (hIpc : ct.ipcState = .blockedOnReply e (some s))
+    (hS : s.isReserved = true) :
+    replyTransferOnCoreChecked ctx tid c mi regs
+      { registers := extractMessageRegisters regs mi, badge := badge } grant core st keep =
+      .error (if c.isReserved then .objectNotFound else .invalidArgument 0) := by
+  unfold replyTransferOnCoreChecked
+  split
+  · unfold faultReplyOnCore
+    rw [hT]
+    cases hF : ct.pendingFault with
+    | none => simp [threadHasPendingFault, hT, hF] at *
+    | some tf =>
+      dsimp only
+      have h := endpointReplyCrossCoreDispatch_serverReserved tid c IpcMessage.empty core st keep
+        ct e s (by simp [IpcMessage.empty, maxMessageRegisters]) hT hIpc hS
+      revert h
+      rcases endpointReplyCrossCoreDispatch tid c IpcMessage.empty core st keep with ⟨s1, r⟩
+      intro h; dsimp only at h; subst h; simp only [hF]
+  · unfold endpointReplyCrossCoreDispatchChecked
+    rw [if_pos hFlow]
+    have h := endpointReplyCrossCoreDispatch_serverReserved tid c
+      { registers := extractMessageRegisters regs mi, badge := badge } core st keep ct e s
+      (Nat.not_lt.mpr (extractMessageRegisters_length regs mi)) hT hIpc hS
+    revert h
+    rcases endpointReplyCrossCoreDispatch tid c
+      { registers := extractMessageRegisters regs mi, badge := badge } core st keep with ⟨s1, r⟩
+    intro h; dsimp only at h; subst h; rfl
+
 /-- WS-ZA ZA4.7: the checked reply arm (`dispatchWithCapChecked`'s `.reply`
 case), through the specification's transfer, refusing in the state it was
 handed (`endpointReplyCheckedArmGeneralR_eq`). -/
@@ -3392,6 +3451,9 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                 | some ct =>
                     match ct.ipcState with
                     | .blockedOnReply _ (some server) =>
+                        if server.isReserved then
+                          .error ((if c.isReserved then .objectNotFound else .invalidArgument 0),
+                            st) else
                         match ct.replyObject with
                         | some rid =>
                             if !decide (Architecture.regMessageLength layout len >
@@ -3479,6 +3541,15 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
         · next ct hT =>
           split
           · next ep server hIpc =>
+            split
+            · next hSR =>
+              have hAns : replyAnsweredCaller? st rid0 = some c := by
+                rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
+              simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns]
+              by_cases hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true
+              · rw [if_pos hFlow, replyTransferOnCoreChecked_serverReserved ctx tid c _ _ _ _ _ st
+                  keep ct ep server hFlow hT hIpc hSR]
+              · exfalso; simp_all
             split
             · next rid hRO =>
               split
