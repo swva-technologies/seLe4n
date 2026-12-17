@@ -1,7 +1,7 @@
-## v0.37.164 — Faster testing: liveness gate scans less, archive compiles largest first
+## v0.37.164 — Faster testing: the liveness gate scans only what can change its verdict
 
-Every gate still runs on the final tree, and both changes leave their
-outputs byte-identical.
+Every gate still runs on the final tree, and the gate's report is
+byte-identical.
 
 - **The theorem-liveness gate scans only what can change its verdict.** Its
   first pass elaborated 515 of 553 modules, almost all only to confirm
@@ -13,11 +13,6 @@ outputs byte-identical.
   `buildGraph` works out each referenced name's owner once instead of once
   per reference (63 s → 10 s). 517 scans → 101; the `--print` report is
   byte-identical; the gate goes from 168 s to 62 s locally (215 s in CI).
-- **The cross archive compiles the largest C sources first.** The kernel's
-  largest generated C files take one to two minutes each at `-O3`
-  (`RefusalCarryingInvocation.c` 131 s) and were handed out last in closure
-  order, leaving one core running alone. Largest first, a cold build goes
-  from 380 s to 293 s on four cores; the archives are byte-identical.
 
 ## v0.37.163 — Faster testing: one build, censuses walk once, lanes reuse the build
 
