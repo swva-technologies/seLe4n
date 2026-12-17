@@ -693,7 +693,7 @@ theorem endpointReplyOnCore_savedRegsUnwritten (replier target : SeLe4n.ThreadId
         have h1 := savedRegsUnwritten.of_storeTcbIpcStateAndMessage_fromTcb hInv hL hS
         have hW := h1.trans (savedRegsUnwritten.of_wakeThread st1 target c h1.2)
         split
-        · exact hW.trans (savedRegsUnwritten.of_unlinkReplyWaiterOpt _ _ _ hW.2)
+        · exact .refl hInv
         · split
           · rename_i st2 hR
             have h2 := hW.trans (savedRegsUnwritten.of_removeCallerReplyFrame hW.2 hR)

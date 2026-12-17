@@ -57,9 +57,9 @@ open SeLe4n.Testing
 #check @lockSet_endpointReplyRecvOnCore
 
 -- SM6.C.1 path-reduction lemmas:
-#check @endpointReplyOnCore_reply_eq
+#check @endpointReplyOnCore_reply_eq_linked
+#check @endpointReplyOnCore_noReplyObject_refused
 #check @endpointReplyOnCore_not_blocked_eq
-#check @endpointReplyOnCore_delegated_replier_eq
 
 -- SM6.C.2 cross-core caller wake (endpointReply_remote_wake):
 #check @endpointReplyOnCore_remote_wake
@@ -154,12 +154,13 @@ example (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : C
     (hLk : lookupTcb st target = some tcb)
     (hIpc : tcb.ipcState = .blockedOnReply ep (some expected))
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
+    (hHasRO : tcb.replyObject.isSome)
     (hTcb' : st'.getTcb? target = some targetTcb')
     (hRemote : determineTargetCore st' target ≠ executingCore) :
     (endpointReplyOnCore replier target msg executingCore st).2
       = .ok (some (determineTargetCore st' target, SgiKind.reschedule)) :=
   endpointReplyOnCore_remote_wake replier target msg executingCore st st' tcb ep expected
-    targetTcb' hSz1 hLk hIpc hStore hTcb' hRemote
+    targetTcb' hSz1 hLk hIpc hStore hHasRO hTcb' hRemote
 
 /-- SM6.C (WS-LS LS2.1: over the pair): the reply is a single 2PL-atomic step
 under its lock-set — the ghost bracket's value is the bare transition's. -/

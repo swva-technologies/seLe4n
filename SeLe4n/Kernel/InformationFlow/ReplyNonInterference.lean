@@ -82,10 +82,7 @@ theorem endpointReplyOnCore_preserves_projection {replier target : SeLe4n.Thread
             storeTcbIpcStateAndMessage_preserves_projection ctx observer st st' target _ _ hTO
               hObjInv hStore']
         cases hRO : tcb.replyObject with
-        | none =>
-          dsimp only
-          rw [unlinkReplyWaiterOpt_preserves_projection]
-          exact hChain
+        | none => rfl
         | some rid =>
           dsimp only
           cases hR : removeCallerReplyFrame target rid (wakeThread st' target c).1 with
@@ -142,7 +139,7 @@ theorem endpointReplyOnCore_objectIndex {replier target : SeLe4n.ThreadId}
         have hCW := wakeThread_preserves_objectIndexSetComplete_of_ready st' target c tr hGet
           hReady hInv' hC'
         cases hRO : tcb.replyObject with
-        | none => exact hUnlink _ _ hCW
+        | none => exact hIdx
         | some rid =>
           dsimp only
           cases hR : removeCallerReplyFrame target rid (wakeThread st' target c).1 with

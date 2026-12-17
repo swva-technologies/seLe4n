@@ -367,7 +367,7 @@ theorem endpointReplyOnCore_preserves_replyWaitersConsistent (replier target : S
             show ReplyViews.consistent (pre.unlinkReplyWaiter target server).replyViews
             rw [replyViews_unlinkReplyWaiter, hPre]; exact hU
         split
-        · exact hFin _ hV2
+        · exact hC
         · split
           · rename_i st'' hRm
             exact hFin _ (by

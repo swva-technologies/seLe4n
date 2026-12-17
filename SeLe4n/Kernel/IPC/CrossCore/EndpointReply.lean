@@ -176,10 +176,12 @@ def endpointReplyOnCore (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
                 -- (`.blockedOnReply _ none`) is on no queue, and the reply
                 -- capability's holder still answers it, as seL4-MCS's
                 -- `doReplyTransfer` reads only the reply's `replyTCB`.
+                -- WS-SX SX53.3: a caller blocked on a reply holds the reply
+                -- object it waits on (seL4-MCS: a Call that pushes no reply
+                -- leaves its caller `Inactive`; `blockedOnReplyHasReplyObject`),
+                -- so a caller recording none is a malformed state, refused.
                 match tcb.replyObject with
-                | none => ((wakeThread st' target executingCore).1.unlinkReplyWaiterOpt
-                              target server?,
-                           .ok (wakeThread st' target executingCore).2)
+                | none => (st, .error .illegalState)
                 | some rid =>
                     match removeCallerReplyFrame target rid
                         (wakeThread st' target executingCore).1 with
@@ -245,7 +247,7 @@ def endpointReplyOnCoreChecked (_replier : SeLe4n.ThreadId) (target : SeLe4n.Thr
           let w := wakeThread (storeTcbIpcStateAndMessageState st target tcb .ready (some msg))
             target executingCore
           match tcb.replyObject with
-          | none => (w.1.unlinkReplyWaiterOpt target server?, .ok w.2)
+          | none => (st, .error .illegalState)
           | some rid =>
               ((removeCallerReplyFrameState target rid w.1).unlinkReplyWaiterOpt target server?,
                .ok w.2)
@@ -2334,31 +2336,21 @@ theorem lockSet_endpointReplyRecvOnCore_covers_replyInstall (st : SystemState)
 -- §3  Path reduction lemmas (full characterisation of each control path)
 -- ============================================================================
 
-/-- WS-SM SM6.C.1: full reduction of the **reply** (success) path for an
-**unlinked** caller (`tcb.replyObject = none` — the folded PR #827 #3 consume is
-a no-op) — the caller `target` is in `blockedOnReply` state recording an
-authorised replier (`some expected`).  Authority flows from holding the reply cap
-(resolved by the dispatch), so the delivery is independent of `replier` (PR #822
-review 6J-lYm).  The post-state delivers the reply message + `.ready` to the
-caller and wakes it cross-core; the surfaced SGI is exactly the caller wake's.
-For a caller carrying a forward reply link see the companion
-`endpointReplyOnCore_reply_eq_linked`. -/
-theorem endpointReplyOnCore_reply_eq
+/-- WS-SX SX53.3: a reply to a caller blocked on it that holds **no reply
+object** is refused (`illegalState`) on the entry state: seL4-MCS has no such
+caller, since a Call that pushes no reply leaves its caller `Inactive`, and
+`blockedOnReplyHasReplyObject` holds on every reachable state. -/
+theorem endpointReplyOnCore_noReplyObject_refused
     (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
-    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId) (server? : Option SeLe4n.ThreadId)
+    (st : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId) (server? : Option SeLe4n.ThreadId)
     (hSz1 : ¬ msg.registers.size > maxMessageRegisters)
     (hLk : lookupTcb st target = some tcb)
     (hIpc : tcb.ipcState = .blockedOnReply ep server?)
-    (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
     (hRO : tcb.replyObject = none) :
-    endpointReplyOnCore replier target msg executingCore st
-      = ((wakeThread st' target executingCore).1.unlinkReplyWaiterOpt target server?,
-          .ok (wakeThread st' target executingCore).2) := by
+    endpointReplyOnCore replier target msg executingCore st = (st, .error .illegalState) := by
   unfold endpointReplyOnCore
   rw [if_neg hSz1]
-  simp only [hLk, hIpc]
-  simp only [hStore]
-  simp only [hRO]
+  simp only [hLk, hIpc, storeTcbIpcStateAndMessage_fromTcb_eq_state, hRO]
 
 /-- WS-SM SM6.D (PR #827 review #3 fold): full reduction of the **reply** (success)
 path for a **linked** caller (`tcb.replyObject = some rid`).  A delivered reply now
@@ -2405,13 +2397,12 @@ theorem endpointReplyOnCore_reply_snd_eq
     (hSz1 : ¬ msg.registers.size > maxMessageRegisters)
     (hLk : lookupTcb st target = some tcb)
     (hIpc : tcb.ipcState = .blockedOnReply ep server?)
-    (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st') :
+    (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
+    (hHasRO : tcb.replyObject.isSome) :
     (endpointReplyOnCore replier target msg executingCore st).2
       = .ok (wakeThread st' target executingCore).2 := by
   cases hRO : tcb.replyObject with
-  | none =>
-      rw [endpointReplyOnCore_reply_eq replier target msg executingCore st st' tcb ep server?
-            hSz1 hLk hIpc hStore hRO]
+  | none => rw [hRO] at hHasRO; cases hHasRO
   | some rid =>
       obtain ⟨st'', _, hEq⟩ := endpointReplyOnCore_reply_eq_linked replier target msg
         executingCore st st' tcb ep server? rid hSz1 hLk hIpc hStore hRO
@@ -2433,29 +2424,6 @@ theorem endpointReplyOnCore_not_blocked_eq
   rw [if_neg hSz1]
   simp only [hLk]
 
-/-- WS-SM SM6.C (PR #822 review 6J-lYm): a reply whose `replier` does **not** match
-the caller's recorded `expected` server — a holder of a **copied/minted (delegated)
-reply cap** — now **succeeds** (delivers + wakes), exactly like the original server.
-Authority is the reply *capability* (resolved by the dispatch to `reply.caller =
-target`), not the fixed recorded replier; seL4-MCS reply caps are delegatable.  The
-confused-deputy protection is the cap (only a holder reaches this primitive); replay
-is the `.blockedOnReply` state barrier (a consumed reply leaves the caller `.ready`).
-Subsumed by `endpointReplyOnCore_reply_eq`, which is now replier-independent. -/
-theorem endpointReplyOnCore_delegated_replier_eq
-    (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (executingCore : CoreId)
-    (st st' : SystemState) (tcb : TCB) (ep : SeLe4n.ObjId) (expected : SeLe4n.ThreadId)
-    (hSz1 : ¬ msg.registers.size > maxMessageRegisters)
-    (hLk : lookupTcb st target = some tcb)
-    (hIpc : tcb.ipcState = .blockedOnReply ep (some expected))
-    (_hDelegated : (replier == expected) = false)
-    (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
-    (hRO : tcb.replyObject = none) :
-    endpointReplyOnCore replier target msg executingCore st
-      = ((wakeThread st' target executingCore).1.unlinkReplyWaiter target expected,
-          .ok (wakeThread st' target executingCore).2) :=
-  endpointReplyOnCore_reply_eq replier target msg executingCore st st' tcb ep (some expected)
-    hSz1 hLk hIpc hStore hRO
-
 -- ============================================================================
 -- §4  SM6.C.2 — Cross-core caller wake: SGI emission (`endpointReply_remote_wake`)
 -- ============================================================================
@@ -2476,12 +2444,13 @@ theorem endpointReplyOnCore_remote_wake
     (hLk : lookupTcb st target = some tcb)
     (hIpc : tcb.ipcState = .blockedOnReply ep server?)
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
+    (hHasRO : tcb.replyObject.isSome)
     (hTcb' : st'.getTcb? target = some targetTcb')
     (hRemote : determineTargetCore st' target ≠ executingCore) :
     (endpointReplyOnCore replier target msg executingCore st).2
       = .ok (some (determineTargetCore st' target, SgiKind.reschedule)) := by
   rw [endpointReplyOnCore_reply_snd_eq replier target msg executingCore st st' tcb ep server?
-        hSz1 hLk hIpc hStore]
+        hSz1 hLk hIpc hStore hHasRO]
   rw [wakeThread_emits_sgi_if_remote st' target executingCore targetTcb' hTcb' hRemote]
 
 /-- WS-SM SM6.C.2: dually, a cross-core reply whose caller is *local* (home core =
@@ -2494,10 +2463,11 @@ theorem endpointReplyOnCore_no_sgi_if_local
     (hLk : lookupTcb st target = some tcb)
     (hIpc : tcb.ipcState = .blockedOnReply ep server?)
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
+    (hHasRO : tcb.replyObject.isSome)
     (hLocal : determineTargetCore st' target = executingCore) :
     (endpointReplyOnCore replier target msg executingCore st).2 = .ok none := by
   rw [endpointReplyOnCore_reply_snd_eq replier target msg executingCore st st' tcb ep server?
-        hSz1 hLk hIpc hStore]
+        hSz1 hLk hIpc hStore hHasRO]
   rw [wakeThread_no_sgi_if_local st' target executingCore hLocal]
 
 /-- WS-SM SM6.C.2: a failed reply (wrong replier, no recorded target, caller not
@@ -2823,6 +2793,7 @@ theorem endpointReplyOnCore_perCore_delivery
     (hLk : lookupTcb st target = some tcb)
     (hIpc : tcb.ipcState = .blockedOnReply ep server?)
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
+    (hHasRO : tcb.replyObject.isSome)
     (hObjInv : st.objects.invExt) :
     ∃ t, (endpointReplyOnCore replier target msg executingCore st).1.getTcb? target = some t
       ∧ t.ipcState = .ready ∧ t.pendingMessage = some msg := by
@@ -2838,13 +2809,7 @@ theorem endpointReplyOnCore_perCore_delivery
   have hWMsg : tW.pendingMessage = some msg :=
     TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage hWE
   cases hRO : tcb.replyObject with
-  | none =>
-      rw [endpointReplyOnCore_reply_eq replier target msg executingCore st st' tcb ep server?
-            hSz1 hLk hIpc hStore hRO]
-      obtain ⟨tU, hU, hUE⟩ := SystemState.objectsAgreeOffRunLinks.getTcb?_some
-        (SystemState.unlinkReplyWaiterOpt_objectsAgreeOffRunLinks _ target server?) hWake
-      exact ⟨tU, hU, (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hUE).trans hWIpc,
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage hUE).trans hWMsg⟩
+  | none => rw [hRO] at hHasRO; cases hHasRO
   | some rid =>
       obtain ⟨st'', hCons, hEq⟩ := endpointReplyOnCore_reply_eq_linked replier target msg
         executingCore st st' tcb ep server? rid hSz1 hLk hIpc hStore hRO
@@ -2926,9 +2891,16 @@ theorem endpointReplyOnCore_ok_target_ready
     t.ipcState = .ready := by
   obtain ⟨hSz1, tcb, ep, expected, st', hLk, hIpc, hStore⟩ :=
     endpointReplyOnCore_ok_decompose replier target msg executingCore st hOk
+  have hHasRO : tcb.replyObject.isSome := by
+    cases hRO : tcb.replyObject with
+    | none =>
+        rw [endpointReplyOnCore_noReplyObject_refused replier target msg executingCore st tcb ep
+          expected hSz1 hLk hIpc hRO] at hOk
+        cases hOk
+    | some _ => rfl
   obtain ⟨t', hT', hReady, _⟩ :=
     endpointReplyOnCore_perCore_delivery replier target msg executingCore st st' tcb ep
-      expected hSz1 hLk hIpc hStore hObjInv
+      expected hSz1 hLk hIpc hStore hHasRO hObjInv
   rw [hTcb] at hT'
   rw [Option.some.injEq] at hT'
   rw [hT']
@@ -3831,13 +3803,14 @@ theorem endpointReplyOnCore_replay_rejected
     (hLk : lookupTcb st target = some tcb)
     (hIpc : tcb.ipcState = .blockedOnReply ep server?)
     (hStore : storeTcbIpcStateAndMessage_fromTcb st target tcb .ready (some msg) = .ok st')
+    (hHasRO : tcb.replyObject.isSome)
     (hObjInv : st.objects.invExt)
     (hSz1' : ¬ msg2.registers.size > maxMessageRegisters) :
     (endpointReplyOnCore replier2 target msg2 executingCore2
         (endpointReplyOnCore replier target msg executingCore st).1).2 = .error .replyCapInvalid := by
   obtain ⟨t, hGet, hReady, _⟩ :=
     endpointReplyOnCore_perCore_delivery replier target msg executingCore st st' tcb ep server?
-      hSz1 hLk hIpc hStore hObjInv
+      hSz1 hLk hIpc hStore hHasRO hObjInv
   have hLkPost : lookupTcb (endpointReplyOnCore replier target msg executingCore st).1 target = some t :=
     lookupTcb_some_of_getTcb?_some st _ target tcb t hLk hGet
   rw [endpointReplyOnCore_not_blocked_no_sgi replier2 target msg2 executingCore2
@@ -3914,10 +3887,9 @@ theorem endpointReplyOnCore_perCore_consistent
   obtain ⟨hRQ, hCur⟩ := wakeThread_independent_of_other_core st' target executingCore c' hOther
   cases hRO : tcb.replyObject with
   | none =>
-      rw [endpointReplyOnCore_reply_eq replier target msg executingCore st st' tcb ep server?
-            hSz1 hLk hIpc hStore hRO]
-      simp only [SystemState.unlinkReplyWaiterOpt_scheduler]
-      exact ⟨by rw [hRQ, hSched], by rw [hCur, hSched]⟩
+      rw [endpointReplyOnCore_noReplyObject_refused replier target msg executingCore st tcb ep
+            server? hSz1 hLk hIpc hRO]
+      exact ⟨rfl, rfl⟩
   | some rid =>
       obtain ⟨st'', hCons, hEq⟩ := endpointReplyOnCore_reply_eq_linked replier target msg
         executingCore st st' tcb ep server? rid hSz1 hLk hIpc hStore hRO

@@ -1063,8 +1063,7 @@ theorem endpointReplyOnCore_stepCovers (e : CoreId) {replier target : SeLe4n.Thr
         obtain ⟨hW, hWInv⟩ := wakeThread_stepCovers e st1 target executingCore hF1.2.2
         have hPre := stepCovers_trans (hF1.stepCovers hM1) hW
         split
-        · exact ⟨stepCovers_trans hPre (unlinkReplyWaiterOpt_stepCovers e _ _ _),
-            SystemState.unlinkReplyWaiterOpt_objects_invExt _ _ _ hWInv⟩
+        · exact hRefl
         · split
           · rename_i st2 hR
             have hF2 := removeCallerReplyFrame_keyFrame hWInv hR

@@ -91,8 +91,7 @@ theorem endpointReplyOnCore_state_eq
       · next st' hStore =>
         -- PR #827 #3 fold: case on the woken caller's reply link.
         cases hRO : tcb.replyObject with
-        | none =>
-          exact Or.inr ⟨tcb, st', server?, _, hLk, hStore, rfl, Or.inl ⟨hRO, rfl⟩⟩
+        | none => exact Or.inl rfl
         | some rid =>
           obtain ⟨stC, hCons⟩ := removeCallerReplyFrame_isOk
             (wakeThread st' target executingCore).1 target rid
@@ -243,14 +242,7 @@ theorem endpointReplyOnCore_post_agrees
               (wakeThread_offSchedulerAgrees_of_ready st' target executingCore tr
                 hTrGet hTrReady hObjInv1)
           cases hRO : tcb.replyObject with
-          | none =>
-            right
-            refine ⟨expected, (ensureRunnable st' target).unlinkReplyWaiterOpt target rt, ?_,
-              (unlinkReplyWaiterOpt_offSchedulerAgrees _ target rt).symm.trans
-                (hRel0.trans (unlinkReplyWaiterOpt_offSchedulerAgrees _ target rt))⟩
-            unfold endpointReply
-            simp only [if_neg hSize, hLk, hIpc,
-              if_pos hAuth, hStore, hRO]
+          | none => left; rfl
           | some rid =>
             simp only
             cases hConsOC : removeCallerReplyFrame target rid

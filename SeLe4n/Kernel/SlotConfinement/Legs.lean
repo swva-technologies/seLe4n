@@ -851,7 +851,7 @@ theorem endpointReplyOnCore_confinedToCores (replier target : SeLe4n.ThreadId)
             (wakeThread_confinedToCores st1 target executingCore)
           rw [hT1] at hPre
           split
-          · exact observableSlotsConfinedToCores_then_unlinkReplyWaiterOpt _ _ hPre
+          · exact observableSlotsConfinedToCores_of_eq _ rfl
           · next rid hReply =>
             split
             · next unit st2 hConsume =>
