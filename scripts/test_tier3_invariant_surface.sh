@@ -4491,15 +4491,15 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem setAffinityPerform_eq_impl' SeL
 # reply-receive arm, each proven the specification's and routed from the arm.
 run_check "INVARIANT" rg -n '^theorem applyReplyDonationOnCore_eq_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDonatedInPlace.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvPopDonation_eq_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDonatedInPlace.lean
-# A plain reply of at most four words writes through the written pop on every
+# A plain reply writes through the written pop on every
 # reply-stack shape (the donated, held and unheld pops, the holder the caller
 # included), proven the specification's wherever the pop refuses nothing.
 run_check "INVARIANT" rg -n '^theorem applyReplyDonationOnCore_written($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopWritten.lean
 run_check "INVARIANT" rg -n '^theorem endpointReplyCrossCoreDispatch_written($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_popWritten($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_popUnheldWritten($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
-run_check "INVARIANT" rg -n -U '    if replyPopDeliversInPlace layout len rid st then\n      \.ok \(\(\), performReplyPopDelivered st c server rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
-run_check "INVARIANT" rg -n -U '    if replyPopDeliversInPlace layout len rid st then\n      \.ok \(\(\), performReplyPopUnheldDelivered st c rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n -U '                            else if replyTransferInertW st tid ct \(cap\.rights\.mem \.grant\) then\n                              \.ok \(\(\), performReplyPopDelivered st c server rid layout rf len' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n -U '                            else if replyTransferInertW st tid ct \(cap\.rights\.mem \.grant\) then\n                              \.ok \(\(\), performReplyPopUnheldDelivered st c rid layout rf len' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^theorem returnDonatedSchedContextInPlace_preserves_donationChainWellFormed($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDonatedInPlace.lean
 run_check "INVARIANT" rg -n '^theorem popDonationSettled_receiveGuard($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyRecvBlockComposed.lean
 # The blocking reply-receive, composed over every reply arm: one arm code read on the pre-state
@@ -4632,7 +4632,7 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem consumed_eq_impl' SeLe4n/Model/
 run_check "INVARIANT" rg -n '^theorem replyOnCore_eq_storeLeg($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyInPlace.lean
 run_check "INVARIANT" rg -n '^theorem unheldPopsInPlace_transport($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyUnheldInPlace.lean
 run_check "INVARIANT" rg -n '^theorem replyUnheldPopsInPlace_pop($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyUnheldInPlace.lean
-run_check "INVARIANT" rg -n -U '                    \| \.blockedOnReply _ none =>\n                        match ct\.replyObject with\n                        \| some rid =>\n                            if replyPopRefusalCode st rid c != 0 then\n                              \.error \(popRefusalError \(replyPopRefusalCode st rid c\), st\)\n                            else if ct\.faultWords\.isFault then\n                              endpointReplyUnheldFaultArmR ctx layout rf len extraCaps label tid\n                                executingCore cap c rid ct\.faultKind ct\.faultIp ct\.faultSp\n                                ct\.faultLr ct\.faultX0 ct\.faultX1 ct\.faultX2 ct\.faultX3 ct\.faultX4\n                                ct\.faultX5 ct\.faultX6 ct\.faultX7 keep st\n                            else if replyTransferInertW st tid ct \(cap\.rights\.mem \.grant\) then\n                              endpointReplyUnheldArmR ' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n -U '                    \| \.blockedOnReply _ none =>\n                        match ct\.replyObject with\n                        \| some rid =>\n                            if replyPopRefusalCode st rid c != 0 then\n                              \.error \(popRefusalError \(replyPopRefusalCode st rid c\), st\)\n                            else if ct\.faultWords\.isFault then\n                              endpointReplyUnheldFaultArmR ctx layout rf len extraCaps label tid\n                                executingCore cap c rid ct\.faultKind ct\.faultIp ct\.faultSp\n                                ct\.faultLr ct\.faultX0 ct\.faultX1 ct\.faultX2 ct\.faultX3 ct\.faultX4\n                                ct\.faultX5 ct\.faultX6 ct\.faultX7 keep st\n                            else if replyTransferInertW st tid ct \(cap\.rights\.mem \.grant\) then\n                              \.ok \(\(\), performReplyPopUnheldDelivered ' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^  , \(`SeLe4n\.Kernel\.storeReplyLeg,$' SeLe4n/Testing/ReplyStackWriteCensus.lean
 # ...and a reply-receive answering such a caller blocks the replier in place:
 # the reply leg, the unheld pop and its settle, the receive's guard carried

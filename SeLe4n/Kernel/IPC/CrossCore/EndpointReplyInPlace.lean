@@ -392,71 +392,90 @@ theorem cutReplyFrameOutOrSelfInPlace_storeLeaves {st : SystemState} {k : SeLe4n
   cutReplyFrameOutOrSelfInPlace_induct (P := fun s => storeLeavesIndexAndTypes s k ty = true)
     (fun _ id f h => storeReplyWith_storeLeaves h id f) h rid
 
+/-- An update consuming a Reply leaves a slot holding no Reply as it is. -/
+theorem modifyObject_replyConsumedObject_of_not_reply {X : SystemState} {k : SeLe4n.ObjId}
+    (h : ∀ r, X.objects[k]? ≠ some (.reply r)) :
+    X.modifyObject k replyConsumedObject = X := by
+  rw [SystemState.modifyObject_eq_mapValueAt]
+  cases hk : X.objects[k]? with
+  | none => rw [ObjectStore.mapValueAt_of_getElem?_none hk]
+  | some v =>
+    have hv : replyConsumedObject v = id v := by
+      cases v with
+      | reply r => exact absurd hk (h r)
+      | _ => rfl
+    rw [ObjectStore.mapValueAt_congr hk hv, ObjectStore.mapValueAt_id]
+
 /-- **The consume in place is the leg's two slot writes** on a state holding a
-Reply at `rid` and a thread at `c`: the Reply consumed and the caller's reply
-link cleared, each rewritten where it stands. -/
+thread at `c`: the Reply at `rid` consumed where there is one, and the caller's
+reply link cleared, each rewritten where it stands. -/
 theorem consumeCallerReplyInPlace_eq_leg {X : SystemState} {c : SeLe4n.ThreadId}
-    {rid : SeLe4n.ReplyId} {t : TCB} {r : Reply}
-    (hT : X.objects[c.toObjId]? = some (.tcb t)) (hR : X.objects[rid.toObjId]? = some (.reply r))
+    {rid : SeLe4n.ReplyId} {t : TCB}
+    (hT : X.objects[c.toObjId]? = some (.tcb t))
     (hL : storeLeavesIndexAndTypes X c.toObjId .tcb = true) :
     consumeCallerReplyInPlace X c rid =
       (X.modifyObject rid.toObjId replyConsumedObject).updateTcb c
         (fun t => { t with replyObjectCode := 0 }) := by
-  have hNe : rid.toObjId ≠ c.toObjId := fun e => by rw [e, hT] at hR; cases hR
-  have hM := modifyObject_inPlace replyConsumedObject hR (ObjectStore.findsKey_of_getElem? hR) rfl
-  have hMap : SystemState.mapReplyObject Reply.consumed = replyConsumedObject := by
-    funext o; cases o <;> rfl
-  unfold consumeCallerReplyInPlace
-  rw [storeReplyWith_eq_modify Reply.consumed hR, hMap]
-  have hTY := (hM.2.2.1 _ hNe).trans hT
-  have hLY := hM.2.2.2.2 hL
-  generalize X.modifyObject rid.toObjId replyConsumedObject = Y at hTY hLY ⊢
-  have h1 := SystemState.storeObject_tcb_eq_storeTcbWith hTY (fun t => { t with replyObjectCode := 0 })
-  rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLY)] at h1
-  rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hTY)]
-  exact ((Prod.mk.inj (Except.ok.inj h1)).2).symm
+  by_cases hRx : ∃ r, X.objects[rid.toObjId]? = some (.reply r)
+  · obtain ⟨r, hR⟩ := hRx
+    have hNe : rid.toObjId ≠ c.toObjId := fun e => by rw [e, hT] at hR; cases hR
+    have hM := modifyObject_inPlace replyConsumedObject hR (ObjectStore.findsKey_of_getElem? hR) rfl
+    have hMap : SystemState.mapReplyObject Reply.consumed = replyConsumedObject := by
+      funext o; cases o <;> rfl
+    unfold consumeCallerReplyInPlace
+    rw [storeReplyWith_eq_modify Reply.consumed hR, hMap]
+    have hTY := (hM.2.2.1 _ hNe).trans hT
+    have hLY := hM.2.2.2.2 hL
+    generalize X.modifyObject rid.toObjId replyConsumedObject = Y at hTY hLY ⊢
+    have h1 := SystemState.storeObject_tcb_eq_storeTcbWith hTY (fun t => { t with replyObjectCode := 0 })
+    rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLY)] at h1
+    rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hTY)]
+    exact ((Prod.mk.inj (Except.ok.inj h1)).2).symm
+  · have hN : ∀ r, X.objects[rid.toObjId]? ≠ some (.reply r) := fun r e => hRx ⟨r, e⟩
+    unfold consumeCallerReplyInPlace
+    rw [storeReplyWith_of_not_reply Reply.consumed hN, modifyObject_replyConsumedObject_of_not_reply hN]
+    have h1 := SystemState.storeObject_tcb_eq_storeTcbWith hT (fun t => { t with replyObjectCode := 0 })
+    rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL)] at h1
+    rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT)]
+    exact ((Prod.mk.inj (Except.ok.inj h1)).2).symm
 
 /-- **The reply leg, in place, on every reply-stack shape**: on a caller blocked
-on a reply that holds the reply object `rid`, the specification's leg is
+on a reply naming the reply object `rid`, the specification's leg is
 `storeReplyLeg` (which cuts the answered frame in place), off the recorded
 server's reply waiters where there is one, with the caller wake's SGI.  No
-assumption on the reply stack's shape. -/
+assumption on the reply stack's shape, nor that `rid` names a Reply: where it
+names none, the cut and the consume leave it as it is. -/
 theorem replyOnCore_eq_storeLegAll (st : SystemState) (replier c : SeLe4n.ThreadId)
     (server? : Option SeLe4n.ThreadId)
-    (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId) (rp : Reply) (msg : IpcMessage)
+    (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId) (msg : IpcMessage)
     (core : Concurrency.CoreId)
     (hSz : ¬ msg.registers.size > maxMessageRegisters)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep server?)
     (hRO : ct.replyObject = some rid)
     (hCRes : c.isReserved = false)
-    (hLC : storeLeavesIndexAndTypes st c.toObjId .tcb = true)
-    (hRo : st.objects[rid.toObjId]? = some (.reply rp)) :
+    (hLC : storeLeavesIndexAndTypes st c.toObjId .tcb = true) :
     endpointReplyOnCore replier c msg core st =
         ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?,
          .ok (wakeThread (st.updateTcb c (callReceiverTcb msg)) c core).2) := by
-  have hNeCQ : c.toObjId ≠ rid.toObjId := fun h => by rw [h, hRo] at hT; cases hT
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hFC : st.objects.findsKey c.toObjId = true := ObjectStore.findsKey_of_getElem? hT
   rw [replyOnCore_eq_storeLegCut st replier c server? ct ep rid msg core hSz hTc hIpc hRO hCRes]
   have hT1 := updateTcb_getTcb?_self_of_findsKey (callReceiverTcb msg) hTc hFC
-  have hO1q := (updateTcb_get?_ne_of_findsKey (callReceiverTcb msg) hTc hFC hNeCQ).trans hRo
   have hK1 : ∀ k, (st.updateTcb c (callReceiverTcb msg)).objects.findsKey k =
       st.objects.findsKey k := updateTcb_findsKey _ hTc hFC
   have hL1 := updateTcb_storeLeaves (callReceiverTcb msg) hTc hFC hLC
   unfold storeReplyLeg
   dsimp only
-  generalize st.updateTcb c (callReceiverTcb msg) = S1 at hT1 hO1q hK1 hL1 ⊢
+  generalize st.updateTcb c (callReceiverTcb msg) = S1 at hT1 hK1 hL1 ⊢
   have hA2 := enqueueRunnableOnCore_agree_of_findsKey S1 (determineTargetCore S1 c) c _ hT1
     rfl ((hK1 _).trans hFC)
   have hL2 := storeLeaves_of_agree hA2 hL1
   obtain ⟨ct2, hO2c, -⟩ := hA2.get_tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT1)
-  have hO2q := hA2.get_reply_iff.mpr hO1q
-  generalize enqueueRunnableOnCore S1 (determineTargetCore S1 c) c = S2 at hL2 hO2c hO2q ⊢
+  generalize enqueueRunnableOnCore S1 (determineTargetCore S1 c) c = S2 at hL2 hO2c ⊢
   have hTX : (cutReplyFrameOutOrSelfInPlace S2 rid).objects[c.toObjId]? = some (.tcb ct2) :=
     (cutReplyFrameOutOrSelfInPlace_objects_of_not_reply (by rw [hO2c]; simp) rid).trans hO2c
-  obtain ⟨r', hRX⟩ := cutReplyFrameOutOrSelfInPlace_replyAt (k := rid.toObjId) ⟨rp, hO2q⟩ rid
-  rw [consumeCallerReplyInPlace_eq_leg hTX hRX (cutReplyFrameOutOrSelfInPlace_storeLeaves hL2 rid)]
+  rw [consumeCallerReplyInPlace_eq_leg hTX (cutReplyFrameOutOrSelfInPlace_storeLeaves hL2 rid)]
 
 /-- A slot map that makes a SchedContext only of that SchedContext. -/
 theorem sc_back_of_map {o? : Option KernelObject} {F : KernelObject → KernelObject}
@@ -896,8 +915,8 @@ theorem replyOnCore_inPlaceAny (st : SystemState) (replier c server : SeLe4n.Thr
          .ok (wakeThread (st.updateTcb c (callReceiverTcb msg)) c core).2) ∧
       replyFrameHeadContext? (storeReplyRendezvous st c server rid msg) rid = none := by
   obtain ⟨hCRes, hLC, ⟨rp, hRo⟩, hH⟩ := replyWakesAnyInPlace_spec hG
-  exact ⟨replyOnCore_eq_storeLegAll st replier c (some server) ct ep rid rp msg core hSz hT hIpc
-    hRO hCRes hLC hRo,
+  exact ⟨replyOnCore_eq_storeLegAll st replier c (some server) ct ep rid msg core hSz hT hIpc
+    hRO hCRes hLC,
     storeReplyLeg_headContext_none st c ct rid rp msg (some server) hT hRo hH⟩
 
 /-- **The reply leg, in place**, under `replyWakesInPlace`

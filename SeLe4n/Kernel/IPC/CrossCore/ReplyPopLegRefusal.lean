@@ -361,8 +361,8 @@ theorem endpointReplyCrossCoreDispatch_popRefused (st : SystemState)
     unfold recordedReplyServer?
     rw [hTc]; dsimp only; rw [hIpc]; cases server? <;> rfl
   unfold endpointReplyCrossCoreDispatch
-  rw [replyOnCore_eq_storeLegAll st replier c server? ct ep rid rp msg core hSz hT hIpc hRO hCRes
-    hLC hRo]
+  rw [replyOnCore_eq_storeLegAll st replier c server? ct ep rid msg core hSz hT hIpc hRO hCRes
+    hLC]
   dsimp only
   rw [hRec, hAns]
   cases server? with

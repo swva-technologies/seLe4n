@@ -539,8 +539,8 @@ theorem replyDispatch_unlinked_inPlace (st : SystemState) (replier c : SeLe4n.Th
     ∃ sgi, endpointReplyCrossCoreDispatch replier c msg core st keep =
       (storeReplyLeg st c rid msg, .ok sgi) := by
   obtain ⟨hCRes, hLC, ⟨rp, hRo⟩, hH⟩ := replyWakesAnyInPlace_spec hG
-  have hEq := replyOnCore_eq_storeLegAll st replier c none ct ep rid rp msg core hSz hT hIpc
-    hRO hCRes hLC hRo
+  have hEq := replyOnCore_eq_storeLegAll st replier c none ct ep rid msg core hSz hT hIpc
+    hRO hCRes hLC
   have hHead := storeReplyLeg_headContext_none st c ct rid rp msg none hT hRo hH
   simp only [SystemState.unlinkReplyWaiterOpt] at hEq hHead
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
