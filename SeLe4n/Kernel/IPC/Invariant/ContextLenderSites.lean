@@ -76,16 +76,20 @@ theorem contextStackLinksShrink_replyLegShape (st : SystemState) (c : SeLe4n.Thr
     (hf : ∀ x : TCB, (f x).scBindingScCode = x.scBindingScCode ∧
       (f x).scBindingOwnerCode = x.scBindingOwnerCode := by intro _; exact ⟨rfl, rfl⟩) :
     contextStackLinksShrink st
-      (((enqueueRunnableOnCore (st.updateTcb c f) (determineTargetCore (st.updateTcb c f) c) c
+      (((cutReplyFrameOutOrSelfInPlace (enqueueRunnableOnCore (st.updateTcb c f)
+        (determineTargetCore (st.updateTcb c f) c) c) rid
         ).modifyObject rid.toObjId replyConsumedObject).updateTcb c
           (fun t => { t with replyObjectCode := 0 })) := by
   have hI1 := SystemState.updateTcb_preserves_objects_invExt st c f hInv
   have hI2 := enqueueRunnableOnCore_preserves_objects_invExt _
     (determineTargetCore (st.updateTcb c f) c) c hI1
-  have hI3 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyConsumedObject) hI2
-  exact (((contextStackLinksShrink_updateTcb st c f hInv hf).trans
+  rw [cutReplyFrameOutOrSelfInPlace_eq]
+  have hI2' := cutReplyFrameOutOrSelf_preserves_objects_invExt _ rid hI2
+  have hI3 := modifyObject_preserves_objects_invExt (k := rid.toObjId) (f := replyConsumedObject) hI2'
+  exact ((((contextStackLinksShrink_updateTcb st c f hInv hf).trans
     (contextStackLinksShrink_enqueueRunnableOnCore _ _ c hI1)).trans
-    (contextStackLinksShrink_modifyObject_consumed _ rid hI2)).trans
+    (cutReplyFrameOutOrSelf_linksShrink _ rid hI2)).trans
+    (contextStackLinksShrink_modifyObject_consumed _ rid hI2')).trans
     (contextStackLinksShrink_updateTcb _ c _ hI3)
 
 theorem storeReplyLeg_preserves_lendingLabelsEqual {ctx : LabelingContext} (st : SystemState)

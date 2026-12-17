@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallInPlace
 import SeLe4n.Kernel.IPC.CrossCore.Fault
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatchInvariant
+import SeLe4n.Kernel.Scheduler.TcbWriteCommute
 
 /-!
 # The reply, written in place
@@ -60,6 +61,81 @@ ask. -/
    | some rp => rp.next.isNone && rp.prev.isNone
    | none => false)
 
+/-- A Reply store at a key holding a Reply rewrites it in its slot: the
+store check passes on any Reply (`storeLeavesIndexAndTypes`). -/
+theorem storeReplyWith_eq_modify {st : SystemState} {id : SeLe4n.ObjId} {r : Reply}
+    (f : Reply → Reply) (h : st.objects[id]? = some (.reply r)) :
+    st.storeReplyWith id f = st.modifyObject id (SystemState.mapReplyObject f) := by
+  have hL : storeLeavesIndexAndTypes st id .reply = true := by
+    unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
+  unfold SystemState.storeReplyWith
+  rw [h]; dsimp only; rw [if_pos hL]
+
+/-- A Reply store at a key holding no Reply writes nothing. -/
+theorem storeReplyWith_of_not_reply {st : SystemState} {id : SeLe4n.ObjId}
+    (f : Reply → Reply) (h : ∀ r, st.objects[id]? ≠ some (.reply r)) :
+    st.storeReplyWith id f = st := by
+  unfold SystemState.storeReplyWith
+  split
+  · next r hr => exact absurd hr (h r)
+  · rfl
+
+/-- A Reply store commutes with a TCB rewrite in its slot. -/
+theorem storeReplyWith_mapTcbInPlace (r : SeLe4n.ThreadId) (g : TCB → TCB)
+    (st : SystemState) (id : SeLe4n.ObjId) (f : Reply → Reply) :
+    (st.mapTcbInPlace r g).storeReplyWith id f =
+      (st.storeReplyWith id f).mapTcbInPlace r g := by
+  have hO : (st.mapTcbInPlace r g).objects[id]? =
+      (st.objects[id]?).map (fun o => if r.toObjId == id then KernelObject.mapTcb g o else o) := by
+    rw [SystemState.objects_mapTcbInPlace]; split <;> cases st.objects[id]? <;> simp_all
+  cases hS : st.objects[id]? with
+  | none =>
+    have h1 : ∀ x, st.objects[id]? ≠ some (.reply x) := by intro x; rw [hS]; simp
+    have h2 : ∀ x, (st.mapTcbInPlace r g).objects[id]? ≠ some (.reply x) := by
+      intro x; rw [hO, hS]; simp
+    rw [storeReplyWith_of_not_reply f h1, storeReplyWith_of_not_reply f h2]
+  | some o =>
+    cases o with
+    | reply x =>
+      have h2 : (st.mapTcbInPlace r g).objects[id]? = some (.reply x) := by
+        rw [hO, hS]; simp only [Option.map_some]; split <;> rfl
+      rw [storeReplyWith_eq_modify f hS, storeReplyWith_eq_modify f h2,
+        SystemState.modifyObject_eq_mapValueAt (st.mapTcbInPlace r g),
+        SystemState.modifyObject_eq_mapValueAt st]
+      exact SystemState.mapTcbInPlace_swap_objects st r g _ _ (fun _ o => by cases o <;> rfl)
+    | _ =>
+      all_goals
+        have h1 : ∀ x, st.objects[id]? ≠ some (.reply x) := by intro x; rw [hS]; simp
+        have h2 : ∀ x, (st.mapTcbInPlace r g).objects[id]? ≠ some (.reply x) := by
+          intro x; rw [hO, hS]; simp only [Option.map_some]; split <;> simp [KernelObject.mapTcb]
+        rw [storeReplyWith_of_not_reply f h1, storeReplyWith_of_not_reply f h2]
+
+/-- **The frame cut commutes with a TCB rewrite in its slot**: it reads and
+writes Replies alone. -/
+theorem cutReplyFrameOutOrSelfInPlace_mapTcbInPlace (r : SeLe4n.ThreadId) (g : TCB → TCB)
+    (st : SystemState) (rid : SeLe4n.ReplyId) :
+    cutReplyFrameOutOrSelfInPlace (st.mapTcbInPlace r g) rid =
+      (cutReplyFrameOutOrSelfInPlace st rid).mapTcbInPlace r g := by
+  unfold cutReplyFrameOutOrSelfInPlace cutReplyFrameStoresInPlace severReplyFrameBelowStoresInPlace
+    cutFrameBelow?
+  simp only [SystemState.getReply?_mapTcbInPlace]
+  split
+  · rfl
+  · split
+    · split
+      · rfl
+      · split
+        · rfl
+        · split <;> simp only [storeReplyWith_mapTcbInPlace]
+    · rfl
+    · split
+      · rfl
+      · split
+        · rfl
+        · split
+          · rfl
+          · simp only [storeReplyWith_mapTcbInPlace]
+
 /-- The reply leg's writes to the answered caller and its reply object, each in
 its slot: the caller handed the message and woken on its home core, its reply
 object consumed and released.  A caller recording a server then leaves that
@@ -69,8 +145,147 @@ queue to leave. -/
     (rid : SeLe4n.ReplyId) (msg : IpcMessage) : SystemState :=
   let s1 := st.updateTcb c (callReceiverTcb msg)
   let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c
-  (s2.modifyObject rid.toObjId replyConsumedObject).updateTcb c
+  ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId replyConsumedObject).updateTcb c
     (fun t => { t with replyObjectCode := 0 })
+
+/-- **A reply object the frame cut leaves where it is**: linked to nothing,
+or heading a stack.  The shape every in-place reply arm's gate admitted
+before the leg wrote the cut itself (`cutReplyFrameOutOrSelfInPlace_of_uncut`). -/
+def replyFrameUncut (st : SystemState) (rid : SeLe4n.ReplyId) : Prop :=
+  ∀ r, st.getReply? rid = some r →
+    (r.next = none ∧ r.prev = none) ∨ ∃ s, r.next = some (.head s)
+
+/-- A reply object heading a stack is left where it is. -/
+theorem replyFrameUncut_of_head {st : SystemState} {rid : SeLe4n.ReplyId} {rp : Reply}
+    {s : SeLe4n.SchedContextId} (hR : st.objects[rid.toObjId]? = some (.reply rp))
+    (hN : rp.next = some (.head s)) : replyFrameUncut st rid := fun r hr => by
+  rw [(SystemState.getReply?_eq_some_iff _ _ _).mp hr] at hR
+  cases hR; exact Or.inr ⟨s, hN⟩
+
+/-- A reply object linked to nothing is left where it is. -/
+theorem replyFrameUncut_of_unlinked {st : SystemState} {rid : SeLe4n.ReplyId} {rp : Reply}
+    (hR : st.objects[rid.toObjId]? = some (.reply rp))
+    (hN : rp.next = none) (hP : rp.prev = none) : replyFrameUncut st rid := fun r hr => by
+  rw [(SystemState.getReply?_eq_some_iff _ _ _).mp hr] at hR
+  cases hR; exact Or.inl ⟨hN, hP⟩
+
+/-- The in-place reply's gate admits only a reply object the cut leaves where
+it is. -/
+theorem replyFrameUncut_of_wakes {st : SystemState} {c : SeLe4n.ThreadId} {ct : TCB}
+    {rid : SeLe4n.ReplyId} (hG : replyWakesInPlace st c ct rid = true) :
+    replyFrameUncut st rid := fun r hr => by
+  simp only [replyWakesInPlace, Bool.and_eq_true] at hG
+  have h := hG.2
+  rw [hr, Bool.and_eq_true] at h
+  exact Or.inl ⟨Option.isNone_iff_eq_none.mp h.1, Option.isNone_iff_eq_none.mp h.2⟩
+
+/-- The frame cut writes nothing on a reply object it leaves where it is. -/
+theorem cutReplyFrameOutOrSelfInPlace_of_uncut {st : SystemState} {rid : SeLe4n.ReplyId}
+    (h : replyFrameUncut st rid) : cutReplyFrameOutOrSelfInPlace st rid = st := by
+  unfold cutReplyFrameOutOrSelfInPlace
+  cases hR : st.getReply? rid with
+  | none => rfl
+  | some r =>
+    rcases h r hR with ⟨hN, hP⟩ | ⟨s, hN⟩
+    · simp only [hN, hP]
+    · simp only [hN]
+
+/-- The shape reads the reply object alone. -/
+theorem replyFrameUncut_congr {st s1 : SystemState} {rid : SeLe4n.ReplyId}
+    (hE : s1.getReply? rid = st.getReply? rid) (h : replyFrameUncut st rid) :
+    replyFrameUncut s1 rid := fun r hr => h r (hE ▸ hr)
+
+/-- The caller's wake writes no Reply. -/
+theorem replyLegWake_getReply? (st : SystemState) (c : SeLe4n.ThreadId) (ct : TCB)
+    (g : TCB → TCB) (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
+    (hReady : (g ct).ipcState = .ready) (q : SeLe4n.ReplyId) :
+    (enqueueRunnableOnCore (st.updateTcb c g) (determineTargetCore (st.updateTcb c g) c) c).getReply? q =
+      st.getReply? q := by
+  have hT1 := updateTcb_getTcb?_self_of_findsKey g hT hFC
+  have hF1 : (st.updateTcb c g).objects.findsKey c.toObjId = true := by
+    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _]
+    exact (SystemState.mapTcbInPlace_keepsFinds _ _ _ _).trans hFC
+  have hA2 := enqueueRunnableOnCore_agree_of_findsKey _
+    (determineTargetCore (st.updateTcb c g) c) c (g ct) hT1 hReady hF1
+  have h1 : (st.updateTcb c g).getReply? q = st.getReply? q := by
+    rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.getReply?_mapTcbInPlace]
+  rw [← h1]
+  cases hq : (st.updateTcb c g).getReply? q with
+  | some r =>
+    exact (SystemState.getReply?_eq_some_iff _ _ _).mpr
+      (hA2.get_reply_iff.mpr ((SystemState.getReply?_eq_some_iff _ _ _).mp hq))
+  | none =>
+    cases h2 : (enqueueRunnableOnCore (st.updateTcb c g) (determineTargetCore (st.updateTcb c g) c) c).getReply? q with
+    | none => rfl
+    | some r =>
+      have := hA2.get_reply_iff.mp ((SystemState.getReply?_eq_some_iff _ _ _).mp h2)
+      rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr this] at hq; cases hq
+
+/-- **The leg's cut is the identity on an uncut reply object**: the wake
+before it writes no Reply. -/
+theorem replyLegCut_id (st : SystemState) (c : SeLe4n.ThreadId) (ct : TCB)
+    (g : TCB → TCB) (rid : SeLe4n.ReplyId) (hT : st.getTcb? c = some ct)
+    (hFC : st.objects.findsKey c.toObjId = true)
+    (hReady : (g ct).ipcState = .ready) (hU : replyFrameUncut st rid) :
+    cutReplyFrameOutOrSelfInPlace
+      (enqueueRunnableOnCore (st.updateTcb c g) (determineTargetCore (st.updateTcb c g) c) c) rid =
+      enqueueRunnableOnCore (st.updateTcb c g) (determineTargetCore (st.updateTcb c g) c) c :=
+  cutReplyFrameOutOrSelfInPlace_of_uncut
+    (replyFrameUncut_congr (replyLegWake_getReply? st c ct g hT hFC hReady rid) hU)
+
+/-- A Reply store leaves every slot holding no Reply. -/
+theorem storeReplyWith_objects_of_not_reply {s : SystemState} {k : SeLe4n.ObjId}
+    (hk : ∀ r, s.objects[k]? ≠ some (.reply r)) (id : SeLe4n.ObjId) (f : Reply → Reply) :
+    (s.storeReplyWith id f).objects[k]? = s.objects[k]? := by
+  by_cases hR : ∃ r, s.objects[id]? = some (.reply r)
+  · obtain ⟨r, hr⟩ := hR
+    have hNe : k ≠ id := fun e => hk r (e ▸ hr)
+    rw [storeReplyWith_eq_modify f hr, SystemState.modifyObject_eq_mapValueAt]
+    show (s.objects.mapValueAt id _)[k]? = _
+    rw [ObjectStore.getElem?_mapValueAt, if_neg (fun h => hNe (eq_of_beq h).symm)]
+  · rw [storeReplyWith_of_not_reply f (fun r h => hR ⟨r, h⟩)]
+
+/-- A Reply store keeps every key where it is found. -/
+theorem storeReplyWith_keepsFinds (s : SystemState) (id : SeLe4n.ObjId) (f : Reply → Reply) :
+    (s.storeReplyWith id f).objectsKeepFinds s := by
+  intro k
+  by_cases hR : ∃ r, s.objects[id]? = some (.reply r)
+  · obtain ⟨r, hr⟩ := hR
+    rw [storeReplyWith_eq_modify f hr, SystemState.modifyObject_eq_mapValueAt]
+    exact ObjectStore.findsKey_mapValueAt _ _ _ _
+  · rw [storeReplyWith_of_not_reply f (fun r h => hR ⟨r, h⟩)]
+
+/-- A Reply store writes nothing, or rewrites its key in its slot. -/
+theorem storeReplyWith_cases (s : SystemState) (id : SeLe4n.ObjId) (f : Reply → Reply) :
+    s.storeReplyWith id f = s ∨
+      s.storeReplyWith id f = s.modifyObject id (SystemState.mapReplyObject f) := by
+  by_cases hR : ∃ r, s.objects[id]? = some (.reply r)
+  · obtain ⟨r, hr⟩ := hR; exact Or.inr (storeReplyWith_eq_modify f hr)
+  · exact Or.inl (storeReplyWith_of_not_reply f (fun r h => hR ⟨r, h⟩))
+
+/-- **What every Reply store keeps, the frame cut keeps**: it is Reply stores
+alone. -/
+theorem cutReplyFrameOutOrSelfInPlace_induct {P : SystemState → Prop}
+    (hStep : ∀ s id f, P s → P (s.storeReplyWith id f)) {st : SystemState} (hP : P st)
+    (rid : SeLe4n.ReplyId) : P (cutReplyFrameOutOrSelfInPlace st rid) := by
+  unfold cutReplyFrameOutOrSelfInPlace cutReplyFrameStoresInPlace severReplyFrameBelowStoresInPlace
+  repeat' split
+  all_goals first | exact hP | (repeat' apply hStep) <;> exact hP
+
+/-- The frame cut keeps every key where it is found. -/
+theorem cutReplyFrameOutOrSelfInPlace_keepsFinds (st : SystemState) (rid : SeLe4n.ReplyId) :
+    (cutReplyFrameOutOrSelfInPlace st rid).objectsKeepFinds st :=
+  cutReplyFrameOutOrSelfInPlace_induct (P := fun s => s.objectsKeepFinds st)
+    (fun s id f h => (storeReplyWith_keepsFinds s id f).trans h) (fun _ => rfl) rid
+
+/-- The frame cut leaves every slot holding no Reply. -/
+theorem cutReplyFrameOutOrSelfInPlace_objects_of_not_reply {st : SystemState} {k : SeLe4n.ObjId}
+    (hk : ∀ r, st.objects[k]? ≠ some (.reply r)) (rid : SeLe4n.ReplyId) :
+    (cutReplyFrameOutOrSelfInPlace st rid).objects[k]? = st.objects[k]? :=
+  cutReplyFrameOutOrSelfInPlace_induct (P := fun s => s.objects[k]? = st.objects[k]?)
+    (fun s id f h => by
+      dsimp only at h ⊢
+      rw [storeReplyWith_objects_of_not_reply (k := k) (by rw [h]; exact hk) id f, h]) rfl rid
 
 /-- The reply's writes up to the priority walk, each in its slot: the reply
 leg (`storeReplyLeg`), and the caller off the server's reply waiters. -/
@@ -163,7 +378,9 @@ theorem replyOnCore_eq_storeLeg (st : SystemState) (replier c : SeLe4n.ThreadId)
   have hStR : storeObject rid.toObjId (.reply rp.consumed) S2 =
       .ok ((), { S2 with objects := (S2.objects.insert rid.toObjId (.reply rp.consumed)) }) :=
     storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hL2 hLR)
-  rw [hS3]
+  have hSpI : cutReplyFrameOutOrSelfInPlace S2 rid = S2 := by
+    rw [cutReplyFrameOutOrSelfInPlace_eq]; exact hSp
+  rw [hSpI, hS3]
   generalize hS3' : ({ S2 with objects := (S2.objects.insert rid.toObjId
       (.reply rp.consumed)) } : SystemState) = S3 at *
   have hT3c : S3.getTcb? c = some ct2 := by

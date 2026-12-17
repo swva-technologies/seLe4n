@@ -379,14 +379,15 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
   -- The state after the reply leg, against the pre-state.
   have hRc : rid.toObjId ≠ c.toObjId := fun e => by rw [e, hT] at hRp; cases hRp
   generalize hS1 : storeReplyRendezvousReady st c server rid = S1
-  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c server rid ct hTc hFC x hx hy
+  have hUc : replyFrameUncut st rid := replyFrameUncut_of_head hRp hN
+  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c server rid ct hTc hFC hUc x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyRendezvousReady_keepsFinds st c server rid hFC
   obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyRendezvousReady_callerView st c server rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyRendezvousReady_reply st c server rid ct rp hTc hFC hRp hRc
+    hS1 ▸ storeReplyRendezvousReady_reply st c server rid ct rp hTc hFC hRp hRc hUc
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
     rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl

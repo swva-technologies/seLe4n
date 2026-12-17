@@ -147,6 +147,30 @@ theorem LegAdmits.popAdmits {arm : ReplyRecvArm}
   | unheld => exact replyRecvPopAdmits_of_unheldPops hG hRO h.2.1
   | unlinked => exact replyRecvPopAdmits_of_wakes (ct := ct) hG hRO h.2.1
 
+/-- **Every arm's leg guard leaves the reply frame uncut**: the arms that pop
+read a reply heading a context, and the others a reply the wake guard
+admits, so the reply leg's frame cut changes nothing. -/
+theorem LegAdmits.uncut {arm : ReplyRecvArm}
+    {scId : SeLe4n.SchedContextId} {home : CoreId} {st : SystemState} {tid c : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} {ct : TCB} (h : arm.LegAdmits scId home st tid c rid ct)
+    (msg : IpcMessage) (hT : st.objects[c.toObjId]? = some (.tcb ct)) :
+    replyFrameUncut st rid := by
+  cases arm with
+  | rendezvous => exact replyFrameUncut_of_wakes h.2.1
+  | unlinked => exact replyFrameUncut_of_wakes (ct := ct) h.2.1
+  | donated =>
+    obtain ⟨_, hSRes, hG, _, _⟩ := h
+    obtain ⟨rp', _, _, hRp', hN, -⟩ := replyPopsInPlace_donation st c tid rid msg ct hT hSRes hG
+    exact replyFrameUncut_of_head hRp' hN
+  | held =>
+    obtain ⟨_, hG, _⟩ := h
+    obtain ⟨rp', _, _, _, hRp', hN, -⟩ := replyHeldPopsInPlace_pop st c tid rid msg ct hT hG
+    exact replyFrameUncut_of_head hRp' hN
+  | unheld =>
+    obtain ⟨_, hG, _, _, _⟩ := h
+    obtain ⟨rp', _, hRp', hN, -⟩ := replyUnheldPopsInPlace_pop st c rid msg ct hT hG
+    exact replyFrameUncut_of_head hRp' hN
+
 /-- **The arm's reply leg and pop are the specification's**, once per arm: the
 reply leg answers the arm's reply writes, the pop hands back the arm's
 `returned` on the arm's pop, and the recorded server the post-receive half
@@ -370,6 +394,7 @@ theorem ReplyRecvArm.takeGuard (arm : ReplyRecvArm)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c) (hST : s ≠ tid)
     (hG : receiveTakesInPlace st epId tid s sTcb = true) :
@@ -380,19 +405,19 @@ theorem ReplyRecvArm.takeGuard (arm : ReplyRecvArm)
           true := by
   cases arm with
   | rendezvous =>
-    exact storeReplyRendezvous_takeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hE
+    exact storeReplyRendezvous_takeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hU hE
       hS hSC hG
   | donated =>
     exact popDonationSettled_takeGuard st c tid rid msg ct rp scId home epId ep s sTcb hT hFC
-      hRp hE hS hSC hST hG
+      hRp hU hE hS hSC hST hG
   | held =>
-    exact keepHeldPop_takeGuard st c tid rid msg ct rp scId epId ep s sTcb hT hFC hRp hE hS hSC
+    exact keepHeldPop_takeGuard st c tid rid msg ct rp scId epId ep s sTcb hT hFC hRp hU hE hS hSC
       hST hG
   | unheld =>
-    exact popUnheldSettled_takeGuard st c tid rid msg ct rp scId home epId ep s sTcb hT hFC hRp
+    exact popUnheldSettled_takeGuard st c tid rid msg ct rp scId home epId ep s sTcb hT hFC hRp hU
       hE hS hSC hG
   | unlinked =>
-    exact storeReplyLeg_takeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hE hS hSC hG
+    exact storeReplyLeg_takeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hU hE hS hSC hG
 
 /-- **The reply-receive meeting a waiting sender, over every arm and answer**:
 under the arm's reply-leg guard, a sender `s` at the head of the endpoint's
@@ -452,7 +477,7 @@ theorem replyRecvAnsweringOnCore_arm_take (arm : ReplyRecvArm)
     simp only [receiveTakesInPlace, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at h
     exact fun e => h.1.1.1.1.1.2 e.symm
   obtain ⟨hE1, sTcb1, hS1, hK1, hG1⟩ := arm.takeGuard (scId := scId) (home := home) st c tid rid
-    msg ct rp epId ep s sTcb hT hFC hRp hE hS hSC hST hGt
+    msg ct rp epId ep s sTcb hT hFC hRp (hAd.uncut msg hT) hE hS hSC hST hGt
   obtain ⟨hE2', sTcb2', hS2', hK2', hG2'⟩ := takeGuard_of_transferFrame hFr hE1 hS1 hG1
   obtain ⟨hEy, ⟨sTcby, hSy, hKy, hGy⟩⟩ := replyRecvFaultFirst_takeGuard answer hSC hE2'
     hS2' hG2'

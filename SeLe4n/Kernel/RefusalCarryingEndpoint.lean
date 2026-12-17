@@ -28,6 +28,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyCapsLongDelivered
 import SeLe4n.Kernel.IPC.CrossCore.LongFaultAnswerInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallDonatingInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReplyLegFrame
+import SeLe4n.Kernel.IPC.CrossCore.ReplyLegWritten
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveReturnRefusal
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveCleanupWritten
 import SeLe4n.Kernel.IPC.CrossCore.ReceivePostCommute

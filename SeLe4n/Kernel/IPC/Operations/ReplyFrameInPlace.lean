@@ -279,7 +279,7 @@ with the frame link nor the resolved pair builds a cell. -/
 /-- `cutReplyFrameOutOrSelfInPlace` as it is compiled: the reciprocity tests
 read off the links (`Reply.prevNames`, `Reply.nextNamesFrame`), so no cell is
 built to compare a link with. -/
-@[inline] def cutReplyFrameOutOrSelfInPlaceImpl (st : SystemState) (rid : SeLe4n.ReplyId) :
+@[noinline] def cutReplyFrameOutOrSelfInPlaceImpl (st : SystemState) (rid : SeLe4n.ReplyId) :
     SystemState :=
   match st.getReply? rid with
   | none => st

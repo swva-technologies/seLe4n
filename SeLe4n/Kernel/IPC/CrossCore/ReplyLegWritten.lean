@@ -8,13 +8,11 @@ import SeLe4n.Kernel.IPC.Operations.ReplyFrameInPlace
 /-!
 # The reply leg written for every reply-stack shape
 
-`storeReplyLeg` (`EndpointReplyInPlace.lean`) writes the reply leg on a reply
-object linked to nothing or heading a stack, where the frame cut is the
-identity.  `storeReplyLegCut` writes it on every shape: the caller handed the
-message and woken, the answered frame cut off its stack in place
-(`cutReplyFrameOutOrSelfInPlace`), and the caller's reply link consumed in place
-(`consumeCallerReplyInPlace`).  It is the specification's leg with no
-assumption beyond the caller's own reads (`replyOnCore_eq_storeLegCut`).
+The specification's reply leg on every reply-stack shape, written in place
+with no assumption beyond the caller's own reads (`replyOnCore_eq_storeLegCut`):
+the caller handed the message and woken, the answered frame cut off its stack
+(`cutReplyFrameOutOrSelfInPlace`), and the caller's reply link consumed
+(`consumeCallerReplyInPlace`).
 -/
 
 namespace SeLe4n.Kernel
@@ -62,18 +60,11 @@ theorem storeReplyWith_ne {st : SystemState} {id k : SeLe4n.ObjId}
           exact storeObject_objects_ne_of_findsKey hF hNe hS
     | _ => rfl
 
-/-- **The reply leg's writes, on any reply-stack shape**: the caller handed the
-message and woken on its home core, the answered frame cut off its stack, and
-the caller's reply link consumed, each in its slot. -/
-@[inline] def storeReplyLegCut (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (msg : IpcMessage) : SystemState :=
-  let s1 := st.updateTcb c (callReceiverTcb msg)
-  let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c
-  consumeCallerReplyInPlace (cutReplyFrameOutOrSelfInPlace s2 rid) c rid
-
 /-- **The reply leg, written**: on a caller blocked on a reply that holds the
-reply object `rid`, the specification's leg is `storeReplyLegCut`, off the
-recorded server's reply waiters where there is one, with the caller wake's SGI. -/
+reply object `rid`, the specification's leg is written in place, off the
+recorded server's reply waiters where there is one, with the caller wake's SGI:
+the caller handed the message and woken on its home core, the answered frame
+cut off its stack, and the caller's reply link consumed, each in its slot. -/
 theorem replyOnCore_eq_storeLegCut (st : SystemState) (replier c : SeLe4n.ThreadId)
     (server? : Option SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
     (msg : IpcMessage) (core : Concurrency.CoreId)
@@ -83,7 +74,10 @@ theorem replyOnCore_eq_storeLegCut (st : SystemState) (replier c : SeLe4n.Thread
     (hRO : ct.replyObject = some rid)
     (hCRes : c.isReserved = false) :
     endpointReplyOnCore replier c msg core st =
-      ((storeReplyLegCut st c rid msg).unlinkReplyWaiterOpt c server?,
+      ((consumeCallerReplyInPlace (cutReplyFrameOutOrSelfInPlace
+          (enqueueRunnableOnCore (st.updateTcb c (callReceiverTcb msg))
+            (determineTargetCore (st.updateTcb c (callReceiverTcb msg)) c) c) rid) c rid).unlinkReplyWaiterOpt
+          c server?,
        .ok (wakeThread (st.updateTcb c (callReceiverTcb msg)) c core).2) := by
   have hLook : lookupTcb st c = some ct := by
     simp only [lookupTcb, hCRes, Bool.false_eq_true, ↓reduceIte]; exact hT
@@ -106,7 +100,7 @@ theorem replyOnCore_eq_storeLegCut (st : SystemState) (replier c : SeLe4n.Thread
     rw [hSt1] at this
     exact (Except.ok.inj this).symm
   rw [hState]
-  unfold storeReplyLegCut removeCallerReplyFrameState
+  unfold removeCallerReplyFrameState
   simp only [cutReplyFrameOutOrSelfInPlace_eq, consumeCallerReplyInPlace_eq]
   rfl
 

@@ -8277,7 +8277,7 @@ theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {
 /-- **The store of `f` of the Reply at `id`, written in its slot**: the Reply
 form of `storeCNodeWith` (`storeObject_reply_eq_storeReplyWith`).  The identity
 when `id` holds no Reply. -/
-@[specialize] def storeReplyWith (st : SystemState) (id : SeLe4n.ObjId) (f : SeLe4n.Kernel.Reply → SeLe4n.Kernel.Reply) :
+noncomputable def storeReplyWith (st : SystemState) (id : SeLe4n.ObjId) (f : SeLe4n.Kernel.Reply → SeLe4n.Kernel.Reply) :
     SystemState :=
   match st.objects[id]? with
   | some (.reply r) =>
@@ -8303,6 +8303,26 @@ theorem storeObject_reply_eq_storeReplyWith {st : SystemState} {id : SeLe4n.ObjI
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.reply (f r))
     rw [hS]
+
+/-- `storeReplyWith` as it is compiled: a key holding a Reply always leaves
+the index and the types alone (`storeLeavesIndexAndTypes` reads the object
+the key holds), so the store is the in-slot rewrite and the `storeObject`
+fallback, which would build a record, is never compiled. -/
+@[specialize] def storeReplyWithImpl (st : SystemState) (id : SeLe4n.ObjId)
+    (f : SeLe4n.Kernel.Reply → SeLe4n.Kernel.Reply) : SystemState :=
+  match st.objects[id]? with
+  | some (.reply _) => st.modifyObject id (mapReplyObject f)
+  | _ => st
+
+@[csimp] theorem storeReplyWith_eq_impl : @storeReplyWith = @storeReplyWithImpl := by
+  funext st id f
+  unfold storeReplyWith storeReplyWithImpl
+  split
+  · next r h =>
+    have hL : storeLeavesIndexAndTypes st id .reply = true := by
+      unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
+    rw [if_pos hL]
+  · rfl
 
 /-- **`recordReplyStasher` written in its slot**: the Reply's stasher word set
 by `storeReplyWith`, so a stash builds no Reply record. -/

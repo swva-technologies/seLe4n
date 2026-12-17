@@ -160,10 +160,12 @@ theorem ipcBufferReadsAgree_storeReplyLegReady (st : SystemState) (c : SeLe4n.Th
   generalize hS2 : enqueueRunnableOnCore S1 (determineTargetCore S1 c) c = S2
   have a2 : ipcBufferReadsAgree S2 S1 :=
     hS2 ▸ ipcBufferReadsAgree_enqueueRunnableOnCore S1 _ c
-  generalize hS3 : S2.modifyObject rid.toObjId replyConsumedObject = S3
+  have a2' := ipcBufferReadsAgree_cutReplyFrameOutOrSelfInPlace S2 rid
+  generalize cutReplyFrameOutOrSelfInPlace S2 rid = S2' at a2'
+  generalize hS3 : S2'.modifyObject rid.toObjId replyConsumedObject = S3
   have a3 : ipcBufferReadsAgree S3 S2 :=
-    hS3 ▸ ipcBufferReadsAgree_modifyObject S2 rid.toObjId replyConsumedObject
-      (fun o => by cases o <;> rfl)
+    (hS3 ▸ ipcBufferReadsAgree_modifyObject S2' rid.toObjId replyConsumedObject
+      (fun o => by cases o <;> rfl)).trans a2'
   exact (ipcBufferReadsAgree_updateTcb S3 c (fun t => { t with replyObjectCode := 0 })
     (fun _ => ⟨rfl, rfl⟩)).trans (a3.trans (a2.trans a1))
 
