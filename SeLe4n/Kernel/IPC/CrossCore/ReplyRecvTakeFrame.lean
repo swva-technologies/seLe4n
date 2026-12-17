@@ -160,6 +160,17 @@ theorem enqueueRunnableOnCore_keepsSendCaps (st : SystemState) (c : CoreId) (t :
           (fun o => by cases o <;> rfl)))
   · exact .refl _
 
+/-- The frame cut writes Replies alone, so it keeps every thread's
+send-capability words. -/
+theorem cutReplyFrameOutOrSelfInPlace_keepsSendCaps (X : SystemState) (rid : SeLe4n.ReplyId) :
+    SystemState.objectsKeepSendCaps (cutReplyFrameOutOrSelfInPlace X rid) X :=
+  cutReplyFrameOutOrSelfInPlace_induct (P := fun s => SystemState.objectsKeepSendCaps s X)
+    (fun s id f h => by
+      rcases storeReplyWith_cases s id f with e | e <;> rw [e]
+      · exact h
+      · exact (SystemState.modifyObject_keepsSendCaps _ _ (fun o => by cases o <;> rfl)).trans h)
+    (.refl _) rid
+
 /-- **The reply's writes keep every thread's send-capability words**: they
 write the caller's state, run-queue and reply-waiter links and the reply
 object, never a sender's badge, grant or fault flag. -/
@@ -171,7 +182,8 @@ theorem storeReplyRendezvousReady_keepsSendCaps (st : SystemState) (c server : S
   refine (SystemState.unlinkReplyWaiter_keepsSendCaps _ c server).trans
     ((SystemState.updateTcb_keepsSendCaps _ c ?_).trans
       ((SystemState.modifyObject_keepsSendCaps _ _ ?_).trans
-        ((enqueueRunnableOnCore_keepsSendCaps _ _ c).trans
+        (((cutReplyFrameOutOrSelfInPlace_keepsSendCaps _ rid).trans
+          (enqueueRunnableOnCore_keepsSendCaps _ _ c)).trans
           (SystemState.updateTcb_keepsSendCaps _ c ?_))))
   · intro _; rfl
   · intro o; cases o <;> rfl
@@ -257,6 +269,7 @@ theorem storeReplyRendezvous_takeGuard (st : SystemState) (c tid : SeLe4n.Thread
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c)
     (hG : receiveTakesInPlace st epId tid s sTcb = true) :
@@ -273,14 +286,14 @@ theorem storeReplyRendezvous_takeGuard (st : SystemState) (c tid : SeLe4n.Thread
   have hKS := storeReplyRendezvousReady_keepsSendCaps st c tid rid
   rw [storeReplyRendezvous_eq_hold _ _ _ _ _]
   generalize hS1 : storeReplyRendezvousReady st c tid rid = S1 at hKS
-  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c tid rid ct hTc hFC x hx hy
+  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c tid rid ct hTc hFC hU x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyRendezvousReady_keepsFinds st c tid rid hFC
   obtain ⟨tc1, htc1, -⟩ := hS1 ▸ storeReplyRendezvousReady_caller st c tid rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyRendezvousReady_reply st c tid rid ct rp hTc hFC hRp hRc
+    hS1 ▸ storeReplyRendezvousReady_reply st c tid rid ct rp hTc hFC hRp hRc hU
   have hAt : ∀ x, (x = c.toObjId ∧
         ∃ t, (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = some (.tcb t)) ∨
       (x = rid.toObjId ∧
@@ -552,7 +565,8 @@ theorem storeReplyLegReady_keepsSendCaps (st : SystemState) (c : SeLe4n.ThreadId
   dsimp only
   refine (SystemState.updateTcb_keepsSendCaps _ c ?_).trans
       ((SystemState.modifyObject_keepsSendCaps _ _ ?_).trans
-        ((enqueueRunnableOnCore_keepsSendCaps _ _ c).trans
+        (((cutReplyFrameOutOrSelfInPlace_keepsSendCaps _ rid).trans
+          (enqueueRunnableOnCore_keepsSendCaps _ _ c)).trans
           (SystemState.updateTcb_keepsSendCaps _ c ?_)))
   · intro _; rfl
   · intro o; cases o <;> rfl
@@ -566,6 +580,7 @@ theorem storeReplyLeg_takeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c)
     (hG : receiveTakesInPlace st epId tid s sTcb = true) :
@@ -582,14 +597,14 @@ theorem storeReplyLeg_takeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hKS := storeReplyLegReady_keepsSendCaps st c rid
   rw [storeReplyLeg_eq_hold _ _ _ _]
   generalize hS1 : storeReplyLegReady st c rid = S1 at hKS
-  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC x hx hy
+  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hU x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
   obtain ⟨tc1, htc1, -⟩ := hS1 ▸ storeReplyLegReady_callerView st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc
+    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   have hAt : ∀ x, (x = c.toObjId ∧
         ∃ t, (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = some (.tcb t)) ∨
       (x = rid.toObjId ∧
@@ -664,6 +679,7 @@ theorem popUnheldSettled_takeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c)
     (hG : receiveTakesInPlace st epId tid s sTcb = true) :
@@ -676,7 +692,7 @@ theorem popUnheldSettled_takeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
           (storeReplyLeg st c rid msg) c scId) home scId) epId tid s sTcb1 = true := by
   have hSc' : s.toObjId ≠ c.toObjId := fun e => hSC (SeLe4n.ThreadId.toObjId_injective _ _ e)
   obtain ⟨hE1, sTcb1, hS1, hK, hG1⟩ := storeReplyLeg_takeGuard st c tid rid msg ct rp epId ep s
-    sTcb hT hFC hRp hE hS hSC hG
+    sTcb hT hFC hRp hU hE hS hSC hG
   generalize storeReplyLeg st c rid msg = T at hE1 hS1 hG1
   have hPt := returnUnheldSchedContextInPlace_tcbAt T c scId hSc' hS1
   have hFr := returnUnheldSchedContextInPlace_popFrame T c scId

@@ -1003,6 +1003,7 @@ theorem ReplyRecvArm.callTakeGuardOwn (arm : ReplyRecvArm) (lends : Bool)
     obtain ⟨sTcb2, hEQ, hSQ, hKQ, hBQ, hDsQ, hDtQ, hGQ⟩ := callTakeGuard_through hF hEP hSP
       (receiveCallTakesInPlace_of_takesReply hTk hRt1 hB1) hNF answer hTC hSC
     exact ⟨sTcb2, hEQ, hSQ, hKQ.trans hK, hBQ.trans hB, hDsQ.trans hDs, hDtQ.trans hDt, hGQ⟩
+  have hU := hAd.uncut msg hT
   cases arm with
   | rendezvous =>
     obtain ⟨hTk, rt, hRtT, hRtB, hBN0⟩ := hCA
@@ -1014,7 +1015,7 @@ theorem ReplyRecvArm.callTakeGuardOwn (arm : ReplyRecvArm) (lends : Bool)
     simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hRpG
     obtain ⟨hNx, -⟩ := hRpG
     obtain ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, hB1, hF1⟩ :=
-      storeReplyRendezvous_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hNx
+      storeReplyRendezvous_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hU hNx
         hLR hFR hRid hE hS hSC hNe rt hRtT hTk
     exact leg hFr hE1 ⟨sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, fun e => hRtB (hB1.symm.trans e),
       hF1.trans (receiveReturnFires_of_unbound hRtT hBN0)⟩
@@ -1030,7 +1031,7 @@ theorem ReplyRecvArm.callTakeGuardOwn (arm : ReplyRecvArm) (lends : Bool)
     have hW : replyWakesInPlace st c ct rid = true := hG
     obtain ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, hB1, hF1⟩ :=
       storeReplyLeg_callTakeGuard st c tid rid msg ct rp epId ep s sTcb
-         hT hFC hRp hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
+         hT hFC hRp hU hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
     exact leg hFr hE1 ⟨sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, fun e => hRtB (hB1.symm.trans e),
       hF1.trans (receiveReturnFires_of_unbound hRtT hBN0)⟩
   | unheld =>
@@ -1049,7 +1050,7 @@ theorem ReplyRecvArm.callTakeGuardOwn (arm : ReplyRecvArm) (lends : Bool)
     rw [hSc] at hFr
     obtain ⟨hE1, sTcbP, hSP, hK, hB, hDs, hDt, hGP, rtP, hRtP, hBNP⟩ :=
       popUnheldSettled_callTakeGuard st c tid rid msg ct rp scId sc (determineTargetCore st c) epId
-        ep s sTcb rt _ rfl hT hFC hRp hN hScO hHead hBelow hNe hLR hFR hRid hRtT hRtB hE hS hSC hTk
+        ep s sTcb rt _ rfl hT hFC hRp hU hN hScO hHead hBelow hNe hLR hFR hRid hRtT hRtB hE hS hSC hTk
     obtain ⟨sTcb2, hEQ, hSQ, hKQ, hBQ, hDsQ, hDtQ, hGQ⟩ :=
       callTakeGuard_through hFr hE1 hSP hGP (receiveReturnFires_of_unbound hRtP (hBNP.trans hBN0))
         answer hTC hSC
@@ -1136,6 +1137,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     intro P ⟨sTcbP, hSP, hK, hB, hDs, hDt, hG⟩
     obtain ⟨hTk, hCx, hR⟩ := receiveCallDonatesInPlace_pre hG
     exact ⟨sTcbP, hSP, hK, hB, hDs, hDt, hTk, hCx, hR⟩
+  have hU := hAd.uncut msg hT
   cases arm with
   | rendezvous =>
     obtain ⟨_, hG, hNe⟩ := hAd
@@ -1146,7 +1148,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hRpG
     obtain ⟨hNx, -⟩ := hRpG
     obtain ⟨hE1, rest⟩ := storeReplyRendezvous_callDonationGuard st c tid rid msg ct rp epId ep s
-      sTcb hT hFC hRp hNx hLR hFR hRid hE hS hSC hNe hCA
+      sTcb hT hFC hRp hU hNx hLR hFR hRid hE hS hSC hNe hCA
     exact lend hFr hE1 rest hLx
   | unlinked =>
     obtain ⟨_, hG, hNe⟩ := hAd
@@ -1158,7 +1160,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     obtain ⟨hNx, -⟩ := hRpG
     have hW : replyWakesInPlace st c ct rid = true := hG
     obtain ⟨hE1, rest⟩ := storeReplyLeg_callDonationGuard st c tid rid msg ct rp epId ep s
-      sTcb hT hFC hRp hNx hLR hFR hRid hE hS hSC hNe hCA
+      sTcb hT hFC hRp hU hNx hLR hFR hRid hE hS hSC hNe hCA
     exact lend hFr hE1 rest hLx
   | donated =>
     obtain ⟨_, hSRes, hG, rfl, rfl⟩ := hAd
@@ -1172,7 +1174,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     have hCA' : receiveCallDonatesPastPop st epId tid s sTcb rid scId.val = true := by
       have h := hCA; simp only [CallAdmits, hCode] at h; exact h
     obtain ⟨hE1, rest⟩ := popDonationSettled_callDonationGuard st c tid rid msg ct rp scId sc
-      (determineTargetCore st c) epId ep s sTcb _ rfl hT hFC hRp hN hScO hHead hBelow
+      (determineTargetCore st c) epId ep s sTcb _ rfl hT hFC hRp hU hN hScO hHead hBelow
       (fun e => hNe e.symm) hLR hFR (replyPopsInPlace_serverTcb hG) hE hS hSC hCA'
     exact lend hFr hE1 (ofDonates rest) hLx
   | unheld =>
@@ -1191,7 +1193,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     rw [hSc] at hFr
     rw [hCode] at hCA1
     obtain ⟨hE1, rest⟩ := popUnheldSettled_callDonationGuard st c tid rid msg ct rp scId sc
-      (determineTargetCore st c) epId ep s sTcb rt _ rfl hT hFC hRp hN hScO hHead hBelow hNe
+      (determineTargetCore st c) epId ep s sTcb rt _ rfl hT hFC hRp hU hN hScO hHead hBelow hNe
       hLR hFR hRtT hRt0 hE hS hSC hCA1
     exact lend hFr hE1 (ofDonates rest) hLx
   | held =>
@@ -1208,7 +1210,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     rw [hSc] at hFr
     obtain ⟨hE1, sTcbP, hSP, hK, hB, hDs, hDt, hGP, rtP, hRtP, hBNP⟩ :=
       keepHeldPop_callTakeGuard st c tid rid msg ct rp scId sc epId ep s sTcb rt _ rfl hT hFC
-        hRp hN hScO hHead hBelow (fun e => hNe e.symm) hLR hFR hRid hScNz hRtT hE hS hSC hCA1
+        hRp hU hN hScO hHead hBelow (fun e => hNe e.symm) hLR hFR hRid hScNz hRtT hE hS hSC hCA1
     obtain ⟨sTcb2, hEQ, hSQ, hKQ, hBQ, hDsQ, hDtQ, hGQ⟩ :=
       callTakeGuard_through hFr hE1 hSP hGP (receiveReturnFires_of_unbound hRtP (hBNP.trans hBN0))
         answer hTC hSC

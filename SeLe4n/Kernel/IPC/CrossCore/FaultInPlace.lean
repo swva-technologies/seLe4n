@@ -985,7 +985,8 @@ the one constant cell, never a `some` built per reply
     (rid : SeLe4n.ReplyId) : SystemState :=
   let s1 := st.updateTcb c faultReplyReceiverTcb
   let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c
-  let s3 := (s2.modifyObject rid.toObjId replyConsumedObject).updateTcb c
+  let s3 := ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId
+      replyConsumedObject).updateTcb c
     (fun t => { t with replyObjectCode := 0 })
   s3.unlinkReplyWaiter c server
 
@@ -1124,7 +1125,7 @@ theorem faultReplyTransferChecked_inPlace (ctx : LabelingContext) (st : SystemSt
     (hIpc : ct.ipcState = .blockedOnReply ep (some server))
     (hRO : ct.replyObject = some rid)
     (hSRes : server.isReserved = false)
-    (hG : replyWakesInPlace st c ct rid = true)
+    (hG : replyWakesAnyInPlace st c rid = true)
     (hF : ct.faultWords.isFault = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core

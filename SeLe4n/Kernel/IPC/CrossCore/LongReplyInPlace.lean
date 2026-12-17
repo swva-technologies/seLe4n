@@ -174,6 +174,16 @@ theorem ipcBufferReadsAgree_unlinkReplyWaiter (st : SystemState) (w s : SeLe4n.T
     (fun x => { x with replyWaiterPrevCode := 0, replyWaiterNextCode := 0 })
     (fun _ => ⟨rfl, rfl⟩)).trans (a3.trans (a2.trans a1))
 
+/-- The frame cut writes Replies alone, so no IPC buffer read moves. -/
+theorem ipcBufferReadsAgree_cutReplyFrameOutOrSelfInPlace (X : SystemState)
+    (rid : SeLe4n.ReplyId) : ipcBufferReadsAgree (cutReplyFrameOutOrSelfInPlace X rid) X :=
+  cutReplyFrameOutOrSelfInPlace_induct (P := fun s => ipcBufferReadsAgree s X)
+    (fun s id f h => by
+      rcases storeReplyWith_cases s id f with e | e <;> rw [e]
+      · exact h
+      · exact (ipcBufferReadsAgree_modifyObject s id _ (fun o => by cases o <;> rfl)).trans h)
+    ⟨fun _ => rfl, rfl⟩ rid
+
 theorem ipcBufferReadsAgree_storeReplyRendezvousReady (st : SystemState)
     (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     ipcBufferReadsAgree (storeReplyRendezvousReady st c server rid) st := by
@@ -185,10 +195,12 @@ theorem ipcBufferReadsAgree_storeReplyRendezvousReady (st : SystemState)
   generalize hS2 : enqueueRunnableOnCore S1 (determineTargetCore S1 c) c = S2
   have a2 : ipcBufferReadsAgree S2 S1 :=
     hS2 ▸ ipcBufferReadsAgree_enqueueRunnableOnCore S1 _ c
-  generalize hS3 : S2.modifyObject rid.toObjId replyConsumedObject = S3
+  have a2' := ipcBufferReadsAgree_cutReplyFrameOutOrSelfInPlace S2 rid
+  generalize cutReplyFrameOutOrSelfInPlace S2 rid = S2' at a2'
+  generalize hS3 : S2'.modifyObject rid.toObjId replyConsumedObject = S3
   have a3 : ipcBufferReadsAgree S3 S2 :=
-    hS3 ▸ ipcBufferReadsAgree_modifyObject S2 rid.toObjId replyConsumedObject
-      (fun o => by cases o <;> rfl)
+    (hS3 ▸ ipcBufferReadsAgree_modifyObject S2' rid.toObjId replyConsumedObject
+      (fun o => by cases o <;> rfl)).trans a2'
   have a4 := ipcBufferReadsAgree_updateTcb S3 c (fun t => { t with replyObjectCode := 0 })
     (fun _ => ⟨rfl, rfl⟩)
   exact (ipcBufferReadsAgree_unlinkReplyWaiter _ c server).trans

@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 1031 holds in 515 entries. -/
+/-- 1021 holds in 513 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.append._redArg",
       callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 2 }
@@ -128,10 +128,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.applyReplyDonationOnCore", count := 4 }
   , { kind := "alias", caller := "SeLe4n.Kernel.endpointReplyLongGeneralR",
       callee := "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointReplyOnCoreChecked._redArg",
-      callee := "SeLe4n.Kernel.removeCallerReplyFrameState", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.endpointReplyOnCoreChecked._redArg",
-      callee := "SeLe4n.Model.SystemState.unlinkReplyWaiterImpl", count := 4 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
       callee := "SeLe4n.Kernel.Architecture.clearIcacheMaintenanceCells", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.faultEntry",
@@ -205,7 +201,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.ipcUnwrapCapsLoop",
       callee := "SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.linkMoveNode.spec_1", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.ipcUnwrapCapsLoop",
-      callee := "SeLe4n.Model.SystemState.storeCNodeWith._at_.SeLe4n.Kernel.cspaceMintPerformAtImpl.spec_0", count := 1 }
+      callee := "SeLe4n.Model.SystemState.storeCNodeWithImpl._at_.SeLe4n.Kernel.cspaceMintPerformAtImpl.spec_0", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.irqControlGetPerformAt",
       callee := "SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Kernel.cspaceCopy.spec_3", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.irqControlGetPerformAt",
@@ -917,7 +913,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 6 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
-      callee := "SeLe4n.Kernel.endpointReplyLongGeneralKeepingR", count := 84 }
+      callee := "SeLe4n.Kernel.endpointReplyLongGeneralKeepingR", count := 82 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 3 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
@@ -949,7 +945,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 10 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
-      callee := "SeLe4n.Kernel.endpointReplyCheckedArmRegsKeepingR", count := 21 }
+      callee := "SeLe4n.Kernel.endpointReplyCheckedArmRegsKeepingR", count := 19 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 3 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",

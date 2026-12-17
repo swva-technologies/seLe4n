@@ -234,7 +234,7 @@ theorem faultReplyTransferChecked_inPlaceLong (ctx : LabelingContext) (st : Syst
     (hIpc : ct.ipcState = .blockedOnReply ep (some server))
     (hRO : ct.replyObject = some rid)
     (hSRes : server.isReserved = false)
-    (hG : replyWakesInPlace st c ct rid = true)
+    (hG : replyWakesAnyInPlace st c rid = true)
     (hF : ct.faultWords.isFault = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c

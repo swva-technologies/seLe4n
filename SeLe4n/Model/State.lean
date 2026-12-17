@@ -8179,7 +8179,7 @@ and ASID tables as they are (`storeLeavesIndexAndTypes`), the CNode is rewritten
 in its table slot (`modifyObject`), so on an exclusively owned state neither the
 table, the CNode nor its slot array is copied; otherwise it is the store.  The
 identity when `id` holds no CNode. -/
-@[specialize] def storeCNodeWith (st : SystemState) (id : SeLe4n.ObjId) (f : CNode → CNode) :
+noncomputable def storeCNodeWith (st : SystemState) (id : SeLe4n.ObjId) (f : CNode → CNode) :
     SystemState :=
   match st.objects[id]? with
   | some (.cnode cn) =>
@@ -8189,6 +8189,26 @@ identity when `id` holds no CNode. -/
         | .ok ((), st') => st'
         | .error _ => st
   | _ => st
+
+/-- `storeCNodeWith` as it is compiled: a key holding a CNode always leaves the index
+and the types alone (`storeLeavesIndexAndTypes` reads the object the key
+holds), so the store is the in-slot rewrite and the `storeObject` fallback,
+which would build a record, is never compiled. -/
+@[specialize] def storeCNodeWithImpl (st : SystemState) (id : SeLe4n.ObjId) (f : CNode → CNode) :
+    SystemState :=
+  match st.getObject? id with
+  | some (.cnode _) => st.modifyObject id (mapCNodeObject f)
+  | _ => st
+
+@[csimp] theorem storeCNodeWith_eq_impl : @storeCNodeWith = @storeCNodeWithImpl := by
+  funext st id f
+  unfold storeCNodeWith storeCNodeWithImpl getObject?
+  split
+  · next _ h =>
+    have hL : storeLeavesIndexAndTypes st id .cnode = true := by
+      unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
+    rw [if_pos hL]
+  · rfl
 
 theorem storeObject_cnode_eq_storeCNodeWith {st : SystemState} {id : SeLe4n.ObjId} {cn : CNode}
     (h : st.objects[id]? = some (.cnode cn)) (f : CNode → CNode) :
@@ -8242,7 +8262,7 @@ theorem storeCNodeWith_machine (st : SystemState) (id : SeLe4n.ObjId) (f : CNode
 /-- **The store of `f` of the TCB at `id`, written in its slot**: the TCB form
 of `storeCNodeWith` (`storeObject_tcb_eq_storeTcbWith`).  The identity when `id`
 holds no TCB. -/
-@[specialize] def storeTcbWith (st : SystemState) (id : SeLe4n.ObjId) (f : TCB → TCB) :
+noncomputable def storeTcbWith (st : SystemState) (id : SeLe4n.ObjId) (f : TCB → TCB) :
     SystemState :=
   match st.objects[id]? with
   | some (.tcb t) =>
@@ -8252,6 +8272,26 @@ holds no TCB. -/
         | .ok ((), st') => st'
         | .error _ => st
   | _ => st
+
+/-- `storeTcbWith` as it is compiled: a key holding a TCB always leaves the index
+and the types alone (`storeLeavesIndexAndTypes` reads the object the key
+holds), so the store is the in-slot rewrite and the `storeObject` fallback,
+which would build a record, is never compiled. -/
+@[specialize] def storeTcbWithImpl (st : SystemState) (id : SeLe4n.ObjId) (f : TCB → TCB) :
+    SystemState :=
+  match st.getObject? id with
+  | some (.tcb _) => st.modifyObject id (mapTcbObject f)
+  | _ => st
+
+@[csimp] theorem storeTcbWith_eq_impl : @storeTcbWith = @storeTcbWithImpl := by
+  funext st id f
+  unfold storeTcbWith storeTcbWithImpl getObject?
+  split
+  · next _ h =>
+    have hL : storeLeavesIndexAndTypes st id .tcb = true := by
+      unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
+    rw [if_pos hL]
+  · rfl
 
 theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[id]? = some (.tcb t)) (f : TCB → TCB) :
@@ -8277,7 +8317,7 @@ theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {
 /-- **The store of `f` of the Reply at `id`, written in its slot**: the Reply
 form of `storeCNodeWith` (`storeObject_reply_eq_storeReplyWith`).  The identity
 when `id` holds no Reply. -/
-@[specialize] def storeReplyWith (st : SystemState) (id : SeLe4n.ObjId) (f : SeLe4n.Kernel.Reply → SeLe4n.Kernel.Reply) :
+noncomputable def storeReplyWith (st : SystemState) (id : SeLe4n.ObjId) (f : SeLe4n.Kernel.Reply → SeLe4n.Kernel.Reply) :
     SystemState :=
   match st.objects[id]? with
   | some (.reply r) =>
@@ -8303,6 +8343,26 @@ theorem storeObject_reply_eq_storeReplyWith {st : SystemState} {id : SeLe4n.ObjI
     rfl
   · obtain ⟨st', hS⟩ := storeObject_isOk st id (.reply (f r))
     rw [hS]
+
+/-- `storeReplyWith` as it is compiled: a key holding a Reply always leaves
+the index and the types alone (`storeLeavesIndexAndTypes` reads the object
+the key holds), so the store is the in-slot rewrite and the `storeObject`
+fallback, which would build a record, is never compiled. -/
+@[specialize] def storeReplyWithImpl (st : SystemState) (id : SeLe4n.ObjId)
+    (f : SeLe4n.Kernel.Reply → SeLe4n.Kernel.Reply) : SystemState :=
+  match st.getObject? id with
+  | some (.reply _) => st.modifyObject id (mapReplyObject f)
+  | _ => st
+
+@[csimp] theorem storeReplyWith_eq_impl : @storeReplyWith = @storeReplyWithImpl := by
+  funext st id f
+  unfold storeReplyWith storeReplyWithImpl getObject?
+  split
+  · next r h =>
+    have hL : storeLeavesIndexAndTypes st id .reply = true := by
+      unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
+    rw [if_pos hL]
+  · rfl
 
 /-- **`recordReplyStasher` written in its slot**: the Reply's stasher word set
 by `storeReplyWith`, so a stash builds no Reply record. -/
@@ -8635,7 +8695,7 @@ theorem withAsidEntry_asidLookup_ne {st : SystemState} {a b : SeLe4n.ASID} (w : 
 /-- WS-ZA ZA5.4: **the store of `f` of the frame at `id`, written in its slot** —
 `storeCNodeWith` for a frame (`storeObject_frame_eq_storeFrameWith`).  The
 identity when `id` holds no frame. -/
-@[specialize] def storeFrameWith (st : SystemState) (id : SeLe4n.ObjId)
+noncomputable def storeFrameWith (st : SystemState) (id : SeLe4n.ObjId)
     (f : FrameObject → FrameObject) : SystemState :=
   match st.objects[id]? with
   | some (.frame fr) =>
@@ -8645,6 +8705,26 @@ identity when `id` holds no frame. -/
         | .ok ((), st') => st'
         | .error _ => st
   | _ => st
+
+/-- `storeFrameWith` as it is compiled: a key holding a FrameObject always leaves the index
+and the types alone (`storeLeavesIndexAndTypes` reads the object the key
+holds), so the store is the in-slot rewrite and the `storeObject` fallback,
+which would build a record, is never compiled. -/
+@[specialize] def storeFrameWithImpl (st : SystemState) (id : SeLe4n.ObjId)
+    (f : FrameObject → FrameObject) : SystemState :=
+  match st.getObject? id with
+  | some (.frame _) => st.modifyObject id (mapFrameObject f)
+  | _ => st
+
+@[csimp] theorem storeFrameWith_eq_impl : @storeFrameWith = @storeFrameWithImpl := by
+  funext st id f
+  unfold storeFrameWith storeFrameWithImpl getObject?
+  split
+  · next _ h =>
+    have hL : storeLeavesIndexAndTypes st id .frame = true := by
+      unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
+    rw [if_pos hL]
+  · rfl
 
 theorem storeObject_frame_eq_storeFrameWith {st : SystemState} {id : SeLe4n.ObjId}
     {fr : FrameObject} (h : st.objects[id]? = some (.frame fr)) (f : FrameObject → FrameObject) :
@@ -8724,7 +8804,7 @@ theorem storePageTableWith_objects {st : SystemState} {id : SeLe4n.ObjId} {t : P
 slot** — `storePageTableWith` for an untyped
 (`storeObject_untyped_eq_storeUntypedWith`).  The identity when `id` holds no
 untyped. -/
-@[specialize] def storeUntypedWith (st : SystemState) (id : SeLe4n.ObjId)
+noncomputable def storeUntypedWith (st : SystemState) (id : SeLe4n.ObjId)
     (f : UntypedObject → UntypedObject) : SystemState :=
   match st.objects[id]? with
   | some (.untyped u) =>
@@ -8734,6 +8814,26 @@ untyped. -/
         | .ok ((), st') => st'
         | .error _ => st
   | _ => st
+
+/-- `storeUntypedWith` as it is compiled: a key holding a UntypedObject always leaves the index
+and the types alone (`storeLeavesIndexAndTypes` reads the object the key
+holds), so the store is the in-slot rewrite and the `storeObject` fallback,
+which would build a record, is never compiled. -/
+@[specialize] def storeUntypedWithImpl (st : SystemState) (id : SeLe4n.ObjId)
+    (f : UntypedObject → UntypedObject) : SystemState :=
+  match st.getObject? id with
+  | some (.untyped _) => st.modifyObject id (mapUntypedObject f)
+  | _ => st
+
+@[csimp] theorem storeUntypedWith_eq_impl : @storeUntypedWith = @storeUntypedWithImpl := by
+  funext st id f
+  unfold storeUntypedWith storeUntypedWithImpl getObject?
+  split
+  · next _ h =>
+    have hL : storeLeavesIndexAndTypes st id .untyped = true := by
+      unfold storeLeavesIndexAndTypes storeKeepsKind; rw [h]; rfl
+    rw [if_pos hL]
+  · rfl
 
 theorem storeObject_untyped_eq_storeUntypedWith {st : SystemState} {id : SeLe4n.ObjId}
     {u : UntypedObject} (h : st.objects[id]? = some (.untyped u))

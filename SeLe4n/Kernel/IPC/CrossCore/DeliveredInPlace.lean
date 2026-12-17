@@ -208,7 +208,7 @@ theorem stageWokenDelivery_performCallRendezvous (st : SystemState) (endpointId 
     (rid : SeLe4n.ReplyId) : SystemState :=
   let s1 := st.updateTcb c receiverReady
   let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c
-  (s2.modifyObject rid.toObjId replyConsumedObject).updateTcb c
+  ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId replyConsumedObject).updateTcb c
     (fun t => { t with replyObjectCode := 0 })
 
 /-- `storeReplyRendezvous` with the caller woken holding no message. -/
@@ -230,6 +230,8 @@ theorem storeReplyRendezvous_eq_hold (st : SystemState) (c server : SeLe4n.Threa
   generalize st.updateTcb c receiverReady = s1 at hHold
   rw [hHold, determineTargetCore_msg, enqueueRunnableOnCore_msg _ _ _ _ _ _ _]
   generalize enqueueRunnableOnCore s1 (determineTargetCore s1 c) c = s2
+  rw [cutReplyFrameOutOrSelfInPlace_mapTcbInPlace]
+  generalize cutReplyFrameOutOrSelfInPlace s2 rid = s2
   rw [modifyObject_msg _ _ _ _ _ _ (fun o => by cases o <;> rfl)]
   generalize s2.modifyObject rid.toObjId replyConsumedObject = s3
   rw [updateTcb_msg _ _ _ _ _ _ _ ?_, unlinkReplyWaiter_msg]
@@ -251,6 +253,8 @@ theorem storeReplyLeg_eq_hold (st : SystemState) (c : SeLe4n.ThreadId)
   generalize st.updateTcb c receiverReady = s1 at hHold
   rw [hHold, determineTargetCore_msg, enqueueRunnableOnCore_msg _ _ _ _ _ _ _]
   generalize enqueueRunnableOnCore s1 (determineTargetCore s1 c) c = s2
+  rw [cutReplyFrameOutOrSelfInPlace_mapTcbInPlace]
+  generalize cutReplyFrameOutOrSelfInPlace s2 rid = s2
   rw [modifyObject_msg _ _ _ _ _ _ (fun o => by cases o <;> rfl)]
   generalize s2.modifyObject rid.toObjId replyConsumedObject = s3
   rw [updateTcb_msg _ _ _ _ _ _ _ ?_]

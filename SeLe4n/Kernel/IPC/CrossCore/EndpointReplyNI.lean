@@ -79,9 +79,8 @@ theorem endpointReplyOnCore_reply_path_NI
   -- PR #827 #3 fold: case on the woken caller's reply link.
   cases hRO : tcb.replyObject with
   | none =>
-    rw [endpointReplyOnCore_reply_eq replier target msg executingCore st st' tcb ep expected
-          hSz1 hLk hIpc hStore hRO]
-    exact (unlinkReplyWaiter_preserves_projection ctx observer _ target expected).trans hChain
+    rw [endpointReplyOnCore_noReplyObject_refused replier target msg executingCore st tcb ep
+          (some expected) hSz1 hLk hIpc hRO]
   | some rid =>
     obtain ⟨stC, hCons, hEq⟩ := endpointReplyOnCore_reply_eq_linked replier target msg
       executingCore st st' tcb ep expected rid hSz1 hLk hIpc hStore hRO
@@ -149,9 +148,8 @@ theorem endpointReplyOnCore_reply_path_NI_smp
   -- PR #827 #3 fold: case on the woken caller's reply link.
   cases hRO : tcb.replyObject with
   | none =>
-    rw [endpointReplyOnCore_reply_eq replier target msg executingCore st st' tcb ep expected
-          hSz1 hLk hIpc hStore hRO]
-    exact (unlinkReplyWaiter_preserves_projectionOnCore ctx observer _ target expected c).trans hChain
+    rw [endpointReplyOnCore_noReplyObject_refused replier target msg executingCore st tcb ep
+          (some expected) hSz1 hLk hIpc hRO]
   | some rid =>
     obtain ⟨stC, hCons, hEq⟩ := endpointReplyOnCore_reply_eq_linked replier target msg
       executingCore st st' tcb ep expected rid hSz1 hLk hIpc hStore hRO

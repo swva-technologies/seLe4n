@@ -232,7 +232,8 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
     (hP : popDonationSettledInPlace (storeReplyRendezvous st c tid rid msg) c tid scId home = P)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
-    (hRp : st.objects[rid.toObjId]? = some (.reply rp)) (hNext : rp.next = some (.head scId))
+    (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid) (hNext : rp.next = some (.head scId))
     (hScO : st.objects[scId.toObjId]? = some (.schedContext sc)) (hHead : sc.scReply = some rid)
     (hBelow : ∀ b, rp.prev = some b → b ≠ rid)
     (hNe : tid ≠ c)
@@ -298,11 +299,11 @@ theorem popDonationSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.
   have hKS := storeReplyRendezvousReady_keepsSendCaps st c tid rid
   rw [storeReplyRendezvous_eq_hold _ _ _ _ _] at hP
   generalize hS1 : storeReplyRendezvousReady st c tid rid = S1 at hKS hP
-  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c tid rid ct hTc hFC x hx hy
+  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c tid rid ct hTc hFC hU x hx hy
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyRendezvousReady_keepsFinds st c tid rid hFC
   obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyRendezvousReady_caller st c tid rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyRendezvousReady_reply st c tid rid ct rp hTc hFC hRp hRc
+    hS1 ▸ storeReplyRendezvousReady_reply st c tid rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hP
   have hHold : ∀ x, x ≠ c.toObjId → T.objects[x]? = S1.objects[x]? := fun x hx => by
     rw [← hTdef, SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
@@ -672,6 +673,7 @@ theorem storeReplyRendezvous_callTakeGuard (st : SystemState) (c tid : SeLe4n.Th
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid)
     (hNx : rp.next = none)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
     (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
@@ -711,14 +713,14 @@ theorem storeReplyRendezvous_callTakeGuard (st : SystemState) (c tid : SeLe4n.Th
   have hKS := storeReplyRendezvousReady_keepsSendCaps st c tid rid
   rw [storeReplyRendezvous_eq_hold _ _ _ _ _]
   generalize hS1 : storeReplyRendezvousReady st c tid rid = S1 at hKS
-  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c tid rid ct hTc hFC x hx hy
+  have hAg := fun x hx hy => hS1 ▸ storeReplyRendezvousReady_agree st c tid rid ct hTc hFC hU x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyRendezvousReady_keepsFinds st c tid rid hFC
   obtain ⟨tc1, htc1, -⟩ := hS1 ▸ storeReplyRendezvousReady_caller st c tid rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyRendezvousReady_reply st c tid rid ct rp hTc hFC hRp hRc
+    hS1 ▸ storeReplyRendezvousReady_reply st c tid rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hHold ⊢
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
@@ -900,6 +902,7 @@ theorem storeReplyRendezvous_callDonationGuard (st : SystemState) (c tid : SeLe4
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid)
     (hNx : rp.next = none)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
     (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
@@ -931,7 +934,7 @@ theorem storeReplyRendezvous_callDonationGuard (st : SystemState) (c tid : SeLe4
   simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hRT
   obtain ⟨hRt0, hCtx⟩ := hRT
   obtain ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, hB1, hF1⟩ :=
-    storeReplyRendezvous_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
+    storeReplyRendezvous_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hU hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
   refine ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx hCtx, rt1, hRt1, ?_⟩
   rcases hRt0 with h0 | hf
   · exact Or.inl (hB1.trans h0)
@@ -1089,6 +1092,7 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid)
     (hNx : rp.next = none)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
     (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
@@ -1128,14 +1132,14 @@ theorem storeReplyLeg_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hKS := storeReplyLegReady_keepsSendCaps st c rid
   rw [storeReplyLeg_eq_hold _ _ _ _]
   generalize hS1 : storeReplyLegReady st c rid = S1 at hKS
-  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC x hx hy
+  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hU x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
   obtain ⟨tc1, htc1, -⟩ := hS1 ▸ storeReplyLegReady_callerView st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc
+    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hU
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T at hHold ⊢
   have hView : ∀ x, x ≠ c.toObjId → x ≠ rid.toObjId →
       (T.objects[x]?).map KernelObject.withoutRunLinks =
@@ -1317,6 +1321,7 @@ theorem storeReplyLeg_callDonationGuard (st : SystemState) (c tid : SeLe4n.Threa
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hFC : st.objects.findsKey c.toObjId = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
+    (hU : replyFrameUncut st rid)
     (hNx : rp.next = none)
     (hLR : storeLeavesIndexAndTypes st rid.toObjId .reply = true)
     (hFR : st.objects.findsKey rid.toObjId = true) (hRid : rid ≠ ⟨0⟩)
@@ -1348,7 +1353,7 @@ theorem storeReplyLeg_callDonationGuard (st : SystemState) (c tid : SeLe4n.Threa
   simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hRT
   obtain ⟨hRt0, hCtx⟩ := hRT
   obtain ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx, rt1, hRt1, hB1, hF1⟩ :=
-    storeReplyLeg_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
+    storeReplyLeg_callTakeGuard st c tid rid msg ct rp epId ep s sTcb hT hFC hRp hU hNx hLR hFR hRid hE hS hSC hNe rt hRtT hTk
   refine ⟨hE1, sTcb1, hS1, hK, hB, hDs, hDt, hTk1, hCx hCtx, rt1, hRt1, ?_⟩
   rcases hRt0 with h0 | hf
   · exact Or.inl (hB1.trans h0)

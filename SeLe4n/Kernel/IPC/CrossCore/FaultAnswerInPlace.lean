@@ -74,7 +74,7 @@ the one constant cell (`storeFaultReplyLeg_eq`). -/
     (rid : SeLe4n.ReplyId) : SystemState :=
   let s1 := st.updateTcb c faultReplyReceiverTcb
   let s2 := enqueueRunnableOnCore s1 (determineTargetCore s1 c) c
-  (s2.modifyObject rid.toObjId replyConsumedObject).updateTcb c
+  ((cutReplyFrameOutOrSelfInPlace s2 rid).modifyObject rid.toObjId replyConsumedObject).updateTcb c
     (fun t => { t with replyObjectCode := 0 })
 
 theorem storeFaultReplyLeg_eq (st : SystemState) (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :

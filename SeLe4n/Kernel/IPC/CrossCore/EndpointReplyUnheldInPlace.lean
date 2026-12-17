@@ -32,11 +32,13 @@ touch only links.** -/
 theorem storeReplyLegReady_agree (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB)
     (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
+    (hU : replyFrameUncut st rid)
     (x : SeLe4n.ObjId) (hxc : x ≠ c.toObjId) (hxr : x ≠ rid.toObjId) :
     ((storeReplyLegReady st c rid).objects[x]?).map KernelObject.withoutRunLinks =
       (st.objects[x]?).map KernelObject.withoutRunLinks := by
   unfold storeReplyLegReady
   dsimp only
+  rw [replyLegCut_id st c ct receiverReady rid hT hFC (by simp [receiverReady]) hU]
   have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self, hT]
     rfl
@@ -63,16 +65,19 @@ theorem storeReplyLegReady_keepsFinds (st : SystemState) (c : SeLe4n.ThreadId)
   rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
   refine (show SystemState.objectsKeepFinds _ _ from
     fun _ => ObjectStore.findsKey_mapValueAt _ _ _ _).trans ?_
+  refine (cutReplyFrameOutOrSelfInPlace_keepsFinds _ _).trans ?_
   exact (enqueueRunnableOnCore_keepsFinds _ _ c ((hK1 _).trans hFC)).trans hK1
 
 /-- The reply leg's writes leave its reply object consumed. -/
 theorem storeReplyLegReady_reply (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (ct : TCB) (rp : Reply)
     (hT : st.getTcb? c = some ct) (hFC : st.objects.findsKey c.toObjId = true)
-    (hRp : st.objects[rid.toObjId]? = some (.reply rp)) (hNe : rid.toObjId ≠ c.toObjId) :
+    (hRp : st.objects[rid.toObjId]? = some (.reply rp)) (hNe : rid.toObjId ≠ c.toObjId)
+    (hU : replyFrameUncut st rid) :
     (storeReplyLegReady st c rid).objects[rid.toObjId]? = some (.reply rp.consumed) := by
   unfold storeReplyLegReady
   dsimp only
+  rw [replyLegCut_id st c ct receiverReady rid hT hFC (by simp [receiverReady]) hU]
   have hT1 : (st.updateTcb c receiverReady).getTcb? c = some (receiverReady ct) := by
     rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.mapTcbInPlace_getTcb?_self, hT]
     rfl
@@ -106,11 +111,12 @@ theorem storeReplyLegReady_callerView (st : SystemState) (c : SeLe4n.ThreadId)
     (determineTargetCore (st.updateTcb c receiverReady) c) c (receiverReady ct) hT1
       (by simp [receiverReady]) hF1
   obtain ⟨t2, h2, e2⟩ := hA2.get_tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT1)
-  have h3 : ((enqueueRunnableOnCore (st.updateTcb c receiverReady)
-      (determineTargetCore (st.updateTcb c receiverReady) c) c).modifyObject rid.toObjId
+  have h3 : ((cutReplyFrameOutOrSelfInPlace (enqueueRunnableOnCore (st.updateTcb c receiverReady)
+      (determineTargetCore (st.updateTcb c receiverReady) c) c) rid).modifyObject rid.toObjId
         replyConsumedObject).getTcb? c = some t2 :=
     (SystemState.getTcb?_eq_some_iff _ _ _).mpr
-      (by rw [objects_modifyObject_ne _ _ _ _ (fun e => hNe e.symm)]; exact h2)
+      (by rw [objects_modifyObject_ne _ _ _ _ (fun e => hNe e.symm),
+            cutReplyFrameOutOrSelfInPlace_objects_of_not_reply (by rw [h2]; simp) rid]; exact h2)
   refine ⟨{ t2 with replyObjectCode := 0 }, ?_, ?_⟩
   · rw [SystemState.updateTcb_eq_mapTcbInPlace _ c (fun t => { t with replyObjectCode := 0 })]
     exact (SystemState.getTcb?_eq_some_iff _ _ _).mp
@@ -414,14 +420,15 @@ theorem replyUnheldPopsInPlace_pop (st : SystemState) (c : SeLe4n.ThreadId)
   -- The state after the reply leg, against the pre-state.
   have hRc : rid.toObjId ≠ c.toObjId := fun e => by rw [e, hT] at hRp; cases hRp
   generalize hS1 : storeReplyLegReady st c rid = S1
-  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC x hx hy
+  have hUc : replyFrameUncut st rid := replyFrameUncut_of_head hRp hN
+  have hAg := fun x hx hy => hS1 ▸ storeReplyLegReady_agree st c rid ct hTc hFC hUc x hx hy
   have hHold : ∀ x, x ≠ c.toObjId →
       (S1.mapTcbInPlace c (holdMessage msg)).objects[x]? = S1.objects[x]? := fun x hx => by
     rw [SystemState.objects_mapTcbInPlace, if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
   have hK : S1.objectsKeepFinds st := hS1 ▸ storeReplyLegReady_keepsFinds st c rid hFC
   obtain ⟨tc1, htc1, hc1⟩ := hS1 ▸ storeReplyLegReady_callerView st c rid ct hTc hFC hRc
   have hR1 : S1.objects[rid.toObjId]? = some (.reply rp.consumed) :=
-    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc
+    hS1 ▸ storeReplyLegReady_reply st c rid ct rp hTc hFC hRp hRc hUc
   generalize hTdef : S1.mapTcbInPlace c (holdMessage msg) = T
   have hTC : T.objects[c.toObjId]? = some (.tcb (holdMessage msg tc1)) := by
     rw [← hTdef, SystemState.objects_mapTcbInPlace, if_pos (beq_self_eq_true _), htc1]; rfl
