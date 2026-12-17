@@ -1,3 +1,19 @@
+## v0.37.164 — Faster testing: the liveness gate scans only what can change its verdict
+
+Every gate still runs on the final tree, and the gate's report is
+byte-identical.
+
+- **The theorem-liveness gate scans only what can change its verdict.** Its
+  first pass elaborated 515 of 553 modules, almost all only to confirm
+  `.ilean` candidates into constants that were already live. It now scans a
+  module for `example`s only where its source contains the word, and the
+  on-demand pass confirms every candidate into a constant no code root
+  reaches yet (it was limited to theorems, so a candidate into a definition
+  was confirmed only when its module happened to be scanned for examples).
+  `buildGraph` works out each referenced name's owner once instead of once
+  per reference (63 s → 10 s). 517 scans → 101; the `--print` report is
+  byte-identical; the gate goes from 168 s to 62 s locally (215 s in CI).
+
 ## v0.37.163 — Faster testing: one build, censuses walk once, lanes reuse the build
 
 Every gate still runs on the final tree. The one kernel change is to the
