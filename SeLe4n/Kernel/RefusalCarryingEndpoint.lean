@@ -4735,10 +4735,15 @@ failing makes, takes the general arm. -/
         | some rp0 =>
             match rp0.caller with
             | some c =>
+                if !securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
+                  .error (.replyCapInvalid, st) else
                 match st.getTcb? c with
                 | some ct =>
                     match ct.ipcState with
                     | .blockedOnReply _ (some server) =>
+                        if server.isReserved then
+                          .error ((if c.isReserved then .objectNotFound else .invalidArgument 0),
+                            st) else
                         match ct.replyObject with
                         | some rid =>
                             if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
@@ -4831,12 +4836,11 @@ failing makes, takes the general arm. -/
                               executingCore cap keep st
                         | none => endpointReplyLongGeneralR ctx rf len extraCaps label tid
                             executingCore cap keep st
-                    | _ => endpointReplyLongGeneralR ctx rf len extraCaps label tid
-                        executingCore cap keep st
-                | none => endpointReplyLongGeneralR ctx rf len extraCaps label tid
-                    executingCore cap keep st
-            | none => endpointReplyLongGeneralR ctx rf len extraCaps label tid executingCore cap keep st
-        | none => endpointReplyLongGeneralR ctx rf len extraCaps label tid executingCore cap keep st
+                    | _ =>
+                        .error ((if c.isReserved then .objectNotFound else .replyCapInvalid), st)
+                | none => .error (.objectNotFound, st)
+            | none => .error (.replyCapInvalid, st)
+        | none => .error (.replyCapInvalid, st)
     | _ => .error (.invalidCapability 0, st)
 
 theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
@@ -4881,10 +4885,24 @@ theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
         have hAns : replyAnsweredCaller? st rid0 = some c := by
           rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
         split
+        · next hNF =>
+          simp only [Bool.not_eq_true'] at hNF
+          simp only [endpointReplyLongGeneralR, endpointReplyCheckedArmGeneralR, hTgt, hAns, hNF,
+            Bool.false_eq_true, ↓reduceIte]
+        rename_i hNF
+        have hFlowT : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true := by
+          simpa using hNF
+        split
         · next ct hT =>
           have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
           split
           · next ep server hIpc =>
+            split
+            · next hSR =>
+              simp only [endpointReplyLongGeneralR, endpointReplyCheckedArmGeneralR, hTgt, hAns,
+                hFlowT, ↓reduceIte]
+              rw [replyTransferOnCoreChecked_serverReserved ctx tid c _ _ _ _ _ st keep ct ep server
+                hFlowT hT hIpc hSR]
             split
             · next rid hRO =>
               split
@@ -4991,10 +5009,28 @@ theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
                     · rfl
                 · rfl
             · rfl
-          · rfl
-        · rfl
-      · rfl
-    · rfl
+          · next hIpcS hIpcO =>
+            simp only [endpointReplyLongGeneralR, endpointReplyCheckedArmGeneralR, hTgt, hAns,
+              hFlowT, ↓reduceIte]
+            rw [replyTransferOnCoreChecked_notWaiting ctx tid c _ _ _ _ _ st keep hFlowT
+              (fun ct' hT' e s hB => by
+                rw [hT] at hT'; cases hT'
+                cases s with
+                | none => exact hIpcO e hB
+                | some srv => exact hIpcS e srv hB)]
+            simp only [hT]
+        · next hT =>
+          simp only [endpointReplyLongGeneralR, endpointReplyCheckedArmGeneralR, hTgt, hAns,
+            hFlowT, ↓reduceIte]
+          rw [replyTransferOnCoreChecked_notWaiting ctx tid c _ _ _ _ _ st keep hFlowT
+            (fun ct' hT' => by rw [hT] at hT'; cases hT')]
+          simp only [hT]
+      · next hC =>
+        simp only [endpointReplyLongGeneralR, endpointReplyCheckedArmGeneralR, hTgt,
+          replyAnsweredCaller?, hR0, Option.bind_some, hC]
+    · next hR0 =>
+      simp only [endpointReplyLongGeneralR, endpointReplyCheckedArmGeneralR, hTgt,
+        replyAnsweredCaller?, hR0, Option.bind_none]
   · next hTgt =>
     unfold endpointReplyLongGeneralR endpointReplyCheckedArmGeneralR
     split
