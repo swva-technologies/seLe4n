@@ -336,7 +336,7 @@ theorem replyTransferChecked_donatedCaps_inPlace (ctx : LabelingContext) (st : S
   rw [storeReplyRendezvous_eq_hold _ _ _ _ _,
     hDon keep core cv (SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv)]
   simp only []
-  rw [replyDonationPopInPlace_msg c id _ id _ c server scId _ hNe keep core,
+  rw [replyDonationPopInPlace_msg c id _ id _ c server scId _ keep core,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
   unfold replyTransferCaps
   rw [replyCapRequest_of_routedReply st replier stcb capAddr mi hS hR, hTgt]

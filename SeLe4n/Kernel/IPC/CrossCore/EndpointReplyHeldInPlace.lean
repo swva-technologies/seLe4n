@@ -30,18 +30,16 @@ context and the two replies' links. -/
 theorem keepDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
     (π : Nat → Nat) (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (hH : r ≠ holder) :
+    (scId : SeLe4n.SchedContextId) :
     keepDonatedSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) holder scId =
       (keepDonatedSchedContextInPlace st holder scId).mapTcbInPlace r
         (TCB.withMessageSlots ρ μ π) := by
   have hPop : ∀ x : Reply, popOuterCode (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) x =
       popOuterCode st x := by
     intro x; unfold popOuterCode; simp only [SystemState.getReply?_mapTcbInPlace]
-  have hTH : (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).getTcb? holder = st.getTcb? holder := by
-    rw [SystemState.getTcb?_mapTcbInPlace, if_neg hH]
   unfold keepDonatedSchedContextInPlace
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
-    hPop, hTH]
+    hPop]
   cases st.getSchedContext? scId with
   | none => rfl
   | some sc =>
@@ -54,24 +52,30 @@ theorem keepDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
       | none => rfl
       | some rr =>
         try dsimp only
-        cases st.getTcb? holder with
-        | none => rfl
-        | some ht =>
+        rcases getTcb?_msg_cases r ρ μ π st holder with h | ⟨_, h⟩ <;> rw [h] <;>
+          cases st.getTcb? holder <;> (try simp only [Option.map_none]) <;>
+          try (with_reducible rfl)
+        all_goals
+          try simp only [Option.map_some]
+        all_goals
           try dsimp only
+        all_goals
           cases rr.prev with
           | none =>
             try dsimp only
             rw [updateSchedContext_msg r ρ μ π _ _ _,
               modifyObject_msg r ρ μ _ _ _
                 (fun o => by cases o <;> rfl),
-              updateTcb_msg r ρ μ π _ holder _ (fun h => absurd h hH.symm)]
+              updateTcb_msg r ρ μ π _ holder _ ?_]
+            all_goals (repeat (first | rfl | (intro _ _; rfl)))
           | some b =>
             try dsimp only
             rw [updateSchedContext_msg r ρ μ π _ _ _,
               modifyObject_msg r ρ μ _ _ _
                 (fun o => by cases o <;> rfl),
               modifyObject_msg r ρ μ _ _ _ (fun o => by cases o <;> rfl),
-              updateTcb_msg r ρ μ π _ holder _ (fun h => absurd h hH.symm)]
+              updateTcb_msg r ρ μ π _ holder _ ?_]
+            all_goals (repeat (first | rfl | (intro _ _; rfl)))
 
 /-- **The held pop writes only what a pop writes**, each in its slot. -/
 theorem keepDonatedSchedContextInPlace_popFrame (st : SystemState) (holder : SeLe4n.ThreadId)
@@ -580,7 +584,7 @@ theorem replyTransferChecked_held_inPlace (ctx : LabelingContext) (st : SystemSt
   simp only []
   unfold performReplyHeldDelivered
   subst hMsg
-  rw [keepDonatedSchedContextInPlace_msg c id _ id _ server scId hNe,
+  rw [keepDonatedSchedContextInPlace_msg c id _ id _ server scId,
     Architecture.regMessageFrameW_eq, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz4),

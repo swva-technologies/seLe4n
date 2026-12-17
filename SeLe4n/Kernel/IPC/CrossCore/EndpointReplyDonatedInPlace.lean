@@ -157,7 +157,7 @@ theorem replyRecvPopDonation_eq_inPlace (S : SystemState) (rid : SeLe4n.ReplyId)
 theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
     (π : Nat → Nat) (st : SystemState) (holder owner : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (hH : r ≠ holder) :
+    (scId : SeLe4n.SchedContextId) :
     returnDonatedSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) holder owner
         scId =
       (returnDonatedSchedContextInPlace st holder owner scId).mapTcbInPlace r
@@ -168,9 +168,6 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
   unfold returnDonatedSchedContextInPlace
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
     hasSufficientBudget_msg, hPop]
-  have hTH : (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).getTcb? holder = st.getTcb? holder := by
-    rw [SystemState.getTcb?_mapTcbInPlace, if_neg hH]
-  rw [hTH]
   cases st.getSchedContext? scId with
   | none => rfl
   | some sc =>
@@ -187,13 +184,16 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
           cases st.getTcb? owner <;> (try simp only [Option.map_none]) <;>
           try (with_reducible rfl)
         all_goals
-          cases st.getTcb? holder with
-          | none => rfl
-          | some ht =>
+          rcases getTcb?_msg_cases r ρ μ π st holder with h | ⟨_, h⟩ <;> rw [h] <;>
+          cases st.getTcb? holder <;> (try simp only [Option.map_none]) <;>
+          try (with_reducible rfl)
+        all_goals
             try simp only [Option.map_some, TCB.withMessageSlots_boostedPriority,
               TCB.withMessageSlots_domain, deadline_withMessageSlots,
               hasSufficientBudget_withMessageSlots]
+        all_goals
             try dsimp only
+        all_goals
             cases rr.prev with
             | none =>
               try dsimp only
@@ -201,7 +201,7 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
                 modifyObject_msg r ρ μ _ _ _
                   (fun o => by cases o <;> rfl),
                 updateTcb_msg r ρ μ π _ owner _ ?_,
-                updateTcb_msg r ρ μ π _ holder _ (fun h => absurd h hH.symm),
+                updateTcb_msg r ρ μ π _ holder _ ?_,
                 markCandidacyGainFor_msg, markKeyChangeParts_msg, markCandidacyGainFor_msg,
                 markKeyChangeParts_msg]
               all_goals (repeat (first | (intro _ _; rfl)))
@@ -212,7 +212,7 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
                   (fun o => by cases o <;> rfl),
                 modifyObject_msg r ρ μ _ _ _ (fun o => by cases o <;> rfl),
                 updateTcb_msg r ρ μ π _ owner _ ?_,
-                updateTcb_msg r ρ μ π _ holder _ (fun h => absurd h hH.symm),
+                updateTcb_msg r ρ μ π _ holder _ ?_,
                 markCandidacyGainFor_msg, markKeyChangeParts_msg, markCandidacyGainFor_msg,
                 markKeyChangeParts_msg]
               all_goals (repeat (first | (intro _ _; rfl)))
@@ -298,26 +298,25 @@ the holder. -/
 theorem popDonationSettledInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
     (π : Nat → Nat) (st : SystemState) (c holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (home : CoreId)
-    (hH : r ≠ holder) :
+    (scId : SeLe4n.SchedContextId) (home : CoreId) :
     popDonationSettledInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c holder scId home =
       (popDonationSettledInPlace st c holder scId home).mapTcbInPlace r
         (TCB.withMessageSlots ρ μ π) := by
   unfold popDonationSettledInPlace
-  rw [returnDonatedSchedContextInPlace_msg r ρ μ π st holder c scId hH,
+  rw [returnDonatedSchedContextInPlace_msg r ρ μ π st holder c scId,
     settleReturnedContext_msg]
 
 theorem replyDonationPopInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
     (π : Nat → Nat) (st : SystemState) (c holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (home : CoreId)
-    (hH : r ≠ holder) (keep : Bool := false) (core : CoreId := bootCoreId) :
+    (keep : Bool := false) (core : CoreId := bootCoreId) :
     replyDonationPopInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c holder scId home
         keep core =
       (replyDonationPopInPlace st c holder scId home keep core).mapTcbInPlace r
         (TCB.withMessageSlots ρ μ π) := by
   unfold replyDonationPopInPlace
-  rw [popDonationSettledInPlace_msg r ρ μ π st c holder scId home hH,
+  rw [popDonationSettledInPlace_msg r ρ μ π st c holder scId home,
     descheduleReturnedHolder_msg]
 
 end DonationPop
@@ -709,7 +708,7 @@ theorem replyTransferChecked_donated_inPlace (ctx : LabelingContext) (st : Syste
   simp only []
   unfold performReplyDonatedDelivered
   subst hMsg
-  rw [replyDonationPopInPlace_msg c id _ id _ c server scId _ hNe keep core,
+  rw [replyDonationPopInPlace_msg c id _ id _ c server scId _ keep core,
     Architecture.regMessageFrameW_eq, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
     stageDeliveredMessage_holdMessage _ _ _
       (by rw [Architecture.regMessageBody_size]; exact hSz4),

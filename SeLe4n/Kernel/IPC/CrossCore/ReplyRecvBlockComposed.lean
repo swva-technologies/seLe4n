@@ -1962,18 +1962,17 @@ theorem ipcBufferReadsAgree_legReady (arm : ReplyRecvArm) (st : SystemState)
   · exact ipcBufferReadsAgree_storeReplyRendezvousReady _ _ _ _
   · exact ipcBufferReadsAgree_storeReplyLegReady _ _ _
 
-/-- **The pop commutes with a message write to any thread but the server**. -/
+/-- **The pop commutes with a message write to any thread.** -/
 theorem pop_msg (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} {home : CoreId} (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (X : SystemState) (c tid : SeLe4n.ThreadId)
-    (hR : r ≠ tid) :
+    (π : Nat → Nat) (X : SystemState) (c tid : SeLe4n.ThreadId) :
     arm.pop (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c tid scId home =
       (arm.pop X c tid scId home).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   cases arm with
   | rendezvous => rfl
-  | donated => exact popDonationSettledInPlace_msg r ρ μ π X c tid scId home hR
-  | held => exact keepDonatedSchedContextInPlace_msg r ρ μ π X tid scId hR
+  | donated => exact popDonationSettledInPlace_msg r ρ μ π X c tid scId home
+  | held => exact keepDonatedSchedContextInPlace_msg r ρ μ π X tid scId
   | unheld =>
     show SchedContextOps.settleReturnedContext _ home scId = _
     rw [returnUnheldSchedContextInPlace_msg r ρ μ π X c scId, settleReturnedContext_msg]
@@ -2220,8 +2219,7 @@ theorem ReplyRecvArm.tail_pop_leg (arm : ReplyRecvArm)
     (tailCode : Nat) (core : CoreId) (hNe : tid ≠ c) :
     arm.tail (arm.pop (arm.leg st c tid rid msg) c tid scId home) tid rid epId tailCode core =
       (arm.ready st c tid rid scId home epId tailCode core).mapTcbInPlace c (holdMessage msg) := by
-  rw [arm.leg_eq_hold st c tid rid msg, arm.pop_msg (scId := scId) (home := home) c id (fun _ => some msg) id _ c tid
-      (fun e => hNe e.symm),
+  rw [arm.leg_eq_hold st c tid rid msg, arm.pop_msg (scId := scId) (home := home) c id (fun _ => some msg) id _ c tid,
     arm.tail_msg c msg _ tid rid epId tailCode core
       (fun e => hNe e.symm)]
   unfold ReplyRecvArm.ready
@@ -2237,8 +2235,7 @@ theorem ReplyRecvArm.ready_blocked (arm : ReplyRecvArm)
     ∃ x', (arm.ready st c tid rid scId home epId tailCode core).getTcb? tid = some x' ∧
       x'.ipcState = x.ipcState := by
   have hCT : c.toObjId ≠ tid.toObjId := fun e => hNe (SeLe4n.ThreadId.toObjId_injective _ _ e).symm
-  rw [arm.leg_eq_hold st c tid rid msg, arm.pop_msg (scId := scId) (home := home) c id (fun _ => some msg) id _ c tid
-      (fun e => hNe e.symm), ReplyRecvArm.blocked_msg c msg _ tid rid epId tailCode core
+  rw [arm.leg_eq_hold st c tid rid msg, arm.pop_msg (scId := scId) (home := home) c id (fun _ => some msg) id _ c tid, ReplyRecvArm.blocked_msg c msg _ tid rid epId tailCode core
       (fun e => hNe e.symm), SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hCT] at hX
   obtain ⟨x1, hX1, e1⟩ := arm.desched_ipcStateCarried _ tid tid x hX
   obtain ⟨x2, hX2, e2⟩ := propagatePipChainCrossCore_ipcStateCarried _ tid core
@@ -2373,8 +2370,7 @@ theorem replyRecvOnCore_arm_deliveredLong (arm : ReplyRecvArm)
     replyRecvFaultFirst]
   have hAP := (arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid).trans
     (arm.ipcBufferReadsAgree_legReady st c tid rid)
-  rw [arm.leg_eq_hold st c tid rid _, arm.pop_msg (scId := scId) (home := home) c id _ id _ c tid
-    (fun e => hNe e.symm)] at hX ⊢
+  rw [arm.leg_eq_hold st c tid rid _, arm.pop_msg (scId := scId) (home := home) c id _ id _ c tid] at hX ⊢
   unfold performReplyRecvArmDeliveredLong ReplyRecvArm.ready
   rw [ReplyRecvArm.tailFast_eq]
   exact congrArg (fun Z => (.ok ((), Z) : Except KernelError (Unit × SystemState)))
@@ -2915,7 +2911,7 @@ theorem replyRecvOnCore_arm_capsDelivered (arm : ReplyRecvArm)
   have hP1 : arm.pop (arm.leg st c tid rid msg) c tid scId home =
       (arm.pop (arm.legReady st c tid rid) c tid scId home).mapTcbInPlace c (holdMessage msg) := by
     rw [arm.leg_eq_hold st c tid rid msg]
-    exact arm.pop_msg (scId := scId) (home := home) c id _ id _ c tid (fun e => hNe e.symm)
+    exact arm.pop_msg (scId := scId) (home := home) c id _ id _ c tid
   have hAP := (arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid).trans
     (arm.ipcBufferReadsAgree_legReady st c tid rid)
   generalize hX : arm.pop (arm.legReady st c tid rid) c tid scId home = X at hP1 hAP
@@ -3008,7 +3004,7 @@ theorem replyRecvOnCore_arm_capsDeliveredLong (arm : ReplyRecvArm)
   have hP1 : arm.pop (arm.leg st c tid rid msg) c tid scId home =
       (arm.pop (arm.legReady st c tid rid) c tid scId home).mapTcbInPlace c (holdMessage msg) := by
     rw [arm.leg_eq_hold st c tid rid msg]
-    exact arm.pop_msg (scId := scId) (home := home) c id _ id _ c tid (fun e => hNe e.symm)
+    exact arm.pop_msg (scId := scId) (home := home) c id _ id _ c tid
   have hAP := (arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid).trans
     (arm.ipcBufferReadsAgree_legReady st c tid rid)
   generalize hX : arm.pop (arm.legReady st c tid rid) c tid scId home = X at hP1 hAP

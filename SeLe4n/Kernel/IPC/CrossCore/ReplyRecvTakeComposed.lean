@@ -653,12 +653,11 @@ theorem ReplyRecvArm.takeFrame_staged (arm : ReplyRecvArm) (Y : SystemState) (c 
 writes with the caller woken holding nothing, the message then held. -/
 theorem ReplyRecvArm.pop_leg_hold (arm : ReplyRecvArm) {scId : SeLe4n.SchedContextId}
     {home : CoreId} (st : SystemState) (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (msg : IpcMessage) (hNe : tid ≠ c) :
+    (msg : IpcMessage) :
     arm.pop (arm.leg st c tid rid msg) c tid scId home =
       (arm.pop (arm.legReady st c tid rid) c tid scId home).mapTcbInPlace c (holdMessage msg) := by
   rw [arm.leg_eq_hold st c tid rid msg]
   exact arm.pop_msg (scId := scId) (home := home) c id (fun _ => some msg) id _ c tid
-     (fun e => hNe e.symm)
 
 /-- **The reply-receive meeting a waiting sender, over every arm, its reply
 transferring nothing, delivered**: the arm's reply leg and pop, the server's
@@ -755,7 +754,7 @@ theorem replyRecvOnCore_arm_takeDelivered (arm : ReplyRecvArm)
   dsimp only
   rw [CapTransferSummary.capInfo_empty]
   simp only [replyRecvStageLast]
-  rw [arm.pop_leg_hold st c tid rid _ hNe,
+  rw [arm.pop_leg_hold st c tid rid _,
     receiveReturnSchedContext_msg c id _ id true _ tid hNe.symm] at hE2 hS2 hG2 ⊢
   rw [arm.takeFrame_staged _ c tid s epId ep sTcb2 core layout rf len badge 0 capAddr mi
      hNe hSC hSz4 hE2 hH hS2 hG2 hR2 hF2,
@@ -854,7 +853,7 @@ theorem replyRecvOnCore_arm_takeCapsDelivered (arm : ReplyRecvArm)
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
   have hP1 := arm.pop_leg_hold (scId := scId) (home := home) st c tid rid
-    { registers := Architecture.regMessageBody layout rf len, badge := badge } hNe
+    { registers := Architecture.regMessageBody layout rf len, badge := badge }
   have hAP := (arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid).trans
     (arm.ipcBufferReadsAgree_legReady st c tid rid)
   generalize hX : arm.pop (arm.legReady st c tid rid) c tid scId home = X at hP1 hAP
@@ -1151,7 +1150,7 @@ theorem replyRecvOnCore_arm_takeDeliveredLong (arm : ReplyRecvArm)
   dsimp only
   rw [CapTransferSummary.capInfo_empty]
   simp only [replyRecvStageLast]
-  rw [arm.pop_leg_hold st c tid rid _ hNe,
+  rw [arm.pop_leg_hold st c tid rid _,
     receiveReturnSchedContext_msg c id _ id true _ tid hNe.symm] at hE2 hS2 hG2 ⊢
   have hAY := (ipcBufferReadsAgree_receiveReturnSchedContext true _ tid).words.trans
     ((arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid
@@ -1254,7 +1253,7 @@ theorem replyRecvOnCore_arm_takeCapsDeliveredLong (arm : ReplyRecvArm)
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
   have hP1 := arm.pop_leg_hold (scId := scId) (home := home) st c tid rid
-    { registers := longReplyRecvRegs rf st tid len, badge := badge } hNe
+    { registers := longReplyRecvRegs rf st tid len, badge := badge }
   have hAP := (arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid).trans
     (arm.ipcBufferReadsAgree_legReady st c tid rid)
   generalize hX : arm.pop (arm.legReady st c tid rid) c tid scId home = X at hP1 hAP

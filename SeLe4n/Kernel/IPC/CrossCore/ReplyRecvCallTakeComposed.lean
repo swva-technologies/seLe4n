@@ -1780,7 +1780,7 @@ theorem replyRecvOnCore_arm_callTakeDelivered (arm : ReplyRecvArm) (lends : Bool
   dsimp only
   simp only [replyRecvStageLast, replyRecvFaultFirst]
   rw [CapTransferSummary.capInfo_empty]
-  rw [arm.pop_leg_hold st c tid rid _ hNe,
+  rw [arm.pop_leg_hold st c tid rid _,
     receiveReturnSchedContext_msg c id _ id true _ tid hNe.symm]
   rw [arm.callTakeFrame_staged lends _ c tid s rid epId sTcb2 _ _ _ core layout rf len badge 0 capAddr mi
      hNe hSC hST hSz4 hR2 hF2,
@@ -1874,7 +1874,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDelivered (arm : ReplyRecvArm) (lends : 
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
   have hP1 := arm.pop_leg_hold (scId := scId) (home := home) st c tid rid
-    { registers := Architecture.regMessageBody layout rf len, badge := badge } hNe
+    { registers := Architecture.regMessageBody layout rf len, badge := badge }
   have hAP := (arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid).trans
     (arm.ipcBufferReadsAgree_legReady st c tid rid)
   generalize hX : arm.pop (arm.legReady st c tid rid) c tid scId home = X at hP1 hAP
@@ -2109,7 +2109,7 @@ theorem replyRecvOnCore_arm_callTakeDeliveredLong (arm : ReplyRecvArm) (lends : 
   dsimp only
   simp only [replyRecvStageLast, replyRecvFaultFirst]
   rw [CapTransferSummary.capInfo_empty]
-  rw [arm.pop_leg_hold st c tid rid _ hNe,
+  rw [arm.pop_leg_hold st c tid rid _,
     receiveReturnSchedContext_msg c id _ id true _ tid hNe.symm]
   have hAY := (ipcBufferReadsAgree_receiveReturnSchedContext true _ tid).words.trans
     ((arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid
@@ -2200,7 +2200,7 @@ theorem replyRecvOnCore_arm_callTakeCapsDeliveredLong (arm : ReplyRecvArm) (lend
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
   have hP1 := arm.pop_leg_hold (scId := scId) (home := home) st c tid rid
-    { registers := longReplyRecvRegs rf st tid len, badge := badge } hNe
+    { registers := longReplyRecvRegs rf st tid len, badge := badge }
   have hAP := (arm.ipcBufferReadsAgree_pop (scId := scId) (home := home) _ c tid).trans
     (arm.ipcBufferReadsAgree_legReady st c tid rid)
   generalize hX : arm.pop (arm.legReady st c tid rid) c tid scId home = X at hP1 hAP
