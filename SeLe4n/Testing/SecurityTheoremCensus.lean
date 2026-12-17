@@ -616,7 +616,11 @@ run_cmd do
       | throwError "security-theorem census: `{n}` is not in the environment."
     unless TheoremLiveness.isTheoremInfo ci do
       throwError "security-theorem census: `{n}` is not a theorem."
-  for (prop, n) in entries do
+  -- One walk over every entry decides the census; only a failure walks the
+  -- entries one by one, to name the theorem that rests on the axiom.
+  let reached ← liftCoreM (TheoremLiveness.axiomsReachedFromAny (entries.toArray.map (·.2)))
+  let failed := reached.any (fun a => !permittedAxioms.contains a)
+  for (prop, n) in (if failed then entries else []) do
     let axs ← liftCoreM (collectAxioms n)
     for a in axs do
       unless permittedAxioms.contains a do

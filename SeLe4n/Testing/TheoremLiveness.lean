@@ -106,6 +106,18 @@ def quotedNames (e : Expr) : IO (Array Name) := do
 /-- Whether a declaration is a theorem. -/
 def isTheoremInfo (ci : ConstantInfo) : Bool := ConstantKind.ofConstantInfo ci == .thm
 
+/-- The axioms reached from any of `roots`: `collectAxioms` run once over all of
+them with one visited set.  The axioms reached from a set of roots are the union
+of those reached from each, so this answers "does any root rest on an axiom
+outside a list" in one walk of the shared dependency graph; calling
+`collectAxioms` per root re-walks that graph (the whole kernel, for a kernel
+theorem) once per root.  A caller that finds an axiom outside its list walks
+the roots one by one to name the theorem that rests on it. -/
+def axiomsReachedFromAny (roots : Array Name) : CoreM (Array Name) := do
+  let env ← getEnv
+  let (_, s) := ((roots.forM CollectAxioms.collect).run env).run {}
+  pure s.axioms
+
 /-- The constants one declaration names: its type's and value's constants, and
 the names a definition quotes that resolve to a constant. -/
 def namesOf (env : Environment) (ci : ConstantInfo) : IO (Array Name) := do

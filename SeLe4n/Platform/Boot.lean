@@ -1557,8 +1557,12 @@ def untypedPlacementRespected (config : PlatformConfig) : Bool :=
           untypedClearOfKernel config.machineConfig ut &&
           untypedClearOfKernelDevices config.machineConfig ut
     | _ => true) &&
-  config.initialObjects.all (fun e₁ =>
-    config.initialObjects.all (fun e₂ => untypedEntriesDisjoint e₁ e₂))
+  -- Pairwise over the untypeds alone: `untypedEntriesDisjoint` holds of every
+  -- pair with another object in it, and over every entry the check was
+  -- quadratic in the whole configuration (4.3 billion pairs at the object
+  -- budget) rather than in its untypeds.
+  let untypeds := config.initialObjects.filter (fun e => e.obj matches .untyped _)
+  untypeds.all (fun e₁ => untypeds.all (fun e₂ => untypedEntriesDisjoint e₁ e₂))
 
 /-- The sixth conjunct's diagnostic. -/
 def untypedPlacementBootError : String :=
@@ -1574,7 +1578,8 @@ theorem untypedPlacementRespected_untypedRegionsDisjoint (config : PlatformConfi
     (h : untypedPlacementRespected config = true) : config.untypedRegionsDisjoint := by
   intro e₁ e₂ u₁ u₂ h₁ h₂ hNe hO₁ hO₂ _ _
   simp only [untypedPlacementRespected, Bool.and_eq_true, List.all_eq_true] at h
-  have hPair := h.2 e₁ h₁ e₂ h₂
+  have hPair := h.2 e₁ (List.mem_filter.mpr ⟨h₁, by simp [hO₁]⟩)
+    e₂ (List.mem_filter.mpr ⟨h₂, by simp [hO₂]⟩)
   simp only [untypedEntriesDisjoint, hO₁, hO₂, Bool.or_eq_true, beq_iff_eq,
     decide_eq_true_eq] at hPair
   rcases hPair with (hId | hLe) | hLe
@@ -2120,10 +2125,12 @@ theorem bootPoolsBound_withBootAsidPools (objs : List ObjectEntry)
     is no thread's: it holds ASID `0` and takes no pool.  A configuration with
     an address space and no pool is refused. -/
 def bootAsidsPooled (config : PlatformConfig) : Bool :=
-  (bootPoolPairs config.initialObjects).all (fun p => decide (p.1 < asidPoolCount)) &&
-    decide ((bootPoolPairs config.initialObjects).map (·.1)).Nodup &&
-    config.initialObjects.all
-      (fun e => bootRootAsidPooled (bootPoolPairs config.initialObjects) e.obj) &&
+  -- The pool pairs once, not once per entry: read inside the `all`, they were
+  -- recomputed for every object, quadratic in the configuration's size.
+  let pools := bootPoolPairs config.initialObjects
+  pools.all (fun p => decide (p.1 < asidPoolCount)) &&
+    decide (pools.map (·.1)).Nodup &&
+    config.initialObjects.all (fun e => bootRootAsidPooled pools e.obj) &&
     config.bootVSpaceRoot.all (fun e => decide (e.root.asid = SeLe4n.ASID.invalid)) &&
     bootPoolsBound config.initialObjects
 

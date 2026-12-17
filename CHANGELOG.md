@@ -1,4 +1,4 @@
-## v0.37.163 — Short replies write in place on every reply-stack shape (WS-SX SX53.3)
+## v0.37.164 — Short replies write in place on every reply-stack shape (WS-SX SX53.3)
 
 A plain reply of at most four words now writes in place on every reply-stack
 shape whose pop refuses nothing, and every pop refusal is answered on the
@@ -37,7 +37,43 @@ same one of each.
 - **Still to come.** Replies longer than four words on a stack-heading reply
   object, the fault and capability-transferring replies on those shapes, a
   missing reply object, and the reply-receive after-reply route still reach
-  the general arm. This work resumes after the test-suite speed-up.
+  the general arm; the next PR writes them in place.
+
+## v0.37.163 — Faster testing: one build, censuses walk once, lanes reuse the build
+
+Every gate still runs on the final tree. The one kernel change is to the
+boot configuration checker, which was quadratic in the whole configuration.
+
+- **The boot checker is no longer quadratic in the configuration.**
+  `untypedPlacementRespected` compared every pair of initial objects (4.3
+  billion pairs on `smp_idle_suite`'s object-budget configuration) where only
+  untypeds can overlap; it now pairs the untypeds alone. `bootAsidsPooled`
+  recomputed the pool pairs once per object; it computes them once. Same
+  answers (the suite's output is byte-identical); `smp_idle_suite` 264 s →
+  11.5 s locally, and every boot of a large configuration is faster. The two
+  proofs that read the pairwise check take the untypeds' membership from the
+  filter; one Tier 3 anchor follows the rewritten `bootAsidsPooled`.
+
+- **Censuses walk the shared graph once.** The kernel-guarantee and
+  security-theorem censuses called `collectAxioms` per listed theorem,
+  re-walking the kernel's dependency graph 3,865 and 531 times; one walk with
+  a shared visited set decides the same question (`axiomsReachedFromAny`), and
+  only a failure walks the entries one by one to name the theorem. The
+  reply-stack write census derived its store candidates (a scan of every
+  constant) nine times; it derives them once. Local elaboration: 170 s → 7 s,
+  31 s → 3 s, 41 s → 11 s. The kernel-guarantee census was the last module on
+  Tier 1's critical path.
+- **Tier 1 builds every target a later tier runs**, in its one `lake build`:
+  every `lean_exe` and `lean_lib` in `lakefile.toml` (suites, gates, the Tier 3
+  snippet library). The executables' C is generated first and held to the
+  suite C-function budget before clang compiles it, as Tier 2 did.
+- **CI lanes reuse the build.** Tier 0 runs in its own job beside the build
+  instead of in front of it (3 minutes off every run's critical path). The
+  `Lean aarch64 Archive` lane waits for the build and restores it instead of
+  rebuilding the host kernel beside it (18 minutes of runner time per run, and
+  its compiled-reach gate elaborated every test root again); it caches only its
+  own cross objects. The four refusal-probe windows per board run side by
+  side (one 20 s window instead of four).
 
 ## v0.37.162 — Reply leg equals the specification on every shape; slot stores drop their fallback (WS-SX SX53.3)
 
