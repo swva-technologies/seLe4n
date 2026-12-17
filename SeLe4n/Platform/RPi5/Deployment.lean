@@ -816,6 +816,8 @@ theorem rpi5BoundPlatformConfigAt_placement (v : BCM2712Config) (hv : v.Admissib
           (rpi5MemoryMapForConfig_ram_below_devices v hv) _ (List.getElem_mem hk) _ _ hlo hhi
     | _ => rfl
   · intro e₁ he₁ e₂ he₂
+    replace he₁ := (List.mem_filter.mp he₁).1
+    replace he₂ := (List.mem_filter.mp he₂).1
     unfold untypedEntriesDisjoint
     cases hO₁ : e₁.obj with
     | untyped u₁ =>

@@ -1,6 +1,17 @@
 ## v0.37.163 — Faster testing: one build, censuses walk once, lanes reuse the build
 
-No kernel code changes; every gate still runs on the final tree.
+Every gate still runs on the final tree. The one kernel change is to the
+boot configuration checker, which was quadratic in the whole configuration.
+
+- **The boot checker is no longer quadratic in the configuration.**
+  `untypedPlacementRespected` compared every pair of initial objects (4.3
+  billion pairs on `smp_idle_suite`'s object-budget configuration) where only
+  untypeds can overlap; it now pairs the untypeds alone. `bootAsidsPooled`
+  recomputed the pool pairs once per object; it computes them once. Same
+  answers (the suite's output is byte-identical); `smp_idle_suite` 264 s →
+  11.5 s locally, and every boot of a large configuration is faster. The two
+  proofs that read the pairwise check take the untypeds' membership from the
+  filter; one Tier 3 anchor follows the rewritten `bootAsidsPooled`.
 
 - **Censuses walk the shared graph once.** The kernel-guarantee and
   security-theorem censuses called `collectAxioms` per listed theorem,
