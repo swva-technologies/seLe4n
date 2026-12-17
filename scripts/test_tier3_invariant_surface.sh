@@ -4491,7 +4491,15 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem setAffinityPerform_eq_impl' SeL
 # reply-receive arm, each proven the specification's and routed from the arm.
 run_check "INVARIANT" rg -n '^theorem applyReplyDonationOnCore_eq_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDonatedInPlace.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvPopDonation_eq_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDonatedInPlace.lean
-run_check "INVARIANT" rg -n '^theorem replyTransferChecked_donated_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDonatedInPlace.lean
+# A plain reply of at most four words writes through the written pop on every
+# reply-stack shape (the donated, held and unheld pops, the holder the caller
+# included), proven the specification's wherever the pop refuses nothing.
+run_check "INVARIANT" rg -n '^theorem applyReplyDonationOnCore_written($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopWritten.lean
+run_check "INVARIANT" rg -n '^theorem endpointReplyCrossCoreDispatch_written($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
+run_check "INVARIANT" rg -n '^theorem replyTransferChecked_popWritten($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
+run_check "INVARIANT" rg -n '^theorem replyTransferChecked_popUnheldWritten($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyPopDelivered.lean
+run_check "INVARIANT" rg -n -U '    if replyPopDeliversInPlace layout len rid st then\n      \.ok \(\(\), performReplyPopDelivered st c server rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n -U '    if replyPopDeliversInPlace layout len rid st then\n      \.ok \(\(\), performReplyPopUnheldDelivered st c rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^theorem returnDonatedSchedContextInPlace_preserves_donationChainWellFormed($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyDonatedInPlace.lean
 run_check "INVARIANT" rg -n '^theorem popDonationSettled_receiveGuard($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyRecvBlockComposed.lean
 # The blocking reply-receive, composed over every reply arm: one arm code read on the pre-state
@@ -4611,13 +4619,10 @@ run_check "INVARIANT" rg -n '^    \(hOwn : rt\.scBindingOwnerCode = 0 ∨ rp\.pr
 # ReplyPopFrame, ReplyUnheldPopFrame and LongReplyRecvFrame).
 run_negative_check "INVARIANT" rg -n '\b(performReplyRecv(Block|Donated|Unheld|Unlinked|Held)(Delivered|CapsDelivered|FaultAnswer)(Long)?|performReplyRecvFaultAnswer(Long|_staged)?|replyRecvOnCore_(blocks|donated|unheld|unlinked|held)_(inPlace|delivered|deliveredLong|capsDelivered|capsDeliveredLong)|replyRecvTransferOnCore_fault_(blocks|donated|unheld|unlinked)_inPlace(Long)?|storeReplyRecv(Block|Donated|Unheld|Unlinked|Held)(Ready|Tail)|replyRecv(Block|Donated)Tail_staged(Long)?|replyRecvBlock_staged)\b' SeLe4n tests Main.lean
 run_negative_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.IPC\.CrossCore\.(EndpointReplyRecv(Donated|Unheld)?InPlace|LongReplyRecv(Pop)?InPlace)$' SeLe4n tests Main.lean SeLe4n.lean
-run_check "INVARIANT" rg -n -U '    if replyDonatedAdmits ctx layout len tid c server rid cBinding cFault st then\n      \.ok \(\(\), performReplyDonatedDelivered st c server rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 # A reply to a caller holding a context of its own takes reply_pop's held arm in
 # place (the head popped, the context kept by the server), proven the
 # specification's and routed after the donated arm.
 run_check "INVARIANT" rg -n '^theorem replyHeldPopsInPlace_pop($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyHeldInPlace.lean
-run_check "INVARIANT" rg -n '^theorem replyTransferChecked_held_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyHeldInPlace.lean
-run_check "INVARIANT" rg -n -U '    else if replyHeldAdmits ctx layout len tid c server rid cBinding cFault st then\n      \.ok \(\(\), performReplyHeldDelivered st c server rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^  , \(`SeLe4n\.Kernel\.returnDonatedSchedContextInPlace,$' SeLe4n/Testing/ReplyStackWriteCensus.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem consumed_eq_impl' SeLe4n/Model/Object/Reply.lean
 # WS-ZA ZA6.34: a reply to a caller recording no server (its server finalised)
@@ -4627,9 +4632,7 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem consumed_eq_impl' SeLe4n/Model/
 run_check "INVARIANT" rg -n '^theorem replyOnCore_eq_storeLeg($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyInPlace.lean
 run_check "INVARIANT" rg -n '^theorem unheldPopsInPlace_transport($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyUnheldInPlace.lean
 run_check "INVARIANT" rg -n '^theorem replyUnheldPopsInPlace_pop($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyUnheldInPlace.lean
-run_check "INVARIANT" rg -n '^theorem replyTransferChecked_unheld_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyUnheldInPlace.lean
 run_check "INVARIANT" rg -n -U '                    \| \.blockedOnReply _ none =>\n                        match ct\.replyObject with\n                        \| some rid =>\n                            if ct\.faultWords\.isFault then\n                              endpointReplyUnheldFaultArmR ctx layout rf len extraCaps label tid\n                                executingCore cap c rid ct\.faultKind ct\.faultIp ct\.faultSp\n                                ct\.faultLr ct\.faultX0 ct\.faultX1 ct\.faultX2 ct\.faultX3 ct\.faultX4\n                                ct\.faultX5 ct\.faultX6 ct\.faultX7 keep st\n                            else if replyTransferInertW st tid ct \(cap\.rights\.mem \.grant\) then\n                              endpointReplyUnheldArmR ' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
-run_check "INVARIANT" rg -n -U '    if replyUnheldAdmits ctx layout len tid c rid cFault st then\n      \.ok \(\(\), performReplyUnheldDelivered st c rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^  , \(`SeLe4n\.Kernel\.storeReplyLeg,$' SeLe4n/Testing/ReplyStackWriteCensus.lean
 # ...and a reply-receive answering such a caller blocks the replier in place:
 # the reply leg, the unheld pop and its settle, the receive's guard carried
@@ -4987,12 +4990,10 @@ run_check "INVARIANT" rg -n -U '                              if ct\.faultWords\
 # the fault answer, the capability transfer, and their long forms; each in-place
 # state is proven the specification's.
 run_check "INVARIANT" rg -n '^theorem replyDispatch_unlinked_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyUnheldInPlace.lean
-run_check "INVARIANT" rg -n '^theorem replyTransferChecked_unlinked_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyUnheldInPlace.lean
 run_check "INVARIANT" rg -n '^theorem faultReplyTransferChecked_unlinked_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/FaultAnswerInPlace.lean
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_unlinkedCaps_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyCapsReturnDelivered.lean
 run_check "INVARIANT" rg -n '^theorem faultReplyTransferChecked_unlinked_inPlaceLong($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/LongFaultAnswerInPlace.lean
 run_check "INVARIANT" rg -n '^theorem replyTransferChecked_unlinkedCapsLong_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/ReplyCapsLongDelivered.lean
-run_check "INVARIANT" rg -n -U '    else if replyUnlinkedAdmits ctx layout len tid c rid cFault st then\n      \.ok \(\(\), performReplyUnlinkedDelivered st c rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n -U '    else if replyUnlinkedFaultAdmits ctx tid c rid st then\n      \.ok \(\(\), performFaultReplyUnlinkedAnswer st c rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointReplyUnheldCapsArmR[^\n]*(\n([ \t][^\n]*)?)*else if replyUnlinkedAdmits ctx layout len tid c rid cFault st then(\n([ \t][^\n]*)?)*\.ok \(\(\), performReplyUnlinkedCapsDelivered " SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
 run_check "INVARIANT" rg -n -U '                                replyUnlinkedInPlace st c rid then\n                              if ct\.faultWords\.isFault then\n                                \.ok \(\(\), performFaultReplyUnlinkedAnswerLong st c rid' SeLe4n/Kernel/RefusalCarryingEndpoint.lean

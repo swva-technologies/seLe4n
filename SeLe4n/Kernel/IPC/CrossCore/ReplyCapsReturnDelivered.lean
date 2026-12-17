@@ -16,9 +16,9 @@ import SeLe4n.Kernel.IPC.CrossCore.LongReplyInPlace
 
 seL4-MCS's `doReplyTransfer` hands a loaned scheduling context back down its
 stack (`reply_pop`) when the reply object heads it, then runs `doIPCTransfer`:
-`transferCaps`, then the message.  The in-place reply on a donated reply object
-(`performReplyDonatedDelivered`) and on a caller recording no server
-(`performReplyUnheldDelivered`) write the return in place; here the transfer
+`transferCaps`, then the message.  The plain reply on a caller whose server is
+recorded (`performReplyPopDelivered`) and on a caller recording none
+(`performReplyPopUnheldDelivered`) write the return in place; here the transfer
 runs in place after them (`capTransferK`) and the frame, or the long frame with
 its overflow words, is written last with the transfer's report.
 

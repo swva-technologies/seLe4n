@@ -18,7 +18,9 @@ the context to the caller (`returnUnheldSchedContextInPlace`, settled on the
 caller's home core).  Every refusal is ruled out before the first write
 (`replyUnheldPopsInPlace`), the pop's own gate is carried across the reply leg
 (`unheldPopsInPlace_transport`), and the result is proven equal to the
-specification (`replyTransferChecked_unheld_inPlace`).
+specification (`replyUnheldPopsInPlace_pop`).  The fault answer and the
+capability-transferring reply run these writes; the plain reply writes through
+the written pop of every shape (`ReplyPopDelivered`).
 -/
 
 namespace SeLe4n.Kernel
@@ -499,85 +501,6 @@ theorem replyUnheldPopsInPlace_pop (st : SystemState) (c : SeLe4n.ThreadId)
   simp only []
   exact hPopT
 
-/-- **The reply to a caller recording no server, delivered**: the caller woken
-without the message, its reply object consumed, the context its reply object
-heads handed to it in place (`returnUnheldSchedContextInPlace`, settled on its
-home `home`), then the reply's frame written into the caller's saved registers.
-No server's reply waiters to leave and no server's boost to revert: none is
-recorded. -/
-@[noinline] def performReplyUnheldDelivered (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (home : CoreId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
-  let X := SchedContextOps.settleReturnedContext
-    (returnUnheldSchedContextInPlace (storeReplyLegReady st c rid) c scId) home scId
-  writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
-
-/-- **The checked reply to a caller recording no server, in place**: under the
-flow gate and `replyUnheldPopsInPlace`, a reply of at most four words to an
-unfaulted caller blocked on it with no server recorded, whose reply object heads
-the stack of a context no thread holds, commits `performReplyUnheldDelivered`'s
-state, its context the one the reply object heads (`replyHeadContextCode`) and
-its home the caller's, both read on the pre-state. -/
-theorem replyTransferChecked_unheld_inPlace (ctx : LabelingContext) (st : SystemState)
-    (replier c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) (msg : IpcMessage)
-    (grant : Bool)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz : ¬ Architecture.regMessageLength layout len > maxMessageRegisters)
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep none)
-    (hRO : ct.replyObject = some rid)
-    (hG : replyUnheldPopsInPlace st c rid = true)
-    (hNoF : ct.faultWords.isFault = false)
-    (hX : replyTransferInert st replier ct grant = true)
-    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyUnheldDelivered st c rid ⟨replyHeadContextCode st rid⟩
-        (determineTargetCore st c) layout rf len badgeWord badged) := by
-  replace hMsg := hMsg.symm
-  obtain ⟨rp, scId, hRp, hN, hCode, hCRes, hLC, hFC, hLR, hFR, -, hPop⟩ :=
-    replyUnheldPopsInPlace_pop st c rid msg ct hT hG
-  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]
-  rw [hSc]
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [← hMsg, Architecture.regMessageBody_size]; exact hSz
-  obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st replier c none ct ep rid rp msg core hSz' hT hIpc
-    hRO hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hNF : threadHasPendingFault st c = false := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  have hRec : recordedReplyServer? st c = none := by
-    simp only [recordedReplyServer?, hTc, hIpc]
-  have hAns : answeredReplyObject? st c = some rid := by
-    simp only [answeredReplyObject?, hTc, Option.bind_some, hRO]
-  unfold replyTransferOnCoreChecked
-  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
-  simp only [Bool.false_eq_true, ↓reduceIte,
-    replyTransferCaps_of_inert st replier c grant ct hTc hX, CapTransferSummary.capInfo_empty]
-  unfold endpointReplyCrossCoreDispatch
-  rw [hEq]
-  simp only [hRec, hAns, hcv, SystemState.unlinkReplyWaiterOpt]
-  rw [storeReplyLeg_eq_hold _ _ _ _, hPop keep core cv (SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv)]
-  simp only []
-  unfold performReplyUnheldDelivered
-  subst hMsg
-  rw [returnUnheldSchedContextInPlace_msg c id _ id _ c scId, settleReturnedContext_msg,
-    Architecture.regMessageFrameW_eq,
-    stageDeliveredMessage_holdMessage _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz4),
-    Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
-
 end UnheldReplyDelivered
 
 section UnlinkedReplyDelivered
@@ -640,65 +563,6 @@ theorem replyDispatch_unlinked_inPlace (st : SystemState) (replier c : SeLe4n.Th
   rw [SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv, replyFrameHeadHolder?_of_no_head _ _ hHead]
   simp only [popUnheldReplyHead_of_no_head _ _ _ _ hHead]
   exact ⟨_, rfl⟩
-
-/-- The reply to a caller recording no server whose reply object is linked to
-nothing: the reply leg's writes, the caller woken holding the message, and the
-message staged in its return frame.  There is no context to pop and no server
-whose boost to revert. -/
-@[noinline] def performReplyUnlinkedDelivered (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
-  let X := storeReplyLegReady st c rid
-  writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
-
-/-- **The checked reply to a caller recording no server, its reply object
-linked to nothing, in place**: under the flow gate and `replyUnlinkedInPlace`,
-a reply of at most four words to an unfaulted caller commits
-`performReplyUnlinkedDelivered`'s state. -/
-theorem replyTransferChecked_unlinked_inPlace (ctx : LabelingContext) (st : SystemState)
-    (replier c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) (msg : IpcMessage)
-    (grant : Bool)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep none)
-    (hRO : ct.replyObject = some rid)
-    (hG : replyWakesAnyInPlace st c rid = true)
-    (hNoF : ct.faultWords.isFault = false)
-    (hX : replyTransferInert st replier ct grant = true)
-    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyUnlinkedDelivered st c rid layout rf len badgeWord badged) := by
-  replace hMsg := hMsg.symm
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [← hMsg, Architecture.regMessageBody_size]; simp only [maxMessageRegisters]; omega
-  obtain ⟨sgi, hD⟩ := replyDispatch_unlinked_inPlace st replier c ct ep rid msg core hSz' hT hIpc
-    hRO hG keep
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hNF : threadHasPendingFault st c = false := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  unfold replyTransferOnCoreChecked
-  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
-  simp only [Bool.false_eq_true, ↓reduceIte,
-    replyTransferCaps_of_inert st replier c grant ct hTc hX, CapTransferSummary.capInfo_empty]
-  rw [hD]
-  simp only []
-  rw [storeReplyLeg_eq_hold _ _ _ _]
-  unfold performReplyUnlinkedDelivered
-  subst hMsg
-  rw [Architecture.regMessageFrameW_eq,
-    stageDeliveredMessage_holdMessage _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz4),
-    Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
 
 end UnlinkedReplyDelivered
 

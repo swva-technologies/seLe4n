@@ -20,6 +20,7 @@ import SeLe4n.Testing.DeclarationKind
 import SeLe4n.Kernel.Lifecycle.Invariant.CancellationReplyShape
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatchInvariant
 import SeLe4n.Kernel.IPC.Invariant.FaultPreservation
+import SeLe4n.Kernel.IPC.Invariant.SeverInPlace
 -- The frozen execution surface.  Until `v0.35.60` neither root reached it -- it
 -- was built by its own `lean_exe` target (`tests.FrozenOpsSuite`) and was in
 -- neither staged allowlist -- which is why this census had to be widened by hand
@@ -1056,6 +1057,10 @@ def chainWriteRegistry : List (Name × ChainDiscipline) :=
   , (`SeLe4n.Kernel.severUnheldSchedContext,
       .states [`SeLe4n.Kernel.severUnheldSchedContext_preserves_donationChainWellFormed]
         [`SeLe4n.Kernel.severUnheldSchedContext_preserves_lendingLabelsEqual])
+    -- Its in-place form: on the states where it is the sever, it keeps both.
+  , (`SeLe4n.Kernel.severUnheldSchedContextInPlace,
+      .states [`SeLe4n.Kernel.severUnheldSchedContextInPlace_preserves_donationChainWellFormed]
+        [`SeLe4n.Kernel.severUnheldSchedContextInPlace_preserves_lendingLabelsEqual])
     -- WS-SX SX8: `reply_pop` at a held head whose recipient holds a context of
     -- its own: the context's head moved to the frame below, the head popped,
     -- the context kept by its holder.

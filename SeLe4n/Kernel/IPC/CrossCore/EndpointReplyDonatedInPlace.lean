@@ -17,8 +17,10 @@ home (`settleReturnedContext`, the tail of `schedContext_donate`) and the
 server taken off its core.  When every check of the reply leg and of the pop
 passes on the pre-state, each write lands in its slot
 (`returnDonatedSchedContextInPlace`) and the result is proven equal to the
-specification's (`replyTransferChecked_donated_inPlace`); a reply-receive's pop
-runs the same writes between its reply leg and its receive leg.
+specification's (`replyPopsInPlace_donation`).  The fault answer and the
+capability-transferring reply run these writes, and a reply-receive's pop runs
+them between its reply leg and its receive leg; the plain reply writes through
+the written pop of every shape (`ReplyPopDelivered`).
 -/
 
 namespace SeLe4n.Kernel
@@ -627,94 +629,5 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
     (hLT hLS)⟩
 
 end DonatedReplyGate
-
-section DonatedReplyDelivered
-
-/-- **The donated reply, delivered**: the caller woken without the message, the
-loaned context handed back down the stack in place
-(`replyDonationPopInPlace`, settled on the caller's home `home`), the server's
-priority walk, then the reply's frame written into the caller's saved
-registers. -/
-@[noinline] def performReplyDonatedDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (home : CoreId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) (keepCurrent : Bool := false) :
-    SystemState :=
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (replyDonationPopInPlace (storeReplyRendezvousReady st c server rid) c server scId home
-      keepCurrent core)
-    server core).1
-  writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
-
-/-- **The checked donated reply, in place**: under the flow gate and
-`replyPopsInPlace`, a reply of at most four words to an unfaulted caller blocked
-on it, whose reply object heads the stack of the context the server holds on
-loan, commits `performReplyDonatedDelivered`'s state, its context the one the
-reply object heads (`replyHeadContextCode`) and its home the caller's, both
-read on the pre-state. -/
-theorem replyTransferChecked_donated_inPlace (ctx : LabelingContext) (st : SystemState)
-    (replier c server : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) (msg : IpcMessage)
-    (grant : Bool)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz : ¬ Architecture.regMessageLength layout len > maxMessageRegisters)
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep (some server))
-    (hRO : ct.replyObject = some rid)
-    (hSRes : server.isReserved = false)
-    (hG : replyPopsInPlace st c ct.scBindingScCode server rid = true)
-    (hNoF : ct.faultWords.isFault = false)
-    (hX : replyTransferInert st replier ct grant = true)
-    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyDonatedDelivered st c server rid ⟨replyHeadContextCode st rid⟩
-        (determineTargetCore st c) layout rf len badgeWord badged core keep) := by
-  replace hMsg := hMsg.symm
-  obtain ⟨rp, scId, _, hRp, hN, _, _, _, hCode, hCRes, hNe, hLC, hFC, hLR, hFR, hDon, _⟩ :=
-    replyPopsInPlace_donation st c server rid msg ct hT hSRes hG
-  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]
-  rw [hSc]
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [← hMsg, Architecture.regMessageBody_size]; exact hSz
-  obtain ⟨hEq, _⟩ := replyOnCore_eq_store st replier c server ct ep rid rp msg core hSz' hT hIpc hRO
-    hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hNF : threadHasPendingFault st c = false := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp
-    ((SeLe4n.ThreadId.toValid?_isSome_iff server).mpr hSRes)
-  have hRec : recordedReplyServer? st c = some server := by
-    simp only [recordedReplyServer?, hTc, hIpc]
-  have hAns : answeredReplyObject? st c = some rid := by
-    simp only [answeredReplyObject?, hTc, Option.bind_some, hRO]
-  unfold replyTransferOnCoreChecked
-  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
-  simp only [Bool.false_eq_true, ↓reduceIte,
-    replyTransferCaps_of_inert st replier c grant ct hTc hX, CapTransferSummary.capInfo_empty]
-  unfold endpointReplyCrossCoreDispatch
-  rw [hEq]
-  simp only [hRec, hsv, hAns, hcv]
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _,
-    hDon keep core cv (SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv)]
-  simp only []
-  unfold performReplyDonatedDelivered
-  subst hMsg
-  rw [replyDonationPopInPlace_msg c id _ id _ c server scId _ keep core,
-    Architecture.regMessageFrameW_eq, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
-    stageDeliveredMessage_holdMessage _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz4),
-    Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
-
-end DonatedReplyDelivered
 
 end SeLe4n.Kernel
