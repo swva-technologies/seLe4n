@@ -1,3 +1,35 @@
+## v0.37.162 — Reply leg equals the specification on every shape; slot stores drop their fallback (WS-SX SX53.3)
+
+The compiled reply leg now cuts the answered frame itself and is proved
+equal to the specification's leg on every shape, so the reply arms wake the
+caller in place whenever the answered frame heads no scheduling context.
+State holds 1,031 → 1,021 (515 → 513 entries). Census: fresh 709 → 692,
+bignum 6,376 → 6,360; closure 19, boxed words 65, indirect 35 unchanged.
+No census or hold row was added. Thirteen census rows and one hold row were
+**renamed** with the same counts (their sites moved from the old spec
+fallbacks to the new `store*WithImpl` and `cutReplyFrameOutOrSelfInPlaceImpl`
+names); no count grew.
+
+- **No reply object is refused.** A caller blocked on a reply whose
+  `replyObject` is none is now refused with `illegalState` in the
+  specification (`endpointReplyOnCore_noReplyObject_refused`), as seL4's
+  reply path does, and the checked reply form tests it before the first
+  store.
+- **Leg equals the specification.** `storeReplyLeg` includes
+  `cutReplyFrameOutOrSelfInPlace`; `replyOnCore_eq_storeLegAll` proves the
+  specification's leg equals it on every frame shape, and
+  `storeReplyLeg_headContext_none` carries a frame heading no context
+  through it. `replyWakesAnyInPlace` replaces the narrower guard in the
+  short and long reply arms, the reply caps arms and both fault-answer
+  arms. `ReplyLegWritten.lean` is folded into `EndpointReplyInPlace.lean`.
+- **Slot stores without fallback.** `storeReplyWith`, `storeTcbWith`,
+  `storeCNodeWith`, `storeFrameWith` and `storeUntypedWith` compile through
+  `@[csimp]` forms with no `storeObject` fallback; the specifications are
+  noncomputable.
+- **Still to come.** Reply shapes whose head holds a context and whose pop
+  admits fail, the caps arms' remaining fallbacks and the replyRecv
+  after-reply route are the next PR.
+
 ## v0.37.161 — Fault delivery, wait and reply refusals run in place (WS-SX SX53.3)
 
 The compiled kernel's fault delivery and notification wait no longer fall
