@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "claude/project-thread-9u4ak6-sentinel15",
-      "commit_sha": "c01e3bd36d6e77f78b304daf9f89f4fbd72e4a2a",
-      "tree_sha": "1176d0da03c3a1538fb28a219887eacae47b9c7d",
-      "committed_at_utc": "2026-12-17T11:19:29+00:00"
+      "branch": "main",
+      "commit_sha": "3b37caa3812a272a37241a0a5854ca1a6209fb31",
+      "tree_sha": "a773ee2042fc6db6fc443ed90c905b8cc3d71f5f",
+      "committed_at_utc": "2026-12-17T09:21:08-05:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "a20ae61449de8936084ae281672fa345e7bbaff3daca226bcd99d4a1193fb5a5"
+    "source_digest": "74021ad765767d731aaf8809121a448f80a06f99833f907a7d1cf4dda4d0c927"
   },
   "summary": {
     "module_count": 866,
-    "declaration_count": 43001
+    "declaration_count": 43003
   },
   "readme_sync": {
     "version": "0.37.162",
     "lean_toolchain": "v4.28.0",
     "production_files": 792,
-    "production_loc": 761736,
+    "production_loc": 761695,
     "test_files": 74,
-    "test_loc": 96812,
-    "proved_theorem_lemma_decls": 28570,
+    "test_loc": 96841,
+    "proved_theorem_lemma_decls": 28568,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -137949,7 +137949,7 @@
     {
       "module": "SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInPlace",
       "path": "SeLe4n/Kernel/IPC/CrossCore/EndpointReplyInPlace.lean",
-      "declaration_count": 58,
+      "declaration_count": 56,
       "declarations": [
         {
           "kind": "theorem",
@@ -138342,47 +138342,9 @@
         },
         {
           "kind": "theorem",
-          "name": "storeReplyWith_self",
-          "full_name": "SeLe4n.Kernel.storeReplyWith_self",
-          "line": 313,
-          "called": [
-            "SeLe4n.Kernel.Reply",
-            "SeLe4n.Kernel.storeObject_objects_self_of_findsKey",
-            "SeLe4n.Model.ObjectStore.findsKey_of_getElem?",
-            "SeLe4n.Model.ObjectStore.getElem?_insert_self_of_findsKey",
-            "SeLe4n.Model.ObjectStore.modify",
-            "SeLe4n.Model.ObjectStore.modify_of_getElem?",
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.mapReplyObject",
-            "SeLe4n.Model.SystemState.storeReplyWith",
-            "SeLe4n.Model.storeObject",
-            "SeLe4n.ObjId"
-          ]
-        },
-        {
-          "kind": "theorem",
-          "name": "storeReplyWith_ne",
-          "full_name": "SeLe4n.Kernel.storeReplyWith_ne",
-          "line": 331,
-          "called": [
-            "SeLe4n.Kernel.Reply",
-            "SeLe4n.Kernel.storeObject_objects_ne_of_findsKey",
-            "SeLe4n.Model.ObjectStore.findsKey_of_getElem?",
-            "SeLe4n.Model.ObjectStore.getElem?_insert_ne_of_findsKey",
-            "SeLe4n.Model.ObjectStore.modify",
-            "SeLe4n.Model.ObjectStore.modify_of_getElem?",
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.mapReplyObject",
-            "SeLe4n.Model.SystemState.storeReplyWith",
-            "SeLe4n.Model.storeObject",
-            "SeLe4n.ObjId"
-          ]
-        },
-        {
-          "kind": "theorem",
           "name": "replyOnCore_eq_storeLegCut",
           "full_name": "SeLe4n.Kernel.replyOnCore_eq_storeLegCut",
-          "line": 358,
+          "line": 317,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.callReceiverTcb",
@@ -138427,7 +138389,7 @@
           "kind": "theorem",
           "name": "storeReplyWith_replyAt",
           "full_name": "SeLe4n.Kernel.storeReplyWith_replyAt",
-          "line": 398,
+          "line": 357,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.ObjectStore.getElem?_mapValueAt",
@@ -138442,7 +138404,7 @@
           "kind": "theorem",
           "name": "storeReplyWith_storeLeaves",
           "full_name": "SeLe4n.Kernel.storeReplyWith_storeLeaves",
-          "line": 412,
+          "line": 371,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.modifyObject_inPlace",
@@ -138461,7 +138423,7 @@
           "kind": "theorem",
           "name": "cutReplyFrameOutOrSelfInPlace_replyAt",
           "full_name": "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace_replyAt",
-          "line": 423,
+          "line": 382,
           "called": [
             "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace",
             "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace_induct",
@@ -138475,7 +138437,7 @@
           "kind": "theorem",
           "name": "cutReplyFrameOutOrSelfInPlace_storeLeaves",
           "full_name": "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace_storeLeaves",
-          "line": 430,
+          "line": 389,
           "called": [
             "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace",
             "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace_induct",
@@ -138491,7 +138453,7 @@
           "kind": "theorem",
           "name": "consumeCallerReplyInPlace_eq_leg",
           "full_name": "SeLe4n.Kernel.consumeCallerReplyInPlace_eq_leg",
-          "line": 439,
+          "line": 398,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.Reply.consumed",
@@ -138520,7 +138482,7 @@
           "kind": "theorem",
           "name": "replyOnCore_eq_storeLegAll",
           "full_name": "SeLe4n.Kernel.replyOnCore_eq_storeLegAll",
-          "line": 465,
+          "line": 424,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Reply",
@@ -138565,7 +138527,7 @@
           "kind": "theorem",
           "name": "sc_back_of_map",
           "full_name": "SeLe4n.Kernel.sc_back_of_map",
-          "line": 503,
+          "line": 462,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Model.KernelObject"
@@ -138575,7 +138537,7 @@
           "kind": "theorem",
           "name": "modifyObject_sc_back",
           "full_name": "SeLe4n.Kernel.modifyObject_sc_back",
-          "line": 511,
+          "line": 470,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.sc_back_of_map",
@@ -138592,7 +138554,7 @@
           "kind": "theorem",
           "name": "updateTcb_sc_back",
           "full_name": "SeLe4n.Kernel.updateTcb_sc_back",
-          "line": 523,
+          "line": 482,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.sc_back_of_map",
@@ -138609,7 +138571,7 @@
           "kind": "theorem",
           "name": "storeReplyWith_sc_back",
           "full_name": "SeLe4n.Kernel.storeReplyWith_sc_back",
-          "line": 532,
+          "line": 491,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.SchedContext",
@@ -138623,7 +138585,7 @@
           "kind": "theorem",
           "name": "cutReplyFrameOutOrSelfInPlace_sc_back",
           "full_name": "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace_sc_back",
-          "line": 541,
+          "line": 500,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace",
@@ -138638,7 +138600,7 @@
           "kind": "theorem",
           "name": "agree_sc_back",
           "full_name": "SeLe4n.Kernel.agree_sc_back",
-          "line": 551,
+          "line": 510,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.agreeAt_of_not_tcb",
@@ -138651,7 +138613,7 @@
           "kind": "theorem",
           "name": "storeReplyWith_noHead",
           "full_name": "SeLe4n.Kernel.storeReplyWith_noHead",
-          "line": 558,
+          "line": 517,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.ObjectStore.getElem?_mapValueAt",
@@ -138667,7 +138629,7 @@
           "kind": "theorem",
           "name": "cutReplyFrameOutOrSelfInPlace_noHead",
           "full_name": "SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlace_noHead",
-          "line": 581,
+          "line": 540,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.Reply.unlinkedFrom",
@@ -138684,7 +138646,7 @@
           "kind": "theorem",
           "name": "storeReplyLeg_headContext_none",
           "full_name": "SeLe4n.Kernel.storeReplyLeg_headContext_none",
-          "line": 598,
+          "line": 557,
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.Reply.consumed",
@@ -138735,7 +138697,7 @@
           "kind": "def",
           "name": "storeReplyRendezvous",
           "full_name": "SeLe4n.Kernel.storeReplyRendezvous",
-          "line": 680,
+          "line": 639,
           "called": [
             "SeLe4n.Kernel.storeReplyLeg",
             "SeLe4n.Model.IpcMessage",
@@ -138749,7 +138711,7 @@
           "kind": "def",
           "name": "performReplyRendezvous",
           "full_name": "SeLe4n.Kernel.performReplyRendezvous",
-          "line": 686,
+          "line": 645,
           "called": [
             "SeLe4n.Kernel.Architecture.stageDeliveredMessage",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -138765,7 +138727,7 @@
           "kind": "theorem",
           "name": "replyOnCore_eq_storeLeg",
           "full_name": "SeLe4n.Kernel.replyOnCore_eq_storeLeg",
-          "line": 697,
+          "line": 656,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Reply",
@@ -138832,7 +138794,7 @@
           "kind": "theorem",
           "name": "replyOnCore_eq_store",
           "full_name": "SeLe4n.Kernel.replyOnCore_eq_store",
-          "line": 816,
+          "line": 775,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Reply",
@@ -138861,7 +138823,7 @@
           "kind": "def",
           "name": "replyHeadsContextInPlace",
           "full_name": "SeLe4n.Kernel.replyHeadsContextInPlace",
-          "line": 840,
+          "line": 799,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getReply?",
@@ -138873,7 +138835,7 @@
           "kind": "theorem",
           "name": "replyFrameHeadContext?_of_not_heads",
           "full_name": "SeLe4n.Kernel.replyFrameHeadContext?_of_not_heads",
-          "line": 854,
+          "line": 813,
           "called": [
             "SeLe4n.Kernel.replyFrameHeadContext?",
             "SeLe4n.Kernel.replyHeadsContextInPlace",
@@ -138885,7 +138847,7 @@
           "kind": "def",
           "name": "replyWakesAnyInPlace",
           "full_name": "SeLe4n.Kernel.replyWakesAnyInPlace",
-          "line": 886,
+          "line": 845,
           "called": [
             "SeLe4n.Kernel.replyHeadsContextInPlace",
             "SeLe4n.Model.SystemState",
@@ -138899,7 +138861,7 @@
           "kind": "theorem",
           "name": "replyWakesAnyInPlace_spec",
           "full_name": "SeLe4n.Kernel.replyWakesAnyInPlace_spec",
-          "line": 893,
+          "line": 852,
           "called": [
             "SeLe4n.Kernel.replyFrameHeadContext?",
             "SeLe4n.Kernel.replyFrameHeadContext?_of_not_heads",
@@ -138915,7 +138877,7 @@
           "kind": "theorem",
           "name": "replyWakesAnyInPlace_of_wakes",
           "full_name": "SeLe4n.Kernel.replyWakesAnyInPlace_of_wakes",
-          "line": 908,
+          "line": 867,
           "called": [
             "SeLe4n.Kernel.replyHeadsContextInPlace",
             "SeLe4n.Kernel.replyWakesAnyInPlace",
@@ -138930,7 +138892,7 @@
           "kind": "theorem",
           "name": "replyOnCore_inPlaceAny",
           "full_name": "SeLe4n.Kernel.replyOnCore_inPlaceAny",
-          "line": 927,
+          "line": 886,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.callReceiverTcb",
@@ -138958,7 +138920,7 @@
           "kind": "theorem",
           "name": "replyOnCore_inPlace",
           "full_name": "SeLe4n.Kernel.replyOnCore_inPlace",
-          "line": 946,
+          "line": 905,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.callReceiverTcb",
@@ -138985,7 +138947,7 @@
           "kind": "theorem",
           "name": "replyDispatch_inPlace",
           "full_name": "SeLe4n.Kernel.replyDispatch_inPlace",
-          "line": 965,
+          "line": 924,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore",
@@ -139018,7 +138980,7 @@
           "kind": "theorem",
           "name": "replyTransferChecked_inPlace",
           "full_name": "SeLe4n.Kernel.replyTransferChecked_inPlace",
-          "line": 999,
+          "line": 958,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -139056,7 +139018,7 @@
           "kind": "theorem",
           "name": "storeReplyRendezvous_preserves_donationChainWellFormed",
           "full_name": "SeLe4n.Kernel.storeReplyRendezvous_preserves_donationChainWellFormed",
-          "line": 1034,
+          "line": 993,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.donationChainWellFormed",
@@ -139080,7 +139042,7 @@
           "kind": "theorem",
           "name": "storeReplyLeg_preserves_donationChainWellFormed",
           "full_name": "SeLe4n.Kernel.storeReplyLeg_preserves_donationChainWellFormed",
-          "line": 1065,
+          "line": 1024,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.donationChainWellFormed",
@@ -581210,6 +581172,7 @@
           "called": [
             "SeLe4n.Model.CNode",
             "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.mapCNodeObject",
             "SeLe4n.Model.SystemState.modifyObject",
             "SeLe4n.ObjId"
@@ -581221,6 +581184,7 @@
           "full_name": "SeLe4n.Model.SystemState.storeCNodeWith_eq_impl",
           "line": 8203,
           "called": [
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.storeCNodeWith",
             "SeLe4n.Model.SystemState.storeCNodeWithImpl",
             "SeLe4n.Model.storeKeepsKind",
@@ -581324,6 +581288,7 @@
           "line": 8280,
           "called": [
             "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.mapTcbObject",
             "SeLe4n.Model.SystemState.modifyObject",
             "SeLe4n.Model.TCB",
@@ -581336,6 +581301,7 @@
           "full_name": "SeLe4n.Model.SystemState.storeTcbWith_eq_impl",
           "line": 8286,
           "called": [
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.storeTcbWith",
             "SeLe4n.Model.SystemState.storeTcbWithImpl",
             "SeLe4n.Model.storeKeepsKind",
@@ -581415,6 +581381,7 @@
           "called": [
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.mapReplyObject",
             "SeLe4n.Model.SystemState.modifyObject",
             "SeLe4n.ObjId"
@@ -581426,6 +581393,7 @@
           "full_name": "SeLe4n.Model.SystemState.storeReplyWith_eq_impl",
           "line": 8357,
           "called": [
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.storeReplyWith",
             "SeLe4n.Model.SystemState.storeReplyWithImpl",
             "SeLe4n.Model.storeKeepsKind",
@@ -581817,6 +581785,7 @@
           "called": [
             "SeLe4n.Model.FrameObject",
             "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.mapFrameObject",
             "SeLe4n.Model.SystemState.modifyObject",
             "SeLe4n.ObjId"
@@ -581828,6 +581797,7 @@
           "full_name": "SeLe4n.Model.SystemState.storeFrameWith_eq_impl",
           "line": 8719,
           "called": [
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.storeFrameWith",
             "SeLe4n.Model.SystemState.storeFrameWithImpl",
             "SeLe4n.Model.storeKeepsKind",
@@ -581960,6 +581930,7 @@
           "line": 8822,
           "called": [
             "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.mapUntypedObject",
             "SeLe4n.Model.SystemState.modifyObject",
             "SeLe4n.Model.UntypedObject",
@@ -581972,6 +581943,7 @@
           "full_name": "SeLe4n.Model.SystemState.storeUntypedWith_eq_impl",
           "line": 8828,
           "called": [
+            "SeLe4n.Model.SystemState.getObject?",
             "SeLe4n.Model.SystemState.storeUntypedWith",
             "SeLe4n.Model.SystemState.storeUntypedWithImpl",
             "SeLe4n.Model.storeKeepsKind",
@@ -669325,7 +669297,7 @@
     {
       "module": "tests.SmpCrossCoreReplySuite",
       "path": "tests/SmpCrossCoreReplySuite.lean",
-      "declaration_count": 47,
+      "declaration_count": 51,
       "declarations": [
         {
           "kind": "example",
@@ -669536,11 +669508,48 @@
         },
         {
           "kind": "def",
-          "name": "stBase",
-          "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stBase",
+          "name": "replyLocal711",
+          "full_name": "SeLe4n.Testing.SmpCrossCoreReply.replyLocal711",
+          "line": 276,
+          "called": [
+            "SeLe4n.ReplyId"
+          ],
+          "private": true
+        },
+        {
+          "kind": "def",
+          "name": "replyRemote712",
+          "full_name": "SeLe4n.Testing.SmpCrossCoreReply.replyRemote712",
+          "line": 277,
+          "called": [
+            "SeLe4n.ReplyId"
+          ],
+          "private": true
+        },
+        {
+          "kind": "def",
+          "name": "mkReplyClient",
+          "full_name": "SeLe4n.Testing.SmpCrossCoreReply.mkReplyClient",
           "line": 280,
           "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ReplyId.linkCode",
+            "SeLe4n.Testing.SmpCrossCoreReply.epId",
+            "SeLe4n.Testing.SmpCrossCoreReply.mkTcb",
+            "SeLe4n.Testing.SmpCrossCoreReply.serverTid"
+          ],
+          "private": true
+        },
+        {
+          "kind": "def",
+          "name": "stBase",
+          "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stBase",
+          "line": 289,
+          "called": [
             "SeLe4n.Model.SystemState",
+            "SeLe4n.ReplyId.toObjId",
             "SeLe4n.Testing.BootstrapBuilder.build",
             "SeLe4n.Testing.BootstrapBuilder.empty",
             "SeLe4n.Testing.BootstrapBuilder.withObject",
@@ -669548,6 +669557,29 @@
             "SeLe4n.Testing.SmpCrossCoreReply.clientLocalTid",
             "SeLe4n.Testing.SmpCrossCoreReply.clientRemoteTid",
             "SeLe4n.Testing.SmpCrossCoreReply.core1",
+            "SeLe4n.Testing.SmpCrossCoreReply.epId",
+            "SeLe4n.Testing.SmpCrossCoreReply.mkReplyClient",
+            "SeLe4n.Testing.SmpCrossCoreReply.mkTcb",
+            "SeLe4n.Testing.SmpCrossCoreReply.replyLocal711",
+            "SeLe4n.Testing.SmpCrossCoreReply.replyRemote712",
+            "SeLe4n.Testing.SmpCrossCoreReply.serverTid",
+            "SeLe4n.ThreadId.linkCode",
+            "SeLe4n.ThreadId.toObjId"
+          ],
+          "private": true
+        },
+        {
+          "kind": "def",
+          "name": "stNoReplyObject",
+          "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stNoReplyObject",
+          "line": 304,
+          "called": [
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Testing.BootstrapBuilder.build",
+            "SeLe4n.Testing.BootstrapBuilder.empty",
+            "SeLe4n.Testing.BootstrapBuilder.withObject",
+            "SeLe4n.Testing.BootstrapBuilder.withRunnable",
+            "SeLe4n.Testing.SmpCrossCoreReply.clientLocalTid",
             "SeLe4n.Testing.SmpCrossCoreReply.epId",
             "SeLe4n.Testing.SmpCrossCoreReply.mkTcb",
             "SeLe4n.Testing.SmpCrossCoreReply.serverTid",
@@ -669559,7 +669591,7 @@
           "kind": "def",
           "name": "replySgi",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.replySgi",
-          "line": 292,
+          "line": 314,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -669574,7 +669606,7 @@
           "kind": "def",
           "name": "runLockSetChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runLockSetChecks",
-          "line": 298,
+          "line": 320,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.lockSet_endpointCall",
@@ -669599,7 +669631,7 @@
           "kind": "def",
           "name": "runDeliveryChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runDeliveryChecks",
-          "line": 343,
+          "line": 365,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.endpointReplyOnCore",
@@ -669615,7 +669647,7 @@
           "kind": "def",
           "name": "runWakeChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runWakeChecks",
-          "line": 360,
+          "line": 382,
           "called": [
             "SeLe4n.Kernel.Concurrency.SgiKind",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -669635,7 +669667,7 @@
           "kind": "def",
           "name": "runReplayChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runReplayChecks",
-          "line": 377,
+          "line": 399,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.endpointReplyOnCore",
@@ -669645,6 +669677,7 @@
             "SeLe4n.Testing.SmpCrossCoreReply.replyMsg2",
             "SeLe4n.Testing.SmpCrossCoreReply.serverTid",
             "SeLe4n.Testing.SmpCrossCoreReply.stBase",
+            "SeLe4n.Testing.SmpCrossCoreReply.stNoReplyObject",
             "SeLe4n.Testing.SmpCrossCoreReply.wrongTid"
           ],
           "private": true
@@ -669653,7 +669686,7 @@
           "kind": "def",
           "name": "replyId707",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.replyId707",
-          "line": 402,
+          "line": 428,
           "called": [
             "SeLe4n.ReplyId"
           ],
@@ -669663,7 +669696,7 @@
           "kind": "def",
           "name": "stLinked",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stLinked",
-          "line": 407,
+          "line": 433,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ReplyId.linkCode",
@@ -669688,13 +669721,14 @@
           "kind": "def",
           "name": "runConsumeChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runConsumeChecks",
-          "line": 421,
+          "line": 447,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.endpointReplyOnCore",
             "SeLe4n.Testing.SmpCrossCoreReply.assertBool",
             "SeLe4n.Testing.SmpCrossCoreReply.clientLocalTid",
             "SeLe4n.Testing.SmpCrossCoreReply.clientRemoteTid",
+            "SeLe4n.Testing.SmpCrossCoreReply.epId",
             "SeLe4n.Testing.SmpCrossCoreReply.replyId707",
             "SeLe4n.Testing.SmpCrossCoreReply.replyMsg",
             "SeLe4n.Testing.SmpCrossCoreReply.replyMsg2",
@@ -669707,7 +669741,7 @@
           "kind": "def",
           "name": "replyId708",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.replyId708",
-          "line": 460,
+          "line": 486,
           "called": [
             "SeLe4n.ReplyId"
           ],
@@ -669717,7 +669751,7 @@
           "kind": "def",
           "name": "stLinkedWithFrameAbove",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stLinkedWithFrameAbove",
-          "line": 462,
+          "line": 488,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ReplyId.linkCode",
@@ -669743,7 +669777,7 @@
           "kind": "def",
           "name": "runFrameSpliceChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runFrameSpliceChecks",
-          "line": 480,
+          "line": 506,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.answeredReplyFrameAbove?",
@@ -669766,7 +669800,7 @@
           "kind": "def",
           "name": "stReplyRecv",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stReplyRecv",
-          "line": 532,
+          "line": 558,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ReplyId.linkCode",
@@ -669789,7 +669823,7 @@
           "kind": "def",
           "name": "runReplyRecvChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runReplyRecvChecks",
-          "line": 544,
+          "line": 570,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.replyAnsweredCaller?",
@@ -669809,7 +669843,7 @@
           "kind": "def",
           "name": "stReplyRecvCrossLinked",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stReplyRecvCrossLinked",
-          "line": 583,
+          "line": 609,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ReplyId.linkCode",
@@ -669833,7 +669867,7 @@
           "kind": "def",
           "name": "runReplyRecvPopAdmissionChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runReplyRecvPopAdmissionChecks",
-          "line": 595,
+          "line": 621,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.replyRecvPopAdmits",
@@ -669853,7 +669887,7 @@
           "kind": "def",
           "name": "runDonationChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runDonationChecks",
-          "line": 608,
+          "line": 634,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -669912,7 +669946,7 @@
           "kind": "def",
           "name": "stUnheldOrphan",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stUnheldOrphan",
-          "line": 855,
+          "line": 881,
           "called": [
             "SeLe4n.Kernel.SchedContext.empty",
             "SeLe4n.Model.SystemState",
@@ -669938,7 +669972,7 @@
           "kind": "def",
           "name": "runUnheldOrphanChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runUnheldOrphanChecks",
-          "line": 870,
+          "line": 896,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -669961,7 +669995,7 @@
           "kind": "def",
           "name": "ownScId",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.ownScId",
-          "line": 896,
+          "line": 922,
           "called": [
             "SeLe4n.SchedContextId"
           ],
@@ -669971,7 +670005,7 @@
           "kind": "def",
           "name": "stUnheldOrphanHoldsOwn",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stUnheldOrphanHoldsOwn",
-          "line": 898,
+          "line": 924,
           "called": [
             "SeLe4n.Kernel.SchedContext.empty",
             "SeLe4n.Kernel.SchedContextBinding",
@@ -670001,7 +670035,7 @@
           "kind": "def",
           "name": "runUnheldOrphanSeverChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runUnheldOrphanSeverChecks",
-          "line": 919,
+          "line": 945,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.endpointReplyCrossCoreDispatch",
@@ -670021,7 +670055,7 @@
           "kind": "def",
           "name": "runDispatchChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runDispatchChecks",
-          "line": 942,
+          "line": 968,
           "called": [
             "SeLe4n.Kernel.Concurrency.SgiKind",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -670040,7 +670074,7 @@
           "kind": "def",
           "name": "stWithReplierInfo",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.stWithReplierInfo",
-          "line": 958,
+          "line": 984,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.RegisterFile",
@@ -670060,7 +670094,7 @@
           "kind": "def",
           "name": "runWordOnlyReplyChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runWordOnlyReplyChecks",
-          "line": 974,
+          "line": 1000,
           "called": [
             "SeLe4n.Kernel.replyCapRequest",
             "SeLe4n.Kernel.replyFrameNamesNoCapsW",
@@ -670078,7 +670112,7 @@
           "kind": "def",
           "name": "runSmpCrossCoreReplyChecks",
           "full_name": "SeLe4n.Testing.SmpCrossCoreReply.runSmpCrossCoreReplyChecks",
-          "line": 992,
+          "line": 1018,
           "called": [
             "SeLe4n.Testing.SmpCrossCoreReply.runConsumeChecks",
             "SeLe4n.Testing.SmpCrossCoreReply.runDeliveryChecks",
@@ -670099,7 +670133,7 @@
           "kind": "def",
           "name": "main",
           "full_name": "main",
-          "line": 1013,
+          "line": 1039,
           "called": [
             "SeLe4n.Testing.SmpCrossCoreReply.runSmpCrossCoreReplyChecks"
           ]
@@ -674836,19 +674870,33 @@
         },
         {
           "kind": "def",
+          "name": "replyRecvReplyId",
+          "full_name": "SeLe4n.Testing.SmpInformationFlow.replyRecvReplyId",
+          "line": 4604,
+          "called": [
+            "SeLe4n.ReplyId"
+          ],
+          "private": true
+        },
+        {
+          "kind": "def",
           "name": "replyRecvState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyRecvState",
-          "line": 4602,
+          "line": 4606,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.TCB.setIpcState",
+            "SeLe4n.ReplyId.linkCode",
+            "SeLe4n.ReplyId.toObjId",
             "SeLe4n.Testing.SmpInformationFlow.blockedSenderState",
             "SeLe4n.Testing.SmpInformationFlow.c3",
             "SeLe4n.Testing.SmpInformationFlow.crossCoreEndpoint",
             "SeLe4n.Testing.SmpInformationFlow.mkTcb",
             "SeLe4n.Testing.SmpInformationFlow.remoteHomedThread",
             "SeLe4n.Testing.SmpInformationFlow.replyBlockedCaller",
+            "SeLe4n.Testing.SmpInformationFlow.replyRecvReplyId",
+            "SeLe4n.ThreadId.linkCode",
             "SeLe4n.ThreadId.toObjId"
           ],
           "private": true
@@ -674857,7 +674905,7 @@
           "kind": "def",
           "name": "replyRecvMsg",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyRecvMsg",
-          "line": 4608,
+          "line": 4616,
           "called": [
             "SeLe4n.Model.IpcMessage"
           ],
@@ -674865,19 +674913,9 @@
         },
         {
           "kind": "def",
-          "name": "replyRecvReplyId",
-          "full_name": "SeLe4n.Testing.SmpInformationFlow.replyRecvReplyId",
-          "line": 4614,
-          "called": [
-            "SeLe4n.ReplyId"
-          ],
-          "private": true
-        },
-        {
-          "kind": "def",
           "name": "runLiveCrossCoreArmChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runLiveCrossCoreArmChecks",
-          "line": 4617,
+          "line": 4620,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.endpointReceiveDualWriteSet",
@@ -674912,7 +674950,7 @@
           "kind": "def",
           "name": "oneQueuedOnCore2",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.oneQueuedOnCore2",
-          "line": 4680,
+          "line": 4683,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore",
             "SeLe4n.Model.SystemState",
@@ -674926,7 +674964,7 @@
           "kind": "def",
           "name": "reBucketedOnCore2",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.reBucketedOnCore2",
-          "line": 4687,
+          "line": 4690,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.runRequeueOnCore",
@@ -674940,7 +674978,7 @@
           "kind": "def",
           "name": "runRunQueueComparisonChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRunQueueComparisonChecks",
-          "line": 4697,
+          "line": 4700,
           "called": [
             "SeLe4n.Model.SchedulerState.runQueueEndsOnCore",
             "SeLe4n.Model.SystemState",
@@ -674963,7 +675001,7 @@
           "kind": "def",
           "name": "runCoreSetAlgebraChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runCoreSetAlgebraChecks",
-          "line": 4730,
+          "line": 4733,
           "called": [
             "SeLe4n.Kernel.CrossCoreTransition",
             "SeLe4n.Kernel.CrossCoreTransition.all",
@@ -674989,7 +675027,7 @@
           "kind": "def",
           "name": "niGenericCtx",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.niGenericCtx",
-          "line": 4945,
+          "line": 4948,
           "called": [
             "SeLe4n.Kernel.GenericLabelingContext"
           ],
@@ -674999,7 +675037,7 @@
           "kind": "def",
           "name": "niEpPolicy",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.niEpPolicy",
-          "line": 4950,
+          "line": 4953,
           "called": [
             "SeLe4n.Kernel.EndpointFlowPolicy",
             "SeLe4n.Kernel.EndpointFlowPolicy.noOverride"
@@ -675010,7 +675048,7 @@
           "kind": "def",
           "name": "gateAt",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.gateAt",
-          "line": 4952,
+          "line": 4955,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointFlowCheckAtCore",
@@ -675025,7 +675063,7 @@
           "kind": "def",
           "name": "runResolvedFlowGateChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runResolvedFlowGateChecks",
-          "line": 4956,
+          "line": 4959,
           "called": [
             "SeLe4n.Model.SchedulerState.currentOnCore",
             "SeLe4n.Model.SystemState",
@@ -675044,7 +675082,7 @@
           "kind": "def",
           "name": "vacatingSendMsg",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.vacatingSendMsg",
-          "line": 4980,
+          "line": 4983,
           "called": [
             "SeLe4n.Model.IpcMessage"
           ],
@@ -675054,7 +675092,7 @@
           "kind": "def",
           "name": "vacatedPost",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.vacatedPost",
-          "line": 4985,
+          "line": 4988,
           "called": [
             "SeLe4n.Kernel.endpointSendDualOnCore",
             "SeLe4n.Model.IpcMessage",
@@ -675071,7 +675109,7 @@
           "kind": "def",
           "name": "vacatedRescheduled",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.vacatedRescheduled",
-          "line": 4989,
+          "line": 4992,
           "called": [
             "SeLe4n.Kernel.PriorityInheritance.scheduleLocalSuccessor",
             "SeLe4n.Model.SystemState",
@@ -675085,7 +675123,7 @@
           "kind": "def",
           "name": "runVacatedCoreChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runVacatedCoreChecks",
-          "line": 5001,
+          "line": 5004,
           "called": [
             "SeLe4n.Kernel.PriorityInheritance.ContextSwitchSite",
             "SeLe4n.Kernel.PriorityInheritance.computeCrossCoreSgis",
@@ -675114,7 +675152,7 @@
           "kind": "def",
           "name": "replenishSc",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replenishSc",
-          "line": 5066,
+          "line": 5069,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -675124,7 +675162,7 @@
           "kind": "def",
           "name": "replenishScId",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replenishScId",
-          "line": 5067,
+          "line": 5070,
           "called": [
             "SeLe4n.SchedContextId"
           ],
@@ -675134,7 +675172,7 @@
           "kind": "def",
           "name": "replenishScValue",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replenishScValue",
-          "line": 5069,
+          "line": 5072,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Testing.SmpInformationFlow.remoteHomedThread",
@@ -675147,7 +675185,7 @@
           "kind": "def",
           "name": "replenishState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replenishState",
-          "line": 5079,
+          "line": 5082,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -675169,7 +675207,7 @@
           "kind": "def",
           "name": "replenishScValidId",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replenishScValidId",
-          "line": 5086,
+          "line": 5089,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.replenishSc",
             "SeLe4n.ValidObjId"
@@ -675180,7 +675218,7 @@
           "kind": "def",
           "name": "unboundState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.unboundState",
-          "line": 5089,
+          "line": 5092,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.schedContextUnbind",
             "SeLe4n.Model.SystemState",
@@ -675193,7 +675231,7 @@
           "kind": "def",
           "name": "unboundAffinityRunningRemoteState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.unboundAffinityRunningRemoteState",
-          "line": 5102,
+          "line": 5105,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -675215,7 +675253,7 @@
           "kind": "def",
           "name": "unboundDivergentPost",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.unboundDivergentPost",
-          "line": 5111,
+          "line": 5114,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.schedContextUnbind",
             "SeLe4n.Model.SystemState",
@@ -675228,7 +675266,7 @@
           "kind": "def",
           "name": "runReplenishHomeCoreChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runReplenishHomeCoreChecks",
-          "line": 5125,
+          "line": 5128,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishCores",
@@ -675251,7 +675289,7 @@
           "kind": "def",
           "name": "runUnbindCoreAgreementChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runUnbindCoreAgreementChecks",
-          "line": 5169,
+          "line": 5172,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.runningCoreOf?",
@@ -675271,7 +675309,7 @@
           "kind": "def",
           "name": "retypeVictimState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.retypeVictimState",
-          "line": 5214,
+          "line": 5217,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Testing.SmpInformationFlow.remoteWakePost"
@@ -675282,7 +675320,7 @@
           "kind": "def",
           "name": "retypeVictimTwoCoreState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.retypeVictimTwoCoreState",
-          "line": 5219,
+          "line": 5222,
           "called": [
             "SeLe4n.Model.SchedulerState.setCurrentOnCore",
             "SeLe4n.Model.SystemState",
@@ -675296,7 +675334,7 @@
           "kind": "def",
           "name": "runRetypeWriteSetChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRetypeWriteSetChecks",
-          "line": 5231,
+          "line": 5234,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.cleanupTcbReferences",
@@ -675327,7 +675365,7 @@
           "kind": "def",
           "name": "runCrossCoreNonInterferenceChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runCrossCoreNonInterferenceChecks",
-          "line": 5317,
+          "line": 5320,
           "called": [
             "SeLe4n.Kernel.ObservableState",
             "SeLe4n.Kernel.ObservableState.onCoreByLinks",
@@ -675352,7 +675390,7 @@
           "kind": "def",
           "name": "runPerCoreNonInterferenceChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runPerCoreNonInterferenceChecks",
-          "line": 5335,
+          "line": 5338,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -675377,7 +675415,7 @@
           "kind": "def",
           "name": "runConfinementChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runConfinementChecks",
-          "line": 5363,
+          "line": 5366,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.ensureRunnable",
@@ -675399,7 +675437,7 @@
           "kind": "def",
           "name": "runLockSetNonInterferenceChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runLockSetNonInterferenceChecks",
-          "line": 5383,
+          "line": 5386,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -675435,7 +675473,7 @@
           "kind": "def",
           "name": "runLeakageBoundChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runLeakageBoundChecks",
-          "line": 5431,
+          "line": 5434,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.assertBool",
             "SeLe4n.Testing.SmpInformationFlow.remoteCoreWrite_leakage_bounded_on_c0",
@@ -675447,7 +675485,7 @@
           "kind": "def",
           "name": "runPerCoreCoverageChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runPerCoreCoverageChecks",
-          "line": 5441,
+          "line": 5444,
           "called": [
             "SeLe4n.Kernel.KernelOperation",
             "SeLe4n.Kernel.kernelOperationPerCoreNiTheorem",
@@ -675461,7 +675499,7 @@
           "kind": "def",
           "name": "runEnforcementBoundaryChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runEnforcementBoundaryChecks",
-          "line": 5475,
+          "line": 5478,
           "called": [
             "SeLe4n.Kernel.crossCoreEnforcementEntries",
             "SeLe4n.Kernel.crossCoreEnforcementEntries_omits_withLockSet",
@@ -675486,7 +675524,7 @@
           "kind": "def",
           "name": "auditOccupancyProbeEvent",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditOccupancyProbeEvent",
-          "line": 5564,
+          "line": 5567,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.ObjId.ofNat",
@@ -675499,7 +675537,7 @@
           "kind": "def",
           "name": "runCovertChannelInventoryChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runCovertChannelInventoryChecks",
-          "line": 5574,
+          "line": 5577,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.ofList",
@@ -675537,7 +675575,7 @@
           "kind": "def",
           "name": "runSchedulingChannelBoundChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runSchedulingChannelBoundChecks",
-          "line": 5696,
+          "line": 5699,
           "called": [
             "SeLe4n.Kernel.ObservableState",
             "SeLe4n.Kernel.ObservableState.onCoreByLinks",
@@ -675556,7 +675594,7 @@
           "kind": "theorem",
           "name": "currentWrite_off_boot_projectState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.currentWrite_off_boot_projectState",
-          "line": 5730,
+          "line": 5733,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -675575,7 +675613,7 @@
           "kind": "def",
           "name": "runCatchAllPremiseChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runCatchAllPremiseChecks",
-          "line": 5737,
+          "line": 5740,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.ObservableState",
@@ -675598,7 +675636,7 @@
           "kind": "def",
           "name": "runPolicyAndReleaseBridgeChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runPolicyAndReleaseBridgeChecks",
-          "line": 5758,
+          "line": 5761,
           "called": [
             "SeLe4n.Kernel.DomainFlowPolicy",
             "SeLe4n.Kernel.EndpointFlowPolicy",
@@ -675627,7 +675665,7 @@
           "kind": "def",
           "name": "declassSecret",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassSecret",
-          "line": 5796,
+          "line": 5799,
           "called": [
             "SeLe4n.Kernel.SecurityDomain"
           ],
@@ -675637,7 +675675,7 @@
           "kind": "def",
           "name": "declassMiddle",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassMiddle",
-          "line": 5797,
+          "line": 5800,
           "called": [
             "SeLe4n.Kernel.SecurityDomain"
           ],
@@ -675647,7 +675685,7 @@
           "kind": "def",
           "name": "declassPublic",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassPublic",
-          "line": 5798,
+          "line": 5801,
           "called": [
             "SeLe4n.Kernel.SecurityDomain"
           ],
@@ -675657,7 +675695,7 @@
           "kind": "def",
           "name": "declassContext",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassContext",
-          "line": 5807,
+          "line": 5810,
           "called": [
             "SeLe4n.Kernel.GenericLabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.declassMiddle",
@@ -675673,7 +675711,7 @@
           "kind": "def",
           "name": "launderingDeclPolicy",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.launderingDeclPolicy",
-          "line": 5817,
+          "line": 5820,
           "called": [
             "SeLe4n.Kernel.DeclassificationPolicy"
           ],
@@ -675683,7 +675721,7 @@
           "kind": "def",
           "name": "compositeAuthorizedDeclPolicy",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.compositeAuthorizedDeclPolicy",
-          "line": 5824,
+          "line": 5827,
           "called": [
             "SeLe4n.Kernel.DeclassificationPolicy"
           ],
@@ -675693,7 +675731,7 @@
           "kind": "def",
           "name": "declassTargetA",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassTargetA",
-          "line": 5830,
+          "line": 5833,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -675703,7 +675741,7 @@
           "kind": "def",
           "name": "declassTargetB",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassTargetB",
-          "line": 5831,
+          "line": 5834,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -675713,7 +675751,7 @@
           "kind": "def",
           "name": "declassPayload",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassPayload",
-          "line": 5833,
+          "line": 5836,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Model.KernelObject"
@@ -675724,7 +675762,7 @@
           "kind": "def",
           "name": "declassifyingPlan",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassifyingPlan",
-          "line": 5847,
+          "line": 5850,
           "called": [
             "SeLe4n.Kernel.TaintPlan",
             "SeLe4n.Kernel.TaintPlan.inert"
@@ -675735,7 +675773,7 @@
           "kind": "def",
           "name": "declassHop1",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassHop1",
-          "line": 5851,
+          "line": 5854,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.applySyscallTaint",
@@ -675757,7 +675795,7 @@
           "kind": "def",
           "name": "declassChainEntryLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassChainEntryLabeling",
-          "line": 5876,
+          "line": 5879,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.harnessLabelingContext"
@@ -675768,7 +675806,7 @@
           "kind": "def",
           "name": "declassChainCNode",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassChainCNode",
-          "line": 5881,
+          "line": 5884,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -675778,7 +675816,7 @@
           "kind": "def",
           "name": "declassChainCNodeValue",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassChainCNodeValue",
-          "line": 5883,
+          "line": 5886,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.CNode",
@@ -675792,7 +675830,7 @@
           "kind": "def",
           "name": "declassChainStage",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassChainStage",
-          "line": 5893,
+          "line": 5896,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SyscallId",
@@ -675814,7 +675852,7 @@
           "kind": "def",
           "name": "declassDelivery",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassDelivery",
-          "line": 5925,
+          "line": 5928,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Model.SyscallId",
@@ -675832,7 +675870,7 @@
           "kind": "def",
           "name": "declassHop2",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassHop2",
-          "line": 5936,
+          "line": 5939,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.applySyscallTaint",
@@ -675854,7 +675892,7 @@
           "kind": "def",
           "name": "declassForged",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassForged",
-          "line": 5955,
+          "line": 5958,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Kernel.declassificationActorOf",
@@ -675877,7 +675915,7 @@
           "kind": "def",
           "name": "attributableCheck",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.attributableCheck",
-          "line": 5968,
+          "line": 5971,
           "called": [
             "SeLe4n.Kernel.DeclassificationActor",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -675892,7 +675930,7 @@
           "kind": "def",
           "name": "integratorEvent",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.integratorEvent",
-          "line": 5973,
+          "line": 5976,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Testing.SmpInformationFlow.c2",
@@ -675907,7 +675945,7 @@
           "kind": "def",
           "name": "declassIntoHigh",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassIntoHigh",
-          "line": 5983,
+          "line": 5986,
           "called": [
             "SeLe4n.Kernel.declassifyStoreFromCore",
             "SeLe4n.Model.SystemState",
@@ -675925,7 +675963,7 @@
           "kind": "def",
           "name": "declassIntoLow",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassIntoLow",
-          "line": 5991,
+          "line": 5994,
           "called": [
             "SeLe4n.Kernel.declassifyStoreFromCore",
             "SeLe4n.Model.SystemState",
@@ -675943,7 +675981,7 @@
           "kind": "def",
           "name": "runDeclassificationProducerChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationProducerChecks",
-          "line": 5999,
+          "line": 6002,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Kernel.DomainFlowPolicy",
@@ -675974,7 +676012,7 @@
           "kind": "def",
           "name": "runDeclassificationAttributionChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationAttributionChecks",
-          "line": 6042,
+          "line": 6045,
           "called": [
             "SeLe4n.Kernel.GenericLabelingContext",
             "SeLe4n.Kernel.declassifyStoreFromCore",
@@ -676001,7 +676039,7 @@
           "kind": "def",
           "name": "runDeclassificationPartitionChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationPartitionChecks",
-          "line": 6085,
+          "line": 6088,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.auditLogOnCore",
@@ -676019,7 +676057,7 @@
           "kind": "def",
           "name": "runDeclassificationChainChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationChainChecks",
-          "line": 6113,
+          "line": 6116,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.auditLogOnCore",
@@ -676043,7 +676081,7 @@
           "kind": "def",
           "name": "runDeclassificationRuleChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationRuleChecks",
-          "line": 6145,
+          "line": 6148,
           "called": [
             "SeLe4n.Kernel.DeclassificationRuleId.all",
             "SeLe4n.Kernel.GenericLabelingContext",
@@ -676065,7 +676103,7 @@
           "kind": "def",
           "name": "runDeclassificationBasisChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationBasisChecks",
-          "line": 6177,
+          "line": 6180,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.DeclassificationBasis.kernelVerifiable",
@@ -676088,7 +676126,7 @@
           "kind": "def",
           "name": "runDeclassificationNonInterferenceChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationNonInterferenceChecks",
-          "line": 6208,
+          "line": 6211,
           "called": [
             "SeLe4n.Kernel.AuditRing.ofList",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -676123,7 +676161,7 @@
           "kind": "def",
           "name": "narrowingOverrideLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.narrowingOverrideLabeling",
-          "line": 6253,
+          "line": 6256,
           "called": [
             "SeLe4n.Kernel.EndpointFlowPolicy.ofFn",
             "SeLe4n.Kernel.LabelingContext",
@@ -676137,7 +676175,7 @@
           "kind": "def",
           "name": "wideningOverrideLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.wideningOverrideLabeling",
-          "line": 6258,
+          "line": 6261,
           "called": [
             "SeLe4n.Kernel.EndpointFlowPolicy.uniform",
             "SeLe4n.Kernel.LabelingContext",
@@ -676149,7 +676187,7 @@
           "kind": "def",
           "name": "crossCoreSendUnder",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.crossCoreSendUnder",
-          "line": 6263,
+          "line": 6266,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -676169,7 +676207,7 @@
           "kind": "def",
           "name": "runEndpointPolicyGateChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runEndpointPolicyGateChecks",
-          "line": 6271,
+          "line": 6274,
           "called": [
             "SeLe4n.Kernel.DeclassificationPolicy",
             "SeLe4n.Kernel.DeclassificationPolicy.isDeclassificationAuthorized",
@@ -676204,7 +676242,7 @@
           "kind": "def",
           "name": "liveDeclassLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.liveDeclassLabeling",
-          "line": 6334,
+          "line": 6337,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.embedLegacyLabel",
@@ -676219,7 +676257,7 @@
           "kind": "def",
           "name": "unconfiguredDeclassLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.unconfiguredDeclassLabeling",
-          "line": 6342,
+          "line": 6345,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.niLabeling"
@@ -676230,7 +676268,7 @@
           "kind": "def",
           "name": "liveDeclassRun",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.liveDeclassRun",
-          "line": 6346,
+          "line": 6349,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.declassificationPolicy",
@@ -676247,7 +676285,7 @@
           "kind": "def",
           "name": "runLiveDeclassifyChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runLiveDeclassifyChecks",
-          "line": 6353,
+          "line": 6356,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.LabelingContext.declassificationPolicy",
@@ -676283,7 +676321,7 @@
           "kind": "def",
           "name": "runDeclassifyCapacityChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifyCapacityChecks",
-          "line": 6416,
+          "line": 6419,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.empty",
@@ -676317,7 +676355,7 @@
           "kind": "def",
           "name": "runDeclassifyRunChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifyRunChecks",
-          "line": 6466,
+          "line": 6469,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.DeclassificationRequest",
@@ -676350,7 +676388,7 @@
           "kind": "def",
           "name": "runDeclassifyRenderingChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifyRenderingChecks",
-          "line": 6519,
+          "line": 6522,
           "called": [
             "SeLe4n.Kernel.DeclassificationBasis",
             "SeLe4n.Kernel.DeclassificationBasis.render",
@@ -676366,7 +676404,7 @@
           "kind": "def",
           "name": "runDeclassifyChainTopologyChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifyChainTopologyChecks",
-          "line": 6544,
+          "line": 6547,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -676397,7 +676435,7 @@
           "kind": "def",
           "name": "declassTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassTraceLines",
-          "line": 6613,
+          "line": 6616,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.DeclassificationRequest",
@@ -676434,7 +676472,7 @@
           "kind": "def",
           "name": "legacySrcLabel",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.legacySrcLabel",
-          "line": 6679,
+          "line": 6682,
           "called": [
             "SeLe4n.Kernel.SecurityLabel"
           ],
@@ -676444,7 +676482,7 @@
           "kind": "def",
           "name": "legacyDstLabel",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.legacyDstLabel",
-          "line": 6682,
+          "line": 6685,
           "called": [
             "SeLe4n.Kernel.SecurityLabel"
           ],
@@ -676454,7 +676492,7 @@
           "kind": "def",
           "name": "legacyPairDeclPolicy",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.legacyPairDeclPolicy",
-          "line": 6686,
+          "line": 6689,
           "called": [
             "SeLe4n.Kernel.DeclassificationPolicy",
             "SeLe4n.Kernel.embedLegacyLabel",
@@ -676467,7 +676505,7 @@
           "kind": "def",
           "name": "legacyPairLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.legacyPairLabeling",
-          "line": 6690,
+          "line": 6693,
           "called": [
             "SeLe4n.Kernel.LabelMap.const",
             "SeLe4n.Kernel.LabelingContext",
@@ -676480,7 +676518,7 @@
           "kind": "def",
           "name": "runFaithfulLegacyLiftChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runFaithfulLegacyLiftChecks",
-          "line": 6695,
+          "line": 6698,
           "called": [
             "SeLe4n.Kernel.DomainFlowPolicy",
             "SeLe4n.Kernel.DomainFlowPolicy.legacyLattice",
@@ -676502,7 +676540,7 @@
           "kind": "def",
           "name": "declassTraceFixturePath",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassTraceFixturePath",
-          "line": 6755,
+          "line": 6758,
           "called": [],
           "private": true
         },
@@ -676510,7 +676548,7 @@
           "kind": "def",
           "name": "runDeclassTraceFixtureCheck",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassTraceFixtureCheck",
-          "line": 6763,
+          "line": 6766,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.declassTraceFixturePath"
           ],
@@ -676520,7 +676558,7 @@
           "kind": "def",
           "name": "freeLock",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.freeLock",
-          "line": 6795,
+          "line": 6798,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Kernel.Concurrency.RwLockState.unheld"
@@ -676531,7 +676569,7 @@
           "kind": "def",
           "name": "sharedLock",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.sharedLock",
-          "line": 6798,
+          "line": 6801,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Testing.SmpInformationFlow.c0",
@@ -676544,7 +676582,7 @@
           "kind": "def",
           "name": "singleReaderLock",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.singleReaderLock",
-          "line": 6801,
+          "line": 6804,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Testing.SmpInformationFlow.c1"
@@ -676555,7 +676593,7 @@
           "kind": "def",
           "name": "blockedObserverLock",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.blockedObserverLock",
-          "line": 6806,
+          "line": 6809,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Testing.SmpInformationFlow.c0",
@@ -676567,7 +676605,7 @@
           "kind": "def",
           "name": "lockProbeStates",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.lockProbeStates",
-          "line": 6809,
+          "line": 6812,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Testing.SmpInformationFlow.blockedObserverLock",
@@ -676581,7 +676619,7 @@
           "kind": "def",
           "name": "projectedEndpoint",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.projectedEndpoint",
-          "line": 6814,
+          "line": 6817,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.ObservableState.onCoreByLinks",
@@ -676597,7 +676635,7 @@
           "kind": "def",
           "name": "lockAt",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.lockAt",
-          "line": 6819,
+          "line": 6822,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockedSystemState",
             "SeLe4n.Kernel.Concurrency.RwLockState",
@@ -676611,7 +676649,7 @@
           "kind": "def",
           "name": "runFineLockInvisibilityChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runFineLockInvisibilityChecks",
-          "line": 6824,
+          "line": 6827,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.LockedSystemState",
@@ -676646,7 +676684,7 @@
           "kind": "def",
           "name": "runReaderMultiplicityChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runReaderMultiplicityChecks",
-          "line": 6865,
+          "line": 6868,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.LockedSystemState",
@@ -676678,7 +676716,7 @@
           "kind": "def",
           "name": "runWriterExclusionChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runWriterExclusionChecks",
-          "line": 6899,
+          "line": 6902,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -676708,7 +676746,7 @@
           "kind": "def",
           "name": "contendedExecution",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.contendedExecution",
-          "line": 6938,
+          "line": 6941,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution",
             "SeLe4n.Kernel.Concurrency.RwLockState.unheld",
@@ -676722,7 +676760,7 @@
           "kind": "def",
           "name": "contendedMaxDelay",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.contendedMaxDelay",
-          "line": 6950,
+          "line": 6953,
           "called": [],
           "private": true
         },
@@ -676730,7 +676768,7 @@
           "kind": "theorem",
           "name": "contendedExecution_fair",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.contendedExecution_fair",
-          "line": 6952,
+          "line": 6955,
           "called": [
             "SeLe4n.Kernel.Concurrency.FairTrace",
             "SeLe4n.Kernel.Concurrency.fairTrace_iff_bounded",
@@ -676743,7 +676781,7 @@
           "kind": "theorem",
           "name": "contendedExecution_queued",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.contendedExecution_queued",
-          "line": 6957,
+          "line": 6960,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.stateAt",
@@ -676756,7 +676794,7 @@
           "kind": "theorem",
           "name": "contendedExecution_within",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.contendedExecution_within",
-          "line": 6961,
+          "line": 6964,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution",
             "SeLe4n.Kernel.lockContentionDelayBound",
@@ -676769,7 +676807,7 @@
           "kind": "theorem",
           "name": "contendedExecution_cancelFree",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.contendedExecution_cancelFree",
-          "line": 6967,
+          "line": 6970,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution.cancelFree",
             "SeLe4n.Testing.SmpInformationFlow.contendedExecution"
@@ -676780,7 +676818,7 @@
           "kind": "def",
           "name": "runLockContentionBoundChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runLockContentionBoundChecks",
-          "line": 6970,
+          "line": 6973,
           "called": [
             "SeLe4n.Kernel.Concurrency.MAX_RELEASE_DELAY",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.admissionStep",
@@ -676813,7 +676851,7 @@
           "kind": "def",
           "name": "repeatAcquirerExecution",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.repeatAcquirerExecution",
-          "line": 7031,
+          "line": 7034,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution",
             "SeLe4n.Kernel.Concurrency.RwLockState.unheld",
@@ -676826,7 +676864,7 @@
           "kind": "def",
           "name": "runRepeatAcquirerChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRepeatAcquirerChecks",
-          "line": 7041,
+          "line": 7044,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution.admissionStep",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.admissionStepAfter",
@@ -676844,7 +676882,7 @@
           "kind": "def",
           "name": "runFairnessPremiseChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runFairnessPremiseChecks",
-          "line": 7060,
+          "line": 7063,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution.admissionStepAfter",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.enqueueStep",
@@ -676864,7 +676902,7 @@
           "kind": "def",
           "name": "runContentionRateChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runContentionRateChecks",
-          "line": 7080,
+          "line": 7083,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution",
             "SeLe4n.Kernel.boundedCodeTraces",
@@ -676883,7 +676921,7 @@
           "kind": "def",
           "name": "runBlockedReaderChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runBlockedReaderChecks",
-          "line": 7111,
+          "line": 7114,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Kernel.Concurrency.RwLockState.applyOp",
@@ -676902,7 +676940,7 @@
           "kind": "def",
           "name": "readerContendedExecution",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.readerContendedExecution",
-          "line": 7143,
+          "line": 7146,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution",
             "SeLe4n.Kernel.Concurrency.RwLockState.unheld",
@@ -676916,7 +676954,7 @@
           "kind": "theorem",
           "name": "readerContendedExecution_fair",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.readerContendedExecution_fair",
-          "line": 7153,
+          "line": 7156,
           "called": [
             "SeLe4n.Kernel.Concurrency.FairTrace",
             "SeLe4n.Kernel.Concurrency.fairTrace_iff_bounded",
@@ -676929,7 +676967,7 @@
           "kind": "theorem",
           "name": "readerContendedExecution_queued",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.readerContendedExecution_queued",
-          "line": 7158,
+          "line": 7161,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.stateAt",
@@ -676942,7 +676980,7 @@
           "kind": "theorem",
           "name": "readerContendedExecution_within",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.readerContendedExecution_within",
-          "line": 7162,
+          "line": 7165,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution",
             "SeLe4n.Kernel.lockContentionDelayBound",
@@ -676955,7 +676993,7 @@
           "kind": "theorem",
           "name": "readerContendedExecution_cancelFree",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.readerContendedExecution_cancelFree",
-          "line": 7167,
+          "line": 7170,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockExecution.cancelFree",
             "SeLe4n.Testing.SmpInformationFlow.readerContendedExecution"
@@ -676966,7 +677004,7 @@
           "kind": "def",
           "name": "runBlockedReaderTemporalChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runBlockedReaderTemporalChecks",
-          "line": 7172,
+          "line": 7175,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.RwLockExecution.admissionStepAfter",
@@ -676995,7 +677033,7 @@
           "kind": "def",
           "name": "runContentionFigureChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runContentionFigureChecks",
-          "line": 7211,
+          "line": 7214,
           "called": [
             "SeLe4n.Kernel.Concurrency.MAX_RELEASE_DELAY",
             "SeLe4n.Kernel.Concurrency.numCores",
@@ -677016,7 +677054,7 @@
           "kind": "def",
           "name": "fineLockLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.fineLockLabeling",
-          "line": 7254,
+          "line": 7257,
           "called": [
             "SeLe4n.Kernel.LabelMap.overlay",
             "SeLe4n.Kernel.LabelingContext",
@@ -677033,7 +677071,7 @@
           "kind": "def",
           "name": "untrustedSubject",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.untrustedSubject",
-          "line": 7260,
+          "line": 7263,
           "called": [
             "SeLe4n.Kernel.SecurityLabel",
             "SeLe4n.Kernel.SecurityLabel.publicLabel"
@@ -677044,7 +677082,7 @@
           "kind": "def",
           "name": "runFineLockIntegrityChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runFineLockIntegrityChecks",
-          "line": 7263,
+          "line": 7266,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -677076,7 +677114,7 @@
           "kind": "def",
           "name": "fineLockSet",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.fineLockSet",
-          "line": 7316,
+          "line": 7319,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockSet",
             "SeLe4n.Testing.SmpInformationFlow.lockPairs"
@@ -677087,7 +677125,7 @@
           "kind": "def",
           "name": "fineLockEntryLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.fineLockEntryLabeling",
-          "line": 7331,
+          "line": 7334,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.highCurrent",
@@ -677100,7 +677138,7 @@
           "kind": "def",
           "name": "bracketAcquiredLocks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.bracketAcquiredLocks",
-          "line": 7338,
+          "line": 7341,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockSet.lockAcquireSequence",
             "SeLe4n.Kernel.Concurrency.LockState",
@@ -677115,7 +677153,7 @@
           "kind": "def",
           "name": "compiledEntryUnderLockSet",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.compiledEntryUnderLockSet",
-          "line": 7346,
+          "line": 7349,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -677132,7 +677170,7 @@
           "kind": "def",
           "name": "bracketedEntryResult",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.bracketedEntryResult",
-          "line": 7352,
+          "line": 7355,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockState.unheld",
             "SeLe4n.Kernel.Concurrency.LockedSystemState",
@@ -677150,7 +677188,7 @@
           "kind": "def",
           "name": "entryProjectedEndpoint",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.entryProjectedEndpoint",
-          "line": 7358,
+          "line": 7361,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.ObservableState.onCoreByLinks",
@@ -677166,7 +677204,7 @@
           "kind": "def",
           "name": "runFineLockEntryChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runFineLockEntryChecks",
-          "line": 7363,
+          "line": 7366,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.LockSet",
@@ -677219,7 +677257,7 @@
           "kind": "def",
           "name": "hiCallerTcb",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.hiCallerTcb",
-          "line": 7474,
+          "line": 7477,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.TCB",
@@ -677235,7 +677273,7 @@
           "kind": "def",
           "name": "successEntryState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.successEntryState",
-          "line": 7477,
+          "line": 7480,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -677250,7 +677288,7 @@
           "kind": "def",
           "name": "successEntryResult",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.successEntryResult",
-          "line": 7485,
+          "line": 7488,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockState.unheld",
             "SeLe4n.Kernel.Concurrency.LockedSystemState",
@@ -677267,7 +677305,7 @@
           "kind": "def",
           "name": "successGuardedOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.successGuardedOutcome",
-          "line": 7492,
+          "line": 7495,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
@@ -677282,7 +677320,7 @@
           "kind": "def",
           "name": "runFineLockSuccessPathChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runFineLockSuccessPathChecks",
-          "line": 7496,
+          "line": 7499,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockState.unheld",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -677332,7 +677370,7 @@
           "kind": "def",
           "name": "runFineLockClaimInventoryChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runFineLockClaimInventoryChecks",
-          "line": 7586,
+          "line": 7589,
           "called": [
             "SeLe4n.Kernel.CovertChannel",
             "SeLe4n.Kernel.CovertChannelSeverity",
@@ -677355,7 +677393,7 @@
           "kind": "def",
           "name": "traceBlockedReaderLock",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.traceBlockedReaderLock",
-          "line": 7633,
+          "line": 7636,
           "called": [
             "SeLe4n.Kernel.Concurrency.RwLockState",
             "SeLe4n.Testing.SmpInformationFlow.c0",
@@ -677367,7 +677405,7 @@
           "kind": "def",
           "name": "traceClaimSubTaskCount",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.traceClaimSubTaskCount",
-          "line": 7643,
+          "line": 7646,
           "called": [
             "SeLe4n.Kernel.FineLockClaimId.all",
             "SeLe4n.Kernel.FineLockClaimId.subTask"
@@ -677378,7 +677416,7 @@
           "kind": "def",
           "name": "traceRefusedOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.traceRefusedOutcome",
-          "line": 7647,
+          "line": 7650,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.bracketedEntryResult"
           ],
@@ -677388,7 +677426,7 @@
           "kind": "def",
           "name": "traceSuccessOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.traceSuccessOutcome",
-          "line": 7652,
+          "line": 7655,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.successEntryResult"
           ],
@@ -677398,7 +677436,7 @@
           "kind": "def",
           "name": "fineLockTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.fineLockTraceLines",
-          "line": 7657,
+          "line": 7660,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.MAX_RELEASE_DELAY",
@@ -677458,7 +677496,7 @@
           "kind": "def",
           "name": "distinctRootVictim",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.distinctRootVictim",
-          "line": 7718,
+          "line": 7721,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Testing.SmpInformationFlow.c1",
@@ -677472,7 +677510,7 @@
           "kind": "def",
           "name": "suspendCNode",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.suspendCNode",
-          "line": 7731,
+          "line": 7734,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -677482,7 +677520,7 @@
           "kind": "def",
           "name": "suspendSlot",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.suspendSlot",
-          "line": 7732,
+          "line": 7735,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat"
@@ -677493,7 +677531,7 @@
           "kind": "def",
           "name": "suspendSlotCap",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.suspendSlotCap",
-          "line": 7735,
+          "line": 7738,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.Capability",
@@ -677506,7 +677544,7 @@
           "kind": "def",
           "name": "suspendCNodeValue",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.suspendCNodeValue",
-          "line": 7742,
+          "line": 7745,
           "called": [
             "SeLe4n.Model.CNode",
             "SeLe4n.Model.CNode.ofSlots",
@@ -677519,7 +677557,7 @@
           "kind": "def",
           "name": "suspendCallerTcb",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.suspendCallerTcb",
-          "line": 7745,
+          "line": 7748,
           "called": [
             "SeLe4n.Model.SyscallId",
             "SeLe4n.Model.SyscallId.msgInfoWithLabel",
@@ -677538,7 +677576,7 @@
           "kind": "def",
           "name": "suspendEntryState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.suspendEntryState",
-          "line": 7748,
+          "line": 7751,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -677555,7 +677593,7 @@
           "kind": "def",
           "name": "distinctRootState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.distinctRootState",
-          "line": 7753,
+          "line": 7756,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -677570,7 +677608,7 @@
           "kind": "def",
           "name": "ipcReplyId",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcReplyId",
-          "line": 7774,
+          "line": 7777,
           "called": [
             "SeLe4n.ReplyId"
           ],
@@ -677580,7 +677618,7 @@
           "kind": "def",
           "name": "ipcReceiverRoot",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcReceiverRoot",
-          "line": 7775,
+          "line": 7778,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -677590,7 +677628,7 @@
           "kind": "def",
           "name": "ipcReceiver",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcReceiver",
-          "line": 7776,
+          "line": 7779,
           "called": [
             "SeLe4n.ThreadId"
           ],
@@ -677600,7 +677638,7 @@
           "kind": "def",
           "name": "ipcSender",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcSender",
-          "line": 7777,
+          "line": 7780,
           "called": [
             "SeLe4n.ThreadId"
           ],
@@ -677610,7 +677648,7 @@
           "kind": "def",
           "name": "ipcMessage",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcMessage",
-          "line": 7784,
+          "line": 7787,
           "called": [
             "SeLe4n.Model.IpcMessage"
           ],
@@ -677620,7 +677658,7 @@
           "kind": "def",
           "name": "ipcReceiverTcb",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcReceiverTcb",
-          "line": 7786,
+          "line": 7789,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Testing.SmpInformationFlow.c1",
@@ -677634,7 +677672,7 @@
           "kind": "def",
           "name": "ipcSenderTcb",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcSenderTcb",
-          "line": 7799,
+          "line": 7802,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.setIpcState",
@@ -677651,7 +677689,7 @@
           "kind": "def",
           "name": "ipcFootprintState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcFootprintState",
-          "line": 7805,
+          "line": 7808,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.CNode.insert",
@@ -677683,7 +677721,7 @@
           "kind": "def",
           "name": "ipcDonatedScId",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcDonatedScId",
-          "line": 7824,
+          "line": 7827,
           "called": [
             "SeLe4n.SchedContextId"
           ],
@@ -677693,7 +677731,7 @@
           "kind": "def",
           "name": "ipcDonatingSenderTcb",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcDonatingSenderTcb",
-          "line": 7828,
+          "line": 7831,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -677707,7 +677745,7 @@
           "kind": "def",
           "name": "ipcDonatingCaplessSenderTcb",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcDonatingCaplessSenderTcb",
-          "line": 7835,
+          "line": 7838,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -677725,7 +677763,7 @@
           "kind": "def",
           "name": "ipcDonatingFootprintState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcDonatingFootprintState",
-          "line": 7841,
+          "line": 7844,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -677740,7 +677778,7 @@
           "kind": "def",
           "name": "ipcDonatingCaplessFootprintState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcDonatingCaplessFootprintState",
-          "line": 7846,
+          "line": 7849,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -677755,7 +677793,7 @@
           "kind": "def",
           "name": "ipcNoGrantDonatingFootprintState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcNoGrantDonatingFootprintState",
-          "line": 7854,
+          "line": 7857,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -677771,7 +677809,7 @@
           "kind": "def",
           "name": "ipcReceiveWithReply",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcReceiveWithReply",
-          "line": 7861,
+          "line": 7864,
           "called": [
             "SeLe4n.Kernel.Concurrency.SyscallLockOperands",
             "SeLe4n.Kernel.Concurrency.SyscallLockOperands.ofObjectTarget",
@@ -677785,7 +677823,7 @@
           "kind": "def",
           "name": "ipcInertFootprintState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcInertFootprintState",
-          "line": 7868,
+          "line": 7871,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -677803,7 +677841,7 @@
           "kind": "def",
           "name": "ipcSendOperands",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcSendOperands",
-          "line": 7878,
+          "line": 7881,
           "called": [
             "SeLe4n.Kernel.Concurrency.SyscallLockOperands",
             "SeLe4n.Kernel.Concurrency.SyscallLockOperands.ofObjectTarget",
@@ -677818,7 +677856,7 @@
           "kind": "def",
           "name": "ipcDeclaredMember",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.ipcDeclaredMember",
-          "line": 7881,
+          "line": 7884,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.LockKey",
@@ -677830,7 +677868,7 @@
           "kind": "def",
           "name": "runIpcDeclaredFootprintChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runIpcDeclaredFootprintChecks",
-          "line": 7894,
+          "line": 7897,
           "called": [
             "SeLe4n.Kernel.Concurrency.cnodeLock",
             "SeLe4n.Kernel.Concurrency.endpointLock",
@@ -677862,7 +677900,7 @@
           "kind": "def",
           "name": "runDeclaredFootprintChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclaredFootprintChecks",
-          "line": 8072,
+          "line": 8075,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.BracketSpec.guard_of_unheld",
@@ -677930,7 +677968,7 @@
           "kind": "def",
           "name": "fineLockTraceFixturePath",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.fineLockTraceFixturePath",
-          "line": 8276,
+          "line": 8279,
           "called": [],
           "private": true
         },
@@ -677938,7 +677976,7 @@
           "kind": "def",
           "name": "runFineLockTraceFixtureCheck",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runFineLockTraceFixtureCheck",
-          "line": 8284,
+          "line": 8287,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.fineLockTraceFixturePath"
           ],
@@ -677948,7 +677986,7 @@
           "kind": "def",
           "name": "informationFlowTraceFixturePath",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.informationFlowTraceFixturePath",
-          "line": 8326,
+          "line": 8329,
           "called": [],
           "private": true
         },
@@ -677956,7 +677994,7 @@
           "kind": "def",
           "name": "covertChannelSeverityName",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.covertChannelSeverityName",
-          "line": 8332,
+          "line": 8335,
           "called": [
             "SeLe4n.Kernel.CovertChannelSeverity"
           ],
@@ -677966,7 +678004,7 @@
           "kind": "def",
           "name": "lowViewOnCore",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.lowViewOnCore",
-          "line": 8339,
+          "line": 8342,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.ObservableState",
@@ -677981,7 +678019,7 @@
           "kind": "def",
           "name": "visibleObjectCount",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.visibleObjectCount",
-          "line": 8344,
+          "line": 8347,
           "called": [
             "SeLe4n.Kernel.ObservableState",
             "SeLe4n.Kernel.ObservableState.onCoreByLinks",
@@ -677996,7 +678034,7 @@
           "kind": "def",
           "name": "lowSlotsInvisibleEverywhere",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.lowSlotsInvisibleEverywhere",
-          "line": 8355,
+          "line": 8358,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.lowEquivalentSliceOnCoreCheckWithRegsByLinks",
@@ -678011,7 +678049,7 @@
           "kind": "def",
           "name": "lowBadgeUnchangedEverywhere",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.lowBadgeUnchangedEverywhere",
-          "line": 8362,
+          "line": 8365,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Model.SystemState",
@@ -678026,7 +678064,7 @@
           "kind": "def",
           "name": "visibleCoreWriteState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.visibleCoreWriteState",
-          "line": 8374,
+          "line": 8377,
           "called": [
             "SeLe4n.Model.SchedulerState.setCurrentOnCore",
             "SeLe4n.Model.SystemState",
@@ -678039,7 +678077,7 @@
           "kind": "def",
           "name": "independenceInvisibleCores",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.independenceInvisibleCores",
-          "line": 8379,
+          "line": 8382,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -678055,7 +678093,7 @@
           "kind": "def",
           "name": "observerTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.observerTraceLines",
-          "line": 8384,
+          "line": 8387,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.Concurrency.numCores",
@@ -678080,7 +678118,7 @@
           "kind": "def",
           "name": "nonInterferenceTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.nonInterferenceTraceLines",
-          "line": 8423,
+          "line": 8426,
           "called": [
             "SeLe4n.Kernel.Concurrency.LockedSystemState",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -678133,7 +678171,7 @@
           "kind": "def",
           "name": "runPhaseSurfaceChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runPhaseSurfaceChecks",
-          "line": 8491,
+          "line": 8494,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.KernelOperation.all",
@@ -678175,7 +678213,7 @@
           "kind": "def",
           "name": "auditMonitorDomain",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditMonitorDomain",
-          "line": 8588,
+          "line": 8591,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Kernel.SecurityLabel.kernelTrusted",
@@ -678187,7 +678225,7 @@
           "kind": "def",
           "name": "auditMonitorLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditMonitorLabeling",
-          "line": 8592,
+          "line": 8595,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.auditMonitorDomain",
@@ -678199,7 +678237,7 @@
           "kind": "def",
           "name": "auditUnmonitoredLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditUnmonitoredLabeling",
-          "line": 8597,
+          "line": 8600,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.liveDeclassLabeling"
@@ -678210,7 +678248,7 @@
           "kind": "def",
           "name": "auditGenericCtx",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditGenericCtx",
-          "line": 8600,
+          "line": 8603,
           "called": [
             "SeLe4n.Kernel.GenericLabelingContext",
             "SeLe4n.Kernel.liftLegacyContext",
@@ -678222,7 +678260,7 @@
           "kind": "def",
           "name": "auditMonitorReader",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditMonitorReader",
-          "line": 8603,
+          "line": 8606,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Testing.SmpInformationFlow.auditMonitorDomain"
@@ -678233,7 +678271,7 @@
           "kind": "def",
           "name": "auditPartialReader",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditPartialReader",
-          "line": 8607,
+          "line": 8610,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Kernel.SecurityLabel.publicLabel",
@@ -678245,7 +678283,7 @@
           "kind": "def",
           "name": "auditEntry",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditEntry",
-          "line": 8610,
+          "line": 8613,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.DeclassificationEvent",
@@ -678259,7 +678297,7 @@
           "kind": "def",
           "name": "auditVisibleEntryFirst",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditVisibleEntryFirst",
-          "line": 8621,
+          "line": 8624,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Testing.SmpInformationFlow.auditEntry",
@@ -678273,7 +678311,7 @@
           "kind": "def",
           "name": "auditHiddenEntry",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditHiddenEntry",
-          "line": 8624,
+          "line": 8627,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Testing.SmpInformationFlow.auditEntry",
@@ -678288,7 +678326,7 @@
           "kind": "def",
           "name": "auditVisibleEntryLast",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditVisibleEntryLast",
-          "line": 8627,
+          "line": 8630,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Testing.SmpInformationFlow.auditEntry",
@@ -678302,7 +678340,7 @@
           "kind": "def",
           "name": "auditMixedTrail",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditMixedTrail",
-          "line": 8633,
+          "line": 8636,
           "called": [
             "SeLe4n.Kernel.DeclassificationAuditLog",
             "SeLe4n.Testing.SmpInformationFlow.auditHiddenEntry",
@@ -678315,7 +678353,7 @@
           "kind": "def",
           "name": "auditMixedState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditMixedState",
-          "line": 8636,
+          "line": 8639,
           "called": [
             "SeLe4n.Kernel.AuditRing.ofList",
             "SeLe4n.Model.SystemState",
@@ -678328,7 +678366,7 @@
           "kind": "def",
           "name": "auditReaderTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.auditReaderTraceLines",
-          "line": 8642,
+          "line": 8645,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.ReadableStructure.all",
@@ -678363,7 +678401,7 @@
           "kind": "def",
           "name": "allSlots",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.allSlots",
-          "line": 8721,
+          "line": 8724,
           "called": [
             "SeLe4n.Kernel.refusalRingSize"
           ],
@@ -678373,7 +678411,7 @@
           "kind": "def",
           "name": "refusalAt",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.refusalAt",
-          "line": 8724,
+          "line": 8727,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.DeclassificationRefusal",
@@ -678388,7 +678426,7 @@
           "kind": "def",
           "name": "refusalDenied",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.refusalDenied",
-          "line": 8731,
+          "line": 8734,
           "called": [
             "SeLe4n.Kernel.DeclassificationRefusal",
             "SeLe4n.Kernel.embedLegacyLabel",
@@ -678401,7 +678439,7 @@
           "kind": "def",
           "name": "refusalAtCapacity",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.refusalAtCapacity",
-          "line": 8734,
+          "line": 8737,
           "called": [
             "SeLe4n.Kernel.DeclassificationRefusal",
             "SeLe4n.Kernel.embedLegacyLabel",
@@ -678414,7 +678452,7 @@
           "kind": "def",
           "name": "refusalLedgerOne",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.refusalLedgerOne",
-          "line": 8738,
+          "line": 8741,
           "called": [
             "SeLe4n.Kernel.RefusalLedger",
             "SeLe4n.Kernel.RefusalLedger.initial",
@@ -678427,7 +678465,7 @@
           "kind": "def",
           "name": "refusalStateOne",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.refusalStateOne",
-          "line": 8742,
+          "line": 8745,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Testing.SmpInformationFlow.niState",
@@ -678439,7 +678477,7 @@
           "kind": "def",
           "name": "runRefusalLedgerChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRefusalLedgerChecks",
-          "line": 8746,
+          "line": 8749,
           "called": [
             "SeLe4n.Kernel.DeclassificationRefusal",
             "SeLe4n.Kernel.RefusalLedger",
@@ -678464,7 +678502,7 @@
           "kind": "def",
           "name": "runRefusalSeamClassChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRefusalSeamClassChecks",
-          "line": 8811,
+          "line": 8814,
           "called": [
             "SeLe4n.Kernel.refusalSeamClass",
             "SeLe4n.Model.SyscallId",
@@ -678478,7 +678516,7 @@
           "kind": "def",
           "name": "refusalSeamCNode",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.refusalSeamCNode",
-          "line": 8845,
+          "line": 8848,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -678488,7 +678526,7 @@
           "kind": "def",
           "name": "withRefusalSeamAuditCap",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.withRefusalSeamAuditCap",
-          "line": 8851,
+          "line": 8854,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.CNode.insert",
@@ -678510,7 +678548,7 @@
           "kind": "def",
           "name": "runRefusalSeamWriteChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRefusalSeamWriteChecks",
-          "line": 8865,
+          "line": 8868,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Architecture.errorFrame",
@@ -678541,7 +678579,7 @@
           "kind": "def",
           "name": "runRefusalReaderChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRefusalReaderChecks",
-          "line": 8943,
+          "line": 8946,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.CPtr.val",
@@ -678590,7 +678628,7 @@
           "kind": "def",
           "name": "runRefusalGateChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRefusalGateChecks",
-          "line": 9087,
+          "line": 9090,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.ofList",
@@ -678630,7 +678668,7 @@
           "kind": "def",
           "name": "runRefusalAcceptanceChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runRefusalAcceptanceChecks",
-          "line": 9151,
+          "line": 9154,
           "called": [
             "SeLe4n.Kernel.Architecture.errorFrame",
             "SeLe4n.Kernel.AuditRing",
@@ -678677,7 +678715,7 @@
           "kind": "def",
           "name": "refusalLedgerTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.refusalLedgerTraceLines",
-          "line": 9238,
+          "line": 9241,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.RefusalLedger",
@@ -678711,7 +678749,7 @@
           "kind": "def",
           "name": "runAuditVisibleViewChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditVisibleViewChecks",
-          "line": 9274,
+          "line": 9277,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.DomainFlowPolicy",
@@ -678737,7 +678775,7 @@
           "kind": "def",
           "name": "runAuditChunkProtocolChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditChunkProtocolChecks",
-          "line": 9326,
+          "line": 9329,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.auditBasisByteOfChunk",
@@ -678762,7 +678800,7 @@
           "kind": "def",
           "name": "runAuditReaderClassChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditReaderClassChecks",
-          "line": 9380,
+          "line": 9383,
           "called": [
             "SeLe4n.Kernel.AuditRing.ofList",
             "SeLe4n.Kernel.LabelingContext",
@@ -678791,7 +678829,7 @@
           "kind": "def",
           "name": "runAuditMonitorGateChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditMonitorGateChecks",
-          "line": 9483,
+          "line": 9486,
           "called": [
             "SeLe4n.Kernel.AuditRing.empty",
             "SeLe4n.Kernel.AuditRing.ofList",
@@ -678820,7 +678858,7 @@
           "kind": "def",
           "name": "runAuditDrainChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditDrainChecks",
-          "line": 9539,
+          "line": 9542,
           "called": [
             "SeLe4n.Kernel.AuditRing",
             "SeLe4n.Kernel.AuditRing.ofList",
@@ -678853,7 +678891,7 @@
           "kind": "def",
           "name": "runAuditEpochChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditEpochChecks",
-          "line": 9629,
+          "line": 9632,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.auditDrainVisiblePrefix",
@@ -678873,7 +678911,7 @@
           "kind": "def",
           "name": "runAuditLiveArmChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditLiveArmChecks",
-          "line": 9661,
+          "line": 9664,
           "called": [
             "SeLe4n.Kernel.Architecture.syscallReturnShape",
             "SeLe4n.Kernel.AuditReadOp",
@@ -678918,7 +678956,7 @@
           "kind": "def",
           "name": "runAuditCapacityCliffChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditCapacityCliffChecks",
-          "line": 9807,
+          "line": 9810,
           "called": [
             "SeLe4n.Kernel.DeclassificationRequest",
             "SeLe4n.Kernel.LabelingContext",
@@ -678948,7 +678986,7 @@
           "kind": "def",
           "name": "runAuditDrainSignalChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runAuditDrainSignalChecks",
-          "line": 9921,
+          "line": 9924,
           "called": [
             "SeLe4n.Kernel.DomainFlowPolicy",
             "SeLe4n.Kernel.DomainFlowPolicy.legacyLattice",
@@ -678975,7 +679013,7 @@
           "kind": "def",
           "name": "signalDeclassContext",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.signalDeclassContext",
-          "line": 10021,
+          "line": 10024,
           "called": [
             "SeLe4n.Kernel.GenericLabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.crossCoreWaiter",
@@ -678990,7 +679028,7 @@
           "kind": "def",
           "name": "signalCore",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.signalCore",
-          "line": 10031,
+          "line": 10034,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Testing.SmpInformationFlow.c1"
@@ -679001,7 +679039,7 @@
           "kind": "def",
           "name": "declassSignalState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassSignalState",
-          "line": 10045,
+          "line": 10048,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.runRemoveOnCore",
@@ -679015,7 +679053,7 @@
           "kind": "def",
           "name": "declassSignalRun",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassSignalRun",
-          "line": 10049,
+          "line": 10052,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -679035,7 +679073,7 @@
           "kind": "def",
           "name": "callerHopOnlyPolicy",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.callerHopOnlyPolicy",
-          "line": 10057,
+          "line": 10060,
           "called": [
             "SeLe4n.Kernel.DeclassificationPolicy"
           ],
@@ -679045,7 +679083,7 @@
           "kind": "def",
           "name": "declassSignalCallerHopOnly",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassSignalCallerHopOnly",
-          "line": 10060,
+          "line": 10063,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -679065,7 +679103,7 @@
           "kind": "def",
           "name": "denyAllDeclPolicy",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.denyAllDeclPolicy",
-          "line": 10071,
+          "line": 10074,
           "called": [
             "SeLe4n.Kernel.DeclassificationPolicy"
           ],
@@ -679075,7 +679113,7 @@
           "kind": "def",
           "name": "declassSignalDefault",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassSignalDefault",
-          "line": 10075,
+          "line": 10078,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -679095,7 +679133,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalHopChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalHopChecks",
-          "line": 10081,
+          "line": 10084,
           "called": [
             "SeLe4n.Kernel.DomainFlowPolicy",
             "SeLe4n.Kernel.GenericLabelingContext",
@@ -679122,7 +679160,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalReceiverGateChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalReceiverGateChecks",
-          "line": 10116,
+          "line": 10119,
           "called": [
             "SeLe4n.Kernel.DeclassificationPolicy",
             "SeLe4n.Kernel.GenericLabelingContext",
@@ -679150,7 +679188,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalDeliveryChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalDeliveryChecks",
-          "line": 10155,
+          "line": 10158,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Badge.zero",
@@ -679181,7 +679219,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalRelativeNiChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalRelativeNiChecks",
-          "line": 10193,
+          "line": 10196,
           "called": [
             "SeLe4n.Kernel.declassificationDecision",
             "SeLe4n.Kernel.declassifiedSignalEffectFootprint",
@@ -679202,7 +679240,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalDefaultChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalDefaultChecks",
-          "line": 10230,
+          "line": 10233,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Kernel.DeclassificationPolicy",
@@ -679232,7 +679270,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalAbiChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalAbiChecks",
-          "line": 10270,
+          "line": 10273,
           "called": [
             "SeLe4n.Kernel.Architecture.syscallReturnShape",
             "SeLe4n.Kernel.Concurrency.AccessMode",
@@ -679271,7 +679309,7 @@
           "kind": "def",
           "name": "declassCapCNode",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassCapCNode",
-          "line": 10355,
+          "line": 10358,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -679281,7 +679319,7 @@
           "kind": "def",
           "name": "declassAuditSlot",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassAuditSlot",
-          "line": 10356,
+          "line": 10359,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat"
@@ -679292,7 +679330,7 @@
           "kind": "def",
           "name": "declassAuditCap",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassAuditCap",
-          "line": 10357,
+          "line": 10360,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.CapTarget",
@@ -679305,7 +679343,7 @@
           "kind": "def",
           "name": "declassNotifSlot",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassNotifSlot",
-          "line": 10359,
+          "line": 10362,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat"
@@ -679316,7 +679354,7 @@
           "kind": "def",
           "name": "declassNotifCap",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassNotifCap",
-          "line": 10360,
+          "line": 10363,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.Capability",
@@ -679328,7 +679366,7 @@
           "kind": "def",
           "name": "declassCapCNodeValue",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassCapCNodeValue",
-          "line": 10362,
+          "line": 10365,
           "called": [
             "SeLe4n.Model.CNode",
             "SeLe4n.Model.CNode.ofSlots",
@@ -679343,7 +679381,7 @@
           "kind": "def",
           "name": "declassSeamState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassSeamState",
-          "line": 10364,
+          "line": 10367,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.ObjectStore.insert",
@@ -679365,7 +679403,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalRefusalReceiverChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalRefusalReceiverChecks",
-          "line": 10378,
+          "line": 10381,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.LabelingContext",
@@ -679395,7 +679433,7 @@
           "kind": "def",
           "name": "declassNoWaiterState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassNoWaiterState",
-          "line": 10415,
+          "line": 10418,
           "called": [
             "SeLe4n.Badge.zero",
             "SeLe4n.Model.ObjectStore.insert",
@@ -679409,7 +679447,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalReceiverBlindChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalReceiverBlindChecks",
-          "line": 10425,
+          "line": 10428,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Kernel.declassifiedSignalReceiver?",
@@ -679434,7 +679472,7 @@
           "kind": "def",
           "name": "runDeclassifiedSignalTargetGateChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifiedSignalTargetGateChecks",
-          "line": 10453,
+          "line": 10456,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Kernel.notificationSignalBoundOnCore",
@@ -679459,7 +679497,7 @@
           "kind": "def",
           "name": "taintTagZero",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintTagZero",
-          "line": 10523,
+          "line": 10526,
           "called": [],
           "private": true
         },
@@ -679467,7 +679505,7 @@
           "kind": "def",
           "name": "taintFullList",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintFullList",
-          "line": 10527,
+          "line": 10530,
           "called": [],
           "private": true
         },
@@ -679475,7 +679513,7 @@
           "kind": "def",
           "name": "runTaintAlgebraChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runTaintAlgebraChecks",
-          "line": 10530,
+          "line": 10533,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -679497,7 +679535,7 @@
           "kind": "def",
           "name": "seedTaint",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.seedTaint",
-          "line": 10572,
+          "line": 10575,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.toWords",
@@ -679511,7 +679549,7 @@
           "kind": "def",
           "name": "withTaintedNotification",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.withTaintedNotification",
-          "line": 10578,
+          "line": 10581,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint",
             "SeLe4n.Kernel.DeclassificationTaint.toWords",
@@ -679527,7 +679565,7 @@
           "kind": "def",
           "name": "taintProbeState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintProbeState",
-          "line": 10583,
+          "line": 10586,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.singleton",
             "SeLe4n.Model.SystemState",
@@ -679543,7 +679581,7 @@
           "kind": "def",
           "name": "runTaintMountChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runTaintMountChecks",
-          "line": 10587,
+          "line": 10590,
           "called": [
             "SeLe4n.Kernel.Concurrency.allCores",
             "SeLe4n.Kernel.lowEquivalentSliceOnCoreCheckWithRegsByLinks",
@@ -679566,7 +679604,7 @@
           "kind": "def",
           "name": "runContentFlowClassChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runContentFlowClassChecks",
-          "line": 10606,
+          "line": 10609,
           "called": [
             "SeLe4n.Kernel.contentFlowClass",
             "SeLe4n.Model.SyscallId",
@@ -679579,7 +679617,7 @@
           "kind": "def",
           "name": "taintedSender",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintedSender",
-          "line": 10636,
+          "line": 10639,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.lowCurrent",
             "SeLe4n.ThreadId"
@@ -679590,7 +679628,7 @@
           "kind": "def",
           "name": "transferMessage",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.transferMessage",
-          "line": 10643,
+          "line": 10646,
           "called": [
             "SeLe4n.Model.IpcMessage"
           ],
@@ -679600,7 +679638,7 @@
           "kind": "def",
           "name": "taintedEndpointState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintedEndpointState",
-          "line": 10646,
+          "line": 10649,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.DeclassificationTaint.singleton",
@@ -679623,7 +679661,7 @@
           "kind": "def",
           "name": "boundDeliveryState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.boundDeliveryState",
-          "line": 10674,
+          "line": 10677,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Model.ObjectStore.insert",
@@ -679639,7 +679677,7 @@
           "kind": "def",
           "name": "taintedEntryOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintedEntryOutcome",
-          "line": 10683,
+          "line": 10686,
           "called": [
             "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
@@ -679654,7 +679692,7 @@
           "kind": "def",
           "name": "replyLegReply",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegReply",
-          "line": 10692,
+          "line": 10695,
           "called": [
             "SeLe4n.ReplyId"
           ],
@@ -679664,7 +679702,7 @@
           "kind": "def",
           "name": "replyLegSlot",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegSlot",
-          "line": 10694,
+          "line": 10697,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat"
@@ -679675,7 +679713,7 @@
           "kind": "def",
           "name": "replyLegCap",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegCap",
-          "line": 10696,
+          "line": 10699,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.Capability",
@@ -679687,7 +679725,7 @@
           "kind": "def",
           "name": "replyLegState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegState",
-          "line": 10699,
+          "line": 10702,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.insert",
             "SeLe4n.Kernel.DeclassificationTaint.singleton",
@@ -679713,7 +679751,7 @@
           "kind": "def",
           "name": "replyLegDecoded",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegDecoded",
-          "line": 10712,
+          "line": 10715,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.MessageInfo",
@@ -679725,7 +679763,7 @@
           "kind": "def",
           "name": "replyLegSkipDecoded",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegSkipDecoded",
-          "line": 10721,
+          "line": 10724,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.SyscallDecodeResult",
@@ -679737,7 +679775,7 @@
           "kind": "def",
           "name": "replyLegSkipBusyState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegSkipBusyState",
-          "line": 10727,
+          "line": 10730,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.SystemState",
@@ -679751,7 +679789,7 @@
           "kind": "def",
           "name": "replyLegSkipState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegSkipState",
-          "line": 10734,
+          "line": 10737,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.ObjectStore.insert",
@@ -679769,7 +679807,7 @@
           "kind": "def",
           "name": "replyLegAwaitingBusyState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.replyLegAwaitingBusyState",
-          "line": 10744,
+          "line": 10747,
           "called": [
             "SeLe4n.Model.ObjectStore.insert",
             "SeLe4n.Model.SystemState",
@@ -679786,7 +679824,7 @@
           "kind": "def",
           "name": "runReplyRecvSkipChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runReplyRecvSkipChecks",
-          "line": 10751,
+          "line": 10754,
           "called": [
             "SeLe4n.Kernel.TaintFlowEdge",
             "SeLe4n.Kernel.abiEntryFootprintId",
@@ -679811,7 +679849,7 @@
           "kind": "def",
           "name": "runTaintPropagationChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runTaintPropagationChecks",
-          "line": 10784,
+          "line": 10787,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.DeclassificationTaint.contains",
@@ -679853,7 +679891,7 @@
           "kind": "def",
           "name": "taintedTargetState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintedTargetState",
-          "line": 10908,
+          "line": 10911,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.singleton",
             "SeLe4n.Model.SystemState",
@@ -679868,7 +679906,7 @@
           "kind": "def",
           "name": "taintedTwoTargetState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintedTwoTargetState",
-          "line": 10913,
+          "line": 10916,
           "called": [
             "SeLe4n.Kernel.DeclassificationTaint.singleton",
             "SeLe4n.Model.SystemState",
@@ -679882,7 +679920,7 @@
           "kind": "def",
           "name": "runTaintRetypeChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runTaintRetypeChecks",
-          "line": 10917,
+          "line": 10920,
           "called": [
             "SeLe4n.Kernel.TaintPlan.inert",
             "SeLe4n.Kernel.applySyscallTaint",
@@ -679899,7 +679937,7 @@
           "kind": "def",
           "name": "causalHopOne",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.causalHopOne",
-          "line": 10942,
+          "line": 10945,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Testing.SmpInformationFlow.c1",
@@ -679914,7 +679952,7 @@
           "kind": "def",
           "name": "causalHopTwo",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.causalHopTwo",
-          "line": 10948,
+          "line": 10951,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.DeclassificationTaint",
@@ -679931,7 +679969,7 @@
           "kind": "def",
           "name": "runCausalDetectorChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runCausalDetectorChecks",
-          "line": 10955,
+          "line": 10958,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.DeclassificationTaint.empty",
@@ -679954,7 +679992,7 @@
           "kind": "def",
           "name": "runCausalAcceptanceChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runCausalAcceptanceChecks",
-          "line": 11002,
+          "line": 11005,
           "called": [
             "SeLe4n.Kernel.GenericLabelingContext",
             "SeLe4n.Kernel.chainLaunders",
@@ -679975,7 +680013,7 @@
           "kind": "def",
           "name": "dropPredecessorTags",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.dropPredecessorTags",
-          "line": 11034,
+          "line": 11037,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent"
           ],
@@ -679985,7 +680023,7 @@
           "kind": "def",
           "name": "causalMonitorReader",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.causalMonitorReader",
-          "line": 11041,
+          "line": 11044,
           "called": [
             "SeLe4n.Kernel.SecurityDomain",
             "SeLe4n.Testing.SmpInformationFlow.declassSecret"
@@ -679996,7 +680034,7 @@
           "kind": "def",
           "name": "causalStrippedState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.causalStrippedState",
-          "line": 11047,
+          "line": 11050,
           "called": [
             "SeLe4n.Kernel.AuditRing.ofList",
             "SeLe4n.Model.SystemState",
@@ -680011,7 +680049,7 @@
           "kind": "def",
           "name": "runCausalReaderChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runCausalReaderChecks",
-          "line": 11061,
+          "line": 11064,
           "called": [
             "SeLe4n.Kernel.AuditReadOp",
             "SeLe4n.Kernel.AuditReadOp.readsStructure",
@@ -680035,7 +680073,7 @@
           "kind": "def",
           "name": "grantSlot",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.grantSlot",
-          "line": 11134,
+          "line": 11137,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat"
@@ -680046,7 +680084,7 @@
           "kind": "def",
           "name": "grantEndpointCap",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.grantEndpointCap",
-          "line": 11135,
+          "line": 11138,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.Capability",
@@ -680058,7 +680096,7 @@
           "kind": "def",
           "name": "sendRendezvousState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.sendRendezvousState",
-          "line": 11138,
+          "line": 11141,
           "called": [
             "SeLe4n.Model.Endpoint.ofQueues",
             "SeLe4n.Model.ObjectStore.insert",
@@ -680076,7 +680114,7 @@
           "kind": "def",
           "name": "sendRendezvousDecoded",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.sendRendezvousDecoded",
-          "line": 11158,
+          "line": 11161,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.MessageInfo",
@@ -680088,7 +680126,7 @@
           "kind": "def",
           "name": "sendRendezvousCaplessDecoded",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.sendRendezvousCaplessDecoded",
-          "line": 11162,
+          "line": 11165,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Model.MessageInfo",
@@ -680100,7 +680138,7 @@
           "kind": "def",
           "name": "sendRendezvousEdges",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.sendRendezvousEdges",
-          "line": 11166,
+          "line": 11169,
           "called": [
             "SeLe4n.Kernel.TaintFlowEdge",
             "SeLe4n.Kernel.contentFlowEdges",
@@ -680114,7 +680152,7 @@
           "kind": "def",
           "name": "sendRendezvousCaplessEdges",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.sendRendezvousCaplessEdges",
-          "line": 11169,
+          "line": 11172,
           "called": [
             "SeLe4n.Kernel.TaintFlowEdge",
             "SeLe4n.Kernel.contentFlowEdges",
@@ -680128,7 +680166,7 @@
           "kind": "def",
           "name": "runTaintFootprintChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runTaintFootprintChecks",
-          "line": 11173,
+          "line": 11176,
           "called": [
             "SeLe4n.Kernel.Concurrency.AccessMode",
             "SeLe4n.Kernel.Concurrency.allCores",
@@ -680181,7 +680219,7 @@
           "kind": "def",
           "name": "taintTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.taintTraceLines",
-          "line": 11364,
+          "line": 11367,
           "called": [
             "SeLe4n.Kernel.DeclassificationRuleId.all",
             "SeLe4n.Kernel.DeclassificationTaint",
@@ -680220,7 +680258,7 @@
           "kind": "def",
           "name": "declassifiedSignalTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassifiedSignalTraceLines",
-          "line": 11418,
+          "line": 11421,
           "called": [
             "SeLe4n.Kernel.Architecture.syscallReturnShape",
             "SeLe4n.Kernel.GenericLabelingContext",
@@ -680246,7 +680284,7 @@
           "kind": "def",
           "name": "informationFlowTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.informationFlowTraceLines",
-          "line": 11446,
+          "line": 11449,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.auditReaderTraceLines",
             "SeLe4n.Testing.SmpInformationFlow.declassifiedSignalTraceLines",
@@ -680261,7 +680299,7 @@
           "kind": "def",
           "name": "runInformationFlowTraceFixtureCheck",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runInformationFlowTraceFixtureCheck",
-          "line": 11455,
+          "line": 11458,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.informationFlowTraceFixturePath"
           ],
@@ -680271,7 +680309,7 @@
           "kind": "def",
           "name": "survivorDrainOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.survivorDrainOutcome",
-          "line": 11492,
+          "line": 11495,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.auditDrainVisiblePrefix",
@@ -680287,7 +680325,7 @@
           "kind": "def",
           "name": "survivorRecordedOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.survivorRecordedOutcome",
-          "line": 11501,
+          "line": 11504,
           "called": [
             "SeLe4n.Kernel.LabelingContext.declassificationPolicy",
             "SeLe4n.Kernel.declassifyObjectFromCore",
@@ -680304,7 +680342,7 @@
           "kind": "def",
           "name": "cliffFilledOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.cliffFilledOutcome",
-          "line": 11514,
+          "line": 11517,
           "called": [
             "SeLe4n.Kernel.DeclassificationRequest",
             "SeLe4n.Kernel.LabelingContext.declassificationPolicy",
@@ -680323,7 +680361,7 @@
           "kind": "def",
           "name": "cliffDrainedOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.cliffDrainedOutcome",
-          "line": 11523,
+          "line": 11526,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.auditDrainVisiblePrefix",
@@ -680340,7 +680378,7 @@
           "kind": "def",
           "name": "cliffRecoveredOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.cliffRecoveredOutcome",
-          "line": 11533,
+          "line": 11536,
           "called": [
             "SeLe4n.Kernel.LabelingContext.declassificationPolicy",
             "SeLe4n.Kernel.declassifyObjectFromCore",
@@ -680357,7 +680395,7 @@
           "kind": "def",
           "name": "runPostDrainRecordingFreshnessChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runPostDrainRecordingFreshnessChecks",
-          "line": 11550,
+          "line": 11553,
           "called": [
             "SeLe4n.Kernel.declassificationTrailWellFormed",
             "SeLe4n.Testing.SmpInformationFlow.assertBool",
@@ -680370,7 +680408,7 @@
           "kind": "def",
           "name": "signalSeamLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.signalSeamLabeling",
-          "line": 11586,
+          "line": 11589,
           "called": [
             "SeLe4n.Kernel.LabelMap.overlay",
             "SeLe4n.Kernel.LabelingContext",
@@ -680393,7 +680431,7 @@
           "kind": "def",
           "name": "declassifyDenyAllLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassifyDenyAllLabeling",
-          "line": 11610,
+          "line": 11613,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.signalSeamLabeling"
@@ -680404,7 +680442,7 @@
           "kind": "def",
           "name": "seamLowTargetSlot",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.seamLowTargetSlot",
-          "line": 11617,
+          "line": 11620,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat"
@@ -680415,7 +680453,7 @@
           "kind": "def",
           "name": "seamBoundaryState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.seamBoundaryState",
-          "line": 11619,
+          "line": 11622,
           "called": [
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.ObjectStore.insert",
@@ -680431,7 +680469,7 @@
           "kind": "def",
           "name": "deniedSignalDispatchOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.deniedSignalDispatchOutcome",
-          "line": 11634,
+          "line": 11637,
           "called": [
             "SeLe4n.Kernel.Architecture.SyscallOutcome",
             "SeLe4n.Model.KernelError",
@@ -680450,7 +680488,7 @@
           "kind": "def",
           "name": "admittedSignalDispatchOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.admittedSignalDispatchOutcome",
-          "line": 11643,
+          "line": 11646,
           "called": [
             "SeLe4n.Kernel.Architecture.SyscallOutcome",
             "SeLe4n.Model.KernelError",
@@ -680469,7 +680507,7 @@
           "kind": "def",
           "name": "deniedDeclassifyDispatchOutcome",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.deniedDeclassifyDispatchOutcome",
-          "line": 11655,
+          "line": 11658,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Architecture.SyscallOutcome",
@@ -680491,7 +680529,7 @@
           "kind": "def",
           "name": "runDeclassifyingSeamBoundaryChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassifyingSeamBoundaryChecks",
-          "line": 11671,
+          "line": 11674,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.Kernel.Architecture.errorFrame",
@@ -680516,7 +680554,7 @@
           "kind": "def",
           "name": "declassificationReaderTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassificationReaderTraceLines",
-          "line": 11726,
+          "line": 11729,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.LabelingContext",
@@ -680551,7 +680589,7 @@
           "kind": "def",
           "name": "declassificationReaderFixturePath",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassificationReaderFixturePath",
-          "line": 11812,
+          "line": 11815,
           "called": [],
           "private": true
         },
@@ -680559,7 +680597,7 @@
           "kind": "def",
           "name": "runDeclassificationReaderFixtureCheck",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationReaderFixtureCheck",
-          "line": 11820,
+          "line": 11823,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.declassificationReaderFixturePath"
           ],
@@ -680569,7 +680607,7 @@
           "kind": "def",
           "name": "declassificationTaintTraceLines",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassificationTaintTraceLines",
-          "line": 11846,
+          "line": 11849,
           "called": [
             "SeLe4n.Kernel.DeclassificationEvent",
             "SeLe4n.Kernel.DeclassificationTaint",
@@ -680606,7 +680644,7 @@
           "kind": "def",
           "name": "declassificationTaintFixturePath",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.declassificationTaintFixturePath",
-          "line": 11906,
+          "line": 11909,
           "called": [],
           "private": true
         },
@@ -680614,7 +680652,7 @@
           "kind": "def",
           "name": "runDeclassificationTaintFixtureCheck",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runDeclassificationTaintFixtureCheck",
-          "line": 11914,
+          "line": 11917,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.declassificationTaintFixturePath"
           ],
@@ -680624,7 +680662,7 @@
           "kind": "def",
           "name": "flowEp",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowEp",
-          "line": 11966,
+          "line": 11969,
           "called": [
             "SeLe4n.ObjId"
           ],
@@ -680634,7 +680672,7 @@
           "kind": "def",
           "name": "flowClient",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowClient",
-          "line": 11967,
+          "line": 11970,
           "called": [
             "SeLe4n.ThreadId"
           ],
@@ -680644,7 +680682,7 @@
           "kind": "def",
           "name": "flowServer",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowServer",
-          "line": 11968,
+          "line": 11971,
           "called": [
             "SeLe4n.ThreadId"
           ],
@@ -680654,7 +680692,7 @@
           "kind": "def",
           "name": "flowSc",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowSc",
-          "line": 11969,
+          "line": 11972,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat"
@@ -680665,7 +680703,7 @@
           "kind": "def",
           "name": "flowClientSc",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowClientSc",
-          "line": 11972,
+          "line": 11975,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Testing.SmpInformationFlow.flowClient",
@@ -680678,7 +680716,7 @@
           "kind": "def",
           "name": "flowClientTcb",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowClientTcb",
-          "line": 11976,
+          "line": 11979,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding",
             "SeLe4n.Kernel.SchedContextBinding.scCode",
@@ -680692,7 +680730,7 @@
           "kind": "def",
           "name": "flowServerTcb",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowServerTcb",
-          "line": 11980,
+          "line": 11983,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Testing.SmpInformationFlow.mkTcb"
@@ -680703,7 +680741,7 @@
           "kind": "def",
           "name": "flowReply",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowReply",
-          "line": 11983,
+          "line": 11986,
           "called": [
             "SeLe4n.ReplyId"
           ],
@@ -680713,7 +680751,7 @@
           "kind": "def",
           "name": "flowBase",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowBase",
-          "line": 11985,
+          "line": 11988,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ReplyId.toObjId",
@@ -680742,7 +680780,7 @@
           "kind": "def",
           "name": "flowState",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowState",
-          "line": 12001,
+          "line": 12004,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Model.SystemState",
@@ -680758,7 +680796,7 @@
           "kind": "def",
           "name": "flowLabeling",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowLabeling",
-          "line": 12006,
+          "line": 12009,
           "called": [
             "SeLe4n.Kernel.LabelMap.ofFn",
             "SeLe4n.Kernel.LabelingContext",
@@ -680778,7 +680816,7 @@
           "kind": "def",
           "name": "flowAdmitting",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowAdmitting",
-          "line": 12018,
+          "line": 12021,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.flowLabeling",
@@ -680791,7 +680829,7 @@
           "kind": "def",
           "name": "flowSendDenied",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowSendDenied",
-          "line": 12021,
+          "line": 12024,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.flowLabeling",
@@ -680804,7 +680842,7 @@
           "kind": "def",
           "name": "flowReceiverFalse",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowReceiverFalse",
-          "line": 12026,
+          "line": 12029,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Testing.SmpInformationFlow.flowLabeling",
@@ -680817,7 +680855,7 @@
           "kind": "def",
           "name": "flowCall",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowCall",
-          "line": 12029,
+          "line": 12032,
           "called": [
             "SeLe4n.Kernel.Concurrency.bootCoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -680835,7 +680873,7 @@
           "kind": "def",
           "name": "flowDonated",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.flowDonated",
-          "line": 12036,
+          "line": 12039,
           "called": [
             "SeLe4n.Kernel.replyDonationReturn?",
             "SeLe4n.Model.SystemState",
@@ -680849,7 +680887,7 @@
           "kind": "def",
           "name": "runReceiverGateFlowChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runReceiverGateFlowChecks",
-          "line": 12039,
+          "line": 12042,
           "called": [
             "SeLe4n.Kernel.LabelingContext.endpointLabelOf",
             "SeLe4n.Kernel.LabelingContext.threadLabelOf",
@@ -680874,7 +680912,7 @@
           "kind": "def",
           "name": "runSmpInformationFlowChecks",
           "full_name": "SeLe4n.Testing.SmpInformationFlow.runSmpInformationFlowChecks",
-          "line": 12090,
+          "line": 12093,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.runAuditCapacityCliffChecks",
             "SeLe4n.Testing.SmpInformationFlow.runAuditChunkProtocolChecks",
@@ -680991,7 +681029,7 @@
           "kind": "def",
           "name": "main",
           "full_name": "main",
-          "line": 12214,
+          "line": 12217,
           "called": [
             "SeLe4n.Testing.SmpInformationFlow.runSmpInformationFlowChecks"
           ]
