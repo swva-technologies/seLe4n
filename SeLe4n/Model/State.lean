@@ -8196,13 +8196,13 @@ holds), so the store is the in-slot rewrite and the `storeObject` fallback,
 which would build a record, is never compiled. -/
 @[specialize] def storeCNodeWithImpl (st : SystemState) (id : SeLe4n.ObjId) (f : CNode → CNode) :
     SystemState :=
-  match st.objects[id]? with
+  match st.getObject? id with
   | some (.cnode _) => st.modifyObject id (mapCNodeObject f)
   | _ => st
 
 @[csimp] theorem storeCNodeWith_eq_impl : @storeCNodeWith = @storeCNodeWithImpl := by
   funext st id f
-  unfold storeCNodeWith storeCNodeWithImpl
+  unfold storeCNodeWith storeCNodeWithImpl getObject?
   split
   · next _ h =>
     have hL : storeLeavesIndexAndTypes st id .cnode = true := by
@@ -8279,13 +8279,13 @@ holds), so the store is the in-slot rewrite and the `storeObject` fallback,
 which would build a record, is never compiled. -/
 @[specialize] def storeTcbWithImpl (st : SystemState) (id : SeLe4n.ObjId) (f : TCB → TCB) :
     SystemState :=
-  match st.objects[id]? with
+  match st.getObject? id with
   | some (.tcb _) => st.modifyObject id (mapTcbObject f)
   | _ => st
 
 @[csimp] theorem storeTcbWith_eq_impl : @storeTcbWith = @storeTcbWithImpl := by
   funext st id f
-  unfold storeTcbWith storeTcbWithImpl
+  unfold storeTcbWith storeTcbWithImpl getObject?
   split
   · next _ h =>
     have hL : storeLeavesIndexAndTypes st id .tcb = true := by
@@ -8350,13 +8350,13 @@ the key holds), so the store is the in-slot rewrite and the `storeObject`
 fallback, which would build a record, is never compiled. -/
 @[specialize] def storeReplyWithImpl (st : SystemState) (id : SeLe4n.ObjId)
     (f : SeLe4n.Kernel.Reply → SeLe4n.Kernel.Reply) : SystemState :=
-  match st.objects[id]? with
+  match st.getObject? id with
   | some (.reply _) => st.modifyObject id (mapReplyObject f)
   | _ => st
 
 @[csimp] theorem storeReplyWith_eq_impl : @storeReplyWith = @storeReplyWithImpl := by
   funext st id f
-  unfold storeReplyWith storeReplyWithImpl
+  unfold storeReplyWith storeReplyWithImpl getObject?
   split
   · next r h =>
     have hL : storeLeavesIndexAndTypes st id .reply = true := by
@@ -8712,13 +8712,13 @@ holds), so the store is the in-slot rewrite and the `storeObject` fallback,
 which would build a record, is never compiled. -/
 @[specialize] def storeFrameWithImpl (st : SystemState) (id : SeLe4n.ObjId)
     (f : FrameObject → FrameObject) : SystemState :=
-  match st.objects[id]? with
+  match st.getObject? id with
   | some (.frame _) => st.modifyObject id (mapFrameObject f)
   | _ => st
 
 @[csimp] theorem storeFrameWith_eq_impl : @storeFrameWith = @storeFrameWithImpl := by
   funext st id f
-  unfold storeFrameWith storeFrameWithImpl
+  unfold storeFrameWith storeFrameWithImpl getObject?
   split
   · next _ h =>
     have hL : storeLeavesIndexAndTypes st id .frame = true := by
@@ -8821,13 +8821,13 @@ holds), so the store is the in-slot rewrite and the `storeObject` fallback,
 which would build a record, is never compiled. -/
 @[specialize] def storeUntypedWithImpl (st : SystemState) (id : SeLe4n.ObjId)
     (f : UntypedObject → UntypedObject) : SystemState :=
-  match st.objects[id]? with
+  match st.getObject? id with
   | some (.untyped _) => st.modifyObject id (mapUntypedObject f)
   | _ => st
 
 @[csimp] theorem storeUntypedWith_eq_impl : @storeUntypedWith = @storeUntypedWithImpl := by
   funext st id f
-  unfold storeUntypedWith storeUntypedWithImpl
+  unfold storeUntypedWith storeUntypedWithImpl getObject?
   split
   · next _ h =>
     have hL : storeLeavesIndexAndTypes st id .untyped = true := by
