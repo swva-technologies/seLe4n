@@ -24,18 +24,6 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 
 section ReplyFrame
 
-theorem objects_updateTcb_ne (s : SystemState) (t : SeLe4n.ThreadId) (g : TCB → TCB)
-    (x : SeLe4n.ObjId) (hx : x ≠ t.toObjId) :
-    (s.updateTcb t g).objects[x]? = s.objects[x]? := by
-  rw [SystemState.updateTcb_eq_mapTcbInPlace _ _ _, SystemState.objects_mapTcbInPlace,
-    if_neg (fun h => hx (beq_iff_eq.mp h).symm)]
-
-theorem objects_modifyObject_ne (s : SystemState) (k : SeLe4n.ObjId) (F : KernelObject → KernelObject)
-    (x : SeLe4n.ObjId) (hx : x ≠ k) :
-    (s.modifyObject k F).objects[x]? = s.objects[x]? := by
-  rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
-  rw [ObjectStore.getElem?_mapValueAt, if_neg (fun h => hx (eq_of_beq h).symm)]
-
 theorem objects_modifyObject_self (s : SystemState) (k : SeLe4n.ObjId) (F : KernelObject → KernelObject) :
     (s.modifyObject k F).objects[k]? = (s.objects[k]?).map F := by
   rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -64,16 +52,6 @@ theorem storeReplyRendezvousReady_agree (st : SystemState) (c server : SeLe4n.Th
     enqueueRunnableOnCore_agree_of_findsKey _ _ c (receiverReady ct) hT1
       (by simp [receiverReady]) hF1 x,
     objects_updateTcb_ne _ _ _ x hxc]
-
-theorem agreeAt_of_not_tcb {s s' : SystemState} {x : SeLe4n.ObjId} {o : KernelObject}
-    (h : (s'.objects[x]?).map KernelObject.withoutRunLinks = (s.objects[x]?).map KernelObject.withoutRunLinks)
-    (hNot : ∀ t, o ≠ .tcb t) (hx : s.objects[x]? = some o) : s'.objects[x]? = some o := by
-  rw [hx] at h
-  cases e : s'.objects[x]? with
-  | none => rw [e] at h; cases h
-  | some o' =>
-      rw [e] at h
-      exact congrArg some (KernelObject.withoutRunLinks_eq_of_not_tcb (Option.some.inj h) hNot)
 
 theorem agreeAt_tcb {s s' : SystemState} {x : SeLe4n.ObjId} {t : TCB}
     (h : (s'.objects[x]?).map KernelObject.withoutRunLinks = (s.objects[x]?).map KernelObject.withoutRunLinks)

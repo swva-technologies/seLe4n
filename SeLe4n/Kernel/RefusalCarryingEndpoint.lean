@@ -28,7 +28,6 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyCapsLongDelivered
 import SeLe4n.Kernel.IPC.CrossCore.LongFaultAnswerInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallDonatingInPlace
 import SeLe4n.Kernel.IPC.CrossCore.ReplyLegFrame
-import SeLe4n.Kernel.IPC.CrossCore.ReplyLegWritten
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveReturnRefusal
 import SeLe4n.Kernel.IPC.CrossCore.ReceiveCleanupWritten
 import SeLe4n.Kernel.IPC.CrossCore.ReceivePostCommute
@@ -3265,7 +3264,7 @@ theorem endpointReplyCapsArmR_eq (ctx : LabelingContext)
     (hIpc : ct.ipcState = .blockedOnReply ep (some server))
     (hRO : ct.replyObject = some rid)
     (hSRes : server.isReserved = false)
-    (hW : replyWakesInPlace st c ct rid = true)
+    (hW : replyWakesAnyInPlace st c rid = true)
     (hNoF : ct.faultWords.isFault = false)
     (hNI : replyTransferInertW st tid ct (cap.rights.mem .grant) = false)
     (keep : Bool := false) :
@@ -3516,7 +3515,7 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                             if !decide (Architecture.regMessageLength layout len >
                                   maxMessageRegisters) &&
                                 securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
-                                !server.isReserved && replyWakesInPlace st c ct rid then
+                                !server.isReserved && replyWakesAnyInPlace st c rid then
                               if !ct.faultWords.isFault then
                                 if replyTransferInertW st tid ct (cap.rights.mem .grant) then
                                   .ok ((), replyRendezvousDelivered st c server rid
@@ -4820,7 +4819,7 @@ failing makes, takes the general arm. -/
                             if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
                                 !server.isReserved then
                               if ct.faultWords.isFault then
-                                if replyWakesInPlace st c ct rid then
+                                if replyWakesAnyInPlace st c rid then
                                   .ok ((), performFaultReplyAnswerLong st c server rid executingCore
                                     ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
                                     ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
@@ -4833,7 +4832,7 @@ failing makes, takes the general arm. -/
                                     ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7 tid rf len keep)
                                 else endpointReplyLongGeneralR ctx rf len extraCaps label tid
                                   executingCore cap keep st
-                              else if replyWakesInPlace st c ct rid then
+                              else if replyWakesAnyInPlace st c rid then
                                 if replyTransferInertW st tid ct (cap.rights.mem .grant) then
                                   .ok ((), performReplyDeliveredLong st c server rid rf len tid
                                     cap.badgeWord cap.badged executingCore)

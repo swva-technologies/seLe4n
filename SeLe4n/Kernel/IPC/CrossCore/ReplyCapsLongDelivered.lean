@@ -125,7 +125,7 @@ theorem replyTransferChecked_capsLong_inPlace (ctx : LabelingContext) (st : Syst
     (hIpc : ct.ipcState = .blockedOnReply ep (some server))
     (hRO : ct.replyObject = some rid)
     (hSRes : server.isReserved = false)
-    (hG : replyWakesInPlace st c ct rid = true)
+    (hG : replyWakesAnyInPlace st c rid = true)
     (hNoF : ct.faultWords.isFault = false)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (hS : st.getTcb? replier = some stcb) (hRf : stcb.registerContext = rf)

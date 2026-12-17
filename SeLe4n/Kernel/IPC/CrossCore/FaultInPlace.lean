@@ -1125,7 +1125,7 @@ theorem faultReplyTransferChecked_inPlace (ctx : LabelingContext) (st : SystemSt
     (hIpc : ct.ipcState = .blockedOnReply ep (some server))
     (hRO : ct.replyObject = some rid)
     (hSRes : server.isReserved = false)
-    (hG : replyWakesInPlace st c ct rid = true)
+    (hG : replyWakesAnyInPlace st c rid = true)
     (hF : ct.faultWords.isFault = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi (Architecture.regMessageRegs layout rf) msg grant core
