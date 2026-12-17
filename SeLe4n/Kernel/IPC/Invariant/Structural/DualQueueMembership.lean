@@ -659,7 +659,8 @@ theorem linkServerStashedReply_preserves_endpointQueueNoDup
     (hInv : endpointQueueNoDup st) (hObjInv : st.objects.invExt)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     endpointQueueNoDup st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -693,7 +694,8 @@ theorem linkServerStashedReply_preserves_ipcStateQueueMembershipConsistent
     (hInv : ipcStateQueueMembershipConsistent st) (hObjInv : st.objects.invExt)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     ipcStateQueueMembershipConsistent st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -726,7 +728,8 @@ private theorem linkServerStashedReply_preserves_ipcStateQueueConsistent
     (hInv : ipcStateQueueConsistent st) (hObjInv : st.objects.invExt)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     ipcStateQueueConsistent st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -5945,7 +5948,8 @@ theorem linkServerStashedReply_establishes_blockedOnReplyHasReplyObject
         ∃ ridv, tcb.replyObject = some ridv)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     blockedOnReplyHasReplyObject st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -8769,7 +8773,8 @@ theorem linkServerStashedReply_sameSchedContextBindings
     (hObjInv : st.objects.invExt)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     sameSchedContextBindings st st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -8838,7 +8843,8 @@ theorem linkServerStashedReply_timeoutBudgetFrame
     (hObjInv : st.objects.invExt)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     timeoutBudgetFrame st st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -8924,7 +8930,8 @@ theorem linkServerStashedReply_donationOwnerFrame
     (hObjInv : st.objects.invExt)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     donationOwnerFrame st st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -11626,7 +11633,8 @@ theorem linkServerStashedReply_establishes_replyCallerLinkageReciprocal
       ∃ (ep : SeLe4n.ObjId) (rt : Option SeLe4n.ThreadId), tc.ipcState = .blockedOnReply ep rt)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     replyCallerLinkageReciprocal st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -13520,7 +13528,8 @@ theorem linkServerStashedReply_preserves_pendingReceiveReplyWellFormed
         ∃ r, st.getReply? rid' = some r ∧ SeLe4n.ThreadId.linkIs r.stasherCode tid = true)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     pendingReceiveReplyWellFormed st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   -- Extract the server's stashed reply `rid` (the def's read).
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
@@ -14840,7 +14849,8 @@ theorem linkServerStashedReply_preserves_endpointQueueTailBlockedConsistent
     (hObjInv : st.objects.invExt) (hInv : endpointQueueTailBlockedConsistent st)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     endpointQueueTailBlockedConsistent st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -16375,7 +16385,8 @@ theorem linkServerStashedReply_preserves_queueNextBlockingConsistent
     (hObjInv : st.objects.invExt) (hInv : queueNextBlockingConsistent st)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     queueNextBlockingConsistent st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -16418,7 +16429,8 @@ theorem linkServerStashedReply_preserves_queueNextTargetBlocked
     (hObjInv : st.objects.invExt) (hInv : queueNextTargetBlocked st)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     queueNextTargetBlocked st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -16449,7 +16461,8 @@ theorem linkServerStashedReply_preserves_endpointQueueLinksOnlyBlocked
     (hObjInv : st.objects.invExt) (hInv : endpointQueueLinksOnlyBlocked st)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     endpointQueueLinksOnlyBlocked st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -18289,7 +18302,8 @@ theorem linkServerStashedReply_preserves_queueHeadBlockedConsistent
     (hObjInv : st.objects.invExt) (hInv : queueHeadBlockedConsistent st)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     queueHeadBlockedConsistent st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>

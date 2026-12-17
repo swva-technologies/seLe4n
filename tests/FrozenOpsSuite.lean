@@ -2944,7 +2944,7 @@ private def differentialSchedContextBindRefusalsAgree : IO Unit := do
   -- a thread of its own label (D35, which replaced D25's stack-head rule).
   let ctxHigh : SeLe4n.Kernel.LabelingContext :=
     { SeLe4n.Kernel.defaultLabelingContext with
-      objectLabelOf := fun _ => SeLe4n.Kernel.SecurityLabel.kernelTrusted }
+      objectLabels := SeLe4n.Kernel.LabelMap.const <| SeLe4n.Kernel.SecurityLabel.kernelTrusted }
   expect "FO-047c: the label rule refuses a context to a thread of another label"
     (!SeLe4n.Kernel.schedContextBindLabelAdmits ctxHigh diffScId.toObjId diffA)
   expect "FO-047c: ...admits it at equal labels"

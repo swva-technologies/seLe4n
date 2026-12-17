@@ -163,23 +163,23 @@ import SeLe4n.Kernel.InformationFlow.Policy
     Domain A (trusted): objects 0-3, threads 0-3, endpoints 0-1
     Domain B (untrusted): all other entities -/
 def productionLabelingContext : LabelingContext :=
-  { objectLabelOf := fun oid =>
-      if oid.toNat < 4 then SecurityLabel.kernelTrusted
-      else SecurityLabel.publicLabel
-    threadLabelOf := fun tid =>
-      if tid.toNat < 4 then SecurityLabel.kernelTrusted
-      else SecurityLabel.publicLabel
-    endpointLabelOf := fun eid =>
-      if eid.toNat < 2 then SecurityLabel.kernelTrusted
-      else SecurityLabel.publicLabel }
+  { objectLabels := .threshold 4 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
+    threadLabels := .threshold 4 SecurityLabel.kernelTrusted SecurityLabel.publicLabel
+    endpointLabels := .threshold 2 SecurityLabel.kernelTrusted SecurityLabel.publicLabel }
 ```
 
-The `LabelingContext` structure (`Policy.lean`) carries three label
-assignment functions (`objectLabelOf`, `threadLabelOf`, `endpointLabelOf`),
-an optional `memoryOwnership` for memory projection,
-and three policy knobs: `endpointPolicy` and `declassificationPolicy`
-(§2.3) and `auditMonitorClearance` — the audit-trail read/drain gate a
-declassifying deployment must configure (§2.3).
+The `LabelingContext` structure (`Policy.lean`) is data the boot installs,
+not functions: three label tables (`objectLabels`, `threadLabels`,
+`endpointLabels`, each a `LabelMap` — one label byte per id, and one rule
+for the ids past the table, so a threshold split needs no table at all;
+`LabelMap.ofFn n f` tabulates a function), an optional `memoryOwnership`
+(owned regions and a domain label table) for memory projection, and three
+policy knobs: `endpointPolicy` and `declassMask` (§2.3) and
+`auditMonitorClearance` — the audit-trail read/drain gate a declassifying
+deployment must configure (§2.3).  Code and proofs read the tables through
+`objectLabelOf`, `threadLabelOf` and `endpointLabelOf`.  Held as data, the
+context gives the kernel's flow gates nothing to call, so a gate reads a
+label byte where it once applied a closure.
 
 See also: `docs/SECURITY_ADVISORY.md` SA-2.
 
@@ -205,8 +205,12 @@ configures neither behaves exactly as it did before they existed.**
 
 #### `endpointPolicy` — per-endpoint flow overrides
 
-`LabelingContext.endpointPolicy` maps an endpoint's `ObjId` to an optional
-`DomainFlowPolicy`.  The live IPC gates read it through `endpointFlowGate`,
+`LabelingContext.endpointPolicy` gives each endpoint an optional
+`DomainFlowPolicy` (read as `endpointPolicy.endpointPolicy oid`), held as a
+16-bit mask per endpoint over the flows among the four domains a label embeds
+to.  The all-allow mask stands for no override — the two admit the same
+flows — so an override that allows everything reads back as none.  Build one
+with `EndpointFlowPolicy.ofFn` or `EndpointFlowPolicy.uniform`.  The live IPC gates read it through `endpointFlowGate`,
 which **conjoins** the override with the global lattice check:
 
 ```
@@ -244,10 +248,13 @@ facts, not conventions: `notificationSignalChecked_endpointPolicy_independent`,
 `notificationWaitChecked_endpointPolicy_independent`,
 `endpointReplyChecked_endpointPolicy_independent`.
 
-#### `declassificationPolicy` — authorized downgrade paths
+#### `declassMask` — authorized downgrade paths
 
-`LabelingContext.declassificationPolicy` names the domain pairs the
-`.declassify` syscall may downgrade along.  **It defaults to deny-all**, so an
+`LabelingContext.declassMask` names the domain pairs the `.declassify` syscall
+may downgrade along: bit `4 * src + dst` admits `src → dst` among the four
+legacy domains (`legacyMaskOf` builds it from a relation), and
+`LabelingContext.declassificationPolicy` reads it as a policy.  **It defaults
+to deny-all (0)**, so an
 unconfigured deployment cannot declassify at all: every `.declassify` returns
 `.declassificationDenied`.
 
@@ -257,7 +264,7 @@ forbids.  What the kernel does when it is configured:
 
 1. Verifies the base lattice **denies** the flow (otherwise it is not a
    declassification, and the syscall returns `.flowDenied`).
-2. Verifies `declassificationPolicy` **permits** the pair.
+2. Verifies `declassMask` **permits** the pair.
 3. Records one attributed entry in the audit ring `SystemState.declassificationAudit`
    (read in order as `SystemState.declassificationAuditLog`).
 

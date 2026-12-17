@@ -381,37 +381,6 @@ each update is specialised in. -/
   (storeEndpointEnqueueCode st endpointId false sender tailCode).updateTcb sender
     (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnSend endpointId))
 
-/-- WS-ZA ZA4.7: **the guarded blocking send is the specification's block
-path**: with no receiver waiting, a sender that may be enqueued
-(`enqueueAdmits`) and every write in its slot (`enqueuesInPlace`), the send
-is the in-place enqueue and block, the sender descheduled on the executing core
-and its capability's badge and grant bit recorded. -/
-theorem sendBlock_inPlace_eq (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
-    (payload : SendPayload) (executingCore : CoreId) (st : SystemState) (ep : Endpoint) (t : TCB)
-    (hE : st.objects[endpointId]? = some (.endpoint ep))
-    (hH : ep.receiveQ.head = none)
-    (hR : st.objects[sender.toObjId]? = some (.tcb t))
-    (hA : enqueueAdmits t = true)
-    (hG : enqueuesInPlace st endpointId sender ep.sendQ.tail = true) :
-    endpointSendDualOnCore endpointId sender payload executingCore st =
-      (recordSendCap (removeRunnableOnCore (storeSendBlock st endpointId sender ep.sendTailCode)
-        sender executingCore) sender payload.badge payload.grant payload.grantReply, .ok none) := by
-  obtain ⟨hEnq, hT, hF, hL⟩ :=
-    endpointEnqueue_inPlace_eq st endpointId ep false sender t ep.sendQ.tail hE rfl hR hA hG
-  have hRes : sender.isReserved = false := by
-    simp only [enqueuesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
-    exact hG.1.1.1.1.1
-  unfold endpointSendDualOnCore storeSendBlock
-  rw [storeEndpointEnqueueCode_eq]
-  rw [show SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail from rfl]
-  simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hH, hEnq]
-  generalize storeEndpointEnqueue st endpointId false sender ep.sendQ.tail = S at hT hF hL ⊢
-  have h1 : storeTcbIpcStateAndMessage S sender (.blockedOnSend endpointId) none =
-      .ok (S.updateTcb sender
-        (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnSend endpointId))) :=
-    modifyTcb_eq_updateTcb _ hRes hT hL
-  rw [h1]
-
 /-- WS-SM SM6: the absent-endpoint arm is fail-closed — the pre-state is
 returned untouched.
 

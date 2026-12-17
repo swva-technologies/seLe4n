@@ -1254,6 +1254,26 @@ def nonExecutedTransitionsPlain : List Name :=
   -- the long reply-receive's general arm, the form its checked arm is proven
   -- equal to (`endpointReplyRecvLongCheckedArmR_eq_general`).
   , `SeLe4n.Kernel.endpointReplyRecvLongGeneralR
+  -- WS-SX SX53.3: the send, call and capability-carrying arms' general forms,
+  -- which the compiled arms, written in place for every shape, are proven
+  -- equal to (`endpointSendCheckedArmR_eq_general`,
+  -- `endpointCallCheckedArmR_eq_general`,
+  -- `endpointSendCapsCheckedArmR_eq_general`,
+  -- `endpointCallCapsCheckedArmR_eq_general`), and the linking call's staged
+  -- forms the in-place link is proven equal to (`callLinkDelivered_eq`,
+  -- `callLinkCapsDelivered_eq`, `clearWokenReceiverStashPure_mapTcbInPlace`).
+  , `SeLe4n.Kernel.endpointSendCheckedArmGeneralR
+  , `SeLe4n.Kernel.endpointCallCheckedArmGeneralR
+  , `SeLe4n.Kernel.endpointSendCapsGeneralR
+  , `SeLe4n.Kernel.callLinkWritten
+  , `SeLe4n.Kernel.callLinkCapsWritten
+  , `SeLe4n.Kernel.callLinkTransfer
+  , `SeLe4n.Kernel.clearWokenReceiverStashPure
+  -- The declassification's specification arm and its general form, which the
+  -- compiled target arm, refusing in place, is proven equal to
+  -- (`declassifyTargetArmR_eq`).
+  , `SeLe4n.Kernel.declassifyTargetSpec
+  , `SeLe4n.Kernel.declassifyGeneralR
   -- The reply-receive's general arm and its register-read instance, the forms
   -- the compiled checked arm is proven equal to
   -- (`endpointReplyRecvCheckedArmR_eq_general`,

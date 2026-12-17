@@ -978,10 +978,10 @@ theorem endpointSendDualChecked_endpointPolicy_dependent :
       endpointFlowGate { ctx with endpointPolicy := epPolicy } endpointId senderLabel
           endpointLabel ≠
         endpointFlowGate ctx endpointId senderLabel endpointLabel := by
-  refine ⟨{ objectLabelOf := fun _ => SecurityLabel.publicLabel
-            threadLabelOf := fun _ => SecurityLabel.publicLabel
-            endpointLabelOf := fun _ => SecurityLabel.publicLabel },
-          { endpointPolicy := fun _ => some { canFlow := fun _ _ => false } },
+  refine ⟨{ objectLabels := LabelMap.const <| SecurityLabel.publicLabel
+            threadLabels := LabelMap.const <| SecurityLabel.publicLabel
+            endpointLabels := LabelMap.const <| SecurityLabel.publicLabel },
+          EndpointFlowPolicy.uniform (some { canFlow := fun _ _ => false }),
           ⟨0⟩, SecurityLabel.publicLabel, SecurityLabel.publicLabel, by decide⟩
 
 -- Else the module initializer holds its closed terms, though the image never runs it.

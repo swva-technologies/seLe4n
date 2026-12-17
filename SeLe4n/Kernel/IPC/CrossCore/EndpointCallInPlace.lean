@@ -550,7 +550,8 @@ theorem callRendezvous_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Obj
     dsimp only
     rw [hW, hM4]
     dsimp only
-    unfold SystemState.linkServerStashedReply SystemState.linkCallerReply SystemState.linkReply
+    rw [SystemState.linkServerStashedReply_of_ne _ hCR]
+    unfold SystemState.linkServerStashedReplyCore SystemState.linkCallerReply SystemState.linkReply
     simp only [hT4r, Option.bind_some, hrt3rid, hRp4, hFree, ↓reduceIte, hStR, hT5c, hRO5, hSt6,
       hT6r, hSt7]
   · have hT6c := updateTcb_getTcb?_self_of_findsKey
@@ -675,49 +676,5 @@ call dispatch commits on a rendezvous that donates nothing. -/
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
   (PriorityInheritance.propagatePipChainCrossCore
     (storeCallRendezvous st endpointId caller r next rid msg core) r core).1
-
-/-- **The checked call dispatch, in place**: under the flow gate and
-`callWakesInPlace`, a call that finds a receiver and transfers no capability commits
-`performCallRendezvous`'s state with an empty transfer summary. -/
-theorem callDispatchChecked_inPlace (ctx : LabelingContext) (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB)
-    (rid : SeLe4n.ReplyId) (payload : SendPayload) (msg : IpcMessage)
-    (core : Concurrency.CoreId)
-    (hM : sendPayloadMessage st caller payload = msg)
-    (hReq : sendCapRequest st endpointId caller payload = none)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt)) (hRid : rt.pendingReceiveReply = some rid)
-    (hGr : payload.canLinkReply = true)
-    (hG : callWakesInPlace st endpointId caller r rt rid
-      = true)
-    (hFlow : endpointFlowGate ctx endpointId (ctx.threadLabelOf caller)
-      (ctx.endpointLabelOf endpointId) = true) :
-    ∃ sgi, endpointCallCrossCoreDispatchChecked ctx endpointId caller payload core st =
-      (performCallRendezvous st endpointId caller r rt.queueNext rid msg core,
-       .ok ({ results := #[] }, sgi)) := by
-  have hG' := (callWakesInPlace_takesReply hG).1
-  simp only [callTakesReplyInPlace, sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG'
-  have hCRes : caller.isReserved = false := hG'.1.1.1.1.1.1.1.1.2
-  have hRRes : r.isReserved = false := hG'.1.1.1.1.1.1.1.1.1.1.1.1.1.1
-  have hEp : st.getEndpoint? endpointId = some ep :=
-    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
-  obtain ⟨hEq, hDon⟩ := callRendezvous_inPlace st endpointId ep caller r rt rid payload msg
-    core hM hE hH hT hRid hGr hG
-  have hLk : callRendezvousLinks st r payload = true := by
-    rw [callRendezvousLinks_of_stash payload ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT) hRid]
-    exact hGr
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff caller).mpr hCRes)
-  obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff r).mpr hRRes)
-  have hcv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv
-  have hrv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hrv
-  refine ⟨(wakeThread ((storePopHead st endpointId true r rt.queueNext).updateTcb r
-    (callReceiverTcb msg)) r core).2, ?_⟩
-  unfold endpointCallCrossCoreDispatchChecked
-  rw [if_pos hFlow]
-  unfold endpointCallCrossCoreDispatch
-  rw [endpointCallWithCapsOnCore_no_caps _ _ _ _ _ hReq, hEq]
-  simp only [Except.map, hEp, hH, hLk, ↓reduceIte, hcv, hrv]
-  rw [applyCallDonationOnCore_ok_self_of_no_donation (by rw [hcv', hrv']; exact hDon)]
-  rfl
 
 end SeLe4n.Kernel

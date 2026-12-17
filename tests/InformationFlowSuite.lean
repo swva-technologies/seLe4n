@@ -47,9 +47,9 @@ private def sampleState : SystemState :=
 
 private def sampleLabeling : SeLe4n.Kernel.LabelingContext :=
   {
-    objectLabelOf := fun oid => if oid = ⟨2⟩ then secretLabel else publicLabel
-    threadLabelOf := fun tid => if tid = ⟨2⟩ then secretLabel else publicLabel
-    endpointLabelOf := fun _ => publicLabel
+    objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = ⟨2⟩ then secretLabel else publicLabel
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩; if tid = ⟨2⟩ then secretLabel else publicLabel
+    endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
   }
 
 /-- A second state that differs from sampleState only in secret (high-domain) components.
@@ -405,7 +405,7 @@ binding would carry them. -/
 private def policyOverlayLabeling : SeLe4n.Kernel.DeploymentLabeling :=
   { SeLe4n.Kernel.simDeploymentLabeling with
       auditMonitorClearance := some ⟨3⟩,
-      declassificationPolicy := { canDeclassify := fun _ _ => true } }
+      declassMask := 0xFFFF }
 
 /-- PR #889 review round 2: configuring the policy fields costs nothing of
 validity by construction. -/
@@ -494,9 +494,9 @@ private def runServiceRegistryFlowChecks : IO Unit := do
   let lowEp : SeLe4n.ObjId := ⟨40⟩
   let highEp : SeLe4n.ObjId := ⟨41⟩
   let ctx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun oid => if oid = highEp then secretLabel else publicLabel
-      threadLabelOf := fun tid => if tid = ⟨2⟩ then secretLabel else publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = highEp then secretLabel else publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩; if tid = ⟨2⟩ then secretLabel else publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
   let iface : InterfaceSpec :=
     { ifaceId := ⟨710⟩, methodCount := 1, maxMessageSize := 1, maxResponseSize := 1,
       requiresGrant := false }
@@ -653,9 +653,9 @@ def runInformationFlowChecks : IO Unit := do
       |>.buildChecked)
 
   let publicCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun _ => publicLabel
-      threadLabelOf := fun _ => publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
   -- Same-domain send should be allowed (same result as unchecked)
   let testMsg : IpcMessage := { registers := #[], badge := none }
@@ -670,9 +670,9 @@ def runInformationFlowChecks : IO Unit := do
 
   -- Cross-domain send (secret sender → public endpoint) should be denied
   let secretSenderCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun _ => publicLabel
-      threadLabelOf := fun tid => if tid = ⟨1⟩ then secretLabel else publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩; if tid = ⟨1⟩ then secretLabel else publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
   let deniedResult := SeLe4n.Kernel.endpointSendDualChecked secretSenderCtx ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
   expect "secret-to-public endpointSendDualChecked returns flowDenied"
@@ -688,9 +688,9 @@ def runInformationFlowChecks : IO Unit := do
       |>.buildChecked)
 
   let sameDomainMintCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun _ => publicLabel
-      threadLabelOf := fun _ => publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
   let srcAddr : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨100⟩, slot := (SeLe4n.Slot.ofNat 0) }
   let dstAddr : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨101⟩, slot := (SeLe4n.Slot.ofNat 0) }
@@ -705,9 +705,9 @@ def runInformationFlowChecks : IO Unit := do
 
   -- Cross-domain mint should be denied
   let crossDomainMintCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun oid => if oid = ⟨100⟩ then secretLabel else publicLabel
-      threadLabelOf := fun _ => publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = ⟨100⟩ then secretLabel else publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
   let deniedMint := SeLe4n.Kernel.cspaceMintChecked crossDomainMintCtx srcAddr dstAddr (AccessRightSet.ofList [.read]) none mintState
   expect "secret-to-public cspaceMintChecked returns flowDenied"
@@ -789,7 +789,8 @@ def runInformationFlowChecks : IO Unit := do
     { canFlow := fun src dst => src.id = dst.id }  -- same-domain only
 
   let epPolicy : SeLe4n.Kernel.EndpointFlowPolicy :=
-    { endpointPolicy := fun eid => if eid = ⟨10⟩ then some customEndpointPolicy else none }
+    SeLe4n.Kernel.EndpointFlowPolicy.ofFn SeLe4n.Testing.harnessLabelTableSize fun eid =>
+      if eid = ⟨10⟩ then some customEndpointPolicy else none
 
   expect "per-endpoint: endpoint 10 has custom policy (same-domain only)"
     (SeLe4n.Kernel.endpointFlowCheck genericCtx epPolicy ⟨10⟩ ⟨1⟩ ⟨1⟩ &&
@@ -905,9 +906,9 @@ def runInformationFlowChecks : IO Unit := do
   -- how a direction-reversed gate would slip through a suite that reused one
   -- fixture for every wrapper.
   let secretNotificationCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun oid => if oid = ⟨10⟩ then secretLabel else publicLabel
-      threadLabelOf := fun _ => publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = ⟨10⟩ then secretLabel else publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
   let deniedWait := SeLe4n.Kernel.notificationWaitChecked secretNotificationCtx ⟨10⟩ ⟨1⟩
     publicEndpointState
   expect "SM8.C: notificationWaitChecked denies a cross-domain wait"
@@ -968,7 +969,7 @@ def runInformationFlowChecks : IO Unit := do
       |>.buildChecked)
   let irqLabeling : SeLe4n.Kernel.LabelingContext :=
     { sampleLabeling with
-      objectLabelOf := fun oid =>
+      objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩;
         if oid = ⟨2⟩ ∨ oid = SeLe4n.Model.irqNodeId 1 then secretLabel else publicLabel }
 
   let irqPublicProj := SeLe4n.Kernel.projectStateByLinks irqLabeling reviewer irqState
@@ -1030,9 +1031,9 @@ def runInformationFlowChecks : IO Unit := do
 
   -- oid 50 (the CNode) is public so both observers can see it
   let cnodeLabeling : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun oid => if oid = ⟨2⟩ then secretLabel else publicLabel
-      threadLabelOf := fun tid => if tid = ⟨2⟩ then secretLabel else publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = ⟨2⟩ then secretLabel else publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩; if tid = ⟨2⟩ then secretLabel else publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
   let cnodePublicProj := SeLe4n.Kernel.projectStateByLinks cnodeLabeling reviewer cnodeState
   let cnodeAdminProj := SeLe4n.Kernel.projectStateByLinks cnodeLabeling admin cnodeState
@@ -1130,9 +1131,9 @@ def runInformationFlowChecks : IO Unit := do
 
   -- Same-domain signal (public signaler → public notification) should succeed
   let sameDomainNtfnCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun _ => publicLabel
-      threadLabelOf := fun _ => publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
   let checkedSignal := SeLe4n.Kernel.notificationSignalChecked sameDomainNtfnCtx ⟨30⟩ ⟨1⟩ (SeLe4n.Badge.ofNatMasked 42) ntfnState
   let uncheckedSignal := SeLe4n.Kernel.notificationSignal ⟨30⟩ (SeLe4n.Badge.ofNatMasked 42) ntfnState
@@ -1145,9 +1146,9 @@ def runInformationFlowChecks : IO Unit := do
 
   -- Cross-domain signal (secret signaler → public notification) should be denied
   let crossDomainNtfnCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun _ => publicLabel
-      threadLabelOf := fun _ => secretLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
   let deniedSignal := SeLe4n.Kernel.notificationSignalChecked crossDomainNtfnCtx ⟨30⟩ ⟨1⟩ (SeLe4n.Badge.ofNatMasked 42) ntfnState
   expect "cross-domain notificationSignalChecked returns flowDenied"
@@ -1183,9 +1184,9 @@ def runInformationFlowChecks : IO Unit := do
 
   -- Cross-domain copy (secret src → public dst) should be denied
   let crossDomainCopyCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun oid => if oid = ⟨40⟩ then secretLabel else publicLabel
-      threadLabelOf := fun _ => publicLabel
-      endpointLabelOf := fun _ => publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = ⟨40⟩ then secretLabel else publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
   let deniedCopy := SeLe4n.Kernel.cspaceCopyChecked crossDomainCopyCtx copySrc copyDst .full copyState
   expect "cross-domain cspaceCopyChecked returns flowDenied"
@@ -1212,9 +1213,9 @@ def runInformationFlowChecks : IO Unit := do
 
   -- Cross-domain receive (secret endpoint → public receiver) should be denied
   let crossDomainRecvCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun _ => publicLabel
-      threadLabelOf := fun _ => publicLabel
-      endpointLabelOf := fun oid => if oid = ⟨50⟩ then secretLabel else publicLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel
+      endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = ⟨50⟩ then secretLabel else publicLabel }
 
   let deniedRecv := SeLe4n.Testing.receiveTakingChecked crossDomainRecvCtx ⟨50⟩ ⟨1⟩ recvEpState
   expect "cross-domain endpointReceiveDualChecked returns flowDenied"
@@ -1831,9 +1832,9 @@ private def twoWayHigh : SeLe4n.ThreadId := ⟨301⟩
 /-- The object at `twoWayObjId` is public; every thread and every other object
 is secret. -/
 private def twoWayCtx : SeLe4n.Kernel.LabelingContext :=
-  { objectLabelOf := fun o => if o = twoWayObjId then publicLabel else secretLabel
-    threadLabelOf := fun _ => secretLabel
-    endpointLabelOf := fun o => if o = twoWayObjId then publicLabel else secretLabel }
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o = twoWayObjId then publicLabel else secretLabel
+    threadLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o = twoWayObjId then publicLabel else secretLabel }
 
 private def twoWayTcb : TCB :=
   { tid := twoWayHigh, priority := ⟨40⟩, domain := ⟨0⟩,
@@ -1888,8 +1889,8 @@ private def runTwoWayGateChecks : IO Unit := do
   -- sender's own state (ready or blocked) would then depend on whether a secret
   -- receiver waits there.
   let upCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun _ => secretLabel, threadLabelOf := fun _ => publicLabel,
-      endpointLabelOf := fun _ => secretLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel, threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel,
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel }
   expect "a public sender on a secret endpoint is refused flowDenied"
     (match SeLe4n.Kernel.endpointSendDualChecked upCtx twoWayObjId twoWayHigh
         (.frame SeLe4n.Badge.zero false true) epSt with
@@ -1897,8 +1898,8 @@ private def runTwoWayGateChecks : IO Unit := do
   -- The load-bearing negative: with the object labelled like the thread, the
   -- same calls are admitted, so the checks above test the gate.
   let sameCtx : SeLe4n.Kernel.LabelingContext :=
-    { objectLabelOf := fun _ => secretLabel, threadLabelOf := fun _ => secretLabel,
-      endpointLabelOf := fun _ => secretLabel }
+    { objectLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel, threadLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel,
+      endpointLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel }
   expect "the same wait is admitted when the notification is labelled like the waiter"
     (match (SeLe4n.Kernel.notificationWaitCrossCoreDispatchChecked sameCtx twoWayObjId twoWayHigh
         bootCoreId ntfnSt).2 with

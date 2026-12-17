@@ -2191,7 +2191,8 @@ theorem linkServerStashedReply_preserves_blockedThreadsPendingMessageConsistent
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st'))
     (hInv : blockedThreadsPendingMessageConsistent st) :
     blockedThreadsPendingMessageConsistent st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>

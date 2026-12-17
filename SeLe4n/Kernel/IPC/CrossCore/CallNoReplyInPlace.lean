@@ -185,29 +185,6 @@ theorem callDispatch_noReply_inPlace (st : SystemState) (endpointId : SeLe4n.Obj
     callNoReply_inPlace st endpointId ep caller r rt payload msg core hM hE hH hT hLinks hG hC]
   simp only [hEp, hH, hLinks, Except.map, Bool.false_eq_true, ↓reduceIte]
 
-/-- The checked form: under the flow gate, the in-place no-reply call. -/
-theorem callDispatchChecked_noReply_inPlace (ctx : LabelingContext) (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB)
-    (payload : SendPayload) (msg : IpcMessage) (core : CoreId)
-    (hM : sendPayloadMessage st caller payload = msg)
-    (hReq : sendCapRequest st endpointId caller payload = none)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt))
-    (hLinks : callRendezvousLinks st r payload = false)
-    (hG : sendWakesInPlace st endpointId r rt.queueNext = true)
-    (hC : (lookupTcb st caller).isSome = true)
-    (hFlow : endpointFlowGate ctx endpointId (ctx.threadLabelOf caller)
-      (ctx.endpointLabelOf endpointId) = true) :
-    endpointCallCrossCoreDispatchChecked ctx endpointId caller payload core st =
-      (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r rt.queueNext msg) r
-          core).1 caller payload.rewindsCaller core,
-       .ok ({ results := #[] },
-         (wakeThread (storeSendRendezvous st endpointId r rt.queueNext msg) r core).2)) := by
-  unfold endpointCallCrossCoreDispatchChecked
-  rw [if_pos hFlow]
-  exact callDispatch_noReply_inPlace st endpointId ep caller r rt payload msg core hM hReq hE hH
-    hT hLinks hG hC
-
 /-- **The no-reply call, delivered**: the receiver woken holding no message,
 the caller descheduled and `Inactive` at its restart PC (a system call's message
 read in its registers, so it rewinds), then the message's frame written into

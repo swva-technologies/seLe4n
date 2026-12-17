@@ -351,6 +351,18 @@ theorem sendRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
 
 /-! ## The call -/
 
+/-- **A donating long call's last writes, with the transfer's report**: the
+donation, the migration and the walk on the state the transfer left, then the
+long frame carrying the report. -/
+@[noinline] def finishCallCapsDonatingLong (capInfo : Nat) (Y : SystemState)
+    (caller r : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
+    (donorHome doneeHome : Concurrency.CoreId) (core : Concurrency.CoreId)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
+  deliverLongCapsFrame capInfo (PriorityInheritance.propagatePipChainCrossCore
+    (migrateSchedContextReplenishment (donateSchedContextInPlace Y caller r scId) scId donorHome
+      doneeHome) r core).1 r layout rf len caller badgeWord badged
+
 /-- **A long call's last writes, with the transfer's report**: the receiver's
 priority walk on the state the transfer left, then the long frame carrying the
 report and the caller `s`'s overflow words.  The report comes first, so it is
@@ -371,9 +383,17 @@ frame with the transfer's report. -/
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
+    (donate : Bool) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId) :
+    SystemState :=
   let X := storeCallRendezvousReady st endpointId caller r nextCode rid core
   capTransferK X endpointId sv sb sroot count rv rb rroot fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+    if donate then
+      finishCallCapsDonatingLong
+        (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+        (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+        caller r scId donorHome doneeHome core layout rf len badgeWord badged
+    else
     finishCallCapsLong
       (capStepsInfo endpointId true x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
       (capStepsApply endpointId true rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
@@ -387,7 +407,8 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (ctcb rt : TCB)
-    (count : Nat) (hNe : caller ≠ r)
+    (count : Nat) (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
+    (hNe : caller ≠ r)
     (hSize : layout.msgRegs.size = 4) (hLen : 4 ≤ len)
     (hNext : next ≠ some ⟨0⟩) :
     (match receiveTransferCaps (frameCapRequestOf st ctcb count) (some endpointId)
@@ -400,14 +421,17 @@ theorem callRendezvousCaps_eq_deliveredLong (st : SystemState) (endpointId : SeL
       | .error _ => st) =
       performCallCapsDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core ctcb.spaceCells[2] ctcb.ipcBuffer ctcb.spaceCells[0] count rt.spaceCells[2]
-        rt.ipcBuffer rt.spaceCells[0] := by
+        rt.ipcBuffer rt.spaceCells[0] false scId donorHome doneeHome := by
   have hA := ipcBufferReadsAgree_storeCallRendezvousReady st endpointId caller r
     (ThreadId.linkCode next) rid core
   unfold performCallCapsDeliveredLong
   have hK := capTransferK_eq
     (storeCallRendezvousReady st endpointId caller r (ThreadId.linkCode next) rid core)
     endpointId ctcb count rt
-    (fun i Y => finishCallCapsLong i Y r core layout rf len caller badgeWord badged)
+    (fun i Y => if false then
+      finishCallCapsDonatingLong i Y caller r scId donorHome doneeHome core layout rf len
+        badgeWord badged
+    else finishCallCapsLong i Y r core layout rf len caller badgeWord badged)
   simp only at hK
   rw [hK, hA.frameCapRequestOf, hA.capTargetOf,
     storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext]

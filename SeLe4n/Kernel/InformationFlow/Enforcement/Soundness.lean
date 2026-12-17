@@ -941,11 +941,11 @@ structure InformationFlowConfigInvariant where
 theorem defaultConfigInvariant :
     ∃ inv : InformationFlowConfigInvariant,
       inv.globalPolicy = .allowAll ∧
-      inv.endpointPolicy = { endpointPolicy := fun _ => none } ∧
+      inv.endpointPolicy = EndpointFlowPolicy.noOverride ∧
       inv.declPolicy = .none := by
   exact ⟨{
     globalPolicy := .allowAll
-    endpointPolicy := { endpointPolicy := fun _ => none }
+    endpointPolicy := EndpointFlowPolicy.noOverride
     declPolicy := .none
     globalPolicyWF := DomainFlowPolicy.allowAll_wellFormed
     endpointPolicyWF := fun _ _ h => by simp at h

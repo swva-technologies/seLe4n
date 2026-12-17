@@ -276,7 +276,8 @@ theorem linkCallerReply_replyViews_eq {st st' : SystemState} {c : ThreadId} {rid
 theorem linkServerStashedReply_replyViews_eq {st st' : SystemState} {c s : ThreadId}
     (hInv : st.objects.invExt) (h : linkServerStashedReply c s st = .ok ((), st')) :
     st'.replyViews = st.replyViews := by
-  unfold linkServerStashedReply at h
+  replace h := linkServerStashedReply_core h
+  unfold linkServerStashedReplyCore at h
   split at h
   · cases h
   · split at h

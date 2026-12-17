@@ -134,6 +134,11 @@ def declassificationPolicy : SeLe4n.Kernel.DeclassificationPolicy :=
       src.id == (SeLe4n.Kernel.embedLegacyLabel .kernelTrusted).id &&
         dst.id == (SeLe4n.Kernel.embedLegacyLabel .highUntrusted).id }
 
+/-- The exerciser's declassification policy as the boot-installed mask: one
+bit, `kernelTrusted` (domain 3) to `highUntrusted` (domain 2), at
+`3 * 4 + 2`. -/
+def declassificationMask : UInt64 := 0x4000
+
 /-- The exerciser's entity labels: the shipped partition, its lower half at the
     top of the lattice. -/
 def entityLabel (index : Nat) : SeLe4n.Kernel.SecurityLabel :=
@@ -151,7 +156,7 @@ def deploymentLabeling : SeLe4n.Kernel.DeploymentLabeling :=
     endpointLabelOf := fun oid => entityLabel oid.toNat
     hSeparated := by decide
     hEndpointObjectCoherence := fun _ => SeLe4n.Kernel.securityFlowsTo_refl _
-    declassificationPolicy := declassificationPolicy
+    declassMask := declassificationMask
     auditMonitorClearance := some (SeLe4n.Kernel.embedLegacyLabel .kernelTrusted) }
 
 /-- The exerciser's policy authorizes exactly one pair: the boot domain to the

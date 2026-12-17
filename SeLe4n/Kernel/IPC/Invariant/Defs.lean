@@ -2267,7 +2267,8 @@ theorem linkServerStashedReply_preserves_ipcInvariant
     (hInv : ipcInvariant st) (hObjInv : st.objects.invExt)
     (hStep : linkServerStashedReply caller server st = .ok ((), st')) :
     ipcInvariant st' := by
-  unfold linkServerStashedReply at hStep
+  replace hStep := linkServerStashedReply_core hStep
+  unfold linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -2296,7 +2297,8 @@ theorem linkServerStashedReply_scheduler_eq (st st' : SystemState)
     (caller server : SeLe4n.ThreadId)
     (hStep : linkServerStashedReply caller server st = .ok ((), st')) :
     st'.scheduler = st.scheduler := by
-  unfold linkServerStashedReply at hStep
+  replace hStep := linkServerStashedReply_core hStep
+  unfold linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -2322,7 +2324,8 @@ theorem linkServerStashedReply_machine_eq (st st' : SystemState)
     (caller server : SeLe4n.ThreadId)
     (hStep : linkServerStashedReply caller server st = .ok ((), st')) :
     st'.machine = st.machine := by
-  unfold linkServerStashedReply at hStep
+  replace hStep := linkServerStashedReply_core hStep
+  unfold linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>

@@ -225,7 +225,8 @@ theorem linkServerStashedReply_preserves_dualQueueSystemInvariant
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st'))
     (hInv : dualQueueSystemInvariant st) :
     dualQueueSystemInvariant st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -259,7 +260,8 @@ theorem linkServerStashedReply_preserves_badgeWellFormed
     (hObjInv : st.objects.invExt)
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st')) :
     badgeWellFormed st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>
@@ -295,7 +297,8 @@ theorem linkServerStashedReply_preserves_allPendingMessagesBounded
     (hStep : SystemState.linkServerStashedReply caller server st = .ok ((), st'))
     (hInv : allPendingMessagesBounded st) :
     allPendingMessagesBounded st' := by
-  unfold SystemState.linkServerStashedReply at hStep
+  replace hStep := SystemState.linkServerStashedReply_core hStep
+  unfold SystemState.linkServerStashedReplyCore at hStep
   cases hStash : (st.getTcb? server).bind (·.pendingReceiveReply) with
   | none => simp [hStash] at hStep
   | some rid =>

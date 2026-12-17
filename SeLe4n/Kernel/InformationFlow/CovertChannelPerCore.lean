@@ -1680,7 +1680,7 @@ theorem endpointPolicyRestricted_perCore_at (globalPolicy : DomainFlowPolicy)
 satisfied, on every core (the per-core lift of
 `endpointPolicyRestricted_no_overrides`). -/
 theorem endpointPolicyRestricted_perCore_no_overrides (globalPolicy : DomainFlowPolicy) :
-    endpointPolicyRestricted_perCore globalPolicy { endpointPolicy := fun _ => none } :=
+    endpointPolicyRestricted_perCore globalPolicy EndpointFlowPolicy.noOverride :=
   fun _ => endpointPolicyRestricted_no_overrides globalPolicy
 
 /-- SM8.B.11: **the endpoint flow gate as the kernel resolves it in context** —
@@ -1761,7 +1761,7 @@ theorem endpointFlowCheckAtCore_is_not_constant :
   refine ⟨{ policy := { canFlow := fun _ _ => true }
             objectDomainOf := fun _ => ⟨0⟩, threadDomainOf := fun _ => ⟨0⟩
             endpointDomainOf := fun _ => ⟨0⟩ },
-          { endpointPolicy := fun _ => none }, ⟨0⟩,
+          EndpointFlowPolicy.noOverride, ⟨0⟩,
           { (default : SystemState) with scheduler :=
               (default : SystemState).scheduler.setCurrentOnCore bootCoreId (some ⟨1⟩) },
           (default : SystemState), bootCoreId, ⟨1⟩, by decide, ?_, ?_⟩
@@ -1796,10 +1796,10 @@ theorem endpointPolicyRestricted_perCore_is_necessary :
   refine ⟨{ policy := { canFlow := fun _ _ => false }
             objectDomainOf := fun _ => ⟨0⟩, threadDomainOf := fun _ => ⟨0⟩
             endpointDomainOf := fun _ => ⟨0⟩ },
-          { endpointPolicy := fun _ => some { canFlow := fun _ _ => true } },
-          ⟨0⟩, ⟨0⟩, ⟨0⟩, rfl, rfl, ?_⟩
+          EndpointFlowPolicy.uniform (some { canFlow := fun a b => a.id == 0 && b.id == 0 }),
+          ⟨0⟩, ⟨0⟩, ⟨0⟩, by decide, rfl, ?_⟩
   intro hRestricted
-  have := hRestricted bootCoreId ⟨0⟩ { canFlow := fun _ _ => true } rfl ⟨0⟩ ⟨0⟩ rfl
+  have := hRestricted bootCoreId ⟨0⟩ ⟨legacyMaskAllows 1⟩ rfl ⟨0⟩ ⟨0⟩ (by decide)
   exact absurd this (by decide)
 
 -- ============================================================================

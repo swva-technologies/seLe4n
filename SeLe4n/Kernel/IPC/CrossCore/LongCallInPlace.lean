@@ -218,6 +218,13 @@ theorem ipcBufferReadsAgree_callWoken (st : SystemState) (endpointId : SeLe4n.Ob
 
 /-! ## The delivery -/
 
+/-- A long call's words delivered into its woken server: out of line, so the
+plain and the donating long call share one copy of the delivery. -/
+@[noinline] def deliverLongCallFrame (X : SystemState) (r : SeLe4n.ThreadId)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (caller : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
+  deliverLongSendFrame X r layout rf len caller badgeWord badged 0
+
 /-- **The long call rendezvous, delivered**: the receiver woken without the
 message, the priority walk, then the inline words written into the receiver's
 saved registers and the overflow words copied from the caller's buffer into
@@ -227,9 +234,9 @@ receiver is, unexpectedly, not ready. -/
     (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) : SystemState :=
-  deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
+  deliverLongCallFrame (PriorityInheritance.propagatePipChainCrossCore
       (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1 r
-    layout rf len caller badgeWord badged 0
+    layout rf len caller badgeWord badged
 
 /-- **The staged call rendezvous is the delivered one** for a message of more
 than four words, its inline words read in the caller's registers and the rest
@@ -247,7 +254,7 @@ theorem stageWokenDelivery_performCallRendezvous_long (st : SystemState)
         (some r) 0 =
       performCallDeliveredLong st endpointId caller r (ThreadId.linkCode next) rid layout rf len
         badgeWord badged core := by
-  unfold performCallRendezvous performCallDeliveredLong
+  unfold performCallRendezvous performCallDeliveredLong deliverLongCallFrame
   rw [storeCallRendezvous_eq_hold _ _ _ _ _ _ _ _ hNe hNext,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _, Architecture.stageWokenDelivery_some,
     deliverLongSendFrame_eq _ st r caller layout rf len badgeWord badged 0

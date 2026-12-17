@@ -1539,10 +1539,10 @@ theorem unrestricted_endpointOverride_is_an_unaudited_downgrade :
   refine ⟨{ policy := { canFlow := fun _ _ => false }
             objectDomainOf := fun _ => ⟨0⟩, threadDomainOf := fun _ => ⟨0⟩
             endpointDomainOf := fun _ => ⟨0⟩ },
-          { endpointPolicy := fun _ => some { canFlow := fun _ _ => true } },
-          ⟨0⟩, ⟨2⟩, ⟨0⟩, rfl, rfl, ?_⟩
+          EndpointFlowPolicy.uniform (some { canFlow := fun a b => a.id == 2 && b.id == 0 }),
+          ⟨0⟩, ⟨2⟩, ⟨0⟩, by decide, rfl, ?_⟩
   intro hRestricted
-  have := hRestricted bootCoreId ⟨0⟩ { canFlow := fun _ _ => true } rfl ⟨2⟩ ⟨0⟩ rfl
+  have := hRestricted bootCoreId ⟨0⟩ ⟨legacyMaskAllows 256⟩ rfl ⟨2⟩ ⟨0⟩ (by decide)
   exact Bool.noConfusion this
 
 /-- WS-SM SM8.C.6 (Rule 3, **on the live gate**): the per-endpoint override the

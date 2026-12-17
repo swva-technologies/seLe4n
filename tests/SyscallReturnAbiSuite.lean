@@ -1725,23 +1725,23 @@ first hop (high → low), the policy authorizes it, and the second hop (the
 notification to its low waiter) is an ordinary flow — one record. -/
 private def declassLabeling : LabelingContext :=
   { trustedLabeling with
-      threadLabelOf := fun t =>
+      threadLabels := trustedLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩;
         if t = peerTid then declassHigh
         else if t = callerTid then declassLow
         else trustedLabeling.threadLabelOf t,
-      objectLabelOf := fun o =>
+      objectLabels := trustedLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
         if o = ntfnId ∨ o = callerTid.toObjId then declassLow
         else trustedLabeling.objectLabelOf o,
-      endpointLabelOf := fun o =>
+      endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
         if o = ntfnId then declassLow else trustedLabeling.endpointLabelOf o,
-      declassificationPolicy := { canDeclassify := (fun s d =>
-        decide (s = embedLegacyLabel declassHigh) && decide (d = embedLegacyLabel declassLow)) } }
+      declassMask := SeLe4n.Kernel.legacyMaskOf (fun s d =>
+        decide (s = embedLegacyLabel declassHigh) && decide (d = embedLegacyLabel declassLow)) }
 
 /-- The same labelling under the deny-all policy an unconfigured deployment
 carries — the control that shows the badge is delivered BECAUSE the policy
 authorized it. -/
 private def declassDeniedLabeling : LabelingContext :=
-  { declassLabeling with declassificationPolicy := { canDeclassify := fun _ _ => false } }
+  { declassLabeling with declassMask := 0 }
 
 /-- One syscall through the live, bracketed entry step on `core`: the
 dispatch, the caller's return staging, the local scheduling point and the

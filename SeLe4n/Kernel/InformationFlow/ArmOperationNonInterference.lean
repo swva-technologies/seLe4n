@@ -102,8 +102,9 @@ theorem schedContextUnbindNotificationObject_preserves_projection {vScId : SeLe4
     (h : SchedContextOps.schedContextUnbindNotificationObject vScId ntfnId st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨-, rfl⟩ := SchedContextOps.schedContextUnbindNotificationObject_ok h
-  exact (projectedObjectsWrite.unbindSchedContextNotification _ _ hObjInv
-    (Or.inl hScHigh)).projection
+  have hxc : (SeLe4n.SchedContextId.ofObjId vScId.val).toObjId = vScId.val := rfl
+  exact (projectedObjectsWrite.unbindSchedContextNotification st
+    (SeLe4n.SchedContextId.ofObjId vScId.val) hObjInv (Or.inl (hxc ▸ hScHigh))).projection
 
 /-- **The `.schedContextUnbindObject` arm's thread branch
 (`schedContextUnbindThreadObjectOnCore`) is invisible** at a hidden context:

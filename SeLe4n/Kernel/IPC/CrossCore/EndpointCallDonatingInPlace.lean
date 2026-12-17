@@ -341,29 +341,6 @@ theorem stageWokenDelivery_performCallDonating (st : SystemState) (endpointId : 
     Architecture.returnFrameOfMessage_regMessageBody]
   rfl
 
-theorem callRendezvousDonatingDelivered_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId)
-    (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : Concurrency.CoreId) (hG : callDonatesInPlace st endpointId caller r rt rid = true) :
-    callRendezvousDonatingDelivered st endpointId caller r rt.queueNextCode rid scId donorHome
-        doneeHome layout rf len badgeWord badged core =
-      Architecture.stageWokenDelivery
-        (performCallDonating st endpointId caller r rt.queueNext rid scId donorHome doneeHome
-          { registers := Architecture.regMessageBody layout rf len,
-            badge := SeLe4n.Badge.opt badgeWord badged } core)
-        (some r) 0 := by
-  simp only [callDonatesInPlace, Bool.and_eq_true] at hG
-  unfold callRendezvousDonatingDelivered
-  split
-  · next hSz =>
-    rw [← TCB.linkCode_queueNext]
-    exact (stageWokenDelivery_performCallDonating _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-       (callTakesReplyInPlace_ne hG.1) hSz (TCB.queueNext_ne_reserved _)).symm
-  · unfold callDonatingStaged
-    rw [TCB.ofLinkCode_queueNextCode]
-
 /-- **The donating call dispatch, in place**: under
 `callDonatesInPlace`, a call that finds a passive server and transfers no
 capability commits `performCallDonating`'s state with an empty transfer
@@ -501,27 +478,6 @@ theorem callDispatch_donating_inPlace (st : SystemState)
   rw [hDon]
   unfold performCallDonating
   rw [hScId, hSt']
-
-/-- The checked form of `callDispatch_donating_inPlace`, under the flow gate. -/
-theorem callDispatchChecked_donating_inPlace (ctx : LabelingContext) (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB)
-    (rid : SeLe4n.ReplyId) (payload : SendPayload) (msg : IpcMessage)
-    (core : Concurrency.CoreId)
-    (hM : sendPayloadMessage st caller payload = msg)
-    (hReq : sendCapRequest st endpointId caller payload = none)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt)) (hRid : rt.pendingReceiveReply = some rid)
-    (hGr : payload.canLinkReply = true)
-    (hG : callDonatesInPlace st endpointId caller r rt rid = true)
-    (hFlow : endpointFlowGate ctx endpointId (ctx.threadLabelOf caller)
-      (ctx.endpointLabelOf endpointId) = true) :
-    ∃ sgi, endpointCallCrossCoreDispatchChecked ctx endpointId caller payload core st =
-      (performCallDonating st endpointId caller r rt.queueNext rid (callerScId st caller)
-        (determineTargetCore st caller) (determineTargetCore st r) msg core,
-       .ok ({ results := #[] }, sgi)) := by
-  obtain ⟨sgi, h⟩ := callDispatch_donating_inPlace st endpointId ep caller r rt rid payload msg
-    core hM hReq hE hH hT hRid hGr hG
-  exact ⟨sgi, by unfold endpointCallCrossCoreDispatchChecked; rw [if_pos hFlow]; exact h⟩
 
 /-- **The in-place donation keeps the chain**: on the states whose checks pass
 it is `donateSchedContext`'s state (`donateSchedContext_eq_inPlace`), so it
