@@ -674,7 +674,7 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.endpointReplyCheckedArmRegsR", 1),
   ("fresh", "SeLe4n.Kernel.endpointReplyCrossCoreDispatchChecked", 1),
   ("fresh", "SeLe4n.Kernel.endpointReplyLongGeneralR", 3),
-  ("fresh", "SeLe4n.Kernel.endpointReplyOnCoreChecked._redArg", 10),
+  ("fresh", "SeLe4n.Kernel.endpointReplyOnCoreChecked._redArg", 7),
   ("fresh", "SeLe4n.Kernel.epochCellFresh", 2),
   ("fresh", "SeLe4n.Kernel.faultReplyOnCore._redArg", 2),
   ("fresh", "SeLe4n.Kernel.finaliseDestroyedCapabilitiesState", 1),

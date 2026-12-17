@@ -244,11 +244,11 @@ def endpointReplyOnCoreChecked (_replier : SeLe4n.ThreadId) (target : SeLe4n.Thr
   | some tcb =>
       match tcb.ipcState with
       | .blockedOnReply _ server? =>
-          let w := wakeThread (storeTcbIpcStateAndMessageState st target tcb .ready (some msg))
-            target executingCore
           match tcb.replyObject with
           | none => (st, .error .illegalState)
           | some rid =>
+              let w := wakeThread (storeTcbIpcStateAndMessageState st target tcb .ready (some msg))
+                target executingCore
               ((removeCallerReplyFrameState target rid w.1).unlinkReplyWaiterOpt target server?,
                .ok w.2)
       | _ => (st, .error .replyCapInvalid)
