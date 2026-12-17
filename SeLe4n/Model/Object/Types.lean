@@ -1538,49 +1538,57 @@ inductive QueuePPrev where
   | tcbNext (tid : SeLe4n.ThreadId)
   deriving Repr, DecidableEq
 
+/-- Which of the three back-pointer shapes a thread carries.  The thread a
+`tcbNext` back-pointer names is a separate word (`TCB.queuePPrevThread`), so
+reading or writing a back-pointer takes no arithmetic: the tag is a byte and
+the thread is the id itself. -/
+inductive QueuePPrevTag where
+  | detached
+  | endpointHead
+  | tcbNext
+  deriving Repr, DecidableEq
+
 namespace QueuePPrev
 
-/-- An optional back-pointer as one scalar: `0` for `none`, `1` for the queue
-head, `t + 2` for `tcbNext t`.  A bijection with `Option QueuePPrev`, for the
-reason `SeLe4n.ThreadId.optCode` gives: the `Option` and the `tcbNext` payload
-are each a heap cell, the code is a scalar. -/
-@[inline] def optCode : Option QueuePPrev → Nat
-  | none => 0
-  | some .endpointHead => 1
-  | some (.tcbNext t) => t.val + 2
+/-- The tag an optional back-pointer is stored under. -/
+@[inline] def tagOf : Option QueuePPrev → QueuePPrevTag
+  | none => .detached
+  | some .endpointHead => .endpointHead
+  | some (.tcbNext _) => .tcbNext
 
-/-- The optional back-pointer a code stands for; inverse of `optCode`. -/
-@[inline] def ofOptCode : Nat → Option QueuePPrev
-  | 0 => none
-  | 1 => some .endpointHead
-  | k + 2 => some (.tcbNext ⟨k⟩)
+/-- The thread word an optional back-pointer is stored with: the thread a
+`tcbNext` names, and otherwise the word already there (`old`), which no read
+of a `detached` or `endpointHead` back-pointer looks at. -/
+@[inline] def threadOf (o : Option QueuePPrev) (old : Nat) : Nat :=
+  match o with
+  | some (.tcbNext t) => t.val
+  | _ => old
 
-/-- `ofOptCode` as the kernel runs it: the code is tested against each literal
-and the thread read with one subtraction, where the `k + 2` pattern compiles to
-two chained `Nat.sub`s. -/
-@[inline] def ofOptCodeImpl (n : Nat) : Option QueuePPrev :=
-  match n with
-  | 0 => none
-  | 1 => some .endpointHead
-  | _ => some (.tcbNext ⟨n - 2⟩)
+/-- The optional back-pointer a tag and a thread word stand for. -/
+@[inline] def ofTag : QueuePPrevTag → Nat → Option QueuePPrev
+  | .detached, _ => none
+  | .endpointHead, _ => some .endpointHead
+  | .tcbNext, n => some (.tcbNext ⟨n⟩)
 
-@[csimp] theorem ofOptCode_eq_impl : @ofOptCode = @ofOptCodeImpl := by
-  funext n
-  rcases n with _ | _ | k
-  all_goals rfl
-
-@[simp] theorem ofOptCode_optCode (o : Option QueuePPrev) : ofOptCode (optCode o) = o := by
+@[simp] theorem ofTag_tagOf (o : Option QueuePPrev) (old : Nat) :
+    ofTag (tagOf o) (threadOf o old) = o := by
   rcases o with _ | _ | _ <;> rfl
 
-@[simp] theorem optCode_ofOptCode (n : Nat) : optCode (ofOptCode n) = n := by
-  rcases n with _ | _ | _ <;> rfl
+@[simp] theorem tagOf_ofTag (g : QueuePPrevTag) (n : Nat) : tagOf (ofTag g n) = g := by
+  cases g <;> rfl
 
-@[simp] theorem ofOptCode_zero : ofOptCode 0 = none := rfl
+@[simp] theorem threadOf_ofTag (g : QueuePPrevTag) (n : Nat) : threadOf (ofTag g n) n = n := by
+  cases g <;> rfl
 
-@[simp] theorem optCode_none : optCode none = 0 := rfl
+@[simp] theorem ofTag_detached (n : Nat) : ofTag .detached n = none := rfl
 
-@[simp] theorem ofOptCode_eq_none_iff (n : Nat) : ofOptCode n = none ↔ n = 0 := by
-  rcases n with _ | _ | _ <;> simp [ofOptCode]
+@[simp] theorem tagOf_none : tagOf none = .detached := rfl
+
+@[simp] theorem threadOf_none (old : Nat) : threadOf none old = old := rfl
+
+@[simp] theorem ofTag_eq_none_iff (g : QueuePPrevTag) (n : Nat) :
+    ofTag g n = none ↔ g = .detached := by
+  cases g <;> simp [ofTag]
 
 end QueuePPrev
 
@@ -2006,11 +2014,11 @@ structure TCB where
       `0` (`none`) means detached from every intrusive wait queue. -/
   queuePrevCode : Nat := 0
   /-- Pointer-to-previous-link metadata (`v0.12.1`, O(1) arbitrary removal),
-      stored as a scalar code (`QueuePPrev.optCode`) and read through
-      `TCB.queuePPrev`.  `endpointHead` means this node is referenced by its
+      stored as a tag (`QueuePPrevTag`) and, for `tcbNext`, the thread's id
+      in `queuePPrevThread`; read through `TCB.queuePPrev`.  `endpointHead` means this node is referenced by its
       queue's head; `tcbNext prevTid` means it is referenced by
       `prevTid.queueNext`.  Cleared when detached. -/
-  queuePPrevCode : Nat := 0
+  queuePPrevTag : QueuePPrevTag := .detached
   /-- The successor link, stored as a scalar code and read through
       `TCB.queueNext`. -/
   queueNextCode : Nat := 0
@@ -2310,6 +2318,9 @@ structure TCB where
       or `GrantReply`; a fault sender records its handler capability's
       `Grant || GrantReply` here. -/
   ipcCanGrantReply : Bool := false
+  /-- The thread a `tcbNext` back-pointer names (`queuePPrevTag`), as its id;
+      read only when the tag is `tcbNext`. -/
+  queuePPrevThread : Nat := 0
   deriving Repr
 
 /-- WS-ZA ZA6.31: **the thread's fault record, as the words it stores**.
@@ -2702,8 +2713,11 @@ every other field is the record's. -/
 @[simp] theorem TCB.setIpcState_queuePrevCode (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).queuePrevCode = t.queuePrevCode := rfl
 
-@[simp] theorem TCB.setIpcState_queuePPrevCode (t : TCB) (s : ThreadIpcState) :
-    (t.setIpcState s).queuePPrevCode = t.queuePPrevCode := rfl
+@[simp] theorem TCB.setIpcState_queuePPrevTag (t : TCB) (s : ThreadIpcState) :
+    (t.setIpcState s).queuePPrevTag = t.queuePPrevTag := rfl
+
+@[simp] theorem TCB.setIpcState_queuePPrevThread (t : TCB) (s : ThreadIpcState) :
+    (t.setIpcState s).queuePPrevThread = t.queuePPrevThread := rfl
 
 @[simp] theorem TCB.setIpcState_queueNextCode (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).queueNextCode = t.queueNextCode := rfl
@@ -2790,26 +2804,26 @@ every other field is the record's. -/
 /-- WS-ZA ZA5.2: the binding of a constructed TCB is the one its two code fields
 stand for, so a record update writing a binding's codes reads back that binding
 (`SchedContextBinding.ofCodes_codes`). -/
-@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).schedContextBinding =
+@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).schedContextBinding =
       SeLe4n.Kernel.SchedContextBinding.ofCodes f17 f18 := rfl
 
 /-- The roots of a constructed TCB are the objects its first two space slots name, so a
 record update leaving the slots alone reads the old roots. -/
-@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).cspaceRoot = TCB.spaceCellObject f4[0] := rfl
+@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).cspaceRoot = TCB.spaceCellObject f4[0] := rfl
 
-@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).vspaceRoot = TCB.spaceCellObject f4[1] := rfl
+@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).vspaceRoot = TCB.spaceCellObject f4[1] := rfl
 
-@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
+@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
 
-@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
+@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
 
-@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
+@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
 
 theorem TCB.ofCodes_ipcCodes (t : TCB) :
     ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode = t.ipcState := rfl
@@ -2842,9 +2856,16 @@ theorem TCB.ipcState_ext {a b : TCB} (h : a.ipcState = b.ipcState) :
 @[inline] def TCB.queuePrev (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.queuePrevCode
 
-/-- The back-pointer, read from its scalar code (`TCB.queuePPrevCode`). -/
+/-- The back-pointer, read from its tag and thread word (`TCB.queuePPrevTag`,
+`TCB.queuePPrevThread`). -/
 @[inline] def TCB.queuePPrev (t : TCB) : Option QueuePPrev :=
-  QueuePPrev.ofOptCode t.queuePPrevCode
+  QueuePPrev.ofTag t.queuePPrevTag t.queuePPrevThread
+
+/-- A back-pointer written in a thread's record: its tag, and for `tcbNext`
+its thread (`QueuePPrev.tagOf`, `QueuePPrev.threadOf`). -/
+@[inline] def TCB.withQueuePPrev (t : TCB) (o : Option QueuePPrev) : TCB :=
+  { t with queuePPrevTag := QueuePPrev.tagOf o,
+           queuePPrevThread := QueuePPrev.threadOf o t.queuePPrevThread }
 
 /-- The successor link, read from its scalar code (`TCB.queueNextCode`). -/
 @[inline] def TCB.queueNext (t : TCB) : Option SeLe4n.ThreadId :=
@@ -2854,14 +2875,14 @@ theorem TCB.ipcState_ext {a b : TCB} (h : a.ipcState = b.ipcState) :
 view when a code is copied from another record: together they let `simp` read
 a written link as the value written and an untouched link as the old view. -/
 
-@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
+@[simp] theorem TCB.queuePrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queuePrev = SeLe4n.ThreadId.ofLinkCode f11 := rfl
 
-@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queuePPrev = QueuePPrev.ofOptCode f12 := rfl
+@[simp] theorem TCB.queuePPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queuePPrev = QueuePPrev.ofTag f12 f74 := rfl
 
-@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
+@[simp] theorem TCB.queueNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).queueNext = SeLe4n.ThreadId.ofLinkCode f13 := rfl
 
 /-- The notification-queue predecessor, read from its scalar code. -/
 @[inline] def TCB.ntfnPrev (t : TCB) : Option SeLe4n.ThreadId :=
@@ -2871,11 +2892,11 @@ a written link as the value written and an untouched link as the old view. -/
 @[inline] def TCB.ntfnNext (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.ntfnNextCode
 
-@[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
+@[simp] theorem TCB.ntfnPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ntfnPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
 
-@[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
+@[simp] theorem TCB.ntfnNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f48 f49 f50 f51 f52 f53 f54 f55 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f73 f74).ntfnNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
 @[simp] theorem TCB.ofLinkCode_ntfnPrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.ntfnPrevCode = t.ntfnPrev := rfl
@@ -2944,8 +2965,8 @@ a written link as the value written and an untouched link as the old view. -/
 @[simp] theorem TCB.ofLinkCode_queuePrevCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.queuePrevCode = t.queuePrev := rfl
 
-@[simp] theorem TCB.ofOptCode_queuePPrevCode (t : TCB) :
-    QueuePPrev.ofOptCode t.queuePPrevCode = t.queuePPrev := rfl
+@[simp] theorem TCB.ofTag_queuePPrevTag (t : TCB) :
+    QueuePPrev.ofTag t.queuePPrevTag t.queuePPrevThread = t.queuePPrev := rfl
 
 @[simp] theorem TCB.ofLinkCode_queueNextCode (t : TCB) :
     SeLe4n.ThreadId.ofLinkCode t.queueNextCode = t.queueNext := rfl
@@ -2954,9 +2975,20 @@ a written link as the value written and an untouched link as the old view. -/
     SeLe4n.ThreadId.linkCode t.queuePrev = t.queuePrevCode :=
   SeLe4n.ThreadId.linkCode_ofLinkCode _
 
-@[simp] theorem TCB.optCode_queuePPrev (t : TCB) :
-    QueuePPrev.optCode t.queuePPrev = t.queuePPrevCode :=
-  QueuePPrev.optCode_ofOptCode _
+@[simp] theorem TCB.tagOf_queuePPrev (t : TCB) :
+    QueuePPrev.tagOf t.queuePPrev = t.queuePPrevTag :=
+  QueuePPrev.tagOf_ofTag _ _
+
+@[simp] theorem TCB.threadOf_queuePPrev (t : TCB) :
+    QueuePPrev.threadOf t.queuePPrev t.queuePPrevThread = t.queuePPrevThread :=
+  QueuePPrev.threadOf_ofTag _ _
+
+@[simp] theorem TCB.withQueuePPrev_queuePPrev (t : TCB) (o : Option QueuePPrev) :
+    (t.withQueuePPrev o).queuePPrev = o :=
+  QueuePPrev.ofTag_tagOf o _
+
+@[simp] theorem TCB.withQueuePPrev_self (t : TCB) : t.withQueuePPrev t.queuePPrev = t := by
+  simp only [TCB.withQueuePPrev, TCB.tagOf_queuePPrev, TCB.threadOf_queuePPrev]
 
 @[simp] theorem TCB.linkCode_queueNext (t : TCB) :
     SeLe4n.ThreadId.linkCode t.queueNext = t.queueNextCode :=
@@ -2980,9 +3012,9 @@ theorem TCB.queuePrevCode_eq (t : TCB) :
     t.queuePrevCode = SeLe4n.ThreadId.linkCode t.queuePrev :=
   (SeLe4n.ThreadId.linkCode_ofLinkCode _).symm
 
-theorem TCB.queuePPrevCode_eq (t : TCB) :
-    t.queuePPrevCode = QueuePPrev.optCode t.queuePPrev :=
-  (QueuePPrev.optCode_ofOptCode _).symm
+theorem TCB.queuePPrevTag_eq (t : TCB) :
+    t.queuePPrevTag = QueuePPrev.tagOf t.queuePPrev :=
+  (QueuePPrev.tagOf_ofTag _ _).symm
 
 theorem TCB.queueNextCode_eq (t : TCB) :
     t.queueNextCode = SeLe4n.ThreadId.linkCode t.queueNext :=
@@ -3020,7 +3052,9 @@ divergence down as a design decision ("the two patches take different `upd`
 functions and not one") rather than as the defect it was.  One definition is what
 makes a fourth removal impossible to get wrong. -/
 noncomputable def queueUnlinkSuccessor (removed : TCB) : TCB → TCB :=
-  fun n => { n with queuePrevCode := removed.queuePrevCode, queuePPrevCode := removed.queuePPrevCode }
+  fun n => { n with queuePrevCode := removed.queuePrevCode,
+                    queuePPrevTag := removed.queuePPrevTag,
+                    queuePPrevThread := QueuePPrev.threadOf removed.queuePPrev n.queuePPrevThread }
 
 /-- WS-UC UC4: the predecessor's `queueNext` code written in its own record, out
 of line, so the record written is the predecessor's and no other thread's. -/
@@ -3029,8 +3063,12 @@ of line, so the record written is the predecessor's and no other thread's. -/
 
 /-- WS-UC UC4: the successor's `queuePrev` and `queuePPrev` codes written in its
 own record, out of line (as `withQueueNextCode`). -/
-@[noinline] def TCB.withQueuePrevCodes (n : TCB) (prev pprev : Nat) : TCB :=
-  { n with queuePrevCode := prev, queuePPrevCode := pprev }
+@[noinline] def TCB.withQueuePrevCodes (n : TCB) (prev : Nat) (pprevTag : QueuePPrevTag)
+    (pprevThread : Nat) : TCB :=
+  { n with queuePrevCode := prev, queuePPrevTag := pprevTag,
+           queuePPrevThread := match pprevTag with
+             | .tcbNext => pprevThread
+             | _ => n.queuePPrevThread }
 
 /-- WS-UC UC4: `queueUnlinkPredecessor` as compiled.  The specification's record
 update names two threads' records, `removed` and the predecessor, and the
@@ -3048,10 +3086,13 @@ def queueUnlinkPredecessorImpl (removed : TCB) : TCB → TCB :=
 `queueUnlinkPredecessorImpl` gives: the successor's own record is the only one
 written (`TCB.withQueuePrevCodes`). -/
 def queueUnlinkSuccessorImpl (removed : TCB) : TCB → TCB :=
-  fun n => n.withQueuePrevCodes removed.queuePrevCode removed.queuePPrevCode
+  fun n => n.withQueuePrevCodes removed.queuePrevCode removed.queuePPrevTag removed.queuePPrevThread
 
 @[csimp] theorem queueUnlinkSuccessor_eq_impl :
-    @queueUnlinkSuccessor = @queueUnlinkSuccessorImpl := rfl
+    @queueUnlinkSuccessor = @queueUnlinkSuccessorImpl := by
+  funext removed n
+  unfold queueUnlinkSuccessor queueUnlinkSuccessorImpl TCB.withQueuePrevCodes TCB.queuePPrev
+  cases removed.queuePPrevTag <;> rfl
 
 /-- **WS-RR RR8.3**: `queuePPrev` agrees with `queuePrev` — the relation the
 dual-queue removal's `pprevConsistent` guard checks, stated pointwise at the
@@ -3149,6 +3190,12 @@ theorem TCB.queuePPrevAgreesWithPrev_of_pairEq {tcb tcb' : TCB}
   unfold TCB.queuePPrevAgreesWithPrev at h ⊢
   rw [hPPrev, hPrev]; exact h
 
+/-- The successor inherits the removed thread's back-pointer. -/
+@[simp] theorem queueUnlinkSuccessor_queuePPrev (removed n : TCB) :
+    (queueUnlinkSuccessor removed n).queuePPrev = removed.queuePPrev := by
+  unfold queueUnlinkSuccessor TCB.queuePPrev
+  cases removed.queuePPrevTag <;> rfl
+
 /-- `queueUnlinkSuccessor` transports the pairing from the removed thread to the
 successor that inherits it — which is *why* it writes both fields.  WS-OD OD1.1
 and OD3.9 each found a removal writing `queuePrev` alone; this is that fix
@@ -3156,7 +3203,8 @@ stated as a property rather than left to the reader of three call sites. -/
 theorem TCB.queuePPrevAgreesWithPrev_queueUnlinkSuccessor {removed n : TCB}
     (h : removed.queuePPrevAgreesWithPrev) :
     (queueUnlinkSuccessor removed n).queuePPrevAgreesWithPrev :=
-  TCB.queuePPrevAgreesWithPrev_of_pairEq rfl rfl h
+  TCB.queuePPrevAgreesWithPrev_of_pairEq (tcb := removed) rfl
+    (queueUnlinkSuccessor_queuePPrev removed n) h
 
 /-- `queueUnlinkPredecessor` writes only `queueNext`, so the predecessor keeps
 whatever pairing it had. -/
@@ -3467,7 +3515,7 @@ clear, so on its path the clear changes nothing. -/
       { tcb with
           queuePrevCode := 0
           queueNextCode := 0
-          queuePPrevCode := 0
+          queuePPrevTag := .detached
           pendingReceiveReplyCode := 0 } none) .ready
 
 /-- Transparent to `simp`, for the reason `TCB.boostedPriority_eq` above is: a
@@ -3480,7 +3528,7 @@ that, so single-sourcing the clear costs no existing proof. -/
           { tcb with
               queuePrevCode := 0
               queueNextCode := 0
-              queuePPrevCode := 0
+              queuePPrevTag := .detached
               pendingReceiveReplyCode := 0 } none) .ready := rfl
 
 /-- WS-SX SX4: **the restart PC of a thread blocked in the kernel** — seL4's
@@ -3620,7 +3668,9 @@ theorem TCB.ext {a b : TCB}
     -- WS-ZA ZA5.11: and its taint words.
     (hTaint : a.taintWords = b.taintWords)
     -- WS-ZA ZA6.6: and the context it has yielded to.
-    (hYield : a.yieldToCode = b.yieldToCode) :
+    (hYield : a.yieldToCode = b.yieldToCode)
+    -- and the back-pointer's thread word, which `queuePPrev` reads only under `tcbNext`.
+    (hQPPrevThread : a.queuePPrevThread = b.queuePPrevThread) :
     a = b := by
   have hNPrevC : a.ntfnPrevCode = b.ntfnPrevCode := by
     rw [← TCB.linkCode_ntfnPrev a, ← TCB.linkCode_ntfnPrev b, hNPrev]
@@ -3629,8 +3679,8 @@ theorem TCB.ext {a b : TCB}
   clear hNPrev hNNext
   have hQPrevC : a.queuePrevCode = b.queuePrevCode := by
     rw [TCB.queuePrevCode_eq a, TCB.queuePrevCode_eq b, hQPrev]
-  have hQPPrevC : a.queuePPrevCode = b.queuePPrevCode := by
-    rw [TCB.queuePPrevCode_eq a, TCB.queuePPrevCode_eq b, hQPPrev]
+  have hQPPrevC : a.queuePPrevTag = b.queuePPrevTag := by
+    rw [TCB.queuePPrevTag_eq a, TCB.queuePPrevTag_eq b, hQPPrev]
   have hQNextC : a.queueNextCode = b.queueNextCode := by
     rw [TCB.queueNextCode_eq a, TCB.queueNextCode_eq b, hQNext]
   clear hQPrev hQPPrev hQNext
@@ -3664,7 +3714,7 @@ theorem TCB.ext {a b : TCB}
          hF10, hF11, hF12, hF13, hF14, hF15, hF16, hFp, hNPrevC, hNNextC,
          hRCore, hRPrio, hRPrev, hRNext, hRBPrev, hRBNext, hWPrev, hWNext, hWHead, hWCount,
          hIpcS, hIBadge, hIBadged, hIGrant, hIFault, Subsingleton.elim _ _,
-         hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply⟩
+         hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply, hQPPrevThread⟩
 
 /-- A thread's spare space cells are logically one value (`SpareCells`). -/
 @[simp] theorem TCB.with_spaceSpare (t : TCB) (v : SpareCells) : { t with spaceSpare := v } = t := by
@@ -3796,7 +3846,8 @@ def tcbWithQueueLinks
     (pprev : Option QueuePPrev)
     (next : Option SeLe4n.ThreadId) : TCB :=
   { tcb with queuePrevCode := SeLe4n.ThreadId.linkCode prev,
-             queuePPrevCode := QueuePPrev.optCode pprev,
+             queuePPrevTag := QueuePPrev.tagOf pprev,
+             queuePPrevThread := QueuePPrev.threadOf pprev tcb.queuePPrevThread,
              queueNextCode := SeLe4n.ThreadId.linkCode next }
 
 /-- A written predecessor reads back as written off the reserved id. -/
@@ -3905,7 +3956,7 @@ theorem tcbWithQueueLinks_queuePPrevAgreesWithPrev
     (hPrev : prev ≠ some ⟨0⟩) :
     (tcbWithQueueLinks tcb prev pprev next).queuePPrevAgreesWithPrev := by
   unfold TCB.queuePPrevAgreesWithPrev tcbWithQueueLinks
-  simp only [TCB.queuePPrev_mk, TCB.queuePrev_mk, QueuePPrev.ofOptCode_optCode,
+  simp only [TCB.queuePPrev_mk, TCB.queuePrev_mk, QueuePPrev.ofTag_tagOf,
     SeLe4n.ThreadId.ofLinkCode_linkCode _ hPrev]
   unfold queueLinkPairAgrees at h
   cases pprev with

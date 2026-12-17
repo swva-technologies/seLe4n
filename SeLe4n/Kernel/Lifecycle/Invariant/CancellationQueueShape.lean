@@ -333,7 +333,7 @@ theorem restoredTcb_eq (tcb : TCB) (restart : Bool) :
         { TCB.setPendingFault { tcb with
             queuePrevCode := 0
             queueNextCode := 0
-            queuePPrevCode := 0
+            queuePPrevTag := .detached
             pendingReceiveReplyCode := 0 } none with
           registerContext := (restoredTcb tcb restart).registerContext
           threadState := (restoredTcb tcb restart).threadState } .ready) := by
@@ -1202,11 +1202,12 @@ theorem spliceOutMidQueueNode_tcb_forward (st : SystemState) (tid : SeLe4n.Threa
     have r1 : tcbQueueLinkRewrite t1 t0 := by
       rcases hc1 with rfl | rfl
       · exact tcbQueueLinkRewrite.refl _
-      · exact ⟨t0.queuePrevCode, t0.queuePPrevCode, tcb.queueNextCode, t0.ntfnPrevCode, t0.ntfnNextCode, rfl⟩
+      · exact ⟨t0.queuePrevCode, (t0.queuePPrevTag, t0.queuePPrevThread), tcb.queueNextCode, t0.ntfnPrevCode, t0.ntfnNextCode, rfl⟩
     have r2 : tcbQueueLinkRewrite t2 t1 := by
       rcases hc2 with rfl | rfl
       · exact tcbQueueLinkRewrite.refl _
-      · exact ⟨tcb.queuePrevCode, tcb.queuePPrevCode, t1.queueNextCode, t1.ntfnPrevCode, t1.ntfnNextCode, rfl⟩
+      · exact ⟨tcb.queuePrevCode,
+        (tcb.queuePPrevTag, QueuePPrev.threadOf tcb.queuePPrev t1.queuePPrevThread), t1.queueNextCode, t1.ntfnPrevCode, t1.ntfnNextCode, rfl⟩
     exact ⟨t2, h2, r2.trans r1⟩
 
 /-- The composite, read forwards away from the swept thread. -/
@@ -1400,7 +1401,9 @@ theorem spliceOutMidQueueNode_tcb_value (st : SystemState) (tid : SeLe4n.ThreadI
       some (.tcb { t0 with
         queueNextCode := if tcbV.queuePrev = some a then tcbV.queueNextCode else t0.queueNextCode,
         queuePrevCode := if tcbV.queueNext = some a then tcbV.queuePrevCode else t0.queuePrevCode,
-        queuePPrevCode := if tcbV.queueNext = some a then tcbV.queuePPrevCode else t0.queuePPrevCode }) := by
+        queuePPrevTag := if tcbV.queueNext = some a then tcbV.queuePPrevTag else t0.queuePPrevTag,
+        queuePPrevThread := if tcbV.queueNext = some a then
+          QueuePPrev.threadOf tcbV.queuePPrev t0.queuePPrevThread else t0.queuePPrevThread }) := by
   rw [spliceOutMidQueueNode_eq_patches, hLookup]
   simp only
   have h1 := queueNeighbourPatch_tcb_value st.objects tcbV.queuePrev
@@ -1425,7 +1428,9 @@ theorem sweptAndRestored_tcb_value (st : SystemState) (v : SeLe4n.ThreadId)
       some (.tcb { t0 with
         queueNextCode := if tcbV.queuePrev = some a then tcbV.queueNextCode else t0.queueNextCode,
         queuePrevCode := if tcbV.queueNext = some a then tcbV.queuePrevCode else t0.queuePrevCode,
-        queuePPrevCode := if tcbV.queueNext = some a then tcbV.queuePPrevCode else t0.queuePPrevCode }) :=
+        queuePPrevTag := if tcbV.queueNext = some a then tcbV.queuePPrevTag else t0.queuePPrevTag,
+        queuePPrevThread := if tcbV.queueNext = some a then
+          QueuePPrev.threadOf tcbV.queuePPrev t0.queuePPrevThread else t0.queuePPrevThread }) :=
   (sweptAndRestored_tcb_iff st v restart hInv a.toObjId _
     (fun hEq => hav (SeLe4n.ThreadId.toObjId_injective _ _ hEq))).mpr
     (spliceOutMidQueueNode_tcb_value st v tcbV hInv hLookup a t0 hPre)

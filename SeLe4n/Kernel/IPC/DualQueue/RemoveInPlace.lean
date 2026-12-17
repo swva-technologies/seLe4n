@@ -266,7 +266,7 @@ predecessor's links rewritten with the removed thread's successor. -/
 theorem tcbWithQueueLinks_predecessor (removed p : TCB) :
     tcbWithQueueLinks p p.queuePrev p.queuePPrev removed.queueNext =
       queueUnlinkPredecessor removed p := by
-  simp only [tcbWithQueueLinks, TCB.linkCode_queuePrev, TCB.optCode_queuePPrev,
+  simp only [tcbWithQueueLinks, TCB.linkCode_queuePrev, TCB.tagOf_queuePPrev, TCB.threadOf_queuePPrev,
     TCB.linkCode_queueNext, queueUnlinkPredecessor]
 
 /-- **The successor's back links are the specification's link store**. -/
@@ -275,7 +275,7 @@ theorem tcbWithQueueLinks_successor (removed n : TCB) {pprev : QueuePPrev}
     tcbWithQueueLinks n removed.queuePrev (some pprev) n.queueNext =
       queueUnlinkSuccessor removed n := by
   rw [← hP]
-  simp only [tcbWithQueueLinks, TCB.linkCode_queuePrev, TCB.optCode_queuePPrev,
+  simp only [tcbWithQueueLinks, TCB.linkCode_queuePrev, TCB.tagOf_queuePPrev,
     TCB.linkCode_queueNext, queueUnlinkSuccessor]
 
 -- ============================================================================
@@ -569,5 +569,378 @@ theorem queueRemove_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (isRe
     exact ⟨hR1, { removed_tcb := hT', keepsFinds := hF', leaves := hL'
                   other := fun x hEx hTx hPx hNx =>
                     (hO' x hEx hTx hNx).trans (hG1 x (hPx p hQP)) }⟩
+
+
+-- ============================================================================
+-- The removal, written for every queue shape
+-- ============================================================================
+/-- **The successor's refusal**, as a code (0: none): a successor the
+specification's removal cannot look up (`lookupTcb`) answers `objectNotFound`.
+The predecessor's write keeps every thread where it is, so the lookup is read
+off the entry state. -/
+@[inline] def queueRemoveSuccessorRefusal (st : SystemState) (tcb : TCB) : Nat :=
+  match tcb.queueNext with
+  | none => 0
+  | some n => if !n.isReserved && (st.getTcb? n).isSome then 0 else 1
+
+/-- **The refusal the specification's removal answers** (`endpointQueueRemoveDual`),
+as a code read off the entry state, 0 when there is none: 1 `objectNotFound`
+(the thread, its predecessor or its successor unresolvable), 2
+`endpointQueueEmpty` (the thread on no queue), 3 `illegalState` (the removal's
+own check, `dualQueueRemovalEnabled`, or a predecessor that does not name the
+thread).  A code, so a refusal builds no `Option` cell. -/
+@[inline] def queueRemoveRefusal (st : SystemState) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
+    (ep : Endpoint) (tcb : TCB) : Nat :=
+  if tid.isReserved then 1 else
+  match tcb.queuePPrev with
+  | none => 2
+  | some pprev =>
+    if dualQueueRemovalEnabled (if isReceiveQ then ep.receiveQ else ep.sendQ) tid tcb pprev then
+      match pprev with
+      | .endpointHead => queueRemoveSuccessorRefusal st tcb
+      | .tcbNext p =>
+        if p.isReserved then 1 else
+        match st.getTcb? p with
+        | some pt => if queuePredecessorNamesSuccessor pt tid then queueRemoveSuccessorRefusal st tcb else 3
+        | none => 1
+    else 3
+
+/-- The error a `queueRemoveRefusal` code names. -/
+@[inline] def queueRemoveRefusalError : Nat → KernelError
+  | 1 => .objectNotFound
+  | 2 => .endpointQueueEmpty
+  | _ => .illegalState
+
+theorem updateTcb_getTcb?_written {S : SystemState} {x : SeLe4n.ThreadId} {t : TCB} (g : TCB → TCB)
+    (hT : S.getTcb? x = some t) (y : SeLe4n.ThreadId) :
+    (S.updateTcb x g).getTcb? y = if y = x then some (g t) else S.getTcb? y := by
+  have hF := ObjectStore.findsKey_of_getElem? ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+  split
+  · next h => subst h; exact updateTcb_getTcb?_self_of_findsKey g hT hF
+  · next h =>
+    unfold SystemState.getTcb?
+    rw [updateTcb_get?_ne_of_findsKey g hT hF (fun e => h (SeLe4n.ThreadId.toObjId_injective _ _ e).symm)]
+
+theorem updateTcb_get?_nonTcb {S : SystemState} {x : SeLe4n.ThreadId} {t : TCB} (g : TCB → TCB)
+    (hT : S.getTcb? x = some t) {k : SeLe4n.ObjId} {o : KernelObject}
+    (hk : S.objects[k]? = some o) (ho : ∀ t', o ≠ .tcb t') :
+    (S.updateTcb x g).objects[k]? = some o := by
+  have hF := ObjectStore.findsKey_of_getElem? ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+  rw [updateTcb_get?_ne_of_findsKey g hT hF (by
+    intro e; rw [← e, (SystemState.getTcb?_eq_some_iff _ _ _).mp hT] at hk
+    cases hk; exact ho t rfl)]
+  exact hk
+
+theorem storeTcbQueueLinks_written {S : SystemState} {x : SeLe4n.ThreadId} {t : TCB}
+    (g : TCB → TCB) (prev : Option SeLe4n.ThreadId) (pprev : Option QueuePPrev)
+    (next : Option SeLe4n.ThreadId) (hR : x.isReserved = false) (hT : S.getTcb? x = some t)
+    (hg : tcbWithQueueLinks t prev pprev next = g t) :
+    storeTcbQueueLinks S x prev pprev next = .ok (S.updateTcb x g) :=
+  storeTcbQueueLinks_eq_updateTcb g prev pprev next hR hT (storeLeavesIndexAndTypes_of_getTcb? hT) hg
+
+
+/-- The removal's last three writes, from the state the predecessor's step left:
+the successor's back links, the queue's two ends and the thread unlinked, with
+the successor's refusal read off the entry state. -/
+theorem queueRemove_written_rest (st S1 : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (pprev : QueuePPrev)
+    (cur : KernelObject) (hPP : tcb.queuePPrev = some pprev)
+    (hE1 : S1.objects[endpointId]? = some cur)
+    (hCur : ∀ h t, endsSetEndpoint isReceiveQ h t cur = endsSetEndpoint isReceiveQ h t (.endpoint ep))
+    (hKind : ∀ y, (S1.getTcb? y).isSome = (st.getTcb? y).isSome)
+    (hR : tid.isReserved = false) (hT : (st.getTcb? tid).isSome = true)
+    (hEC : ∀ t', cur ≠ .tcb t') :
+    (match (match tcb.queueNext with
+        | none => Except.ok S1
+        | some nextTid =>
+          match lookupTcb S1 nextTid with
+          | none => Except.error KernelError.objectNotFound
+          | some nextTcb =>
+            storeTcbQueueLinks S1 nextTid tcb.queuePrev (some pprev) nextTcb.queueNext) with
+      | Except.error e => Except.error e
+      | Except.ok st2 =>
+        match storeObject endpointId (KernelObject.endpoint (if isReceiveQ = true then
+            ep.withReceiveQ (queueRemoveBoundary (if isReceiveQ = true then ep.receiveQ else ep.sendQ) tid tcb)
+          else ep.withSendQ (queueRemoveBoundary (if isReceiveQ = true then ep.receiveQ else ep.sendQ) tid tcb)))
+          st2 with
+        | Except.error e => Except.error e
+        | Except.ok (PUnit.unit, st3) =>
+          match storeTcbQueueLinks st3 tid none none none with
+          | Except.error e => Except.error e
+          | Except.ok st4 => Except.ok ((), st4)) =
+      if queueRemoveSuccessorRefusal st tcb = 0 then
+        Except.ok ((), ((match tcb.queueNext with
+            | some n => S1.updateTcb n (queueUnlinkSuccessor tcb)
+            | none => S1).modifyObject endpointId (endsSetEndpoint isReceiveQ
+              (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+              (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
+            tid tcbOffQueue)
+      else .error (queueRemoveRefusalError (queueRemoveSuccessorRefusal st tcb)) := by
+  have hEndp : cur.objectType = .endpoint := by
+    have := hCur 0 0
+    cases cur <;> cases isReceiveQ <;> simp_all [endsSetEndpoint, KernelObject.objectType]
+  have finish : ∀ S2 : SystemState, S2.objects[endpointId]? = some cur →
+      (∀ y, (S2.getTcb? y).isSome = (st.getTcb? y).isSome) →
+      (match storeObject endpointId (KernelObject.endpoint (if isReceiveQ = true then
+            ep.withReceiveQ (queueRemoveBoundary (if isReceiveQ = true then ep.receiveQ else ep.sendQ) tid tcb)
+          else ep.withSendQ (queueRemoveBoundary (if isReceiveQ = true then ep.receiveQ else ep.sendQ) tid tcb)))
+          S2 with
+        | Except.error e => Except.error e
+        | Except.ok (PUnit.unit, st3) =>
+          match storeTcbQueueLinks st3 tid none none none with
+          | Except.error e => Except.error e
+          | Except.ok st4 => Except.ok ((), st4)) =
+        Except.ok ((), (S2.modifyObject endpointId (endsSetEndpoint isReceiveQ
+              (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+              (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb
+            tid tcbOffQueue) := by
+    intro S2 hE2 hK2
+    have hf := (hCur (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+      (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode)).trans
+      (endsSetEndpoint_removed isReceiveQ ep tid tcb)
+    have hLE : storeLeavesIndexAndTypes S2 endpointId .endpoint = true := by
+      unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hE2]; dsimp only; rw [hEndp]; rfl
+    have hFE := ObjectStore.findsKey_of_getElem? hE2
+    obtain ⟨-, -, hG3, -, -⟩ := modifyObject_inPlace (endsSetEndpoint isReceiveQ
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))
+      hE2 hFE (by rw [hf, hEndp]; rfl)
+    rw [storeObject_endpoint_eq_modifyObject _ hE2 hf hLE]
+    dsimp only
+    obtain ⟨t2, hT2⟩ := Option.isSome_iff_exists.mp ((hK2 tid).trans hT)
+    have hNe : endpointId ≠ tid.toObjId := by
+      intro e; rw [e, (SystemState.getTcb?_eq_some_iff _ _ _).mp hT2] at hE2
+      cases hE2; exact hEC t2 rfl
+    have hT3 : (S2.modifyObject endpointId (endsSetEndpoint isReceiveQ
+              (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+              (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).getTcb? tid =
+        some t2 := by
+      rw [SystemState.getTcb?_eq_some_iff, hG3 _ hNe]
+      exact (SystemState.getTcb?_eq_some_iff _ _ _).mp hT2
+    rw [storeTcbQueueLinks_written tcbOffQueue none none none hR hT3 rfl]
+  cases hN : tcb.queueNext with
+  | none =>
+    simp only [queueRemoveSuccessorRefusal, hN, ↓reduceIte]
+    exact finish S1 hE1 hKind
+  | some n =>
+    simp only [queueRemoveSuccessorRefusal, hN]
+    by_cases hOk : (!n.isReserved && (st.getTcb? n).isSome) = true
+    · rw [if_pos hOk, if_pos rfl]
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hOk
+      obtain ⟨nt, hTn⟩ := Option.isSome_iff_exists.mp ((hKind n).trans hOk.2)
+      have hLook : lookupTcb S1 n = some nt := by
+        simp only [lookupTcb, hOk.1, Bool.false_eq_true, ↓reduceIte]; exact hTn
+      simp only [hLook]
+      rw [storeTcbQueueLinks_written (queueUnlinkSuccessor tcb) _ _ _ hOk.1 hTn
+        (tcbWithQueueLinks_successor tcb nt hPP)]
+      dsimp only
+      exact finish _ (updateTcb_get?_nonTcb _ hTn hE1 hEC)
+        (fun y => by rw [updateTcb_getTcb?_written _ hTn]; split
+                     · next h => subst h; rw [← hKind y, hTn]; rfl
+                     · exact hKind y)
+    · rw [if_neg hOk]
+      have hLook : lookupTcb S1 n = none := by
+        simp only [lookupTcb]
+        split
+        · rfl
+        · next hRn =>
+          simp only [Bool.not_eq_true] at hRn
+          simp only [hRn, Bool.not_false, Bool.true_and] at hOk
+          rw [← hKind n] at hOk
+          simpa using hOk
+      simp only [hLook]
+      rfl
+
+/-- **The removal of a waiter from an endpoint queue, written**: the
+specification's removal (`endpointQueueRemoveDual`) of a present thread from a
+present endpoint refuses exactly as `queueRemoveRefusal` reads off the entry
+state, and otherwise leaves `storeQueueRemove`'s state, whatever the queue's
+links name: a predecessor or successor that is the thread itself, or one thread
+on both sides, is written as the specification writes it, over the state each
+earlier write left. -/
+theorem queueRemove_written (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
+    (hE : st.objects[endpointId]? = some (.endpoint ep))
+    (hT : st.getTcb? tid = some tcb) :
+    endpointQueueRemoveDual endpointId isReceiveQ tid st =
+      if queueRemoveRefusal st isReceiveQ tid ep tcb = 0 then
+        .ok ((), storeQueueRemove st endpointId isReceiveQ tid ep tcb)
+      else .error (queueRemoveRefusalError (queueRemoveRefusal st isReceiveQ tid ep tcb)) := by
+  have hEC : ∀ t', KernelObject.endpoint ep ≠ .tcb t' := fun _ h => by cases h
+  unfold endpointQueueRemoveDual queueRemoveRefusal storeQueueRemove
+  simp only [SystemState.getObject?, hE]
+  by_cases hR : tid.isReserved = true
+  · simp only [lookupTcb, hR, ↓reduceIte]; rfl
+  have hR' : tid.isReserved = false := by simpa using hR
+  have hLook : lookupTcb st tid = some tcb := by
+    simp only [lookupTcb, hR', Bool.false_eq_true, ↓reduceIte]; exact hT
+  simp only [hLook, hR', Bool.false_eq_true, ↓reduceIte]
+  cases hPP : tcb.queuePPrev with
+  | none => rfl
+  | some pprev =>
+  dsimp only
+  by_cases hEn : dualQueueRemovalEnabled (if isReceiveQ = true then ep.receiveQ else ep.sendQ)
+      tid tcb pprev = true
+  · rw [if_pos hEn]
+    simp only [hEn, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    cases pprev with
+    | endpointHead =>
+      have hLE : storeLeavesIndexAndTypes st endpointId .endpoint = true := by
+        unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hE]; rfl
+      obtain ⟨-, -, hG1, hE1, -⟩ := modifyObject_inPlace
+        (headAdvancedEndpoint isReceiveQ tcb.queueNextCode) hE (ObjectStore.findsKey_of_getElem? hE)
+        (by rw [headAdvancedEndpoint_eq]; rfl)
+      rw [storeObject_endpoint_eq_modifyObject _ hE (headAdvancedEndpoint_eq isReceiveQ ep tcb) hLE]
+      dsimp only
+      rw [headAdvancedEndpoint_eq] at hE1
+      exact queueRemove_written_rest st _ endpointId isReceiveQ tid ep tcb .endpointHead _ hPP hE1
+        (fun h t => by rw [← headAdvancedEndpoint_eq]; exact endsSetEndpoint_headAdvanced _ _ _ _ _)
+        (fun y => by
+          unfold SystemState.getTcb?
+          by_cases hy : endpointId = y.toObjId
+          · rw [← hy, hE1, hE]
+          · rw [hG1 _ hy])
+        hR' (by rw [hT]; rfl) (fun _ h => by cases h)
+    | tcbNext p =>
+      dsimp only
+      by_cases hRp : p.isReserved = true
+      · simp only [lookupTcb, hRp, ↓reduceIte]; rfl
+      have hRp' : p.isReserved = false := by simpa using hRp
+      simp only [lookupTcb, hRp', Bool.false_eq_true, ↓reduceIte]
+      cases hTp : st.getTcb? p with
+      | none => rfl
+      | some pt =>
+      dsimp only
+      by_cases hNm : queuePredecessorNamesSuccessor pt tid = true
+      · simp only [hNm, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        rw [storeTcbQueueLinks_written (queueUnlinkPredecessor tcb) _ _ _ hRp' hTp
+          (tcbWithQueueLinks_predecessor tcb pt)]
+        dsimp only
+        exact queueRemove_written_rest st _ endpointId isReceiveQ tid ep tcb _ _ hPP
+          (updateTcb_get?_nonTcb _ hTp hE hEC) (fun _ _ => rfl)
+          (fun y => by rw [updateTcb_getTcb?_written _ hTp]; split
+                       · next h => subst h; rw [hTp]; rfl
+                       · rfl)
+          hR' (by rw [hT]; rfl) hEC
+      · simp only [hNm, Bool.not_false, ↓reduceIte, Bool.false_eq_true]; rfl
+  · rw [if_neg hEn]
+    simp only [Bool.not_eq_true] at hEn
+    simp only [hEn, Bool.not_false, ↓reduceIte]; rfl
+
+/-- `queueRemoveRefusal` as compiled: the removal's own check read off the
+endpoint's end codes (`dualQueueRemovalEnabledCode`) and the thread's
+back-pointer tag and thread word, so it builds no queue record and no `some`,
+and reads the back-pointer with no arithmetic. -/
+@[inline] def queueRemoveRefusalImpl (st : SystemState) (isReceiveQ : Bool)
+    (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) : Nat :=
+  if tid.isReserved then 1 else
+  match tcb.queuePPrevTag with
+  | .detached => 2
+  | .endpointHead =>
+    if dualQueueRemovalEnabledCode (ep.headCodeOf isReceiveQ) (ep.tailCodeOf isReceiveQ) tid tcb
+        .endpointHead then
+      queueRemoveSuccessorRefusal st tcb
+    else 3
+  | .tcbNext =>
+    let p : SeLe4n.ThreadId := ⟨tcb.queuePPrevThread⟩
+    if dualQueueRemovalEnabledCode (ep.headCodeOf isReceiveQ) (ep.tailCodeOf isReceiveQ) tid tcb
+        (.tcbNext p) then
+      if p.isReserved then 1 else
+      match st.getTcb? p with
+      | some pt =>
+        if queuePredecessorNamesSuccessor pt tid then queueRemoveSuccessorRefusal st tcb else 3
+      | none => 1
+    else 3
+
+@[csimp] theorem queueRemoveRefusal_eq_impl : @queueRemoveRefusal = @queueRemoveRefusalImpl := by
+  funext st isReceiveQ tid ep tcb
+  have hQ : (if isReceiveQ then ep.receiveQ else ep.sendQ) =
+      IntrusiveQueue.mk (SeLe4n.ThreadId.ofLinkCode (ep.headCodeOf isReceiveQ))
+        (SeLe4n.ThreadId.ofLinkCode (ep.tailCodeOf isReceiveQ)) := by
+    cases isReceiveQ <;> rfl
+  unfold queueRemoveRefusal queueRemoveRefusalImpl
+  simp only [hQ, dualQueueRemovalEnabled_ofCodes, TCB.queuePPrev]
+  cases tcb.queuePPrevTag <;> rfl
+
+/-- A thread write keeps every thread's presence. -/
+theorem updateTcb_getTcb?_isSome (S : SystemState) (x : SeLe4n.ThreadId) (g : TCB → TCB)
+    (y : SeLe4n.ThreadId) : ((S.updateTcb x g).getTcb? y).isSome = (S.getTcb? y).isSome := by
+  cases hT : S.getTcb? x with
+  | none => rw [SystemState.updateTcb_eq_self_of_none hT]
+  | some t =>
+    rw [updateTcb_getTcb?_written g hT]
+    split
+    · next h => subst h; rw [hT]; rfl
+    · rfl
+
+/-- **The written removal keeps every thread present**: the writes are the
+neighbours' and the thread's own links and the endpoint's ends. -/
+theorem storeQueueRemove_getTcb?_isSome (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB)
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (y : SeLe4n.ThreadId) :
+    ((storeQueueRemove st endpointId isReceiveQ tid ep tcb).getTcb? y).isSome =
+      (st.getTcb? y).isSome := by
+  have hEC : ∀ t', KernelObject.endpoint ep ≠ .tcb t' := fun _ h => by cases h
+  -- The endpoint's slot holds an endpoint through every thread write.
+  have hMod : ∀ (S : SystemState) (o : KernelObject) (f : KernelObject → KernelObject),
+      S.objects[endpointId]? = some o → o.objectType = .endpoint →
+      (f o).objectType = .endpoint →
+      (∀ y, ((S.modifyObject endpointId f).getTcb? y).isSome = (S.getTcb? y).isSome) ∧
+      ∃ o', (S.modifyObject endpointId f).objects[endpointId]? = some o' ∧
+        o'.objectType = .endpoint := by
+    intro S o f hO hTy hfTy
+    obtain ⟨-, -, hG, hS, -⟩ := modifyObject_inPlace f hO (ObjectStore.findsKey_of_getElem? hO)
+      (by rw [hfTy, hTy])
+    refine ⟨fun y => ?_, ⟨f o, hS, hfTy⟩⟩
+    unfold SystemState.getTcb?
+    by_cases hy : endpointId = y.toObjId
+    · rw [← hy, hS, hO]
+      cases o <;> simp only [KernelObject.objectType] at hTy <;> cases hTy
+      cases hf : f (.endpoint _) <;> rw [hf] at hfTy <;>
+        simp only [KernelObject.objectType] at hfTy <;> first | cases hfTy | rfl
+    · rw [hG _ hy]
+  have hUpd : ∀ (S : SystemState) (x : SeLe4n.ThreadId) (g : TCB → TCB) (o : KernelObject),
+      S.objects[endpointId]? = some o → o.objectType = .endpoint →
+      (S.updateTcb x g).objects[endpointId]? = some o := by
+    intro S x g o hO hTy
+    cases hT : S.getTcb? x with
+    | none => rw [SystemState.updateTcb_eq_self_of_none hT]; exact hO
+    | some t => exact updateTcb_get?_nonTcb g hT hO (fun t' h => by subst h; cases hTy)
+  unfold storeQueueRemove
+  dsimp only
+  let P : SystemState → Prop := fun S =>
+    (∃ o, S.objects[endpointId]? = some o ∧ o.objectType = .endpoint) ∧
+      ∀ y, (S.getTcb? y).isSome = (st.getTcb? y).isSome
+  have h1 : P (match tcb.queuePPrev with
+      | some .endpointHead => st.modifyObject endpointId (headAdvancedEndpoint isReceiveQ tcb.queueNextCode)
+      | some (.tcbNext p) => st.updateTcb p (queueUnlinkPredecessor tcb)
+      | none => st) := by
+    split
+    · obtain ⟨hK, o', hO', hT'⟩ := hMod st _ (headAdvancedEndpoint isReceiveQ tcb.queueNextCode) hE rfl
+        (by rw [headAdvancedEndpoint_eq]; rfl)
+      exact ⟨⟨o', hO', hT'⟩, hK⟩
+    · exact ⟨⟨_, hUpd _ _ _ _ hE rfl, rfl⟩, fun y => updateTcb_getTcb?_isSome _ _ _ y⟩
+    · exact ⟨⟨_, hE, rfl⟩, fun _ => rfl⟩
+  have h2 : ∀ S1, P S1 → P (match tcb.queueNext with
+      | some n => S1.updateTcb n (queueUnlinkSuccessor tcb)
+      | none => S1) := by
+    intro S1 ⟨⟨o1, hO1, hTy1⟩, hK1⟩
+    split
+    · exact ⟨⟨_, hUpd _ _ _ _ hO1 hTy1, hTy1⟩, fun y => (updateTcb_getTcb?_isSome _ _ _ y).trans (hK1 y)⟩
+    · exact ⟨⟨_, hO1, hTy1⟩, hK1⟩
+  have h3 : ∀ S2, P S2 → ∀ y, (((S2.modifyObject endpointId (endsSetEndpoint isReceiveQ
+      (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+      (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode))).updateTcb tid
+        tcbOffQueue).getTcb? y).isSome = (st.getTcb? y).isSome := by
+    intro S2 ⟨⟨o2, hO2, hTy2⟩, hK2⟩ y
+    have hE3 : (endsSetEndpoint isReceiveQ
+        (removedEndCode (ep.headCodeOf isReceiveQ) tid tcb.queueNextCode)
+        (removedEndCode (ep.tailCodeOf isReceiveQ) tid tcb.queuePrevCode) o2).objectType =
+          .endpoint := by
+      cases o2 <;> simp only [KernelObject.objectType] at hTy2 <;> cases hTy2
+      cases isReceiveQ <;> rfl
+    obtain ⟨hK3, -⟩ := hMod S2 o2 _ hO2 hTy2 hE3
+    rw [updateTcb_getTcb?_isSome, hK3, hK2]
+  exact h3 _ (h2 _ h1) y
 
 end SeLe4n.Kernel

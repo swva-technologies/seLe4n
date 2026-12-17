@@ -990,7 +990,7 @@ def cnodeReferencesReservedIdleSlot (cn : CNode) : Bool :=
 def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
   match tcb with
   | ⟨tid, _priority, _domain, spaceCells, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
-     _timeSlice, _deadline, queuePrevCode, queuePPrevCode, queueNextCode, _pendingMessage, _registerContext,
+     _timeSlice, _deadline, queuePrevCode, queuePPrevTag, queueNextCode, _pendingMessage, _registerContext,
      boundNotificationCode, scBindingScCode, scBindingOwnerCode, timeoutBudget,
      _maxControlledPriority, _pipBoost, _timedOut, _cpuAffinity, replyObjectCode,
      pendingReceiveReplyCode, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
@@ -1004,14 +1004,16 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      -- The taint words name no object.
      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated, _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
-     _ipcCanGrantReply⟩ =>
+     _ipcCanGrantReply,
+     -- The back-pointer's thread word, read under its tag.
+     queuePPrevThread⟩ =>
     SeLe4n.Kernel.isIdleThreadId tid ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[0]) ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[1]) ||
     (SeLe4n.ObjId.ofLinkCode boundNotificationCode).any SeLe4n.Kernel.isIdleObjId ||
     (SeLe4n.ThreadId.ofLinkCode queueNextCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode queuePrevCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (match QueuePPrev.ofOptCode queuePPrevCode with
+    (match QueuePPrev.ofTag queuePPrevTag queuePPrevThread with
      | some (.tcbNext prev) => SeLe4n.Kernel.isIdleThreadId prev
      | _ => false) ||
     timeoutBudget.any (fun sc => SeLe4n.Kernel.isIdleObjId sc.toObjId) ||
@@ -2768,7 +2770,9 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      -- The yield link is empty (WS-ZA ZA6.6): a boot state has yielded to nothing.
      _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
-     _ipcCanGrantReply⟩ =>
+     _ipcCanGrantReply,
+     -- The back-pointer's thread word is read only under its tag.
+     _queuePPrevThread⟩ =>
     tcb.pendingMessage.isNone && decide (tcb.ipcState = .ready) &&
     tcb.queueNext.isNone && tcb.queuePrev.isNone && tcb.queuePPrev.isNone &&
     tcb.timeoutBudget.isNone &&
@@ -4740,7 +4744,9 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      -- The taint words name no object.
      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated, _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
-     _ipcCanGrantReply⟩ =>
+     _ipcCanGrantReply,
+     -- The back-pointer's thread word is read only under its tag.
+     _queuePPrevThread⟩ =>
     match tcb.cpuAffinity with
     | some c => cores.contains c
     | none   => true

@@ -4579,7 +4579,7 @@ private def boundNotificationState : SystemState :=
         ((crossCoreState.objects.insert boundTcbThread.toObjId
             (.tcb (TCB.setIpcState { mkTcb 1023 40 (some c2) with
                       queuePrevCode := 0
-                      queuePPrevCode := 1
+                      queuePPrevTag := .endpointHead
                       queueNextCode := 0 } (.blockedOnReceive crossCoreEndpoint)))).insert
           crossCoreEndpoint
             (.endpoint (Endpoint.ofQueues {} { head := some boundTcbThread, tail := some boundTcbThread }))).insert

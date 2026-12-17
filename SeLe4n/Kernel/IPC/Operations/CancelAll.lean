@@ -771,12 +771,12 @@ stash; or blocked on a reply, which the reply cancel admits
   match t.ipcStateCode with
   | 0 =>
     if t.ipcObjectCode == 0 then
-      t.queueNextCode == 0 && t.queuePrevCode == 0 && t.queuePPrevCode == 0 &&
+      t.queueNextCode == 0 && t.queuePrevCode == 0 && t.queuePPrevTag == .detached &&
         t.pendingReceiveReplyCode == 0 && t.ntfnNextCode == 0 && t.ntfnPrevCode == 0
     else endpointCancelAdmitted st ⟨t.ipcObjectCode - 1⟩ false tid t
   | 1 => endpointCancelAdmitted st ⟨t.ipcObjectCode⟩ true tid t
   | 2 =>
-    t.queuePPrevCode == 0 && t.pendingReceiveReplyCode == 0 &&
+    t.queuePPrevTag == .detached && t.pendingReceiveReplyCode == 0 &&
       match st.getNotification? ⟨t.ipcObjectCode⟩ with
       | some _ => notificationWaiterCancellable st ⟨t.ipcObjectCode⟩ tid t
       | none => false

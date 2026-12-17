@@ -860,7 +860,7 @@ the state a program sees is the checked signal's followed by the record.
 Deliberately **not** a boot-pinned sibling: the actor and the wake target are
 both per-core facts, and a `bootCoreId` form would be the defect the per-core
 routing gate exists to catch. -/
-def notificationSignalDeclassifiedCrossCoreDispatch (ctx : GenericLabelingContext)
+@[inline] def notificationSignalDeclassifiedCrossCoreDispatch (ctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=

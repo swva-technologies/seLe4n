@@ -3016,7 +3016,6 @@ STORE_READ_SPEC_SITE=SeLe4n/Kernel/QueueLabels/Stage.lean|storeTcbIpcState|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/QueueLabels/Stage.lean|storeTcbIpcStateAndMessage|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/QueueLabels/Stage.lean|storeTcbReceiveComplete|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/QueueLabels/Stage.lean|updateTcb|4
-STORE_READ_SPEC_SITE=SeLe4n/Kernel/RefusalCarryingDeclassification.lean|auditedArmSpec_declassifySignal_bound|2
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/RefusalCarryingDeclassification.lean|taintWordsAt_mapTcbInPlace_withMessageSlots|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/RefusalCarryingDispatch.lean|boundDeliveryTarget?_of_codes|1
 STORE_READ_SPEC_SITE=SeLe4n/Kernel/RefusalCarryingEndpoint.lean|endpointReceiveLegR_eq|1

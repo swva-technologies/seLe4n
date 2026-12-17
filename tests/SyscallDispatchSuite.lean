@@ -3088,7 +3088,7 @@ private def sd053g_bound_notification_wake_clears_stash : IO Unit := do
           (.tcb (TCB.setIpcState
             { mkTcb 1 with
                 pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid)
-                queuePPrevCode := QueuePPrev.optCode (some .endpointHead) }
+                queuePPrevTag := .endpointHead }
             (.blockedOnReceive epId)))
       |>.withObject rid.toObjId (.reply { replyId := rid })
       |>.build)

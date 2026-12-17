@@ -3477,6 +3477,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.AuditRing.append",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Kernel.AuditRing.entriesFrom",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4085,6 +4089,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.DomainFlowPolicy.legacyLattice",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Kernel.EndpointFlowPolicy.endpointPolicy",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4619,6 +4627,10 @@
   {
    "constant": "SeLe4n.Kernel.LabelMap.overlay",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.LabelingContext.declassificationPolicy",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Kernel.Lifecycle.Suspend.consumeReplyLink",
@@ -5345,8 +5357,16 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.declassificationDecision",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Kernel.declassificationEventNames",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.declassificationEventOnCore",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Kernel.declassificationSubjectOnCore",
@@ -5355,6 +5375,18 @@
   {
    "constant": "SeLe4n.Kernel.declassificationTrailWellFormed",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.declassifiedHopRecords",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
+   "constant": "SeLe4n.Kernel.declassifiedSignalHopAuthorization",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
+   "constant": "SeLe4n.Kernel.declassifiedSignalPlan",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Kernel.declassifyBypassedTarget",
@@ -5491,6 +5523,10 @@
   {
    "constant": "SeLe4n.Kernel.endpointFlowCheck",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.endpointQueueRemoveDual",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Kernel.endpointQueueStructureNeighbor?",
@@ -5849,6 +5885,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.legacyMaskAllows",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Kernel.legacyMaskOf",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -5863,6 +5903,10 @@
   {
    "constant": "SeLe4n.Kernel.lifecyclePreRetypeCleanup",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.liftLegacyContext",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Kernel.lockSet_cancelIpcBlocking",
@@ -5971,6 +6015,10 @@
   {
    "constant": "SeLe4n.Kernel.notificationSignalChecked",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.notificationSignalDeclassifiedOnCore",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Kernel.notificationSignalSpliceNeighbors?",
@@ -6139,6 +6187,18 @@
   {
    "constant": "SeLe4n.Kernel.recordDeclassification",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.recordDeclassificationChecked",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
+   "constant": "SeLe4n.Kernel.recordDeclassifiedHops",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
+   "constant": "SeLe4n.Kernel.recordDeclassifiedHopsFrom",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Kernel.recordRefusal",
@@ -7253,6 +7313,14 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Model.dualQueueRemovalEnabled",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
+   "constant": "SeLe4n.Model.dualQueueRemovalGuard",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Model.freeze",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7589,6 +7657,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Model.queueBoundariesEmpty",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
+  },
+  {
    "constant": "SeLe4n.Model.queueLinkPairAgrees_decidable",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7599,6 +7671,10 @@
   {
    "constant": "SeLe4n.Model.queueSpliceNeighbors?",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Model.queueTailPairAgrees",
+   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
    "constant": "SeLe4n.Model.setCurrentThread",

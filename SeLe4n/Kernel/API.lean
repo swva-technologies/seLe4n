@@ -3163,7 +3163,7 @@ extra capability 0, resolved through the caller's own CSpace with
 `.truncatedMessage`; an empty slot, a capability to a kernel-reserved object or
 one naming no object is `invalidCapability 1`, a capability without the right
 `.illegalAuthority`. -/
-def resolveDeclassifyTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
+@[inline] def resolveDeclassifyTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
     Except KernelError (Capability × SeLe4n.ObjId) :=
   match callerExtraCapAddr? st tid xc 0 with
   | none => .error .truncatedMessage
@@ -3177,7 +3177,7 @@ set_option compiler.extract_closed false in
 /-- **WS-SX SX6.7: the notification a `.declassifySignal` signals**, extra
 capability 0 (`resolveDeclassifyTarget`), which must name a notification
 (`objectKindIs`; anything else is `invalidCapability 1`). -/
-def resolveDeclassifySignalTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
+@[inline] def resolveDeclassifySignalTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
     Except KernelError (Capability × SeLe4n.ObjId) :=
   match resolveDeclassifyTarget tid xc st with
   | .error e => .error e

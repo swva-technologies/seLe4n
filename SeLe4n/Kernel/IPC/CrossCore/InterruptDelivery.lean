@@ -66,23 +66,110 @@ noncomputable def interruptSignal (ntfn : SeLe4n.ObjId) (badge : SeLe4n.Badge)
     (c : CoreId) (st : SystemState) : SystemState :=
   (sendSignalOnCore ntfn badge c st).1
 
-/-- `interruptSignal` restated, the fallback of its compiled form (a separate
-definition, so the `@[csimp]` replacement does not reach the fallback). -/
+/-- **The unbound signal's state, written** (`signalOnCoreK` without its
+answer): the head waiter woken in place, or the badge stored, each success
+handed to `k`; a refused signal leaves the state as it was. -/
+@[inline] def signalOnCoreS (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
+    (badge : SeLe4n.Badge) (executingCore : CoreId) (st : SystemState) : SystemState :=
+  match st.getNotification? notificationId with
+  | some ntfn =>
+      match ntfn.waitHead with
+      | some waiter =>
+          if signalWakesInPlace st notificationId waiter then
+            k (wakeThread (storeSignalWoken st notificationId waiter
+              (ntfnSuccessor? st waiter) badge) waiter executingCore).1
+          else st
+      | none => k (storeSignalPending st notificationId badge)
+  | none => st
+
+/-- **The bound-aware signal's state, written** (`signalBoundK` without its
+answer): a delivery to the bound thread by the written removal
+(`storeQueueRemove`), refused as `queueRemoveRefusal` reads; otherwise the
+unbound signal (`signalOnCoreS`).  A refused signal leaves the state as it was. -/
+@[inline] def signalBoundS (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
+    (badge : SeLe4n.Badge) (executingCore : CoreId) (st : SystemState) : SystemState :=
+  match boundDeliveryTarget? st notificationId with
+  | some (t, epId) =>
+      match st.getObject? epId with
+      | some (.endpoint ep) =>
+          match st.getTcb? t with
+          | some tcb =>
+              if queueRemoveRefusal st true t ep tcb = 0 then
+                k (performSignalBoundDelivered executingCore t epId ep tcb badge st)
+              else st
+          | none => st
+      | _ => st
+  | none => signalOnCoreS k notificationId badge executingCore st
+
+/-- The written state is the refusal-carrying step's, success or refusal. -/
+theorem signalBoundS_eq (k : SystemState → SystemState) (notificationId : SeLe4n.ObjId)
+    (badge : SeLe4n.Badge) (executingCore : CoreId) (st : SystemState) :
+    signalBoundS k notificationId badge executingCore st =
+      match signalBoundK k notificationId badge executingCore st with
+      | .ok ((), s) => s
+      | .error (_, s) => s := by
+  unfold signalBoundS signalBoundK
+  cases boundDeliveryTarget? st notificationId with
+  | some p =>
+      obtain ⟨t, epId⟩ := p
+      dsimp only
+      cases st.getObject? epId with
+      | none => rfl
+      | some o =>
+          cases o with
+          | endpoint ep =>
+              dsimp only
+              cases st.getTcb? t with
+              | none => rfl
+              | some tcb => dsimp only; split <;> rfl
+          | _ => rfl
+  | none =>
+      dsimp only
+      unfold signalOnCoreS signalOnCoreK
+      cases st.getNotification? notificationId with
+      | none => dsimp only; by_cases h : (st.getObject? notificationId).isSome = true <;> simp only [h, ↓reduceIte, Bool.false_eq_true]
+      | some ntfn =>
+          dsimp only
+          cases ntfn.waitHead with
+          | none => rfl
+          | some w => dsimp only; split <;> rfl
+
+/-- `interruptSignal` written: the bound-aware signal (`signalBoundS`) with the
+woken thread's donation handed in as the success continuation, as the
+`.notificationSignal` arm's general form does (`interruptSignalGeneral_eq`). -/
 def interruptSignalGeneral (ntfn : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : CoreId) (st : SystemState) : SystemState :=
-  (sendSignalOnCore ntfn badge c st).1
+  match signalWokenThread? st ntfn with
+  | none => signalBoundS id ntfn badge c st
+  | some t => signalBoundS (fun s => maybeDonateSchedContextFast s ntfn.val t.val) ntfn badge c st
+
+/-- The written interrupt signal is the specification's. -/
+theorem interruptSignalGeneral_eq (ntfn : SeLe4n.ObjId) (badge : SeLe4n.Badge) (c : CoreId)
+    (st : SystemState) : interruptSignalGeneral ntfn badge c st = interruptSignal ntfn badge c st := by
+  unfold interruptSignalGeneral interruptSignal
+  rw [sendSignalOnCore_eq_impl]
+  unfold sendSignalOnCoreImpl
+  cases signalWokenThread? st ntfn with
+  | none =>
+      dsimp only; rw [signalBoundS_eq, signalBoundK_eq]
+      rcases notificationSignalBoundOnCore ntfn badge c st with ⟨s, r⟩
+      cases r <;> rfl
+  | some t =>
+      dsimp only; rw [signalBoundS_eq, signalBoundK_eq]
+      rcases notificationSignalBoundOnCore ntfn badge c st with ⟨s, r⟩
+      cases r <;> rfl
 
 /-- **The interrupt's signal as compiled**: a signal that wakes its
 notification's head waiter, with no bound receiver and every write in its slot
 (`signalWakesInPlace`), makes its writes in place (`performSignalWoken`), as the
-`.notificationSignal`
-syscall's arm does (`notificationSignalCheckedArmR`); a signal whose bound
-thread is blocked receiving, every write of its removal in its slot
-(`queueRemoveInPlace`), wakes that thread with the badge in its badge register
-(`performSignalBoundDelivered`); each wake is followed by the compiled donation
-to the thread it woke (`maybeDonateSchedContextFast`); a signal with neither a
-bound receiver nor a waiter wakes no thread, so donates nothing, and is the
-signal's own state; every other signal runs the specification. -/
+`.notificationSignal` syscall's arm does (`notificationSignalCheckedArmR`); a
+signal whose bound thread is blocked receiving wakes that thread with the badge
+in its badge register (`performSignalBoundDelivered`) after the written removal
+(`storeQueueRemove`), or leaves the state as it was when the removal refuses
+(`queueRemoveRefusal`); each wake is followed by the compiled donation to the
+thread it woke (`maybeDonateSchedContextFast`).  Every other signal takes the
+written general form (`interruptSignalGeneral`), so no shape runs the
+specification. -/
 @[inline] def interruptSignalImpl (ntfn : SeLe4n.ObjId)
     (badge : SeLe4n.Badge) (c : CoreId) (st : SystemState) : SystemState :=
   if (boundDeliveryTarget? st ntfn).isNone then
@@ -94,7 +181,7 @@ signal's own state; every other signal runs the specification. -/
               maybeDonateSchedContextFast
                 (performSignalWoken st ntfn ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩) badge c) ntfn.val k
             else interruptSignalGeneral ntfn badge c st
-        | 0 => (notificationSignalBoundOnCore ntfn badge c st).1
+        | 0 => interruptSignalGeneral ntfn badge c st
     | none => interruptSignalGeneral ntfn badge c st
   else
     -- No waiter: a bound thread blocked receiving takes the badge.
@@ -107,11 +194,11 @@ signal's own state; every other signal runs the specification. -/
                 if tcb.ipcStateCode = 1 then
                   match st.getEndpoint? ⟨tcb.ipcObjectCode⟩ with
                   | some ep =>
-                      if queueRemoveInPlace st ⟨tcb.ipcObjectCode⟩ true ⟨k⟩ ep tcb then
+                      if queueRemoveRefusal st true ⟨k⟩ ep tcb = 0 then
                         maybeDonateSchedContextFast
                           (performSignalBoundDelivered c ⟨k⟩ ⟨tcb.ipcObjectCode⟩ ep tcb badge st)
                           ntfn.val k
-                      else interruptSignalGeneral ntfn badge c st
+                      else st
                   | _ => interruptSignalGeneral ntfn badge c st
                 else interruptSignalGeneral ntfn badge c st
             | _ => interruptSignalGeneral ntfn badge c st
@@ -120,7 +207,8 @@ signal's own state; every other signal runs the specification. -/
 
 @[csimp] theorem interruptSignal_eq_impl : @interruptSignal = @interruptSignalImpl := by
   funext ntfn badge c st
-  have hG : interruptSignalGeneral ntfn badge c st = interruptSignal ntfn badge c st := rfl
+  have hG : interruptSignal ntfn badge c st = interruptSignalGeneral ntfn badge c st :=
+    (interruptSignalGeneral_eq ntfn badge c st).symm
   unfold interruptSignalImpl
   split
   · next hBound =>
@@ -141,15 +229,7 @@ signal's own state; every other signal runs the specification. -/
           rw [← linkCode_ntfnSuccessor?, ← signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _),
             maybeDonateSchedContextFast_eq]
         · exact hG
-      · next hK =>
-        have hHead : n.waitHead = none := by
-          rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
-        have hWk : signalWokenThread? st ntfn = none := by
-          simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
-        unfold interruptSignal sendSignalOnCore
-        rcases notificationSignalBoundOnCore ntfn badge c st with ⟨st', _ | _⟩
-        · rfl
-        · simp only [donateToSignalled, hWk]
+      · exact hG
     · exact hG
   · split
     · next n hN =>
@@ -163,17 +243,17 @@ signal's own state; every other signal runs the specification. -/
             split
             · next ep hE0 =>
               have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE0
-              split
-              · next hQ =>
-                have hBT := boundDeliveryTarget?_of_codes st ntfn n k tcb hN hK0 hB hTT hSt
-                have hS := notificationSignalBoundOnCore_bound_eq ntfn badge c st ⟨k + 1⟩
-                  ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT hQ
-                have hWk : signalWokenThread? st ntfn = some ⟨k + 1⟩ := by
-                  simp only [signalWokenThread?, hBT]
-                simp only [interruptSignal, sendSignalOnCore, hS, donateToSignalled, hWk]
-                rw [maybeDonateSchedContextFast_eq]
-                rfl
-              · exact hG
+              have hBT := boundDeliveryTarget?_of_codes st ntfn n k tcb hN hK0 hB hTT hSt
+              have hS := notificationSignalBoundOnCore_bound_written ntfn badge c st ⟨k + 1⟩
+                ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT0
+              have hWk : signalWokenThread? st ntfn = some ⟨k + 1⟩ := by
+                simp only [signalWokenThread?, hBT]
+              by_cases h0 : queueRemoveRefusal st true ⟨k + 1⟩ ep tcb = 0
+              · simp only [interruptSignal, sendSignalOnCore, hS, h0, ↓reduceIte, donateToSignalled,
+                  hWk, Nat.succ_eq_add_one]
+                rw [maybeDonateSchedContextFast_eq]; rfl
+              · simp only [interruptSignal, sendSignalOnCore, hS, h0, ↓reduceIte,
+                  Nat.succ_eq_add_one]
             all_goals exact hG
           · exact hG
         all_goals exact hG

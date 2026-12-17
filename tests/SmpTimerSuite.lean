@@ -800,7 +800,7 @@ private def mkTimeoutWakeState (aff : Option CoreId) : SystemState :=
   let tcbCur : TCB := { mkTcb 320 15 0 with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scW), scBindingOwnerCode := 0 }
   let tcbW : TCB := (TCB.setIpcState { mkTcb 321 12 0 with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scW), scBindingOwnerCode := 0, cpuAffinity := aff,
-    queuePrevCode := 0, queueNextCode := 0, queuePPrevCode := 1 } (.blockedOnSend epW))
+    queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .endpointHead } (.blockedOnSend epW))
   let scObj : SchedContext :=
     { (default : SchedContext) with
         boundThreadCode := SeLe4n.ThreadId.linkCode (some tidW),

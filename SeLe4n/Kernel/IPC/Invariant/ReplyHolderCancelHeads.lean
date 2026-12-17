@@ -384,9 +384,9 @@ reply-waiter and run-queue links and the priority boost (the unlink and the
 revert); a reading blind to all of them reads every other thread alike across
 it (`cancelReplyHolder_tcbReadingKeptExcept`). -/
 structure TcbReadingCancelBlind {β : Type} (g : TCB → β) : Prop where
-  queueLinks : ∀ (t : TCB) qp qpp qn np nn,
+  queueLinks : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn np nn,
       g { t with
-        queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn,
+        queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn,
         ntfnPrevCode := np, ntfnNextCode := nn } = g t
   ownerCode : ∀ t : TCB, g { t with scBindingOwnerCode := 0 } = g t
   replyLinks : ∀ t : TCB, g t.withoutReplyLinks = g t
@@ -497,7 +497,7 @@ theorem purgedAndRestored (hg : TcbReadingCancelBlind g) (st : SystemState) (v :
   refine TcbReadingKeptExcept.trans (of_back_fwd (fun y t' h => ?_) (fun y t h => ?_))
     (updateTcb_self _ v _ hI)
   · obtain ⟨t0, h0, np, nn, rfl⟩ := removeFromNotificationWaitQueue_tcb_backward st v _ t' hInv h
-    exact ⟨t0, h0, (hg.queueLinks t0 t0.queuePrevCode t0.queuePPrevCode t0.queueNextCode np nn).symm⟩
+    exact ⟨t0, h0, (hg.queueLinks t0 t0.queuePrevCode (t0.queuePPrevTag, t0.queuePPrevThread) t0.queueNextCode np nn).symm⟩
   · obtain ⟨t', h', -⟩ := removeFromNotificationWaitQueue_tcb_forward st v _ t hInv h
     exact ⟨t', h'⟩
 

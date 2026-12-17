@@ -7744,9 +7744,13 @@ Every kernel object has a decidable well-formedness predicate:
   `performSendDeliveredLong`).  A signal, declassified signal or interrupt to
   a notification whose bound thread is blocked receiving delivers to that
   thread in place (`performSignalBoundDelivered`,
-  `declassifySignalBoundPerform`), its removal guard read off the queue's end
-  codes (`dualQueueRemovalEnabledCode`), and a downgrade writes its record over
-  the trail (`declassifySignalRecord`).
+  `declassifySignalBoundPerform`) by the written removal (`storeQueueRemove`,
+  `queueRemove_written`), which writes every queue shape as the specification
+  does and refuses as `queueRemoveRefusal` reads off the entry state, its check
+  read off the queue's end codes (`dualQueueRemovalEnabledCode`); no shape runs
+  the specification's removal.  A downgrade writes its record over the trail
+  (`declassifySignalRecord`), the labels and the downgrade read off the
+  labelling context's tables.
   Since `v0.37.3` a signal, wait, receive, yield, invocation, audited call
   or five-word call of more than four words, a five-word call short of its
   fifth word, a refused message-info word and an unnamed syscall number each

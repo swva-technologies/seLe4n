@@ -364,12 +364,13 @@ once.  It is `spliceOutMidQueueNode` (`spliceOutMidQueueNode_eq_impl`). -/
   | some tcb =>
     let nextC := tcb.queueNextCode
     let prevC := tcb.queuePrevCode
-    let pprevC := tcb.queuePPrevCode
+    let pprevTag := tcb.queuePPrevTag
+    let pprevThread := tcb.queuePPrevThread
     let s1 := match SeLe4n.ThreadId.ofLinkCode prevC with
       | some p => st.updateTcb p (fun t => { t with queueNextCode := nextC })
       | none => st
     match SeLe4n.ThreadId.ofLinkCode nextC with
-    | some n => s1.updateTcb n (fun t => { t with queuePrevCode := prevC, queuePPrevCode := pprevC })
+    | some n => s1.updateTcb n (fun t => t.withQueuePrevCodes prevC pprevTag pprevThread)
     | none => s1
 
 /-- A patch of a table at a key that holds a TCB, and no write elsewhere, is
@@ -393,6 +394,7 @@ private theorem objectsTcbPatch_eq_updateTcb (s : SystemState)
     @spliceOutMidQueueNode = @spliceOutMidQueueNodeImpl := by
   funext st tid
   unfold spliceOutMidQueueNode spliceOutMidQueueNodeImpl
+  simp only [queueUnlinkSuccessor_eq_impl, queueUnlinkSuccessorImpl]
   cases lookupTcb st tid with
   | none => rfl
   | some tcb =>

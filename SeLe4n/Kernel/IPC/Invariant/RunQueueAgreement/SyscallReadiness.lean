@@ -874,7 +874,7 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
             timeoutBudget := none
             queuePrevCode := 0
             queueNextCode := 0
-            queuePPrevCode := 0 })
+            queuePPrevTag := .detached })
           (fun _ _ => rfl)).trans
           (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
             (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
@@ -885,7 +885,7 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
                 timeoutBudget := none
                 queuePrevCode := 0
                 queueNextCode := 0
-                queuePPrevCode := 0 }) hI fun _ h => h).trans
+                queuePPrevTag := .detached }) hI fun _ h => h).trans
             (readyKeptExcept_updateTcb _ vtid.val (fun t => { t with threadState := .Inactive })
               (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI) fun _ h => h))
       have hRR := releaseRemoveThread_runQueueFrameStage
@@ -898,7 +898,7 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
               timeoutBudget := none
               queuePrevCode := 0
               queueNextCode := 0
-              queuePPrevCode := 0 }).updateTcb vtid.val
+              queuePPrevTag := .detached }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) vtid.val
       have hY := SystemState.cancelYieldTo_runQueueStage (releaseRemoveThread
         (((descheduleAt (match PriorityInheritance.blockingServer st vtid.val with
@@ -910,7 +910,7 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
               timeoutBudget := none
               queuePrevCode := 0
               queueNextCode := 0
-              queuePPrevCode := 0 }).updateTcb vtid.val
+              queuePPrevTag := .detached }).updateTcb vtid.val
           fun t => { t with threadState := .Inactive }) vtid.val) vtid.val
       unfold clearPendingStateValid clearPendingState at hStep
       exact r.trans L ((readyKeptStage.of_frame hRR).transFrame hRR

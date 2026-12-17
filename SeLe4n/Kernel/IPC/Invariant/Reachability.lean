@@ -1191,10 +1191,12 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       rw [isT hA] at hN; unfold TCB.queueNext at hN; rw [hQN] at hN; cases hN
     have f2 : SeLe4n.ThreadId.linkIs u.queuePrevCode ⟨x.val⟩ = false :=
       Bool.eq_false_iff.mpr fun e => prevX (decL e)
-    have f3 : (u.queuePPrevCode == x.val + 1 + 1) = false := beq_eq_false_iff_ne.mpr fun e => by
+    have f3 : (u.queuePPrevTag == .tcbNext && u.queuePPrevThread == x.val) = false :=
+      Bool.eq_false_iff.mpr fun e => by
+      simp only [Bool.and_eq_true, beq_iff_eq] at e
       have hAg := hI.dualQueueSystemInvariant.pprevAgrees _ u hU
       unfold TCB.queuePPrevAgreesWithPrev at hAg
-      simp only [TCB.queuePPrev, e, QueuePPrev.ofOptCode] at hAg
+      simp only [TCB.queuePPrev, e.1, e.2, QueuePPrev.ofTag] at hAg
       exact prevX hAg
     have hNW := h.notificationWaiterConsistent
     have f4 : SeLe4n.ThreadId.linkIs u.ntfnNextCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by

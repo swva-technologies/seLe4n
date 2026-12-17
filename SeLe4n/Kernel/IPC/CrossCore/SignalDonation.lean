@@ -35,7 +35,7 @@ open SeLe4n.Kernel.Concurrency
 /-- **The donation after a signal**: the notification's context donated to the
 thread the signal woke (`maybeDonateSchedContext`), the state as it was when the
 signal woke none. -/
-def donateToSignalled (st st' : SystemState) (n : SeLe4n.ObjId) : SystemState :=
+@[inline] def donateToSignalled (st st' : SystemState) (n : SeLe4n.ObjId) : SystemState :=
   match signalWokenThread? st n with
   | some t => maybeDonateSchedContext st' n t
   | none => st'

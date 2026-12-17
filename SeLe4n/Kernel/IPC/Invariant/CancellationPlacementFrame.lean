@@ -111,8 +111,8 @@ private theorem storeObject_tcb_linkFrame_frame {st st' : SystemState} {k : SeLe
 **both** directions — the `FieldRefines` pair WS-OD OD1.4 built, whose backward half
 is what says the removal materialises no thread. -/
 theorem endpointQueueRemove_map_frame {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (qp qpp qn : Nat),
-      f { t with queuePrevCode := qp, queuePPrevCode := qpp, queueNextCode := qn } = f t)
+    (hLinkFree : ∀ (t : TCB) (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn : Nat),
+      f { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } = f t)
     {endpointId : SeLe4n.ObjId}
     {isReceiveQ : Bool} {tid : SeLe4n.ThreadId} {st st' : SystemState}
     (hInv : st.objects.invExt)

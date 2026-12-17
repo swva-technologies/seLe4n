@@ -45,8 +45,8 @@ so no `some` cell is built to be encoded; the codes are `tcbWithQueueLinks`'s
 by definition. -/
 @[inline] def enqueueLinks (tail? : Option SeLe4n.ThreadId) (t : TCB) : TCB :=
   match tail? with
-  | none => { t with queuePrevCode := 0, queuePPrevCode := 1, queueNextCode := 0 }
-  | some p => { t with queuePrevCode := p.val, queuePPrevCode := p.val + 2,
+  | none => { t with queuePrevCode := 0, queuePPrevTag := .endpointHead, queueNextCode := 0 }
+  | some p => { t with queuePrevCode := p.val, queuePPrevTag := .tcbNext, queuePPrevThread := p.val,
                        queueNextCode := 0 }
 
 /-- A queue tail's successor link pointed at `next`, as a code
@@ -56,7 +56,8 @@ by definition. -/
 
 theorem tcbWithQueueNext_eq (next : SeLe4n.ThreadId) (t : TCB) :
     tcbWithQueueNext next t = tcbWithQueueLinks t t.queuePrev t.queuePPrev (some next) := by
-  simp only [tcbWithQueueNext, tcbWithQueueLinks, TCB.linkCode_queuePrev, TCB.optCode_queuePPrev]
+  simp only [tcbWithQueueNext, tcbWithQueueLinks, TCB.linkCode_queuePrev, TCB.tagOf_queuePPrev,
+    TCB.threadOf_queuePPrev]
   rfl
 
 /-- The enqueue's writes, each in its slot: the endpoint's queue, the old
@@ -74,8 +75,10 @@ tail's successor link, the appended thread's own links. -/
 `some` cell is built for it (`enqueueLinksCode_eq`). -/
 @[inline] def enqueueLinksCode (tailCode : Nat) (t : TCB) : TCB :=
   match tailCode with
-  | 0 => { t with queuePrevCode := 0, queuePPrevCode := 1, queueNextCode := 0 }
-  | c => { t with queuePrevCode := c, queuePPrevCode := c + 2, queueNextCode := 0 }
+  | 0 => { t with queuePrevCode := 0, queuePPrevTag := .endpointHead, queueNextCode := 0 }
+  | c =>
+    { t with queuePrevCode := c, queuePPrevTag := .tcbNext, queuePPrevThread := c,
+             queueNextCode := 0 }
 
 theorem enqueueLinksCode_eq (tailCode : Nat) :
     enqueueLinksCode tailCode = enqueueLinks (SeLe4n.ThreadId.ofLinkCode tailCode) := by
@@ -145,7 +148,7 @@ theorem enqueuesInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
 (`endpointQueueEnqueue`'s own checks). -/
 @[inline] def enqueueAdmits (t : TCB) : Bool :=
   decide (t.ipcState = .ready) &&
-  t.queuePPrevCode == 0 && t.queuePrevCode == 0 && t.queueNextCode == 0
+  t.queuePPrevTag == .detached && t.queuePrevCode == 0 && t.queueNextCode == 0
 
 /-- **The guarded enqueue is the specification's**, and leaves the appended
 thread resolving, in its slot, to its linked TCB. -/
@@ -354,7 +357,7 @@ theorem endpointQueueEnqueue_ok_eq {endpointId : SeLe4n.ObjId} {isReceiveQ : Boo
                 Option.isNone_iff_eq_none] at hLk
               obtain ⟨⟨h1, h2⟩, h3⟩ := hLk
               simp only [TCB.queuePPrev, TCB.queuePrev, TCB.queueNext,
-                QueuePPrev.ofOptCode_eq_none_iff, SeLe4n.ThreadId.ofLinkCode_eq_none_iff] at h1 h2 h3
+                QueuePPrev.ofTag_eq_none_iff, SeLe4n.ThreadId.ofLinkCode_eq_none_iff] at h1 h2 h3
               simp [enqueueAdmits, hRd, h1, h2, h3]
             refine ⟨ep, rt, hE, rfl, hA, ?_⟩
             have hRes : tid.isReserved = false := by

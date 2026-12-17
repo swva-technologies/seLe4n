@@ -1443,7 +1443,7 @@ theorem storeTcbQueueLinks_preserves_iqwf
     by_cases hEq : hd.toObjId = tid.toObjId
     · exact ⟨tcbWithQueueLinks origTcb prev pprev next, hEq ▸ hTcb',
         by rw [tcbWithQueueLinks_queuePrev_norm, (hHeadOk hd hHd hEq).1]; rfl,
-        by simp only [tcbWithQueueLinks, TCB.queuePPrev_mk, QueuePPrev.ofOptCode_optCode]; exact (hHeadOk hd hHd hEq).2⟩
+        by simp only [tcbWithQueueLinks, TCB.queuePPrev_mk, QueuePPrev.ofTag_tagOf]; exact (hHeadOk hd hHd hEq).2⟩
     · exact ⟨t, by rw [storeTcbQueueLinks_preserves_objects_ne st st' tid prev pprev next
         hd.toObjId hEq hObjInv hStep]; exact hT, hP, hPP⟩
   · intro tl hTl; obtain ⟨t, hT, hN⟩ := hTail tl hTl

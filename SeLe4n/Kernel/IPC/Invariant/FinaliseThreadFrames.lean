@@ -656,14 +656,14 @@ def _root_.SeLe4n.Model.TCB.bindKey (t : TCB) : Nat × SeLe4n.ThreadId := (t.bou
 
 /-- **What the finalisation's cancel leaves of a thread**, compared: its two IPC
 codes, its endpoint-queue links, its bound-notification code and its id. -/
-def _root_.SeLe4n.Model.TCB.cancelKey (t : TCB) : Nat × Nat × Nat × Nat × Nat × Nat × SeLe4n.ThreadId :=
-  (t.ipcObjectCode, t.ipcStateCode, t.queueNextCode, t.queuePrevCode, t.queuePPrevCode,
+def _root_.SeLe4n.Model.TCB.cancelKey (t : TCB) : Nat × Nat × Nat × Nat × QueuePPrevTag × Nat × SeLe4n.ThreadId :=
+  (t.ipcObjectCode, t.ipcStateCode, t.queueNextCode, t.queuePrevCode, t.queuePPrevTag,
     t.boundNotificationCode, t.tid)
 
 /-- **The key of a thread the cancel has quieted**: ready, linked into no
 endpoint queue, with the bound-notification code and id `b` names. -/
-def _root_.SeLe4n.Model.TCB.quietKey (b : Nat × SeLe4n.ThreadId) : Nat × Nat × Nat × Nat × Nat × Nat × SeLe4n.ThreadId :=
-  (0, 0, 0, 0, 0, b.1, b.2)
+def _root_.SeLe4n.Model.TCB.quietKey (b : Nat × SeLe4n.ThreadId) : Nat × Nat × Nat × Nat × QueuePPrevTag × Nat × SeLe4n.ThreadId :=
+  (0, 0, 0, 0, .detached, b.1, b.2)
 
 /-- **The notification cancel, split at its last write**: the notification, the
 waiter's links and its neighbours' links (which keep every thread's

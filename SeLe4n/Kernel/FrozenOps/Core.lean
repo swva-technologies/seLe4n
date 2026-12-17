@@ -1498,7 +1498,7 @@ def frozenQueuePushTailObjects (st : FrozenSystemState)
         else (ep.withSendQ q')
       let tcb' := { tcb with
         queuePrevCode := 0
-        queuePPrevCode := 1
+        queuePPrevTag := .endpointHead
         queueNextCode := 0 }
       -- Both writes are guaranteed by Phase 1; the refusals are unreachable.
       match frozenWithObjectStored st endpointId (.endpoint ep') with
@@ -1536,7 +1536,7 @@ def frozenQueuePushTailObjects (st : FrozenSystemState)
           let tailTcb' := { tailTcb with queueNextCode := SeLe4n.ThreadId.linkCode (some tid) }
           let tcb' := { tcb with
             queuePrevCode := SeLe4n.ThreadId.linkCode (some tailTid)
-            queuePPrevCode := QueuePPrev.optCode (some (.tcbNext tailTid))
+            queuePPrevTag := .tcbNext, queuePPrevThread := tailTid.val
             queueNextCode := 0 }
           -- All three writes are guaranteed by Phase 1.
           match frozenWithObjectStored st endpointId (.endpoint ep') with
@@ -1667,7 +1667,7 @@ def frozenQueueRemove (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
           let ep' : Endpoint := if isReceiveQ
             then (ep.withReceiveQ q')
             else (ep.withSendQ q')
-          let tcb' := { tcb with queuePrevCode := 0, queueNextCode := 0, queuePPrevCode := 0 }
+          let tcb' := { tcb with queuePrevCode := 0, queueNextCode := 0, queuePPrevTag := .detached }
           match frozenWithObjectStored st endpointId (.endpoint ep') with
           | .error e => .error e
           | .ok st1 =>
@@ -1719,9 +1719,12 @@ def frozenQueueRemove (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
                   | some nextTcb =>
                       frozenWithObjectStored st3 nextTid.toObjId (.tcb { nextTcb with
                         queuePrevCode := tcb.queuePrevCode,
-                        queuePPrevCode := QueuePPrev.optCode (match tcb.queuePrev with
+                        queuePPrevTag := QueuePPrev.tagOf (match tcb.queuePrev with
                           | none => some .endpointHead
-                          | some prevTid => some (.tcbNext prevTid)) })
+                          | some prevTid => some (.tcbNext prevTid)),
+                        queuePPrevThread := QueuePPrev.threadOf (match tcb.queuePrev with
+                          | none => some .endpointHead
+                          | some prevTid => some (.tcbNext prevTid)) nextTcb.queuePPrevThread })
                   | _ => .error .objectNotFound
   | some _ => .error (.invalidCapability 0)
   | none => .error .objectNotFound

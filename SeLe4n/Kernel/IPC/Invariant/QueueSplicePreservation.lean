@@ -516,7 +516,7 @@ theorem tcbWithQueueLinks_eq_queueUnlinkSuccessor (removed next : TCB) :
     tcbWithQueueLinks next removed.queuePrev removed.queuePPrev next.queueNext
       = queueUnlinkSuccessor removed next := by
   simp only [tcbWithQueueLinks, queueUnlinkSuccessor, TCB.linkCode_queuePrev,
-    TCB.optCode_queuePPrev, TCB.linkCode_queueNext]
+    TCB.tagOf_queuePPrev, TCB.linkCode_queueNext]
 
 /-- **WS-OD OD3.9: the dual removal stores the shared successor update.**
 
@@ -3241,7 +3241,7 @@ theorem endpointQueueRemove_ok_headLast
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hTail, if_pos, QueuePPrev.optCode_none]
+  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hTail, if_pos, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none]
 
 /-- WS-OD OD1.3: the single removal on the **head, with successor** branch. -/
 theorem endpointQueueRemove_ok_headMore
@@ -3267,7 +3267,7 @@ theorem endpointQueueRemove_ok_headMore
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hNextRaw, if_pos, if_neg hTailNe, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrevNone, hNext, hHead, hNextRaw, if_pos, if_neg hTailNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: the single removal on the **mid-queue, no successor** branch. -/
 theorem endpointQueueRemove_ok_midLast
@@ -3293,7 +3293,7 @@ theorem endpointQueueRemove_ok_midLast
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrev, hNext, hTail, hPrevRaw, if_pos, if_neg hHeadNe, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrev, hNext, hTail, hPrevRaw, if_pos, if_neg hHeadNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.threadOf_queuePPrev, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: the single removal on the **mid-queue, with successor** branch. -/
 theorem endpointQueueRemove_ok_midMore
@@ -3328,11 +3328,12 @@ theorem endpointQueueRemove_ok_midMore
     (.tcb (tcbWithQueueLinks prevTcb prevTcb.queuePrev prevTcb.queuePPrev (some nextTid)))
   rw [if_neg hPN, hNextRaw] at hLk
   unfold tcbWithQueueLinks at hLk
+  simp only [TCB.threadOf_queuePPrev] at hLk
   unfold spliceQueue at hHeadNe hTailNe ⊢
   unfold endpointQueueRemove queueRemoveBoundary spliceEndpoint tcbWithQueueLinks withObjects SystemState.getObject?
   -- WS-OD OD3.9: the two neighbour patches are the shared unlink updates now.
   unfold queueUnlinkPredecessor queueUnlinkSuccessor
-  simp only [hEp, hTcb, hPrev, hNext, hPrevRaw, hLk, if_neg hHeadNe, if_neg hTailNe, QueuePPrev.optCode_none, TCB.queuePrevCode_eq, TCB.queuePPrevCode_eq, TCB.queueNextCode_eq]
+  simp only [hEp, hTcb, hPrev, hNext, hPrevRaw, hLk, if_neg hHeadNe, if_neg hTailNe, QueuePPrev.tagOf_none, QueuePPrev.threadOf_none, TCB.threadOf_queuePPrev, TCB.queuePrevCode_eq, TCB.queuePPrevTag_eq, TCB.queueNextCode_eq]
 
 /-- WS-OD OD1.3: a TCB key and an endpoint key are distinct — the store holds
 one object per key and these two are of different kinds. -/

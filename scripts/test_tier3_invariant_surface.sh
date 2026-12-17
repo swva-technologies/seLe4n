@@ -10207,7 +10207,7 @@ run_check "INVARIANT" rg -n -U '^        \| \.audited sid capAddr =>\n          
 run_check "INVARIANT" rg -n '^theorem dispatchAuditedCheckedR_eq\b' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 run_check "INVARIANT" rg -n '^    declassificationAudit := st\.declassificationAudit\.recordEvent actorDomain dstDomain targetId$' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 run_check "INVARIANT" rg -n '^theorem recordEvent_eq\b' SeLe4n/Kernel/InformationFlow/AuditRecord.lean
-run_check "INVARIANT" rg -n '^theorem notificationSignalBoundOnCore_stored_ok\b' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
+run_check "INVARIANT" rg -n '^theorem auditedArmSpec_declassifySignal_authorized\b' SeLe4n/Kernel/RefusalCarryingDeclassification.lean
 # WS-SX SX2: an audited call's general form runs that call's arm alone, so its
 # compiled path carries no other syscall's arm; the audit read's tag word reads
 # the reason's discriminant off the slot's code, rebuilding no error.
