@@ -3139,8 +3139,8 @@ rewrite is held across them. -/
     securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
     !cFault && replyUnheldPopsInPlace st c rid
 
-/-- Whether a reply to a caller recording no server, its reply object linked
-to nothing, may answer it in place (`replyUnlinkedInPlace`), behind the flow
+/-- Whether a reply to a caller recording no server, its reply object
+heading no context, may answer it in place (`replyWakesAnyInPlace`), behind the flow
 gate: at most four words, the caller unfaulted.  WS-SX SX8.3: the shape
 SchedContext_Unbind of a lent context leaves once the server is finalised. -/
 @[noinline] def replyUnlinkedAdmits (ctx : LabelingContext)
@@ -3148,7 +3148,7 @@ SchedContext_Unbind of a lent context leaves once the server is finalised. -/
     (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (cFault : Bool) (st : SystemState) : Bool :=
   decide (Architecture.regMessageLength layout len ≤ 4) &&
     securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
-    !cFault && replyUnlinkedInPlace st c rid
+    !cFault && replyWakesAnyInPlace st c rid
 
 /-- The no-server reply's arm: the checks of `replyUnheldAdmits`, then the
 in-place writes; else, for a reply object linked to nothing, the checks of
@@ -3196,11 +3196,11 @@ place (`replyUnheldPopsInPlace`), behind the flow gate. -/
   securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) && replyUnheldPopsInPlace st c rid
 
 /-- Whether a reply to a faulted caller recording no server, its reply object
-linked to nothing, may answer it in place (`replyUnlinkedInPlace`), behind the
+heading no context, may answer it in place (`replyWakesAnyInPlace`), behind the
 flow gate.  WS-SX SX8.3. -/
 @[noinline] def replyUnlinkedFaultAdmits (ctx : LabelingContext) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (st : SystemState) : Bool :=
-  securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) && replyUnlinkedInPlace st c rid
+  securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) && replyWakesAnyInPlace st c rid
 
 /-- The reply to a faulted caller recording no server: the checks of
 `replyUnheldFaultAdmits`, then the fault answered in place
@@ -4825,7 +4825,7 @@ answers it in place on each of those shapes, as seL4's `handleFaultReply` does,
 its restart words past the fourth read from the replier's IPC buffer
 (`performFaultReplyAnswerLong`, `performFaultReplyDonatedAnswerLong`,
 `performFaultReplyUnheldAnswerLong`).  A reply to a caller recording no server
-whose reply object is linked to nothing (`replyUnlinkedInPlace`, WS-SX SX8.3)
+whose reply object heads no context (`replyWakesAnyInPlace`, WS-SX SX8.3)
 hands nothing back and runs the fault answer or the transfer and the long frame
 in place (`performFaultReplyUnlinkedAnswerLong`,
 `performReplyUnlinkedCapsDeliveredLong`).  Any other reply, which a check
@@ -4921,7 +4921,7 @@ failing makes, takes the general arm. -/
                                 | none => endpointReplyLongGeneralR ctx rf len extraCaps label tid
                                     executingCore cap keep st
                             else if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
-                                replyUnlinkedInPlace st c rid then
+                                replyWakesAnyInPlace st c rid then
                               if ct.faultWords.isFault then
                                 .ok ((), performFaultReplyUnlinkedAnswerLong st c rid
                                   ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0

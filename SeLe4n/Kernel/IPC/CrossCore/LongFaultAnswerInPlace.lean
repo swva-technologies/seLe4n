@@ -444,7 +444,7 @@ theorem faultReplyTransferChecked_unlinked_inPlaceLong (ctx : LabelingContext) (
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep none)
     (hRO : ct.replyObject = some rid)
-    (hG : replyUnlinkedInPlace st c rid = true)
+    (hG : replyWakesAnyInPlace st c rid = true)
     (hF : ct.faultWords.isFault = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c

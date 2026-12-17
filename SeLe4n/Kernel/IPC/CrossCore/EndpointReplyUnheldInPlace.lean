@@ -600,6 +600,13 @@ as `replyWakesInPlace`, which reads no TCB. -/
    | some rp => rp.next.isNone && rp.prev.isNone
    | none => false)
 
+/-- A reply object linked to nothing heads no context: the unlinked test is a
+case of the any-shape wake. -/
+theorem replyWakesAnyInPlace_of_unlinked {st : SystemState} {c : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} (ct : TCB) (hG : replyUnlinkedInPlace st c rid = true) :
+    replyWakesAnyInPlace st c rid = true :=
+  replyWakesAnyInPlace_of_wakes (ct := ct) hG
+
 /-- **The reply dispatch to a caller recording no server, its reply object
 linked to nothing**: under `replyUnlinkedInPlace`, the dispatch commits the
 reply leg's writes (`storeReplyLeg`) and pops nothing, as seL4's `reply_remove`
@@ -612,26 +619,14 @@ theorem replyDispatch_unlinked_inPlace (st : SystemState) (replier c : SeLe4n.Th
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep none)
     (hRO : ct.replyObject = some rid)
-    (hG : replyUnlinkedInPlace st c rid = true) (keep : Bool := false) :
+    (hG : replyWakesAnyInPlace st c rid = true) (keep : Bool := false) :
     ∃ sgi, endpointReplyCrossCoreDispatch replier c msg core st keep =
       (storeReplyLeg st c rid msg, .ok sgi) := by
-  simp only [replyUnlinkedInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
-  obtain ⟨⟨⟨⟨⟨hCRes, hLC⟩, hFC⟩, hLR⟩, hFR⟩, hRp⟩ := hG
-  obtain ⟨rp, hRo, hNext, hPrev⟩ : ∃ rp, st.objects[rid.toObjId]? = some (.reply rp) ∧
-      rp.next = none ∧ rp.prev = none := by
-    split at hRp
-    · next rp hRo =>
-      rw [Bool.and_eq_true] at hRp
-      exact ⟨rp, (SystemState.getReply?_eq_some_iff _ _ _).mp hRo,
-        Option.isNone_iff_eq_none.mp hRp.1, Option.isNone_iff_eq_none.mp hRp.2⟩
-    · cases hRp
-  obtain ⟨hEq, hR5⟩ := replyOnCore_eq_storeLeg st replier c none ct ep rid rp msg core hSz hT hIpc
-    hRO hCRes hLC hFC hLR hFR hRo (Or.inl ⟨hNext, hPrev⟩)
-  simp only [SystemState.unlinkReplyWaiterOpt] at hEq hR5
-  have hHead : replyFrameHeadContext? (storeReplyLeg st c rid msg) rid = none := by
-    unfold replyFrameHeadContext?
-    rw [hR5]
-    simp only [Reply.consumed, hNext]
+  obtain ⟨hCRes, hLC, ⟨rp, hRo⟩, hH⟩ := replyWakesAnyInPlace_spec hG
+  have hEq := replyOnCore_eq_storeLegAll st replier c none ct ep rid rp msg core hSz hT hIpc
+    hRO hCRes hLC hRo
+  have hHead := storeReplyLeg_headContext_none st c ct rid rp msg none hT hRo hH
+  simp only [SystemState.unlinkReplyWaiterOpt] at hEq hHead
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
   have hRec : recordedReplyServer? st c = none := by
@@ -674,7 +669,7 @@ theorem replyTransferChecked_unlinked_inPlace (ctx : LabelingContext) (st : Syst
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep none)
     (hRO : ct.replyObject = some rid)
-    (hG : replyUnlinkedInPlace st c rid = true)
+    (hG : replyWakesAnyInPlace st c rid = true)
     (hNoF : ct.faultWords.isFault = false)
     (hX : replyTransferInert st replier ct grant = true)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
@@ -682,7 +677,6 @@ theorem replyTransferChecked_unlinked_inPlace (ctx : LabelingContext) (st : Syst
     replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
       .ok ((), performReplyUnlinkedDelivered st c rid layout rf len badgeWord badged) := by
   replace hMsg := hMsg.symm
-  have hW : replyWakesInPlace st c ct rid = true := hG
   have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
     rw [← hMsg, Architecture.regMessageBody_size]; simp only [maxMessageRegisters]; omega
   obtain ⟨sgi, hD⟩ := replyDispatch_unlinked_inPlace st replier c ct ep rid msg core hSz' hT hIpc

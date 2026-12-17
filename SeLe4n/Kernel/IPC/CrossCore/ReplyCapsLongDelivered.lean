@@ -326,7 +326,7 @@ theorem replyTransferChecked_unlinkedCapsLong_inPlace (ctx : LabelingContext) (s
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep none)
     (hRO : ct.replyObject = some rid)
-    (hG : replyUnlinkedInPlace st c rid = true)
+    (hG : replyWakesAnyInPlace st c rid = true)
     (hNoF : ct.faultWords.isFault = false)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (hS : st.getTcb? replier = some stcb) (hRf : stcb.registerContext = rf)
