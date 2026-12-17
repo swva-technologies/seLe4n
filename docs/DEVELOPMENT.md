@@ -125,7 +125,7 @@ minimum `test_smoke.sh` before any PR.
 
 | Command | Tiers | Covers | Run it when |
 |---------|-------|--------|-------------|
-| `./scripts/test_fast.sh` | 0–1 | hygiene gates + full build | iterating locally |
+| `./scripts/test_fast.sh` | 0–1 | hygiene gates + full build (every library, suite and gate) | iterating locally |
 | `./scripts/test_smoke.sh` | 0–2 | + trace, determinism, negative state, Rust | **minimum before any PR** |
 | `./scripts/test_full.sh` | 0–3 | + invariant surface anchors | changing theorems, invariants or Tier 3 anchors |
 | `NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh` | 0–4 | + nightly candidates, Tier-5 cross-language | before a release cut |

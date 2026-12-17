@@ -21,9 +21,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test-fast:
-    name: Tiered Tests / Fast (Tier 0 + Tier 1)
+  test-hygiene:
+    name: Tiered Tests / Hygiene (Tier 0)
     runs-on: ubuntu-24.04
+
+    # Tier 0 reads sources and scripts and builds nothing, so it runs beside
+    # the Tier 1 build rather than in front of it: in one job the build waited
+    # three minutes for it on every run.
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +59,49 @@ jobs:
             exit 0
           fi
           echo "no base revision resolved; the gate will say so in its output"
+
+      # AF6-F: Install shellcheck so Tier 0 hygiene runs shell lint instead of
+      # skipping it. shellcheck is not in the default ubuntu-24.04 image.
+      # AN11-E.8 (TST-M08): 3-attempt retry with exponential backoff.
+      - name: Install shellcheck and ripgrep
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if sudo apt-get update -qq && \
+               sudo apt-get install -y -qq shellcheck ripgrep; then
+              echo "[apt-get] succeeded on attempt ${attempt}"
+              break
+            fi
+            if [[ "${attempt}" -eq 3 ]]; then
+              echo "[apt-get] failed after 3 attempts" >&2
+              exit 1
+            fi
+            backoff=$((2 ** attempt))
+            echo "[apt-get] attempt ${attempt} failed; sleeping ${backoff}s" >&2
+            sleep "${backoff}"
+          done
+
+      - name: Run Tier 0 hygiene
+        run: ./scripts/ci_capture_timing.sh hygiene ./scripts/test_tier0_hygiene.sh
+
+      - name: Upload CI telemetry (hygiene lane)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-telemetry-hygiene
+          path: .ci-artifacts/telemetry/
+          if-no-files-found: ignore
+
+  test-fast:
+    name: Tiered Tests / Build (Tier 1)
+    runs-on: ubuntu-24.04
+
+    # Tier 1 builds every target any later tier runs (the kernel, the host
+    # archives, the censuses, every suite and gate, the snippet library), so the
+    # smoke, full and archive lanes restore this build and elaborate nothing.
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Restore Lean and Lake caches
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -140,8 +187,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-fast-
 
-      - name: Run fast gate
-        run: ./scripts/ci_capture_timing.sh fast ./scripts/test_fast.sh
+      - name: Run Tier 1 build
+        run: ./scripts/ci_capture_timing.sh fast ./scripts/test_tier1_build.sh
 
       - name: Upload CI telemetry (fast lane)
         if: always()
@@ -159,11 +206,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Tier 2 reads the build this run's fast job saved (it holds every
-      # kernel module and the host archives) and adds the suites.  Restore
-      # only: the suites import the kernel, so a cached suite build is stale
-      # whenever the kernel changed, and re-saving 1.3 GB per run would only
-      # push the fast builds out of the cache.
+      # Tier 2 runs what this run's build job saved (every kernel module, the
+      # host archives, every suite and gate); it builds nothing of its own.
+      # Restore only: re-saving 1.3 GB per lane would only push the build
+      # job's caches out.
       - name: Restore this run's Lean build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -414,6 +460,7 @@ jobs:
   test-lean-aarch64-archive:
     name: Lean aarch64 Archive
     runs-on: ubuntu-24.04
+    needs: test-fast
 
     # WS-BP BP1: the kernel's Lean object code for the hardware target.
     # `aarch64 Cross Build` compiles the HAL; nothing compiled the Lean half
@@ -443,20 +490,33 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Restore Lean and Lake caches
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # The host half is this run's build job's: it built the kernel, the host
+      # archives and every test root the compiled-reach gate reads, so the
+      # archive lane restores it (restore only, as the smoke and full lanes do)
+      # rather than elaborating the kernel a second time beside it.
+      - name: Restore this run's Lean build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.elan
             .lake/packages
             .lake/build
-          # Keyed by commit, as the fast lane's is (see there), so each passing
-          # run saves its build and the next restores the newest.
-          key: ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh', 'rust/sele4n-hal/lean_include/lean/config.h') }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ runner.arch }}-lean-fast-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh', 'rust/sele4n-hal/lean_include/lean/config.h') }}-
-            ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-
-            ${{ runner.os }}-${{ runner.arch }}-lean-
+            ${{ runner.os }}-${{ runner.arch }}-lean-fast-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh') }}-
+            ${{ runner.os }}-${{ runner.arch }}-lean-fast-
+
+      # The cross half is this lane's own: the freestanding objects and the
+      # regenerated stdlib C under the target's directory.  Keyed by commit,
+      # so each passing run saves its objects and the next recompiles only the
+      # modules whose C changed.
+      - name: Restore the cross-compiled objects
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lake/build/aarch64-unknown-none-softfloat
+          key: ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-objects-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh', 'rust/sele4n-hal/lean_include/lean/config.h') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-lean-aarch64-objects-${{ hashFiles('lean-toolchain', 'lake-manifest.json', 'scripts/setup_lean_env.sh', 'rust/sele4n-hal/lean_include/lean/config.h') }}-
 
       - name: Setup Lean toolchain
         run: ./scripts/setup_lean_env.sh --skip-test-deps

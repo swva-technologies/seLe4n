@@ -217,7 +217,49 @@ tier1_targets+=(SeLe4n.Testing.KernelGuaranteeCensus)
 # one that does not is in the census's class ledger, which only shrinks.
 tier1_targets+=(SeLe4n.Testing.ClaimSubjectCensus)
 
+# Every executable and every Lean library the package declares, read from
+# `lakefile.toml` with `tomllib`: the suites and gates Tier 2 runs, the snippet
+# library Tier 3 builds, and the test roots the compiled-reach and
+# theorem-liveness gates read.  Each later tier and CI lane used to build its
+# own after this tier had finished -- the suites at the head of Tier 2, the
+# test roots a second time inside the archive lane's compiled-reach gate -- so
+# their elaboration ran on its own, on an otherwise idle machine, instead of on
+# the cores the kernel's critical path leaves free here.  Built here, every
+# later tier only runs what this tier built, and a CI lane that restores this
+# tier's build elaborates nothing.
+lake_exes=()
+lake_exe_roots=()
+lake_libs=()
+while IFS=$'\t' read -r kind name root; do
+  case "${kind}" in
+    exe) lake_exes+=("${name}"); lake_exe_roots+=("${root}") ;;
+    lib) lake_libs+=("${name}") ;;
+  esac
+done < <(python3 - <<'PY'
+import tomllib
+with open("lakefile.toml", "rb") as f:
+    lake = tomllib.load(f)
+for e in lake.get("lean_exe", []):
+    print(f"exe\t{e['name']}\t{e.get('root', e['name'])}")
+for lib in lake.get("lean_lib", []):
+    print(f"lib\t{lib['name']}\t")
+PY
+)
+if [[ "${#lake_exes[@]}" -eq 0 || "${#lake_libs[@]}" -eq 0 ]]; then
+  # a failed derivation is not an empty one
+  echo "[BUILD] FAIL: no lean_exe or no lean_lib derived from lakefile.toml" >&2
+  exit 1
+fi
+# The executables' root modules are generated to C (`:c`, which elaborates and
+# emits C but compiles nothing) in the one build, and compiled only once the
+# suite C-function budget has read that C: the budget exists to stop clang from
+# spending hours on an inlined kernel entry, so it runs before the compile.
+for root in "${lake_exe_roots[@]}"; do tier1_targets+=("${root}:c"); done
+tier1_targets+=("${lake_libs[@]}")
+
 run_check "BUILD" lake build "${tier1_targets[@]}"
+run_check "BUILD" python3 "${SCRIPT_DIR}/check_suite_c_function_size.py" "${lake_exes[@]}"
+run_check "BUILD" lake build "${lake_exes[@]}"
 
 # WS-RR RR5.16: the archive a kernel image links must define every Lean kernel
 # entry the HAL declares as `extern "C"`.  Whether an `@[export]` emits a symbol
