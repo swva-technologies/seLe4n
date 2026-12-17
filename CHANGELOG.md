@@ -8,7 +8,10 @@ fresh 841 → 791, closure 26 → 19, boxed words 107 → 106, bignum
 v0.37.159 are gone, and no census or hold row was added.
 Compiled-reach suite-only pin 1,365 → 1,385 (the specifications above and
 the tag's printer); unreached 2,574 → 2,580 (the six helpers Lean writes for
-the new tag enum). Image slimming removes both.
+the new tag enum). Image slimming removes both. Image survivors
+2,088 → 2,098 on each platform (the same suite-only specifications and the
+tag's printer). A thread's record gains one word, so a thread carve reads
+2,312 bytes (was 2,304; the 544-byte record cell).
 
 - **Queue removal in place.** `queueRemoveRefusal` reads removal's refusal
   off the pre-state as a code (1 `objectNotFound`, 2 `endpointQueueEmpty`,
