@@ -411,7 +411,6 @@ open SeLe4n.Kernel.Concurrency
 #check @notificationSignalDeclassifiedCrossCoreDispatch_mappingStage
 #check @maybeDonateSchedContext_onlyObjectsSchedulerDiffer
 #check @maybeDonateSchedContext_declassificationAuditLog_eq
-#check @maybeDonateSchedContextFast_eq_code
 #check @maybeReturnSchedContext
 #check @maybeReturnSchedContextFast_eq
 #check @maybeReturnSchedContext_cases

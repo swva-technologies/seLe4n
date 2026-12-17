@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel13",
-      "commit_sha": "1a9a32730fe2a6e92dd5aced8e1d18d3130a457f",
-      "tree_sha": "7c054dddcdc770bfb83fd77a4f2edd11c3b1fd6c",
-      "committed_at_utc": "2026-12-17T02:12:09+00:00"
+      "commit_sha": "c3272c52a28fb6cfe98f74f1384df6ce32301e8d",
+      "tree_sha": "aae87fc1697bdf7c32c9573053c3f3a646adfe55",
+      "committed_at_utc": "2026-12-17T03:00:57+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "21e3668eec8f8585445ad86b8201cf32d6dc44bc3c5f2fd291ba81da80807c71"
+    "source_digest": "3c1e41e796ca8b66565c316de2afa3aadea7d947ce1ea2f48b82061af9464df8"
   },
   "summary": {
     "module_count": 865,
-    "declaration_count": 42959
+    "declaration_count": 42954
   },
   "readme_sync": {
     "version": "0.37.160",
     "lean_toolchain": "v4.28.0",
     "production_files": 791,
-    "production_loc": 761388,
+    "production_loc": 761345,
     "test_files": 74,
-    "test_loc": 96812,
-    "proved_theorem_lemma_decls": 28534,
+    "test_loc": 96811,
+    "proved_theorem_lemma_decls": 28530,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -177177,39 +177177,13 @@
     {
       "module": "SeLe4n.Kernel.IPC.CrossCore.SignalBoundInPlace",
       "path": "SeLe4n/Kernel/IPC/CrossCore/SignalBoundInPlace.lean",
-      "declaration_count": 2,
+      "declaration_count": 1,
       "declarations": [
-        {
-          "kind": "theorem",
-          "name": "notificationSignalBoundOnCore_bound_eq",
-          "full_name": "SeLe4n.Kernel.notificationSignalBoundOnCore_bound_eq",
-          "line": 38,
-          "called": [
-            "SeLe4n.Badge",
-            "SeLe4n.Kernel.Concurrency.CoreId",
-            "SeLe4n.Kernel.TCB.signalBoundWoken",
-            "SeLe4n.Kernel.boundDeliveryTarget?",
-            "SeLe4n.Kernel.modifyTcb_eq_updateTcb",
-            "SeLe4n.Kernel.notificationSignalBoundOnCore",
-            "SeLe4n.Kernel.queueRemoveInPlace",
-            "SeLe4n.Kernel.queueRemove_inPlace",
-            "SeLe4n.Kernel.storeQueueRemove",
-            "SeLe4n.Kernel.storeTcbSignalBoundWoken",
-            "SeLe4n.Kernel.wakeThread",
-            "SeLe4n.Model.Endpoint",
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.updateTcb",
-            "SeLe4n.Model.TCB",
-            "SeLe4n.ObjId",
-            "SeLe4n.ThreadId",
-            "SeLe4n.ThreadId.toObjId"
-          ]
-        },
         {
           "kind": "theorem",
           "name": "notificationSignalBoundOnCore_bound_written",
           "full_name": "SeLe4n.Kernel.notificationSignalBoundOnCore_bound_written",
-          "line": 68,
+          "line": 38,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -440044,7 +440018,7 @@
     {
       "module": "SeLe4n.Kernel.SchedContext.NotificationDonation",
       "path": "SeLe4n/Kernel/SchedContext/NotificationDonation.lean",
-      "declaration_count": 97,
+      "declaration_count": 96,
       "declarations": [
         {
           "kind": "def",
@@ -440290,23 +440264,10 @@
           ]
         },
         {
-          "kind": "theorem",
-          "name": "maybeDonateSchedContextFast_eq_code",
-          "full_name": "SeLe4n.Kernel.maybeDonateSchedContextFast_eq_code",
-          "line": 301,
-          "called": [
-            "SeLe4n.Kernel.maybeDonateSchedContext",
-            "SeLe4n.Kernel.maybeDonateSchedContextFast",
-            "SeLe4n.Kernel.maybeDonateSchedContextFast_eq",
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.ObjId"
-          ]
-        },
-        {
           "kind": "def",
           "name": "registersAgree",
           "full_name": "SeLe4n.Kernel.registersAgree",
-          "line": 306,
+          "line": 301,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -440318,7 +440279,7 @@
           "kind": "theorem",
           "name": "refl",
           "full_name": "SeLe4n.Kernel.registersAgree.refl",
-          "line": 311,
+          "line": 306,
           "called": [
             "SeLe4n.Kernel.registersAgree",
             "SeLe4n.Model.SystemState"
@@ -440328,7 +440289,7 @@
           "kind": "theorem",
           "name": "trans",
           "full_name": "SeLe4n.Kernel.registersAgree.trans",
-          "line": 313,
+          "line": 308,
           "called": [
             "SeLe4n.Kernel.registersAgree",
             "SeLe4n.Model.SystemState"
@@ -440338,7 +440299,7 @@
           "kind": "theorem",
           "name": "getTcb?_map_of_objects",
           "full_name": "SeLe4n.Kernel.registersAgree.getTcb?_map_of_objects",
-          "line": 316,
+          "line": 311,
           "called": [
             "SeLe4n.Model.KernelObject",
             "SeLe4n.Model.SystemState",
@@ -440353,7 +440314,7 @@
           "kind": "theorem",
           "name": "of_runLinks",
           "full_name": "SeLe4n.Kernel.registersAgree.of_runLinks",
-          "line": 357,
+          "line": 352,
           "called": [
             "SeLe4n.Kernel.registersAgree",
             "SeLe4n.Kernel.registersAgree.getTcb?_map_of_objects",
@@ -440366,7 +440327,7 @@
           "kind": "theorem",
           "name": "of_releaseLinks",
           "full_name": "SeLe4n.Kernel.registersAgree.of_releaseLinks",
-          "line": 366,
+          "line": 361,
           "called": [
             "SeLe4n.Kernel.registersAgree",
             "SeLe4n.Kernel.registersAgree.getTcb?_map_of_objects",
@@ -440379,7 +440340,7 @@
           "kind": "theorem",
           "name": "registersAgree.updateTcb_rewriteSchedContext",
           "full_name": "SeLe4n.Kernel.registersAgree.updateTcb_rewriteSchedContext",
-          "line": 379,
+          "line": 374,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.registersAgree",
@@ -440404,7 +440365,7 @@
           "kind": "theorem",
           "name": "schedContextBindPerform_registersAgree",
           "full_name": "SeLe4n.Kernel.schedContextBindPerform_registersAgree",
-          "line": 399,
+          "line": 394,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.schedContextBindPerform",
             "SeLe4n.Kernel.registersAgree",
@@ -440426,7 +440387,7 @@
           "kind": "theorem",
           "name": "maybeDonateSchedContext_registersAgree",
           "full_name": "SeLe4n.Kernel.maybeDonateSchedContext_registersAgree",
-          "line": 418,
+          "line": 413,
           "called": [
             "SeLe4n.Kernel.maybeDonateSchedContext",
             "SeLe4n.Kernel.maybeDonateSchedContext_induct",
@@ -440443,7 +440404,7 @@
           "kind": "theorem",
           "name": "schedContextBindPerform_onlyObjectsSchedulerDiffer",
           "full_name": "SeLe4n.Kernel.schedContextBindPerform_onlyObjectsSchedulerDiffer",
-          "line": 425,
+          "line": 420,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContextOps.schedContextBindPerform",
@@ -440465,7 +440426,7 @@
           "kind": "theorem",
           "name": "maybeDonateSchedContext_onlyObjectsSchedulerDiffer",
           "full_name": "SeLe4n.Kernel.maybeDonateSchedContext_onlyObjectsSchedulerDiffer",
-          "line": 448,
+          "line": 443,
           "called": [
             "SeLe4n.Kernel.maybeDonateSchedContext",
             "SeLe4n.Kernel.maybeDonateSchedContext_induct",
@@ -440481,7 +440442,7 @@
           "kind": "theorem",
           "name": "maybeDonateSchedContext_declassificationAuditLog_eq",
           "full_name": "SeLe4n.Kernel.maybeDonateSchedContext_declassificationAuditLog_eq",
-          "line": 455,
+          "line": 450,
           "called": [
             "SeLe4n.Kernel.maybeDonateSchedContext",
             "SeLe4n.Kernel.maybeDonateSchedContext_onlyObjectsSchedulerDiffer",
@@ -440495,7 +440456,7 @@
           "kind": "def",
           "name": "schedContextReturnAdmitted",
           "full_name": "SeLe4n.Kernel.schedContextReturnAdmitted",
-          "line": 471,
+          "line": 466,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getSchedContext?",
@@ -440510,7 +440471,7 @@
           "kind": "theorem",
           "name": "decide_ofLinkCode_eq_some",
           "full_name": "SeLe4n.Kernel.decide_ofLinkCode_eq_some",
-          "line": 483,
+          "line": 478,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkIs",
@@ -440522,7 +440483,7 @@
           "kind": "theorem",
           "name": "decide_ofCodes_scId?_eq",
           "full_name": "SeLe4n.Kernel.decide_ofCodes_scId?_eq",
-          "line": 492,
+          "line": 487,
           "called": [
             "SeLe4n.Kernel.SchedContextBinding.ofCodes",
             "SeLe4n.Kernel.SchedContextBinding.scId?",
@@ -440535,7 +440496,7 @@
           "kind": "def",
           "name": "schedContextReturnAdmittedCodes",
           "full_name": "SeLe4n.Kernel.schedContextReturnAdmittedCodes",
-          "line": 508,
+          "line": 503,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getSchedContext?",
@@ -440551,7 +440512,7 @@
           "kind": "theorem",
           "name": "schedContextReturnAdmitted_eq_codes",
           "full_name": "SeLe4n.Kernel.schedContextReturnAdmitted_eq_codes",
-          "line": 520,
+          "line": 515,
           "called": [
             "SeLe4n.Kernel.SchedContext.boundThread",
             "SeLe4n.Kernel.decide_ofCodes_scId?_eq",
@@ -440567,7 +440528,7 @@
           "kind": "def",
           "name": "signalReturnGuard",
           "full_name": "SeLe4n.Kernel.signalReturnGuard",
-          "line": 536,
+          "line": 531,
           "called": [
             "SeLe4n.Kernel.schedContextReturnAdmitted",
             "SeLe4n.Model.SystemState",
@@ -440582,7 +440543,7 @@
           "kind": "theorem",
           "name": "schedContextReturnAdmitted_eq_any",
           "full_name": "SeLe4n.Kernel.schedContextReturnAdmitted_eq_any",
-          "line": 549,
+          "line": 544,
           "called": [
             "SeLe4n.Kernel.schedContextReturnAdmitted",
             "SeLe4n.Model.SystemState",
@@ -440598,7 +440559,7 @@
           "kind": "theorem",
           "name": "signalReturnGuard_congr",
           "full_name": "SeLe4n.Kernel.signalReturnGuard_congr",
-          "line": 562,
+          "line": 557,
           "called": [
             "SeLe4n.Kernel.schedContextReturnAdmitted_eq_any",
             "SeLe4n.Kernel.signalReturnGuard",
@@ -440617,7 +440578,7 @@
           "kind": "def",
           "name": "signalReturnReplenishCores",
           "full_name": "SeLe4n.Kernel.signalReturnReplenishCores",
-          "line": 602,
+          "line": 597,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishCores",
@@ -440632,7 +440593,7 @@
           "kind": "def",
           "name": "signalReturnContext?",
           "full_name": "SeLe4n.Kernel.signalReturnContext?",
-          "line": 609,
+          "line": 604,
           "called": [
             "SeLe4n.Kernel.notificationContext?",
             "SeLe4n.Kernel.signalReturnGuard",
@@ -440646,7 +440607,7 @@
           "kind": "def",
           "name": "notificationPending",
           "full_name": "SeLe4n.Kernel.notificationPending",
-          "line": 618,
+          "line": 613,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getNotification?",
@@ -440657,7 +440618,7 @@
           "kind": "def",
           "name": "waitCompletionContext?",
           "full_name": "SeLe4n.Kernel.waitCompletionContext?",
-          "line": 626,
+          "line": 621,
           "called": [
             "SeLe4n.Kernel.notificationPending",
             "SeLe4n.Kernel.signalDonationContext?",
@@ -440672,7 +440633,7 @@
           "kind": "def",
           "name": "schedContextReturnLinks",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks",
-          "line": 662,
+          "line": 657,
           "called": [
             "SeLe4n.Kernel.effectiveSchedParams",
             "SeLe4n.Kernel.hasSufficientBudget",
@@ -440696,7 +440657,7 @@
           "kind": "def",
           "name": "schedContextReturnLinksImpl",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinksImpl",
-          "line": 684,
+          "line": 679,
           "called": [
             "SeLe4n.Kernel.hasSufficientBudget",
             "SeLe4n.Kernel.markCandidacyGainFor",
@@ -440717,7 +440678,7 @@
           "kind": "theorem",
           "name": "schedContextReturnLinks_eq_impl",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks_eq_impl",
-          "line": 705,
+          "line": 700,
           "called": [
             "SeLe4n.Kernel.markKeyChangeFor_eq_parts",
             "SeLe4n.Kernel.schedContextReturnLinks",
@@ -440734,7 +440695,7 @@
           "kind": "theorem",
           "name": "schedContextReturnLinks_objects",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks_objects",
-          "line": 728,
+          "line": 723,
           "called": [
             "SeLe4n.Kernel.markCandidacyGainFor_objects",
             "SeLe4n.Kernel.markKeyChangeFor_objects",
@@ -440759,7 +440720,7 @@
           "kind": "theorem",
           "name": "schedContextReturnLinks_getSchedContext?_self",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks_getSchedContext?_self",
-          "line": 765,
+          "line": 760,
           "called": [
             "SeLe4n.Kernel.SchedContext",
             "SeLe4n.Kernel.markCandidacyGainFor_objects",
@@ -440786,7 +440747,7 @@
           "kind": "theorem",
           "name": "schedContextReturnLinks_releaseLinksAgree",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks_releaseLinksAgree",
-          "line": 794,
+          "line": 789,
           "called": [
             "SeLe4n.Kernel.schedContextReturnLinks",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -440802,7 +440763,7 @@
           "kind": "def",
           "name": "schedContextReturnPerform",
           "full_name": "SeLe4n.Kernel.schedContextReturnPerform",
-          "line": 808,
+          "line": 803,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment",
             "SeLe4n.Kernel.schedContextReturnLinks",
@@ -440816,7 +440777,7 @@
           "kind": "theorem",
           "name": "schedContextReturnPerform_objects",
           "full_name": "SeLe4n.Kernel.schedContextReturnPerform_objects",
-          "line": 818,
+          "line": 813,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment_agree",
             "SeLe4n.Kernel.schedContextReturnLinks",
@@ -440833,7 +440794,7 @@
           "kind": "theorem",
           "name": "schedContextReturnPerform_tcb",
           "full_name": "SeLe4n.Kernel.schedContextReturnPerform_tcb",
-          "line": 842,
+          "line": 837,
           "called": [
             "SeLe4n.Kernel.schedContextReturnPerform",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -440848,7 +440809,7 @@
           "kind": "theorem",
           "name": "schedContextReturnPerform_other",
           "full_name": "SeLe4n.Kernel.schedContextReturnPerform_other",
-          "line": 853,
+          "line": 848,
           "called": [
             "SeLe4n.Kernel.schedContextReturnPerform",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -440862,7 +440823,7 @@
           "kind": "def",
           "name": "maybeReturnSchedContext",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext",
-          "line": 868,
+          "line": 863,
           "called": [
             "SeLe4n.Kernel.schedContextReturnAdmitted",
             "SeLe4n.Kernel.schedContextReturnPerform",
@@ -440878,7 +440839,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContext_cases",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext_cases",
-          "line": 883,
+          "line": 878,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext",
             "SeLe4n.Kernel.schedContextReturnAdmitted",
@@ -440898,7 +440859,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContext_induct",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext_induct",
-          "line": 916,
+          "line": 911,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext",
             "SeLe4n.Kernel.schedContextReturnAdmitted",
@@ -440914,7 +440875,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContext_of_guard_false",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext_of_guard_false",
-          "line": 927,
+          "line": 922,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext",
             "SeLe4n.Kernel.signalReturnGuard",
@@ -440930,7 +440891,7 @@
           "kind": "def",
           "name": "maybeReturnSchedContextFast",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContextFast",
-          "line": 947,
+          "line": 942,
           "called": [
             "SeLe4n.Kernel.schedContextReturnAdmitted",
             "SeLe4n.Kernel.schedContextReturnPerform",
@@ -440946,7 +440907,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContextFast_eq",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContextFast_eq",
-          "line": 960,
+          "line": 955,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext",
             "SeLe4n.Kernel.maybeReturnSchedContextFast",
@@ -440970,7 +440931,7 @@
           "kind": "def",
           "name": "receiveReturnSchedContext",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext",
-          "line": 992,
+          "line": 987,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext",
             "SeLe4n.Model.SystemState",
@@ -440982,7 +440943,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_induct",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_induct",
-          "line": 1004,
+          "line": 999,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext_induct",
             "SeLe4n.Kernel.receiveReturnSchedContext",
@@ -440998,7 +440959,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_tcb",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_tcb",
-          "line": 1020,
+          "line": 1015,
           "called": [
             "SeLe4n.Kernel.receiveReturnSchedContext",
             "SeLe4n.Kernel.receiveReturnSchedContext_induct",
@@ -441014,7 +440975,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_other",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_other",
-          "line": 1033,
+          "line": 1028,
           "called": [
             "SeLe4n.Kernel.receiveReturnSchedContext",
             "SeLe4n.Kernel.receiveReturnSchedContext_induct",
@@ -441029,7 +440990,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_objects",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_objects",
-          "line": 1043,
+          "line": 1038,
           "called": [
             "SeLe4n.Kernel.receiveReturnSchedContext",
             "SeLe4n.Kernel.receiveReturnSchedContext_induct",
@@ -441044,7 +441005,7 @@
           "kind": "theorem",
           "name": "schedContextReturnLinks_preserves_objects_invExt",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks_preserves_objects_invExt",
-          "line": 1059,
+          "line": 1054,
           "called": [
             "SeLe4n.Kernel.markCandidacyGainFor_objects",
             "SeLe4n.Kernel.markKeyChangeFor_objects",
@@ -441063,7 +441024,7 @@
           "kind": "theorem",
           "name": "schedContextReturnPerform_preserves_objects_invExt",
           "full_name": "SeLe4n.Kernel.schedContextReturnPerform_preserves_objects_invExt",
-          "line": 1077,
+          "line": 1072,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment_objects_invExt",
             "SeLe4n.Kernel.schedContextReturnLinks_preserves_objects_invExt",
@@ -441078,7 +441039,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_objects_invExt",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_objects_invExt",
-          "line": 1084,
+          "line": 1079,
           "called": [
             "SeLe4n.Kernel.receiveReturnSchedContext",
             "SeLe4n.Kernel.receiveReturnSchedContext_induct",
@@ -441092,7 +441053,7 @@
           "kind": "def",
           "name": "receiveReturnFires",
           "full_name": "SeLe4n.Kernel.receiveReturnFires",
-          "line": 1092,
+          "line": 1087,
           "called": [
             "SeLe4n.Kernel.signalReturnGuard",
             "SeLe4n.Model.SystemState",
@@ -441104,7 +441065,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_of_fires_false",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_of_fires_false",
-          "line": 1101,
+          "line": 1096,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext_of_guard_false",
             "SeLe4n.Kernel.receiveReturnFires",
@@ -441119,7 +441080,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_tcb_fwd",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_tcb_fwd",
-          "line": 1126,
+          "line": 1121,
           "called": [
             "SeLe4n.Kernel.receiveReturnSchedContext",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -441133,7 +441094,7 @@
           "kind": "theorem",
           "name": "schedContextReturnLinks_currentOnCore",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks_currentOnCore",
-          "line": 1137,
+          "line": 1132,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.markCandidacyGainFor_extract_frame",
@@ -441152,7 +441113,7 @@
           "kind": "theorem",
           "name": "schedContextReturnPerform_currentOnCore",
           "full_name": "SeLe4n.Kernel.schedContextReturnPerform_currentOnCore",
-          "line": 1156,
+          "line": 1151,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment_currentOnCore",
@@ -441168,7 +441129,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_currentOnCore",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_currentOnCore",
-          "line": 1164,
+          "line": 1159,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.receiveReturnSchedContext",
@@ -441183,7 +441144,7 @@
           "kind": "def",
           "name": "callerSyscallWord",
           "full_name": "SeLe4n.Kernel.callerSyscallWord",
-          "line": 1177,
+          "line": 1172,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -441197,7 +441158,7 @@
           "kind": "def",
           "name": "receiveLegState",
           "full_name": "SeLe4n.Kernel.receiveLegState",
-          "line": 1186,
+          "line": 1181,
           "called": [
             "SeLe4n.Kernel.callerSyscallWord",
             "SeLe4n.Kernel.receiveReturnSchedContext",
@@ -441210,7 +441171,7 @@
           "kind": "def",
           "name": "receiveReturnContextAt?",
           "full_name": "SeLe4n.Kernel.receiveReturnContextAt?",
-          "line": 1192,
+          "line": 1187,
           "called": [
             "SeLe4n.Kernel.signalReturnContext?",
             "SeLe4n.Model.SystemState",
@@ -441223,7 +441184,7 @@
           "kind": "def",
           "name": "receiveReturnContext?",
           "full_name": "SeLe4n.Kernel.receiveReturnContext?",
-          "line": 1203,
+          "line": 1198,
           "called": [
             "SeLe4n.Kernel.callerSyscallWord",
             "SeLe4n.Kernel.receiveReturnContextAt?",
@@ -441237,7 +441198,7 @@
           "kind": "def",
           "name": "receiveReturnNotificationContext?",
           "full_name": "SeLe4n.Kernel.receiveReturnNotificationContext?",
-          "line": 1211,
+          "line": 1206,
           "called": [
             "SeLe4n.Kernel.callerSyscallWord",
             "SeLe4n.Kernel.notificationContext?",
@@ -441252,7 +441213,7 @@
           "kind": "theorem",
           "name": "receiveReturnNotificationContext?_of_receiveReturnContext?",
           "full_name": "SeLe4n.Kernel.receiveReturnNotificationContext?_of_receiveReturnContext?",
-          "line": 1221,
+          "line": 1216,
           "called": [
             "SeLe4n.Kernel.receiveReturnContext?",
             "SeLe4n.Kernel.receiveReturnContextAt?",
@@ -441267,7 +441228,7 @@
           "kind": "theorem",
           "name": "schedContextReturnLinks_scheduler_frame",
           "full_name": "SeLe4n.Kernel.schedContextReturnLinks_scheduler_frame",
-          "line": 1245,
+          "line": 1240,
           "called": [
             "SeLe4n.Kernel.markCandidacyGainFor_extract_frame",
             "SeLe4n.Kernel.markKeyChangeFor_extract_frame",
@@ -441284,7 +441245,7 @@
           "kind": "theorem",
           "name": "schedContextReturnPerform_scheduler_frame",
           "full_name": "SeLe4n.Kernel.schedContextReturnPerform_scheduler_frame",
-          "line": 1264,
+          "line": 1259,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment",
             "SeLe4n.Kernel.schedContextReturnLinks_scheduler_frame",
@@ -441299,7 +441260,7 @@
           "kind": "theorem",
           "name": "schedContextReturnPerform_replenishQueueOnCore_ne",
           "full_name": "SeLe4n.Kernel.schedContextReturnPerform_replenishQueueOnCore_ne",
-          "line": 1276,
+          "line": 1271,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishCores",
@@ -441321,7 +441282,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_scheduler_frame",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_scheduler_frame",
-          "line": 1295,
+          "line": 1290,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment",
             "SeLe4n.Kernel.receiveReturnSchedContext",
@@ -441336,7 +441297,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_queues",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_queues",
-          "line": 1305,
+          "line": 1300,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment_activeDomainOnCore",
@@ -441354,7 +441315,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContext_objects",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext_objects",
-          "line": 1320,
+          "line": 1315,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext",
             "SeLe4n.Kernel.maybeReturnSchedContext_induct",
@@ -441369,7 +441330,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContext_objects_invExt",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext_objects_invExt",
-          "line": 1336,
+          "line": 1331,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContext",
             "SeLe4n.Kernel.maybeReturnSchedContext_induct",
@@ -441384,7 +441345,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContext_scheduler_frame",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext_scheduler_frame",
-          "line": 1344,
+          "line": 1339,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment",
             "SeLe4n.Kernel.maybeReturnSchedContext",
@@ -441400,7 +441361,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContext_runSlots",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext_runSlots",
-          "line": 1356,
+          "line": 1351,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishment_activeDomainOnCore",
@@ -441422,7 +441383,7 @@
           "kind": "def",
           "name": "receiveReturnReplenishCoresAt",
           "full_name": "SeLe4n.Kernel.receiveReturnReplenishCoresAt",
-          "line": 1378,
+          "line": 1373,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishCores",
@@ -441435,7 +441396,7 @@
           "kind": "def",
           "name": "receiveReturnReplenishCores",
           "full_name": "SeLe4n.Kernel.receiveReturnReplenishCores",
-          "line": 1384,
+          "line": 1379,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.callerSyscallWord",
@@ -441449,7 +441410,7 @@
           "kind": "theorem",
           "name": "maybeReturnSchedContext_replenishQueueOnCore_ne",
           "full_name": "SeLe4n.Kernel.maybeReturnSchedContext_replenishQueueOnCore_ne",
-          "line": 1391,
+          "line": 1386,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishCores",
@@ -441473,7 +441434,7 @@
           "kind": "theorem",
           "name": "signalReturnContext?_purgeCores",
           "full_name": "SeLe4n.Kernel.signalReturnContext?_purgeCores",
-          "line": 1426,
+          "line": 1421,
           "called": [
             "SeLe4n.Kernel.SchedContextOps.purgeReplenishCores",
             "SeLe4n.Kernel.signalReturnContext?",
@@ -441487,7 +441448,7 @@
           "kind": "theorem",
           "name": "receiveLegState_objects_invExt",
           "full_name": "SeLe4n.Kernel.receiveLegState_objects_invExt",
-          "line": 1434,
+          "line": 1429,
           "called": [
             "SeLe4n.Kernel.receiveLegState",
             "SeLe4n.Kernel.receiveReturnSchedContext_objects_invExt",
@@ -441500,7 +441461,7 @@
           "kind": "theorem",
           "name": "receiveLegState_queues",
           "full_name": "SeLe4n.Kernel.receiveLegState_queues",
-          "line": 1440,
+          "line": 1435,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.callerSyscallWord",
@@ -441519,7 +441480,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_replenishQueueOnCore_ne",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_replenishQueueOnCore_ne",
-          "line": 1452,
+          "line": 1447,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.maybeReturnSchedContext_replenishQueueOnCore_ne",
@@ -441536,7 +441497,7 @@
           "kind": "theorem",
           "name": "receiveLegState_replenishQueueOnCore_ne",
           "full_name": "SeLe4n.Kernel.receiveLegState_replenishQueueOnCore_ne",
-          "line": 1475,
+          "line": 1470,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.receiveLegState",
@@ -441552,7 +441513,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_objects_eq_of_tcb",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_objects_eq_of_tcb",
-          "line": 1483,
+          "line": 1478,
           "called": [
             "SeLe4n.Kernel.receiveReturnSchedContext",
             "SeLe4n.Kernel.receiveReturnSchedContext_tcb_fwd",
@@ -441567,7 +441528,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_getEndpoint?",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_getEndpoint?",
-          "line": 1491,
+          "line": 1486,
           "called": [
             "SeLe4n.Kernel.receiveReturnSchedContext",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -441581,7 +441542,7 @@
           "kind": "def",
           "name": "receiveReturnSchedContextFast",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContextFast",
-          "line": 1501,
+          "line": 1496,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContextFast",
             "SeLe4n.Model.SystemState",
@@ -441592,7 +441553,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContextFast_eq",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContextFast_eq",
-          "line": 1512,
+          "line": 1507,
           "called": [
             "SeLe4n.Kernel.maybeReturnSchedContextFast",
             "SeLe4n.Kernel.maybeReturnSchedContextFast_eq",
@@ -553484,7 +553445,7 @@
     {
       "module": "SeLe4n.Model.Object.Types",
       "path": "SeLe4n/Model/Object/Types.lean",
-      "declaration_count": 721,
+      "declaration_count": 718,
       "declarations": [
         {
           "kind": "inductive",
@@ -557458,21 +557419,9 @@
         },
         {
           "kind": "def",
-          "name": "TCB.withQueuePPrev",
-          "full_name": "SeLe4n.Model.TCB.withQueuePPrev",
-          "line": 2866,
-          "called": [
-            "SeLe4n.Model.QueuePPrev",
-            "SeLe4n.Model.QueuePPrev.tagOf",
-            "SeLe4n.Model.QueuePPrev.threadOf",
-            "SeLe4n.Model.TCB"
-          ]
-        },
-        {
-          "kind": "def",
           "name": "TCB.queueNext",
           "full_name": "SeLe4n.Model.TCB.queueNext",
-          "line": 2871,
+          "line": 2865,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.ThreadId",
@@ -557483,7 +557432,7 @@
           "kind": "theorem",
           "name": "TCB.queuePrev_mk",
           "full_name": "SeLe4n.Model.TCB.queuePrev_mk",
-          "line": 2878,
+          "line": 2872,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -557494,7 +557443,7 @@
           "kind": "theorem",
           "name": "TCB.queuePPrev_mk",
           "full_name": "SeLe4n.Model.TCB.queuePPrev_mk",
-          "line": 2881,
+          "line": 2875,
           "called": [
             "SeLe4n.Model.QueuePPrev.ofTag",
             "SeLe4n.Model.TCB",
@@ -557505,7 +557454,7 @@
           "kind": "theorem",
           "name": "TCB.queueNext_mk",
           "full_name": "SeLe4n.Model.TCB.queueNext_mk",
-          "line": 2884,
+          "line": 2878,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -557516,7 +557465,7 @@
           "kind": "def",
           "name": "TCB.ntfnPrev",
           "full_name": "SeLe4n.Model.TCB.ntfnPrev",
-          "line": 2888,
+          "line": 2882,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.ThreadId",
@@ -557527,7 +557476,7 @@
           "kind": "def",
           "name": "TCB.ntfnNext",
           "full_name": "SeLe4n.Model.TCB.ntfnNext",
-          "line": 2892,
+          "line": 2886,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.ThreadId",
@@ -557538,7 +557487,7 @@
           "kind": "theorem",
           "name": "TCB.ntfnPrev_mk",
           "full_name": "SeLe4n.Model.TCB.ntfnPrev_mk",
-          "line": 2895,
+          "line": 2889,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnPrev",
@@ -557549,7 +557498,7 @@
           "kind": "theorem",
           "name": "TCB.ntfnNext_mk",
           "full_name": "SeLe4n.Model.TCB.ntfnNext_mk",
-          "line": 2898,
+          "line": 2892,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnNext",
@@ -557560,7 +557509,7 @@
           "kind": "theorem",
           "name": "TCB.ofLinkCode_ntfnPrevCode",
           "full_name": "SeLe4n.Model.TCB.ofLinkCode_ntfnPrevCode",
-          "line": 2901,
+          "line": 2895,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnPrev",
@@ -557571,7 +557520,7 @@
           "kind": "theorem",
           "name": "TCB.ofLinkCode_ntfnNextCode",
           "full_name": "SeLe4n.Model.TCB.ofLinkCode_ntfnNextCode",
-          "line": 2904,
+          "line": 2898,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnNext",
@@ -557582,7 +557531,7 @@
           "kind": "theorem",
           "name": "TCB.linkCode_ntfnPrev",
           "full_name": "SeLe4n.Model.TCB.linkCode_ntfnPrev",
-          "line": 2907,
+          "line": 2901,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnPrev",
@@ -557594,7 +557543,7 @@
           "kind": "theorem",
           "name": "TCB.linkCode_ntfnNext",
           "full_name": "SeLe4n.Model.TCB.linkCode_ntfnNext",
-          "line": 2911,
+          "line": 2905,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnNext",
@@ -557606,7 +557555,7 @@
           "kind": "theorem",
           "name": "TCB.ntfnPrev_ne_reserved",
           "full_name": "SeLe4n.Model.TCB.ntfnPrev_ne_reserved",
-          "line": 2915,
+          "line": 2909,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnPrev",
@@ -557617,7 +557566,7 @@
           "kind": "theorem",
           "name": "TCB.ntfnNext_ne_reserved",
           "full_name": "SeLe4n.Model.TCB.ntfnNext_ne_reserved",
-          "line": 2918,
+          "line": 2912,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnNext",
@@ -557628,7 +557577,7 @@
           "kind": "theorem",
           "name": "TCB.linkNorm_ntfnNext",
           "full_name": "SeLe4n.Model.TCB.linkNorm_ntfnNext",
-          "line": 2921,
+          "line": 2915,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ntfnNext",
@@ -557640,7 +557589,7 @@
           "kind": "def",
           "name": "TCB.replyWaiterPrev",
           "full_name": "SeLe4n.Model.TCB.replyWaiterPrev",
-          "line": 2927,
+          "line": 2921,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.ThreadId",
@@ -557651,7 +557600,7 @@
           "kind": "def",
           "name": "TCB.replyWaiterNext",
           "full_name": "SeLe4n.Model.TCB.replyWaiterNext",
-          "line": 2931,
+          "line": 2925,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.ThreadId",
@@ -557662,7 +557611,7 @@
           "kind": "def",
           "name": "TCB.replyWaitersHead",
           "full_name": "SeLe4n.Model.TCB.replyWaitersHead",
-          "line": 2935,
+          "line": 2929,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.ThreadId",
@@ -557673,7 +557622,7 @@
           "kind": "theorem",
           "name": "TCB.ofLinkCode_replyWaiterPrevCode",
           "full_name": "SeLe4n.Model.TCB.ofLinkCode_replyWaiterPrevCode",
-          "line": 2938,
+          "line": 2932,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyWaiterPrev",
@@ -557684,7 +557633,7 @@
           "kind": "theorem",
           "name": "TCB.linkCode_replyWaiterPrev",
           "full_name": "SeLe4n.Model.TCB.linkCode_replyWaiterPrev",
-          "line": 2941,
+          "line": 2935,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyWaiterPrev",
@@ -557696,7 +557645,7 @@
           "kind": "theorem",
           "name": "TCB.ofLinkCode_replyWaiterNextCode",
           "full_name": "SeLe4n.Model.TCB.ofLinkCode_replyWaiterNextCode",
-          "line": 2945,
+          "line": 2939,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyWaiterNext",
@@ -557707,7 +557656,7 @@
           "kind": "theorem",
           "name": "TCB.linkCode_replyWaiterNext",
           "full_name": "SeLe4n.Model.TCB.linkCode_replyWaiterNext",
-          "line": 2948,
+          "line": 2942,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyWaiterNext",
@@ -557719,7 +557668,7 @@
           "kind": "theorem",
           "name": "TCB.replyWaiterNext_ne_reserved",
           "full_name": "SeLe4n.Model.TCB.replyWaiterNext_ne_reserved",
-          "line": 2952,
+          "line": 2946,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyWaiterNext",
@@ -557730,7 +557679,7 @@
           "kind": "theorem",
           "name": "TCB.ofLinkCode_replyWaitersHeadCode",
           "full_name": "SeLe4n.Model.TCB.ofLinkCode_replyWaitersHeadCode",
-          "line": 2955,
+          "line": 2949,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyWaitersHead",
@@ -557741,7 +557690,7 @@
           "kind": "theorem",
           "name": "TCB.linkCode_replyWaitersHead",
           "full_name": "SeLe4n.Model.TCB.linkCode_replyWaitersHead",
-          "line": 2958,
+          "line": 2952,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyWaitersHead",
@@ -557753,7 +557702,7 @@
           "kind": "theorem",
           "name": "TCB.replyWaitersHead_ne_reserved",
           "full_name": "SeLe4n.Model.TCB.replyWaitersHead_ne_reserved",
-          "line": 2962,
+          "line": 2956,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.replyWaitersHead",
@@ -557764,7 +557713,7 @@
           "kind": "theorem",
           "name": "TCB.ofLinkCode_queuePrevCode",
           "full_name": "SeLe4n.Model.TCB.ofLinkCode_queuePrevCode",
-          "line": 2965,
+          "line": 2959,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -557775,7 +557724,7 @@
           "kind": "theorem",
           "name": "TCB.ofTag_queuePPrevTag",
           "full_name": "SeLe4n.Model.TCB.ofTag_queuePPrevTag",
-          "line": 2968,
+          "line": 2962,
           "called": [
             "SeLe4n.Model.QueuePPrev.ofTag",
             "SeLe4n.Model.TCB",
@@ -557786,7 +557735,7 @@
           "kind": "theorem",
           "name": "TCB.ofLinkCode_queueNextCode",
           "full_name": "SeLe4n.Model.TCB.ofLinkCode_queueNextCode",
-          "line": 2971,
+          "line": 2965,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -557797,7 +557746,7 @@
           "kind": "theorem",
           "name": "TCB.linkCode_queuePrev",
           "full_name": "SeLe4n.Model.TCB.linkCode_queuePrev",
-          "line": 2974,
+          "line": 2968,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -557809,7 +557758,7 @@
           "kind": "theorem",
           "name": "TCB.tagOf_queuePPrev",
           "full_name": "SeLe4n.Model.TCB.tagOf_queuePPrev",
-          "line": 2978,
+          "line": 2972,
           "called": [
             "SeLe4n.Model.QueuePPrev.tagOf",
             "SeLe4n.Model.QueuePPrev.tagOf_ofTag",
@@ -557821,7 +557770,7 @@
           "kind": "theorem",
           "name": "TCB.threadOf_queuePPrev",
           "full_name": "SeLe4n.Model.TCB.threadOf_queuePPrev",
-          "line": 2982,
+          "line": 2976,
           "called": [
             "SeLe4n.Model.QueuePPrev.threadOf",
             "SeLe4n.Model.QueuePPrev.threadOf_ofTag",
@@ -557831,35 +557780,9 @@
         },
         {
           "kind": "theorem",
-          "name": "TCB.withQueuePPrev_queuePPrev",
-          "full_name": "SeLe4n.Model.TCB.withQueuePPrev_queuePPrev",
-          "line": 2986,
-          "called": [
-            "SeLe4n.Model.QueuePPrev",
-            "SeLe4n.Model.QueuePPrev.ofTag_tagOf",
-            "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.queuePPrev",
-            "SeLe4n.Model.TCB.withQueuePPrev"
-          ]
-        },
-        {
-          "kind": "theorem",
-          "name": "TCB.withQueuePPrev_self",
-          "full_name": "SeLe4n.Model.TCB.withQueuePPrev_self",
-          "line": 2990,
-          "called": [
-            "SeLe4n.Model.TCB",
-            "SeLe4n.Model.TCB.queuePPrev",
-            "SeLe4n.Model.TCB.tagOf_queuePPrev",
-            "SeLe4n.Model.TCB.threadOf_queuePPrev",
-            "SeLe4n.Model.TCB.withQueuePPrev"
-          ]
-        },
-        {
-          "kind": "theorem",
           "name": "TCB.linkCode_queueNext",
           "full_name": "SeLe4n.Model.TCB.linkCode_queueNext",
-          "line": 2993,
+          "line": 2980,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -557871,7 +557794,7 @@
           "kind": "theorem",
           "name": "TCB.queuePrev_ne_reserved",
           "full_name": "SeLe4n.Model.TCB.queuePrev_ne_reserved",
-          "line": 2997,
+          "line": 2984,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -557882,7 +557805,7 @@
           "kind": "theorem",
           "name": "TCB.queueNext_ne_reserved",
           "full_name": "SeLe4n.Model.TCB.queueNext_ne_reserved",
-          "line": 3000,
+          "line": 2987,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -557893,7 +557816,7 @@
           "kind": "theorem",
           "name": "TCB.linkNorm_queuePrev",
           "full_name": "SeLe4n.Model.TCB.linkNorm_queuePrev",
-          "line": 3003,
+          "line": 2990,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -557905,7 +557828,7 @@
           "kind": "theorem",
           "name": "TCB.linkNorm_queueNext",
           "full_name": "SeLe4n.Model.TCB.linkNorm_queueNext",
-          "line": 3007,
+          "line": 2994,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -557917,7 +557840,7 @@
           "kind": "theorem",
           "name": "TCB.queuePrevCode_eq",
           "full_name": "SeLe4n.Model.TCB.queuePrevCode_eq",
-          "line": 3011,
+          "line": 2998,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -557929,7 +557852,7 @@
           "kind": "theorem",
           "name": "TCB.queuePPrevTag_eq",
           "full_name": "SeLe4n.Model.TCB.queuePPrevTag_eq",
-          "line": 3015,
+          "line": 3002,
           "called": [
             "SeLe4n.Model.QueuePPrev.tagOf",
             "SeLe4n.Model.QueuePPrev.tagOf_ofTag",
@@ -557941,7 +557864,7 @@
           "kind": "theorem",
           "name": "TCB.queueNextCode_eq",
           "full_name": "SeLe4n.Model.TCB.queueNextCode_eq",
-          "line": 3019,
+          "line": 3006,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -557953,7 +557876,7 @@
           "kind": "def",
           "name": "queueUnlinkPredecessor",
           "full_name": "SeLe4n.Model.queueUnlinkPredecessor",
-          "line": 3031,
+          "line": 3018,
           "called": [
             "SeLe4n.Model.TCB"
           ]
@@ -557962,7 +557885,7 @@
           "kind": "def",
           "name": "queueUnlinkSuccessor",
           "full_name": "SeLe4n.Model.queueUnlinkSuccessor",
-          "line": 3054,
+          "line": 3041,
           "called": [
             "SeLe4n.Model.QueuePPrev.threadOf",
             "SeLe4n.Model.TCB",
@@ -557973,7 +557896,7 @@
           "kind": "def",
           "name": "TCB.withQueueNextCode",
           "full_name": "SeLe4n.Model.TCB.withQueueNextCode",
-          "line": 3061,
+          "line": 3048,
           "called": [
             "SeLe4n.Model.TCB"
           ]
@@ -557982,7 +557905,7 @@
           "kind": "def",
           "name": "TCB.withQueuePrevCodes",
           "full_name": "SeLe4n.Model.TCB.withQueuePrevCodes",
-          "line": 3066,
+          "line": 3053,
           "called": [
             "SeLe4n.Model.QueuePPrevTag",
             "SeLe4n.Model.TCB"
@@ -557992,7 +557915,7 @@
           "kind": "def",
           "name": "queueUnlinkPredecessorImpl",
           "full_name": "SeLe4n.Model.queueUnlinkPredecessorImpl",
-          "line": 3079,
+          "line": 3066,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.withQueueNextCode"
@@ -558002,7 +557925,7 @@
           "kind": "theorem",
           "name": "queueUnlinkPredecessor_eq_impl",
           "full_name": "SeLe4n.Model.queueUnlinkPredecessor_eq_impl",
-          "line": 3082,
+          "line": 3069,
           "called": [
             "SeLe4n.Model.queueUnlinkPredecessor",
             "SeLe4n.Model.queueUnlinkPredecessorImpl"
@@ -558012,7 +557935,7 @@
           "kind": "def",
           "name": "queueUnlinkSuccessorImpl",
           "full_name": "SeLe4n.Model.queueUnlinkSuccessorImpl",
-          "line": 3088,
+          "line": 3075,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.withQueuePrevCodes"
@@ -558022,7 +557945,7 @@
           "kind": "theorem",
           "name": "queueUnlinkSuccessor_eq_impl",
           "full_name": "SeLe4n.Model.queueUnlinkSuccessor_eq_impl",
-          "line": 3091,
+          "line": 3078,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrev",
@@ -558035,7 +557958,7 @@
           "kind": "def",
           "name": "TCB.queuePPrevAgreesWithPrev",
           "full_name": "SeLe4n.Model.TCB.queuePPrevAgreesWithPrev",
-          "line": 3163,
+          "line": 3150,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrev",
@@ -558046,7 +557969,7 @@
           "kind": "theorem",
           "name": "TCB.queuePPrevAgreesWithPrev_of_pprev_none",
           "full_name": "SeLe4n.Model.TCB.queuePPrevAgreesWithPrev_of_pprev_none",
-          "line": 3176,
+          "line": 3163,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrev",
@@ -558058,7 +557981,7 @@
           "kind": "theorem",
           "name": "TCB.queuePPrevAgreesWithPrev_of_pairEq",
           "full_name": "SeLe4n.Model.TCB.queuePPrevAgreesWithPrev_of_pairEq",
-          "line": 3186,
+          "line": 3173,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrev",
@@ -558070,7 +557993,7 @@
           "kind": "theorem",
           "name": "queueUnlinkSuccessor_queuePPrev",
           "full_name": "SeLe4n.Model.queueUnlinkSuccessor_queuePPrev",
-          "line": 3194,
+          "line": 3181,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrev",
@@ -558081,7 +558004,7 @@
           "kind": "theorem",
           "name": "TCB.queuePPrevAgreesWithPrev_queueUnlinkSuccessor",
           "full_name": "SeLe4n.Model.TCB.queuePPrevAgreesWithPrev_queueUnlinkSuccessor",
-          "line": 3203,
+          "line": 3190,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrevAgreesWithPrev",
@@ -558094,7 +558017,7 @@
           "kind": "theorem",
           "name": "TCB.queuePPrevAgreesWithPrev_queueUnlinkPredecessor",
           "full_name": "SeLe4n.Model.TCB.queuePPrevAgreesWithPrev_queueUnlinkPredecessor",
-          "line": 3211,
+          "line": 3198,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrevAgreesWithPrev",
@@ -558106,7 +558029,7 @@
           "kind": "def",
           "name": "queueSpliceNeighbors?",
           "full_name": "SeLe4n.Model.queueSpliceNeighbors?",
-          "line": 3228,
+          "line": 3215,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -558118,7 +558041,7 @@
           "kind": "def",
           "name": "TCB.withCSpaceRoot",
           "full_name": "SeLe4n.Model.TCB.withCSpaceRoot",
-          "line": 3233,
+          "line": 3220,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.cspaceRootRights",
@@ -558130,7 +558053,7 @@
           "kind": "def",
           "name": "TCB.withVSpaceRoot",
           "full_name": "SeLe4n.Model.TCB.withVSpaceRoot",
-          "line": 3237,
+          "line": 3224,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.spaceCellOf",
@@ -558142,7 +558065,7 @@
           "kind": "theorem",
           "name": "TCB.withCSpaceRoot_cspaceRoot",
           "full_name": "SeLe4n.Model.TCB.withCSpaceRoot_cspaceRoot",
-          "line": 3243,
+          "line": 3230,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.cspaceRoot",
@@ -558155,7 +558078,7 @@
           "kind": "theorem",
           "name": "TCB.withCSpaceRoot_vspaceRoot",
           "full_name": "SeLe4n.Model.TCB.withCSpaceRoot_vspaceRoot",
-          "line": 3247,
+          "line": 3234,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.vspaceRoot",
@@ -558167,7 +558090,7 @@
           "kind": "theorem",
           "name": "TCB.withVSpaceRoot_vspaceRoot",
           "full_name": "SeLe4n.Model.TCB.withVSpaceRoot_vspaceRoot",
-          "line": 3251,
+          "line": 3238,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.spaceCellObject_spaceCellOf",
@@ -558180,7 +558103,7 @@
           "kind": "theorem",
           "name": "TCB.withVSpaceRoot_cspaceRoot",
           "full_name": "SeLe4n.Model.TCB.withVSpaceRoot_cspaceRoot",
-          "line": 3255,
+          "line": 3242,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.cspaceRoot",
@@ -558192,7 +558115,7 @@
           "kind": "instance",
           "name": "instBEqTCB",
           "full_name": "SeLe4n.Model.instBEqTCB",
-          "line": 3262,
+          "line": 3249,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.boundNotification",
@@ -558210,7 +558133,7 @@
           "kind": "def",
           "name": "TCB.isRunnable",
           "full_name": "SeLe4n.Model.TCB.isRunnable",
-          "line": 3316,
+          "line": 3303,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState"
@@ -558220,7 +558143,7 @@
           "kind": "def",
           "name": "TCB.boostedPriority",
           "full_name": "SeLe4n.Model.TCB.boostedPriority",
-          "line": 3341,
+          "line": 3328,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.pipBoost",
@@ -558232,7 +558155,7 @@
           "kind": "def",
           "name": "TCB.blockingServer?",
           "full_name": "SeLe4n.Model.TCB.blockingServer?",
-          "line": 3354,
+          "line": 3341,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
@@ -558243,7 +558166,7 @@
           "kind": "theorem",
           "name": "TCB.blockingServer?_eq",
           "full_name": "SeLe4n.Model.TCB.blockingServer?_eq",
-          "line": 3365,
+          "line": 3352,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.blockingServer?",
@@ -558254,7 +558177,7 @@
           "kind": "def",
           "name": "TCB.blockingServerShared?",
           "full_name": "SeLe4n.Model.TCB.blockingServerShared?",
-          "line": 3374,
+          "line": 3361,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
@@ -558265,7 +558188,7 @@
           "kind": "theorem",
           "name": "TCB.blockingServer?_eq_impl",
           "full_name": "SeLe4n.Model.TCB.blockingServer?_eq_impl",
-          "line": 3379,
+          "line": 3366,
           "called": [
             "SeLe4n.Model.TCB.blockingServer?",
             "SeLe4n.Model.TCB.blockingServerShared?",
@@ -558276,7 +558199,7 @@
           "kind": "theorem",
           "name": "TCB.boostedPriority_eq",
           "full_name": "SeLe4n.Model.TCB.boostedPriority_eq",
-          "line": 3387,
+          "line": 3374,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.boostedPriority",
@@ -558288,7 +558211,7 @@
           "kind": "theorem",
           "name": "TCB.blockingServer?_congr",
           "full_name": "SeLe4n.Model.TCB.blockingServer?_congr",
-          "line": 3397,
+          "line": 3384,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.blockingServer?",
@@ -558300,7 +558223,7 @@
           "kind": "def",
           "name": "ThreadIpcState.serverForgotten",
           "full_name": "SeLe4n.Model.ThreadIpcState.serverForgotten",
-          "line": 3407,
+          "line": 3394,
           "called": [
             "SeLe4n.Model.ThreadIpcState"
           ]
@@ -558309,7 +558232,7 @@
           "kind": "theorem",
           "name": "ThreadIpcState.eq_or_replies_of_serverForgotten",
           "full_name": "SeLe4n.Model.ThreadIpcState.eq_or_replies_of_serverForgotten",
-          "line": 3413,
+          "line": 3400,
           "called": [
             "SeLe4n.Model.ThreadIpcState",
             "SeLe4n.Model.ThreadIpcState.serverForgotten"
@@ -558319,7 +558242,7 @@
           "kind": "def",
           "name": "TCB.serverForgotten",
           "full_name": "SeLe4n.Model.TCB.serverForgotten",
-          "line": 3432,
+          "line": 3419,
           "called": [
             "SeLe4n.Model.TCB"
           ]
@@ -558328,7 +558251,7 @@
           "kind": "theorem",
           "name": "TCB.serverForgotten_ipcState",
           "full_name": "SeLe4n.Model.TCB.serverForgotten_ipcState",
-          "line": 3436,
+          "line": 3423,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
@@ -558339,7 +558262,7 @@
           "kind": "theorem",
           "name": "TCB.serverForgotten_ipcState_of",
           "full_name": "SeLe4n.Model.TCB.serverForgotten_ipcState_of",
-          "line": 3441,
+          "line": 3428,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
@@ -558354,7 +558277,7 @@
           "kind": "theorem",
           "name": "TCB.serverForgotten_ipcState_forgotten",
           "full_name": "SeLe4n.Model.TCB.serverForgotten_ipcState_forgotten",
-          "line": 3449,
+          "line": 3436,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
@@ -558369,7 +558292,7 @@
           "kind": "theorem",
           "name": "TCB.serverForgotten_blockingServer",
           "full_name": "SeLe4n.Model.TCB.serverForgotten_blockingServer",
-          "line": 3455,
+          "line": 3442,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.blockingServer?",
@@ -558380,7 +558303,7 @@
           "kind": "theorem",
           "name": "TCB.boostedPriority_congr",
           "full_name": "SeLe4n.Model.TCB.boostedPriority_congr",
-          "line": 3458,
+          "line": 3445,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.boostedPriority",
@@ -558392,7 +558315,7 @@
           "kind": "def",
           "name": "tcbNtfnLinkRewrite",
           "full_name": "SeLe4n.Model.tcbNtfnLinkRewrite",
-          "line": 3468,
+          "line": 3455,
           "called": [
             "SeLe4n.Model.TCB"
           ]
@@ -558401,7 +558324,7 @@
           "kind": "theorem",
           "name": "tcbNtfnLinkRewrite.refl",
           "full_name": "SeLe4n.Model.tcbNtfnLinkRewrite.refl",
-          "line": 3471,
+          "line": 3458,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.tcbNtfnLinkRewrite"
@@ -558411,7 +558334,7 @@
           "kind": "theorem",
           "name": "tcbNtfnLinkRewrite.trans",
           "full_name": "SeLe4n.Model.tcbNtfnLinkRewrite.trans",
-          "line": 3474,
+          "line": 3461,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.tcbNtfnLinkRewrite"
@@ -558421,7 +558344,7 @@
           "kind": "def",
           "name": "TCB.restoredToReady",
           "full_name": "SeLe4n.Model.TCB.restoredToReady",
-          "line": 3512,
+          "line": 3499,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.setIpcState",
@@ -558432,7 +558355,7 @@
           "kind": "theorem",
           "name": "TCB.restoredToReady_eq",
           "full_name": "SeLe4n.Model.TCB.restoredToReady_eq",
-          "line": 3524,
+          "line": 3511,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.restoredToReady",
@@ -558444,7 +558367,7 @@
           "kind": "def",
           "name": "TCB.restartPc",
           "full_name": "SeLe4n.Model.TCB.restartPc",
-          "line": 3540,
+          "line": 3527,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.faultWords",
@@ -558456,7 +558379,7 @@
           "kind": "def",
           "name": "TCB.restartState",
           "full_name": "SeLe4n.Model.TCB.restartState",
-          "line": 3547,
+          "line": 3534,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.ThreadState"
@@ -558466,7 +558389,7 @@
           "kind": "theorem",
           "name": "TCB.restartState_ne_inactive_iff",
           "full_name": "SeLe4n.Model.TCB.restartState_ne_inactive_iff",
-          "line": 3551,
+          "line": 3538,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.restartState"
@@ -558476,7 +558399,7 @@
           "kind": "def",
           "name": "TCB.restoredToRestart",
           "full_name": "SeLe4n.Model.TCB.restoredToRestart",
-          "line": 3568,
+          "line": 3555,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.restartPc",
@@ -558488,7 +558411,7 @@
           "kind": "theorem",
           "name": "TCB.restoredToRestart_ipcState",
           "full_name": "SeLe4n.Model.TCB.restoredToRestart_ipcState",
-          "line": 3577,
+          "line": 3564,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.ipcState",
@@ -558499,7 +558422,7 @@
           "kind": "def",
           "name": "TCB.inactiveAfterCall",
           "full_name": "SeLe4n.Model.TCB.inactiveAfterCall",
-          "line": 3603,
+          "line": 3590,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.restartPc",
@@ -558510,7 +558433,7 @@
           "kind": "theorem",
           "name": "TCB.inactiveAfterCall_threadState",
           "full_name": "SeLe4n.Model.TCB.inactiveAfterCall_threadState",
-          "line": 3609,
+          "line": 3596,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.inactiveAfterCall"
@@ -558520,7 +558443,7 @@
           "kind": "theorem",
           "name": "TCB.inactiveAfterCall_true_pc",
           "full_name": "SeLe4n.Model.TCB.inactiveAfterCall_true_pc",
-          "line": 3613,
+          "line": 3600,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.inactiveAfterCall",
@@ -558532,7 +558455,7 @@
           "kind": "theorem",
           "name": "TCB.inactiveAfterCall_false",
           "full_name": "SeLe4n.Model.TCB.inactiveAfterCall_false",
-          "line": 3617,
+          "line": 3604,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.inactiveAfterCall"
@@ -558542,7 +558465,7 @@
           "kind": "theorem",
           "name": "TCB.ext",
           "full_name": "SeLe4n.Model.TCB.ext",
-          "line": 3625,
+          "line": 3612,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Model.TCB",
@@ -558574,7 +558497,7 @@
           "kind": "theorem",
           "name": "TCB.with_spaceSpare",
           "full_name": "SeLe4n.Model.TCB.with_spaceSpare",
-          "line": 3720,
+          "line": 3707,
           "called": [
             "SeLe4n.Model.SpareCells",
             "SeLe4n.Model.TCB"
@@ -558584,7 +558507,7 @@
           "kind": "structure",
           "name": "IntrusiveQueue",
           "full_name": "SeLe4n.Model.IntrusiveQueue",
-          "line": 3727,
+          "line": 3714,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -558593,7 +558516,7 @@
           "kind": "def",
           "name": "IntrusiveQueue.linkNorm",
           "full_name": "SeLe4n.Model.IntrusiveQueue.linkNorm",
-          "line": 3734,
+          "line": 3721,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.ThreadId.linkNorm"
@@ -558603,7 +558526,7 @@
           "kind": "def",
           "name": "queueRemoveBoundary",
           "full_name": "SeLe4n.Model.queueRemoveBoundary",
-          "line": 3775,
+          "line": 3762,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558616,7 +558539,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_head_ne_reserved",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_head_ne_reserved",
-          "line": 3782,
+          "line": 3769,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558628,7 +558551,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_tail_ne_reserved",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_tail_ne_reserved",
-          "line": 3787,
+          "line": 3774,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558640,7 +558563,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_head_of_head",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_head_of_head",
-          "line": 3793,
+          "line": 3780,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558653,7 +558576,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_head_of_not_head",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_head_of_not_head",
-          "line": 3798,
+          "line": 3785,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558665,7 +558588,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_tail_of_tail",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_tail_of_tail",
-          "line": 3804,
+          "line": 3791,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558678,7 +558601,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_tail_of_not_tail",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_tail_of_not_tail",
-          "line": 3809,
+          "line": 3796,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558690,7 +558613,7 @@
           "kind": "def",
           "name": "tcbWithQueueLinks",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks",
-          "line": 3843,
+          "line": 3830,
           "called": [
             "SeLe4n.Model.QueuePPrev",
             "SeLe4n.Model.QueuePPrev.tagOf",
@@ -558704,7 +558627,7 @@
           "kind": "theorem",
           "name": "tcbWithQueueLinks_queuePrev",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks_queuePrev",
-          "line": 3854,
+          "line": 3841,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -558716,7 +558639,7 @@
           "kind": "theorem",
           "name": "tcbWithQueueLinks_queuePrev_norm",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks_queuePrev_norm",
-          "line": 3860,
+          "line": 3847,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -558728,7 +558651,7 @@
           "kind": "theorem",
           "name": "tcbWithQueueLinks_queuePPrev",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks_queuePPrev",
-          "line": 3863,
+          "line": 3850,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrev",
@@ -558739,7 +558662,7 @@
           "kind": "theorem",
           "name": "tcbWithQueueLinks_queueNext",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks_queueNext",
-          "line": 3868,
+          "line": 3855,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -558751,7 +558674,7 @@
           "kind": "theorem",
           "name": "tcbWithQueueLinks_queueNext_norm",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks_queueNext_norm",
-          "line": 3874,
+          "line": 3861,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -558763,7 +558686,7 @@
           "kind": "theorem",
           "name": "tcbWithQueueLinks_queueNext_eq_some",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks_queueNext_eq_some",
-          "line": 3878,
+          "line": 3865,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -558776,7 +558699,7 @@
           "kind": "theorem",
           "name": "tcbWithQueueLinks_queuePrev_eq_some",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks_queuePrev_eq_some",
-          "line": 3884,
+          "line": 3871,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePrev",
@@ -558789,7 +558712,7 @@
           "kind": "def",
           "name": "queueLinkPairAgrees",
           "full_name": "SeLe4n.Model.queueLinkPairAgrees",
-          "line": 3906,
+          "line": 3893,
           "called": [
             "SeLe4n.Model.QueuePPrev",
             "SeLe4n.ThreadId"
@@ -558799,7 +558722,7 @@
           "kind": "theorem",
           "name": "queueLinkPairAgrees_none",
           "full_name": "SeLe4n.Model.queueLinkPairAgrees_none",
-          "line": 3913,
+          "line": 3900,
           "called": [
             "SeLe4n.Model.queueLinkPairAgrees"
           ]
@@ -558808,7 +558731,7 @@
           "kind": "theorem",
           "name": "queueLinkPairAgrees_endpointHead",
           "full_name": "SeLe4n.Model.queueLinkPairAgrees_endpointHead",
-          "line": 3916,
+          "line": 3903,
           "called": [
             "SeLe4n.Model.queueLinkPairAgrees"
           ]
@@ -558817,7 +558740,7 @@
           "kind": "theorem",
           "name": "queueLinkPairAgrees_tcbNext",
           "full_name": "SeLe4n.Model.queueLinkPairAgrees_tcbNext",
-          "line": 3919,
+          "line": 3906,
           "called": [
             "SeLe4n.Model.queueLinkPairAgrees",
             "SeLe4n.ThreadId"
@@ -558827,7 +558750,7 @@
           "kind": "instance",
           "name": "queueLinkPairAgrees_decidable",
           "full_name": "SeLe4n.Model.queueLinkPairAgrees_decidable",
-          "line": 3926,
+          "line": 3913,
           "called": [
             "SeLe4n.Model.QueuePPrev",
             "SeLe4n.Model.queueLinkPairAgrees",
@@ -558838,7 +558761,7 @@
           "kind": "theorem",
           "name": "queueLinkPairAgrees_of_tcb",
           "full_name": "SeLe4n.Model.queueLinkPairAgrees_of_tcb",
-          "line": 3940,
+          "line": 3927,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queuePPrev",
@@ -558851,7 +558774,7 @@
           "kind": "theorem",
           "name": "tcbWithQueueLinks_queuePPrevAgreesWithPrev",
           "full_name": "SeLe4n.Model.tcbWithQueueLinks_queuePPrevAgreesWithPrev",
-          "line": 3953,
+          "line": 3940,
           "called": [
             "SeLe4n.Model.QueuePPrev",
             "SeLe4n.Model.QueuePPrev.ofTag_tagOf",
@@ -558869,7 +558792,7 @@
           "kind": "def",
           "name": "queuePPrevHeadPositionAgrees",
           "full_name": "SeLe4n.Model.queuePPrevHeadPositionAgrees",
-          "line": 3975,
+          "line": 3962,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.QueuePPrev",
@@ -558880,7 +558803,7 @@
           "kind": "def",
           "name": "queueTailPairAgrees",
           "full_name": "SeLe4n.Model.queueTailPairAgrees",
-          "line": 4001,
+          "line": 3988,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558892,7 +558815,7 @@
           "kind": "theorem",
           "name": "queueTailPairAgrees_iff",
           "full_name": "SeLe4n.Model.queueTailPairAgrees_iff",
-          "line": 4005,
+          "line": 3992,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558905,7 +558828,7 @@
           "kind": "theorem",
           "name": "queueTailPairAgrees_tail_of_no_next",
           "full_name": "SeLe4n.Model.queueTailPairAgrees_tail_of_no_next",
-          "line": 4014,
+          "line": 4001,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558919,7 +558842,7 @@
           "kind": "theorem",
           "name": "queueTailPairAgrees_tail_ne_of_next",
           "full_name": "SeLe4n.Model.queueTailPairAgrees_tail_ne_of_next",
-          "line": 4022,
+          "line": 4009,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558933,7 +558856,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_headLast",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_headLast",
-          "line": 4039,
+          "line": 4026,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558949,7 +558872,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_headMore",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_headMore",
-          "line": 4048,
+          "line": 4035,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558964,7 +558887,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_midLast",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_midLast",
-          "line": 4056,
+          "line": 4043,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558980,7 +558903,7 @@
           "kind": "theorem",
           "name": "queueRemoveBoundary_midMore",
           "full_name": "SeLe4n.Model.queueRemoveBoundary_midMore",
-          "line": 4064,
+          "line": 4051,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.TCB",
@@ -558995,7 +558918,7 @@
           "kind": "def",
           "name": "dualQueueRemovalGuard",
           "full_name": "SeLe4n.Model.dualQueueRemovalGuard",
-          "line": 4078,
+          "line": 4065,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.QueuePPrev",
@@ -559009,7 +558932,7 @@
           "kind": "theorem",
           "name": "dualQueueRemovalGuard_eq_position_and_pair",
           "full_name": "SeLe4n.Model.dualQueueRemovalGuard_eq_position_and_pair",
-          "line": 4095,
+          "line": 4082,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.QueuePPrev",
@@ -559026,7 +558949,7 @@
           "kind": "def",
           "name": "queueBoundariesEmpty",
           "full_name": "SeLe4n.Model.queueBoundariesEmpty",
-          "line": 4115,
+          "line": 4102,
           "called": [
             "SeLe4n.Model.IntrusiveQueue"
           ]
@@ -559035,7 +558958,7 @@
           "kind": "theorem",
           "name": "queueBoundariesEmpty_eq",
           "full_name": "SeLe4n.Model.queueBoundariesEmpty_eq",
-          "line": 4118,
+          "line": 4105,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.queueBoundariesEmpty"
@@ -559045,7 +558968,7 @@
           "kind": "def",
           "name": "dualQueueRemovalEnabled",
           "full_name": "SeLe4n.Model.dualQueueRemovalEnabled",
-          "line": 4129,
+          "line": 4116,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.QueuePPrev",
@@ -559059,7 +558982,7 @@
           "kind": "theorem",
           "name": "dualQueueRemovalEnabled_eq",
           "full_name": "SeLe4n.Model.dualQueueRemovalEnabled_eq",
-          "line": 4133,
+          "line": 4120,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.QueuePPrev",
@@ -559073,7 +558996,7 @@
           "kind": "theorem",
           "name": "dualQueueRemovalEnabled_guard",
           "full_name": "SeLe4n.Model.dualQueueRemovalEnabled_guard",
-          "line": 4139,
+          "line": 4126,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.QueuePPrev",
@@ -559087,7 +559010,7 @@
           "kind": "theorem",
           "name": "dualQueueRemovalEnabled_boundaries",
           "full_name": "SeLe4n.Model.dualQueueRemovalEnabled_boundaries",
-          "line": 4147,
+          "line": 4134,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.QueuePPrev",
@@ -559101,7 +559024,7 @@
           "kind": "def",
           "name": "queuePredecessorNamesSuccessor",
           "full_name": "SeLe4n.Model.queuePredecessorNamesSuccessor",
-          "line": 4158,
+          "line": 4145,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -559112,7 +559035,7 @@
           "kind": "theorem",
           "name": "queuePredecessorNamesSuccessor_eq",
           "full_name": "SeLe4n.Model.queuePredecessorNamesSuccessor_eq",
-          "line": 4161,
+          "line": 4148,
           "called": [
             "SeLe4n.Model.TCB",
             "SeLe4n.Model.TCB.queueNext",
@@ -559124,7 +559047,7 @@
           "kind": "theorem",
           "name": "dualQueueRemovalGuard_tail_half",
           "full_name": "SeLe4n.Model.dualQueueRemovalGuard_tail_half",
-          "line": 4166,
+          "line": 4153,
           "called": [
             "SeLe4n.Model.IntrusiveQueue",
             "SeLe4n.Model.QueuePPrev",
@@ -559138,7 +559061,7 @@
           "kind": "theorem",
           "name": "dualQueueRemovalGuard_pair_half",
           "full_name": "SeLe4n.Model.dualQueueRemovalGuard_pair_half",
-          "line": 4175,
+          "line": 4162,
           "called": [
             "SeLe4n.Model.QueuePPrev",
             "SeLe4n.Model.TCB",
@@ -559153,7 +559076,7 @@
           "kind": "structure",
           "name": "EndpointService",
           "full_name": "SeLe4n.Model.EndpointService",
-          "line": 4191,
+          "line": 4178,
           "called": [
             "SeLe4n.ASID",
             "SeLe4n.Badge",
@@ -559168,7 +559091,7 @@
           "kind": "instance",
           "name": "instInhabitedEndpointService",
           "full_name": "SeLe4n.Model.instInhabitedEndpointService",
-          "line": 4208,
+          "line": 4195,
           "called": [
             "SeLe4n.Model.EndpointService"
           ]
@@ -559177,7 +559100,7 @@
           "kind": "structure",
           "name": "Endpoint",
           "full_name": "SeLe4n.Model.Endpoint",
-          "line": 4221,
+          "line": 4208,
           "called": [
             "SeLe4n.ASID",
             "SeLe4n.Badge",
@@ -559192,7 +559115,7 @@
           "kind": "def",
           "name": "Endpoint.sendQ",
           "full_name": "SeLe4n.Model.Endpoint.sendQ",
-          "line": 4278,
+          "line": 4265,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.IntrusiveQueue",
@@ -559203,7 +559126,7 @@
           "kind": "def",
           "name": "Endpoint.receiveQ",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ",
-          "line": 4283,
+          "line": 4270,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.IntrusiveQueue",
@@ -559214,7 +559137,7 @@
           "kind": "def",
           "name": "Endpoint.withSendQ",
           "full_name": "SeLe4n.Model.Endpoint.withSendQ",
-          "line": 4288,
+          "line": 4275,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.IntrusiveQueue",
@@ -559225,7 +559148,7 @@
           "kind": "def",
           "name": "Endpoint.withReceiveQ",
           "full_name": "SeLe4n.Model.Endpoint.withReceiveQ",
-          "line": 4293,
+          "line": 4280,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.IntrusiveQueue",
@@ -559236,7 +559159,7 @@
           "kind": "def",
           "name": "Endpoint.ofQueues",
           "full_name": "SeLe4n.Model.Endpoint.ofQueues",
-          "line": 4298,
+          "line": 4285,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.IntrusiveQueue",
@@ -559247,7 +559170,7 @@
           "kind": "def",
           "name": "Endpoint.service",
           "full_name": "SeLe4n.Model.Endpoint.service",
-          "line": 4305,
+          "line": 4292,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.EndpointService"
@@ -559257,7 +559180,7 @@
           "kind": "def",
           "name": "Endpoint.withService",
           "full_name": "SeLe4n.Model.Endpoint.withService",
-          "line": 4316,
+          "line": 4303,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.EndpointService"
@@ -559267,7 +559190,7 @@
           "kind": "theorem",
           "name": "service_registered",
           "full_name": "SeLe4n.Model.Endpoint.service_registered",
-          "line": 4328,
+          "line": 4315,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.service",
@@ -559278,7 +559201,7 @@
           "kind": "theorem",
           "name": "service_withService",
           "full_name": "SeLe4n.Model.Endpoint.service_withService",
-          "line": 4331,
+          "line": 4318,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.service",
@@ -559290,7 +559213,7 @@
           "kind": "theorem",
           "name": "serviceRegistered_withService",
           "full_name": "SeLe4n.Model.Endpoint.serviceRegistered_withService",
-          "line": 4334,
+          "line": 4321,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.withService",
@@ -559301,7 +559224,7 @@
           "kind": "theorem",
           "name": "sendQ_withService",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_withService",
-          "line": 4337,
+          "line": 4324,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559313,7 +559236,7 @@
           "kind": "theorem",
           "name": "receiveQ_withService",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_withService",
-          "line": 4340,
+          "line": 4327,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559325,7 +559248,7 @@
           "kind": "theorem",
           "name": "withService_withService",
           "full_name": "SeLe4n.Model.Endpoint.withService_withService",
-          "line": 4343,
+          "line": 4330,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.withService",
@@ -559336,7 +559259,7 @@
           "kind": "theorem",
           "name": "sendQ_withSendQ",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_withSendQ",
-          "line": 4346,
+          "line": 4333,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559349,7 +559272,7 @@
           "kind": "theorem",
           "name": "sendQ_head_withSendQ",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_head_withSendQ",
-          "line": 4354,
+          "line": 4341,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559362,7 +559285,7 @@
           "kind": "theorem",
           "name": "sendQ_tail_withSendQ",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_tail_withSendQ",
-          "line": 4360,
+          "line": 4347,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559375,7 +559298,7 @@
           "kind": "theorem",
           "name": "receiveQ_head_withReceiveQ",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_head_withReceiveQ",
-          "line": 4366,
+          "line": 4353,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559388,7 +559311,7 @@
           "kind": "theorem",
           "name": "receiveQ_tail_withReceiveQ",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_tail_withReceiveQ",
-          "line": 4372,
+          "line": 4359,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559401,7 +559324,7 @@
           "kind": "theorem",
           "name": "sendQ_withSendQ_norm",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_withSendQ_norm",
-          "line": 4377,
+          "line": 4364,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559414,7 +559337,7 @@
           "kind": "theorem",
           "name": "receiveQ_withSendQ",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_withSendQ",
-          "line": 4380,
+          "line": 4367,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559426,7 +559349,7 @@
           "kind": "theorem",
           "name": "sendQ_withReceiveQ",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_withReceiveQ",
-          "line": 4383,
+          "line": 4370,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559438,7 +559361,7 @@
           "kind": "theorem",
           "name": "receiveQ_withReceiveQ",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_withReceiveQ",
-          "line": 4386,
+          "line": 4373,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559451,7 +559374,7 @@
           "kind": "theorem",
           "name": "receiveQ_withReceiveQ_norm",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_withReceiveQ_norm",
-          "line": 4393,
+          "line": 4380,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559464,7 +559387,7 @@
           "kind": "theorem",
           "name": "sendQ_ofQueues",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_ofQueues",
-          "line": 4396,
+          "line": 4383,
           "called": [
             "SeLe4n.Model.Endpoint.ofQueues",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559476,7 +559399,7 @@
           "kind": "theorem",
           "name": "receiveQ_ofQueues",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_ofQueues",
-          "line": 4401,
+          "line": 4388,
           "called": [
             "SeLe4n.Model.Endpoint.ofQueues",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559488,7 +559411,7 @@
           "kind": "theorem",
           "name": "sendQ_head_ne_reserved",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_head_ne_reserved",
-          "line": 4406,
+          "line": 4393,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559500,7 +559423,7 @@
           "kind": "theorem",
           "name": "sendQ_tail_ne_reserved",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_tail_ne_reserved",
-          "line": 4409,
+          "line": 4396,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559512,7 +559435,7 @@
           "kind": "theorem",
           "name": "receiveQ_head_ne_reserved",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_head_ne_reserved",
-          "line": 4412,
+          "line": 4399,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559524,7 +559447,7 @@
           "kind": "theorem",
           "name": "receiveQ_tail_ne_reserved",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_tail_ne_reserved",
-          "line": 4415,
+          "line": 4402,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559536,7 +559459,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_sendHeadCode",
           "full_name": "SeLe4n.Model.Endpoint.ofLinkCode_sendHeadCode",
-          "line": 4419,
+          "line": 4406,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559548,7 +559471,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_recvHeadCode",
           "full_name": "SeLe4n.Model.Endpoint.ofLinkCode_recvHeadCode",
-          "line": 4423,
+          "line": 4410,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559560,7 +559483,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_recvTailCode",
           "full_name": "SeLe4n.Model.Endpoint.ofLinkCode_recvTailCode",
-          "line": 4427,
+          "line": 4414,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559572,7 +559495,7 @@
           "kind": "theorem",
           "name": "withReceiveQ_head",
           "full_name": "SeLe4n.Model.Endpoint.withReceiveQ_head",
-          "line": 4431,
+          "line": 4418,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559587,7 +559510,7 @@
           "kind": "theorem",
           "name": "withReceiveQ_tail",
           "full_name": "SeLe4n.Model.Endpoint.withReceiveQ_tail",
-          "line": 4437,
+          "line": 4424,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559602,7 +559525,7 @@
           "kind": "theorem",
           "name": "withSendQ_head",
           "full_name": "SeLe4n.Model.Endpoint.withSendQ_head",
-          "line": 4443,
+          "line": 4430,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559617,7 +559540,7 @@
           "kind": "theorem",
           "name": "withSendQ_tail",
           "full_name": "SeLe4n.Model.Endpoint.withSendQ_tail",
-          "line": 4449,
+          "line": 4436,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ",
@@ -559632,7 +559555,7 @@
           "kind": "theorem",
           "name": "sendQ_default",
           "full_name": "SeLe4n.Model.Endpoint.sendQ_default",
-          "line": 4454,
+          "line": 4441,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.sendQ"
@@ -559642,7 +559565,7 @@
           "kind": "theorem",
           "name": "receiveQ_default",
           "full_name": "SeLe4n.Model.Endpoint.receiveQ_default",
-          "line": 4456,
+          "line": 4443,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ"
@@ -559652,7 +559575,7 @@
           "kind": "theorem",
           "name": "ext_queues",
           "full_name": "SeLe4n.Model.Endpoint.ext_queues",
-          "line": 4460,
+          "line": 4447,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.receiveQ",
@@ -559668,7 +559591,7 @@
           "kind": "theorem",
           "name": "ext_queues_iff",
           "full_name": "SeLe4n.Model.Endpoint.ext_queues_iff",
-          "line": 4473,
+          "line": 4460,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.ext_queues",
@@ -559681,7 +559604,7 @@
           "kind": "theorem",
           "name": "withSendQ_sendQ",
           "full_name": "SeLe4n.Model.Endpoint.withSendQ_sendQ",
-          "line": 4477,
+          "line": 4464,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.ext_queues",
@@ -559693,7 +559616,7 @@
           "kind": "theorem",
           "name": "withReceiveQ_receiveQ",
           "full_name": "SeLe4n.Model.Endpoint.withReceiveQ_receiveQ",
-          "line": 4480,
+          "line": 4467,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.ext_queues",
@@ -559705,7 +559628,7 @@
           "kind": "theorem",
           "name": "withService_service",
           "full_name": "SeLe4n.Model.Endpoint.withService_service",
-          "line": 4483,
+          "line": 4470,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.service",
@@ -559716,7 +559639,7 @@
           "kind": "theorem",
           "name": "service_withSendQ",
           "full_name": "SeLe4n.Model.Endpoint.service_withSendQ",
-          "line": 4485,
+          "line": 4472,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.service",
@@ -559728,7 +559651,7 @@
           "kind": "theorem",
           "name": "service_withReceiveQ",
           "full_name": "SeLe4n.Model.Endpoint.service_withReceiveQ",
-          "line": 4488,
+          "line": 4475,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.service",
@@ -559740,7 +559663,7 @@
           "kind": "theorem",
           "name": "serviceRegistered_withSendQ",
           "full_name": "SeLe4n.Model.Endpoint.serviceRegistered_withSendQ",
-          "line": 4491,
+          "line": 4478,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.withSendQ",
@@ -559751,7 +559674,7 @@
           "kind": "theorem",
           "name": "serviceRegistered_withReceiveQ",
           "full_name": "SeLe4n.Model.Endpoint.serviceRegistered_withReceiveQ",
-          "line": 4494,
+          "line": 4481,
           "called": [
             "SeLe4n.Model.Endpoint",
             "SeLe4n.Model.Endpoint.withReceiveQ",
@@ -559762,14 +559685,14 @@
           "kind": "inductive",
           "name": "NotificationState",
           "full_name": "SeLe4n.Model.NotificationState",
-          "line": 4499,
+          "line": 4486,
           "called": []
         },
         {
           "kind": "structure",
           "name": "Notification",
           "full_name": "SeLe4n.Model.Notification",
-          "line": 4516,
+          "line": 4503,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.zero",
@@ -559780,7 +559703,7 @@
           "kind": "def",
           "name": "Notification.schedContext",
           "full_name": "SeLe4n.Model.Notification.schedContext",
-          "line": 4591,
+          "line": 4578,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.SchedContextId",
@@ -559791,7 +559714,7 @@
           "kind": "def",
           "name": "Notification.taintWords",
           "full_name": "SeLe4n.Model.Notification.taintWords",
-          "line": 4596,
+          "line": 4583,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Model.Notification"
@@ -559801,7 +559724,7 @@
           "kind": "def",
           "name": "Notification.withTaintWords",
           "full_name": "SeLe4n.Model.Notification.withTaintWords",
-          "line": 4602,
+          "line": 4589,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Model.Notification"
@@ -559811,7 +559734,7 @@
           "kind": "theorem",
           "name": "Notification.taintWords_withTaintWords",
           "full_name": "SeLe4n.Model.Notification.taintWords_withTaintWords",
-          "line": 4609,
+          "line": 4596,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Model.Notification",
@@ -559823,7 +559746,7 @@
           "kind": "theorem",
           "name": "Notification.withTaintWords_taintWords",
           "full_name": "SeLe4n.Model.Notification.withTaintWords_taintWords",
-          "line": 4612,
+          "line": 4599,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.taintWords",
@@ -559834,7 +559757,7 @@
           "kind": "def",
           "name": "Notification.boundTCB",
           "full_name": "SeLe4n.Model.Notification.boundTCB",
-          "line": 4618,
+          "line": 4605,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.ThreadId",
@@ -559845,7 +559768,7 @@
           "kind": "def",
           "name": "Notification.pendingBadge",
           "full_name": "SeLe4n.Model.Notification.pendingBadge",
-          "line": 4624,
+          "line": 4611,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Model.Notification"
@@ -559855,7 +559778,7 @@
           "kind": "theorem",
           "name": "Notification.pendingBadge_mk",
           "full_name": "SeLe4n.Model.Notification.pendingBadge_mk",
-          "line": 4627,
+          "line": 4614,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.pendingBadge"
@@ -559865,7 +559788,7 @@
           "kind": "theorem",
           "name": "Notification.pendingBadge_mk_true",
           "full_name": "SeLe4n.Model.Notification.pendingBadge_mk_true",
-          "line": 4630,
+          "line": 4617,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.pendingBadge"
@@ -559875,7 +559798,7 @@
           "kind": "theorem",
           "name": "Notification.pendingBadge_mk_false",
           "full_name": "SeLe4n.Model.Notification.pendingBadge_mk_false",
-          "line": 4633,
+          "line": 4620,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.pendingBadge"
@@ -559885,7 +559808,7 @@
           "kind": "def",
           "name": "Notification.waitHead",
           "full_name": "SeLe4n.Model.Notification.waitHead",
-          "line": 4637,
+          "line": 4624,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.ThreadId",
@@ -559896,7 +559819,7 @@
           "kind": "def",
           "name": "Notification.waitTail",
           "full_name": "SeLe4n.Model.Notification.waitTail",
-          "line": 4641,
+          "line": 4628,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.ThreadId",
@@ -559907,7 +559830,7 @@
           "kind": "theorem",
           "name": "Notification.waitHead_mk",
           "full_name": "SeLe4n.Model.Notification.waitHead_mk",
-          "line": 4644,
+          "line": 4631,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitHead",
@@ -559919,7 +559842,7 @@
           "kind": "theorem",
           "name": "Notification.waitTail_mk",
           "full_name": "SeLe4n.Model.Notification.waitTail_mk",
-          "line": 4647,
+          "line": 4634,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitTail",
@@ -559931,7 +559854,7 @@
           "kind": "theorem",
           "name": "Notification.ofLinkCode_waitHeadCode",
           "full_name": "SeLe4n.Model.Notification.ofLinkCode_waitHeadCode",
-          "line": 4650,
+          "line": 4637,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitHead",
@@ -559942,7 +559865,7 @@
           "kind": "theorem",
           "name": "Notification.ofLinkCode_waitTailCode",
           "full_name": "SeLe4n.Model.Notification.ofLinkCode_waitTailCode",
-          "line": 4653,
+          "line": 4640,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitTail",
@@ -559953,7 +559876,7 @@
           "kind": "theorem",
           "name": "Notification.linkCode_waitHead",
           "full_name": "SeLe4n.Model.Notification.linkCode_waitHead",
-          "line": 4656,
+          "line": 4643,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitHead",
@@ -559965,7 +559888,7 @@
           "kind": "theorem",
           "name": "Notification.linkCode_waitTail",
           "full_name": "SeLe4n.Model.Notification.linkCode_waitTail",
-          "line": 4660,
+          "line": 4647,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitTail",
@@ -559977,7 +559900,7 @@
           "kind": "theorem",
           "name": "Notification.waitHead_ne_reserved",
           "full_name": "SeLe4n.Model.Notification.waitHead_ne_reserved",
-          "line": 4664,
+          "line": 4651,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitHead",
@@ -559988,7 +559911,7 @@
           "kind": "theorem",
           "name": "Notification.waitTail_ne_reserved",
           "full_name": "SeLe4n.Model.Notification.waitTail_ne_reserved",
-          "line": 4667,
+          "line": 4654,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitTail",
@@ -559999,7 +559922,7 @@
           "kind": "def",
           "name": "Notification.queueEnds",
           "full_name": "SeLe4n.Model.Notification.queueEnds",
-          "line": 4673,
+          "line": 4660,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitHead",
@@ -560011,7 +559934,7 @@
           "kind": "theorem",
           "name": "Notification.mem_queueEnds",
           "full_name": "SeLe4n.Model.Notification.mem_queueEnds",
-          "line": 4676,
+          "line": 4663,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.queueEnds",
@@ -560024,7 +559947,7 @@
           "kind": "def",
           "name": "Notification.withHeadPopped",
           "full_name": "SeLe4n.Model.Notification.withHeadPopped",
-          "line": 4685,
+          "line": 4672,
           "called": [
             "SeLe4n.Badge.zero",
             "SeLe4n.Model.Notification",
@@ -560036,7 +559959,7 @@
           "kind": "def",
           "name": "Notification.withHeadPoppedCode",
           "full_name": "SeLe4n.Model.Notification.withHeadPoppedCode",
-          "line": 4697,
+          "line": 4684,
           "called": [
             "SeLe4n.Badge.zero",
             "SeLe4n.Model.Notification"
@@ -560046,7 +559969,7 @@
           "kind": "theorem",
           "name": "Notification.withHeadPopped_eq_code",
           "full_name": "SeLe4n.Model.Notification.withHeadPopped_eq_code",
-          "line": 4706,
+          "line": 4693,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.withHeadPopped",
@@ -560059,7 +559982,7 @@
           "kind": "def",
           "name": "Notification.withWaiterAppended",
           "full_name": "SeLe4n.Model.Notification.withWaiterAppended",
-          "line": 4712,
+          "line": 4699,
           "called": [
             "SeLe4n.Badge.zero",
             "SeLe4n.Model.Notification",
@@ -560070,7 +559993,7 @@
           "kind": "theorem",
           "name": "Notification.withHeadPopped_waitHead",
           "full_name": "SeLe4n.Model.Notification.withHeadPopped_waitHead",
-          "line": 4720,
+          "line": 4707,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitHead",
@@ -560083,7 +560006,7 @@
           "kind": "theorem",
           "name": "linkCode_ne_zero_iff",
           "full_name": "SeLe4n.Model.linkCode_ne_zero_iff",
-          "line": 4725,
+          "line": 4712,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
@@ -560095,7 +560018,7 @@
           "kind": "theorem",
           "name": "Notification.withHeadPopped_waitTail",
           "full_name": "SeLe4n.Model.Notification.withHeadPopped_waitTail",
-          "line": 4729,
+          "line": 4716,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitTail",
@@ -560110,7 +560033,7 @@
           "kind": "theorem",
           "name": "Notification.withHeadPopped_state",
           "full_name": "SeLe4n.Model.Notification.withHeadPopped_state",
-          "line": 4737,
+          "line": 4724,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.withHeadPopped",
@@ -560123,7 +560046,7 @@
           "kind": "theorem",
           "name": "Notification.withHeadPopped_pendingBadge",
           "full_name": "SeLe4n.Model.Notification.withHeadPopped_pendingBadge",
-          "line": 4743,
+          "line": 4730,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.pendingBadge",
@@ -560135,7 +560058,7 @@
           "kind": "theorem",
           "name": "Notification.withHeadPopped_boundTCB",
           "full_name": "SeLe4n.Model.Notification.withHeadPopped_boundTCB",
-          "line": 4746,
+          "line": 4733,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.boundTCB",
@@ -560147,7 +560070,7 @@
           "kind": "theorem",
           "name": "Notification.withWaiterAppended_waitHead",
           "full_name": "SeLe4n.Model.Notification.withWaiterAppended_waitHead",
-          "line": 4749,
+          "line": 4736,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitHead",
@@ -560160,7 +560083,7 @@
           "kind": "theorem",
           "name": "Notification.withWaiterAppended_waitTail",
           "full_name": "SeLe4n.Model.Notification.withWaiterAppended_waitTail",
-          "line": 4759,
+          "line": 4746,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.waitTail",
@@ -560173,7 +560096,7 @@
           "kind": "theorem",
           "name": "Notification.withWaiterAppended_state",
           "full_name": "SeLe4n.Model.Notification.withWaiterAppended_state",
-          "line": 4766,
+          "line": 4753,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.withWaiterAppended",
@@ -560184,7 +560107,7 @@
           "kind": "theorem",
           "name": "Notification.withWaiterAppended_pendingBadge",
           "full_name": "SeLe4n.Model.Notification.withWaiterAppended_pendingBadge",
-          "line": 4769,
+          "line": 4756,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.pendingBadge",
@@ -560196,7 +560119,7 @@
           "kind": "theorem",
           "name": "Notification.withWaiterAppended_boundTCB",
           "full_name": "SeLe4n.Model.Notification.withWaiterAppended_boundTCB",
-          "line": 4772,
+          "line": 4759,
           "called": [
             "SeLe4n.Model.Notification",
             "SeLe4n.Model.Notification.boundTCB",
@@ -560208,7 +560131,7 @@
           "kind": "def",
           "name": "slotArrayGet",
           "full_name": "SeLe4n.Model.slotArrayGet",
-          "line": 4778,
+          "line": 4765,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Slot",
@@ -560219,7 +560142,7 @@
           "kind": "def",
           "name": "slotListGet",
           "full_name": "SeLe4n.Model.slotListGet",
-          "line": 4785,
+          "line": 4772,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Slot"
@@ -560229,7 +560152,7 @@
           "kind": "theorem",
           "name": "slotListGet_nil",
           "full_name": "SeLe4n.Model.slotListGet_nil",
-          "line": 4789,
+          "line": 4776,
           "called": [
             "SeLe4n.Model.slotListGet",
             "SeLe4n.Slot"
@@ -560239,7 +560162,7 @@
           "kind": "theorem",
           "name": "slotListGet_of_bounded",
           "full_name": "SeLe4n.Model.slotListGet_of_bounded",
-          "line": 4793,
+          "line": 4780,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.slotListGet",
@@ -560251,7 +560174,7 @@
           "kind": "def",
           "name": "slotArrayOf",
           "full_name": "SeLe4n.Model.slotArrayOf",
-          "line": 4813,
+          "line": 4800,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.slotListGet",
@@ -560263,7 +560186,7 @@
           "kind": "theorem",
           "name": "slotArrayOf_size",
           "full_name": "SeLe4n.Model.slotArrayOf_size",
-          "line": 4817,
+          "line": 4804,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.slotArrayOf",
@@ -560274,7 +560197,7 @@
           "kind": "theorem",
           "name": "slotArrayGet_slotArrayOf",
           "full_name": "SeLe4n.Model.slotArrayGet_slotArrayOf",
-          "line": 4823,
+          "line": 4810,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.slotArrayGet",
@@ -560289,7 +560212,7 @@
           "kind": "theorem",
           "name": "slotArrayGet_set",
           "full_name": "SeLe4n.Model.slotArrayGet_set",
-          "line": 4832,
+          "line": 4819,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.slotArrayGet",
@@ -560301,7 +560224,7 @@
           "kind": "theorem",
           "name": "slotArrayGet_setIfInBounds",
           "full_name": "SeLe4n.Model.slotArrayGet_setIfInBounds",
-          "line": 4840,
+          "line": 4827,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.slotArrayGet",
@@ -560313,7 +560236,7 @@
           "kind": "theorem",
           "name": "slotArrayGet_mapIdx",
           "full_name": "SeLe4n.Model.slotArrayGet_mapIdx",
-          "line": 4851,
+          "line": 4838,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.slotArrayGet",
@@ -560325,7 +560248,7 @@
           "kind": "structure",
           "name": "CNode",
           "full_name": "SeLe4n.Model.CNode",
-          "line": 4873,
+          "line": 4860,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.SlotOccupancy.Encodes",
@@ -560337,7 +560260,7 @@
           "kind": "def",
           "name": "CNode.slots",
           "full_name": "SeLe4n.Model.CNode.slots",
-          "line": 4903,
+          "line": 4890,
           "called": [
             "SeLe4n.GhostMap",
             "SeLe4n.Model.CNode",
@@ -560350,7 +560273,7 @@
           "kind": "theorem",
           "name": "CNode.slots_agree",
           "full_name": "SeLe4n.Model.CNode.slots_agree",
-          "line": 4907,
+          "line": 4894,
           "called": [
             "SeLe4n.Model.CNode",
             "SeLe4n.Model.CNode.slots",
@@ -560362,7 +560285,7 @@
           "kind": "def",
           "name": "spareCellsFor",
           "full_name": "SeLe4n.Model.spareCellsFor",
-          "line": 4913,
+          "line": 4900,
           "called": [
             "SeLe4n.Model.AccessRightSet.empty",
             "SeLe4n.Model.Capability"
@@ -560372,7 +560295,7 @@
           "kind": "def",
           "name": "CNode.ofSlots",
           "full_name": "SeLe4n.Model.CNode.ofSlots",
-          "line": 4920,
+          "line": 4907,
           "called": [
             "SeLe4n.Model.CNode",
             "SeLe4n.Model.Capability",
@@ -560391,7 +560314,7 @@
           "kind": "theorem",
           "name": "CNode.ofSlots_radixWidth",
           "full_name": "SeLe4n.Model.CNode.ofSlots_radixWidth",
-          "line": 4935,
+          "line": 4922,
           "called": [
             "SeLe4n.Model.CNode",
             "SeLe4n.Model.CNode.ofSlots",
@@ -560403,7 +560326,7 @@
           "kind": "theorem",
           "name": "CNode.slots_ofSlots",
           "full_name": "SeLe4n.Model.CNode.slots_ofSlots",
-          "line": 4940,
+          "line": 4927,
           "called": [
             "SeLe4n.Model.CNode.ofSlots",
             "SeLe4n.Model.CNode.slots",
@@ -560418,14 +560341,14 @@
           "kind": "def",
           "name": "maxCSpaceDepth",
           "full_name": "SeLe4n.Model.maxCSpaceDepth",
-          "line": 4946,
+          "line": 4933,
           "called": []
         },
         {
           "kind": "structure",
           "name": "UntypedChild",
           "full_name": "SeLe4n.Model.UntypedChild",
-          "line": 4951,
+          "line": 4938,
           "called": [
             "SeLe4n.ObjId"
           ]
@@ -560434,7 +560357,7 @@
           "kind": "structure",
           "name": "UntypedObject",
           "full_name": "SeLe4n.Model.UntypedObject",
-          "line": 4972,
+          "line": 4959,
           "called": [
             "SeLe4n.Model.UntypedChild",
             "SeLe4n.ObjId",
@@ -560445,7 +560368,7 @@
           "kind": "def",
           "name": "canAllocate",
           "full_name": "SeLe4n.Model.UntypedObject.canAllocate",
-          "line": 5006,
+          "line": 4993,
           "called": [
             "SeLe4n.Model.UntypedObject"
           ]
@@ -560454,7 +560377,7 @@
           "kind": "def",
           "name": "allocate",
           "full_name": "SeLe4n.Model.UntypedObject.allocate",
-          "line": 5018,
+          "line": 5005,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.canAllocate",
@@ -560465,7 +560388,7 @@
           "kind": "def",
           "name": "allocateChecked",
           "full_name": "SeLe4n.Model.UntypedObject.allocateChecked",
-          "line": 5038,
+          "line": 5025,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560476,7 +560399,7 @@
           "kind": "theorem",
           "name": "allocateChecked_eq_allocate",
           "full_name": "SeLe4n.Model.UntypedObject.allocateChecked_eq_allocate",
-          "line": 5045,
+          "line": 5032,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560488,7 +560411,7 @@
           "kind": "def",
           "name": "freeIndexValid",
           "full_name": "SeLe4n.Model.UntypedObject.freeIndexValid",
-          "line": 5050,
+          "line": 5037,
           "called": [
             "SeLe4n.Model.UntypedObject"
           ]
@@ -560497,7 +560420,7 @@
           "kind": "def",
           "name": "childrenBelow",
           "full_name": "SeLe4n.Model.UntypedObject.childrenBelow",
-          "line": 5055,
+          "line": 5042,
           "called": [
             "SeLe4n.Model.UntypedObject"
           ]
@@ -560506,7 +560429,7 @@
           "kind": "def",
           "name": "childrenNonOverlap",
           "full_name": "SeLe4n.Model.UntypedObject.childrenNonOverlap",
-          "line": 5059,
+          "line": 5046,
           "called": [
             "SeLe4n.Model.UntypedObject"
           ]
@@ -560515,7 +560438,7 @@
           "kind": "def",
           "name": "childrenUniqueIds",
           "full_name": "SeLe4n.Model.UntypedObject.childrenUniqueIds",
-          "line": 5064,
+          "line": 5051,
           "called": [
             "SeLe4n.Model.UntypedObject"
           ]
@@ -560524,7 +560447,7 @@
           "kind": "def",
           "name": "wellFormed",
           "full_name": "SeLe4n.Model.UntypedObject.wellFormed",
-          "line": 5071,
+          "line": 5058,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.childrenBelow",
@@ -560536,7 +560459,7 @@
           "kind": "theorem",
           "name": "empty_childrenBelow",
           "full_name": "SeLe4n.Model.UntypedObject.empty_childrenBelow",
-          "line": 5074,
+          "line": 5061,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.childrenBelow",
@@ -560547,7 +560470,7 @@
           "kind": "theorem",
           "name": "empty_childrenNonOverlap",
           "full_name": "SeLe4n.Model.UntypedObject.empty_childrenNonOverlap",
-          "line": 5080,
+          "line": 5067,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.childrenNonOverlap",
@@ -560558,7 +560481,7 @@
           "kind": "theorem",
           "name": "empty_childrenUniqueIds",
           "full_name": "SeLe4n.Model.UntypedObject.empty_childrenUniqueIds",
-          "line": 5086,
+          "line": 5073,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.childrenUniqueIds",
@@ -560569,7 +560492,7 @@
           "kind": "theorem",
           "name": "empty_wellFormed",
           "full_name": "SeLe4n.Model.UntypedObject.empty_wellFormed",
-          "line": 5092,
+          "line": 5079,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.empty_childrenBelow",
@@ -560583,7 +560506,7 @@
           "kind": "theorem",
           "name": "canAllocate_implies_fits",
           "full_name": "SeLe4n.Model.UntypedObject.canAllocate_implies_fits",
-          "line": 5099,
+          "line": 5086,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.canAllocate"
@@ -560593,7 +560516,7 @@
           "kind": "theorem",
           "name": "allocate_some_iff",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_some_iff",
-          "line": 5106,
+          "line": 5093,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560605,7 +560528,7 @@
           "kind": "theorem",
           "name": "allocate_offset_eq",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_offset_eq",
-          "line": 5125,
+          "line": 5112,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560617,7 +560540,7 @@
           "kind": "theorem",
           "name": "allocate_freeIndexValid",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_freeIndexValid",
-          "line": 5132,
+          "line": 5119,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560631,7 +560554,7 @@
           "kind": "theorem",
           "name": "allocate_preserves_region",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_preserves_region",
-          "line": 5142,
+          "line": 5129,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560643,7 +560566,7 @@
           "kind": "theorem",
           "name": "allocate_children_extends",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_children_extends",
-          "line": 5154,
+          "line": 5141,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560655,7 +560578,7 @@
           "kind": "theorem",
           "name": "allocate_children_new",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_children_new",
-          "line": 5166,
+          "line": 5153,
           "called": [
             "SeLe4n.Model.UntypedChild",
             "SeLe4n.Model.UntypedObject",
@@ -560668,7 +560591,7 @@
           "kind": "theorem",
           "name": "allocate_children_eq",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_children_eq",
-          "line": 5178,
+          "line": 5165,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560680,7 +560603,7 @@
           "kind": "theorem",
           "name": "allocate_child_fits_parent",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_child_fits_parent",
-          "line": 5192,
+          "line": 5179,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560693,7 +560616,7 @@
           "kind": "theorem",
           "name": "childrenBelow_mono",
           "full_name": "SeLe4n.Model.UntypedObject.childrenBelow_mono",
-          "line": 5205,
+          "line": 5192,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.childrenBelow"
@@ -560703,7 +560626,7 @@
           "kind": "theorem",
           "name": "allocate_preserves_childrenBelow",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_preserves_childrenBelow",
-          "line": 5213,
+          "line": 5200,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560716,7 +560639,7 @@
           "kind": "theorem",
           "name": "allocate_preserves_childrenBelow_full",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_preserves_childrenBelow_full",
-          "line": 5229,
+          "line": 5216,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560730,7 +560653,7 @@
           "kind": "theorem",
           "name": "allocate_preserves_childrenNonOverlap",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_preserves_childrenNonOverlap",
-          "line": 5248,
+          "line": 5235,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560744,7 +560667,7 @@
           "kind": "theorem",
           "name": "allocate_preserves_childrenUniqueIds",
           "full_name": "SeLe4n.Model.UntypedObject.allocate_preserves_childrenUniqueIds",
-          "line": 5270,
+          "line": 5257,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.allocate",
@@ -560757,7 +560680,7 @@
           "kind": "def",
           "name": "UntypedObjectValid",
           "full_name": "SeLe4n.Model.UntypedObjectValid",
-          "line": 5306,
+          "line": 5293,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.wellFormed"
@@ -560767,7 +560690,7 @@
           "kind": "def",
           "name": "toUntyped",
           "full_name": "SeLe4n.Model.UntypedObjectValid.toUntyped",
-          "line": 5311,
+          "line": 5298,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObjectValid"
@@ -560777,7 +560700,7 @@
           "kind": "def",
           "name": "empty",
           "full_name": "SeLe4n.Model.UntypedObjectValid.empty",
-          "line": 5315,
+          "line": 5302,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.empty_wellFormed",
@@ -560789,7 +560712,7 @@
           "kind": "instance",
           "name": "instCoeHeadUntypedObjectValidUntypedObject",
           "full_name": "SeLe4n.Model.instCoeHeadUntypedObjectValidUntypedObject",
-          "line": 5322,
+          "line": 5309,
           "called": [
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObjectValid",
@@ -560800,14 +560723,14 @@
           "kind": "inductive",
           "name": "SyscallId",
           "full_name": "SeLe4n.Model.SyscallId",
-          "line": 5331,
+          "line": 5318,
           "called": []
         },
         {
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.Model.SyscallId.toNat",
-          "line": 5422,
+          "line": 5409,
           "called": [
             "SeLe4n.Model.SyscallId"
           ]
@@ -560816,28 +560739,28 @@
           "kind": "def",
           "name": "count",
           "full_name": "SeLe4n.Model.SyscallId.count",
-          "line": 5473,
+          "line": 5460,
           "called": []
         },
         {
           "kind": "def",
           "name": "encodingBound",
           "full_name": "SeLe4n.Model.SyscallId.encodingBound",
-          "line": 5477,
+          "line": 5464,
           "called": []
         },
         {
           "kind": "def",
           "name": "retiredNumbers",
           "full_name": "SeLe4n.Model.SyscallId.retiredNumbers",
-          "line": 5484,
+          "line": 5471,
           "called": []
         },
         {
           "kind": "def",
           "name": "ofNat?",
           "full_name": "SeLe4n.Model.SyscallId.ofNat?",
-          "line": 5488,
+          "line": 5475,
           "called": [
             "SeLe4n.Model.SyscallId"
           ]
@@ -560846,7 +560769,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.Model.SyscallId.instToString",
-          "line": 5539,
+          "line": 5526,
           "called": [
             "SeLe4n.Model.SyscallId"
           ]
@@ -560855,7 +560778,7 @@
           "kind": "def",
           "name": "all",
           "full_name": "SeLe4n.Model.SyscallId.all",
-          "line": 5594,
+          "line": 5581,
           "called": [
             "SeLe4n.Model.SyscallId"
           ]
@@ -560864,7 +560787,7 @@
           "kind": "theorem",
           "name": "all_length",
           "full_name": "SeLe4n.Model.SyscallId.all_length",
-          "line": 5614,
+          "line": 5601,
           "called": [
             "SeLe4n.Model.SyscallId.all",
             "SeLe4n.Model.SyscallId.count"
@@ -560874,7 +560797,7 @@
           "kind": "theorem",
           "name": "all_complete",
           "full_name": "SeLe4n.Model.SyscallId.all_complete",
-          "line": 5617,
+          "line": 5604,
           "called": [
             "SeLe4n.Model.SyscallId",
             "SeLe4n.Model.SyscallId.all"
@@ -560884,7 +560807,7 @@
           "kind": "theorem",
           "name": "ofNat_toNat",
           "full_name": "SeLe4n.Model.SyscallId.ofNat_toNat",
-          "line": 5621,
+          "line": 5608,
           "called": [
             "SeLe4n.Model.SyscallId",
             "SeLe4n.Model.SyscallId.ofNat?",
@@ -560895,7 +560818,7 @@
           "kind": "theorem",
           "name": "toNat_ofNat",
           "full_name": "SeLe4n.Model.SyscallId.toNat_ofNat",
-          "line": 5633,
+          "line": 5620,
           "called": [
             "SeLe4n.Model.SyscallId",
             "SeLe4n.Model.SyscallId.ofNat?",
@@ -560906,7 +560829,7 @@
           "kind": "theorem",
           "name": "toNat_injective",
           "full_name": "SeLe4n.Model.SyscallId.toNat_injective",
-          "line": 5648,
+          "line": 5635,
           "called": [
             "SeLe4n.Model.SyscallId",
             "SeLe4n.Model.SyscallId.ofNat_toNat",
@@ -560917,7 +560840,7 @@
           "kind": "theorem",
           "name": "ofNat?_isSome_iff",
           "full_name": "SeLe4n.Model.SyscallId.ofNat?_isSome_iff",
-          "line": 5657,
+          "line": 5644,
           "called": [
             "SeLe4n.Model.SyscallId.encodingBound",
             "SeLe4n.Model.SyscallId.ofNat?",
@@ -560928,7 +560851,7 @@
           "kind": "theorem",
           "name": "ofNat?_retired",
           "full_name": "SeLe4n.Model.SyscallId.ofNat?_retired",
-          "line": 5670,
+          "line": 5657,
           "called": [
             "SeLe4n.Model.SyscallId.ofNat?"
           ]
@@ -560937,14 +560860,14 @@
           "kind": "inductive",
           "name": "Syscall",
           "full_name": "SeLe4n.Model.Syscall",
-          "line": 5680,
+          "line": 5667,
           "called": []
         },
         {
           "kind": "def",
           "name": "number",
           "full_name": "SeLe4n.Model.Syscall.number",
-          "line": 5698,
+          "line": 5685,
           "called": [
             "SeLe4n.Model.Syscall"
           ]
@@ -560953,7 +560876,7 @@
           "kind": "def",
           "name": "ofNumber?",
           "full_name": "SeLe4n.Model.Syscall.ofNumber?",
-          "line": 5712,
+          "line": 5699,
           "called": [
             "SeLe4n.Model.Syscall"
           ]
@@ -560962,7 +560885,7 @@
           "kind": "def",
           "name": "word",
           "full_name": "SeLe4n.Model.Syscall.word",
-          "line": 5727,
+          "line": 5714,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.number"
@@ -560972,21 +560895,21 @@
           "kind": "def",
           "name": "wordOfNumber",
           "full_name": "SeLe4n.Model.Syscall.wordOfNumber",
-          "line": 5731,
+          "line": 5718,
           "called": []
         },
         {
           "kind": "def",
           "name": "numberOfWord",
           "full_name": "SeLe4n.Model.Syscall.numberOfWord",
-          "line": 5735,
+          "line": 5722,
           "called": []
         },
         {
           "kind": "def",
           "name": "ofWord?",
           "full_name": "SeLe4n.Model.Syscall.ofWord?",
-          "line": 5739,
+          "line": 5726,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.ofNumber?"
@@ -560996,7 +560919,7 @@
           "kind": "theorem",
           "name": "ofNumber?_number",
           "full_name": "SeLe4n.Model.Syscall.ofNumber?_number",
-          "line": 5742,
+          "line": 5729,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.number",
@@ -561007,7 +560930,7 @@
           "kind": "theorem",
           "name": "word_eq_wordOfNumber",
           "full_name": "SeLe4n.Model.Syscall.word_eq_wordOfNumber",
-          "line": 5745,
+          "line": 5732,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.number",
@@ -561019,7 +560942,7 @@
           "kind": "theorem",
           "name": "numberOfWord_word",
           "full_name": "SeLe4n.Model.Syscall.numberOfWord_word",
-          "line": 5748,
+          "line": 5735,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.number",
@@ -561031,7 +560954,7 @@
           "kind": "theorem",
           "name": "ofWord?_word",
           "full_name": "SeLe4n.Model.Syscall.ofWord?_word",
-          "line": 5751,
+          "line": 5738,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.ofWord?",
@@ -561042,14 +560965,14 @@
           "kind": "def",
           "name": "wordNames",
           "full_name": "SeLe4n.Model.Syscall.wordNames",
-          "line": 5757,
+          "line": 5744,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "isSome_ofNumber?_small",
           "full_name": "SeLe4n.Model.Syscall.isSome_ofNumber?_small",
-          "line": 5759,
+          "line": 5746,
           "called": [
             "SeLe4n.Model.Syscall.ofNumber?"
           ],
@@ -561059,7 +560982,7 @@
           "kind": "theorem",
           "name": "isSome_ofWord?",
           "full_name": "SeLe4n.Model.Syscall.isSome_ofWord?",
-          "line": 5763,
+          "line": 5750,
           "called": [
             "SeLe4n.Model.Syscall.isSome_ofNumber?_small",
             "SeLe4n.Model.Syscall.ofNumber?",
@@ -561071,7 +560994,7 @@
           "kind": "theorem",
           "name": "number_injective",
           "full_name": "SeLe4n.Model.Syscall.number_injective",
-          "line": 5783,
+          "line": 5770,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.number",
@@ -561082,7 +561005,7 @@
           "kind": "def",
           "name": "isCall",
           "full_name": "SeLe4n.Model.Syscall.isCall",
-          "line": 5790,
+          "line": 5777,
           "called": [
             "SeLe4n.Model.Syscall"
           ]
@@ -561091,7 +561014,7 @@
           "kind": "def",
           "name": "invokes",
           "full_name": "SeLe4n.Model.Syscall.invokes",
-          "line": 5795,
+          "line": 5782,
           "called": [
             "SeLe4n.Model.Syscall"
           ]
@@ -561100,7 +561023,7 @@
           "kind": "def",
           "name": "invocationBlocks",
           "full_name": "SeLe4n.Model.Syscall.invocationBlocks",
-          "line": 5802,
+          "line": 5789,
           "called": [
             "SeLe4n.Model.Syscall"
           ]
@@ -561109,7 +561032,7 @@
           "kind": "def",
           "name": "dropsInvocationFault",
           "full_name": "SeLe4n.Model.Syscall.dropsInvocationFault",
-          "line": 5812,
+          "line": 5799,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.invocationBlocks",
@@ -561120,7 +561043,7 @@
           "kind": "theorem",
           "name": "dropsInvocationFault_iff",
           "full_name": "SeLe4n.Model.Syscall.dropsInvocationFault_iff",
-          "line": 5814,
+          "line": 5801,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.dropsInvocationFault"
@@ -561130,14 +561053,14 @@
           "kind": "def",
           "name": "numberDropsInvocationFault",
           "full_name": "SeLe4n.Model.Syscall.numberDropsInvocationFault",
-          "line": 5821,
+          "line": 5808,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "numberDropsInvocationFault_number",
           "full_name": "SeLe4n.Model.Syscall.numberDropsInvocationFault_number",
-          "line": 5824,
+          "line": 5811,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.dropsInvocationFault",
@@ -561149,7 +561072,7 @@
           "kind": "def",
           "name": "returnsNothing",
           "full_name": "SeLe4n.Model.Syscall.returnsNothing",
-          "line": 5834,
+          "line": 5821,
           "called": [
             "SeLe4n.Model.Syscall"
           ]
@@ -561158,14 +561081,14 @@
           "kind": "def",
           "name": "numberReturnsNothing",
           "full_name": "SeLe4n.Model.Syscall.numberReturnsNothing",
-          "line": 5840,
+          "line": 5827,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "numberReturnsNothing_number",
           "full_name": "SeLe4n.Model.Syscall.numberReturnsNothing_number",
-          "line": 5843,
+          "line": 5830,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.number",
@@ -561177,7 +561100,7 @@
           "kind": "def",
           "name": "receiveBlocks",
           "full_name": "SeLe4n.Model.Syscall.receiveBlocks",
-          "line": 5848,
+          "line": 5835,
           "called": [
             "SeLe4n.Model.Syscall"
           ]
@@ -561186,7 +561109,7 @@
           "kind": "def",
           "name": "wordSendBlocks",
           "full_name": "SeLe4n.Model.Syscall.wordSendBlocks",
-          "line": 5857,
+          "line": 5844,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.word"
@@ -561196,7 +561119,7 @@
           "kind": "def",
           "name": "wordReceiveBlocks",
           "full_name": "SeLe4n.Model.Syscall.wordReceiveBlocks",
-          "line": 5864,
+          "line": 5851,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.word"
@@ -561206,7 +561129,7 @@
           "kind": "theorem",
           "name": "wordSendBlocks_word",
           "full_name": "SeLe4n.Model.Syscall.wordSendBlocks_word",
-          "line": 5868,
+          "line": 5855,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.invocationBlocks",
@@ -561218,7 +561141,7 @@
           "kind": "theorem",
           "name": "wordReceiveBlocks_word",
           "full_name": "SeLe4n.Model.Syscall.wordReceiveBlocks_word",
-          "line": 5872,
+          "line": 5859,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.receiveBlocks",
@@ -561230,7 +561153,7 @@
           "kind": "def",
           "name": "receiveCanReply",
           "full_name": "SeLe4n.Model.Syscall.receiveCanReply",
-          "line": 5880,
+          "line": 5867,
           "called": [
             "SeLe4n.Model.Syscall"
           ]
@@ -561239,7 +561162,7 @@
           "kind": "def",
           "name": "wordCanReply",
           "full_name": "SeLe4n.Model.Syscall.wordCanReply",
-          "line": 5890,
+          "line": 5877,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.word"
@@ -561249,7 +561172,7 @@
           "kind": "theorem",
           "name": "wordCanReply_word",
           "full_name": "SeLe4n.Model.Syscall.wordCanReply_word",
-          "line": 5895,
+          "line": 5882,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.receiveCanReply",
@@ -561261,7 +561184,7 @@
           "kind": "def",
           "name": "TCB.trappedCall",
           "full_name": "SeLe4n.Model.TCB.trappedCall",
-          "line": 5905,
+          "line": 5892,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.Syscall.word",
@@ -561275,7 +561198,7 @@
           "kind": "def",
           "name": "label?",
           "full_name": "SeLe4n.Model.SyscallId.label?",
-          "line": 5921,
+          "line": 5908,
           "called": [
             "SeLe4n.Model.SyscallId"
           ]
@@ -561284,7 +561207,7 @@
           "kind": "def",
           "name": "syscall",
           "full_name": "SeLe4n.Model.SyscallId.syscall",
-          "line": 5970,
+          "line": 5957,
           "called": [
             "SeLe4n.Model.Syscall",
             "SeLe4n.Model.SyscallId"
@@ -561294,7 +561217,7 @@
           "kind": "def",
           "name": "msgInfoWithLabel",
           "full_name": "SeLe4n.Model.SyscallId.msgInfoWithLabel",
-          "line": 5981,
+          "line": 5968,
           "called": [
             "SeLe4n.Model.SyscallId",
             "SeLe4n.Model.SyscallId.label?"
@@ -561304,7 +561227,7 @@
           "kind": "def",
           "name": "ofLabel?",
           "full_name": "SeLe4n.Model.SyscallId.ofLabel?",
-          "line": 5987,
+          "line": 5974,
           "called": [
             "SeLe4n.Model.SyscallId"
           ]
@@ -561313,7 +561236,7 @@
           "kind": "theorem",
           "name": "ofLabel?_label?",
           "full_name": "SeLe4n.Model.SyscallId.ofLabel?_label?",
-          "line": 6031,
+          "line": 6018,
           "called": [
             "SeLe4n.Model.SyscallId",
             "SeLe4n.Model.SyscallId.label?",
@@ -561324,7 +561247,7 @@
           "kind": "theorem",
           "name": "label?_ofLabel?",
           "full_name": "SeLe4n.Model.SyscallId.label?_ofLabel?",
-          "line": 6035,
+          "line": 6022,
           "called": [
             "SeLe4n.Model.SyscallId",
             "SeLe4n.Model.SyscallId.label?",
@@ -561335,28 +561258,28 @@
           "kind": "structure",
           "name": "MessageInfo",
           "full_name": "SeLe4n.Model.MessageInfo",
-          "line": 6057,
+          "line": 6044,
           "called": []
         },
         {
           "kind": "def",
           "name": "maxLabel",
           "full_name": "SeLe4n.Model.MessageInfo.maxLabel",
-          "line": 6069,
+          "line": 6056,
           "called": []
         },
         {
           "kind": "def",
           "name": "maxCapsUnwrapped",
           "full_name": "SeLe4n.Model.MessageInfo.maxCapsUnwrapped",
-          "line": 6073,
+          "line": 6060,
           "called": []
         },
         {
           "kind": "def",
           "name": "mkChecked",
           "full_name": "SeLe4n.Model.MessageInfo.mkChecked",
-          "line": 6087,
+          "line": 6074,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.MessageInfo.maxLabel",
@@ -561368,7 +561291,7 @@
           "kind": "theorem",
           "name": "mkChecked_isSome_iff",
           "full_name": "SeLe4n.Model.MessageInfo.mkChecked_isSome_iff",
-          "line": 6095,
+          "line": 6082,
           "called": [
             "SeLe4n.Model.MessageInfo.maxLabel",
             "SeLe4n.Model.MessageInfo.mkChecked",
@@ -561380,7 +561303,7 @@
           "kind": "theorem",
           "name": "mkChecked_bounded",
           "full_name": "SeLe4n.Model.MessageInfo.mkChecked_bounded",
-          "line": 6104,
+          "line": 6091,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.MessageInfo.maxLabel",
@@ -561393,7 +561316,7 @@
           "kind": "def",
           "name": "wellFormed",
           "full_name": "SeLe4n.Model.MessageInfo.wellFormed",
-          "line": 6127,
+          "line": 6114,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.MessageInfo.maxCapsUnwrapped",
@@ -561406,14 +561329,14 @@
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 6132,
+          "line": 6119,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "mkChecked_wellFormed",
           "full_name": "SeLe4n.Model.MessageInfo.mkChecked_wellFormed",
-          "line": 6136,
+          "line": 6123,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.MessageInfo.mkChecked",
@@ -561424,7 +561347,7 @@
           "kind": "def",
           "name": "encode",
           "full_name": "SeLe4n.Model.MessageInfo.encode",
-          "line": 6151,
+          "line": 6138,
           "called": [
             "SeLe4n.Model.MessageInfo"
           ]
@@ -561433,7 +561356,7 @@
           "kind": "def",
           "name": "decode",
           "full_name": "SeLe4n.Model.MessageInfo.decode",
-          "line": 6163,
+          "line": 6150,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.MessageInfo.maxLabel",
@@ -561444,7 +561367,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.Model.MessageInfo.instToString",
-          "line": 6173,
+          "line": 6160,
           "called": [
             "SeLe4n.Model.MessageInfo"
           ]
@@ -561453,14 +561376,14 @@
           "kind": "theorem",
           "name": "decode_fields",
           "full_name": "SeLe4n.Model.MessageInfo.decode_fields",
-          "line": 6178,
+          "line": 6165,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "decode_wellFormed",
           "full_name": "SeLe4n.Model.MessageInfo.decode_wellFormed",
-          "line": 6190,
+          "line": 6177,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.MessageInfo.decode",
@@ -561474,7 +561397,7 @@
           "kind": "theorem",
           "name": "or_shiftLeft_eq_add",
           "full_name": "SeLe4n.Model.MessageInfo.or_shiftLeft_eq_add",
-          "line": 6205,
+          "line": 6192,
           "called": [],
           "private": true
         },
@@ -561482,7 +561405,7 @@
           "kind": "theorem",
           "name": "encode_eq_arith",
           "full_name": "SeLe4n.Model.MessageInfo.encode_eq_arith",
-          "line": 6210,
+          "line": 6197,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.MessageInfo.encode",
@@ -561493,7 +561416,7 @@
           "kind": "theorem",
           "name": "encode_decode_roundtrip",
           "full_name": "SeLe4n.Model.MessageInfo.encode_decode_roundtrip",
-          "line": 6221,
+          "line": 6208,
           "called": [
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.MessageInfo.decode",
@@ -561509,7 +561432,7 @@
           "kind": "structure",
           "name": "SyscallDecodeResult",
           "full_name": "SeLe4n.Model.SyscallDecodeResult",
-          "line": 6253,
+          "line": 6240,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.sentinel",
@@ -561522,14 +561445,14 @@
           "kind": "def",
           "name": "irqNodeIdBase",
           "full_name": "SeLe4n.Model.irqNodeIdBase",
-          "line": 6293,
+          "line": 6280,
           "called": []
         },
         {
           "kind": "def",
           "name": "irqNodeId",
           "full_name": "SeLe4n.Model.irqNodeId",
-          "line": 6296,
+          "line": 6283,
           "called": [
             "SeLe4n.Model.irqNodeIdBase",
             "SeLe4n.ObjId",
@@ -561540,7 +561463,7 @@
           "kind": "def",
           "name": "isIrqNodeObjId",
           "full_name": "SeLe4n.Model.isIrqNodeObjId",
-          "line": 6300,
+          "line": 6287,
           "called": [
             "SeLe4n.Model.irqNodeIdBase",
             "SeLe4n.ObjId",
@@ -561551,7 +561474,7 @@
           "kind": "theorem",
           "name": "irqNodeId_injective",
           "full_name": "SeLe4n.Model.irqNodeId_injective",
-          "line": 6304,
+          "line": 6291,
           "called": [
             "SeLe4n.Model.irqNodeId",
             "SeLe4n.ObjId.toNat",
@@ -561562,7 +561485,7 @@
           "kind": "theorem",
           "name": "isIrqNodeObjId_irqNodeId",
           "full_name": "SeLe4n.Model.isIrqNodeObjId_irqNodeId",
-          "line": 6310,
+          "line": 6297,
           "called": [
             "SeLe4n.Model.irqNodeId",
             "SeLe4n.Model.isIrqNodeObjId",
@@ -625918,7 +625841,7 @@
           "kind": "def",
           "name": "nonExecutedTransitionsPrivate",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPrivate",
-          "line": 1500,
+          "line": 1505,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.privateIn"
           ]
@@ -625927,7 +625850,7 @@
           "kind": "def",
           "name": "nonExecutedTransitions",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitions",
-          "line": 1546,
+          "line": 1551,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPlain",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.nonExecutedTransitionsPrivate"
@@ -625937,21 +625860,21 @@
           "kind": "def",
           "name": "standsBesideLive",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.standsBesideLive",
-          "line": 1572,
+          "line": 1577,
           "called": []
         },
         {
           "kind": "def",
           "name": "reconciliationViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.reconciliationViolations",
-          "line": 1591,
+          "line": 1596,
           "called": []
         },
         {
           "kind": "def",
           "name": "pinSides",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinSides",
-          "line": 1624,
+          "line": 1629,
           "called": [
             "SeLe4n.Testing.ReplyStackWriteCensus.conclusionOf"
           ]
@@ -625960,7 +625883,7 @@
           "kind": "def",
           "name": "pinRelatesPrograms",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinRelatesPrograms",
-          "line": 1656,
+          "line": 1661,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinSides"
           ]
@@ -625969,7 +625892,7 @@
           "kind": "def",
           "name": "pinViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinViolations",
-          "line": 1669,
+          "line": 1674,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinRelatesPrograms"
           ]
@@ -625978,7 +625901,7 @@
           "kind": "theorem",
           "name": "pinWitnessConjunctionOfReflexivity",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessConjunctionOfReflexivity",
-          "line": 1709,
+          "line": 1714,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -625988,7 +625911,7 @@
           "kind": "theorem",
           "name": "pinWitnessReflexiveOverBoth",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessReflexiveOverBoth",
-          "line": 1717,
+          "line": 1722,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -625998,7 +625921,7 @@
           "kind": "theorem",
           "name": "pinWitnessBothOnOneSide",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessBothOnOneSide",
-          "line": 1724,
+          "line": 1729,
           "called": [
             "SeLe4n.Kernel.cancelIpcBlockingOnCore",
             "SeLe4n.Kernel.cancelIpcBlockingReclaimed"
@@ -626008,7 +625931,7 @@
           "kind": "def",
           "name": "pinCheckWitnesses",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinCheckWitnesses",
-          "line": 1729,
+          "line": 1734,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessBothOnOneSide",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinWitnessConjunctionOfReflexivity",
@@ -626019,7 +625942,7 @@
           "kind": "def",
           "name": "pinCheckWitnessViolations",
           "full_name": "SeLe4n.Testing.KernelTransitionReachabilityCensus.pinCheckWitnessViolations",
-          "line": 1741,
+          "line": 1746,
           "called": [
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.carrierFixpointRefusalViolations",
             "SeLe4n.Testing.KernelTransitionReachabilityCensus.committingExports",
@@ -647614,168 +647537,168 @@
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1474,
+          "line": 1473,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1479,
+          "line": 1478,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1555,
+          "line": 1554,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1557,
+          "line": 1556,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1560,
+          "line": 1559,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1601,
+          "line": 1600,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1605,
+          "line": 1604,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1609,
+          "line": 1608,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1614,
+          "line": 1613,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1619,
+          "line": 1618,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1625,
+          "line": 1624,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1631,
+          "line": 1630,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1634,
+          "line": 1633,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1638,
+          "line": 1637,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1643,
+          "line": 1642,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1652,
+          "line": 1651,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1655,
+          "line": 1654,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1671,
+          "line": 1670,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1678,
+          "line": 1677,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1704,
+          "line": 1703,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1708,
+          "line": 1707,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1712,
+          "line": 1711,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 1717,
+          "line": 1716,
           "called": []
         },
         {
           "kind": "example",
           "name": "",
           "full_name": null,
-          "line": 3188,
+          "line": 3187,
           "called": []
         }
       ]

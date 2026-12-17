@@ -2861,12 +2861,6 @@ theorem TCB.ipcState_ext {a b : TCB} (h : a.ipcState = b.ipcState) :
 @[inline] def TCB.queuePPrev (t : TCB) : Option QueuePPrev :=
   QueuePPrev.ofTag t.queuePPrevTag t.queuePPrevThread
 
-/-- A back-pointer written in a thread's record: its tag, and for `tcbNext`
-its thread (`QueuePPrev.tagOf`, `QueuePPrev.threadOf`). -/
-@[inline] def TCB.withQueuePPrev (t : TCB) (o : Option QueuePPrev) : TCB :=
-  { t with queuePPrevTag := QueuePPrev.tagOf o,
-           queuePPrevThread := QueuePPrev.threadOf o t.queuePPrevThread }
-
 /-- The successor link, read from its scalar code (`TCB.queueNextCode`). -/
 @[inline] def TCB.queueNext (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.queueNextCode
@@ -2982,13 +2976,6 @@ a written link as the value written and an untouched link as the old view. -/
 @[simp] theorem TCB.threadOf_queuePPrev (t : TCB) :
     QueuePPrev.threadOf t.queuePPrev t.queuePPrevThread = t.queuePPrevThread :=
   QueuePPrev.threadOf_ofTag _ _
-
-@[simp] theorem TCB.withQueuePPrev_queuePPrev (t : TCB) (o : Option QueuePPrev) :
-    (t.withQueuePPrev o).queuePPrev = o :=
-  QueuePPrev.ofTag_tagOf o _
-
-@[simp] theorem TCB.withQueuePPrev_self (t : TCB) : t.withQueuePPrev t.queuePPrev = t := by
-  simp only [TCB.withQueuePPrev, TCB.tagOf_queuePPrev, TCB.threadOf_queuePPrev]
 
 @[simp] theorem TCB.linkCode_queueNext (t : TCB) :
     SeLe4n.ThreadId.linkCode t.queueNext = t.queueNextCode :=

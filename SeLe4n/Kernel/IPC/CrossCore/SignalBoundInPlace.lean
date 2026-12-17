@@ -22,43 +22,13 @@ TCB: `cancelIPC`, then `setThreadState Running` with the badge in its
 takes the thread off the endpoint's receive queue (`endpointQueueRemoveDual`),
 makes it ready with the badge in its badge register and no message held
 (`storeTcbSignalBoundWoken`), and wakes it.  Here the removal is the in-place
-removal (`storeQueueRemove`, `queueRemove_inPlace`) and the wake a write of the
-thread where it stands (`notificationSignalBoundOnCore_bound_eq`).
+removal (`storeQueueRemove`, `queueRemove_written`) and the wake a write of the
+thread where it stands (`notificationSignalBoundOnCore_bound_written`).
 -/
 
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
-
-/-- **A bound delivery's writes, each in its slot**: the bound thread `t`, blocked
-receiving on `epId`, taken off that endpoint's receive queue where every write
-stays in its slot (`queueRemoveInPlace`), made ready with the badge in its
-badge register (`TCB.signalBoundWoken`) as a write of the thread in its slot,
-then the wake. -/
-theorem notificationSignalBoundOnCore_bound_eq (nid : SeLe4n.ObjId) (badge : SeLe4n.Badge)
-    (c : CoreId) (st : SystemState) (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId)
-    (ep : Endpoint) (tcb : TCB)
-    (hTarget : boundDeliveryTarget? st nid = some (t, epId))
-    (hE : st.objects[epId]? = some (.endpoint ep))
-    (hT : st.objects[t.toObjId]? = some (.tcb tcb))
-    (hG : queueRemoveInPlace st epId true t ep tcb = true) :
-    notificationSignalBoundOnCore nid badge c st =
-      ((wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
-          (TCB.signalBoundWoken badge)) t c).1,
-        .ok (wakeThread ((storeQueueRemove st epId true t ep tcb).updateTcb t
-          (TCB.signalBoundWoken badge)) t c).2) := by
-  obtain ⟨hRm, hFr⟩ := queueRemove_inPlace st epId true t ep tcb hE hT hG
-  have hG' := hG
-  unfold queueRemoveInPlace at hG'
-  simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨hR, _⟩, _⟩, hLT⟩, _⟩, _⟩, _⟩ := hG'
-  have hStore : storeTcbSignalBoundWoken (storeQueueRemove st epId true t ep tcb) t badge =
-      .ok ((storeQueueRemove st epId true t ep tcb).updateTcb t
-        (TCB.signalBoundWoken badge)) :=
-    modifyTcb_eq_updateTcb _ hR hFr.removed_tcb (hFr.leaves hLT)
-  unfold notificationSignalBoundOnCore
-  rw [hTarget]
-  simp only [hRm, hStore]
 
 /-- **A bound delivery, written**: the bound thread `t`, blocked receiving on
 `epId`, taken off that endpoint's receive queue by the written removal, which
