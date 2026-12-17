@@ -37,6 +37,7 @@ import SeLe4n.Kernel.IPC.CrossCore.CallWritten
 import SeLe4n.Kernel.IPC.CrossCore.CallCapsWritten
 import SeLe4n.Kernel.IPC.CrossCore.ReplyPopRefusalCode
 import SeLe4n.Kernel.IPC.CrossCore.ReplyPopDelivered
+import SeLe4n.Kernel.IPC.CrossCore.FaultPopDelivered
 
 /-!
 # The endpoint syscalls, refusing in the state they were refused in
@@ -3119,65 +3120,6 @@ SchedContext_Unbind of a lent context leaves once the server is finalised. -/
     securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
     !cFault && replyWakesAnyInPlace st c rid
 
-/-- Whether a reply to a faulted caller may answer it in place on a donated
-reply (`replyPopsInPlace`), behind the flow gate.  Out of line, taking the
-caller's binding code rather than its TCB, as `replyDonatedAdmits` does. -/
-@[noinline] def replyDonatedFaultAdmits (ctx : LabelingContext) (tid c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (cBinding : Nat) (st : SystemState) : Bool :=
-  securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
-    !server.isReserved && replyPopsInPlace st c cBinding server rid
-
-/-- The donated reply to a faulted caller: the checks of
-`replyDonatedFaultAdmits`, then the fault answered in place
-(`performFaultReplyDonatedAnswer`, `faultReplyTransferChecked_donated_inPlace`)
-from the caller's fault words, read off the pre-state, or the general arm. -/
-@[inline] def endpointReplyDonatedFaultArmR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (cBinding kind : Nat)
-    (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (keep : Bool := false) : RefusalCarrying Unit :=
-  fun st =>
-    if replyDonatedFaultAdmits ctx tid c server rid cBinding st then
-      .ok ((), performFaultReplyDonatedAnswer st c server rid ⟨replyHeadContextCode st rid⟩
-        (determineTargetCore st c) executingCore kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7
-        layout rf (min len layout.msgRegs.size) keep)
-    else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap keep st
-
-/-- Whether a reply to a faulted caller recording no server may answer it in
-place (`replyUnheldPopsInPlace`), behind the flow gate. -/
-@[noinline] def replyUnheldFaultAdmits (ctx : LabelingContext) (tid c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (st : SystemState) : Bool :=
-  securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) && replyUnheldPopsInPlace st c rid
-
-/-- Whether a reply to a faulted caller recording no server, its reply object
-heading no context, may answer it in place (`replyWakesAnyInPlace`), behind the
-flow gate.  WS-SX SX8.3. -/
-@[noinline] def replyUnlinkedFaultAdmits (ctx : LabelingContext) (tid c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (st : SystemState) : Bool :=
-  securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) && replyWakesAnyInPlace st c rid
-
-/-- The reply to a faulted caller recording no server: the checks of
-`replyUnheldFaultAdmits`, then the fault answered in place
-(`performFaultReplyUnheldAnswer`, `faultReplyTransferChecked_unheld_inPlace`);
-else, for a reply object linked to nothing, the checks of
-`replyUnlinkedFaultAdmits` and its answer in place
-(`performFaultReplyUnlinkedAnswer`, `faultReplyTransferChecked_unlinked_inPlace`);
-or the general arm. -/
-@[inline] def endpointReplyUnheldFaultArmR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (kind : Nat)
-    (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (keep : Bool := false) : RefusalCarrying Unit :=
-  fun st =>
-    if replyUnheldFaultAdmits ctx tid c rid st then
-      .ok ((), performFaultReplyUnheldAnswer st c rid ⟨replyHeadContextCode st rid⟩
-        (determineTargetCore st c) kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf
-        (min len layout.msgRegs.size))
-    else if replyUnlinkedFaultAdmits ctx tid c rid st then
-      .ok ((), performFaultReplyUnlinkedAnswer st c rid kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7
-        layout rf (min len layout.msgRegs.size))
-    else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap keep st
-
 /-- **The checked reply arm on a reply that transfers capabilities**, its
 caller woken in place (`replyWakesInPlace`) and unfaulted: a reply of at most
 four words from a replier whose frame routes as a reply writes in place
@@ -3437,7 +3379,7 @@ write (`replyWakesInPlace`) writes in place on a state nothing else holds
 faulted caller under the same checks answers its fault in place
 (`performFaultReplyAnswer`, `faultReplyTransferChecked_inPlace`), as one on a
 donated reply or to a caller recording no server does
-(`endpointReplyDonatedFaultArmR`, `endpointReplyUnheldFaultArmR`), the answer the
+(`performFaultReplyPopAnswer`, `performFaultReplyPopUnheldAnswer`), the answer the
 `.replyRecv` arm shares (`performFaultAnswer`).  An unfaulted caller is
 answered by the message alone when the reply transfers no capability
 (`replyTransferInertW`: the reply capability lacks the grant right, or the
@@ -3486,10 +3428,10 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                             else if replyPopRefusalCode st rid c != 0 then
                               .error (popRefusalError (replyPopRefusalCode st rid c), st)
                             else if ct.faultWords.isFault then
-                              endpointReplyDonatedFaultArmR ctx layout rf len extraCaps label tid
-                                executingCore cap c server rid ct.scBindingScCode ct.faultKind
-                                ct.faultIp ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2
-                                ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7 keep st
+                              .ok ((), performFaultReplyPopAnswer st c server rid executingCore
+                                ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
+                                ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6
+                                ct.faultX7 layout rf (min len layout.msgRegs.size) keep)
                             else if replyTransferInertW st tid ct (cap.rights.mem .grant) then
                               .ok ((), performReplyPopDelivered st c server rid layout rf len
                                 cap.badgeWord cap.badged executingCore keep)
@@ -3504,10 +3446,10 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                             if replyPopRefusalCode st rid c != 0 then
                               .error (popRefusalError (replyPopRefusalCode st rid c), st)
                             else if ct.faultWords.isFault then
-                              endpointReplyUnheldFaultArmR ctx layout rf len extraCaps label tid
-                                executingCore cap c rid ct.faultKind ct.faultIp ct.faultSp
-                                ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
-                                ct.faultX5 ct.faultX6 ct.faultX7 keep st
+                              .ok ((), performFaultReplyPopUnheldAnswer st c rid executingCore
+                                ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
+                                ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6
+                                ct.faultX7 layout rf (min len layout.msgRegs.size) keep)
                             else if replyTransferInertW st tid ct (cap.rights.mem .grant) then
                               .ok ((), performReplyPopUnheldDelivered st c rid layout rf len
                                 cap.badgeWord cap.badged executingCore keep)
@@ -3615,20 +3557,22 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                   · exfalso; simp_all
                 split
                 · next hF =>
-                  unfold endpointReplyDonatedFaultArmR
-                  split
-                  · next hG =>
-                    unfold replyDonatedFaultAdmits at hG
-                    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
-                    obtain ⟨⟨hFlow, hSRes⟩, hP⟩ := hG
-                    have hAns : replyAnsweredCaller? st rid0 = some c := by
-                      rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
-                    simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
-                    rw [faultReplyTransferChecked_donated_inPlace ctx st tid c server ct ep rid
-                      { length := len, extraCaps := extraCaps, label := label } layout rf _ _
-                      executingCore ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hSRes
-                      hP hF keep]
-                  · rfl
+                  rename_i hSRn _ hKn
+                  have hAns : replyAnsweredCaller? st rid0 = some c := by
+                    rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
+                  have hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true := by
+                    simpa using ‹¬(!securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c)) = true›
+                  have hCRes : c.isReserved = false := by
+                    have := SeLe4n.ThreadId.ofLinkCode_ne_reserved rp0.callerCode
+                    simp only [Reply.caller] at hC
+                    rw [hC] at this
+                    cases c; simp_all [SeLe4n.ThreadId.isReserved]
+                  simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
+                  rw [faultReplyTransferChecked_popWritten ctx st tid c (some server) ct ep rid
+                    { length := len, extraCaps := extraCaps, label := label } layout rf _ _
+                    executingCore ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes
+                    (fun x hx => by cases hx; simpa using hSRn) (by simpa using hKn) hF keep,
+                    performFaultReplyPopAnswer_eq]
                 split
                 rotate_left
                 · rename_i hI
@@ -3684,30 +3628,22 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                 · exfalso; simp_all
               split
               · next hF =>
-                unfold endpointReplyUnheldFaultArmR
-                split
-                · next hG =>
-                  unfold replyUnheldFaultAdmits at hG
-                  simp only [Bool.and_eq_true] at hG
-                  obtain ⟨hFlow, hP⟩ := hG
-                  have hAns : replyAnsweredCaller? st rid0 = some c := by
-                    rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
-                  simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
-                  rw [faultReplyTransferChecked_unheld_inPlace ctx st tid c ct ep rid
-                    { length := len, extraCaps := extraCaps, label := label } layout rf _ _
-                    executingCore ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hP hF keep]
-                · split
-                  · next hG =>
-                    unfold replyUnlinkedFaultAdmits at hG
-                    simp only [Bool.and_eq_true] at hG
-                    obtain ⟨hFlow, hP⟩ := hG
-                    have hAns : replyAnsweredCaller? st rid0 = some c := by
-                      rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
-                    simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
-                    rw [faultReplyTransferChecked_unlinked_inPlace ctx st tid c ct ep rid
-                      { length := len, extraCaps := extraCaps, label := label } layout rf _ _
-                      executingCore ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hP hF keep]
-                  · rfl
+                rename_i hKn
+                have hAns : replyAnsweredCaller? st rid0 = some c := by
+                  rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
+                have hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true := by
+                  simpa using ‹¬(!securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c)) = true›
+                have hCRes : c.isReserved = false := by
+                  have := SeLe4n.ThreadId.ofLinkCode_ne_reserved rp0.callerCode
+                  simp only [Reply.caller] at hC
+                  rw [hC] at this
+                  cases c; simp_all [SeLe4n.ThreadId.isReserved]
+                simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
+                rw [faultReplyTransferChecked_popWritten ctx st tid c none ct ep rid
+                  { length := len, extraCaps := extraCaps, label := label } layout rf _ _
+                  executingCore ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes
+                  (fun x hx => by cases hx) (by simpa using hKn) hF keep,
+                  performFaultReplyPopUnheldAnswer_eq]
               split
               rotate_left
               · rename_i hI

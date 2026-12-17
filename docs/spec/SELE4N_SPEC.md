@@ -3881,9 +3881,8 @@ handler.  RR4 replaces that path with seL4's fault IPC:
   (`faultReplyApplyOnCore_decode_eq_performFaultAnswer`); each composite is
   proven the transition's (`IPC/CrossCore/FaultAnswerInPlace.lean`).  The
   `.reply` arm applies it on every fault kind and reply shape
-  (`faultReplyTransferChecked_inPlace`,
-  `faultReplyTransferChecked_donated_inPlace`,
-  `faultReplyTransferChecked_unheld_inPlace`).  Before this, a `.replyRecv` answer
+  (`faultReplyTransferChecked_inPlace`, and on every reply-stack shape through
+  the written pop, `faultReplyTransferChecked_popWritten`).  Before this, a `.replyRecv` answer
   woke the faulted thread `.ready` with its fault record still set, so the
   next ordinary `.reply` it received — from any server it later called — took
   the fault branch and could set its PC.
@@ -6184,7 +6183,7 @@ pop by `popUnheldSettled_receiveGuard`), so `orphan-root-answers-server` and
 reply object is linked to nothing (the state a donated unbind leaves once the
 server is finalised) writes in place on every shape: the plain reply
 (`performReplyPopUnheldDelivered`), a faulted caller's answer
-(`performFaultReplyUnlinkedAnswer`, `performFaultReplyUnlinkedAnswerLong`), a
+(`performFaultReplyPopUnheldAnswer`, `performFaultReplyUnlinkedAnswerLong`), a
 long message and a capability transfer (`performReplyUnlinkedCapsDelivered`,
 `performReplyUnlinkedCapsDeliveredLong`), each proven the specification's
 through one derivation of the dispatch (`replyDispatch_unlinked_inPlace`), so
