@@ -35,6 +35,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyRecvLegRefusal
 import SeLe4n.Kernel.IPC.CrossCore.SendWritten
 import SeLe4n.Kernel.IPC.CrossCore.CallWritten
 import SeLe4n.Kernel.IPC.CrossCore.CallCapsWritten
+import SeLe4n.Kernel.IPC.CrossCore.ReplyPopRefusalCode
 
 /-!
 # The endpoint syscalls, refusing in the state they were refused in
@@ -3528,6 +3529,8 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                                   ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
                                   ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
                                   ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size))
+                            else if replyPopRefusalCode st rid c != 0 then
+                              .error (popRefusalError (replyPopRefusalCode st rid c), st)
                             else if ct.faultWords.isFault then
                               endpointReplyDonatedFaultArmR ctx layout rf len extraCaps label tid
                                 executingCore cap c server rid ct.scBindingScCode ct.faultKind
@@ -3545,7 +3548,9 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                     | .blockedOnReply _ none =>
                         match ct.replyObject with
                         | some rid =>
-                            if ct.faultWords.isFault then
+                            if replyPopRefusalCode st rid c != 0 then
+                              .error (popRefusalError (replyPopRefusalCode st rid c), st)
+                            else if ct.faultWords.isFault then
                               endpointReplyUnheldFaultArmR ctx layout rf len extraCaps label tid
                                 executingCore cap c rid ct.faultKind ct.faultIp ct.faultSp
                                 ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
@@ -3641,6 +3646,21 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                     executingCore ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hSRes
                     hW hF keep]
               · split
+                · next hK =>
+                  have hAns : replyAnsweredCaller? st rid0 = some c := by
+                    rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
+                  have hCRes : c.isReserved = false := by
+                    have := SeLe4n.ThreadId.ofLinkCode_ne_reserved rp0.callerCode
+                    simp only [Reply.caller] at hC
+                    rw [hC] at this
+                    cases c; simp_all [SeLe4n.ThreadId.isReserved]
+                  by_cases hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true
+                  · simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
+                    rw [replyTransferOnCoreChecked_popRefused ctx tid c _ _ _ _ executingCore st keep
+                      ct ep _ rid hT hIpc hRO hCRes (fun x hx => by cases hx; simp_all) hFlow
+                      (Nat.not_lt.mpr (extractMessageRegisters_length _ _)) (by simpa using hK)]
+                  · exfalso; simp_all
+                split
                 · next hF =>
                   unfold endpointReplyDonatedFaultArmR
                   split
@@ -3709,6 +3729,21 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
           · next ep hIpc =>
             split
             · next rid hRO =>
+              split
+              · next hK =>
+                have hAns : replyAnsweredCaller? st rid0 = some c := by
+                  rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
+                have hCRes : c.isReserved = false := by
+                  have := SeLe4n.ThreadId.ofLinkCode_ne_reserved rp0.callerCode
+                  simp only [Reply.caller] at hC
+                  rw [hC] at this
+                  cases c; simp_all [SeLe4n.ThreadId.isReserved]
+                by_cases hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true
+                · simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
+                  rw [replyTransferOnCoreChecked_popRefused ctx tid c _ _ _ _ executingCore st keep
+                    ct ep _ rid hT hIpc hRO hCRes (fun x hx => by cases hx) hFlow
+                    (Nat.not_lt.mpr (extractMessageRegisters_length _ _)) (by simpa using hK)]
+                · exfalso; simp_all
               split
               · next hF =>
                 unfold endpointReplyUnheldFaultArmR

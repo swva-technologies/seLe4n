@@ -22,21 +22,21 @@ open SeLe4n.Model
 
 /-- What the reply's pop reads of one object: a thread's binding (and its IPC
 state off the answered caller), a reply's links (and its caller off the
-answered reply), a scheduling context whole, any other object's kind. -/
-inductive ReplyPopView where
-  | tcb (sc owner : Nat) (ipc : Option ThreadIpcState)
-  | reply (next : Option ReplyStackLink) (prev : Option SeLe4n.ReplyId) (caller : Option Nat)
-  | schedContext (sc : SchedContext)
-  | other (ty : KernelObjectType)
+answered reply), a scheduling context whole, any other object's kind.  A sum
+of existing types, so the view adds no compiled declaration. -/
+abbrev ReplyPopView : Type :=
+  (Nat × Nat × Option ThreadIpcState) ⊕
+    ((Option ReplyStackLink × Option SeLe4n.ReplyId × Option Nat) ⊕
+      (SchedContext ⊕ KernelObjectType))
 
 /-- The view of the object at `x`, off the answered caller `c` and reply `rid`. -/
 noncomputable def replyPopView (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (x : SeLe4n.ObjId) :
     KernelObject → ReplyPopView
-  | .tcb t => .tcb t.scBindingScCode t.scBindingOwnerCode
-      (if x = c.toObjId then none else some t.ipcState)
-  | .reply r => .reply r.next r.prev (if x = rid.toObjId then none else some r.callerCode)
-  | .schedContext sc => .schedContext sc
-  | o => .other o.objectType
+  | .tcb t => .inl (t.scBindingScCode, t.scBindingOwnerCode,
+      if x = c.toObjId then none else some t.ipcState)
+  | .reply r => .inr (.inl (r.next, r.prev, if x = rid.toObjId then none else some r.callerCode))
+  | .schedContext sc => .inr (.inr (.inl sc))
+  | o => .inr (.inr (.inr o.objectType))
 
 /-- Two states whose objects agree in that view, everywhere. -/
 def LegReadsKept (s' s : SystemState) (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Prop :=

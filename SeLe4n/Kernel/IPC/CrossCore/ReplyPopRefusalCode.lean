@@ -332,7 +332,7 @@ end HeadBranches
 answered reply `rid` heading a context that names it back, the frame below's
 refusal, else the pop's checks (`replyPopCheckCode`).  Every read is a code,
 so the test builds nothing. -/
-@[inline] def replyPopRefusalCode (st : SystemState) (rid : SeLe4n.ReplyId)
+@[noinline] def replyPopRefusalCode (st : SystemState) (rid : SeLe4n.ReplyId)
     (c : SeLe4n.ThreadId) : Nat :=
   match st.getReply? rid with
   | none => 0
@@ -440,5 +440,71 @@ theorem replyPopRefusalCode_eq (st : SystemState) (rid : SeLe4n.ReplyId) (c : Se
             rw [hF]
             refine (hNone ?_).symm; unfold replyFrameHeadContext?; rw [hRp]; dsimp only
             rw [hN]; dsimp only; rw [hSc]; dsimp only; rw [if_neg (by simp [hF])]
+
+/-- The refusal a nonzero word stands for, as the compiled arms answer it. -/
+@[inline] def popRefusalError : Nat → KernelError
+  | 1 => .objectNotFound
+  | 2 => .invalidArgument 0
+  | _ => .illegalState
+
+theorem popRefusalOfCode_of_ne_zero {k : Nat} (hk : k ≠ 0) :
+    popRefusalOfCode k = some (popRefusalError k) := by
+  match k, hk with
+  | 1, _ => rfl
+  | 2, _ => rfl
+  | _ + 3, _ => rfl
+
+/-- A pop that refuses read a reply object at the answered reply. -/
+theorem replyPopRefusalCode_reply {st : SystemState} {rid : SeLe4n.ReplyId} {c : SeLe4n.ThreadId}
+    (hK : replyPopRefusalCode st rid c ≠ 0) : ∃ rp, st.getReply? rid = some rp := by
+  unfold replyPopRefusalCode at hK
+  cases hRp : st.getReply? rid with
+  | none => rw [hRp] at hK; exact absurd rfl hK
+  | some rp => exact ⟨rp, rfl⟩
+
+/-- **The checked reply transfer refuses on its entry state when its pop
+would**, on both of its branches (the faulted caller's answer and the
+message's delivery), for a caller blocked on reply holding its reply object. -/
+theorem replyTransferOnCoreChecked_popRefused (ctx : LabelingContext)
+    (replier c : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
+    (msg : IpcMessage) (grant : Bool) (core : Concurrency.CoreId) (st : SystemState) (keep : Bool)
+    (ct : TCB) (ep : SeLe4n.ObjId) (server? : Option SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (hT : st.getTcb? c = some ct) (hIpc : ct.ipcState = .blockedOnReply ep server?)
+    (hRO : ct.replyObject = some rid) (hCRes : c.isReserved = false)
+    (hSV : ∀ x, server? = some x → x.isReserved = false)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
+    (hSz : ¬ msg.registers.size > maxMessageRegisters)
+    (hK : replyPopRefusalCode st rid c ≠ 0) :
+    replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
+      .error (popRefusalError (replyPopRefusalCode st rid c)) := by
+  have hE : replyPopRefusalPre? st rid c = some (popRefusalError (replyPopRefusalCode st rid c)) := by
+    rw [← replyPopRefusalCode_eq, popRefusalOfCode_of_ne_zero hK]
+  obtain ⟨rp, hRp⟩ := replyPopRefusalCode_reply hK
+  have hTo : st.objects[c.toObjId]? = some (.tcb ct) := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+  have hRo : st.objects[rid.toObjId]? = some (.reply rp) :=
+    (SystemState.getReply?_eq_some_iff _ _ _).mp hRp
+  have hLC := storeLeavesIndexAndTypes_of_getTcb? hT
+  have hCV : (SeLe4n.ThreadId.toValid? c).isSome := by
+    rw [SeLe4n.ThreadId.toValid?_isSome_iff]; simpa using hCRes
+  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp hCV
+  have hSV' : ∀ x, server? = some x → (SeLe4n.ThreadId.toValid? x).isSome := by
+    intro x hx; rw [SeLe4n.ThreadId.toValid?_isSome_iff]; simpa using hSV x hx
+  have hD : ∀ m : IpcMessage, ¬ m.registers.size > maxMessageRegisters →
+      endpointReplyCrossCoreDispatch replier c m core st keep =
+        (st, .error (popRefusalError (replyPopRefusalCode st rid c))) := fun m hm =>
+    endpointReplyCrossCoreDispatch_popRefused st replier c server? ct ep rid rp m core keep _ cv hm
+      hTo hIpc hRO hCRes hLC hRo hcv hSV' hE
+  unfold replyTransferOnCoreChecked
+  split
+  · next hF =>
+    unfold faultReplyOnCore
+    rw [hT]
+    cases hPF : ct.pendingFault with
+    | none => simp [threadHasPendingFault, hT, hPF] at hF
+    | some tf =>
+      dsimp only
+      rw [hD IpcMessage.empty (by simp [IpcMessage.empty, maxMessageRegisters]), hPF]
+  · unfold endpointReplyCrossCoreDispatchChecked
+    rw [if_pos hFlow, hD msg hSz]
 
 end SeLe4n.Kernel
