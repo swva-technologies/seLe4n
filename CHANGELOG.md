@@ -6,7 +6,9 @@ handed. State holds 1,175 → 1,031 (546 → 515 entries). Census: fresh
 791 → 709, boxed words 106 → 65, bignum 6,386 → 6,376; closure 19, indirect
 35 unchanged. No census or hold row was added. Compiled-reach suite-only pin
 1,385 → 1,411: the fault and wait specifications the kernel no longer runs
-are reached only by suites, and image slimming removes them.
+are reached only by suites, and image slimming removes them. Image
+survivors 2,098 → 2,112 on each platform (the same suite-only
+specifications).
 
 - **Fault delivery written.** A fault's handler Call is now the call arm's
   written forms (`FaultWritten.lean`): no link (the receiver popped and
