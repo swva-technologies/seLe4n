@@ -6183,10 +6183,10 @@ pop by `popUnheldSettled_receiveGuard`), so `orphan-root-answers-server` and
 reply object is linked to nothing (the state a donated unbind leaves once the
 server is finalised) writes in place on every shape: the plain reply
 (`performReplyPopUnheldDelivered`), a faulted caller's answer
-(`performFaultReplyPopUnheldAnswer`, `performFaultReplyUnlinkedAnswerLong`), a
+(`performFaultReplyPopUnheldAnswer`, `performFaultReplyPopUnheldAnswerLong`), a
 long message and a capability transfer (`performReplyPopUnheldCapsDelivered`,
-`performReplyUnlinkedCapsDeliveredLong`), each proven the specification's
-through one derivation of the dispatch (`replyDispatch_unlinked_inPlace`), so
+`performReplyPopUnheldCapsDeliveredLong`), each proven the specification's
+through one derivation of the dispatch (`endpointReplyCrossCoreDispatch_written`), so
 `donated-unbind-root-replies`, `unlinked-long-root-replies`,
 `unlinked-reply-installs-cap`, `unlinked-cap-fault-delivered` and
 `unlinked-fault-root-replies` read 0, as does the long fault reply
@@ -7825,8 +7825,11 @@ Every kernel object has a decidable well-formedness predicate:
   `replyTransferChecked_popCapsWritten`,
   `replyTransferChecked_popUnheldCapsWritten`); a reply of more than four words
   does each of these with the long frame (`performReplyCapsDeliveredLong`,
-  `performReplyDonatedCapsDeliveredLong`, `performReplyUnheldCapsDeliveredLong`,
-  `ReplyCapsLongDelivered.lean`).  These writes leave every buffer address,
+  `performReplyPopCapsDeliveredLong`, `performReplyPopUnheldCapsDeliveredLong`,
+  `LongReplyPopDelivered.lean`), and answers a faulted caller on every
+  reply-stack shape from its IPC buffer (`performFaultReplyPopAnswerLong`,
+  `faultReplyTransferChecked_popWrittenLong`), so no reply takes the
+  specification's dispatch.  These writes leave every buffer address,
   VSpace root and CNode the transfer reads where they were
   (`ipcBufferReadsAgree_replyDonationPopInPlace`,
   `ipcBufferReadsAgree_returnUnheldSchedContextInPlace`), and the transfer

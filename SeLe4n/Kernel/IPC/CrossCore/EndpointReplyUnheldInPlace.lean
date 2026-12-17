@@ -523,40 +523,6 @@ as `replyWakesInPlace`, which reads no TCB. -/
    | some rp => rp.next.isNone && rp.prev.isNone
    | none => false)
 
-/-- **The reply dispatch to a caller recording no server, its reply object
-linked to nothing**: under `replyUnlinkedInPlace`, the dispatch commits the
-reply leg's writes (`storeReplyLeg`) and pops nothing, as seL4's `reply_remove`
-does on a reply object neither heading a stack nor sitting on one.  The one
-derivation every unlinked shape (short, long, fault, capabilities) shares. -/
-theorem replyDispatch_unlinked_inPlace (st : SystemState) (replier c : SeLe4n.ThreadId)
-    (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId) (msg : IpcMessage)
-    (core : Concurrency.CoreId)
-    (hSz : ¬ msg.registers.size > maxMessageRegisters)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep none)
-    (hRO : ct.replyObject = some rid)
-    (hG : replyWakesAnyInPlace st c rid = true) (keep : Bool := false) :
-    ∃ sgi, endpointReplyCrossCoreDispatch replier c msg core st keep =
-      (storeReplyLeg st c rid msg, .ok sgi) := by
-  obtain ⟨hCRes, hLC, ⟨rp, hRo⟩, hH⟩ := replyWakesAnyInPlace_spec hG
-  have hEq := replyOnCore_eq_storeLegAll st replier c none ct ep rid msg core hSz hT hIpc
-    hRO hCRes hLC
-  have hHead := storeReplyLeg_headContext_none st c ct rid rp msg none hT hRo hH
-  simp only [SystemState.unlinkReplyWaiterOpt] at hEq hHead
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  have hRec : recordedReplyServer? st c = none := by
-    simp only [recordedReplyServer?, hTc, hIpc]
-  have hAns : answeredReplyObject? st c = some rid := by
-    simp only [answeredReplyObject?, hTc, Option.bind_some, hRO]
-  unfold endpointReplyCrossCoreDispatch
-  rw [hEq]
-  simp only [hRec, hAns, hcv]
-  unfold applyReplyDonationOnCore
-  rw [SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv, replyFrameHeadHolder?_of_no_head _ _ hHead]
-  simp only [popUnheldReplyHead_of_no_head _ _ _ _ hHead]
-  exact ⟨_, rfl⟩
-
 end UnlinkedReplyDelivered
 
 end SeLe4n.Kernel

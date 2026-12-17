@@ -1265,6 +1265,12 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.endpointSendCheckedArmGeneralR
   , `SeLe4n.Kernel.endpointCallCheckedArmGeneralR
   , `SeLe4n.Kernel.endpointSendCapsGeneralR
+  -- The reply's general arms, short and long, which the compiled reply arms,
+  -- written in place on every reply-stack shape, are proven equal to
+  -- (`endpointReplyCheckedArmR_eq_general`,
+  -- `endpointReplyLongCheckedArmR_eq_general`).
+  , `SeLe4n.Kernel.endpointReplyCheckedArmGeneralR
+  , `SeLe4n.Kernel.endpointReplyLongGeneralR
   , `SeLe4n.Kernel.callLinkWritten
   , `SeLe4n.Kernel.callLinkCapsWritten
   , `SeLe4n.Kernel.callLinkTransfer
