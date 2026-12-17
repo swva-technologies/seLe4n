@@ -1279,6 +1279,10 @@ def nonExecutedTransitionsPlain : List Name :=
   -- (`declassifySignalTargetArmR_eq`).
   , `SeLe4n.Kernel.declassifySignalTargetSpec
   , `SeLe4n.Kernel.declassifySignalGeneralR
+  -- The reply dispatch's written state, which the checked reply transfer is
+  -- proven to commit (`endpointReplyCrossCoreDispatch_written`); the compiled
+  -- arms run `performReplyPopDelivered` / `performReplyPopUnheldDelivered`.
+  , `SeLe4n.Kernel.replyDispatchWritten
   -- The reply-receive's general arm and its register-read instance, the forms
   -- the compiled checked arm is proven equal to
   -- (`endpointReplyRecvCheckedArmR_eq_general`,

@@ -1,3 +1,44 @@
+## v0.37.163 — Short replies write in place on every reply-stack shape (WS-SX SX53.3)
+
+A plain reply of at most four words now writes in place on every reply-stack
+shape whose pop refuses nothing, and every pop refusal is answered on the
+entry state. The reply arms no longer fall back to the specification for
+those shapes. State holds 1,021 → 1,009 (513 → 511 entries). Census: fresh
+692 → 690, boxed words 65 → 63; closure 19, bignum 6,360, indirect 35
+unchanged. No count grew. Two census rows of each kind (fresh, boxed word)
+and two hold rows were **renamed**: the four retired per-shape reply forms
+(`performReplyDonatedDelivered`, `performReplyHeldDelivered`,
+`performReplyUnheldDelivered`, `performReplyUnlinkedDelivered`) each carried
+one fresh, one boxed-word and one hold row; their two replacements carry the
+same one of each.
+
+- **Pop refusals on the entry state.** `replyPopRefusal?` reads the pop's
+  refusal; `ReplyPopReadsKept` carries it across the reply leg, so
+  `endpointReplyCrossCoreDispatch_popRefused` refuses in the state the arm
+  was handed. The compiled arms test `replyPopRefusalCode` (a word, proven
+  equal to the refusal) before they choose a pop.
+- **One written pop.** `replyPopWritten` (new `ReplyPopWritten.lean`) covers
+  the donated, held, unheld and severed pops and is proven equal to the
+  specification's pop wherever the refusal answers nothing
+  (`applyReplyDonationOnCore_written`). The in-place return of a donated
+  context no longer needs the context's owner to differ from its holder
+  (`returnDonatedSchedContextResolved_eq_inPlace`), and the pops' message
+  commutations hold for the holder too.
+- **One written reply.** `ReplyPopDelivered.lean` proves the reply's
+  dispatch equal to the written form (`endpointReplyCrossCoreDispatch_written`)
+  and the checked transfer equal to `performReplyPopDelivered` /
+  `performReplyPopUnheldDelivered` (`replyTransferChecked_popWritten`,
+  `replyTransferChecked_popUnheldWritten`). The short donated and unheld reply
+  arms route to them; the four per-shape forms, their transfer theorems and
+  the held-pop gate are retired.
+- **No server recorded.** A reply to a caller recording no server, its reply
+  object heading no context, answers in place on any such shape
+  (`replyWakesAnyInPlace`).
+- **Still to come.** Replies longer than four words on a stack-heading reply
+  object, the fault and capability-transferring replies on those shapes, a
+  missing reply object, and the reply-receive after-reply route still reach
+  the general arm. This work resumes after the test-suite speed-up.
+
 ## v0.37.162 — Reply leg equals the specification on every shape; slot stores drop their fallback (WS-SX SX53.3)
 
 The compiled reply leg now cuts the answered frame itself and is proved

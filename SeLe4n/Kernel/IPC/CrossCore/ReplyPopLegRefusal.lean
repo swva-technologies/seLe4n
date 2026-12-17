@@ -46,8 +46,6 @@ namespace LegReadsKept
 
 variable {c : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
 
-theorem refl (s : SystemState) : LegReadsKept s s c rid := fun _ => rfl
-
 theorem trans {a b d : SystemState} (h₂ : LegReadsKept d b c rid) (h₁ : LegReadsKept b a c rid) :
     LegReadsKept d a c rid := fun x => (h₂ x).trans (h₁ x)
 

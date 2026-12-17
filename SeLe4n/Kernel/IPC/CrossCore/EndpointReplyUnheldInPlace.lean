@@ -523,13 +523,6 @@ as `replyWakesInPlace`, which reads no TCB. -/
    | some rp => rp.next.isNone && rp.prev.isNone
    | none => false)
 
-/-- A reply object linked to nothing heads no context: the unlinked test is a
-case of the any-shape wake. -/
-theorem replyWakesAnyInPlace_of_unlinked {st : SystemState} {c : SeLe4n.ThreadId}
-    {rid : SeLe4n.ReplyId} (ct : TCB) (hG : replyUnlinkedInPlace st c rid = true) :
-    replyWakesAnyInPlace st c rid = true :=
-  replyWakesAnyInPlace_of_wakes (ct := ct) hG
-
 /-- **The reply dispatch to a caller recording no server, its reply object
 linked to nothing**: under `replyUnlinkedInPlace`, the dispatch commits the
 reply leg's writes (`storeReplyLeg`) and pops nothing, as seL4's `reply_remove`
