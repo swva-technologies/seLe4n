@@ -414,7 +414,7 @@ theorem returnDonatedSchedContextResolved_ok_stack {st s : SystemState}
     (Bool.eq_false_iff.mpr (lookupTcb_some_not_reserved _ _ _ hLo))
     (Bool.eq_false_iff.mpr (lookupTcb_some_not_reserved _ _ _ hLh))
     ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hOT)
-    ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hHT) hNeOH
+    ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hHT)
     (storeLeavesIndexAndTypes_of_getElem? hScO (by simp [KernelObject.objectType]))
     (ObjectStore.findsKey_of_getElem? hScO)
     (storeLeavesIndexAndTypes_of_getElem? hRO (by simp [KernelObject.objectType]))

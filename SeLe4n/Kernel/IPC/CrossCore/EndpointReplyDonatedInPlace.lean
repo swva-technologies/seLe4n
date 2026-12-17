@@ -45,7 +45,6 @@ theorem returnDonatedSchedContextInPlace_preserves_donationChainWellFormed (st :
     (hRecip : donationRecipientAcceptable st owner = true)
     (hORes : owner.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : st.getTcb? owner = some ot) (hHT : st.getTcb? holder = some ht)
-    (hNeOH : owner ≠ holder)
     (hLsc : storeLeavesIndexAndTypes st scId.toObjId .schedContext = true)
     (hFsc : st.objects.findsKey scId.toObjId = true)
     (hLr : storeLeavesIndexAndTypes st hr.toObjId .reply = true)
@@ -61,7 +60,7 @@ theorem returnDonatedSchedContextInPlace_preserves_donationChainWellFormed (st :
     donationChainWellFormed (returnDonatedSchedContextInPlace st holder owner scId) := by
   obtain ⟨newOwner?, _, h⟩ := returnDonatedSchedContextResolved_ok_decompose
     (returnDonatedSchedContextResolved_eq_inPlace st holder owner scId sc hr r ot ht hSc hB hHead
-      hR hNext hBelow hOuter hRecip hORes hHRes hOT hHT hNeOH hLsc hFsc hLr hFr hLo hFo hLh)
+      hR hNext hBelow hOuter hRecip hORes hHRes hOT hHT hLsc hFsc hLr hFr hLo hFo hLh)
   exact returnDonatedSchedContext_preserves_donationChainWellFormed_of_except st _ holder scId owner
     newOwner? hObjInv hChainNone hChainHead h
 
@@ -84,7 +83,6 @@ theorem applyReplyDonationOnCore_eq_inPlace (S : SystemState) (rid : SeLe4n.Repl
     (hRecip : donationRecipientAcceptable S c = true)
     (hORes : c.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : S.getTcb? c = some ot) (hHT : S.getTcb? holder = some ht)
-    (hNeOH : c ≠ holder)
     (hLsc : storeLeavesIndexAndTypes S scId.toObjId .schedContext = true)
     (hFsc : S.objects.findsKey scId.toObjId = true)
     (hLr : storeLeavesIndexAndTypes S rid.toObjId .reply = true)
@@ -108,7 +106,7 @@ theorem applyReplyDonationOnCore_eq_inPlace (S : SystemState) (rid : SeLe4n.Repl
   rw [hHolder]
   simp only [hhv, hcv, hRecip, ↓reduceIte]
   rw [hhv', returnDonatedSchedContextResolved_eq_inPlace S holder c scId sc rid r ot ht hSc hB hHead
-    hR hNext hBelow hOuter hRecip hORes hHRes hOT hHT hNeOH hLsc hFsc hLr hFr hLo hFo hLh]
+    hR hNext hBelow hOuter hRecip hORes hHRes hOT hHT hLsc hFsc hLr hFr hLo hFo hLh]
   rfl
 
 /-- **The reply-receive's donation pop, in place**: on the states of
@@ -129,7 +127,6 @@ theorem replyRecvPopDonation_eq_inPlace (S : SystemState) (rid : SeLe4n.ReplyId)
     (hRecip : donationRecipientAcceptable S c = true)
     (hORes : c.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : S.getTcb? c = some ot) (hHT : S.getTcb? holder = some ht)
-    (hNeOH : c ≠ holder)
     (hLsc : storeLeavesIndexAndTypes S scId.toObjId .schedContext = true)
     (hFsc : S.objects.findsKey scId.toObjId = true)
     (hLr : storeLeavesIndexAndTypes S rid.toObjId .reply = true)
@@ -153,7 +150,7 @@ theorem replyRecvPopDonation_eq_inPlace (S : SystemState) (rid : SeLe4n.ReplyId)
   rw [hHolder]
   simp only [hhv, hcv, hRecip, ↓reduceIte]
   rw [returnDonatedSchedContextResolved_eq_inPlace S holder c scId sc rid r ot ht hSc hB hHead
-    hR hNext hBelow hOuter hRecip hORes hHRes hOT hHT hNeOH hLsc hFsc hLr hFr hLo hFo hLh]
+    hR hNext hBelow hOuter hRecip hORes hHRes hOT hHT hLsc hFsc hLr hFr hLo hFo hLh]
   rfl
 
 /-- **The pop commutes with a delivery** to a thread other than the holder. -/
@@ -623,11 +620,11 @@ theorem replyPopsInPlace_donation (st : SystemState) (c server : SeLe4n.ThreadId
   rw [← hDT]
   exact ⟨fun keep core cv hcv => applyReplyDonationOnCore_eq_inPlace T rid cv c server hcv scId sc
     rp.consumed (holdMessage msg tc1) ht hRT hNextC hScT hHead hB hBelowT hOuter hRecip hCRes hSRes
-    hOT hHT hNe (hLT hLsc) ((hFT _).trans hFsc) (hLT hLR) ((hFT _).trans hFR) (hLT hLC)
+    hOT hHT (hLT hLsc) ((hFT _).trans hFsc) (hLT hLR) ((hFT _).trans hFR) (hLT hLC)
     ((hFT _).trans hFC) (hLT hLS) keep core,
     replyRecvPopDonation_eq_inPlace T rid c server scId sc rp.consumed
     (holdMessage msg tc1) ht hRT hNextC hScT hHead hB hBelowT hOuter hRecip hCRes hSRes hOT hHT
-    hNe (hLT hLsc) ((hFT _).trans hFsc) (hLT hLR) ((hFT _).trans hFR) (hLT hLC) ((hFT _).trans hFC)
+    (hLT hLsc) ((hFT _).trans hFsc) (hLT hLR) ((hFT _).trans hFR) (hLT hLC) ((hFT _).trans hFC)
     (hLT hLS)⟩
 
 end DonatedReplyGate
