@@ -201,7 +201,7 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "alias", caller := "SeLe4n.Kernel.ipcUnwrapCapsLoop",
       callee := "SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Model.SystemState.linkMoveNode.spec_1", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.ipcUnwrapCapsLoop",
-      callee := "SeLe4n.Model.SystemState.storeCNodeWith._at_.SeLe4n.Kernel.cspaceMintPerformAtImpl.spec_0", count := 1 }
+      callee := "SeLe4n.Model.SystemState.storeCNodeWithImpl._at_.SeLe4n.Kernel.cspaceMintPerformAtImpl.spec_0", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.irqControlGetPerformAt",
       callee := "SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Kernel.cspaceCopy.spec_3", count := 2 }
   , { kind := "alias", caller := "SeLe4n.Kernel.irqControlGetPerformAt",
