@@ -457,7 +457,7 @@ function so each update is specialised in rather than carried as a closure. -/
 notification and the waiter are rewritten where they stand
 (`ObjectStore.findsKey`, which every later in-place write leaves as it was), so
 each lookup after a write is its lookup before; the old tail is an unreserved
-TCB other than the waiter, and every store changes only `objects`
+TCB (the waiter itself, when it is its own old tail), and every store changes only `objects`
 (`storeLeavesIndexAndTypes`). -/
 @[inline] def waitBlocksInPlace (st : SystemState) (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (tailCode : Nat) : Bool :=
@@ -469,7 +469,7 @@ TCB other than the waiter, and every store changes only `objects`
   (match tailCode with
    | 0 => true
    | k@(_ + 1) => let t : SeLe4n.ThreadId := ⟨k⟩
-       !t.isReserved && t != waiter &&
+       !t.isReserved &&
        storeLeavesIndexAndTypes st t.toObjId .tcb && (st.getTcb? t).isSome)
 
 /-- WS-ZA ZA4: the compiled `notificationWaitOnCore`.  A wait that consumes a
@@ -675,8 +675,26 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
     rw [hk] at hTail ⊢
     have hEta : (⟨k + 1⟩ : SeLe4n.ThreadId) = t := by cases t; simp_all
     simp only [hEta] at hTail ⊢
-    simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at hTail
-    obtain ⟨⟨⟨hResT, hTW⟩, hLeaveT⟩, hTcbT⟩ := hTail
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hTail
+    obtain ⟨⟨hResT, hLeaveT⟩, hTcbT⟩ := hTail
+    by_cases hTW : t = waiter
+    · -- The waiter is its own old tail: its successor link is written over its
+      -- own record, where it stands.
+      subst hTW
+      have hInW3 : O3.findsKey t.toObjId = true := by
+        rw [ObjectStore.findsKey_insert_of_findsKey _ _ hInW2]; exact hInW2
+      have hW3 : O3[t.toObjId]? = some (.tcb W3) :=
+        ObjectStore.getElem?_insert_self_of_findsKey _ hInW2
+      have hLk3 : lookupTcb { st with objects := O3 } t = some W3 := by
+        simp only [lookupTcb, hRes, Bool.false_eq_true, ↓reduceIte]
+        exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr hW3
+      simp only [relinkNtfnNext, modifyTcbOpt, modifyTcb, hLk3]
+      rw [storeObject_eq_of_leaves (by
+        simp only [storeLeavesIndexAndTypes, storeKeepsKind, KernelObject.objectType] at hLeaveW ⊢
+        rw [hW3]; rw [hT] at hLeaveW; exact hLeaveW)]
+      simp only [Option.some.injEq]
+      rw [SystemState.updateTcb_eq_of_some ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hW3)]
+      rfl
     obtain ⟨tt, hTt⟩ := Option.isSome_iff_exists.mp hTcbT
     have hTt' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hTt
     have hNeT : notificationId ≠ t.toObjId := by
