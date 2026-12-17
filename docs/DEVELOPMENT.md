@@ -597,10 +597,13 @@ otherwise in the census's class ledger, which only shrinks.
 The gate elaborates `example`s itself: it runs `scanModule` in a process of
 its own for each test, snippet and example-holding module (the gate's
 `--scan M`), because an `example` leaves no constant and its `.ilean` holds
-only its syntax.  A module's `.ilean` use of one of its own constants is
+only its syntax; a module whose source never contains the word `example` is
+not scanned for one.  A module's `.ilean` use of one of its own constants is
 credited only once that scan resolves the declaration's source to it: under
 asynchronous elaboration Lean can record a local of one declaration as a use
-of a constant another declaration's local stood for.
+of a constant another declaration's local stood for.  Such a use is checked
+only while the constant it names is not yet live, since crediting it could
+change nothing else.
 An anchor's search is re-run in the comment-free code view the anchors run
 in, so a comment is never evidence.  A generated declaration (an equation
 lemma, a matcher, an abstracted `_proof_N`, ...) is told from a hand-written
