@@ -142,13 +142,22 @@ package constant. -/
 def buildGraph (env : Environment) (consts : Array (Name × ConstantInfo)) :
     IO (Std.HashMap Name (Array Name)) := do
   let mut fwd : Std.HashMap Name (Array Name) := {}
+  -- each name's package owner, or none outside the package, worked out once:
+  -- `owner` consults the environment's records for every prefix
+  let mut owners : Std.HashMap Name (Option Name) := {}
   for (n, ci) in consts do
     let o := owner env n
     let mut seen : Std.HashSet Name := {}
     for r in ← namesOf env ci do
-      let ro := owner env r
+      let ro? ← match owners.get? r with
+        | some ro? => pure ro?
+        | none =>
+          let ro := owner env r
+          let ro? := if (moduleOf env ro).map packageModule |>.getD false then some ro else none
+          owners := owners.insert r ro?
+          pure ro?
+      let some ro := ro? | continue
       if ro == o || seen.contains ro then continue
-      if !((moduleOf env ro).map packageModule |>.getD false) then continue
       seen := seen.insert ro
     fwd := fwd.alter o fun x => some ((x.getD #[]) ++ seen.toArray)
   return fwd

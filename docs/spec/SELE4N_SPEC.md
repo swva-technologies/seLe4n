@@ -49,10 +49,10 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.164` (`lakefile.toml`) |
+| **Package version** | `0.37.165` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 764,037 across 798 Lean files |
-| **Test LoC** | 96,841 across 74 Lean test suites |
+| **Production LoC** | 764,046 across 798 Lean files |
+| **Test LoC** | 96,854 across 74 Lean test suites |
 | **Proved declarations** | 28,636 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
@@ -7722,7 +7722,7 @@ Every kernel object has a decidable well-formedness predicate:
   reply or reply-receive whose frame heads the loaned context's stack
   (seL4's `reply_pop`: `returnDonatedSchedContextInPlace`,
   `popDonationSettledInPlace`, `replyTransferChecked_popWritten`,
-  `replyRecvOnCore_arm_delivered`).  Since `v0.37.164` a plain reply of at
+  `replyRecvOnCore_arm_delivered`).  Since `v0.37.165` a plain reply of at
   most four words writes through one written pop on every reply-stack shape
   whose pop refuses nothing (`replyPopWritten`,
   `applyReplyDonationOnCore_written`), the context's holder the caller

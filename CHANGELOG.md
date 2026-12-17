@@ -1,4 +1,4 @@
-## v0.37.164 — Short replies write in place on every reply-stack shape (WS-SX SX53.3)
+## v0.37.165 — Short replies write in place on every reply-stack shape (WS-SX SX53.3)
 
 A plain reply of at most four words now writes in place on every reply-stack
 shape whose pop refuses nothing, and every pop refusal is answered on the
@@ -38,6 +38,22 @@ same one of each.
   object, the fault and capability-transferring replies on those shapes, a
   missing reply object, and the reply-receive after-reply route still reach
   the general arm; the next PR writes them in place.
+
+## v0.37.164 — Faster testing: the liveness gate scans only what can change its verdict
+
+Every gate still runs on the final tree, and the gate's report is
+byte-identical.
+
+- **The theorem-liveness gate scans only what can change its verdict.** Its
+  first pass elaborated 515 of 553 modules, almost all only to confirm
+  `.ilean` candidates into constants that were already live. It now scans a
+  module for `example`s only where its source contains the word, and the
+  on-demand pass confirms every candidate into a constant no code root
+  reaches yet (it was limited to theorems, so a candidate into a definition
+  was confirmed only when its module happened to be scanned for examples).
+  `buildGraph` works out each referenced name's owner once instead of once
+  per reference (63 s → 10 s). 517 scans → 101; the `--print` report is
+  byte-identical; the gate goes from 168 s to 62 s locally (215 s in CI).
 
 ## v0.37.163 — Faster testing: one build, censuses walk once, lanes reuse the build
 

@@ -41,12 +41,17 @@ gate fails on each such copy the duplicate-exemption file
 frozen-stack copy it does not name (`duplicateFailures`, WS-SX SX50).
 
 `scanModule` runs in a process of its own per module (`--scan M`, this
-executable), several at once: every test and snippet module, every library
-module whose `.ilean` records a use outside a declaration (an `example`), the
-witness module, and then, until none is left, every library module holding a
-`sourceRefs` candidate into a theorem no code root reaches yet.  A candidate
-the module's source does not confirm is dropped, so a verdict never rests on
-the `.ilean`'s collapse of a local into one of the module's constants.
+executable), several at once: first every module whose `example`s can root
+something, then, until none is left, every library module holding a
+`sourceRefs` candidate into a constant no code root reaches yet.  The first
+pass takes the test and snippet modules, the witness module and every library
+module whose `.ilean` records a use outside a declaration (an `example`), each
+only where its source can hold an `example` at all (`mayHoldExample`).  A
+candidate into a constant a code root already reaches is never needed: the
+edge reaches nothing that is not already live, and the report names only
+theorems no code root reaches.  A candidate the module's source does not
+confirm is dropped, so a verdict never rests on the `.ilean`'s collapse of a
+local into one of the module's constants.
 -/
 
 /-- The frozen stack's modules (WS-FZ keeps them): a module under one of these is
@@ -175,6 +180,12 @@ def runWitnesses (env : Environment) (csimp : NameHashSet) (consts : Array (Name
     out := out.push s!"exempted live duplicate witness: {r}"
   return out
 
+/-- Whether module `m`'s source can hold an `example`: `scanModule` finds one
+only as a command parsed at the `example` keyword, so a source in which that
+word appears nowhere, comments included, holds none. -/
+def mayHoldExample (m : Name) : IO Bool :=
+  return ((← IO.FS.readFile (moduleFile m)).splitOn "example").length > 1
+
 /-- What a module scan returns, read back through `index`: the `example` roots
 and the confirmed `(declaration, constant)` names, over owners. -/
 structure Scanned where
@@ -248,10 +259,13 @@ def main (args : List String) : IO UInt32 := do
     fwd := addEdges fwd cross
     unless own.isEmpty do candidates := candidates.insert m own
     if unowned && m != witnessModule then exampleMods := exampleMods.push m
-  let (scans, scanFails) ← scanAll env index (tests ++ snippets ++ exampleMods)
+  -- the `example` roots first; the candidates are confirmed below, only where
+  -- they could root something
+  let firstPass ← (tests ++ snippets ++ exampleMods).filterM mayHoldExample
+  let (scans, scanFails) ← scanAll env index firstPass
   failures := failures ++ scanFails
   let mut scanned : NameHashSet := {}
-  for m in exampleMods do
+  for m in firstPass do
     scanned := scanned.insert m
     fwd := addEdges fwd (confirmed (candidates.getD m #[]) ((scans.getD m {}).named))
   let testExamples := tests.foldl (fun a t => a ++ (scans.getD t {}).examples) #[]
@@ -281,16 +295,15 @@ def main (args : List String) : IO UInt32 := do
     let anchored := (← anchoredAmong env spans pop) ++ snippetNames ++ snippetExamples
     let codeRoots := constantRoots env csimp consts ++ censusRoots ++ testNames ++ testExamples ++
       libraryExamples ++ (← implicitSimpRoots pop)
-    -- confirm, module by module, every candidate into a theorem no code root
+    -- confirm, module by module, every candidate into a constant no code root
     -- reaches yet, until none is left: each confirmation can root more
-    let inPop : NameHashSet := pop.foldl (·.insert ·) {}
     let mut fwd := fwd
     let mut scanned := scanned
     let mut scanFails := #[]
     repeat
       let live := closure env fwd codeRoots
       let need := mods.filter fun m => !scanned.contains m &&
-        (candidates.getD m #[]).any fun (_, x) => inPop.contains x && !live.contains x
+        (candidates.getD m #[]).any fun (_, x) => !live.contains x
       if need.isEmpty then break
       let (more, fails) ← scanAll env index need
       scanFails := scanFails ++ fails
