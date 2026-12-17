@@ -1763,6 +1763,12 @@
   "SeLe4n.Model.QueuePPrev.ctorIdx",
   "SeLe4n.Model.QueuePPrev.endpointHead.elim",
   "SeLe4n.Model.QueuePPrev.tcbNext.elim",
+  "SeLe4n.Model.QueuePPrevTag.ctorElim",
+  "SeLe4n.Model.QueuePPrevTag.detached.elim",
+  "SeLe4n.Model.QueuePPrevTag.endpointHead.elim",
+  "SeLe4n.Model.QueuePPrevTag.ofNat",
+  "SeLe4n.Model.QueuePPrevTag.tcbNext.elim",
+  "SeLe4n.Model.QueuePPrevTag.toCtorIdx",
   "SeLe4n.Model.RefusalCarrying.ofKernelReporting",
   "SeLe4n.Model.ReplyView.idle",
   "SeLe4n.Model.ReplyViews.headCodeOf",
@@ -7610,6 +7616,10 @@
   },
   {
    "constant": "SeLe4n.Model.instReprQueuePPrev.repr",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Model.instReprQueuePPrevTag.repr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
