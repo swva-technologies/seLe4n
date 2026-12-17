@@ -43,15 +43,6 @@ theorem callRendezvousLinks_false_of {st : SystemState} {r : SeLe4n.ThreadId} {r
   rw [hT]
   simpa only [Bool.not_eq_true', Bool.not_eq_eq_eq_not, Bool.not_true] using h
 
-/-- The caller's TCB as the call's arms ask for it (`lookupTcb`), read from the
-in-place guard's two scalar tests: the id is not the reserved one and the store
-holds a TCB there. -/
-theorem lookupTcb_isSome_of {st : SystemState} {tid : SeLe4n.ThreadId}
-    (hR : tid.isReserved = false) (h : (st.getTcb? tid).isSome = true) :
-    (lookupTcb st tid).isSome = true := by
-  unfold lookupTcb
-  simp only [hR, Bool.false_eq_true, ↓reduceIte, h]
-
 theorem getTcb?_isSome_of_lookupTcb {st : SystemState} {tid : SeLe4n.ThreadId}
     (h : (lookupTcb st tid).isSome = true) : (st.getTcb? tid).isSome = true := by
   unfold lookupTcb at h
@@ -126,65 +117,6 @@ theorem storeCallNoReply_eq_hold (st : SystemState) (endpointId : SeLe4n.ObjId)
   rw [removeRunnableOnCore_msg, updateTcb_msg r id (fun _ => some msg) id _ caller (TCB.inactiveAfterCall rewind)
     (fun _ _ => rfl)]
 
-/-- **The call that links no reply, in place**: under the send rendezvous's
-checks (`sendWakesInPlace`) the specification's call that links no reply
-(`endpointCallOnCore_noReply_eq`) is the in-place send rendezvous, the
-receiver's wake and the caller's `Inactive` deschedule. -/
-theorem callNoReply_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (ep : Endpoint)
-    (caller r : SeLe4n.ThreadId) (rt : TCB) (payload : SendPayload) (msg : IpcMessage)
-    (core : CoreId)
-    (hM : sendPayloadMessage st caller payload = msg)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt))
-    (hLinks : callRendezvousLinks st r payload = false)
-    (hG : sendWakesInPlace st endpointId r rt.queueNext = true)
-    (hC : (lookupTcb st caller).isSome = true) :
-    endpointCallOnCore endpointId caller payload core st =
-      (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r rt.queueNext msg) r
-          core).1 caller payload.rewindsCaller core,
-       .ok (wakeThread (storeSendRendezvous st endpointId r rt.queueNext msg) r core).2) := by
-  subst hM
-  have h := sendRendezvous_inPlace_eq st endpointId ep r rt
-    (sendPayloadMessage st caller payload) hE hH hT hG
-  rcases hPop : endpointQueuePopHead endpointId true st with e | ⟨r', t0, st'⟩
-  · rw [hPop] at h; cases h
-  · rw [hPop] at h
-    dsimp only at h
-    rcases hSt : storeTcbReceiveComplete st' r' (some (sendPayloadMessage st caller payload)) with e | st''
-    · rw [hSt] at h; cases h
-    · rw [hSt] at h
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨ct, hct⟩ := Option.isSome_iff_exists.mp hC
-      exact endpointCallOnCore_noReply_eq endpointId caller payload core st ep r' t0 st' _ hE hH
-        hLinks hPop hSt ct hct
-
-/-- **The call dispatch that links no reply, in place**: with no capability to
-transfer, the dispatch is the in-place no-reply call with an empty transfer
-summary -- no donation and no priority walk, as seL4's `sendIPC` lends nothing
-to a call that pushes no reply. -/
-theorem callDispatch_noReply_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB) (payload : SendPayload)
-    (msg : IpcMessage) (core : CoreId)
-    (hM : sendPayloadMessage st caller payload = msg)
-    (hReq : sendCapRequest st endpointId caller payload = none)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt))
-    (hLinks : callRendezvousLinks st r payload = false)
-    (hG : sendWakesInPlace st endpointId r rt.queueNext = true)
-    (hC : (lookupTcb st caller).isSome = true) :
-    endpointCallCrossCoreDispatch endpointId caller payload core st =
-      (descheduleInactive (wakeThread (storeSendRendezvous st endpointId r rt.queueNext msg) r
-          core).1 caller payload.rewindsCaller core,
-       .ok ({ results := #[] },
-         (wakeThread (storeSendRendezvous st endpointId r rt.queueNext msg) r core).2)) := by
-  have hEp : st.getEndpoint? endpointId = some ep :=
-    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
-  unfold endpointCallCrossCoreDispatch
-  rw [endpointCallWithCapsOnCore_no_caps _ _ _ _ _ hReq,
-    callNoReply_inPlace st endpointId ep caller r rt payload msg core hM hE hH hT hLinks hG hC]
-  simp only [hEp, hH, hLinks, Except.map, Bool.false_eq_true, ↓reduceIte]
-
 /-- **The no-reply call, delivered**: the receiver woken holding no message,
 the caller descheduled and `Inactive` at its restart PC (a system call's message
 read in its registers, so it rewinds), then the message's frame written into
@@ -200,7 +132,7 @@ may be held across that write, which would copy it. -/
 
 /-- **The staged no-reply call is the delivered one** for a message of at most
 four words read in the caller's registers, the receiver ready after the
-rendezvous (`storeCallNoReplyReady_ready`). -/
+rendezvous (`storeCallNoReplyReady_ready_of_tcb`). -/
 theorem stageWokenDelivery_callNoReply (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)

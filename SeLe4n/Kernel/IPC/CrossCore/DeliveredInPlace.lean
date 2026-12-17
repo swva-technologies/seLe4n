@@ -381,12 +381,6 @@ longer one is held and staged as the specification does
   else callRendezvousStaged st endpointId caller r nextCode rid layout rf len
     (SeLe4n.Badge.opt badgeWord badged) core
 
-theorem callTakesReplyInPlace_ne {st : SystemState} {endpointId : SeLe4n.ObjId}
-    {caller r : SeLe4n.ThreadId} {rt : TCB} {rid : SeLe4n.ReplyId}
-    (h : callTakesReplyInPlace st endpointId caller r rt rid = true) : caller ≠ r := by
-  simp only [callTakesReplyInPlace, Bool.and_eq_true] at h
-  exact bne_iff_ne.mp h.1.1.1.1.1.1.1.2
-
 /-- The rendezvous of a reply longer than four words, its message read from the
 registers where it runs.  Out of line: the read (`Architecture.regMessageBody`)
 is a closure over the register file, and an inlined copy lets the compiler

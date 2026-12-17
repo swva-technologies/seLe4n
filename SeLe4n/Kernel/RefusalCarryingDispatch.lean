@@ -11,6 +11,8 @@ import SeLe4n.Kernel.API
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreScheduleFrames
 import SeLe4n.Kernel.IPC.CrossCore.DeliveredInPlace
 import SeLe4n.Kernel.IPC.CrossCore.SignalBoundInPlace
+import SeLe4n.Kernel.IPC.Operations.DonationRefusal
+import SeLe4n.Kernel.IPC.CrossCore.ReceiveCallHandoff
 
 /-!
 # The checked syscall entry, refusing in the state it was refused in
@@ -732,17 +734,6 @@ theorem threadId_isEqSome_iff (current : Option SeLe4n.ThreadId) (tid : SeLe4n.T
   | none => simp [Option.isEqSome]
   | some cur => simp [Option.isEqSome]
 
-/-- The wait answers a refusal with the state it was handed: every refusal in
-`notificationWaitOnCore` precedes its writes or returns its pre-state. -/
-theorem notificationWaitOnCore_error_state (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (st : SystemState)
-    (e : KernelError)
-    (h : (notificationWaitOnCore notificationId waiter executingCore st).2 = .error e) :
-    (notificationWaitOnCore notificationId waiter executingCore st).1 = st := by
-  unfold notificationWaitOnCore at h ⊢
-  repeat' split at h <;> (try simp only at h ⊢) <;> (try split) <;> (try rfl) <;>
-    (try simp_all)
-
 /-- The wait's consumed badge staged into the caller's badge register (seL4's
 `receiveSignal`, `setRegister(thread, badgeRegister, ...)`):
 `writeReturnFrameToTcb` of `badgeReturnFrame` (`stageBadgeReturn_eq`), with
@@ -767,19 +758,109 @@ theorem stageBadgeReturn_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     rw [SystemState.updateTcb_eq_of_some h, SystemState.updateTcb_eq_of_some h]
     rfl
 
-/-- The wait arm's specification form, refusing in the state it was handed
-(`notificationWaitOnCore_error_state`): the path every wait takes that does
-not consume its badge in place. -/
-def notificationWaitArmGeneralR (notifId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
-  fun st =>
-    match notificationWaitOnCore notifId tid executingCore st with
-    | (st', .ok (some badge)) =>
-        .ok ((), maybeDonateSchedContextFast (Architecture.writeReturnFrameToTcb st' tid
-          (Architecture.badgeReturnFrame st' tid badge)) notifId.val tid.val)
-    | (st', .ok none) => .ok ((), maybeReturnSchedContextFast st' notifId.val tid.val)
-    | (st', .error e) => .error (e, st')
+/-- A waiter that is reserved or no thread is still no thread once a
+notification is stored. -/
+theorem lookupTcb_storedState_ntfn_none {st : SystemState} {nid : SeLe4n.ObjId}
+    {waiter : SeLe4n.ThreadId} {n : Notification}
+    (h : waiter.isReserved = true ∨ st.getTcb? waiter = none) :
+    lookupTcb (storedState nid (.notification n) st) waiter = none := by
+  unfold lookupTcb
+  split
+  · rfl
+  · next hR =>
+    rcases h with h | h
+    · exact absurd h hR
+    · unfold SystemState.getTcb? at h ⊢
+      rw [storedState_getElem?]
+      by_cases hk : (nid == waiter.toObjId) = true
+      · simp [hk]
+      · simp only [hk, Bool.false_eq_true, ↓reduceIte]; exact h
 
+/-- **A wait that would consume a pending badge but cannot write in place
+refuses on the entry state**: its waiter is reserved or no thread, and the
+specification's store of the waiter's state finds no thread. -/
+theorem notificationWaitOnCore_pending_refused (nid : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
+    (core : Concurrency.CoreId) (st : SystemState) (ntfn : Notification) (badge : SeLe4n.Badge)
+    (hN : st.getNotification? nid = some ntfn) (hB : ntfn.pendingBadge = some badge)
+    (hC : waitConsumesInPlace st nid waiter = false) :
+    notificationWaitOnCore nid waiter core st = (st, .error .objectNotFound) := by
+  have hO := (SystemState.getNotification?_eq_some_iff st nid ntfn).mp hN
+  have hW : waiter.isReserved = true ∨ st.getTcb? waiter = none := by
+    unfold waitConsumesInPlace at hC
+    have hL : storeLeavesIndexAndTypes st nid .notification = true :=
+      storeLeavesIndexAndTypes_of_getElem? (o := .notification ntfn) hO (by simp [KernelObject.objectType])
+    rw [hL, ObjectStore.findsKey_of_getElem? hO] at hC
+    cases hT : st.getTcb? waiter with
+    | none => exact .inr rfl
+    | some t =>
+      rw [hT, storeLeavesIndexAndTypes_of_getTcb? hT] at hC
+      left; simpa using hC
+  rw [notificationWaitOnCore_eq_impl]
+  unfold notificationWaitOnCoreImpl
+  simp only [hN, hB, hC, Bool.false_eq_true, ↓reduceIte, storeObject_eq_storedState,
+    storeTcbIpcState, modifyTcb, lookupTcb_storedState_ntfn_none hW]
+/-- **A wait that would block but cannot link in place refuses on the entry
+state**: the queue's old tail is reserved or no thread (the waiter is allowed as
+its own tail, `waitBlocksInPlace`), and the specification's relink of that tail
+finds no thread. -/
+theorem notificationWaitOnCore_block_refused (nid : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)
+    (core : Concurrency.CoreId) (st : SystemState) (ntfn : Notification) (tcb : TCB)
+    (hN : st.getNotification? nid = some ntfn) (hB : ntfn.pendingBadge = none)
+    (hLk : lookupTcb st waiter = some tcb)
+    (hNotW : ¬ tcb.ipcState = .blockedOnNotification nid)
+    (hG : waitBlocksInPlace st nid waiter ntfn.waitTailCode = false) :
+    notificationWaitOnCore nid waiter core st = (st, .error .objectNotFound) := by
+  have hO := (SystemState.getNotification?_eq_some_iff st nid ntfn).mp hN
+  have hRes : waiter.isReserved = false := by
+    unfold lookupTcb at hLk; split at hLk
+    · cases hLk
+    · next h => simpa using h
+  have hT : st.getTcb? waiter = some tcb := by
+    unfold lookupTcb at hLk; simpa [hRes] using hLk
+  have hL : storeLeavesIndexAndTypes st nid .notification = true :=
+    storeLeavesIndexAndTypes_of_getElem? (o := .notification ntfn) hO (by simp [KernelObject.objectType])
+  have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+  have hG0 := hG
+  unfold waitBlocksInPlace at hG
+  rw [hRes, hL, ObjectStore.findsKey_of_getElem? hO, storeLeavesIndexAndTypes_of_getTcb? hT,
+    ObjectStore.findsKey_of_getElem? hTo] at hG
+  rw [notificationWaitOnCore_eq_impl]
+  unfold notificationWaitOnCoreImpl
+  simp only [hN, hB, hLk, hNotW, ↓reduceIte, hG0, Bool.false_eq_true]
+  cases hC : ntfn.waitTailCode with
+  | zero => simp [hC] at hG
+  | succ k =>
+    have hTl : ntfn.waitTail = some ⟨k+1⟩ := by
+      simp [Notification.waitTail, SeLe4n.ThreadId.ofLinkCode, hC]
+    have hBad : (⟨k+1⟩ : SeLe4n.ThreadId).isReserved = true ∨ st.getTcb? ⟨k+1⟩ = none := by
+      simp only [hC] at hG
+      cases hTt : st.getTcb? ⟨k+1⟩ with
+      | none => exact .inr rfl
+      | some tt =>
+        rw [hTt, storeLeavesIndexAndTypes_of_getTcb? hTt] at hG
+        left; simpa using hG
+    rw [hTl]
+    have hNW : nid ≠ waiter.toObjId := by intro h; rw [h, hTo] at hO; cases hO
+    rcases hBad with hR | hNone
+    · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
+        storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hR,
+        SystemState.getTcb?, storedState_getElem?]
+    · have hWT : waiter ≠ ⟨k+1⟩ := by intro h; rw [← h, hT] at hNone; cases hNone
+      have hWT' : waiter.toObjId ≠ (⟨k+1⟩ : SeLe4n.ThreadId).toObjId := fun h =>
+        hWT (SeLe4n.ThreadId.toObjId_injective _ _ h)
+      by_cases hRk : (⟨k+1⟩ : SeLe4n.ThreadId).isReserved = true
+      · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
+          storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hRk,
+          SystemState.getTcb?, storedState_getElem?]
+      · unfold SystemState.getTcb? at hNone
+        by_cases hNK : nid = (⟨k+1⟩ : SeLe4n.ThreadId).toObjId
+        · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
+            storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hRk,
+            SystemState.getTcb?, storedState_getElem?, hWT', hNK]
+        · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
+            storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hRk,
+            SystemState.getTcb?, storedState_getElem?, hNK]
+          split at hNone <;> simp_all
 /-- **The checked wait past its non-blocking test** (`completeSignalArm`), refusing
 in the state it was handed (`notificationWaitGatedR_eq`): a `Wait` on the
 notification, and a receive that completes its bound notification, both run it.
@@ -800,19 +881,21 @@ writes the same way; every other wait takes the specification's form. -/
                     .ok ((), maybeDonateSchedContextFast
                       (stageBadgeReturn (storeWaitConsumed st notifId tid) tid badge)
                       notifId.val tid.val)
-                  else notificationWaitArmGeneralR notifId tid executingCore st
+                  else .error (.objectNotFound, st)
               | none =>
                   match lookupTcb st tid with
                   | some tcb =>
                       if tcb.ipcState = .blockedOnNotification notifId then
-                        notificationWaitArmGeneralR notifId tid executingCore st
+                        .error (.alreadyWaiting, st)
                       else if waitBlocksInPlace st notifId tid ntfn.waitTailCode then
                         .ok ((), maybeReturnSchedContextFast (removeRunnableOnCore
                           (storeWaitBlocked st notifId tid ntfn.waitTailCode) tid executingCore)
                           notifId.val tid.val)
-                      else notificationWaitArmGeneralR notifId tid executingCore st
-                  | none => notificationWaitArmGeneralR notifId tid executingCore st
-          | none => notificationWaitArmGeneralR notifId tid executingCore st
+                      else .error (.objectNotFound, st)
+                  | none => .error (.objectNotFound, st)
+          | none =>
+              .error ((if (st.getObject? notifId).isSome then .invalidCapability 0
+                else .objectNotFound), st)
         else .error (.flowDenied, st)
 
 /-- The checked wait arm (`dispatchWithCapChecked`'s `.notificationWait` case),
@@ -829,27 +912,6 @@ failure, else the gated wait (`notificationWaitGatedR`). -/
         else notificationWaitGatedR ctx tid notifId executingCore st
     | _ => .error (.invalidCapability 0, st)
 
-theorem notificationWaitArmGeneralR_eq (notifId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (st : SystemState) :
-    notificationWaitArmGeneralR notifId tid executingCore st =
-      RefusalCarrying.ofKernel (fun st =>
-        match notificationWaitOnCore notifId tid executingCore st with
-        | (st', .ok (some badge)) =>
-            .ok ((), maybeDonateSchedContext (Architecture.writeReturnFrameToTcb st' tid
-              (Architecture.badgeReturnFrame st' tid badge)) notifId tid)
-        | (st', .ok none) => .ok ((), maybeReturnSchedContext st' notifId tid)
-        | (_, .error e) => .error e) st := by
-  simp only [notificationWaitArmGeneralR, RefusalCarrying.ofKernel, maybeDonateSchedContextFast_eq,
-    maybeReturnSchedContextFast_eq]
-  rcases hRun : notificationWaitOnCore notifId tid executingCore st with ⟨st', _ | _ | badge⟩
-  · have hst := notificationWaitOnCore_error_state notifId tid executingCore st _
-      (by rw [hRun])
-    rw [hRun] at hst
-    simp only at hst
-    rw [hst]
-  · rfl
-  · rfl
-
 theorem notificationWaitGatedR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (notifId : SeLe4n.ObjId) (executingCore : Concurrency.CoreId) :
     notificationWaitGatedR ctx tid notifId executingCore =
@@ -862,8 +924,6 @@ theorem notificationWaitGatedR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId
     by_cases hBound : notificationBoundElsewhere st notifId tid = true
     · simp only [hBound, ↓reduceIte]
     simp only [hBound, Bool.false_eq_true, ↓reduceIte]
-    have hGen := notificationWaitArmGeneralR_eq notifId tid executingCore st
-    simp only [RefusalCarrying.ofKernel] at hGen ⊢
     split
     · next ntfn hN =>
       split
@@ -873,21 +933,32 @@ theorem notificationWaitGatedR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId
           rw [notificationWaitOnCore_eq_impl]
           simp only [notificationWaitOnCoreImpl, hN, hB, hG, ↓reduceIte,
             stageBadgeReturn_eq, maybeDonateSchedContextFast_eq]
-        · exact hGen
+        · next hG =>
+          rw [notificationWaitOnCore_pending_refused notifId tid executingCore st ntfn badge hN hB
+            (by simpa using hG)]
       · next hB =>
         split
         · next tcb hLk =>
           split
-          · exact hGen
+          · next hW =>
+            rw [notificationWaitOnCore_eq_impl]
+            simp only [notificationWaitOnCoreImpl, hN, hB, hLk, hW, ↓reduceIte]
           · next hNotW =>
             split
             · next hG =>
               rw [notificationWaitOnCore_eq_impl]
               simp only [notificationWaitOnCoreImpl, hN, hB, hLk, hNotW, hG, ↓reduceIte,
                 maybeReturnSchedContextFast_eq]
-            · exact hGen
-        · exact hGen
-    · exact hGen
+            · next hG =>
+              rw [notificationWaitOnCore_block_refused notifId tid executingCore st ntfn tcb hN hB
+                hLk hNotW (by simpa using hG)]
+        · next hLk =>
+          rw [notificationWaitOnCore_eq_impl]
+          simp only [notificationWaitOnCoreImpl, hN, hB, hLk]
+    · next hN =>
+      rw [notificationWaitOnCore_eq_impl]
+      simp only [notificationWaitOnCoreImpl, hN]
+      split <;> rfl
   · simp only [hFlow, Bool.false_eq_true, ↓reduceIte]
 
 theorem notificationWaitCheckedArmR_eq (ctx : LabelingContext)
