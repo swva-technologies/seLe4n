@@ -19,8 +19,9 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- The pop's refusal a word stands for. -/
-@[inline] def popRefusalOfCode : Nat → Option KernelError
+/-- The pop's refusal a word stands for (proof view: compiled arms read
+`popRefusalError`). -/
+noncomputable def popRefusalOfCode : Nat → Option KernelError
   | 0 => none
   | 1 => some .objectNotFound
   | 2 => some (.invalidArgument 0)
