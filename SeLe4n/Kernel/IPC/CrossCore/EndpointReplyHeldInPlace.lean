@@ -14,8 +14,10 @@ reply leg, then `reply_pop`'s held arm (the head popped off the context, which
 stays with the server, `keepDonatedSchedContextInPlace`) and the server's
 priority walk.  When every check of the reply leg and of the pop passes on the
 pre-state (`replyHeldPopsInPlace`), each write lands in its slot and the result
-is proven equal to the specification's (`replyTransferChecked_held_inPlace`).
-The reply-receive's held arm is `ReplyRecvBlockComposed`'s.
+is proven equal to the specification's (`replyHeldPopsInPlace_pop`).  The
+plain reply writes through the written pop of every shape
+(`ReplyPopDelivered`); the reply-receive's held arm is
+`ReplyRecvBlockComposed`'s.
 -/
 
 namespace SeLe4n.Kernel
@@ -30,18 +32,16 @@ context and the two replies' links. -/
 theorem keepDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
     (π : Nat → Nat) (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (hH : r ≠ holder) :
+    (scId : SeLe4n.SchedContextId) :
     keepDonatedSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) holder scId =
       (keepDonatedSchedContextInPlace st holder scId).mapTcbInPlace r
         (TCB.withMessageSlots ρ μ π) := by
   have hPop : ∀ x : Reply, popOuterCode (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) x =
       popOuterCode st x := by
     intro x; unfold popOuterCode; simp only [SystemState.getReply?_mapTcbInPlace]
-  have hTH : (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).getTcb? holder = st.getTcb? holder := by
-    rw [SystemState.getTcb?_mapTcbInPlace, if_neg hH]
   unfold keepDonatedSchedContextInPlace
   simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
-    hPop, hTH]
+    hPop]
   cases st.getSchedContext? scId with
   | none => rfl
   | some sc =>
@@ -54,24 +54,30 @@ theorem keepDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
       | none => rfl
       | some rr =>
         try dsimp only
-        cases st.getTcb? holder with
-        | none => rfl
-        | some ht =>
+        rcases getTcb?_msg_cases r ρ μ π st holder with h | ⟨_, h⟩ <;> rw [h] <;>
+          cases st.getTcb? holder <;> (try simp only [Option.map_none]) <;>
+          try (with_reducible rfl)
+        all_goals
+          try simp only [Option.map_some]
+        all_goals
           try dsimp only
+        all_goals
           cases rr.prev with
           | none =>
             try dsimp only
             rw [updateSchedContext_msg r ρ μ π _ _ _,
               modifyObject_msg r ρ μ _ _ _
                 (fun o => by cases o <;> rfl),
-              updateTcb_msg r ρ μ π _ holder _ (fun h => absurd h hH.symm)]
+              updateTcb_msg r ρ μ π _ holder _ ?_]
+            all_goals (repeat (first | rfl | (intro _ _; rfl)))
           | some b =>
             try dsimp only
             rw [updateSchedContext_msg r ρ μ π _ _ _,
               modifyObject_msg r ρ μ _ _ _
                 (fun o => by cases o <;> rfl),
               modifyObject_msg r ρ μ _ _ _ (fun o => by cases o <;> rfl),
-              updateTcb_msg r ρ μ π _ holder _ (fun h => absurd h hH.symm)]
+              updateTcb_msg r ρ μ π _ holder _ ?_]
+            all_goals (repeat (first | rfl | (intro _ _; rfl)))
 
 /-- **The held pop writes only what a pop writes**, each in its slot. -/
 theorem keepDonatedSchedContextInPlace_popFrame (st : SystemState) (holder : SeLe4n.ThreadId)
@@ -503,93 +509,5 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
     (hLT hLsc) ((hFT _).trans hFsc) (hLT hLR) ((hFT _).trans hFR) (hLT hLS)⟩
 
 end HeldReplyGate
-
-section HeldReplyDelivered
-
-/-- **The held reply, delivered**: the caller woken without the message, the
-head popped off the context the server keeps (`keepDonatedSchedContextInPlace`),
-the server's priority walk, then the reply's frame written into the caller's
-saved registers.  The server stays where it runs. -/
-@[noinline] def performReplyHeldDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) : SystemState :=
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (keepDonatedSchedContextInPlace (storeReplyRendezvousReady st c server rid) server scId)
-    server core).1
-  writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
-
-/-- **The checked held reply, in place**: under the flow gate and
-`replyHeldPopsInPlace`, a reply of at most four words to an unfaulted caller
-blocked on it, holding a context of its own, whose reply object heads the stack
-of the context the server holds, commits `performReplyHeldDelivered`'s state,
-its context the one the reply object heads (`replyHeadContextCode`), read on
-the pre-state. -/
-theorem replyTransferChecked_held_inPlace (ctx : LabelingContext) (st : SystemState)
-    (replier c server : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) (msg : IpcMessage)
-    (grant : Bool)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz : ¬ Architecture.regMessageLength layout len > maxMessageRegisters)
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep (some server))
-    (hRO : ct.replyObject = some rid)
-    (hG : replyHeldPopsInPlace st c ct.scBindingScCode server rid = true)
-    (hNoF : ct.faultWords.isFault = false)
-    (hX : replyTransferInert st replier ct grant = true)
-    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyHeldDelivered st c server rid ⟨replyHeadContextCode st rid⟩
-        layout rf len badgeWord badged core) := by
-  replace hMsg := hMsg.symm
-  obtain ⟨rp, scId, _, _, hRp, hN, _, _, _, hCode, hCRes, hSRes, hNe, _, _, hLC, hFC, hLR, hFR,
-    hDon, _⟩ := replyHeldPopsInPlace_pop st c server rid msg ct hT hG
-  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]
-  rw [hSc]
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [← hMsg, Architecture.regMessageBody_size]; exact hSz
-  obtain ⟨hEq, _⟩ := replyOnCore_eq_store st replier c server ct ep rid rp msg core hSz' hT hIpc hRO
-    hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hNF : threadHasPendingFault st c = false := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp
-    ((SeLe4n.ThreadId.toValid?_isSome_iff server).mpr hSRes)
-  have hRec : recordedReplyServer? st c = some server := by
-    simp only [recordedReplyServer?, hTc, hIpc]
-  have hAns : answeredReplyObject? st c = some rid := by
-    simp only [answeredReplyObject?, hTc, Option.bind_some, hRO]
-  unfold replyTransferOnCoreChecked
-  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
-  simp only [Bool.false_eq_true, ↓reduceIte,
-    replyTransferCaps_of_inert st replier c grant ct hTc hX, CapTransferSummary.capInfo_empty]
-  unfold endpointReplyCrossCoreDispatch
-  rw [hEq]
-  simp only [hRec, hsv, hAns, hcv]
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _,
-    hDon keep core cv _ (SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv)]
-  simp only []
-  unfold performReplyHeldDelivered
-  subst hMsg
-  rw [keepDonatedSchedContextInPlace_msg c id _ id _ server scId hNe,
-    Architecture.regMessageFrameW_eq, propagatePipChainCrossCore_msg _ _ _ _ _ _ _,
-    stageDeliveredMessage_holdMessage _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz4),
-    Architecture.returnFrameOfMessage_regMessageBody]
-  rfl
-
-end HeldReplyDelivered
-
-
-
 
 end SeLe4n.Kernel

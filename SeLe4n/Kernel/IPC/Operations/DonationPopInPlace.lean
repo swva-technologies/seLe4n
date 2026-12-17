@@ -150,7 +150,6 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
     (hRecip : donationRecipientAcceptable st owner = true)
     (hORes : owner.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : st.getTcb? owner = some ot) (hHT : st.getTcb? holder = some ht)
-    (hNeOH : owner ≠ holder)
     (hLsc : storeLeavesIndexAndTypes st scId.toObjId .schedContext = true)
     (hFsc : st.objects.findsKey scId.toObjId = true)
     (hLr : storeLeavesIndexAndTypes st hr.toObjId .reply = true)
@@ -175,8 +174,6 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   have hScH : scId.toObjId ≠ holder.toObjId := fun h => by rw [h, hHO] at hScO; cases hScO
   have hROw : hr.toObjId ≠ owner.toObjId := fun h => by rw [h, hOO] at hRO; cases hRO
   have hRH : hr.toObjId ≠ holder.toObjId := fun h => by rw [h, hHO] at hRO; cases hRO
-  have hOH : owner.toObjId ≠ holder.toObjId :=
-    fun h => hNeOH (SeLe4n.ThreadId.toObjId_injective _ _ h)
   have hBNe : (sc.boundThread != some holder) = false := by rw [hB]; exact bne_self_eq_false _
   have hLkO : ∀ s : SystemState, s.getTcb? owner = some ot → lookupTcb s owner = some ot :=
     fun s h => by unfold lookupTcb; rw [hORes]; exact h
@@ -285,6 +282,31 @@ theorem returnDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   simp only []
   generalize hT3 : ({ T with objects := T.objects.insert owner.toObjId (.tcb
     { ot with scBindingScCode := scId.val, scBindingOwnerCode := k }) } : SystemState) = T3
+  by_cases hOH' : owner = holder
+  · -- The answered caller is the holder itself: its binding is written, then
+    -- cleared, by the specification and the in-place pop alike.
+    subst hOH'
+    have hht : ht = ot := by rw [hOT] at hHT; exact (Option.some.inj hHT).symm
+    subst hht
+    have hX : T3.objects[owner.toObjId]? = some (.tcb
+        { ht with scBindingScCode := scId.val, scBindingOwnerCode := k }) := by
+      rw [← hT3]
+      show (T.objects.insert _ _)[_]? = _
+      rw [ObjectStore.getElem?_insert', if_pos (beq_self_eq_true _)]
+    have hXT := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hX
+    have hLT3 : storeLeavesIndexAndTypes T3 owner.toObjId .tcb = true := by
+      rw [← hT3]; exact storeLeavesIndexAndTypes_insert_inPlace_of_leaves hFTo (by simpa only [KernelObject.objectType] using hLTo) hLTo
+    have hLk : lookupTcb T3 owner = some
+        { ht with scBindingScCode := scId.val, scBindingOwnerCode := k } := by
+      unfold lookupTcb; rw [hORes]; exact hXT
+    rw [hLk]
+    simp only []
+    rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using hLT3),
+      SystemState.updateTcb_eq_of_some hXT]
+    simp only []
+    rw [markKeyChangeFrom_of_getTcb st _ owner ht hOT, markKeyChangeFrom_of_getTcb st _ owner ht hOT]
+  have hOH : owner.toObjId ≠ holder.toObjId :=
+    fun h => hOH' (SeLe4n.ThreadId.toObjId_injective _ _ h)
   have hX : T3.objects[holder.toObjId]? = some (.tcb ht) := by
     rw [← hT3]; exact (ObjectStore.getElem?_insert_ne_of_findsKey _ _ hFTo hOH).trans hTH
   have hXT : T3.getTcb? holder = some ht := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hX
@@ -579,7 +601,7 @@ theorem replyPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
     · rw [hScg]; exact hB
   · rw [popHeldReplyHead_of_acceptable hRecip]
     exact returnDonatedSchedContextResolved_eq_inPlace st server c scId sc rid rp ct srv hScg hB
-      hHead hRg hN hBelow hOuter hRecip hCRes hSRes hT hSrv hNe hLsc hFsc hLR hFR hLC hFC hLS
+      hHead hRg hN hBelow hOuter hRecip hCRes hSRes hT hSrv hLsc hFsc hLR hFR hLC hFC hLS
 
 /-- **Whether a donation return passes the in-place pop's checks**, read as
 codes: the server is no reserved thread and the reply heading context `scId`'s

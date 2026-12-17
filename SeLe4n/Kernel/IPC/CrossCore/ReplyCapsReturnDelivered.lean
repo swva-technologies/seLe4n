@@ -16,9 +16,9 @@ import SeLe4n.Kernel.IPC.CrossCore.LongReplyInPlace
 
 seL4-MCS's `doReplyTransfer` hands a loaned scheduling context back down its
 stack (`reply_pop`) when the reply object heads it, then runs `doIPCTransfer`:
-`transferCaps`, then the message.  The in-place reply on a donated reply object
-(`performReplyDonatedDelivered`) and on a caller recording no server
-(`performReplyUnheldDelivered`) write the return in place; here the transfer
+`transferCaps`, then the message.  The plain reply on a caller whose server is
+recorded (`performReplyPopDelivered`) and on a caller recording none
+(`performReplyPopUnheldDelivered`) write the return in place; here the transfer
 runs in place after them (`capTransferK`) and the frame, or the long frame with
 its overflow words, is written last with the transfer's report.
 
@@ -336,7 +336,7 @@ theorem replyTransferChecked_donatedCaps_inPlace (ctx : LabelingContext) (st : S
   rw [storeReplyRendezvous_eq_hold _ _ _ _ _,
     hDon keep core cv (SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv)]
   simp only []
-  rw [replyDonationPopInPlace_msg c id _ id _ c server scId _ hNe keep core,
+  rw [replyDonationPopInPlace_msg c id _ id _ c server scId _ keep core,
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
   unfold replyTransferCaps
   rw [replyCapRequest_of_routedReply st replier stcb capAddr mi hS hR, hTgt]
@@ -474,7 +474,7 @@ theorem replyTransferChecked_unlinkedCaps_inPlace (ctx : LabelingContext) (st : 
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep none)
     (hRO : ct.replyObject = some rid)
-    (hG : replyUnlinkedInPlace st c rid = true)
+    (hG : replyWakesAnyInPlace st c rid = true)
     (hNoF : ct.faultWords.isFault = false)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (hS : st.getTcb? replier = some stcb)

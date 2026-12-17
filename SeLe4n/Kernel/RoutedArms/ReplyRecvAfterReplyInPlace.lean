@@ -213,7 +213,7 @@ theorem replyRecvAnsweringReplyLegR_arm_inPlace (arm : ReplyRecvArm) (st : Syste
     exact Except.ok.inj (h1.symm.trans h2)
   rw [hDone]
   simp only [replyRecvAnswerCaller, CapTransferSummary.capInfo_empty]
-  rw [ReplyRecvArm.pop_leg_hold arm st c tid rid _ hNe]
+  rw [ReplyRecvArm.pop_leg_hold arm st c tid rid _]
   rw [stageDeliveredMessage_holdMessage _ _ _ hSz4',
     Architecture.returnFrameOfMessage_regMessageBody]
   rfl

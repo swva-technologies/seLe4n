@@ -417,7 +417,6 @@ theorem returnDonatedSchedContextInPlace_preserves_lendingLabelsEqual {ctx : Lab
     (hRecip : donationRecipientAcceptable st owner = true)
     (hORes : owner.isReserved = false) (hHRes : holder.isReserved = false)
     (hOT : st.getTcb? owner = some ot) (hHT : st.getTcb? holder = some ht)
-    (hNeOH : owner ≠ holder)
     (hLsc : storeLeavesIndexAndTypes st scId.toObjId .schedContext = true)
     (hFsc : st.objects.findsKey scId.toObjId = true)
     (hLr : storeLeavesIndexAndTypes st hr.toObjId .reply = true)
@@ -430,7 +429,7 @@ theorem returnDonatedSchedContextInPlace_preserves_lendingLabelsEqual {ctx : Lab
     lendingLabelsEqual ctx (returnDonatedSchedContextInPlace st holder owner scId) :=
   returnDonatedSchedContextResolved_preserves_lendingLabelsEqual hObjInv hInv hOwner
     (returnDonatedSchedContextResolved_eq_inPlace st holder owner scId sc hr r ot ht hSc hB hHead
-      hR hNext hBelow hOuter hRecip hORes hHRes hOT hHT hNeOH hLsc hFsc hLr hFr hLo hFo hLh)
+      hR hNext hBelow hOuter hRecip hORes hHRes hOT hHT hLsc hFsc hLr hFr hLo hFo hLh)
 
 /-! ### The suspend's cuts and the context's let-go -/
 
