@@ -442,6 +442,9 @@ theorem replyPopRefusalCode_eq (st : SystemState) (rid : SeLe4n.ReplyId) (c : Se
             refine (hNone ?_).symm; unfold replyFrameHeadContext?; rw [hRp]; dsimp only
             rw [hN]; dsimp only; rw [hSc]; dsimp only; rw [if_neg (by simp [hF])]
 
+-- Its own compiled copy is never run (every caller inlines it), so it
+-- extracts no boot-time constants into the image.
+set_option compiler.extract_closed false in
 /-- The refusal a nonzero word stands for, as the compiled arms answer it. -/
 @[inline] def popRefusalError : Nat → KernelError
   | 1 => .objectNotFound
