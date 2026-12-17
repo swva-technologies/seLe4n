@@ -3033,120 +3033,91 @@ theorem endpointReplyCheckedArmGeneralR_eq (ctx : LabelingContext)
       · rfl
   | _ => rfl
 
-/-- The general reply arm on a message read in registers: the registers are read
-where this is called, so only the general arm reads them.  Out of line: the
-register read it makes (`Architecture.regMessageRegs`, a map over the layout's
-message registers) is a closure over the register file, and an inlined copy at
-each fallback of the in-place arms lets the compiler build that closure once at
-the arms' entry, on every path, the in-place ones included. -/
-@[noinline] def endpointReplyCheckedArmRegsR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) (keep : Bool := false) :
-    RefusalCarrying Unit :=
-  endpointReplyCheckedArmGeneralR ctx
-      { length := len, extraCaps := extraCaps, label := label }
-      (Architecture.regMessageRegs layout rf) tid
-    executingCore cap keep
-
-/-- The general reply arm on registers, holder deschedule plain: compiled out of
-line with no keep argument, so the reply paths that never keep the current slot
-pass none. -/
-@[noinline] def endpointReplyCheckedArmRegsPlainR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
-    RefusalCarrying Unit :=
-  endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap false
-
-/-- ...and keeping the executing core's current slot (the signal arm's reply). -/
-@[noinline] def endpointReplyCheckedArmRegsKeepingR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
-    RefusalCarrying Unit :=
-  endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap true
-
-/-- The compiled form: the flag picks one of the two out-of-line forms, so a call
-whose flag is a literal compiles to a call that carries no flag. -/
-@[inline] def endpointReplyCheckedArmRegsByFlagR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) (keep : Bool) :
-    RefusalCarrying Unit :=
-  bif keep then endpointReplyCheckedArmRegsKeepingR ctx layout rf len extraCaps label tid executingCore cap
-  else endpointReplyCheckedArmRegsPlainR ctx layout rf len extraCaps label tid executingCore cap
-
-@[csimp] theorem endpointReplyCheckedArmRegsR_eq_byFlag :
-    @endpointReplyCheckedArmRegsR = @endpointReplyCheckedArmRegsByFlagR := by
-  funext ctx layout rf len extraCaps label tid executingCore cap keep
-  cases keep <;> rfl
-
-/-- WS-ZA ZA6.33: whether a reply whose reply object heads the stack of the
-context its server holds on loan (seL4-MCS's `reply_pop`) passes every check
-before any write (`replyPopsInPlace`), behind the flow gate, at most four words,
-the caller unfaulted: the capability-transferring reply's gate.  Out of line,
-taking the caller's binding code and fault flag rather than its TCB, so nothing
-the writes rewrite is held across them. -/
-@[noinline] def replyDonatedAdmits (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (tid : SeLe4n.ThreadId)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (cBinding : Nat) (cFault : Bool)
-    (st : SystemState) : Bool :=
-  decide (Architecture.regMessageLength layout len ≤ 4) &&
-    securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
-    !server.isReserved && !cFault && replyPopsInPlace st c cBinding server rid
-
 /-- A layout of at most four message registers reads at most four words. -/
 theorem regMessageLength_le_four {layout : SeLe4n.SyscallRegisterLayout}
     (hL : layout.msgRegs.size ≤ 4) (len : Nat) : Architecture.regMessageLength layout len ≤ 4 := by
   unfold Architecture.regMessageLength; omega
 
-/-- WS-ZA ZA6.34: whether a reply to a caller recording no server, its server
-finalised (seL4-MCS's `doReplyTransfer` on a caller `finaliseCap` left blocked),
-passes every check before any write (`replyUnheldPopsInPlace`), the reply object
-heading a context no thread holds: the capability-transferring reply's gate.
-Out of line, taking the caller's fault flag rather than its TCB. -/
-@[noinline] def replyUnheldAdmits (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (tid : SeLe4n.ThreadId)
-    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (cFault : Bool) (st : SystemState) : Bool :=
-  decide (Architecture.regMessageLength layout len ≤ 4) &&
-    securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
-    !cFault && replyUnheldPopsInPlace st c rid
+/-- A reply that transfers capabilities holds the grant right. -/
+theorem grant_of_replyTransferring {st : SystemState} {tid : SeLe4n.ThreadId} {ct : TCB}
+    {grant : Bool} (hNI : replyTransferInertW st tid ct grant = false) : grant = true := by
+  unfold replyTransferInertW at hNI
+  revert hNI
+  cases grant <;> simp
 
-/-- Whether a reply to a caller recording no server, its reply object
-heading no context, may answer it in place (`replyWakesAnyInPlace`), behind the flow
-gate: at most four words, the caller unfaulted.  WS-SX SX8.3: the shape
-SchedContext_Unbind of a lent context leaves once the server is finalised. -/
-@[noinline] def replyUnlinkedAdmits (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (len : Nat) (tid : SeLe4n.ThreadId)
-    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (cFault : Bool) (st : SystemState) : Bool :=
-  decide (Architecture.regMessageLength layout len ≤ 4) &&
-    securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
-    !cFault && replyWakesAnyInPlace st c rid
+/-- A reply that transfers capabilities has a replier with a TCB: the frame of a
+replier with none names no capability (`replyFrameNamesNoCapsW`). -/
+theorem replierTcb_of_replyTransferring {st : SystemState} {tid : SeLe4n.ThreadId} {ct : TCB}
+    {grant : Bool} (hNI : replyTransferInertW st tid ct grant = false) :
+    ∃ stcb, st.getTcb? tid = some stcb := by
+  unfold replyTransferInertW replyFrameNamesNoCapsW at hNI
+  cases h : st.getTcb? tid with
+  | none => rw [h] at hNI; simp at hNI
+  | some t => exact ⟨t, rfl⟩
+
+/-- **A capability-transferring reply, the replier read where it runs**: the
+replier's words the transfer reads (its CNode, buffer and root capabilities and
+the count its message-info word names) are read on the entry state and handed
+to `performReplyCapsDelivered`; a replier with no TCB names no capability
+(`replierTcb_of_replyTransferring`), and its reply is the message alone.  Out of
+line, so the arm makes one call whichever the replier is, and nothing the
+reply writes is held across it. -/
+@[noinline] def performReplyCapsOfReplier (st : SystemState) (c server : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
+    (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
+    (replier : SeLe4n.ThreadId) (rv : Option Capability) (rb : SeLe4n.VAddr)
+    (rroot : Option Capability) : SystemState :=
+  match st.getTcb? replier with
+  | some stcb =>
+      performReplyCapsDelivered st c server rid layout rf len badgeWord badged core
+        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        (routedExtraCaps stcb.registerContext) rv rb rroot
+  | none => replyRendezvousDelivered st c server rid layout rf len badgeWord badged core
+
+/-- As `performReplyCapsOfReplier`, on every reply-stack shape of a caller
+whose server is recorded (`performReplyPopCapsDelivered`). -/
+@[noinline] def performReplyPopCapsOfReplier (st : SystemState) (c server : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
+    (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
+    (replier : SeLe4n.ThreadId) (rv : Option Capability) (rb : SeLe4n.VAddr)
+    (rroot : Option Capability) (keep : Bool) : SystemState :=
+  match st.getTcb? replier with
+  | some stcb =>
+      performReplyPopCapsDelivered st c server rid layout rf len badgeWord badged core
+        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        (routedExtraCaps stcb.registerContext) rv rb rroot keep
+  | none => performReplyPopDelivered st c server rid layout rf len badgeWord badged core keep
+
+/-- As `performReplyCapsOfReplier`, on every reply-stack shape of a caller
+recording no server (`performReplyPopUnheldCapsDelivered`). -/
+@[noinline] def performReplyPopUnheldCapsOfReplier (st : SystemState) (c : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
+    (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
+    (replier : SeLe4n.ThreadId) (rv : Option Capability) (rb : SeLe4n.VAddr)
+    (rroot : Option Capability) (keep : Bool) : SystemState :=
+  match st.getTcb? replier with
+  | some stcb =>
+      performReplyPopUnheldCapsDelivered st c rid layout rf len badgeWord badged core
+        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        (routedExtraCaps stcb.registerContext) rv rb rroot keep
+  | none => performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged core keep
 
 /-- **The checked reply arm on a reply that transfers capabilities**, its
-caller woken in place (`replyWakesInPlace`) and unfaulted: a reply of at most
-four words from a replier whose frame routes as a reply writes in place
-(`performReplyCapsDelivered`, `replyTransferChecked_caps_inPlace`), the
-replier's words read before any write and the caller entering as the words its
-transfer reads (`rv`, `rb`, `rroot`); any other takes the general arm. -/
-@[inline] def endpointReplyCapsArmR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
+caller woken in place (`replyWakesAnyInPlace`) and unfaulted: the transfer and
+the frame in place (`performReplyCapsDelivered`,
+`replyTransferChecked_caps_inPlace`), the replier's words read before any
+write and the caller entering as the words its transfer reads (`rv`, `rb`,
+`rroot`).  A replier with no TCB names no capability
+(`replierTcb_of_replyTransferring`), and its reply is the message alone. -/
+@[inline] def endpointReplyCapsArmR
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (keep : Bool := false) : RefusalCarrying Unit :=
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) :
+    RefusalCarrying Unit :=
   fun st =>
-    match st.getTcb? tid with
-    | some stcb =>
-        match Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.reply.toNat
-            SeLe4n.arm64DefaultLayout stcb.registerContext with
-        | .reply _ _ =>
-            if Architecture.regMessageLength layout len ≤ 4 then
-              .ok ((), performReplyCapsDelivered st c server rid layout rf len cap.badgeWord
-                cap.badged executingCore stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-                (routedExtraCaps stcb.registerContext) rv rb rroot)
-            else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-              executingCore cap keep st
-        | _ => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-            executingCore cap keep st
-    | none => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-        executingCore cap keep st
+    .ok ((), performReplyCapsOfReplier st c server rid layout rf len cap.badgeWord cap.badged
+      executingCore tid rv rb rroot)
 
 /-- The capability-transferring reply arm is the general arm, on the checks the
 checked reply arm made before taking it. -/
@@ -3164,212 +3135,125 @@ theorem endpointReplyCapsArmR_eq (ctx : LabelingContext)
     (hW : replyWakesAnyInPlace st c rid = true)
     (hNoF : ct.faultWords.isFault = false)
     (hNI : replyTransferInertW st tid ct (cap.rights.mem .grant) = false)
+    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
+    (hRq : ReplyFrameCounted st tid)
     (keep : Bool := false) :
-    endpointReplyCapsArmR ctx layout rf len extraCaps label tid executingCore cap c server rid
-        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st =
+    endpointReplyCapsArmR layout rf len tid executingCore cap c server rid
+        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] st =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
         (Architecture.regMessageRegs layout rf) tid executingCore cap keep st := by
-  have hGr : cap.rights.mem .grant = true := by
-    unfold replyTransferInertW at hNI
-    revert hNI
-    cases cap.rights.mem .grant <;> simp
-  unfold endpointReplyCapsArmR
-  split
-  · next stcb hS =>
-    split
-    · next capAddr mi hR =>
-      split
-      · next hSz =>
-        simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte, hGr]
-        have hMsg : ({ registers := extractMessageRegisters (Architecture.regMessageRegs layout rf) { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge } : IpcMessage) =
-            { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt cap.badgeWord cap.badged } := rfl
-        rw [hMsg]
-        rw [replyTransferChecked_caps_inPlace ctx st tid c server ct stcb ep rid
-          { length := len, extraCaps := extraCaps, label := label }
-          (Architecture.regMessageRegs layout rf) layout rf len cap.badgeWord cap.badged
-          executingCore capAddr mi hSz ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO
-          hSRes hW hNoF hFlow hS hR keep]
-      · rfl
-    · rfl
-  · rfl
+  have hGr := grant_of_replyTransferring hNI
+  obtain ⟨stcb, hS⟩ := replierTcb_of_replyTransferring hNI
+  simp only [endpointReplyCapsArmR, performReplyCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow,
+    ↓reduceIte, hGr]
+  have hMsg : ({ registers := extractMessageRegisters (Architecture.regMessageRegs layout rf) { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge } : IpcMessage) =
+      { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt cap.badgeWord cap.badged } := rfl
+  rw [hMsg]
+  rw [replyTransferChecked_caps_inPlace ctx st tid c server ct stcb ep rid
+    { length := len, extraCaps := extraCaps, label := label }
+    (Architecture.regMessageRegs layout rf) layout rf len cap.badgeWord cap.badged
+    executingCore hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO
+    hSRes hW hNoF hFlow hS hRq keep]
 
-/-- **The donated reply arm on a reply that transfers capabilities**: the checks
-of `replyDonatedAdmits`, then, from a replier whose frame routes as a reply,
-the return, the transfer and the frame in place
-(`performReplyDonatedCapsDelivered`, `replyTransferChecked_donatedCaps_inPlace`),
-the caller entering as the words its transfer reads (`rv`, `rb`, `rroot`); any
-other takes the general arm. -/
-@[inline] def endpointReplyDonatedCapsArmR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
+/-- **The reply arm on a reply that transfers capabilities, its caller's server
+recorded, on every reply-stack shape**: the reply leg, the written pop, the
+server's priority walk, the transfer and the frame in place
+(`performReplyPopCapsDelivered`, `replyTransferChecked_popCapsWritten`).  A
+replier with no TCB names no capability, and its reply is the message alone. -/
+@[inline] def endpointReplyPopCapsArmR
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (cBinding : Nat) (cFault : Bool)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (keep : Bool := false) : RefusalCarrying Unit :=
+    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (keep : Bool) :
+    RefusalCarrying Unit :=
   fun st =>
-    if replyDonatedAdmits ctx layout len tid c server rid cBinding cFault st then
-      match st.getTcb? tid with
-      | some stcb =>
-          match Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.reply.toNat
-              SeLe4n.arm64DefaultLayout stcb.registerContext with
-          | .reply _ _ =>
-              .ok ((), performReplyDonatedCapsDelivered st c server rid
-                ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) layout rf len
-                cap.badgeWord cap.badged executingCore stcb.spaceCells[2] stcb.ipcBuffer
-                stcb.spaceCells[0] (routedExtraCaps stcb.registerContext) rv rb rroot keep)
-          | _ => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-              executingCore cap keep st
-      | none => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-          executingCore cap keep st
-    else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap keep st
+    .ok ((), performReplyPopCapsOfReplier st c server rid layout rf len cap.badgeWord cap.badged
+      executingCore tid rv rb rroot keep)
 
-theorem endpointReplyDonatedCapsArmR_eq (ctx : LabelingContext)
+theorem endpointReplyPopCapsArmR_eq (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (c server : SeLe4n.ThreadId) (rid rid0 : SeLe4n.ReplyId) (ct : TCB) (ep : SeLe4n.ObjId)
     (st : SystemState)
     (hTgt : cap.target = .replyCap rid0) (hAns : replyAnsweredCaller? st rid0 = some c)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true)
     (hT : st.getTcb? c = some ct)
     (hIpc : ct.ipcState = .blockedOnReply ep (some server))
     (hRO : ct.replyObject = some rid)
+    (hCRes : c.isReserved = false) (hSRes : server.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
+    (hNoF : ct.faultWords.isFault = false)
     (hNI : replyTransferInertW st tid ct (cap.rights.mem .grant) = false)
-    (keep : Bool := false) :
-    endpointReplyDonatedCapsArmR ctx layout rf len extraCaps label tid executingCore cap c server
-        rid ct.scBindingScCode ct.faultWords.isFault ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st =
+    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
+    (hRq : ReplyFrameCounted st tid)
+    (keep : Bool) :
+    endpointReplyPopCapsArmR layout rf len tid executingCore cap c server rid
+        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
         (Architecture.regMessageRegs layout rf) tid executingCore cap keep st := by
-  have hGr : cap.rights.mem .grant = true := by
-    unfold replyTransferInertW at hNI
-    revert hNI
-    cases cap.rights.mem .grant <;> simp
-  unfold endpointReplyDonatedCapsArmR
-  split
-  · next hG =>
-    unfold replyDonatedAdmits at hG
-    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hG
-    obtain ⟨⟨⟨⟨hSz4, hFlow⟩, hSRes⟩, hNoF⟩, hP⟩ := hG
-    split
-    · next stcb hS =>
-      split
-      · next capAddr mi hR =>
-        simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte, hGr]
-        rw [replyTransferChecked_donatedCaps_inPlace ctx st tid c server ct stcb ep rid
-          { length := len, extraCaps := extraCaps, label := label }
-          (Architecture.regMessageRegs layout rf) layout rf len cap.badgeWord cap.badged
-          executingCore
-          { registers := extractMessageRegisters (Architecture.regMessageRegs layout rf)
-              { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge }
-          capAddr mi rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hSRes hP
-          hNoF hFlow hS hR keep]
-      · rfl
-    · rfl
-  · rfl
+  have hGr := grant_of_replyTransferring hNI
+  obtain ⟨stcb, hS⟩ := replierTcb_of_replyTransferring hNI
+  simp only [endpointReplyPopCapsArmR, performReplyPopCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow,
+    ↓reduceIte, hGr]
+  rw [replyTransferChecked_popCapsWritten ctx st tid c server ct stcb ep rid
+    { length := len, extraCaps := extraCaps, label := label }
+    (Architecture.regMessageRegs layout rf) layout rf len cap.badgeWord cap.badged
+    executingCore
+    { registers := extractMessageRegisters (Architecture.regMessageRegs layout rf)
+        { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge }
+    rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes hSRes hK hNoF
+    hFlow hS hRq keep]
 
-/-- **The no-server reply arm on a reply that transfers capabilities**: the
-checks of `replyUnheldAdmits`, then, from a replier whose frame routes as a
-reply, the return, the transfer and the frame in place
-(`performReplyUnheldCapsDelivered`, `replyTransferChecked_unheldCaps_inPlace`);
-else, for a reply object linked to nothing, the checks of `replyUnlinkedAdmits`,
-then the transfer and the frame in place (`performReplyUnlinkedCapsDelivered`,
-`replyTransferChecked_unlinkedCaps_inPlace`); any other takes the general
-arm. -/
-@[inline] def endpointReplyUnheldCapsArmR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
+/-- **The reply arm on a reply that transfers capabilities, its caller
+recording no server, on every reply-stack shape**: the reply leg, the written
+pop, the transfer and the frame in place (`performReplyPopUnheldCapsDelivered`,
+`replyTransferChecked_popUnheldCapsWritten`). -/
+@[inline] def endpointReplyPopUnheldCapsArmR
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (cFault : Bool)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (keep : Bool := false) : RefusalCarrying Unit :=
+    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (keep : Bool) :
+    RefusalCarrying Unit :=
   fun st =>
-    if replyUnheldAdmits ctx layout len tid c rid cFault st then
-      match st.getTcb? tid with
-      | some stcb =>
-          match Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.reply.toNat
-              SeLe4n.arm64DefaultLayout stcb.registerContext with
-          | .reply _ _ =>
-              .ok ((), performReplyUnheldCapsDelivered st c rid ⟨replyHeadContextCode st rid⟩
-                (determineTargetCore st c) layout rf len cap.badgeWord cap.badged
-                stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-                (routedExtraCaps stcb.registerContext) rv rb rroot)
-          | _ => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-              executingCore cap keep st
-      | none => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-          executingCore cap keep st
-    else if replyUnlinkedAdmits ctx layout len tid c rid cFault st then
-      match st.getTcb? tid with
-      | some stcb =>
-          match Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.reply.toNat
-              SeLe4n.arm64DefaultLayout stcb.registerContext with
-          | .reply _ _ =>
-              .ok ((), performReplyUnlinkedCapsDelivered st c rid layout rf len
-                cap.badgeWord cap.badged stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-                (routedExtraCaps stcb.registerContext) rv rb rroot)
-          | _ => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-              executingCore cap keep st
-      | none => endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid
-          executingCore cap keep st
-    else endpointReplyCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap keep st
+    .ok ((), performReplyPopUnheldCapsOfReplier st c rid layout rf len cap.badgeWord cap.badged
+      executingCore tid rv rb rroot keep)
 
-theorem endpointReplyUnheldCapsArmR_eq (ctx : LabelingContext)
+theorem endpointReplyPopUnheldCapsArmR_eq (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (c : SeLe4n.ThreadId) (rid rid0 : SeLe4n.ReplyId) (ct : TCB) (ep : SeLe4n.ObjId)
     (st : SystemState)
     (hTgt : cap.target = .replyCap rid0) (hAns : replyAnsweredCaller? st rid0 = some c)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true)
     (hT : st.getTcb? c = some ct)
     (hIpc : ct.ipcState = .blockedOnReply ep none)
     (hRO : ct.replyObject = some rid)
+    (hCRes : c.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
+    (hNoF : ct.faultWords.isFault = false)
     (hNI : replyTransferInertW st tid ct (cap.rights.mem .grant) = false)
-    (keep : Bool := false) :
-    endpointReplyUnheldCapsArmR ctx layout rf len extraCaps label tid executingCore cap c rid
-        ct.faultWords.isFault ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st =
+    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
+    (hRq : ReplyFrameCounted st tid)
+    (keep : Bool) :
+    endpointReplyPopUnheldCapsArmR layout rf len tid executingCore cap c rid
+        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
         (Architecture.regMessageRegs layout rf) tid executingCore cap keep st := by
-  have hGr : cap.rights.mem .grant = true := by
-    unfold replyTransferInertW at hNI
-    revert hNI
-    cases cap.rights.mem .grant <;> simp
-  unfold endpointReplyUnheldCapsArmR
-  split
-  · next hG =>
-    unfold replyUnheldAdmits at hG
-    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hG
-    obtain ⟨⟨⟨hSz4, hFlow⟩, hNoF⟩, hP⟩ := hG
-    split
-    · next stcb hS =>
-      split
-      · next capAddr mi hR =>
-        simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte, hGr]
-        rw [replyTransferChecked_unheldCaps_inPlace ctx st tid c ct stcb ep rid
-          { length := len, extraCaps := extraCaps, label := label }
-          (Architecture.regMessageRegs layout rf) layout rf len cap.badgeWord cap.badged
-          executingCore
-          { registers := extractMessageRegisters (Architecture.regMessageRegs layout rf)
-              { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge }
-          capAddr mi rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hP
-          hNoF hFlow hS hR keep]
-      · rfl
-    · rfl
-  · split
-    · next hG =>
-      unfold replyUnlinkedAdmits at hG
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hG
-      obtain ⟨⟨⟨hSz4, hFlow⟩, hNoF⟩, hP⟩ := hG
-      split
-      · next stcb hS =>
-        split
-        · next capAddr mi hR =>
-          simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte, hGr]
-          rw [replyTransferChecked_unlinkedCaps_inPlace ctx st tid c ct stcb ep rid
-            { length := len, extraCaps := extraCaps, label := label }
-            (Architecture.regMessageRegs layout rf) layout rf len cap.badgeWord cap.badged
-            executingCore
-            { registers := extractMessageRegisters (Architecture.regMessageRegs layout rf)
-                { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge }
-            capAddr mi rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hP
-            hNoF hFlow hS hR keep]
-        · rfl
-      · rfl
-    · rfl
+  have hGr := grant_of_replyTransferring hNI
+  obtain ⟨stcb, hS⟩ := replierTcb_of_replyTransferring hNI
+  simp only [endpointReplyPopUnheldCapsArmR, performReplyPopUnheldCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns,
+    hFlow, ↓reduceIte, hGr]
+  rw [replyTransferChecked_popUnheldCapsWritten ctx st tid c ct stcb ep rid
+    { length := len, extraCaps := extraCaps, label := label }
+    (Architecture.regMessageRegs layout rf) layout rf len cap.badgeWord cap.badged
+    executingCore
+    { registers := extractMessageRegisters (Architecture.regMessageRegs layout rf)
+        { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge }
+    rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes hK hNoF
+    hFlow hS hRq keep]
 
 /-- WS-ZA ZA4.7: the checked reply arm (`dispatchWithCapChecked`'s `.reply`
 case), refusing in the state it was handed (`endpointReplyCheckedArmR_eq`).  A
@@ -3385,10 +3269,10 @@ answered by the message alone when the reply transfers no capability
 (`replyTransferInertW`: the reply capability lacks the grant right, or the
 caller has no IPC buffer or names no receive slot); any other reply takes the
 in-place arm that runs seL4's `doReplyTransfer` capability transfer after the
-reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
-`endpointReplyUnheldCapsArmR`). -/
+reply's writes (`endpointReplyCapsArmR`, `endpointReplyPopCapsArmR`,
+`endpointReplyPopUnheldCapsArmR`). -/
 @[inline] def endpointReplyCheckedArmR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len _extraCaps label : Nat)
     (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (cap : Capability) (keep : Bool := false) : RefusalCarrying Unit :=
   fun st =>
@@ -3417,9 +3301,8 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                                 if replyTransferInertW st tid ct (cap.rights.mem .grant) then
                                   .ok ((), replyRendezvousDelivered st c server rid
                                     layout rf len cap.badgeWord cap.badged executingCore)
-                                else endpointReplyCapsArmR ctx layout rf len extraCaps label tid
-                                  executingCore cap c server rid ct.spaceCells[2] ct.ipcBuffer
-                                  ct.spaceCells[0] keep st
+                                else endpointReplyCapsArmR layout rf len tid executingCore cap
+                                  c server rid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] st
                               else
                                 .ok ((), performFaultReplyAnswer st c server rid executingCore
                                   ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
@@ -3435,9 +3318,8 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                             else if replyTransferInertW st tid ct (cap.rights.mem .grant) then
                               .ok ((), performReplyPopDelivered st c server rid layout rf len
                                 cap.badgeWord cap.badged executingCore keep)
-                            else endpointReplyDonatedCapsArmR ctx layout rf len extraCaps label
-                              tid executingCore cap c server rid ct.scBindingScCode
-                              ct.faultWords.isFault ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st
+                            else endpointReplyPopCapsArmR layout rf len tid executingCore cap
+                              c server rid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st
                         | none =>
                             .error ((if c.isReserved then .objectNotFound else .illegalState), st)
                     | .blockedOnReply _ none =>
@@ -3453,9 +3335,8 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
                             else if replyTransferInertW st tid ct (cap.rights.mem .grant) then
                               .ok ((), performReplyPopUnheldDelivered st c rid layout rf len
                                 cap.badgeWord cap.badged executingCore keep)
-                            else endpointReplyUnheldCapsArmR ctx layout rf len extraCaps label
-                              tid executingCore cap c rid ct.faultWords.isFault ct.spaceCells[2]
-                              ct.ipcBuffer ct.spaceCells[0] keep st
+                            else endpointReplyPopUnheldCapsArmR layout rf len tid executingCore
+                              cap c rid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st
                         | none =>
                             .error ((if c.isReserved then .objectNotFound else .illegalState), st)
                     | _ =>
@@ -3472,13 +3353,13 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
 theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (keep : Bool) (hL : layout.msgRegs.size ≤ 4) :
-    endpointReplyCheckedArmR ctx layout rf len extraCaps label tid executingCore cap keep =
+    (keep : Bool) (hL : layout.msgRegs.size ≤ 4) (st : SystemState)
+    (hRq : ReplyFrameCounted st tid) :
+    endpointReplyCheckedArmR ctx layout rf len extraCaps label tid executingCore cap keep st =
       endpointReplyCheckedArmGeneralR ctx
       { length := len, extraCaps := extraCaps, label := label }
       (Architecture.regMessageRegs layout rf) tid
-        executingCore cap keep := by
-  funext st
+        executingCore cap keep st := by
   unfold endpointReplyCheckedArmR
   split
   · next rid0 hTgt =>
@@ -3532,7 +3413,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                     simp only [Bool.not_eq_true] at hI
                     refine (endpointReplyCapsArmR_eq ctx layout rf len extraCaps label tid
                       executingCore cap c server rid rid0 ct ep st hTgt hAns hFlow hT hIpc hRO hSRes
-                      hW hNoF hI keep).trans ?_
+                      hW hNoF hI (regMessageLength_le_four hL len) hRq keep).trans ?_
                     simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
                 · next hF =>
                   simp only [Bool.not_eq_true', Bool.not_eq_false] at hF
@@ -3575,11 +3456,20 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                     performFaultReplyPopAnswer_eq]
                 split
                 rotate_left
-                · rename_i hI
+                · rename_i hSRn _ hKn hFn hI
                   simp only [Bool.not_eq_true] at hI
-                  exact endpointReplyDonatedCapsArmR_eq ctx layout rf len extraCaps label tid
+                  have hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true := by
+                    simpa using ‹¬(!securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c)) = true›
+                  have hCRes : c.isReserved = false := by
+                    have := SeLe4n.ThreadId.ofLinkCode_ne_reserved rp0.callerCode
+                    simp only [Reply.caller] at hC
+                    rw [hC] at this
+                    cases c; simp_all [SeLe4n.ThreadId.isReserved]
+                  exact endpointReplyPopCapsArmR_eq ctx layout rf len extraCaps label tid
                     executingCore cap c server rid rid0 ct ep st hTgt
-                    (by rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]) hT hIpc hRO hI keep
+                    (by rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]) hFlow hT hIpc hRO
+                    hCRes (by simpa using hSRn) (by simpa using hKn) (by simpa using hFn) hI
+                    (regMessageLength_le_four hL len) hRq keep
                 rename_i hSRn _ hKn hFn hI
                 have hSz4 := regMessageLength_le_four hL len
                 have hAns : replyAnsweredCaller? st rid0 = some c := by
@@ -3646,11 +3536,20 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                   performFaultReplyPopUnheldAnswer_eq]
               split
               rotate_left
-              · rename_i hI
+              · rename_i hKn hFn hI
                 simp only [Bool.not_eq_true] at hI
-                exact endpointReplyUnheldCapsArmR_eq ctx layout rf len extraCaps label tid
+                have hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true := by
+                  simpa using ‹¬(!securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c)) = true›
+                have hCRes : c.isReserved = false := by
+                  have := SeLe4n.ThreadId.ofLinkCode_ne_reserved rp0.callerCode
+                  simp only [Reply.caller] at hC
+                  rw [hC] at this
+                  cases c; simp_all [SeLe4n.ThreadId.isReserved]
+                exact endpointReplyPopUnheldCapsArmR_eq ctx layout rf len extraCaps label tid
                   executingCore cap c rid rid0 ct ep st hTgt
-                  (by rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]) hT hIpc hRO hI keep
+                  (by rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]) hFlow hT hIpc hRO
+                  hCRes (by simpa using hKn) (by simpa using hFn) hI
+                  (regMessageLength_le_four hL len) hRq keep
               rename_i hKn hFn hI
               have hSz4 := regMessageLength_le_four hL len
               have hAns : replyAnsweredCaller? st rid0 = some c := by
@@ -3719,12 +3618,12 @@ theorem endpointReplyCheckedArmR_eq (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (hReply : decoded.syscallId = .reply)
     (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs)
-    (hL : layout.msgRegs.size ≤ 4) :
+    (hL : layout.msgRegs.size ≤ 4) (st : SystemState) (hRq : ReplyFrameCounted st tid) :
     endpointReplyCheckedArmR ctx layout rf decoded.msgInfo.length decoded.msgInfo.extraCaps
-        decoded.msgInfo.label tid executingCore cap false =
-      RefusalCarrying.ofKernel (dispatchWithCapChecked ctx decoded tid executingCore gate cap) := by
-  rw [endpointReplyCheckedArmR_eq_general (hL := hL), hRegs]
-  exact endpointReplyCheckedArmGeneralR_eq ctx decoded tid executingCore gate cap hReply
+        decoded.msgInfo.label tid executingCore cap false st =
+      RefusalCarrying.ofKernel (dispatchWithCapChecked ctx decoded tid executingCore gate cap) st := by
+  rw [endpointReplyCheckedArmR_eq_general (hL := hL) (hRq := hRq), hRegs]
+  exact congrFun (endpointReplyCheckedArmGeneralR_eq ctx decoded tid executingCore gate cap hReply) st
 
 /-- WS-ZA ZA4.7: the reply's slot check, gate, arm and taint step on the
 capability its operand resolved to; a reply moves content to the answered
@@ -3758,7 +3657,7 @@ theorem replyOperandArmThenTaintR_eq (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (hReply : decoded.syscallId = .reply)
     (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs)
-    (hL : layout.msgRegs.size ≤ 4)
+    (hL : layout.msgRegs.size ≤ 4) (hRq : ReplyFrameCounted st tid)
     (hRef : gate.lookupSlot st = .ok ref)
     (hOperand : syscallOperandCap? st tid decoded.capAddr = SystemState.lookupSlotCap st ref) :
     replyOperandArmThenTaintR ctx layout rf decoded.msgInfo.length decoded.msgInfo.extraCaps
@@ -3783,7 +3682,7 @@ theorem replyOperandArmThenTaintR_eq (ctx : LabelingContext)
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true, withTaintWordsAt_eq,
           TaintWords.mk_fields]
         rw [endpointReplyCheckedArmR_eq ctx decoded tid executingCore gate cap layout rf hReply
-          hRegs hL]
+          hRegs hL st hRq]
         simp only [RefusalCarrying.ofKernel]
         rcases dispatchWithCapChecked ctx decoded tid executingCore gate cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -3808,18 +3707,18 @@ theorem dispatchReplyCheckedR_eq (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (hReply : decoded.syscallId = .reply)
     (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs)
-    (hL : layout.msgRegs.size ≤ 4) :
+    (hL : layout.msgRegs.size ≤ 4) (st : SystemState) (hRq : ReplyFrameCounted st tid) :
     dispatchReplyCheckedR ctx decoded.capAddr layout rf decoded.msgInfo.length
         decoded.msgInfo.extraCaps
-        decoded.msgInfo.label tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
-      RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
-  apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ (by rw [hReply]; decide)
+        decoded.msgInfo.label tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st =
+      RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) st := by
+  apply dispatchOperandCheckedR_eq_at ctx decoded tid executingCore _ (by rw [hReply]; decide) st
     (hNR := by rw [hReply]; decide)
-  intro st tcb ref hTcb hRef
+  intro tcb ref hTcb hRef
   have hArm := replyOperandArmThenTaintR_eq ctx decoded tid executingCore
     { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
     st.declassificationAuditEpoch st.declassificationAudit.length
-    st ref layout rf hReply hRegs hL hRef
+    st ref layout rf hReply hRegs hL hRq hRef
     (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)
   simp only [hReply] at hArm ⊢
   exact hArm
@@ -4634,8 +4533,8 @@ the replier's overflow slots in `st` (`longMessageDecode`'s). -/
     (overflowRegsFrom st tid 0 (len - 4)).toArray
 
 /-- The long reply's general arm, its words read where it runs.  Out of line,
-as `endpointReplyCheckedArmRegsR` is, so the closure its register read builds is
-built only on the path that takes it. -/
+so the closure its register read builds is built only on the path that takes
+it. -/
 @[noinline] def endpointReplyLongGeneralR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len extraCaps label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (cap : Capability) (keep : Bool := false) : RefusalCarrying Unit :=

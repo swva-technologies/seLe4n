@@ -263,6 +263,20 @@ message-info word (`decodeMsgInfoWord`). -/
 @[inline] def routedExtraCaps (rf : SeLe4n.RegisterFile) : Nat :=
   ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3).toNat
 
+/-- The count read through a byte: two bits never leave the scalar range, and
+the byte's `toNat` cannot build a big number where the word's could. -/
+@[inline] def routedExtraCapsImpl (rf : SeLe4n.RegisterFile) : Nat :=
+  ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3).toUInt8.toNat
+
+@[csimp] theorem routedExtraCaps_eq_impl : @routedExtraCaps = @routedExtraCapsImpl := by
+  funext rf
+  unfold routedExtraCaps routedExtraCapsImpl
+  rw [UInt64.toNat_toUInt8]
+  have : ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3).toNat < 4 := by
+    rw [UInt64.toNat_and]
+    exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+  omega
+
 theorem routedExtraCaps_eq {rf : SeLe4n.RegisterFile} {sid : SyscallId} {capAddr : SeLe4n.CPtr}
     {mi : MessageInfo}
     (hR : Architecture.RegisterDecode.registerRoutedSyscall

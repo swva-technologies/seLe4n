@@ -165,7 +165,7 @@ theorem replyTransferChecked_capsLong_inPlace (ctx : LabelingContext) (st : Syst
      hA hLen
 
 /-- **The checked long donated reply that transfers capabilities, in place**:
-as `replyTransferChecked_donatedCaps_inPlace`, for a reply of more than four
+as `replyTransferChecked_popCapsWritten`, for a reply of more than four
 words from a replier whose frame routes as a long reply or reply-receive with
 every overflow slot reading, under either grant right. -/
 theorem replyTransferChecked_donatedCapsLong_inPlace (ctx : LabelingContext) (st : SystemState)
@@ -236,7 +236,7 @@ theorem replyTransferChecked_donatedCapsLong_inPlace (ctx : LabelingContext) (st
      hAX hLen
 
 /-- **The checked long reply to a caller recording no server that transfers
-capabilities, in place**: as `replyTransferChecked_unheldCaps_inPlace`, for a
+capabilities, in place**: as `replyTransferChecked_popUnheldCapsWritten`, for a
 reply of more than four words routed as `replyTransferChecked_capsLong_inPlace`'s,
 under either grant right. -/
 theorem replyTransferChecked_unheldCapsLong_inPlace (ctx : LabelingContext) (st : SystemState)

@@ -99,70 +99,50 @@ theorem replyRendezvousCaps_eq_delivered (st : SystemState) (c server : SeLe4n.T
 
 /-! ### The request a routed reply makes -/
 
-/-- The extra-capability count a routed reply's frame names is the count its
-message-info word holds (`routedExtraCaps`). -/
-theorem routedExtraCaps_eq_of_reply {rf : SeLe4n.RegisterFile} {capAddr : SeLe4n.CPtr}
-    {mi : MessageInfo}
-    (hR : Architecture.RegisterDecode.registerRoutedSyscallOf opCode SeLe4n.arm64DefaultLayout rf =
-      .reply capAddr mi) :
-    routedExtraCaps rf = mi.extraCaps := by
-  unfold Architecture.RegisterDecode.registerRoutedSyscallOf at hR
-  dsimp only at hR
-  cases hD : Architecture.RegisterDecode.decodeMsgInfoWord
-      (SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg) with
-  | error e => rw [hD] at hR; cases hR
-  | ok m =>
-    rw [hD] at hR
-    have hm : m = mi := by
-      simp only [Architecture.RegisterDecode.routedShortTail_eq,
-        Architecture.RegisterDecode.routedLongTail_eq] at hR
-      by_cases hLen : m.length ≤ SeLe4n.arm64DefaultLayout.msgRegs.size ∨
-            Architecture.RegisterDecode.syscallNumberReadsOverflow
-              opCode = false <;>
-        first | rw [if_pos hLen] at hR | rw [if_neg hLen] at hR
-      repeat' split at hR
-      all_goals first
-        | (cases hR; rfl)
-        | (cases hR; done)
-        | (rcases Architecture.RegisterDecode.unroutedSyscall_eq hR with h | ⟨h, -⟩ <;> cases h)
-        | skip
-      all_goals done
-    subst hm
-    unfold Architecture.RegisterDecode.decodeMsgInfoWord at hD
-    cases hD; rfl
-
-/-- **The request a routed reply makes**: under the grant right, the replier's
-frame asks for the count its message-info word names (`replyCapRequest` is
-`frameCapRequestOf`). -/
-theorem replyCapRequest_of_routedReply (st : SystemState) (replier : SeLe4n.ThreadId)
-    (stcb : TCB) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (hS : st.getTcb? replier = some stcb)
-    (hR : Architecture.RegisterDecode.registerRoutedSyscallOf opCode SeLe4n.arm64DefaultLayout
-      stcb.registerContext = .reply capAddr mi) :
+/-- **A replier whose frame asks for the count its message-info word names**:
+under the grant right, the reply's request (`replyCapRequest`) is the request
+for `routedExtraCaps` of the replier's saved registers.  Every frame the entry
+routes to a reply arm decodes (`ReplyFrameCounted.of_decode`), so the arms read
+the count off the register and never decode the frame again. -/
+def ReplyFrameCounted (st : SystemState) (replier : SeLe4n.ThreadId) : Prop :=
+  ∀ stcb, st.getTcb? replier = some stcb →
     replyCapRequest st replier true =
-      frameCapRequestOf st stcb (routedExtraCaps stcb.registerContext) := by
-  obtain ⟨decoded, hDec0, hSid, -, -, hMi, -⟩ :=
-    Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReply st replier
-      SeLe4n.arm64DefaultLayout stcb.registerContext 32 capAddr mi
-      (by rw [Architecture.RegisterDecode.registerRoutedSyscall_default]; exact hR)
-  obtain ⟨_, hDec⟩ := Architecture.RegisterDecode.decodeSyscallArgsFromState_blockedSender hDec0
-    (by rw [hSid]; rfl)
+      frameCapRequestOf st stcb (routedExtraCaps stcb.registerContext)
+
+/-- A replier whose saved registers `rf` decode, under any code, as an operation
+that reads overflow words (a reply or a reply-receive, short, long or clamped
+to its inline words), asks for the count its message-info word names. -/
+theorem ReplyFrameCounted.of_decode {st : SystemState} {tid : SeLe4n.ThreadId}
+    {rf : SeLe4n.RegisterFile} {op : Nat} {d : SyscallDecodeResult}
+    (hFrame : ∀ tcb, st.getTcb? tid = some tcb → tcb.registerContext = rf)
+    (hD : Architecture.RegisterDecode.decodeSyscallArgsFromState op st tid
+      SeLe4n.arm64DefaultLayout rf 32 = .ok d)
+    (hO : Architecture.RegisterDecode.syscallReadsOverflow d.syscallId = true) :
+    ReplyFrameCounted st tid := by
+  intro stcb hS
+  have hRf := hFrame stcb hS
+  subst hRf
+  obtain ⟨s, hB⟩ := Architecture.RegisterDecode.decodeSyscallArgsFromState_blockedSender hD hO
+  obtain ⟨mi, hM, hX, -⟩ := decodeSyscallArgsFromState_msgInfo hD
+  rw [← Architecture.RegisterDecode.decodeMsgInfoWord_readReg] at hM
+  have hC : routedExtraCaps stcb.registerContext = d.msgInfo.extraCaps := by
+    rw [hX, decodeMsgInfoWord_extraCaps hM]; rfl
   unfold replyCapRequest
   rw [hS]
   simp only [senderFrameCapRequest, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-    blockedSenderDecode, hDec, hMi, routedExtraCaps_eq_of_reply hR]
+    blockedSenderDecode, hB, hC]
   rfl
 
 /-- **The checked reply transfer that moves capabilities, in place**: under
 the flow gate and `replyWakesInPlace`, a granting reply of at most four words
-to an unfaulted caller blocked on it, from a replier whose frame routes as a
-reply, commits `performReplyCapsDelivered`'s state. -/
+to an unfaulted caller blocked on it, from a replier whose frame asks for the
+count its message-info word names (`ReplyFrameCounted`), commits
+`performReplyCapsDelivered`'s state. -/
 theorem replyTransferChecked_caps_inPlace (ctx : LabelingContext) (st : SystemState)
     (replier c server : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)
     (rid : SeLe4n.ReplyId) (mi' : MessageInfo) (regs : Array SeLe4n.RegValue)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
     (hSz : Architecture.regMessageLength layout len ≤ 4)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep (some server))
@@ -172,8 +152,7 @@ theorem replyTransferChecked_caps_inPlace (ctx : LabelingContext) (st : SystemSt
     (hNoF : ct.faultWords.isFault = false)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (hS : st.getTcb? replier = some stcb)
-    (hR : Architecture.RegisterDecode.registerRoutedSyscallOf opCode SeLe4n.arm64DefaultLayout
-      stcb.registerContext = .reply capAddr mi)
+    (hRq : ReplyFrameCounted st replier)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi' regs
         { registers := Architecture.regMessageBody layout rf len,
@@ -200,7 +179,7 @@ theorem replyTransferChecked_caps_inPlace (ctx : LabelingContext) (st : SystemSt
   have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
     unfold receiverCapTarget? capTargetOf; rw [hTc]
   unfold replyTransferCaps
-  rw [replyCapRequest_of_routedReply st replier stcb capAddr mi hS hR, hTgt]
+  rw [hRq stcb hS, hTgt]
   exact replyRendezvousCaps_eq_delivered st c server rid layout rf len badgeWord badged core
     stcb ct _ hSz
 

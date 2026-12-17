@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 1004 holds in 510 entries. -/
+/-- 982 holds in 506 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.append._redArg",
       callee := "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.Array.append.spec_0._redArg", count := 2 }
@@ -306,8 +306,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.performReplyCapsDeliveredLong._redArg",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyDonatedCapsDelivered",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.performReplyDonatedCapsDeliveredLong",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegs._redArg",
@@ -330,11 +328,7 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.performReplyRecvArmTakeCapsLegsLong",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyUnheldCapsDelivered",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.performReplyUnheldCapsDeliveredLong",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyUnlinkedCapsDelivered",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.performReplyUnlinkedCapsDeliveredLong",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
@@ -414,8 +408,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.replyRecvLongRoutedArm", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
       callee := "SeLe4n.Kernel.replyRecvRoutedArm", count := 1 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
-      callee := "SeLe4n.Kernel.replyRoutedArm", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
       callee := "SeLe4n.Kernel.sendLongRoutedArm", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
@@ -656,8 +648,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "field", caller := "SeLe4n.Kernel.replyRecvRoutedRefusalL",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
-  , { kind := "field", caller := "SeLe4n.Kernel.replyRoutedArm",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 4 }
   , { kind := "field", caller := "SeLe4n.Kernel.sendLongRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
   , { kind := "field", caller := "SeLe4n.Kernel.sendRoutedArm",
@@ -834,8 +824,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
   , { kind := "state", caller := "SeLe4n.Kernel.performReplyCapsDeliveredLong._redArg",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
-  , { kind := "state", caller := "SeLe4n.Kernel.performReplyDonatedCapsDelivered",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
   , { kind := "state", caller := "SeLe4n.Kernel.performReplyDonatedCapsDeliveredLong",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
   , { kind := "state", caller := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegs._redArg",
@@ -854,11 +842,7 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
   , { kind := "state", caller := "SeLe4n.Kernel.performReplyRecvArmTakeCapsLegsLong",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
-  , { kind := "state", caller := "SeLe4n.Kernel.performReplyUnheldCapsDelivered",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
   , { kind := "state", caller := "SeLe4n.Kernel.performReplyUnheldCapsDeliveredLong",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
-  , { kind := "state", caller := "SeLe4n.Kernel.performReplyUnlinkedCapsDelivered",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
   , { kind := "state", caller := "SeLe4n.Kernel.performReplyUnlinkedCapsDeliveredLong",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
@@ -945,8 +929,6 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 10 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
-      callee := "SeLe4n.Kernel.endpointReplyCheckedArmRegsKeepingR", count := 15 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 3 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.performFaultReplyAnswer._redArg", count := 1 }
@@ -955,21 +937,13 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.performFaultReplyPopUnheldAnswer", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
-      callee := "SeLe4n.Kernel.performReplyCapsDelivered._redArg", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.performReplyDelivered._redArg", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
-      callee := "SeLe4n.Kernel.performReplyDonatedCapsDelivered", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.performReplyPopDelivered", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.performReplyRendezvousRegs._redArg", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
-      callee := "SeLe4n.Kernel.performReplyUnheldCapsDelivered", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.performReplyPopUnheldDelivered", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
-      callee := "SeLe4n.Kernel.performReplyUnlinkedCapsDelivered", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
       callee := "SeLe4n.Kernel.replyRecvAnsweringCallerCode", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
@@ -984,10 +958,6 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvShortCallTakeAdmits",
       callee := "SeLe4n.Kernel.replyRecvCallTakeReplyInert", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRoutedArm",
-      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 6 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRoutedArm",
-      callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyTransferCaps",
       callee := "SeLe4n.Kernel.replyCapRequest", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyTransferOnCoreChecked",
@@ -1053,5 +1023,27 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.extractPeripheralsWalk",
       callee := "SeLe4n.Platform.FdtAddressContext.forChildren", count := 1 }
   , { kind := "state", caller := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.extractPeripheralsWalk",
-      callee := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.classifyPeripheralNode", count := 1 } ]
+      callee := "_private.SeLe4n.Platform.DeviceTree.0.SeLe4n.Platform.classifyPeripheralNode", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyPopCapsDelivered",
+      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyPopUnheldCapsDelivered",
+      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.syscallDispatchCrossCoreEntry",
+      callee := "SeLe4n.Kernel.replyRoutedArm._redArg", count := 1 }
+  , { kind := "field", caller := "SeLe4n.Kernel.replyRoutedArm._redArg",
+      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 4 }
+  , { kind := "state", caller := "SeLe4n.Kernel.performReplyPopCapsDelivered",
+      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
+  , { kind := "state", caller := "SeLe4n.Kernel.performReplyPopUnheldCapsDelivered",
+      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 5 }
+  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
+      callee := "SeLe4n.Kernel.performReplyCapsOfReplier._redArg", count := 1 }
+  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
+      callee := "SeLe4n.Kernel.performReplyPopCapsOfReplier", count := 1 }
+  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
+      callee := "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier", count := 1 }
+  , { kind := "state", caller := "SeLe4n.Kernel.replyRoutedArm._redArg",
+      callee := "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordFromW", count := 6 }
+  , { kind := "state", caller := "SeLe4n.Kernel.replyRoutedArm._redArg",
+      callee := "SeLe4n.Kernel.extraCapsFailFrom", count := 1 } ]
 end SeLe4n.Testing.StateHoldPins

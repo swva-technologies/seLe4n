@@ -1979,27 +1979,6 @@ theorem pop_msg (arm : ReplyRecvArm)
     rfl
   | unlinked => rfl
 
-/-- **The held pop keeps every read**, as the donation pop does: it writes the
-context, the reply links and the holder's binding. -/
-theorem ipcBufferReadsAgree_keepDonatedSchedContextInPlace (st : SystemState)
-    (holder : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
-    ipcBufferReadsAgree (keepDonatedSchedContextInPlace st holder scId) st := by
-  unfold keepDonatedSchedContextInPlace
-  split
-  · exact .refl st
-  split
-  · exact .refl st
-  rename_i hr _
-  split
-  · exact .refl st
-  rename_i r _
-  split
-  · exact .refl st
-  dsimp only
-  refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans ?_
-  · exact fun _ => ⟨rfl, rfl⟩
-  · exact ipcBufferReadsAgree_popLinks st scId _ hr r.prev _ _
-
 theorem ipcBufferReadsAgree_pop (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} {home : CoreId} (X : SystemState) (c tid : SeLe4n.ThreadId) : ipcBufferReadsAgree (arm.pop X c tid scId home) X := by
   cases arm with

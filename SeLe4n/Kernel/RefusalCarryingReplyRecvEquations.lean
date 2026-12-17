@@ -1125,7 +1125,7 @@ theorem replyRecvSignalArmR_eq (ctx : LabelingContext)
     (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId) (st : SystemState)
     (hTgt : rcap.target = .replyCap rid) (hAns : replyAnsweredCaller? st rid = some c)
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true)
-    (hL : layout.msgRegs.size ≤ 4) :
+    (hL : layout.msgRegs.size ≤ 4) (hRq : ReplyFrameCounted st tid) :
     replyRecvSignalArmR ctx layout rf len extraCaps label tid executingCore rcap st =
       match replyRecvCompletesSignalArm ctx tid c label
           { registers := Architecture.regMessageBody layout rf len, badge := rcap.badge }
@@ -1133,7 +1133,7 @@ theorem replyRecvSignalArmR_eq (ctx : LabelingContext)
       | .ok r => .ok r
       | .error e => .error (e, st) := by
   unfold replyRecvSignalArmR replyRecvCompletesSignalArm
-  rw [endpointReplyCheckedArmR_eq_general (keep := true) (hL := hL)]
+  rw [endpointReplyCheckedArmR_eq_general (keep := true) (hL := hL) (hRq := hRq)]
   unfold endpointReplyCheckedArmGeneralR
   rw [hTgt]
   dsimp only
@@ -1158,10 +1158,9 @@ theorem replyRecvSignalArmR_eq (ctx : LabelingContext)
 theorem endpointReplyRecvCheckedArmR_eq_general (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (hL : layout.msgRegs.size ≤ 4) :
-    endpointReplyRecvCheckedArmR ctx layout rf len extraCaps label tid executingCore cap =
-      endpointReplyRecvCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap := by
-  funext st
+    (hL : layout.msgRegs.size ≤ 4) (st : SystemState) (hRq : ReplyFrameCounted st tid) :
+    endpointReplyRecvCheckedArmR ctx layout rf len extraCaps label tid executingCore cap st =
+      endpointReplyRecvCheckedArmRegsR ctx layout rf len extraCaps label tid executingCore cap st := by
   unfold endpointReplyRecvCheckedArmR endpointReplyRecvCheckedArmRegsR
     endpointReplyRecvCheckedArmGeneralR
   cases hTgt : cap.target with
@@ -1190,7 +1189,7 @@ theorem endpointReplyRecvCheckedArmR_eq_general (ctx : LabelingContext)
           have hFlow := (Bool.and_eq_true _ _).mp hAns' |>.1
           unfold replyRecvResolvedR
           rw [replyRecvSignalArmR_eq ctx layout rf len extraCaps label tid executingCore rcap rid
-            c st hT hA hFlow hL]
+            c st hT hA hFlow hL hRq]
           all_goals rfl)]
       cases resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord rf layout.replyReg)) with
       | error e => rfl
@@ -1249,14 +1248,14 @@ theorem endpointReplyRecvCheckedArmR_eq (ctx : LabelingContext)
     (hReply : decoded.replyCPtr = SeLe4n.CPtr.ofWord (SeLe4n.readRegWord rf layout.replyReg))
     (hCaller : gate.callerId = tid)
     (hRoot : gate.cspaceRootCap = callerCspaceRoot st tid)
-    (hL : layout.msgRegs.size ≤ 4) :
+    (hL : layout.msgRegs.size ≤ 4) (hRq : ReplyFrameCounted st tid) :
     endpointReplyRecvCheckedArmR ctx layout rf decoded.msgInfo.length decoded.msgInfo.extraCaps
         decoded.msgInfo.label tid executingCore cap st =
       RefusalCarrying.ofKernelReporting
         (replyRecvArmReport ctx tid decoded.msgInfo decoded.msgRegs
           decoded.replyCPtr executingCore cap)
         (dispatchWithCapChecked ctx decoded tid executingCore gate cap) st := by
-  rw [endpointReplyRecvCheckedArmR_eq_general (hL := hL)]
+  rw [endpointReplyRecvCheckedArmR_eq_general (hL := hL) (st := st) (hRq := hRq)]
   unfold endpointReplyRecvCheckedArmRegsR
   rw [hRegs, ← hReply]
   exact endpointReplyRecvCheckedArmGeneralR_eq ctx decoded tid executingCore gate cap st hRR
@@ -1512,7 +1511,7 @@ theorem replyRecvOperandArmThenTaintR_eq (ctx : LabelingContext)
     (hRR : decoded.syscallId = .replyRecv)
     (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs)
     (hReply : decoded.replyCPtr = SeLe4n.CPtr.ofWord (SeLe4n.readRegWord rf layout.replyReg))
-    (hL : layout.msgRegs.size ≤ 4)
+    (hL : layout.msgRegs.size ≤ 4) (hRq : ReplyFrameCounted st tid)
     (hTcb : st.getObject? tid.toObjId = some (.tcb tcb))
     (hRef : lookupSlot tcb decoded.capAddr st = .ok ref)
     (hOrd : replyRecvAnsweringReply? ctx (replyRecvCallerGate decoded tid tcb) decoded tid st = none ∨
@@ -1559,7 +1558,7 @@ theorem replyRecvOperandArmThenTaintR_eq (ctx : LabelingContext)
           withTaintWordsAt_eq, TaintWords.mk_fields, replyRecvEntryRefusalStepW_fields]
         rw [endpointReplyRecvCheckedArmR_eq ctx decoded tid executingCore
           { callerId := tid, cspaceRootCap := tcb.spaceCells[0], capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
-          cap layout rf st hRR hRegs hReply rfl (by unfold callerCspaceRoot; rw [hTcb]) hL]
+          cap layout rf st hRR hRegs hReply rfl (by unfold callerCspaceRoot; rw [hTcb]) hL hRq]
         unfold RefusalCarrying.ofKernelReporting
         simp -iota only [hRR]
         rcases dispatchWithCapChecked ctx decoded tid executingCore
@@ -1595,17 +1594,16 @@ theorem dispatchReplyRecvCheckedR_eq (ctx : LabelingContext)
     (hRR : decoded.syscallId = .replyRecv)
     (hRegs : Architecture.regMessageRegs layout rf = decoded.msgRegs)
     (hReply : decoded.replyCPtr = SeLe4n.CPtr.ofWord (SeLe4n.readRegWord rf layout.replyReg))
-    (hL : layout.msgRegs.size ≤ 4) :
+    (hL : layout.msgRegs.size ≤ 4) (st : SystemState) (hRq : ReplyFrameCounted st tid) :
     dispatchReplyRecvCheckedR ctx decoded.capAddr layout rf decoded.msgInfo.length
-        decoded.msgInfo.extraCaps decoded.msgInfo.label tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+        decoded.msgInfo.extraCaps decoded.msgInfo.label tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st =
       RefusalCarrying.ofKernelReporting
         (replyRecvRoutedReport ctx decoded tid executingCore
           (operandReport decoded.capAddr tid executingCore
             (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps)
             (replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
               decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv))))
-        (dispatchSyscallChecked ctx decoded tid executingCore) := by
-  funext st
+        (dispatchSyscallChecked ctx decoded tid executingCore) st := by
   unfold dispatchReplyRecvCheckedR
   rw [hRegs, ← hReply, replyRecvRoutedDecode_eq_norm hRR, replyRecvRoutedR_norm]
   apply replyRecvRoutedR_eq hRR
@@ -1615,7 +1613,7 @@ theorem dispatchReplyRecvCheckedR_eq (ctx : LabelingContext)
   · intro tcb ref hTcb hRef
     have hArm := replyRecvOperandArmThenTaintR_eq ctx decoded tid executingCore
       st.declassificationAuditEpoch st.declassificationAudit.length
-      st tcb ref layout rf hRR hRegs hReply hL hTcb hRef (hOrd tcb hTcb)
+      st tcb ref layout rf hRR hRegs hReply hL hRq hTcb hRef (hOrd tcb hTcb)
     simp only [hRR] at hArm ⊢
     exact hArm
   · exact fun tcb hTcb => Or.inr (hOrd tcb hTcb)

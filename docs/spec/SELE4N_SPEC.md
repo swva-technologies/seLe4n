@@ -6184,7 +6184,7 @@ reply object is linked to nothing (the state a donated unbind leaves once the
 server is finalised) writes in place on every shape: the plain reply
 (`performReplyPopUnheldDelivered`), a faulted caller's answer
 (`performFaultReplyPopUnheldAnswer`, `performFaultReplyUnlinkedAnswerLong`), a
-long message and a capability transfer (`performReplyUnlinkedCapsDelivered`,
+long message and a capability transfer (`performReplyPopUnheldCapsDelivered`,
 `performReplyUnlinkedCapsDeliveredLong`), each proven the specification's
 through one derivation of the dispatch (`replyDispatch_unlinked_inPlace`), so
 `donated-unbind-root-replies`, `unlinked-long-root-replies`,
@@ -7811,18 +7811,19 @@ Every kernel object has a decidable well-formedness predicate:
   caller is woken and the server's priority chain walked, then the same loop
   runs on no endpoint, so nothing unwraps (`capTransferK_eq_at`), from the
   replier's request read off its own saved frame
-  (`replyCapRequest_of_routedReply`).  Since `v0.37.8` the same holds at any
+  (`ReplyFrameCounted.of_decode`).  Since `v0.37.8` the same holds at any
   length and for every reply shape: a capability-carrying send, call or take
   of more than four words runs the transfer in place and then the long frame,
   which copies the overflow words from the sender's IPC buffer into the
   receiver's (`performSendCapsDeliveredLong`, `performCallCapsDeliveredLong`,
   `performTakeCapsDeliveredLong`, `performCallTakeCapsDeliveredLong`); a
   granting reply on a donated reply object hands the loaned context back down
-  its stack in place before the transfer (`performReplyDonatedCapsDelivered`,
-  `replyTransferChecked_donatedCaps_inPlace`), and one to a caller recording no
-  server returns the context no thread holds in place before it
-  (`performReplyUnheldCapsDelivered`,
-  `replyTransferChecked_unheldCaps_inPlace`); a reply of more than four words
+  its stack in place before the transfer, and one to a caller recording no
+  server returns the context no thread holds in place before it, both through
+  the written reply pop on every reply-stack shape
+  (`performReplyPopCapsDelivered`, `performReplyPopUnheldCapsDelivered`,
+  `replyTransferChecked_popCapsWritten`,
+  `replyTransferChecked_popUnheldCapsWritten`); a reply of more than four words
   does each of these with the long frame (`performReplyCapsDeliveredLong`,
   `performReplyDonatedCapsDeliveredLong`, `performReplyUnheldCapsDeliveredLong`,
   `ReplyCapsLongDelivered.lean`).  These writes leave every buffer address,
