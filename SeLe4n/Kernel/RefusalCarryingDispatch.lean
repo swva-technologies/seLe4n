@@ -734,17 +734,6 @@ theorem threadId_isEqSome_iff (current : Option SeLe4n.ThreadId) (tid : SeLe4n.T
   | none => simp [Option.isEqSome]
   | some cur => simp [Option.isEqSome]
 
-/-- The wait answers a refusal with the state it was handed: every refusal in
-`notificationWaitOnCore` precedes its writes or returns its pre-state. -/
-theorem notificationWaitOnCore_error_state (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (st : SystemState)
-    (e : KernelError)
-    (h : (notificationWaitOnCore notificationId waiter executingCore st).2 = .error e) :
-    (notificationWaitOnCore notificationId waiter executingCore st).1 = st := by
-  unfold notificationWaitOnCore at h ⊢
-  repeat' split at h <;> (try simp only at h ⊢) <;> (try split) <;> (try rfl) <;>
-    (try simp_all)
-
 /-- The wait's consumed badge staged into the caller's badge register (seL4's
 `receiveSignal`, `setRegister(thread, badgeRegister, ...)`):
 `writeReturnFrameToTcb` of `badgeReturnFrame` (`stageBadgeReturn_eq`), with

@@ -289,7 +289,7 @@ the rewind writes, so no reference to it may be held across that write. -/
 
 /-- **The staged long no-reply call is the delivered one**, its inline words
 read in the caller's registers and the rest in its IPC buffer, the receiver
-ready after the rendezvous (`storeCallNoReplyReady_ready`). -/
+ready after the rendezvous (`storeCallNoReplyReady_ready_of_tcb`). -/
 theorem stageWokenDelivery_callNoReply_long (st : SystemState)
     (endpointId : SeLe4n.ObjId) (caller r : SeLe4n.ThreadId) (next : Option SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)

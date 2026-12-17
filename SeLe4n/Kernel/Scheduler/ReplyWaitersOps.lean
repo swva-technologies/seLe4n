@@ -585,11 +585,6 @@ variable (st : SystemState) (w s : ThreadId)
 
 @[simp] theorem linkReplyWaiter_cdt : (st.linkReplyWaiter w s).cdt = st.cdt :=
   (congrArg SystemState.cdt (linkReplyWaiter_eq_objects st w s) :)
-@[simp] theorem linkReplyWaiter_lifecycle : (st.linkReplyWaiter w s).lifecycle = st.lifecycle :=
-  (congrArg SystemState.lifecycle (linkReplyWaiter_eq_objects st w s) :)
-@[simp] theorem linkReplyWaiter_objectIndexSet :
-    (st.linkReplyWaiter w s).objectIndexSet = st.objectIndexSet :=
-  (congrArg SystemState.objectIndexSet (linkReplyWaiter_eq_objects st w s) :)
 @[simp] theorem unlinkReplyWaiter_scheduler : (st.unlinkReplyWaiter w s).scheduler = st.scheduler :=
   (congrArg SystemState.scheduler (unlinkReplyWaiter_eq_objects st w s) :)
 @[simp] theorem unlinkReplyWaiter_machine : (st.unlinkReplyWaiter w s).machine = st.machine :=

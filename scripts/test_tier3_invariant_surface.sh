@@ -4469,7 +4469,6 @@ run_check "INVARIANT" rg -n '^theorem cutReplyFrameStoresInPlace_eq($|[ ({:\[\]]
 # call whose capability can link a reply), the theorem
 # that the routed dispatch is the specification's naming both.
 run_check "INVARIANT" rg -n '^theorem donateSchedContext_eq_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationInPlace.lean
-run_check "INVARIANT" rg -n '^theorem callDispatch_donating_inPlace($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCallDonatingInPlace.lean
 run_check "INVARIANT" rg -n '^theorem endpointCallCrossCoreDispatch_link_ok($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/CallWritten.lean
 run_check "INVARIANT" rg -n '^theorem donateSchedContextInPlace_msg($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointCallDonatingInPlace.lean
 run_check "INVARIANT" rg -n -U '^  if rt\.scBindingScCode == 0 && \(callerScId st caller\)\.val != 0 then\n    callRendezvousDonatingDelivered st endpointId caller r rt\.queueNextCode rid$' SeLe4n/Kernel/IPC/CrossCore/CallWritten.lean

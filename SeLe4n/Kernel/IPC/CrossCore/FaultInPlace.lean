@@ -229,48 +229,6 @@ theorem faultWordsOf_fields (w : ThreadFaultWords) :
 -- §2a  The delivered fault, written into the handler's registers
 -- ============================================================================
 
-/-- **The unchecked call dispatch, in place** (the fault delivery has already
-passed the flow gate): a call that
-finds a receiver and transfers no capability commits `performCallRendezvous`'s
-state with an empty transfer summary. -/
-theorem callDispatch_inPlace (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB)
-    (rid : SeLe4n.ReplyId) (payload : SendPayload) (msg : IpcMessage)
-    (core : CoreId)
-    (hM : sendPayloadMessage st caller payload = msg)
-    (hReq : sendCapRequest st endpointId caller payload = none)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt)) (hRid : rt.pendingReceiveReply = some rid)
-    (hGr : payload.canLinkReply = true)
-    (hG : callWakesInPlace st endpointId caller r rt rid = true) :
-    ∃ sgi, endpointCallCrossCoreDispatch endpointId caller payload core st =
-      (performCallRendezvous st endpointId caller r rt.queueNext rid msg core,
-       .ok ({ results := #[] }, sgi)) := by
-  have hG' := (callWakesInPlace_takesReply hG).1
-  simp only [callTakesReplyInPlace, sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG'
-  have hCRes : caller.isReserved = false := hG'.1.1.1.1.1.1.1.1.2
-  have hRRes : r.isReserved = false := hG'.1.1.1.1.1.1.1.1.1.1.1.1.1.1
-  have hEp : st.getEndpoint? endpointId = some ep :=
-    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
-  obtain ⟨hEq, hDon⟩ := callRendezvous_inPlace st endpointId ep caller r rt rid payload msg
-    core hM hE hH hT hRid hGr hG
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp
-    ((SeLe4n.ThreadId.toValid?_isSome_iff caller).mpr hCRes)
-  obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp
-    ((SeLe4n.ThreadId.toValid?_isSome_iff r).mpr hRRes)
-  have hcv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv
-  have hrv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hrv
-  refine ⟨(wakeThread ((storePopHead st endpointId true r rt.queueNext).updateTcb r
-    (callReceiverTcb msg)) r core).2, ?_⟩
-  unfold endpointCallCrossCoreDispatch
-  rw [endpointCallWithCapsOnCore_no_caps _ _ _ _ _ hReq, hEq]
-  have hLk : callRendezvousLinks st r payload = true := by
-    rw [callRendezvousLinks_of_stash payload ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hT) hRid]
-    exact hGr
-  simp only [Except.map, hEp, hH, hLk, ↓reduceIte, hcv, hrv]
-  rw [applyCallDonationOnCore_ok_self_of_no_donation (by rw [hcv', hrv']; exact hDon)]
-  rfl
-
 /-- **The call rendezvous's delivery is the held message's stage**: the
 receiver woken without the message, the priority walk, then the specification's
 stage of the message held in the receiver's TCB. -/
@@ -634,7 +592,7 @@ theorem faultMessage_overflowRegs (f : Fault) (ctx : FaultContext) (b : Option S
 written into the thread's saved registers (`faultFrameW`), its length counting
 the words past the fourth the thread's IPC buffer takes, and those words
 recorded as user-word stores (`faultOverflowStore`).  Every delivery hands it
-a thread its rendezvous has just made ready (`storeCallRendezvousReady_ready`,
+a thread its rendezvous has just made ready (`storeCallRendezvousReady_ready_of_tcb`,
 `storeReceiveCallReady_ready_of_tcb`), so it asks no readiness and builds no message
 (`deliverFaultFrame_eq`).  Each step reads the words it needs before it
 writes. -/
@@ -758,88 +716,6 @@ theorem deliverFaultFrame_eq (X : SystemState) (r : SeLe4n.ThreadId) (w : Thread
       rw [faultOverflowStore_eq r X t _ _ _ _ _ _ _ _ _ _ _ _ _ 0 _ (hS _ _ _ _ _ _), hC,
         ← faultFrameW_eq_words w f hf _ badgeWord badged]
       rfl
-
-/-- **The call rendezvous leaves its receiver ready**: under
-`callTakesReplyInPlace` the receiver, made ready in its slot, stays ready
-through the wake, the caller's block and link, and the reply waiter queue. -/
-theorem storeCallRendezvousReady_ready (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId) (core : CoreId)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt))
-    (hG : callTakesReplyInPlace st endpointId caller r rt rid = true) :
-    ipcStateHolds (storeCallRendezvousReady st endpointId caller r rt.queueNextCode rid core) r
-      (· = .ready) := by
-  have hG' := hG
-  simp only [callTakesReplyInPlace, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
-    ne_eq] at hG'
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hSG, -⟩, hCR⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hG'
-  have hSG' := hSG
-  simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hSG'
-  obtain ⟨⟨⟨⟨⟨-, -⟩, hFE⟩, -⟩, hFH⟩, -⟩ := hSG'
-  obtain ⟨-, hFr⟩ := popHead_inPlace st endpointId true ep r rt hE hH hT hSG
-  unfold storeCallRendezvousReady
-  dsimp only
-  rw [TCB.ofLinkCode_queueNextCode]
-  generalize storePopHead st endpointId true r rt.queueNext = S1 at hFr
-  have hFH1 : S1.objects.findsKey r.toObjId = true := (hFr.keepsFinds _).trans hFH
-  have hT2 := updateTcb_getTcb?_self_of_findsKey receiverReady hFr.head_tcb hFH1
-  have hF2 := (updateTcb_findsKey receiverReady hFr.head_tcb hFH1 r.toObjId).trans hFH1
-  have hR2 : (receiverReady (tcbOffQueue rt)).ipcState = .ready := by
-    simp only [receiverReady, TCB.ipcState_setIpcState]
-  have hA3 := enqueueRunnableOnCore_agree_of_findsKey _
-    (determineTargetCore (S1.updateTcb r receiverReady) r) r _ hT2 hR2 hF2
-  have h3 : ipcStateHolds (enqueueRunnableOnCore (S1.updateTcb r receiverReady)
-      (determineTargetCore (S1.updateTcb r receiverReady) r) r) r (· = .ready) :=
-    ipcStateHolds.of_carried (ipcStateCarried_of_agree hA3) ⟨_, hT2, hR2⟩
-  generalize enqueueRunnableOnCore (S1.updateTcb r receiverReady)
-    (determineTargetCore (S1.updateTcb r receiverReady) r) r = S3 at h3
-  have h4 := ipcStateHolds.updateTcb_ne (callCallerTcb endpointId r) hCR h3
-  have h5 := ipcStateHolds.of_carried (ipcStateCarried_modifyObject _ rid.toObjId
-    (replyWithCaller caller) (fun _ => rfl)) h4
-  have h6 := ipcStateHolds.updateTcb_ne
-    (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }) hCR h5
-  have h7 := ipcStateHolds.of_carried (ipcStateCarried_updateTcb _ r
-    (fun t => { t with pendingReceiveReplyCode := 0 }) (fun _ => rfl)) h6
-  have h8 := ipcStateHolds.of_carried
-    (ipcStateCarried_of_agree (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller core)) h7
-  exact ipcStateHolds.of_carried
-    (ipcStateCarried_of_agree (SystemState.linkReplyWaiter_objectsAgreeOffRunLinks _ caller r)) h8
-
-/-- **The call that links no reply leaves its receiver ready**: under
-`sendWakesInPlace` the receiver, made ready in its slot, stays ready through
-the wake and the caller's `Inactive` deschedule (a threadState write, which
-leaves every IPC state as it was). -/
-theorem storeCallNoReplyReady_ready (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (ep : Endpoint) (caller r : SeLe4n.ThreadId) (rt : TCB) (rewind : Bool) (core : CoreId)
-    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.receiveQ.head = some r)
-    (hT : st.objects[r.toObjId]? = some (.tcb rt))
-    (hG : sendWakesInPlace st endpointId r rt.queueNext = true) :
-    ipcStateHolds (storeCallNoReplyReady st endpointId caller r rewind rt.queueNextCode core) r
-      (· = .ready) := by
-  have hG' := hG
-  simp only [sendWakesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG'
-  obtain ⟨⟨⟨⟨⟨-, -⟩, hFE⟩, -⟩, hFH⟩, -⟩ := hG'
-  obtain ⟨-, hFr⟩ := popHead_inPlace st endpointId true ep r rt hE hH hT hG
-  unfold storeCallNoReplyReady descheduleInactive storeSendRendezvousReady
-  rw [TCB.ofLinkCode_queueNextCode,
-    show storeSendRendezvousWith st endpointId r rt.queueNext receiveReadyTcb =
-      (storePopHead st endpointId true r rt.queueNext).updateTcb r receiveReadyTcb from rfl]
-  generalize storePopHead st endpointId true r rt.queueNext = S1 at hFr
-  have hFH1 : S1.objects.findsKey r.toObjId = true := (hFr.keepsFinds _).trans hFH
-  have hT2 := updateTcb_getTcb?_self_of_findsKey receiveReadyTcb hFr.head_tcb hFH1
-  have hF2 := (updateTcb_findsKey receiveReadyTcb hFr.head_tcb hFH1 r.toObjId).trans hFH1
-  have hR2 : (receiveReadyTcb (tcbOffQueue rt)).ipcState = .ready := by
-    simp only [receiveReadyTcb, TCB.ipcState_setIpcState]
-  have hA3 := enqueueRunnableOnCore_agree_of_findsKey _
-    (determineTargetCore (S1.updateTcb r receiveReadyTcb) r) r _ hT2 hR2 hF2
-  have h3 : ipcStateHolds (wakeThread (S1.updateTcb r receiveReadyTcb) r core).1 r
-      (· = .ready) :=
-    ipcStateHolds.of_carried (ipcStateCarried_of_agree hA3) ⟨_, hT2, hR2⟩
-  generalize (wakeThread (S1.updateTcb r receiveReadyTcb) r core).1 = S3 at h3
-  have h4 := ipcStateHolds.of_carried
-    (ipcStateCarried_of_agree (removeRunnableOnCore_objectsAgreeOffRunLinks _ caller core)) h3
-  exact ipcStateHolds.of_carried (ipcStateCarried_updateTcb _ caller (TCB.inactiveAfterCall rewind)
-     (fun _ => rfl)) h4
 
 /-- **The fault's call that links no reply, delivered**: the handler woken
 without the message, the faulting thread descheduled and `Inactive` (keeping
@@ -1041,37 +917,6 @@ message (`storeSendBlock` for a call). -/
     (caller : SeLe4n.ThreadId) (tailCode : Nat) : SystemState :=
   (storeEndpointEnqueueCode st endpointId false caller tailCode).updateTcb caller
     (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnCall endpointId))
-
-/-- **The guarded blocking call is the specification's block path**: with no
-receiver waiting, a caller that may
-be enqueued and every write in its slot, the call is the in-place enqueue and
-block, the caller descheduled and its capability's badge and grant bit
-recorded. -/
-theorem callBlock_inPlace_eq (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
-    (payload : SendPayload) (executingCore : CoreId) (st : SystemState) (ep : Endpoint) (t : TCB)
-    (hE : st.objects[endpointId]? = some (.endpoint ep))
-    (hH : ep.receiveQ.head = none)
-    (hR : st.objects[caller.toObjId]? = some (.tcb t))
-    (hA : enqueueAdmits t = true)
-    (hG : enqueuesInPlace st endpointId caller ep.sendQ.tail = true) :
-    endpointCallOnCore endpointId caller payload executingCore st =
-      (recordSendCap (removeRunnableOnCore (storeCallBlock st endpointId caller ep.sendTailCode)
-        caller executingCore) caller payload.badge payload.grant payload.grantReply, .ok none) := by
-  obtain ⟨hEnq, hT, _, hL⟩ :=
-    endpointEnqueue_inPlace_eq st endpointId ep false caller t ep.sendQ.tail hE rfl hR hA hG
-  have hRes : caller.isReserved = false := by
-    simp only [enqueuesInPlace, Bool.and_eq_true, Bool.not_eq_true'] at hG
-    exact hG.1.1.1.1.1
-  unfold endpointCallOnCore storeCallBlock
-  rw [storeEndpointEnqueueCode_eq]
-  rw [show SeLe4n.ThreadId.ofLinkCode ep.sendTailCode = ep.sendQ.tail from rfl]
-  simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hH, hEnq]
-  generalize storeEndpointEnqueue st endpointId false caller ep.sendQ.tail = S at hT hL ⊢
-  have h1 : storeTcbIpcStateAndMessage S caller (.blockedOnCall endpointId) none =
-      .ok (S.updateTcb caller
-        (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnCall endpointId))) :=
-    modifyTcb_eq_updateTcb _ hRes hT hL
-  rw [h1]
 
 /-- **The fault's blocking call, in place**: the faulting thread appended to the
 handler endpoint's send queue and blocked on the call, descheduled, its
