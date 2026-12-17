@@ -3386,6 +3386,8 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyDonatedCapsArmR`,
         | some rp0 =>
             match rp0.caller with
             | some c =>
+                if !securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
+                  .error (.replyCapInvalid, st) else
                 match st.getTcb? c with
                 | some ct =>
                     match ct.ipcState with
@@ -3466,6 +3468,13 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
     · next rp0 hR0 =>
       split
       · next c hC =>
+        split
+        · next hNF =>
+          have hAns : replyAnsweredCaller? st rid0 = some c := by
+            rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
+          simp only [Bool.not_eq_true'] at hNF
+          simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hNF, Bool.false_eq_true,
+            ↓reduceIte]
         split
         · next ct hT =>
           split
