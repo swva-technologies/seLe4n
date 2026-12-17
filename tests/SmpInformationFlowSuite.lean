@@ -4599,19 +4599,22 @@ therefore name *different* cores, which is what makes the composed write set a
 genuine union rather than a coincidence. -/
 private def replyBlockedCaller : SeLe4n.ThreadId := ⟨1024⟩
 
+/-- The Reply object the parked caller waits on.  It heads no donation frame,
+so the pop between the legs is the identity. -/
+private def replyRecvReplyId : SeLe4n.ReplyId := ⟨1100⟩
+
 private def replyRecvState : SystemState :=
   { blockedSenderState with
-      objects := blockedSenderState.objects.insert replyBlockedCaller.toObjId
+      objects := (blockedSenderState.objects.insert replyBlockedCaller.toObjId
         (.tcb (TCB.setIpcState { mkTcb 1024 40 (some c3) with
-                  replyObjectCode := 0 } (.blockedOnReply crossCoreEndpoint (some remoteHomedThread)))) }
+                  replyObjectCode := SeLe4n.ReplyId.linkCode (some replyRecvReplyId) }
+                (.blockedOnReply crossCoreEndpoint (some remoteHomedThread))))).insert
+        replyRecvReplyId.toObjId
+        (.reply { replyId := replyRecvReplyId,
+                  callerCode := SeLe4n.ThreadId.linkCode (some replyBlockedCaller) }) }
 
 private def replyRecvMsg : IpcMessage :=
   { registers := #[], badge := none }
-
-/-- The Reply object the `.replyRecv` write-set checks answer through.  It is
-absent from the fixture, so it heads no donation frame and the pop between the
-legs is the identity. -/
-private def replyRecvReplyId : SeLe4n.ReplyId := ⟨1100⟩
 
 /-- §5.2c  The three live cross-core arms (fourth review round). -/
 private def runLiveCrossCoreArmChecks : IO Unit := do

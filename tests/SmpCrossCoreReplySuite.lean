@@ -273,18 +273,40 @@ private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) (ipc : ThreadIp
   { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff } ipc)
 
+private def replyLocal711 : SeLe4n.ReplyId := ⟨711⟩
+private def replyRemote712 : SeLe4n.ReplyId := ⟨712⟩
+
+/-- A client blocked on a reply from the server, holding reply object `rid`. -/
+private def mkReplyClient (tid : Nat) (aff : Option CoreId) (rid : SeLe4n.ReplyId) : TCB :=
+  { mkTcb tid 30 aff (.blockedOnReply epId (some serverTid)) with
+      replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }
+
 /-- Endpoint + a ready (unbound) server (replier) + two clients `BlockedOnReply`
 recording the server as the authorised replier: an unbound (local-home) client and
-a core1-bound (remote-home) client.  Only the server is runnable; the clients are
-blocked awaiting the reply. -/
+a core1-bound (remote-home) client, each holding the reply object it waits on (a
+caller blocked on a reply holds one; one recording none is refused).  Only the
+server is runnable; the clients are blocked awaiting the reply. -/
 private def stBase : SystemState :=
+  (BootstrapBuilder.empty
+    |>.withObject epId (.endpoint {})
+    |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
+    |>.withObject clientLocalTid.toObjId (.tcb (mkReplyClient 602 none replyLocal711))
+    |>.withObject clientRemoteTid.toObjId (.tcb (mkReplyClient 603 (some core1) replyRemote712))
+    |>.withObject replyLocal711.toObjId
+        (.reply { replyId := replyLocal711, callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
+    |>.withObject replyRemote712.toObjId
+        (.reply { replyId := replyRemote712, callerCode := SeLe4n.ThreadId.linkCode (some clientRemoteTid) })
+    |>.withRunnable [serverTid]
+    |>.build)
+
+/-- A client blocked on a reply that records no reply object: a malformed state,
+which the reply leg refuses with `illegalState`. -/
+private def stNoReplyObject : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject epId (.endpoint {})
     |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
     |>.withObject clientLocalTid.toObjId
         (.tcb (mkTcb 602 30 none (.blockedOnReply epId (some serverTid))))
-    |>.withObject clientRemoteTid.toObjId
-        (.tcb (mkTcb 603 30 (some core1) (.blockedOnReply epId (some serverTid))))
     |>.withRunnable [serverTid]
     |>.build)
 
@@ -398,6 +420,10 @@ private def runReplayChecks : IO Unit := do
   assertBool "a reply to an absent target fails with objectNotFound"
     (match (endpointReplyOnCore serverTid ⟨9999⟩ replyMsg bootCoreId stBase).2 with
      | .error .objectNotFound => true | _ => false)
+  -- A caller blocked on a reply that holds no reply object is refused.
+  assertBool "a caller blocked on a reply with no reply object is refused (illegalState)"
+    (match (endpointReplyOnCore serverTid clientLocalTid replyMsg bootCoreId stNoReplyObject).2 with
+     | .error .illegalState => true | _ => false)
 
 private def replyId707 : SeLe4n.ReplyId := ⟨707⟩
 
@@ -440,12 +466,12 @@ private def runConsumeChecks : IO Unit := do
   assertBool "replay after the folded consume fails closed"
     (match (endpointReplyOnCore serverTid clientLocalTid replyMsg2 bootCoreId post).2 with
      | .error .replyCapInvalid => true | _ => false)
-  -- An UNLINKED caller (no replyObject) is delivered with a no-op consume — the
-  -- below-API direct-reply behaviour is unchanged.
+  -- An UNLINKED caller (blocked on a reply, no replyObject) is a malformed
+  -- state: the reply leg refuses it and leaves the caller blocked.
   let (post2, res2) := endpointReplyOnCore serverTid clientRemoteTid replyMsg bootCoreId stLinked
-  assertBool "unlinked reply still delivers unchanged (no-op consume)"
+  assertBool "unlinked reply is refused (illegalState), caller left blocked"
     (match res2, post2.getTcb? clientRemoteTid with
-     | .ok _, some t => decide (t.ipcState = .ready ∧ t.replyObject = none)
+     | .error .illegalState, some t => decide (t.ipcState = .blockedOnReply epId (some serverTid))
      | _, _ => false)
 
 /-- **WS-RM (`v0.35.6`)**: `stLinked` with the answered Reply carrying a frame
