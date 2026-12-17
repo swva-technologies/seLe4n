@@ -1357,7 +1357,11 @@ def build(jobs: int) -> int:
     flags = compile_flags(tc)
     prepare_objects(object_cache_stamp(tc, flags, header_digests()))
     sources = [(m, package_c(m)) for m in package] + [(m, stdlib_c(m, tc)) for m in stdlib]
-    parallel(lambda item: compile_one(item, tc, flags), sources, jobs)
+    # Largest source first: a few kernel files take minutes each, and one
+    # started last holds the whole lane after every other core has gone idle.
+    # Only the order work is handed out changes; the archive keeps `sources`'s.
+    parallel(lambda item: compile_one(item, tc, flags),
+             sorted(sources, key=lambda item: item[1].stat().st_size, reverse=True), jobs)
     build_archive(package + stdlib, tc)
     census = diagnostic_census(package + stdlib)
     dropped = check_dropped_values(package + stdlib, dict(sources), tc, flags, [ROOT_MODULE])
