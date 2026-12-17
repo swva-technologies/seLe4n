@@ -6380,8 +6380,9 @@ run_check "INVARIANT" rg -n '^def resolveFaultHandler($|[ ({:\[\]])' SeLe4n/Kern
 run_check "INVARIANT" rg -n '^def faultDeliverOnCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Fault.lean
 run_check "INVARIANT" rg -n '^        faultDeliverOnCore st tid f fctx executingCore$' SeLe4n/Kernel/IPC/CrossCore/Fault.lean
 run_check "INVARIANT" rg -n '^          \(\.fault f ctx tgt\.cap\.badge tgt\.cap\.canLinkReply\) executingCore st with$' SeLe4n/Kernel/IPC/CrossCore/Fault.lean
-run_check "INVARIANT" rg -n '^          else if cap\.canLinkReply && callDonatesInPlace st epId tid r rt rid then$' SeLe4n/Kernel/IPC/CrossCore/FaultInPlace.lean
-run_check "INVARIANT" rg -n '^        faultDeliverHandledWords st tid c epId cap k flag w0 w1 lk$' SeLe4n/Kernel/IPC/CrossCore/FaultInPlace.lean
+run_check "INVARIANT" rg -n '^          match callDispatchLinkRefusal\? st tid r rt ⟨rt\.pendingReceiveReplyCode⟩ with$' SeLe4n/Kernel/IPC/CrossCore/FaultWritten.lean
+run_negative_check "INVARIANT" rg -n 'faultDeliverHandledSpec' SeLe4n/Kernel/IPC/CrossCore/FaultWritten.lean
+run_check "INVARIANT" rg -n '^        faultDeliverHandledWords st tid c epId cap k flag w0 w1 lk$' SeLe4n/Kernel/IPC/CrossCore/FaultWritten.lean
 run_check "INVARIANT" rg -n '^def faultReplyOnCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/Fault.lean
 run_check "INVARIANT" rg -n '^theorem faultDeliverOnCore_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/FaultPreservation.lean
 run_check "INVARIANT" rg -n '^theorem faultReplyOnCore_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/FaultPreservation.lean

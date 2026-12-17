@@ -18,6 +18,7 @@ import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Kernel.Architecture.TrapFrameSave
 import SeLe4n.Kernel.Architecture.ContextRestore
 import SeLe4n.Kernel.IPC.CrossCore.FaultInPlace
+import SeLe4n.Kernel.IPC.CrossCore.FaultWritten
 
 /-!
 # FFI Bridge: Lean Kernel ↔ Rust HAL
