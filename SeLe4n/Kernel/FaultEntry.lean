@@ -146,7 +146,7 @@ theorem classifySynchronousException_depends_only_on_esr (ectx : ExceptionContex
 before the core's successor is chosen: the trap frame's window spilled into the
 thread, the fault context built from the spilled registers, the flow-checked
 delivery.  Named so the entry and its progress theorem read the one state. -/
-def faultDeliveredState (lctx : LabelingContext) (st : SystemState) (f : Fault)
+noncomputable def faultDeliveredState (lctx : LabelingContext) (st : SystemState) (f : Fault)
     (ectx : ExceptionContext) (w : FaultRegisterWindow) (c : CoreId)
     (tid : SeLe4n.ThreadId) : SystemState :=
   let stRegs := writeFaultRegistersToTcb st tid w
@@ -216,7 +216,7 @@ re-bucketed remote core running the wrong thread until something else woke it.
 at every other state-committing entry (`scheduleLocalSuccessor`): the delivery
 vacates this core, and since WS-BP BP7.6 the context restore installs the
 successor, so the flags are read off the *final* state. -/
-def faultEntryDeliver (lctx : LabelingContext) (st : SystemState) (f : Fault)
+noncomputable def faultEntryDeliver (lctx : LabelingContext) (st : SystemState) (f : Fault)
     (ectx : ExceptionContext) (w : FaultRegisterWindow) (c : CoreId) :
     List (CoreId × SgiKind) × SystemState :=
   -- KSC-1: the reschedule flags are captured before the delivery consumes `st`;
@@ -260,7 +260,7 @@ that thread's handler the kernel's fault address and register window, with a
 reply that could resume the kernel at the faulting instruction.  On every
 inert arm the trap layer never `eret`s into user: the not-ready path publishes
 a fail-closed frame, and the kernel-origin path halts. -/
-def faultEntryStep (lctx : LabelingContext) (st : SystemState)
+noncomputable def faultEntryStep (lctx : LabelingContext) (st : SystemState)
     (ectx : ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64) :
     List (CoreId × SgiKind) × SystemState :=
   if h : coreId.toNat < numCores then
@@ -305,7 +305,7 @@ restarted thread resumes at `getRestartPC` (`activateThread`'s `Restart`
 case).  A reply with no words re-issues the syscall, and a handler that
 emulates the call advances the PC itself, in the restart-PC word.  The same
 EL0 gate applies: an `SVC` issued at EL1 is a kernel bug, not a user fault. -/
-def unknownSyscallEntryStep (lctx : LabelingContext) (st : SystemState)
+noncomputable def unknownSyscallEntryStep (lctx : LabelingContext) (st : SystemState)
     (ectx : ExceptionContext) (w : FaultRegisterWindow) (coreId : UInt64) :
     List (CoreId × SgiKind) × SystemState :=
   if h : coreId.toNat < numCores then
@@ -320,7 +320,7 @@ list.  The entries cross the commit with the reschedule flags as one word
 (`PerCoreFlags.raised`, ZA3.1's form), so they run this body rather than
 `faultEntryDeliver`, which stays the specification and reports the same
 state (`faultEntryDeliver_eq_state`). -/
-def faultEntryDeliverState (lctx : LabelingContext) (st : SystemState) (f : Fault)
+noncomputable def faultEntryDeliverState (lctx : LabelingContext) (st : SystemState) (f : Fault)
     (ectx : ExceptionContext) (w : FaultRegisterWindow) (c : CoreId) : SystemState :=
   match st.scheduler.currentOnCore c with
   | none => PriorityInheritance.dispatchVacatedCore st c

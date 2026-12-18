@@ -68,7 +68,7 @@ slot, and a transfer then installs nothing; seL4 raises no fault for it.  The
 depth is a word of the receiver's buffer, so it is range-checked as the word
 (`receiveDepthRefused_eq`) and made a number only once it is at most 64: a
 full-width word is never a heap `Nat`. -/
-def receivePathSlot? (st : SystemState) (tcb : TCB) (cnodeWord indexWord depthWord : UInt64) :
+noncomputable def receivePathSlot? (st : SystemState) (tcb : TCB) (cnodeWord indexWord depthWord : UInt64) :
     Option CSpaceAddr :=
   match lookupSlot tcb (SeLe4n.CPtr.ofWord cnodeWord) st with
   | .error _ => none
@@ -85,7 +85,7 @@ def receivePathSlot? (st : SystemState) (tcb : TCB) (cnodeWord indexWord depthWo
 open SeLe4n.Kernel.Architecture.IpcBufferRead in
 /-- **The receiver's receive slot** (seL4's `getReceiveSlots`): the slot its
 IPC buffer's receive path names, read from the buffer at the transfer. -/
-def receiveSlot? (st : SystemState) (tcb : TCB) : Option CSpaceAddr :=
+noncomputable def receiveSlot? (st : SystemState) (tcb : TCB) : Option CSpaceAddr :=
   match receiverBufferWord? st tcb ipcBufferReceiveCNodeWord,
       receiverBufferWord? st tcb ipcBufferReceiveIndexWord,
       receiverBufferWord? st tcb ipcBufferReceiveDepthWord with
@@ -106,7 +106,7 @@ open SeLe4n.Kernel.Architecture.IpcBufferRead in
 `caps_or_badges` word at its index** (seL4's `setExtraBadge`), into the ledger
 of the physical writes the step makes.  The word is in the receiver's buffer,
 which the transfer checked the kernel may write (`receiverHasBuffer`). -/
-def recordUnwrappedBadge (st : SystemState) (tcb : TCB) (i : Nat) (badge : SeLe4n.Badge) :
+noncomputable def recordUnwrappedBadge (st : SystemState) (tcb : TCB) (i : Nat) (badge : SeLe4n.Badge) :
     SystemState :=
   match ipcBufferWordPAddrIn? (lookupIPCBuffer true st tcb) (ipcBufferCapsOrBadgesWord i) with
   | some pa => Architecture.recordPhysicalWrites st [.storeUserWord pa badge.word]
@@ -239,7 +239,7 @@ turn is handed, then makes the install's writes on that state
 write to answer a refusal, and a CNode store finds the object table it rewrites
 unshared.  Each turn is `ipcTransferSingleCap`'s install, the turn's equality to
 its specification (`ipcUnwrapCapsLoop_succ`). -/
-def ipcUnwrapCapsLoop (caps : Array TransferCap) (endpointId : Option SeLe4n.ObjId) (rtcb : TCB)
+noncomputable def ipcUnwrapCapsLoop (caps : Array TransferCap) (endpointId : Option SeLe4n.ObjId) (rtcb : TCB)
     (idx : Nat) (slot? : Option CSpaceAddr) (acc : Array CapTransferResult) (fuel : Nat) :
     Kernel CapTransferSummary :=
   match fuel with
@@ -315,7 +315,7 @@ theorem ipcUnwrapCapsLoop_succ (caps : Array TransferCap) (endpointId : Option S
 /-- **Transfer the capabilities resolved at the rendezvous** (seL4's
 `transferCapsToSlots`) to the receiver `rtcb`, whose receive slot is `slot?`,
 for a message sent on `endpointId`. -/
-def ipcUnwrapCaps (caps : Array TransferCap) (endpointId : Option SeLe4n.ObjId) (rtcb : TCB)
+noncomputable def ipcUnwrapCaps (caps : Array TransferCap) (endpointId : Option SeLe4n.ObjId) (rtcb : TCB)
     (slot? : Option CSpaceAddr) : Kernel CapTransferSummary :=
   ipcUnwrapCapsLoop caps endpointId rtcb 0 slot? #[] caps.size
 

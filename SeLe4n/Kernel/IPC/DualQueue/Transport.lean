@@ -2278,7 +2278,7 @@ orders deliver one message, and no caller can hand the send words its frame
 does not hold.  The payload bound holds by construction
 (`sendPayloadMessage_bounded`): a body is cut to its declared length, at most
 `maxMessageRegisters` (seL4's `seL4_MsgMaxLength`). -/
-def endpointSendDual (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
+noncomputable def endpointSendDual (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel Unit :=
   fun st =>
     match st.getObject? endpointId with
@@ -2414,7 +2414,7 @@ request of the sender it dequeues (`blockedSenderCapRequest`), read from the
 pre-state, or `none` when it dequeues nothing or the sender asks for nothing.
 The WithCaps receives resolve and install exactly this (`receiveTransferCaps`),
 and `receiveInstallsCaps` is its `isSome`. -/
-@[inline] def receiveCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId) :
+@[inline] noncomputable def receiveCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match receiveRendezvousSender? st endpointId with
   | none => none
@@ -2429,7 +2429,7 @@ request its frame makes under its capability's grant right
 waits (the send blocks, and the receive that takes it resolves the request
 then) or the sender asks for nothing.  The WithCaps sends resolve and install
 exactly this (`receiveTransferCaps`), only on the arm that delivers. -/
-def sendCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def sendCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match (st.getEndpoint? endpointId).bind (·.receiveQ.head) with
@@ -2473,7 +2473,7 @@ from the same fact the transition uses -- `lockSet_endpointReceive` /
 `lockSet_replyRecv` hold the receiver's own CSpace root in **write** mode, and
 the state-level lock, whenever this is `true`, because only then can
 `ipcTransferSingleCap` write them. -/
-def receiveInstallsCaps (st : SystemState) (endpointId : SeLe4n.ObjId) : Bool :=
+noncomputable def receiveInstallsCaps (st : SystemState) (endpointId : SeLe4n.ObjId) : Bool :=
   (receiveCapRequest st endpointId).isSome
 
 /-- WS-F1/WS-E4/M-01: Receive from endpoint using intrusive dual-queue semantics
@@ -2691,7 +2691,7 @@ production seL4 deployments, this is mitigated by:
 
 The abstract model faithfully captures this: there is no timeout parameter
 to `endpointCall` and no automatic unblocking mechanism. -/
-def endpointCall (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
+noncomputable def endpointCall (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel Unit :=
   fun st =>
     -- WS-H12d/A-09: Enforce message payload bounds at send boundary
@@ -2795,7 +2795,7 @@ end-to-end; the former separate dispatch-layer consume is gone.
 `removeCallerReplyFrame` is total (`removeCallerReplyFrame_isOk`) — both its
 legs are — so the folded transition's error surface is exactly the delivery
 leg's. -/
-def endpointReply (replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
+noncomputable def endpointReply (replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) : Kernel Unit :=
   fun st =>
     -- WS-H12d/A-09: Enforce message payload bounds at send boundary

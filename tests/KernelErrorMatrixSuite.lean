@@ -287,13 +287,13 @@ private def row_ipcMessageTooLarge : KernelErrorRejection :=
   { syscall       := "endpointReply"
     expectedError := .ipcMessageTooLarge
     scenarioTag   := "AN11A.2.ipcMessageTooLarge.over_max"
-    scenarioDesc  := "endpointReply rejects message whose register" ++
+    scenarioDesc  := "SeLe4n.Testing.replyKernel rejects message whose register" ++
                      " count exceeds maxMessageRegisters (120)"
     runScenario   := fun _ =>
       let oversized : IpcMessage :=
         { registers := Array.replicate (maxMessageRegisters + 1) (rv 0)
           badge := none }
-      runUnit (endpointReply (ThreadId.ofNat 1) (ThreadId.ofNat 2)
+      runUnit (SeLe4n.Testing.replyKernel (ThreadId.ofNat 1) (ThreadId.ofNat 2)
         oversized (default : SystemState)) }
 
 /-- Row: `syscallEntryChecked`, under the harness deployment labeling the
@@ -444,7 +444,7 @@ private def row_replyCapInvalid_wrong_replier : KernelErrorRejection :=
   { syscall       := "endpointReply"
     expectedError := .replyCapInvalid
     scenarioTag   := "AN11A.3.replyCapInvalid.wrong_replier"
-    scenarioDesc  := "WS-H1/M-02: endpointReply refuses a replier other" ++
+    scenarioDesc  := "WS-H1/M-02: SeLe4n.Testing.replyKernel refuses a replier other" ++
                      " than the server the caller's blockedOnReply" ++
                      " records"
     runScenario   := fun _ =>
@@ -458,7 +458,7 @@ private def row_replyCapInvalid_wrong_replier : KernelErrorRejection :=
         objects := ((default : SystemState).objects.insert
           targetId.toObjId (.tcb targetTcb)).insert
           replierId.toObjId (.tcb (mkTcb 50)) }
-      runUnit (endpointReply replierId targetId IpcMessage.empty st) }
+      runUnit (SeLe4n.Testing.replyKernel replierId targetId IpcMessage.empty st) }
 
 /-- Row: `endpointReply` on a `.ready` target rejects with
 `.replyCapInvalid` (target is not in any blocking state). -/
@@ -466,7 +466,7 @@ private def row_replyCapInvalid_not_blocked : KernelErrorRejection :=
   { syscall       := "endpointReply"
     expectedError := .replyCapInvalid
     scenarioTag   := "AN11A.3.replyCapInvalid.target_not_blocked"
-    scenarioDesc  := "endpointReply rejects when target is not in" ++
+    scenarioDesc  := "SeLe4n.Testing.replyKernel rejects when target is not in" ++
                      " .blockedOnReply (e.g., `.ready`); guards against" ++
                      " confused-deputy on stale reply caps"
     runScenario   := fun _ =>
@@ -476,7 +476,7 @@ private def row_replyCapInvalid_not_blocked : KernelErrorRejection :=
         objects := ((default : SystemState).objects.insert
           targetId.toObjId (.tcb (mkTcb 61))).insert
           replierId.toObjId (.tcb (mkTcb 60)) }
-      runUnit (endpointReply replierId targetId IpcMessage.empty st) }
+      runUnit (SeLe4n.Testing.replyKernel replierId targetId IpcMessage.empty st) }
 
 -- ============================================================================
 -- AN11-A.4 — IPC / SchedContext / Lifecycle error path variants
@@ -488,7 +488,7 @@ private def row_invalidCapability_send_to_nonEndpoint : KernelErrorRejection :=
   { syscall       := "endpointSendDual"
     expectedError := (.invalidCapability 0)
     scenarioTag   := "AN11A.4.invalidCapability.send_to_nonEndpoint"
-    scenarioDesc  := "endpointSendDual rejects when the target object is" ++
+    scenarioDesc  := "SeLe4n.Testing.ipcSendKernel .send rejects when the target object is" ++
                      " present but not an Endpoint (e.g., a Notification)"
     runScenario   := fun _ =>
       let endpointId : ObjId := ObjId.ofNat 140
@@ -496,7 +496,7 @@ private def row_invalidCapability_send_to_nonEndpoint : KernelErrorRejection :=
       let st : SystemState := { (default : SystemState) with
         objects := (default : SystemState).objects.insert endpointId
           (.notification stuff) }
-      runUnit (endpointSendDual endpointId (ThreadId.ofNat 1)
+      runUnit (SeLe4n.Testing.ipcSendKernel .send endpointId (ThreadId.ofNat 1)
         (.frame none false true) st) }
 
 /-- Row: `endpointSendDual` rejects send to absent endpoint with
@@ -505,10 +505,10 @@ private def row_objectNotFound_send_missing : KernelErrorRejection :=
   { syscall       := "endpointSendDual"
     expectedError := .objectNotFound
     scenarioTag   := "AN11A.4.objectNotFound.send_missing_endpoint"
-    scenarioDesc  := "endpointSendDual rejects when the endpoint does not" ++
+    scenarioDesc  := "SeLe4n.Testing.ipcSendKernel .send rejects when the endpoint does not" ++
                      " exist in the object store"
     runScenario   := fun _ =>
-      runUnit (endpointSendDual (ObjId.ofNat 9999) (ThreadId.ofNat 1)
+      runUnit (SeLe4n.Testing.ipcSendKernel .send (ObjId.ofNat 9999) (ThreadId.ofNat 1)
         (.frame none false true) (default : SystemState)) }
 
 /-- Row: `endpointQueueEnqueue` on a thread with non-`.ready` ipcState

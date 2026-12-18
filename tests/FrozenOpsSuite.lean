@@ -1321,21 +1321,21 @@ private def differentialEndpointSendAgrees : IO Unit := do
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ()) [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId {}) (diffTcb 62)) (diffTcb 63)
   -- Control: the send really parks on both sides.
   expect "FO-028 control: the live send succeeds (not a shared refusal)"
-    (SeLe4n.Kernel.endpointSendDual diffEpId diffA (.frame msg.badge false true) ist.state).toOption.isSome
+    (SeLe4n.Testing.ipcSendKernel .send diffEpId diffA (.frame msg.badge false true) ist.state).toOption.isSome
   expect "FO-028 control: and so does the frozen one"
     (frozenEndpointSend diffEpId diffA (.frame msg.badge false true) (freeze ist)).toOption.isSome
   expect "FO-028: the frozen send agrees with the live send"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointSend diffEpId diffA (.frame msg.badge false true) (freeze ist))
       (liveWithTaint .send diffA (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointSendDual diffEpId diffA (.frame msg.badge false true)) ist.state))
+        (SeLe4n.Testing.ipcSendKernel .send diffEpId diffA (.frame msg.badge false true)) ist.state))
   -- WS-ZA ZA4.7 (PR #942 review): a parked sender's badge and grant right are
   -- what a later receive delivers, so agreement compares them.  The same send
   -- with a badge agrees; a frozen send that parks a different badge does not.
   let badged : IpcMessage := { msg with badge := some (SeLe4n.Badge.ofNatMasked 7) }
   let rebadged : IpcMessage := { badged with badge := some (SeLe4n.Badge.ofNatMasked 9) }
   let liveBadged := liveWithTaint .send diffA (SeLe4n.CPtr.ofNat 0)
-    (SeLe4n.Kernel.endpointSendDual diffEpId diffA (.frame badged.badge true true)) ist.state
+    (SeLe4n.Testing.ipcSendKernel .send diffEpId diffA (.frame badged.badge true true)) ist.state
   expect "FO-028: a badged frozen send agrees with the live send"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointSend diffEpId diffA (.frame badged.badge true true) (freeze ist)) liveBadged)
@@ -1439,14 +1439,14 @@ private def differentialEndpointCallAgrees : IO Unit := do
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ()) [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId {}) (diffTcb 62)) (diffTcb 63)
   -- Control: the call really parks on both sides.
   expect "FO-030 control: the live call succeeds (not a shared refusal)"
-    (SeLe4n.Kernel.endpointCall diffEpId diffA (.frame msg.badge false true) ist.state).toOption.isSome
+    (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA (.frame msg.badge false true) ist.state).toOption.isSome
   expect "FO-030 control: and so does the frozen one"
     (frozenEndpointCall diffEpId diffA (.frame msg.badge false true) (freeze ist)).toOption.isSome
   expect "FO-030: the frozen call agrees with the live call"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointCall diffEpId diffA (.frame msg.badge false true) (freeze ist))
       (liveWithTaint .call diffA (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointCall diffEpId diffA (.frame msg.badge false true)) ist.state))
+        (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA (.frame msg.badge false true)) ist.state))
 
 /-- FO-067: **a call that finds its receiver waiting**, against `endpointCall`
 (seL4 `sendIPC`, `do_call`).
@@ -1487,11 +1487,11 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
     frozenRunAgrees unitResultAgrees
       (frozenEndpointCall diffEpId diffA pl (freeze ist))
       (liveWithTaint .call diffA (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointCall diffEpId diffA pl) ist.state)
+        (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA pl) ist.state)
   -- Linked: a stash and a `GrantReply` capability.
   let linked := istWith true
   expect "FO-067 control: the live linked call completes"
-    (SeLe4n.Kernel.endpointCall diffEpId diffA grantReply linked.state).toOption.isSome
+    (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA grantReply linked.state).toOption.isSome
   expect "FO-067: the linked caller is parked for its reply, the stash cleared"
     (callerIs (fun t => t.ipcState == .blockedOnReply diffEpId (some diffB)
         && t.replyObject == some rid)
@@ -1501,7 +1501,7 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
   -- No stash: the call links no reply.
   let unstashed := istWith false
   expect "FO-067 control: the live call to a receiver with no stash completes"
-    (SeLe4n.Kernel.endpointCall diffEpId diffA grantReply unstashed.state).toOption.isSome
+    (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA grantReply unstashed.state).toOption.isSome
   expect "FO-067: with no stash the caller is completed Inactive"
     (callerIs (fun t => t.ipcState == .ready && t.threadState == .Inactive
         && t.replyObject == none)
@@ -1509,7 +1509,7 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
   expect "FO-067: both agree on a call to a receiver with no stash" (agree unstashed grantReply)
   -- A stash, but neither grant right: no link, and the stash dropped.
   expect "FO-067 control: the live call without a grant right completes"
-    (SeLe4n.Kernel.endpointCall diffEpId diffA noGrant linked.state).toOption.isSome
+    (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA noGrant linked.state).toOption.isSome
   expect "FO-067: without a grant right the caller is completed Inactive, the stash dropped"
     (callerIs (fun t => t.ipcState == .ready && t.threadState == .Inactive)
       (frozenEndpointCall diffEpId diffA noGrant (freeze linked))
@@ -1556,7 +1556,7 @@ private def differentialEndpointReplyAgrees : IO Unit := do
   expect "FO-031 control: the live leg accepts a DELEGATED replier"
     (liveReplyLeg diffDelegate diffA msg delegatedLeg.state).toOption.isSome
   expect "FO-031 control: and the BARE single-core reply refuses it"
-    (SeLe4n.Kernel.endpointReply diffDelegate diffA msg delegatedLeg.state).toOption.isNone
+    (SeLe4n.Testing.replyKernel diffDelegate diffA msg delegatedLeg.state).toOption.isNone
   expect "FO-031: the frozen leg agrees with the live leg when DELEGATED"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointReply diffDelegate diffA rid msg (freeze delegatedLeg))
@@ -1664,9 +1664,9 @@ private def differentialEndpointReplyOperationAgrees : IO Unit := do
   -- ...and the superseded single-core composite REFUSES it, which is what makes
   -- the choice of counterpart a measurement rather than a name.  Were the claim
   -- still stated against it, the row would be false on exactly this shape.
-  expect "FO-041 control: the superseded single-core composite refuses it"
-    (SeLe4n.Kernel.endpointReplyWithDonation diffDelegate diffA msg
-      delegated.state).toOption.isNone
+  -- The superseded single-core composite refuses it: a proof-only function,
+  -- so the refusal is the theorem, elaborated because a run cannot exercise it.
+  let _ := @SeLe4n.Kernel.endpointReplyWithDonation_refuses_delegated_replier
   expect "FO-041: the frozen composite agrees with the live spine when DELEGATED"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointReplyWithDonationReturn diffDelegate diffA rid msg (freeze delegated))
@@ -1990,7 +1990,7 @@ private def differentialEndpointReplyMiddleFrameSevers : IO Unit := do
           | none   => false)
      | none => false)
   expect "FO-043: ...exactly as the live primitive does"
-    (match (SeLe4n.Kernel.cutReplyFrameOut chain.state midRid).toOption with
+    (match some (SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlaceImpl chain.state midRid) with
      | some post =>
          (match post.getReply? topRid with
           | some t => t.prev == none
@@ -2535,7 +2535,7 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   expect "FO-049 control: the successor names the head it sits behind, on both surfaces"
     (liveLinksOf ist.state diffB == behindTheHead
       && frozenLinksOf (freeze ist) diffB == behindTheHead)
-  let liveSent := SeLe4n.Kernel.endpointSendDual diffEpId diffDelegate (.frame msg.badge false true) ist.state
+  let liveSent := SeLe4n.Testing.ipcSendKernel .send diffEpId diffDelegate (.frame msg.badge false true) ist.state
   let frozenSent := frozenEndpointSend diffEpId diffDelegate (.frame msg.badge false true) (freeze ist)
   expect "FO-049 control: the rendezvous succeeds on both surfaces"
     (liveSent.toOption.isSome && frozenSent.toOption.isSome)
@@ -2546,7 +2546,7 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   expect "FO-049 DIFFERENTIAL: the whole post-rendezvous state agrees, links included"
     (frozenRunAgrees unitResultAgrees frozenSent
       (liveWithTaint .send diffDelegate (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointSendDual diffEpId diffDelegate (.frame msg.badge false true)) ist.state))
+        (SeLe4n.Testing.ipcSendKernel .send diffEpId diffDelegate (.frame msg.badge false true)) ist.state))
   -- The PAYOFF: the promoted head is dequeueable.  Before the fix the frozen
   -- side answered `.illegalState` here for good, which is the consequence the
   -- link comparison above only implies.
@@ -3214,16 +3214,16 @@ private def differentialSendFromAbsentSenderAgrees : IO Unit := do
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) parkedReceiver) (diffTcb 63)
   expect "FO-036 control: the same rendezvous delivers from a sender that exists"
-    (SeLe4n.Kernel.endpointSendDual diffEpId diffB (.frame msg.badge false true) ist.state).toOption.isSome
+    (SeLe4n.Testing.ipcSendKernel .send diffEpId diffB (.frame msg.badge false true) ist.state).toOption.isSome
   expect "FO-036 control: and the ghost really is absent"
     ((ist.state.getTcb? ghost).isNone)
   expect "FO-036: both refuse a rendezvous send from a nonexistent sender"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointSend diffEpId ghost (.frame msg.badge false true) (freeze ist))
       (liveWithTaint .send ghost (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointSendDual diffEpId ghost (.frame msg.badge false true)) ist.state))
+        (SeLe4n.Testing.ipcSendKernel .send diffEpId ghost (.frame msg.badge false true)) ist.state))
   expect "FO-036: and the live refusal leaves the receiver empty-handed"
-    (match SeLe4n.Kernel.endpointSendDual diffEpId ghost (.frame msg.badge false true) ist.state with
+    (match SeLe4n.Testing.ipcSendKernel .send diffEpId ghost (.frame msg.badge false true) ist.state with
      | .error _ => true
      | .ok _ => false)
 
@@ -3258,7 +3258,7 @@ private def differentialSendRendezvousDeliversAgrees : IO Unit := do
     ((ist.state.getTcb? diffA).any (fun t => t.pendingReceiveReply.isSome))
   -- The live delivery clears the stash: the field the comparison is about.
   expect "FO-037 control: the live delivery clears the stash and hands over the message"
-    (match SeLe4n.Kernel.endpointSendDual diffEpId diffB (.frame msg.badge false true) ist.state with
+    (match SeLe4n.Testing.ipcSendKernel .send diffEpId diffB (.frame msg.badge false true) ist.state with
      | .ok ((), st') => (st'.getTcb? diffA).any (fun t =>
          t.pendingReceiveReply.isNone && t.pendingMessage.isSome)
      | .error _ => false)
@@ -3266,7 +3266,7 @@ private def differentialSendRendezvousDeliversAgrees : IO Unit := do
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointSend diffEpId diffB (.frame msg.badge false true) (freeze ist))
       (liveWithTaint .send diffB (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Kernel.endpointSendDual diffEpId diffB (.frame msg.badge false true)) ist.state))
+        (SeLe4n.Testing.ipcSendKernel .send diffEpId diffB (.frame msg.badge false true)) ist.state))
 
 /-- FO-034: **waking a thread whose priority has no bucket.**
 

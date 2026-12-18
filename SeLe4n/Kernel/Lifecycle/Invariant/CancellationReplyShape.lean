@@ -3082,7 +3082,7 @@ the two halves carry eighteen and a relaxation between them.
 
 WS-ZA ZA4.6: the victim then leaves its server's reply-waiter queue, last; that
 writes reply-waiter links alone, which no conjunct reads. -/
-def restoredAndConsumed (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
+noncomputable def restoredAndConsumed (st : SystemState) (v : SeLe4n.ThreadId) (tcbV : TCB)
     (restart : Bool) : SystemState :=
   (Lifecycle.Suspend.consumeReplyLink
     (Lifecycle.Suspend.restoreToReadyStaging st v restart) v tcbV).unlinkReplyWaiterOpt

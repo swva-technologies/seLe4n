@@ -898,7 +898,7 @@ def replyCallerLinkage_holds_at_call_rendezvous_boundary : IO Unit := do
   match SeLe4n.Testing.receiveTaking epId server (some rid) st0 with
   | .error _ => throw <| IO.userError "server-first receive (stash) setup should succeed"
   | .ok (_, stRecv) =>
-    match SeLe4n.Kernel.endpointCall epId caller (.frame none false true) stRecv with
+    match SeLe4n.Testing.ipcSendKernel .call epId caller (.frame none false true) stRecv with
     | .error _ => throw <| IO.userError "call rendezvous should succeed and link the caller"
     | .ok ((), st') =>
       -- third clause at the boundary: the blocked caller carries a replyObject.
@@ -939,10 +939,10 @@ def direct_reply_consumes_caller_link_single_use : IO Unit := do
   match SeLe4n.Testing.receiveTaking epId server (some rid) st0 with
   | .error _ => throw <| IO.userError "server-first receive (stash) setup should succeed"
   | .ok (_, stRecv) =>
-    match SeLe4n.Kernel.endpointCall epId caller (.frame none false true) stRecv with
+    match SeLe4n.Testing.ipcSendKernel .call epId caller (.frame none false true) stRecv with
     | .error _ => throw <| IO.userError "call rendezvous should succeed and link the caller"
     | .ok ((), stCalled) =>
-      match SeLe4n.Kernel.endpointReply server caller IpcMessage.empty stCalled with
+      match SeLe4n.Testing.replyKernel server caller IpcMessage.empty stCalled with
       | .error _ => throw <| IO.userError "the authorized direct reply should succeed"
       | .ok ((), stReplied) =>
         expect "direct reply delivers: the caller is woken .ready"
@@ -953,7 +953,7 @@ def direct_reply_consumes_caller_link_single_use : IO Unit := do
           ((stReplied.getTcb? caller).any (fun t => decide (t.replyObject = none)))
         -- replay: the caller is `.ready` and the link is gone — fails closed.
         expect "a replayed direct reply fails closed after the consume"
-          (match SeLe4n.Kernel.endpointReply server caller IpcMessage.empty stReplied with
+          (match SeLe4n.Testing.replyKernel server caller IpcMessage.empty stReplied with
            | .error .replyCapInvalid => true
            | _ => false)
 
@@ -980,7 +980,7 @@ def call_without_reply_object_links_nothing_no_unanswerable_block : IO Unit := d
   match SeLe4n.Testing.receiveTaking epId server none st0 with
   | .error _ => throw <| IO.userError "plain (no-reply) receive setup should succeed"
   | .ok (_, stRecv) =>
-    match SeLe4n.Kernel.endpointCall epId caller (.frame none false true) stRecv with
+    match SeLe4n.Testing.ipcSendKernel .call epId caller (.frame none false true) stRecv with
     | .ok ((), stCalled) =>
         expect "Call with no server reply object links nothing: the caller is Inactive"
           ((stCalled.getTcb? caller).any (fun t => t.threadState == .Inactive))

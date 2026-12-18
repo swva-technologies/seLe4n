@@ -1351,7 +1351,7 @@ namespace CapTransferSummary
 
 /-- One processed capability's contribution to the report: the count, and the
 unwrapped bit at its index. -/
-def capInfoStep : Nat × Nat → CapTransferResult → Nat × Nat
+noncomputable def capInfoStep : Nat × Nat → CapTransferResult → Nat × Nat
   | (n, m), .installed _ _ => (n + 1, m)
   | (n, m), .unwrapped _ => (n + 1, m + 2 ^ n)
 
@@ -1360,7 +1360,7 @@ def capInfoStep : Nat × Nat → CapTransferResult → Nat × Nat
 (`extraCaps`, the low two bits) and which of them were unwrapped
 (`capsUnwrapped`, the next three).  Never the sender's requested count: a
 transfer that stops at its first capability reports none. -/
-def capInfo (s : CapTransferSummary) : Nat :=
+noncomputable def capInfo (s : CapTransferSummary) : Nat :=
   let p := s.results.foldl capInfoStep (0, 0)
   p.1 + 4 * p.2
 

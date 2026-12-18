@@ -248,7 +248,7 @@ cancellation root), each resolved from the state the receive is handed.  The
 receive's own footprint is resolved on the state its leg runs on
 (`receiveLegState`): a blocking receive first returns its bound notification's
 context, which decides whether a `Call` it rendezvouses with donates. -/
-def lockSet_receiveCancellingHolder (st : SystemState) (endpointId : ObjId)
+noncomputable def lockSet_receiveCancellingHolder (st : SystemState) (endpointId : ObjId)
     (receiver : ThreadId) (cnodeRootObjId : ObjId) (replyId : Option ReplyId) : LockSet :=
   lockSetExtendOpt (lockSetExtendOpt
     (match SeLe4n.Kernel.busyReplyHolder? st receiver replyId with
@@ -287,7 +287,7 @@ Total over `SyscallId` by construction — a new syscall variant makes
 this fail to compile rather than silently inherit a neighbour's
 footprint. See the module docstring for why undeclared arms return
 `none` instead of an approximation. -/
-def lockSetForSyscall (sid : SyscallId) (ops : SyscallLockOperands)
+noncomputable def lockSetForSyscall (sid : SyscallId) (ops : SyscallLockOperands)
     (st : SystemState) : Option LockSet :=
   match sid with
   -- WS-RR RR7.10: the victim is the operands' thread target. With none

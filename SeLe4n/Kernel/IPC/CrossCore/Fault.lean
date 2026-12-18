@@ -263,7 +263,7 @@ post-state form is what lets both arms' `ipcInvariantFull` preservation be a
 composition of theorems that already exist
 (`IPC/Invariant/FaultPreservation.lean`), rather than a re-proof of the Call's
 whole precondition pack transported across an extra TCB write. -/
-def faultDeliverOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (f : Fault)
+noncomputable def faultDeliverOnCore (st : SystemState) (tid : SeLe4n.ThreadId) (f : Fault)
     (ctx : FaultContext) (executingCore : CoreId) :
     SystemState × FaultDeliveryResult :=
   let tf : ThreadFault := { fault := f, context := ctx }
@@ -941,7 +941,7 @@ and its `pendingFault` records why for anything permitted to look.
 passive handler lends the faulting thread's context, as seL4-MCS's
 `handleFault` does, with no label check of its own (WS-SX SX19, D28 retired):
 the thread carries its context's label (`bindingLabelsEqual`). -/
-def faultDeliverOnCoreChecked (ctx : LabelingContext) (st : SystemState)
+noncomputable def faultDeliverOnCoreChecked (ctx : LabelingContext) (st : SystemState)
     (tid : SeLe4n.ThreadId) (f : Fault) (fctx : FaultContext)
     (executingCore : CoreId) : SystemState × FaultDeliveryResult :=
   match resolveFaultHandler st tid with

@@ -727,7 +727,7 @@ the caller the executing core is running, and the operands that caller's
 capability names — every input derived from the entry's own resolution rather
 than supplied alongside it.  A caller cannot bracket one syscall's footprint
 around another's. -/
-def declaredLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
+noncomputable def declaredLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
     (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
     Option LockSet :=
   match abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st with

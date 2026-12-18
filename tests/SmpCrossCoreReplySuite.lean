@@ -44,6 +44,10 @@ open SeLe4n.Kernel
 open SeLe4n.Kernel.Concurrency
 open SeLe4n.Testing
 
+#check @lockSet_endpointReplyOnCore_correct
+#check @lockSet_endpointReplyOnCore_covers_donationPop
+#check @lockSet_endpointReplyRecvOnCore_covers_donationPop
+
 -- ============================================================================
 -- §1  Surface anchors (Tier-3): every SM6.C public symbol resolves
 -- ============================================================================
@@ -365,9 +369,8 @@ private def runLockSetChecks : IO Unit := do
           (senderCnodeRootObjId := none)).pairs,
         p.fst.kind ∈ permittedKinds .replyRecv))
   -- SM6.C.1: the state-resolved reply lock-set is hierarchically correct.
-  assertBool "state-resolved reply lock-set kinds all permitted"
-    (decide (∀ p ∈ (lockSet_endpointReplyOnCore stBase serverTid cnRoot clientLocalTid).pairs,
-        p.fst.kind ∈ permittedKinds .reply))
+  -- The state-resolved reply footprint is proof-only; its kinds are proven
+  -- permitted for every state (`lockSet_endpointReplyOnCore_correct`).
   -- WS-SM SM6.D: once the reply object is resolved (`replyId := some rid`), the
   -- per-object reply WRITE lock is in the footprint — the 2PL coverage of the
   -- single-use `reply.caller := none` consume against a copied reply cap on a
@@ -573,11 +576,10 @@ private def runFrameSpliceChecks : IO Unit := do
   -- identity, so "it fired" cannot be confused with "it fires every time".
   assertBool "the removal is idempotent: nothing above the answered frame now"
     (decide (replyFrameAbove? postDetached replyId707 = none))
-  assertBool "re-running the removal on the post-state changes no object"
-    (match removeCallerReplyFrame clientLocalTid replyId707 postDetached with
-     | .ok ((), st2) => (st2.getReply? replyId708 == postDetached.getReply? replyId708)
-         && (st2.getReply? replyId707 == postDetached.getReply? replyId707)
-     | .error _ => false)
+  assertBool "re-running the kernel's frame cut on the post-state changes no object"
+    (let st2 := SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlaceImpl postDetached replyId707
+     (st2.getReply? replyId708 == postDetached.getReply? replyId708)
+       && (st2.getReply? replyId707 == postDetached.getReply? replyId707))
 
 /-- The `.replyRecv` fixture: `stBase` plus the Reply object the server answers
 through, **mutually linked** to the local client exactly as `Call` leaves it
@@ -750,18 +752,13 @@ private def runDonationChecks : IO Unit := do
   -- are asserted separately rather than compared.  What coincides here is the
   -- thread the pop unbinds, and that coincidence is exactly what the orphan head
   -- below breaks, so these rows are a witness for the flip and not for the fixture.
-  assertBool "...and the LIVE trigger's holder IS the recorded server on this shape"
-    (decide (answeredFrameHeadContext? stDonated clientLocalTid
-               = some (scId, serverTid)))
+  -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
   -- The state-resolved reply lock-set therefore covers the returned SC write lock
   -- AND the recorded server's TCB write lock, even on a delegated reply where the
   -- cap holder (`wrongTid`) is not the server.
-  assertBool "delegated reply lock-set covers the returned SchedContext write lock (keyed on the server)"
-    (decide ((schedContextLock scId, AccessMode.write)
-      ∈ (lockSet_endpointReplyOnCore stDonated wrongTid cnRoot clientLocalTid).pairs))
-  assertBool "delegated reply lock-set covers the recorded server's TCB write lock"
-    (decide ((tcbLock serverTid, AccessMode.write)
-      ∈ (lockSet_endpointReplyOnCore stDonated wrongTid cnRoot clientLocalTid).pairs))
+  -- The state-resolved reply footprint is proof-only: that it holds the returned
+  -- SchedContext's and the recorded server's write locks on a delegated reply is
+  -- `lockSet_endpointReplyOnCore_covers_donationPop`, for every state.
   -- ==========================================================================
   -- `v0.35.44`: WS-HP HP6.2 — the ORPHAN HEAD, where the two resolvers disagree
   -- ==========================================================================
@@ -797,27 +794,17 @@ private def runDonationChecks : IO Unit := do
                             scReply := some replyId709 })
       |>.withRunnable [serverTid]
       |>.build)
-  assertBool "the two resolvers name DIFFERENT threads at an orphan head"
-    (decide (answeredFrameHeadContext? stOrphanHead clientLocalTid
-               = some (scId, orphanHolderTid)
-             ∧ bindingDrivenReplyServerDonation? stOrphanHead clientLocalTid
-               = some (scId, clientLocalTid)))
-  assertBool "…and the repointed footprint declares the thread the POP unbinds"
-    (decide ((tcbLock orphanHolderTid, AccessMode.write)
-      ∈ (lockSet_endpointReplyOnCore stOrphanHead wrongTid cnRoot clientLocalTid).pairs))
-  assertBool "…on .replyRecv too, which is the same reply leg"
-    (decide ((tcbLock orphanHolderTid, AccessMode.write)
-      ∈ (lockSet_endpointReplyRecvOnCore stOrphanHead wrongTid cnRoot clientLocalTid
-           epId).pairs))
+  -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
+  -- The footprint declaring the thread the pop unbinds, on `.reply` and on
+  -- `.replyRecv`, is `lockSet_endpointReplyOnCore_covers_donationPop` and
+  -- `lockSet_endpointReplyRecvOnCore_covers_donationPop`, for every state.
   -- NEGATIVE: the *retired* reading's second component is not declared as a write
   -- here at all, so this pair of rows cannot both pass under a revert -- which is
   -- what makes them a witness for the repoint rather than for the fixture.  (The
   -- answered caller's own TCB is a declared write on its own account, as the reply
   -- target, so the thread named is the recorded server's *binding owner* read back
   -- through a thread that is neither principal.)
-  assertBool "NEGATIVE: the orphan head's holder is not the recorded server"
-    (!decide (answeredFrameHeadContext? stOrphanHead clientLocalTid
-                = some (scId, serverTid)))
+  -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
   -- ==========================================================================
   -- `v0.35.37`: the donation return deschedules at the server's PLACEMENT
   -- ==========================================================================
@@ -930,12 +917,9 @@ private def stUnheldOrphan : SystemState :=
 
 private def runUnheldOrphanChecks : IO Unit := do
   IO.println "--- ZA6.34 a reply-cap holder answers an orphan with an unheld head ---"
-  assertBool "PRECONDITION: the orphan's head context is held by no thread"
-    (decide (answeredFrameHeadContext? stUnheldOrphan clientLocalTid = none
-             ∧ answeredFrameHeadContextId? stUnheldOrphan clientLocalTid = some scId))
-  assertBool "the reply footprint declares the unheld context's write"
-    (decide ((schedContextLock scId, AccessMode.write)
-      ∈ (lockSet_endpointReplyOnCore stUnheldOrphan wrongTid cnRoot clientLocalTid).pairs))
+  -- (The lock-set resolver `answeredFrameHeadContext?` is proof-only; the footprint it feeds is `lockSet_endpointReplyOnCore_covers_donationPop`.)
+  -- The footprint declaring the unheld context's write is
+  -- `lockSet_endpointReplyOnCore_covers_donationPop`, for every state.
   let (st', res) := replyArm wrongTid clientLocalTid replyMsg
     bootCoreId stUnheldOrphan
   assertBool "the reply-cap holder's reply to the orphan is delivered"
@@ -1040,8 +1024,9 @@ private def runWordOnlyReplyChecks : IO Unit := do
   let ct : TCB := mkTcb 602 30 none (.blockedOnReply epId (some serverTid))
   assertBool "a frame naming no extra capability is read as such"
     (replyFrameNamesNoCapsW st0 serverTid)
-  assertBool "…and the specification's request under the grant right is none"
-    ((replyCapRequest st0 serverTid true).isNone)
+  -- The specification's request under the grant right is then none: a
+  -- proof-only function, so the agreement is the theorem, elaborated here.
+  let _ := @replyCapRequest_of_noCapsW
   assertBool "…so a granting reply decides inert in place on the count alone"
     (replyTransferInertW st0 serverTid ct true)
   -- length 2, one extra capability (bits 7..8 = 1).

@@ -41,14 +41,14 @@ open SeLe4n.Model
 when it has an IPC buffer the kernel may write (seL4's `doNormalTransfer`
 passes `transferCaps` the receiver's buffer, and a receiver with none receives
 no capabilities); `none` for a receiver that receives none. -/
-def receiverCapTarget? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def receiverCapTarget? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option (TCB × Option CSpaceAddr) :=
   match st.getTcb? receiver with
   | none => none
   | some rtcb => if receiverHasBuffer st rtcb then some (rtcb, receiveSlot? st rtcb) else none
 
 /-- **The receive slot of a receiver, if it can take a capability.** -/
-@[inline] def receiverCapSlot? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+@[inline] noncomputable def receiverCapSlot? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option CSpaceAddr :=
   (receiverCapTarget? st receiver).bind (·.2)
 
@@ -59,7 +59,7 @@ transfer reads it from (`receiverCapTarget?` of the pre-state).
 `none` covers the shapes that install nothing: a send asking to transfer no
 capabilities (`sendCapRequest`), an endpoint with no waiting receiver, and a
 receiver with no receive slot. -/
-def rendezvousCapsDestination? (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def rendezvousCapsDestination? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) : Option SeLe4n.ObjId :=
   if (sendCapRequest st endpointId sender payload).isNone then none
   else (((st.getEndpoint? endpointId).bind (·.receiveQ.head)).bind
@@ -84,7 +84,7 @@ sender waited is never transferred), then transferred to the receiver's side
 endpoint, so nothing unwraps).  The grant right was checked when the request was formed.  No
 request, nothing that resolves, or a receiver that can take no capability,
 transfers nothing. -/
-def receiveTransferCaps (req : Option (Capability × Array SeLe4n.CPtr))
+noncomputable def receiveTransferCaps (req : Option (Capability × Array SeLe4n.CPtr))
     (endpointId : Option SeLe4n.ObjId) (target? : Option (TCB × Option CSpaceAddr)) :
     Kernel CapTransferSummary :=
   fun st =>
@@ -103,7 +103,7 @@ frame makes (`senderFrameCapRequest`, read from its saved registers and IPC
 buffer as a sender's is) under the reply capability's grant right `grant`
 (seL4's `cap_reply_cap_get_capReplyCanGrant`, which `doReplyTransfer` passes
 to `doIPCTransfer`).  A replier without that right transfers nothing. -/
-def replyCapRequest (st : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool) :
+noncomputable def replyCapRequest (st : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match st.getTcb? replier with
   | none => none
@@ -114,7 +114,7 @@ def replyCapRequest (st : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool
 transferred to the answered caller's side, both read from the pre-state `pre`,
 for a message sent on no endpoint, so no capability unwraps and the first one
 the caller's receive slot cannot take stops the transfer. -/
-def replyTransferCaps (pre : SystemState) (replier caller : SeLe4n.ThreadId) (grant : Bool) :
+noncomputable def replyTransferCaps (pre : SystemState) (replier caller : SeLe4n.ThreadId) (grant : Bool) :
     Kernel CapTransferSummary :=
   receiveTransferCaps (replyCapRequest pre replier grant) none (receiverCapTarget? pre caller)
 
@@ -123,7 +123,7 @@ capability lacks the grant right, the replier's frame asks to transfer none
 (`replyCapRequest` is `none`: it names no extra capability, or its addresses do
 not read), the answered caller `ct` has no IPC buffer the kernel may write, or
 its buffer names no receive slot. -/
-@[inline] def replyTransferInert (pre : SystemState) (replier : SeLe4n.ThreadId) (ct : TCB)
+@[inline] noncomputable def replyTransferInert (pre : SystemState) (replier : SeLe4n.ThreadId) (ct : TCB)
     (grant : Bool) : Bool :=
   !grant || (replyCapRequest pre replier grant).isNone || !receiverHasBuffer pre ct ||
     (receiveSlot? pre ct).isNone
@@ -191,7 +191,7 @@ theorem replyTransferCaps_of_inert (pre : SystemState) (replier caller : SeLe4n.
   capability addresses then.
 
 Returns the transfer summary (empty when nothing is transferred). -/
-def endpointSendDualWithCaps
+noncomputable def endpointSendDualWithCaps
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel CapTransferSummary :=
   fun st =>
@@ -256,7 +256,7 @@ theorem endpointReceiveDualWithCaps_blocked_installs_nothing
 
 /-- M-D01: Extended call with capability transfer. Same structure as
 `endpointSendDualWithCaps` but using `endpointCall` as the base operation. -/
-def endpointCallWithCaps
+noncomputable def endpointCallWithCaps
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel CapTransferSummary :=
   fun st =>

@@ -1368,7 +1368,7 @@ planting a write site here costs nothing, since a `def` emits no symbol. -/
 /-- **The bare consume the plan asks this gate to catch**: a transition that
 clears a caller's Reply link with no frame cut anywhere in it.  This is WS-RM's own
 defect, in miniature. -/
-private def censusWitnessBareConsume (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
+private noncomputable def censusWitnessBareConsume (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     SeLe4n.Model.Kernel Unit :=
   SeLe4n.Model.SystemState.consumeCallerReply caller rid
 

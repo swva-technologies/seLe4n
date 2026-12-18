@@ -5012,7 +5012,7 @@ The cut frame's record is an **argument** rather than re-read from `st`: the one
 caller has already resolved it and read the `next` that named `above`, so reading
 it again would answer one question twice and give the two answers a way to
 disagree. -/
-def cutFrameBelow? (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
+noncomputable def cutFrameBelow? (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
     (above : SeLe4n.ReplyId) : Option (SeLe4n.ReplyId × Reply) :=
   match r.prev with
   | none => none
@@ -5131,7 +5131,7 @@ validation establish that the keys are pairwise distinct
 (`cutReplyFrameStores_break_values`).  Re-reading either from an intermediate
 state would answer one question twice and give the two answers a way to
 disagree. -/
-def cutReplyFrameStores (st : SystemState) (rid above : SeLe4n.ReplyId)
+noncomputable def cutReplyFrameStores (st : SystemState) (rid above : SeLe4n.ReplyId)
     (r a : Reply) : Except KernelError SystemState :=
   match cutFrameBelow? st rid r above with
   | none =>
@@ -5222,7 +5222,7 @@ theorem cutReplyFrameStores_isOk (st : SystemState) (rid above : SeLe4n.ReplyId)
 (`storeObject_isOk`), so a step that runs it reads its state here, with no
 error arm to keep an entry state alive for (`cutReplyFrameStores_eq_state`).
 The same reads and the same stores, in the same order. -/
-def cutReplyFrameStoresState (st : SystemState) (rid above : SeLe4n.ReplyId)
+noncomputable def cutReplyFrameStoresState (st : SystemState) (rid above : SeLe4n.ReplyId)
     (r a : Reply) : SystemState :=
   match cutFrameBelow? st rid r above with
   | none =>
@@ -5616,7 +5616,7 @@ theorem severReplyFrameBelowStores_isOk (st : SystemState) (rid below : SeLe4n.R
 
 /-- **The cut from the frame below, as a state**: its two stores never refuse,
 so a step that runs it reads its state here (`severReplyFrameBelowStores_eq_state`). -/
-def severReplyFrameBelowStoresState (st : SystemState) (rid below : SeLe4n.ReplyId)
+noncomputable def severReplyFrameBelowStoresState (st : SystemState) (rid below : SeLe4n.ReplyId)
     (r b : Reply) : SystemState :=
   (st.withObjectStored below.toObjId (.reply { b with next := none })).withObjectStored
     rid.toObjId (.reply { r with prev := none })
@@ -5823,7 +5823,7 @@ stale upward link, which is exactly the trust `Reply.consumed` withholds from su
 links.  **Resolution and validation of the frame above are unchanged from the
 sever**, so this operation's refusal set is exactly the sever's and every refusal
 theorem carries verbatim. -/
-def cutReplyFrameOut (st : SystemState) (rid : SeLe4n.ReplyId) :
+noncomputable def cutReplyFrameOut (st : SystemState) (rid : SeLe4n.ReplyId) :
     Except KernelError SystemState :=
   match st.getReply? rid with
   | none => .ok st
@@ -6452,7 +6452,7 @@ members, the removal and the pop's trigger cannot disagree about *which* frame a
 reply answers.  It is the answered caller's own forward link -- the one
 `linkCallerReply` wrote and `consumeCallerReply` clears -- so every one of those
 sites must read it from the **pre**-state. -/
-def answeredReplyObject? (st : SystemState) (target : SeLe4n.ThreadId) :
+noncomputable def answeredReplyObject? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.ReplyId :=
   (st.getTcb? target).bind (·.replyObject)
 
@@ -6564,7 +6564,7 @@ theorem replyFrameHeadHolder?_congr {s1 s2 : SystemState} (rid : SeLe4n.ReplyId)
 `replyFrameHeadHolder?`.  This is the **pre**-state form -- the footprint's and
 HP2's -- and it is the composition rather than a second spelling, so the two
 entry points cannot disagree about what a frame heads. -/
-def answeredFrameHeadContext? (st : SystemState) (target : SeLe4n.ThreadId) :
+noncomputable def answeredFrameHeadContext? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match answeredReplyObject? st target with
   | none => none
@@ -6617,7 +6617,7 @@ expression the reply footprints' context members read: the pop writes that
 context, its stack head and the frame below whether or not a thread holds it
 (`popUnheldReplyHead` where none does), so a member keyed on the holder's answer
 would leave the unheld pop's writes undeclared. -/
-def answeredFrameHeadContextId? (st : SystemState) (target : SeLe4n.ThreadId) :
+noncomputable def answeredFrameHeadContextId? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   (answeredReplyObject? st target).bind (replyFrameHeadContext? st)
 
@@ -6700,7 +6700,7 @@ the fold answers the refusals on the entry state and reads the stores as
 states, and keeps no entry state alive across a store for an error arm that
 cannot run.  It is the fold, with no assumption
 (`cutReplyFrameOutOrSelf_eq_checked`), through which the compiler runs it. -/
-def cutReplyFrameOutOrSelfChecked (st : SystemState) (rid : SeLe4n.ReplyId) : SystemState :=
+noncomputable def cutReplyFrameOutOrSelfChecked (st : SystemState) (rid : SeLe4n.ReplyId) : SystemState :=
   match st.getReply? rid with
   | none => st
   | some r =>
@@ -6768,7 +6768,7 @@ whose success the frame is already unlinked and this is the identity
 deliberately — a head is popped by the reclaim, never removed this way, and a
 reclaim that *declined* on a head is an invariant violation this step must not
 paper over by dropping a stack. -/
-def cutThreadReplyFrameOut (st : SystemState) (tcb : TCB) : SystemState :=
+noncomputable def cutThreadReplyFrameOut (st : SystemState) (tcb : TCB) : SystemState :=
   match tcb.replyObject with
   | none => st
   | some rid => cutReplyFrameOutOrSelf st rid
@@ -6993,7 +6993,7 @@ On a frame with nothing above it — every head, every bottom frame, and every
 Reply the tree consumed before the stack became doubly linked — the splice is the
 identity and this **is** `consumeCallerReply`, definitionally
 (`removeCallerReplyFrame_eq_consume_of_no_frame_above`). -/
-def removeCallerReplyFrame (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
+noncomputable def removeCallerReplyFrame (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     Kernel Unit :=
   fun st => SystemState.consumeCallerReply caller rid (cutReplyFrameOutOrSelf st rid)
 

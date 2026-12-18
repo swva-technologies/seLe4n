@@ -108,8 +108,8 @@ private def chain2SendSendReceiveFifo : IO Unit := do
       |>.buildChecked)
   let msg1 : IpcMessage := .empty
   let msg2 : IpcMessage := .empty
-  let (_, st1) ← expectOkSt "chain2: send msg1" (SeLe4n.Kernel.endpointSendDual epId tid1 (.frame msg1.badge false true) st0)
-  let (_, st2) ← expectOkSt "chain2: send msg2" (SeLe4n.Kernel.endpointSendDual epId tid2 (.frame msg2.badge false true) st1)
+  let (_, st1) ← expectOkSt "chain2: send msg1" (SeLe4n.Testing.ipcSendKernel .send epId tid1 (.frame msg1.badge false true) st0)
+  let (_, st2) ← expectOkSt "chain2: send msg2" (SeLe4n.Testing.ipcSendKernel .send epId tid2 (.frame msg2.badge false true) st1)
   let (sender, st3) ← expectOkSt "chain2: receive" (SeLe4n.Testing.receiveTaking epId tid3 none st2)
   expect "chain2: FIFO sender order" (sender = tid1)
   assertInvariants "chain2: send→send→receive" st3
@@ -338,9 +338,9 @@ private def chain8IpcInterleavedSendOrdering : IO Unit := do
       |>.withRunnable [tidA, tidB, tidC, tidD]
       |>.buildChecked)
 
-  let (_, st1) ← expectOkSt "chain8: sender A enqueue" (SeLe4n.Kernel.endpointSendDual epId tidA (.frame none false true) st0)
-  let (_, st2) ← expectOkSt "chain8: sender B enqueue" (SeLe4n.Kernel.endpointSendDual epId tidB (.frame none false true) st1)
-  let (_, st3) ← expectOkSt "chain8: sender C enqueue" (SeLe4n.Kernel.endpointSendDual epId tidC (.frame none false true) st2)
+  let (_, st1) ← expectOkSt "chain8: sender A enqueue" (SeLe4n.Testing.ipcSendKernel .send epId tidA (.frame none false true) st0)
+  let (_, st2) ← expectOkSt "chain8: sender B enqueue" (SeLe4n.Testing.ipcSendKernel .send epId tidB (.frame none false true) st1)
+  let (_, st3) ← expectOkSt "chain8: sender C enqueue" (SeLe4n.Testing.ipcSendKernel .send epId tidC (.frame none false true) st2)
   let (firstSender, st4) ← expectOkSt "chain8: receiver D dequeues first" (SeLe4n.Testing.receiveTaking epId tidD none st3)
   let (secondSender, st5) ← expectOkSt "chain8: receiver D dequeues second" (SeLe4n.Testing.receiveTaking epId tidD none st4)
   let (thirdSender, st6) ← expectOkSt "chain8: receiver D dequeues third" (SeLe4n.Testing.receiveTaking epId tidD none st5)
@@ -354,9 +354,9 @@ private def chain8IpcInterleavedSendOrdering : IO Unit := do
      | _ => false)
   assertInvariants "chain8: three-sender FIFO ordering" st6
 
-  let (_, st7) ← expectOkSt "chain8: interleave sender A" (SeLe4n.Kernel.endpointSendDual epId tidA (.frame none false true) st6)
+  let (_, st7) ← expectOkSt "chain8: interleave sender A" (SeLe4n.Testing.ipcSendKernel .send epId tidA (.frame none false true) st6)
   let (interleaveFirst, st8) ← expectOkSt "chain8: interleave receiver gets A" (SeLe4n.Testing.receiveTaking epId tidD none st7)
-  let (_, st9) ← expectOkSt "chain8: interleave sender B" (SeLe4n.Kernel.endpointSendDual epId tidB (.frame none false true) st8)
+  let (_, st9) ← expectOkSt "chain8: interleave sender B" (SeLe4n.Testing.ipcSendKernel .send epId tidB (.frame none false true) st8)
   let (interleaveSecond, st10) ← expectOkSt "chain8: interleave receiver gets B" (SeLe4n.Testing.receiveTaking epId tidD none st9)
   expect "chain8: interleaved receive #1 sender A" (interleaveFirst = tidA)
   expect "chain8: interleaved receive #2 sender B" (interleaveSecond = tidB)
@@ -704,7 +704,7 @@ private def chain11RegisterDecodeIpcTransfer : IO Unit := do
 -- ============================================================================
 
 /-- SCN-IPC-CAP-TRANSFER-BASIC: Positive IPC cap transfer with Grant right.
-Sender sends 3 caps via endpointSendDualWithCaps to a waiting receiver whose
+Sender sends 3 caps via SeLe4n.Testing.ipcSendKernelSummary .send to a waiting receiver whose
 receive path names slot 0 of its CNode.  As seL4's `transferCaps`, the first cap
 is installed into that one receive slot and the transfer then stops: the other
 two are not endpoint caps to unwrap and there is no slot left for them. -/
@@ -748,14 +748,14 @@ private def chain12IpcCapTransfer : IO Unit := do
   let msg : IpcMessage := { registers := #[⟨42⟩], badge := none }
   let capAddrs : Array SeLe4n.CPtr :=
     #[SeLe4n.CPtr.ofNat 0, SeLe4n.CPtr.ofNat 1, SeLe4n.CPtr.ofNat 2]
-  let (summary, st2) ← expectOkSt "chain12: send with caps"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+  let (_, st2) ← expectOkSt "chain12: send with caps"
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame st1 sender msg capAddrs))
 
-  -- Verify: one install into the receive slot, then the transfer stops.
-  expect "chain12: one cap installed into the receive slot"
-    (summary.results == #[.installed receiverCNode (SeLe4n.Slot.ofNat 0)])
-  expect "chain12: the message reports one extra cap, none unwrapped" (summary.capInfo == 1)
+  -- Verify: one install into the receive slot (the slot checks below), then the
+  -- transfer stops: the receiver's message info reports one cap, none unwrapped.
+  expect "chain12: the message reports one extra cap, none unwrapped"
+    (SeLe4n.Testing.receivedCapInfo st2 receiver == 1)
 
   -- Verify: slot 0 holds the first cap; slots 1 and 2 stay empty.
   let recvCnodeCheck := match st2.objects[receiverCNode]? with
@@ -824,7 +824,7 @@ private def ipcCapTransferRevocable : IO Unit := do
   let msg : IpcMessage :=
     { registers := #[], badge := none }
   let (_, st2) ← expectOkSt "chain12b: send with caps"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame st1 sender msg #[SeLe4n.CPtr.ofNat srcSlot.toNat]))
 
   let receiverSlotFilled (st : SystemState) : Bool :=
@@ -869,7 +869,7 @@ private def ipcCapTransferRevocable : IO Unit := do
         { st1 with objects := st1.objects.insert senderCNode (.cnode (cn.insert srcSlot unrelatedCap)) }
     | _ => st1
   let (_, stStale) ← expectOkSt "chain12b: send after the source slot was rewritten"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame stOverwritten sender msg #[SeLe4n.CPtr.ofNat srcSlot.toNat]))
   let (_, stStaleRevoke) ← expectOkSt "chain12b: revoke the rewritten slot"
     (SeLe4n.Kernel.cspaceRevokeCdtFinalising bootCoreId { cnode := senderCNode, slot := srcSlot } stStale)
@@ -882,7 +882,7 @@ private def ipcCapTransferRevocable : IO Unit := do
   -- and a receive after the delete finds nothing at the address.
   let srcPtr : SeLe4n.CPtr := SeLe4n.CPtr.ofNat 5
   let (_, stParked) ← expectOkSt "chain12b: send blocks with no receiver"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame st0 sender msg #[srcPtr]))
   expect "chain12b: the parked sender holds no message, only its frame"
     ((stParked.getTcb? sender).any (fun t => t.pendingMessage.isNone))
@@ -910,8 +910,15 @@ private def ipcCapTransferRevocable : IO Unit := do
   -- rendezvous's own resolver, from the sender's CSpace, as a transient array.
   let senderRoot : Capability :=
     cnodeCapOf senderCNode 0 (((st1.getCNode? senderCNode).map (fun cn => (64 - cn.radixWidth).toUInt8)).getD 0)
+  -- The address resolved as the rendezvous resolves it (`lookupSlotFrom`, the
+  -- lookup `resolveExtraCaps` runs), and the capability read from that slot.
   let resolved : Array TransferCap :=
-    SeLe4n.Kernel.resolveExtraCaps senderRoot #[SeLe4n.CPtr.ofNat srcSlot.toNat] true st1
+    match SeLe4n.Kernel.lookupSlotFrom senderRoot (SeLe4n.CPtr.ofNat srcSlot.toNat) st1 with
+    | .ok ref =>
+      match SystemState.lookupSlotCap st1 ref with
+      | some cap => #[TransferCap.fromSlot cap ref]
+      | none => #[]
+    | .error _ => #[]
   expect "chain12b: the resolver names the real source slot"
     (resolved.map (·.srcSlot) == #[{ cnode := senderCNode, slot := srcSlot }])
   let (_, stOrphaned) ← expectOkSt "chain12b: delete the source before the unwrap"
@@ -921,15 +928,15 @@ private def ipcCapTransferRevocable : IO Unit := do
     | some t => pure t
     | none => throw <| IO.userError "chain12b: receiver TCB not found"
   let recvDst : SeLe4n.Kernel.CSpaceAddr := { cnode := receiverCNode, slot := SeLe4n.Slot.ofNat 0 }
-  let (summaryLive, stLive) ← expectOkSt "chain12b: unwrap with the source still bound"
-    (SeLe4n.Kernel.ipcUnwrapCaps resolved epId rtcb (some recvDst) st1)
+  -- The transfer is the kernel's in-place loop (`capTransferCompiled`).
+  let (stLive, infoLive) := SeLe4n.Testing.capTransferCompiled resolved epId rtcb (some recvDst) st1
   expect "chain12b: the control unwrap installs the capability"
-    (summaryLive.results == #[.installed receiverCNode (SeLe4n.Slot.ofNat 0)] && receiverSlotFilled stLive)
+    (infoLive == 1 && receiverSlotFilled stLive)
   -- The measurement: with the source deleted, nothing is installed.
-  let (summaryOrphan, stOrphanRun) ← expectOkSt "chain12b: unwrap after the source was deleted"
-    (SeLe4n.Kernel.ipcUnwrapCaps resolved epId rtcb (some recvDst) stOrphaned)
+  let (stOrphanRun, infoOrphan) :=
+    SeLe4n.Testing.capTransferCompiled resolved epId rtcb (some recvDst) stOrphaned
   expect "chain12b: an install from an emptied source slot is DECLINED, and the transfer stops"
-    (summaryOrphan.results.isEmpty && summaryOrphan.capInfo == 0)
+    (infoOrphan == 0)
   expect "chain12b: NEGATIVE — the declined transfer installed nothing"
     (!receiverSlotFilled stOrphanRun)
   expect "chain12b: the declined transfer left the state untouched"
@@ -977,11 +984,11 @@ private def ipcUntypedGrantFollowsDerivationRule : IO Unit := do
       spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverCNode SeLe4n.ObjId.sentinel,
       ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   -- A childless source: the carving right moves to the receiver.
-  let (summary, st1) ← expectOkSt "untyped grant: transfer a childless untyped capability"
-    (SeLe4n.Kernel.ipcUnwrapCaps #[TransferCap.fromSlot utCap utSlot] epId rtcb
-      (some (recvSlot 0)) st0)
+  -- The transfers run the kernel's in-place loop (`capTransferCompiled`).
+  let (st1, info1) := SeLe4n.Testing.capTransferCompiled #[TransferCap.fromSlot utCap utSlot]
+    epId rtcb (some (recvSlot 0)) st0
   expect "untyped grant: the childless untyped capability is installed"
-    (summary.results == #[.installed receiverCNode (SeLe4n.Slot.ofNat 0)])
+    (info1 == 1 && (SystemState.lookupSlotCap st1 (recvSlot 0)).isSome)
   expect "untyped grant: the receiver's copy takes the sender's free index"
     ((SystemState.lookupSlotCap st1 (recvSlot 0)).map (fun c => (c.target, c.freeIndex))
       == some (.object untypedId, 0x1000))
@@ -990,12 +997,11 @@ private def ipcUntypedGrantFollowsDerivationRule : IO Unit := do
   -- A source with a derivation child: give slot 5 a child by copying it.
   let (_, stChild) ← expectOkSt "untyped grant: copy the untyped capability (the source gains a child)"
     (SeLe4n.Kernel.cspaceCopy utSlot { cnode := senderCNode, slot := SeLe4n.Slot.ofNat 6 } .full st0)
-  let (summary2, st2) ← expectOkSt "untyped grant: transfer the untyped capability, then another"
-    (SeLe4n.Kernel.ipcUnwrapCaps
+  let (st2, info2) := SeLe4n.Testing.capTransferCompiled
       #[TransferCap.fromSlot utCap utSlot, TransferCap.fromSlot ntfnCap ntfnSlot]
-      epId rtcb (some (recvSlot 0)) stChild)
+      epId rtcb (some (recvSlot 0)) stChild
   expect "untyped grant: NEGATIVE — an untyped capability whose source has a child is not transferred, and the transfer stops"
-    (summary2.results.isEmpty && summary2.capInfo == 0)
+    (info2 == 0)
   expect "untyped grant: nothing after the refusal arrives, though the receive slot is free"
     ((SystemState.lookupSlotCap st2 (recvSlot 0)).isNone)
   expect "untyped grant: the refused transfer leaves the sender's capability as it was"
@@ -1067,16 +1073,16 @@ private def ipcCapTransferArrivalOrder : IO Unit := do
   -- Ordering A: receiver first (immediate rendezvous at the send).
   let (_, stA1) ← expectOkSt "chain12c: A — receiver blocks first"
     (SeLe4n.Testing.receiveTaking epId receiver none stBase)
-  let (summaryA, stA2) ← expectOkSt "chain12c: A — sender rendezvouses with caps"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+  let (_, stA2) ← expectOkSt "chain12c: A — sender rendezvouses with caps"
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame stA1 sender msg #[SeLe4n.CPtr.ofNat 5]))
 
   -- Ordering B: sender first (the send parks; the receive must install).
-  let (summaryPark, stB1) ← expectOkSt "chain12c: B — sender parks with caps"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+  let (_, stB1) ← expectOkSt "chain12c: B — sender parks with caps"
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame stBase sender msg #[SeLe4n.CPtr.ofNat 5]))
   expect "chain12c: B — a parked send installs nothing yet"
-    (summaryPark.results.isEmpty && !receiverSlotFilled stB1)
+    (!receiverSlotFilled stB1)
   let (_, stB2) ← expectOkSt "chain12c: B — receiver dequeues the parked sender"
     (SeLe4n.Testing.receiveTaking epId receiver none stB1)
 
@@ -1086,7 +1092,8 @@ private def ipcCapTransferArrivalOrder : IO Unit := do
   expect "chain12c: the QUEUED ordering installed the capability too"
     (receiverSlotFilled stB2)
   expect "chain12c: both orderings report the same install count"
-    (summaryA.capInfo == (if receiverSlotFilled stB2 then 1 else 0))
+    (SeLe4n.Testing.receivedCapInfo stA2 receiver == SeLe4n.Testing.receivedCapInfo stB2 receiver
+      && SeLe4n.Testing.receivedCapInfo stA2 receiver == 1)
   expect "chain12c: both orderings report the same transfer results"
     (receiverSlotCap stA2 == receiverSlotCap stB2)
 
@@ -1097,20 +1104,20 @@ private def ipcCapTransferArrivalOrder : IO Unit := do
   -- gone by then.
   let (_, stC1) ← expectOkSt "chain12c: C — receiver blocks first (no grant)"
     (SeLe4n.Testing.receiveTaking epId receiver none stBase)
-  let (summaryC, stC2) ← expectOkSt "chain12c: C — non-granting sender rendezvouses"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (noGrantRights.mem .grant) true)
+  let (_, stC2) ← expectOkSt "chain12c: C — non-granting sender rendezvouses"
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (noGrantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame stC1 sender msg #[SeLe4n.CPtr.ofNat 5]))
   let (_, stD1) ← expectOkSt "chain12c: D — non-granting sender parks"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (noGrantRights.mem .grant) true)
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (noGrantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame stBase sender msg #[SeLe4n.CPtr.ofNat 5]))
   let (_, stD2) ← expectOkSt "chain12c: D — receiver dequeues the parked sender"
     (SeLe4n.Testing.receiveTaking epId receiver none stD1)
   expect "chain12c: NEGATIVE — a non-granting rendezvous installs nothing"
-    (!receiverSlotFilled stC2 && summaryC.capInfo == 0)
+    (!receiverSlotFilled stC2 && SeLe4n.Testing.receivedCapInfo stC2 receiver == 0)
   expect "chain12c: NEGATIVE — a non-granting QUEUED transfer installs nothing either"
     (!receiverSlotFilled stD2)
   expect "chain12c: NEGATIVE — the two denied orderings agree as well"
-    (summaryC.capInfo == (if receiverSlotFilled stD2 then 1 else 0))
+    (SeLe4n.Testing.receivedCapInfo stD2 receiver == SeLe4n.Testing.receivedCapInfo stC2 receiver)
 
   -- THE LIVE TRANSITION, and the measurement that makes this load-bearing.
   --
@@ -1191,12 +1198,12 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
   -- with `.replyRecv` and dequeues it.  This is the ordering that dropped the
   -- capabilities.
   let (stA1, sendResA) :=
-    SeLe4n.Kernel.endpointSendDualWithCapsOnCore epId nextSender (.frame requestMsg.badge (grantRights.mem .grant) true)
+    SeLe4n.Testing.ipcSendDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext .send epId nextSender (.frame requestMsg.badge (grantRights.mem .grant) true)
       bootCoreId
       (SeLe4n.Testing.withSenderFrame stBase nextSender requestMsg #[SeLe4n.CPtr.ofNat 5])
   expect "chain12d: A — the request parks (no server waiting yet)"
     (match sendResA with
-     | .ok (summary, _) => summary.results.isEmpty && !serverSlotFilled stA1
+     | .ok _ => !serverSlotFilled stA1
      | .error _ => false)
   let (_, stA2) ← expectOkSt "chain12d: A — .replyRecv collects the parked request"
     (SeLe4n.Testing.replyRecvAsCurrent epId server rid replyMsg false bootCoreId stA1)
@@ -1208,7 +1215,7 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
   expect "chain12d: B — a blocked receive leg installs nothing yet"
     (!serverSlotFilled stB1)
   let (stB2, sendResB) :=
-    SeLe4n.Kernel.endpointSendDualWithCapsOnCore epId nextSender (.frame requestMsg.badge (grantRights.mem .grant) true)
+    SeLe4n.Testing.ipcSendDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext .send epId nextSender (.frame requestMsg.badge (grantRights.mem .grant) true)
       bootCoreId
       (SeLe4n.Testing.withSenderFrame stB1 nextSender requestMsg #[SeLe4n.CPtr.ofNat 5])
 
@@ -1227,7 +1234,7 @@ private def replyRecvCapTransferArrivalOrder : IO Unit := do
   -- queued ordering installs nothing, so the positive above is measuring the
   -- transfer rather than the mere presence of a slot.
   let (stC1, _) :=
-    SeLe4n.Kernel.endpointSendDualWithCapsOnCore epId nextSender
+    SeLe4n.Testing.ipcSendDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext .send epId nextSender
       (.frame requestMsg.badge ((AccessRightSet.ofList [.read, .write]).mem .grant) true) bootCoreId
       (SeLe4n.Testing.withSenderFrame stBase nextSender requestMsg #[SeLe4n.CPtr.ofNat 5])
   let (_, stC2) ← expectOkSt "chain12d: C — .replyRecv collects a non-granting request"
@@ -1308,7 +1315,7 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
   expect "replyRecv return: a blocking leg returns the notification's context"
     (returned stB)
   -- A sender is parked: seL4 returns before it reads the endpoint.
-  let (stP, _) := SeLe4n.Kernel.endpointSendDualWithCapsOnCore epId nextSender
+  let (stP, _) := SeLe4n.Testing.ipcSendDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext .send epId nextSender
     (.frame none false true) bootCoreId (mk scId)
   let (_, stR) ← expectOkSt "replyRecv return: the receive leg meets a parked sender"
     (SeLe4n.Testing.replyRecvAsCurrent epId server rid replyMsg false bootCoreId stP)
@@ -1373,7 +1380,7 @@ private def receiveWithoutSenderInstallsNothing : IO Unit := do
 
   -- A legitimate transfer: the sender parks, the receiver collects it.
   let (st1, _) :=
-    SeLe4n.Kernel.endpointSendDualWithCapsOnCore epId sender (.frame msg.badge (grantRights.mem .grant) true)
+    SeLe4n.Testing.ipcSendDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       bootCoreId (SeLe4n.Testing.withSenderFrame stBase sender msg #[SeLe4n.CPtr.ofNat 5])
   let (st2, res2) :=
     SeLe4n.Testing.receiveOnCore epId receiver none
@@ -1432,7 +1439,7 @@ private def receiveTakesParkedSenderRegisters : IO Unit := do
 
   -- No receiver is waiting, so the sender blocks `.blockedOnSend`.
   let (stParked, _) :=
-    SeLe4n.Kernel.endpointSendDualWithCapsOnCore epId sender (.frame msg.badge (plainRights.mem .grant) true)
+    SeLe4n.Testing.ipcSendDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext .send epId sender (.frame msg.badge (plainRights.mem .grant) true)
       bootCoreId (SeLe4n.Testing.withSenderFrame st0 sender msg)
   expect "chain12f: the sender parked holding no message"
     ((stParked.getTcb? sender).any (fun t =>
@@ -1528,7 +1535,7 @@ private def revokeWhileParkedTransfersNothing : IO Unit := do
 
   -- The sender parks with the source's address in its frame.
   let (stParked, _) :=
-    SeLe4n.Kernel.endpointSendDualWithCapsOnCore epId sender (.frame msg.badge (grantRights.mem .grant) true)
+    SeLe4n.Testing.ipcSendDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       bootCoreId (SeLe4n.Testing.withSenderFrame stBase sender msg #[SeLe4n.CPtr.ofNat 5])
   expect "revoke-parked: the parked sender holds no message"
     ((stParked.getTcb? sender).any (fun t => t.pendingMessage.isNone))
@@ -1617,7 +1624,7 @@ private def revokeLeavesIndependentSibling : IO Unit := do
     { registers := #[], badge := none }
 
   let (stParked, _) :=
-    SeLe4n.Kernel.endpointSendDualWithCapsOnCore epId sender (.frame msg.badge (grantRights.mem .grant) true)
+    SeLe4n.Testing.ipcSendDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       bootCoreId (SeLe4n.Testing.withSenderFrame stBase sender msg #[SeLe4n.CPtr.ofNat 6])
 
   let slotFilled (st : SystemState) (cn : SeLe4n.ObjId) (s : SeLe4n.Slot) : Bool :=
@@ -1724,13 +1731,13 @@ private def endpointGrantDecidesBothOrderings : IO Unit := do
   -- Ordering A: receiver first (immediate rendezvous at the send).
   let (_, stA1) ← expectOkSt "chain12h: A — receiver blocks first"
     (SeLe4n.Testing.receiveTaking epId receiver none stBase)
-  let (summaryA, stA2) ← expectOkSt "chain12h: A — granting sender rendezvouses"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+  let (_, stA2) ← expectOkSt "chain12h: A — granting sender rendezvouses"
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame stA1 sender msg #[SeLe4n.CPtr.ofNat 5]))
 
   -- Ordering B: sender first (the send parks; the receive must install).
   let (_, stB1) ← expectOkSt "chain12h: B — granting sender parks"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame stBase sender msg #[SeLe4n.CPtr.ofNat 5]))
   let (_, stB2) ← expectOkSt "chain12h: B — receiver dequeues the parked sender"
     (SeLe4n.Testing.receiveTaking epId receiver none stB1)
@@ -1741,7 +1748,8 @@ private def endpointGrantDecidesBothOrderings : IO Unit := do
   expect "chain12h: the QUEUED ordering installed it too, from the same authority"
     (receiverSlotFilled stB2)
   expect "chain12h: both orderings report the same install count"
-    (summaryA.capInfo == (if receiverSlotFilled stB2 then 1 else 0))
+    (SeLe4n.Testing.receivedCapInfo stA2 receiver == SeLe4n.Testing.receivedCapInfo stB2 receiver
+      && SeLe4n.Testing.receivedCapInfo stA2 receiver == 1)
 
   -- The parked sender's TCB carries the derived bit (`ipcCanGrant`, seL4's
   -- `blockingIPCCanGrant`), which is how the receive that dequeues it -- long
@@ -1755,16 +1763,16 @@ private def endpointGrantDecidesBothOrderings : IO Unit := do
   let noGrantPayload : SeLe4n.Kernel.SendPayload := .frame msg.badge (noGrantRights.mem .grant) true
   let (_, stC1) ← expectOkSt "chain12h: C — receiver blocks first (endpoint denies)"
     (SeLe4n.Testing.receiveTaking epId receiver none stBase)
-  let (summaryC, stC2) ← expectOkSt "chain12h: C — sender names a capability the endpoint cannot grant"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender noGrantPayload
+  let (_, stC2) ← expectOkSt "chain12h: C — sender names a capability the endpoint cannot grant"
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender noGrantPayload
       (SeLe4n.Testing.withSenderFrame stC1 sender msg #[SeLe4n.CPtr.ofNat 5]))
   let (_, stD1) ← expectOkSt "chain12h: D — the same send parks"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender noGrantPayload
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender noGrantPayload
       (SeLe4n.Testing.withSenderFrame stBase sender msg #[SeLe4n.CPtr.ofNat 5]))
   let (_, stD2) ← expectOkSt "chain12h: D — receiver dequeues the parked sender"
     (SeLe4n.Testing.receiveTaking epId receiver none stD1)
   expect "chain12h: NEGATIVE — a claimed grant does not transfer on rendezvous"
-    (!receiverSlotFilled stC2 && summaryC.capInfo == 0)
+    (!receiverSlotFilled stC2 && SeLe4n.Testing.receivedCapInfo stC2 receiver == 0)
   expect "chain12h: NEGATIVE — nor after parking"
     (!receiverSlotFilled stD2)
   expect "chain12h: NEGATIVE — the parked sender records the endpoint's denial"
@@ -1802,14 +1810,14 @@ private def chain13IpcCapTransferNoGrant : IO Unit := do
     (SeLe4n.Testing.receiveTaking epId receiver none st0)
 
   let msg : IpcMessage := { registers := #[⟨99⟩], badge := none }
-  let (summary, st2) ← expectOkSt "chain13: send without grant right"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (noGrantRights.mem .grant) true)
+  let (_, st2) ← expectOkSt "chain13: send without grant right"
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (noGrantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame st1 sender msg #[SeLe4n.CPtr.ofNat 0]))
 
   -- Without the grant right nothing is transferred (seL4's `doNormalTransfer`
   -- clears the extra caps when the endpoint cap cannot grant).
   expect "chain13: no cap transferred without grant"
-    (summary.results.isEmpty && summary.capInfo == 0)
+    (SeLe4n.Testing.receivedCapInfo st2 receiver == 0)
 
   -- Receiver's CNode should still be empty
   let recvEmpty := match st2.objects[receiverCNode]? with
@@ -1866,14 +1874,13 @@ private def chain14IpcBadgeAndCapTransfer : IO Unit := do
   -- The sender's frame names the two source slots; the rendezvous resolves them.
   let badgeVal : SeLe4n.Badge := SeLe4n.Badge.ofNatMasked 0xCAFE
   let msg : IpcMessage := { registers := #[⟨77⟩], badge := some badgeVal }
-  let (summary, st2) ← expectOkSt "chain14: send with badge + caps"
-    (SeLe4n.Kernel.endpointSendDualWithCaps epId sender (.frame msg.badge (grantRights.mem .grant) true)
+  let (_, st2) ← expectOkSt "chain14: send with badge + caps"
+    (SeLe4n.Testing.ipcSendKernelSummary .send epId sender (.frame msg.badge (grantRights.mem .grant) true)
       (SeLe4n.Testing.withSenderFrame st1 sender msg #[SeLe4n.CPtr.ofNat 0, SeLe4n.CPtr.ofNat 1]))
 
   -- Verify: the endpoint cap is unwrapped, the notification cap installed.
-  expect "chain14: the endpoint cap unwraps and the next cap installs"
-    (summary.results == #[.unwrapped unwrapBadge, .installed receiverCNode (SeLe4n.Slot.ofNat 0)])
-  expect "chain14: two extra caps reported, the first unwrapped" (summary.capInfo == 2 + 4 * 1)
+  expect "chain14: two extra caps reported, the first unwrapped"
+    (SeLe4n.Testing.receivedCapInfo st2 receiver == 2 + 4 * 1)
 
   -- Verify: the unwrapped badge is written to the receiver's caps_or_badges word 0.
   let rtcb ← match st2.getTcb? receiver with

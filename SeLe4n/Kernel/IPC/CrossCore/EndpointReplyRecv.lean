@@ -632,7 +632,7 @@ on an ordinary answer the replier's extra capabilities go into the answered
 caller's receive slot (`replyTransferCaps`, read off the entry's state `pre`);
 a faulted caller takes none, as seL4's `handleFaultReply` branch transfers no
 capability. -/
-@[inline] def replyRecvReplyTransfer (answer : Option Architecture.FaultReplyOutcome)
+@[inline] noncomputable def replyRecvReplyTransfer (answer : Option Architecture.FaultReplyOutcome)
     (pre : SystemState) (replier prevCaller : SeLe4n.ThreadId) (grant : Bool) :
     Kernel CapTransferSummary :=
   match answer with

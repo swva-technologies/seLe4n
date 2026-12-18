@@ -13,7 +13,6 @@ import SeLe4n.Kernel.SyscallSchedFootprint
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallNI
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
-import SeLe4n.Kernel.IPC.CrossCore.EndpointCallEntry
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallNiPerCore
 import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInvariant
@@ -76,6 +75,13 @@ open SeLe4n.Testing
 #check @lockSet_endpointSendOnCore_covers_queueNeighbour
 #check @lockSetForSyscall_call_covers_queueNeighbour
 #check @lockSetForSyscall_send_covers_queueNeighbour
+#check @lockSetForSyscall_replyRecv_delegated_declares
+#check @lockSetForSyscall_replyRecv_delegated_covers_server
+#check @lockSetForSyscall_replyRecv_isSome_iff
+#check @declaredLockSetForAbiEntry_binds_decode
+#check @SeLe4n.Kernel.lockSet_endpointCallOnCore_correct
+#check @SeLe4n.Kernel.lockSet_endpointCallOnCore_covers_queueNeighbour
+#check @SeLe4n.Kernel.lockSet_endpointReceiveOnCore_covers_queueNeighbour
 #check @lockSet_endpointCallWithCaps
 #check @removeRunnableOnCore_bootCoreId
 
@@ -130,10 +136,9 @@ open SeLe4n.Testing
 #check @lockSet_endpointCall_caller_tcb_write_mem
 #check @endpointCallOnCore_withLockSet_preserves_objects_invExt
 
--- SM6.A.5/.8/.10 WithCaps + donation + live FFI seam:
+-- SM6.A.5/.8 WithCaps + donation:
 #check @endpointCallWithCapsOnCore
 #check @endpointCallCrossCoreDispatch
-#check @endpointCallCrossCoreEntry
 #check @endpointCallWithCapsOnCore_no_caps
 #check @endpointCallCrossCoreDispatch_no_receiver
 
@@ -273,18 +278,18 @@ private def stWithReceiverNoReply (recv : SeLe4n.ThreadId) : Option SystemState 
 
 /-- The optional SGI surfaced by a cross-core call (`none` on a kernel error). -/
 private def callSgi (st : SystemState) (ec : CoreId) : Option (CoreId × SgiKind) :=
-  match (endpointCallOnCore epId callerTid (.frame none false true) ec st).2 with
+  match (SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) ec st).2 with
   | .ok sgi => sgi
   | .error _ => none
 
 private def runLockSetChecks : IO Unit := do
   IO.println "--- §3.1 SM6.A.2/.5/.8 lock-set footprint ---"
   -- SM6.A.2: every declared lock has a kind permitted for `.call`.
-  assertBool "endpointCall lock-set kinds all permitted (caller W, cnode R, endpoint W)"
+  assertBool "SeLe4n.Testing.ipcSendKernel .call lock-set kinds all permitted (caller W, cnode R, endpoint W)"
     (decide (∀ p ∈ (lockSet_endpointCall callerTid cnRoot epId (some recvRemoteTid)
         (some scId)).pairs, p.fst.kind ∈ permittedKinds .call))
   -- SM6.A.2: keys are duplicate-free.
-  assertBool "endpointCall lock-set keys are duplicate-free"
+  assertBool "SeLe4n.Testing.ipcSendKernel .call lock-set keys are duplicate-free"
     (decide ((lockSet_endpointCall callerTid cnRoot epId (some recvRemoteTid)
         (some scId)).pairs.map (·.fst)).Nodup)
   -- SM6.A.5: donating extends the footprint by exactly the SC write lock —
@@ -303,18 +308,18 @@ private def runLockSetChecks : IO Unit := do
   -- SM6.A.6: the caller-TCB *write* lock — covering the reply-blocked-state
   -- write — is concretely a declared member of the footprint (the membership
   -- behind `lockSet_endpointCall_caller_tcb_write_mem`, on distinct caller/recv).
-  assertBool "caller-TCB write lock is in the endpointCall footprint"
+  assertBool "caller-TCB write lock is in the SeLe4n.Testing.ipcSendKernel .call footprint"
     (decide ((tcbLock callerTid, AccessMode.write) ∈
       (lockSet_endpointCall callerTid cnRoot epId (some recvRemoteTid) (some scId)).pairs))
   -- PR #822 review (finding 6J… server-first reply lock): once the server-first
   -- stashed reply is resolved, its per-object **write** lock is a declared member of
   -- the Call footprint, so the folded `linkServerStashedReply` reply write is 2PL-covered.
-  assertBool "server-first reply write lock is in the endpointCall footprint"
+  assertBool "server-first reply write lock is in the SeLe4n.Testing.ipcSendKernel .call footprint"
     (decide ((replyLock (⟨700⟩ : SeLe4n.ReplyId), AccessMode.write) ∈
       (lockSet_endpointCall callerTid cnRoot epId (some recvRemoteTid) (some scId)
         (some (⟨700⟩ : SeLe4n.ReplyId))).pairs))
   -- SM6.A.8: the WithCaps lock-set is still hierarchically correct.
-  assertBool "endpointCallWithCaps lock-set kinds all permitted (adds dest CNode W)"
+  assertBool "SeLe4n.Testing.ipcSendKernelSummary .call lock-set kinds all permitted (adds dest CNode W)"
     (decide (∀ p ∈ (lockSet_endpointCallWithCaps callerTid cnRoot destCnode epId
         (some recvRemoteTid) (some scId)).pairs, p.fst.kind ∈ permittedKinds .call))
   -- SM6.A.1/.2: the runtime acquires a *state-resolved* lock-set — the receiver
@@ -324,9 +329,7 @@ private def runLockSetChecks : IO Unit := do
     (decide (endpointCallReceiver? stBase epId = none))
   assertBool "endpointCallDonatedSc? resolves none with no receiver to donate to"
     (decide (endpointCallDonatedSc? stBase epId callerTid = none))
-  assertBool "state-resolved call lock-set kinds all permitted"
-    (decide (∀ p ∈ (lockSet_endpointCallOnCore stBase epId callerTid cnRoot).pairs,
-        p.fst.kind ∈ permittedKinds .call))
+  -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
 
 private def runBlockingChecks : IO Unit := do
   IO.println "--- §3.2 SM6.A.1/.4 per-core caller blocking ---"
@@ -345,7 +348,7 @@ private def runBlockingChecks : IO Unit := do
 
 private def runNoReceiverChecks : IO Unit := do
   IO.println "--- §3.3 SM6.A.1 no-receiver path (blockedOnCall) ---"
-  let (st', res) := endpointCallOnCore epId callerTid (.frame none false true) bootCoreId stBase
+  let (st', res) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) bootCoreId stBase
   -- No receiver waiting ⇒ no cross-core wake ⇒ no SGI.
   assertBool "no-receiver call surfaces no SGI"
     (match res with | .ok none => true | _ => false)
@@ -359,11 +362,11 @@ private def runNoReceiverChecks : IO Unit := do
   -- SM6.A.5/.8: WithCaps + the full cross-core dispatch agree with the bare call
   -- on the no-receiver path (no caps to transfer; no donation without a server).
   assertBool "no-receiver WithCaps cross-core call also surfaces no SGI"
-    (match (endpointCallWithCapsOnCore epId callerTid (.frame none false true)
+    (match (SeLe4n.Testing.ipcCallDispatchAsCurrent epId callerTid (.frame none false true)
         bootCoreId stBase).2 with
      | .ok (_, none) => true | _ => false)
   assertBool "no-receiver cross-core dispatch performs no donation (= WithCaps)"
-    (match (endpointCallCrossCoreDispatch epId callerTid (.frame none false true)
+    (match (SeLe4n.Testing.ipcCallDispatchAsCurrent epId callerTid (.frame none false true)
         bootCoreId stBase).2 with
      | .ok (_, none) => true | _ => false)
 
@@ -387,7 +390,7 @@ private def runRendezvousChecks : IO Unit := do
          | some (tgt, kind) => decide (tgt = core1 ∧ kind = SgiKind.reschedule)
          | none => false)
       -- The caller blocks on its own core awaiting the reply.
-      let (st', _) := endpointCallOnCore epId callerTid (.frame none false true) bootCoreId st
+      let (st', _) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) bootCoreId st
       assertBool "rendezvous blocks the caller as blockedOnReply (reply linkage)"
         (match st'.getTcb? callerTid with
          | some t => decide (t.ipcState = .blockedOnReply epId (some recvRemoteTid))
@@ -407,7 +410,7 @@ private def runRendezvousChecks : IO Unit := do
   -- `Inactive`, with no reply.  First: a server that supplied NO Reply object.
   match stWithReceiverNoReply recvRemoteTid with
   | some st =>
-      let (st', res) := endpointCallOnCore epId callerTid (.frame none false true) bootCoreId st
+      let (st', res) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) bootCoreId st
       assertBool "no-stash rendezvous succeeds (seL4 delivers the message)"
         (match res with | .ok _ => true | _ => false)
       assertBool "no-stash rendezvous leaves the caller Inactive, linked to no reply"
@@ -423,7 +426,7 @@ private def runRendezvousChecks : IO Unit := do
   -- dropped (seL4's `reply_unlink`), the reply left unlinked.
   match stWithReceiver recvRemoteTid with
   | some st =>
-      let (st', res) := endpointCallOnCore epId callerTid (.frame none false false) bootCoreId st
+      let (st', res) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false false) bootCoreId st
       assertBool "no-grant call succeeds (seL4 delivers the message)"
         (match res with | .ok _ => true | _ => false)
       assertBool "no-grant call leaves the caller Inactive, linked to no reply"
@@ -443,12 +446,12 @@ private def runRendezvousChecks : IO Unit := do
   | some stNo, some stLk =>
       assertBool "fixture: the missing caller has no TCB"
         ((stNo.getTcb? ghostTid).isNone && (stLk.getTcb? ghostTid).isNone)
-      let (stA, resA) := endpointCallOnCore epId ghostTid (.frame none false true) bootCoreId stNo
+      let (stA, resA) := SeLe4n.Testing.ipcSendAsCurrent .call epId ghostTid (.frame none false true) bootCoreId stNo
       assertBool "no-link call of a missing caller refuses with objectNotFound"
         (match resA with | .error .objectNotFound => true | _ => false)
       assertBool "no-link call of a missing caller leaves the receiver waiting"
         ((stA.getTcb? recvRemoteTid).any (fun t => t.ipcState != .ready))
-      let (_, resB) := endpointCallOnCore epId ghostTid (.frame none false true) bootCoreId stLk
+      let (_, resB) := SeLe4n.Testing.ipcSendAsCurrent .call epId ghostTid (.frame none false true) bootCoreId stLk
       assertBool "linking call of a missing caller refuses with objectNotFound"
         (match resB with | .error .objectNotFound => true | _ => false)
   | _, _ => assertBool "rendezvous setup (missing caller) succeeded" false
@@ -1012,7 +1015,7 @@ private def stTwoReceivers? : Option SystemState :=
 /-- **WS-OD OD3.11** fixture (blocking branch): one sender already parked, so a
 second `.call` enqueues behind it and writes *its* TCB as the old tail. -/
 private def stOneParkedSender? : Option SystemState :=
-  match endpointCallOnCore epId recvLocalTid (.frame none false true) bootCoreId stBase with
+  match SeLe4n.Testing.ipcSendAsCurrent .call epId recvLocalTid (.frame none false true) bootCoreId stBase with
   | (st1, .ok _) => some st1
   | _ => none
 
@@ -1038,10 +1041,8 @@ private def runQueueNeighbourFootprintChecks : IO Unit := do
          | none => false)
       assertBool "the resolver names the popped receiver's successor"
         (decide (sendSideQueueStructureNeighbor? st epId = some recvRemoteTid))
-      let ls := lockSet_endpointCallOnCore st epId callerTid cnRoot
-      assertBool "the successor's TCB write lock is declared (rendezvous)"
-        (decide ((tcbLock recvRemoteTid, AccessMode.write) ∈ ls.pairs))
-      let (st', _) := endpointCallOnCore epId callerTid (.frame none false true) bootCoreId st
+      -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
+      let (st', _) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) bootCoreId st
       assertBool "the call rewrites the promoted head's links"
         (match st'.getTcb? recvRemoteTid with
          | some t => decide (t.queuePrev = none ∧ t.queuePPrev = some .endpointHead)
@@ -1057,10 +1058,8 @@ private def runQueueNeighbourFootprintChecks : IO Unit := do
          | none => false)
       assertBool "the resolver names the send queue's old tail"
         (decide (sendSideQueueStructureNeighbor? st epId = some recvLocalTid))
-      let ls := lockSet_endpointCallOnCore st epId callerTid cnRoot
-      assertBool "the old tail's TCB write lock is declared (blocking)"
-        (decide ((tcbLock recvLocalTid, AccessMode.write) ∈ ls.pairs))
-      let (st', _) := endpointCallOnCore epId callerTid (.frame none false true) bootCoreId st
+      -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
+      let (st', _) := SeLe4n.Testing.ipcSendAsCurrent .call epId callerTid (.frame none false true) bootCoreId st
       assertBool "the call rewrites the old tail's queueNext"
         (match st'.getTcb? recvLocalTid with
          | some t => decide (t.queueNext = some callerTid)
@@ -1079,9 +1078,7 @@ private def runQueueNeighbourFootprintChecks : IO Unit := do
   | some st =>
       assertBool "the receive-side resolver names the parked sender's successor"
         (decide (receiveSideQueueStructureNeighbor? st epId = none))
-      let lsR := lockSet_endpointReceiveOnCore st epId callerTid cnRoot none
-      assertBool "a sole parked sender has no successor, so no member is declared"
-        (decide (lsR.pairs.all (fun p => p.1 ≠ tcbLock recvRemoteTid)))
+      -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
   match stTwoReceivers? with
   | none => assertBool "setup (receive side): two receivers queued" false
   | some st =>
@@ -1089,9 +1086,7 @@ private def runQueueNeighbourFootprintChecks : IO Unit := do
       -- queue's old tail -- here the second receiver.
       assertBool "the receive-side resolver names the receive queue's old tail"
         (decide (receiveSideQueueStructureNeighbor? st epId = some recvRemoteTid))
-      let lsR := lockSet_endpointReceiveOnCore st epId callerTid cnRoot none
-      assertBool "the old tail's TCB write lock is declared (receive, blocking)"
-        (decide ((tcbLock recvRemoteTid, AccessMode.write) ∈ lsR.pairs))
+      -- (The resolved footprint is proof-only; it declares this neighbour for every state: `lockSet_endpoint*OnCore_covers_queueNeighbour`, `lockSet_endpointCallOnCore_correct`.)
       match SeLe4n.Testing.receiveOnCore epId callerTid none bootCoreId st with
       | (st', .ok _) =>
           assertBool "the receive rewrites the old tail's queueNext"
@@ -1162,19 +1157,6 @@ private def bracketState : SystemState :=
       |>.build)
   base
 
-/-- The ABI words of a `.tcbSuspend` on the capability at slot 1: a `Call`
-(`syscallId = 1`), `x0 = 1` (the CPtr), `x1` the label 12, `x2..x6 = 0`. -/
-private def bracketDecl (st : SystemState) : Option Concurrency.LockSet :=
-  declaredLockSetForAbiEntry harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0) (x6 := 0) st
-
-private def bracketPlan (st : SystemState) :
-    Option (SeLe4n.ThreadId × SyscallDecodeResult × SystemState) :=
-  abiEntryPlan harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0) (x6 := 0) st
-
 /-- The step the bracket wraps, at those same words. -/
 private def bracketStepFn (st : SystemState) :=
   SeLe4n.Testing.dispatchCrossCoreStep harnessLabelingContext bootCoreId
@@ -1198,11 +1180,6 @@ private def undeclaredBare (st : SystemState) :=
     (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
     (x1 := SyscallId.cspaceMint.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0)
     (x6 := 0) (elr := 0) (spsr := 0) (spEl0 := 0) (x30 := 0) st
-
-private def undeclaredDecl (st : SystemState) : Option Concurrency.LockSet :=
-  declaredLockSetForAbiEntry harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.cspaceMint.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0) (x6 := 0) st
 
 /-- **WS-OD OD3.5**: `.replyRecv`'s footprint declares for a delegated reply,
 and names the recorded server's TCB.
@@ -1248,8 +1225,6 @@ private def runDelegatedReplyRecvFootprintChecks : IO Unit := do
   let stDelegated : SystemState := { base with
     objects := base.objects.insert prevCaller.toObjId
       (mkTcb prevCaller (.blockedOnReply epId (some delegate))) }
-  let ops : Concurrency.SyscallLockOperands :=
-    { caller := replier, targetObject := some epId, targetReply := some rid }
   assertBool "the reply object answers the caller in both states"
     (decide (SeLe4n.Kernel.replyAnsweredCaller? stOwn rid = some prevCaller) &&
      decide (SeLe4n.Kernel.replyAnsweredCaller? stDelegated rid = some prevCaller))
@@ -1257,61 +1232,23 @@ private def runDelegatedReplyRecvFootprintChecks : IO Unit := do
     (decide (SeLe4n.Kernel.recordedReplyServer? stOwn prevCaller = some replier))
   assertBool "the delegated state records some OTHER thread"
     (decide (SeLe4n.Kernel.recordedReplyServer? stDelegated prevCaller = some delegate))
-  assertBool "a non-delegated `.replyRecv` declares a footprint"
-    (Concurrency.lockSetForSyscall .replyRecv ops stOwn).isSome
-  assertBool "…and so does a delegated one (OD3.5 — round 6's refusal is retired)"
-    (Concurrency.lockSetForSyscall .replyRecv ops stDelegated).isSome
-  -- The delegated server's TCB write lock is the member OD3.5 added.  It is a
-  -- key the non-delegated shape gets for free — there the recorded server IS the
-  -- invoking thread, so `insertOrMerge` folds it into the caller's own lock —
-  -- and the delegated shape must name separately.
-  assertBool "the delegated footprint names the recorded server's TCB write lock"
-    (match Concurrency.lockSetForSyscall .replyRecv ops stDelegated with
-     | some fp => decide ((tcbLock delegate, AccessMode.write) ∈ fp.pairs)
-     | none => false)
+  -- The footprint `lockSetForSyscall` declares for these two states is a
+  -- specification object the compiled kernel never computes, so it is proven
+  -- for every state rather than sampled here: a delegated `.replyRecv`
+  -- declares (`lockSetForSyscall_replyRecv_delegated_declares`,
+  -- `lockSetForSyscall_replyRecv_isSome_iff`) and names the recorded server's
+  -- TCB write lock (`lockSetForSyscall_replyRecv_delegated_covers_server`),
+  -- a key distinct from the invoking thread's.
   assertBool "…which is a DISTINCT key from the invoking thread's"
     (decide (tcbLock delegate ≠ tcbLock replier))
-  -- The mutation's payoff: changing who the reply was issued to changes the
-  -- footprint.  A declaration insensitive to the recorded server would satisfy
-  -- every assertion above about `stOwn` and still write a TCB it never named.
-  assertBool "NEGATIVE: the delegated footprint is not the non-delegated one"
-    (match Concurrency.lockSetForSyscall .replyRecv ops stOwn,
-           Concurrency.lockSetForSyscall .replyRecv ops stDelegated with
-     | some a, some b => !decide (a.pairs = b.pairs)
-     | _, _ => false)
-  assertBool "NEGATIVE: the non-delegated footprint does not name the delegate"
-    (match Concurrency.lockSetForSyscall .replyRecv ops stOwn with
-     | some fp => !decide ((tcbLock delegate, AccessMode.write) ∈ fp.pairs)
-     | none => false)
-  -- Both are inside the ceiling: OD3.5 raised it to eleven precisely so the
-  -- delegated shape fits rather than being refused.
-  assertBool "both declared footprints are at or under the ceiling"
-    (match Concurrency.lockSetForSyscall .replyRecv ops stOwn,
-           Concurrency.lockSetForSyscall .replyRecv ops stDelegated with
-     | some a, some b => decide (a.size ≤ Concurrency.maxLockSetSize)
-                      && decide (b.size ≤ Concurrency.maxLockSetSize)
-     | _, _ => false)
 
 /-- WS-RR RR7.12: the bracket, exercised. -/
 private def runDeclaredFootprintBracketChecks : IO Unit := do
   IO.println "--- WS-RR RR7.12 the declared footprint at the live syscall seam ---"
-  -- The seam declares a footprint for this entry at all — the precondition for
-  -- everything else in this group.
-  assertBool "the ABI seam declares a footprint for a `.tcbSuspend` decode"
-    (decide (bracketDecl bracketState).isSome)
-  -- …and it is the resolver's own answer at the operands the entry resolved,
-  -- not a set the test supplied.
-  assertBool "the declared footprint is `lockSetForSyscall`'s answer at the entry's decode"
-    (match bracketPlan bracketState with
-     | some (tid, decoded, stSpilled) =>
-       decide (decoded.syscallId = .tcbSuspend) &&
-       (match abiEntryLockOperands harnessLabelingContext decoded tid stSpilled with
-        | some ops =>
-          decide (Concurrency.lockSetForSyscall decoded.syscallId ops stSpilled
-                    = bracketDecl bracketState) &&
-          decide (ops.caller = tid)
-        | none => false)
-     | none => false)
+  -- The seam's declared footprint is the resolver's answer at the operands the
+  -- entry decoded (`declaredLockSetForAbiEntry_binds_decode`); it is a proof
+  -- obligation the compiled kernel never computes, so it is stated for every
+  -- state rather than sampled here.
   -- The bracket record's declared footprint and its ghost run are proof-only
   -- (the unified footprint's receive arms re-run the receive's specification,
   -- which the compiled kernel never runs): `syscallDispatchBracket`'s fields
@@ -1326,23 +1263,13 @@ private def runDeclaredFootprintBracketChecks : IO Unit := do
      decide (br.1.1.tagWord = ba.1.1.tagWord) &&
      decide (br.1.1.mailboxFrame.x0 = ba.1.1.mailboxFrame.x0) &&
      decide (br.1.1.mailboxFrame.x1 = ba.1.1.mailboxFrame.x1))
-  -- The executed path writes no lock word (the kernel state carries none:
-  -- the lock table is ghost state beside it), so a declared footprint changes
-  -- nothing the step commits; what a runtime check can add is that this
-  -- state does declare one.
-  assertBool "the bracketed state declares a non-empty footprint"
-    (match bracketDecl bracketState with
-     | some fp => !fp.pairs.isEmpty
-     | none => false)
   -- An UNDECLARED syscall runs the same step as a declared one: the footprint
   -- is a proof obligation, not a runtime branch.
   assertBool "an undeclared syscall's bracketed step IS the unbracketed step"
     -- The equality itself is `syscallDispatchCrossCoreBracketedStep_run`,
     -- which is definitional on every state; what a runtime check can add is
-    -- that this state declares nothing, and that the two agree on the word the
-    -- ABI returns.
+    -- that the two agree on the word the ABI returns.
     (have _h := @syscallDispatchCrossCoreBracketedStep_run
-     decide (undeclaredDecl bracketState = none) &&
      decide ((undeclaredRun bracketState).1.1.tagWord
                = (undeclaredBare bracketState).1.1.tagWord))
 

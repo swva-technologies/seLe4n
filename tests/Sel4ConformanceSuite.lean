@@ -474,8 +474,8 @@ private def bRefused {α} : Except KernelError α → Bool
   | .error .flowDenied => true
   | _ => false
 private def bCheckCrossSend : Bool :=
-  bRefused (endpointSendDualChecked bUpCtx bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState) &&
-  !bRefused (endpointSendDualChecked bSameCtx bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState)
+  bRefused (SeLe4n.Testing.ipcSendKernelUnder bUpCtx .send bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState) &&
+  !bRefused (SeLe4n.Testing.ipcSendKernelUnder bSameCtx .send bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState)
 private def bCheckCrossReceive : Bool :=
   bRefused (SeLe4n.Testing.receiveTakingChecked bCrossCtx bLabelObj bWaiter bEpState) &&
   !bRefused (SeLe4n.Testing.receiveTakingChecked bSameCtx bLabelObj bWaiter bEpState)

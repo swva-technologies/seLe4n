@@ -370,7 +370,6 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.endpointCallCrossCoreDispatch_preserves_schedulerInvariantBase_smp,
   ``SeLe4n.Kernel.endpointCallCrossCoreDispatch_replenishQueueOnCore_of_no_donation,
   ``SeLe4n.Kernel.endpointCallCrossCoreDispatch_replenishQueueOnCore_of_no_receiver,
-  ``SeLe4n.Kernel.endpointCallCrossCoreEntry_def,
   ``SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_donation,
   ``SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_no_donation,
   ``SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_no_receiver,

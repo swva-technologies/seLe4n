@@ -29,7 +29,7 @@ transfer). Now delegates to `endpointSendDualWithCaps` so that checked `.send`
 performs capability transfer on rendezvous, matching the unchecked path.
 
 Returns `flowDenied` when `securityFlowsTo senderLabel endpointLabel = false`. -/
-def endpointSendDualChecked
+noncomputable def endpointSendDualChecked
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId)
@@ -838,7 +838,7 @@ raw `securityFlowsTo` guard. This wrapper centralizes the enforcement in
 the same layer as all other policy-gated operations.
 
 Returns `flowDenied` when `securityFlowsTo callerLabel endpointLabel = false`. -/
-def endpointCallChecked
+noncomputable def endpointCallChecked
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId)
@@ -870,7 +870,7 @@ call chain. However, routing through the enforcement layer ensures the
 reply path is auditable and consistent with all other cross-domain operations.
 
 Returns `flowDenied` when `securityFlowsTo replierLabel targetLabel = false`. -/
-def endpointReplyChecked
+noncomputable def endpointReplyChecked
     (ctx : LabelingContext)
     (replier : SeLe4n.ThreadId)
     (target : SeLe4n.ThreadId)
