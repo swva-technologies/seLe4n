@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.165` (`lakefile.toml`) |
+| **Package version** | `0.37.166` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 764,046 across 798 Lean files |
+| **Production LoC** | 763,532 across 800 Lean files |
 | **Test LoC** | 96,854 across 74 Lean test suites |
-| **Proved declarations** | 28,636 theorem/lemma declarations (zero sorry/axiom) |
+| **Proved declarations** | 28,640 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -3881,9 +3881,8 @@ handler.  RR4 replaces that path with seL4's fault IPC:
   (`faultReplyApplyOnCore_decode_eq_performFaultAnswer`); each composite is
   proven the transition's (`IPC/CrossCore/FaultAnswerInPlace.lean`).  The
   `.reply` arm applies it on every fault kind and reply shape
-  (`faultReplyTransferChecked_inPlace`,
-  `faultReplyTransferChecked_donated_inPlace`,
-  `faultReplyTransferChecked_unheld_inPlace`).  Before this, a `.replyRecv` answer
+  (`faultReplyTransferChecked_inPlace`, and on every reply-stack shape through
+  the written pop, `faultReplyTransferChecked_popWritten`).  Before this, a `.replyRecv` answer
   woke the faulted thread `.ready` with its fault record still set, so the
   next ordinary `.reply` it received — from any server it later called — took
   the fault branch and could set its PC.
@@ -6184,10 +6183,10 @@ pop by `popUnheldSettled_receiveGuard`), so `orphan-root-answers-server` and
 reply object is linked to nothing (the state a donated unbind leaves once the
 server is finalised) writes in place on every shape: the plain reply
 (`performReplyPopUnheldDelivered`), a faulted caller's answer
-(`performFaultReplyUnlinkedAnswer`, `performFaultReplyUnlinkedAnswerLong`), a
-long message and a capability transfer (`performReplyUnlinkedCapsDelivered`,
-`performReplyUnlinkedCapsDeliveredLong`), each proven the specification's
-through one derivation of the dispatch (`replyDispatch_unlinked_inPlace`), so
+(`performFaultReplyPopUnheldAnswer`, `performFaultReplyPopUnheldAnswerLong`), a
+long message and a capability transfer (`performReplyPopUnheldCapsDelivered`,
+`performReplyPopUnheldCapsDeliveredLong`), each proven the specification's
+through one derivation of the dispatch (`endpointReplyCrossCoreDispatch_written`), so
 `donated-unbind-root-replies`, `unlinked-long-root-replies`,
 `unlinked-reply-installs-cap`, `unlinked-cap-fault-delivered` and
 `unlinked-fault-root-replies` read 0, as does the long fault reply
@@ -7812,21 +7811,25 @@ Every kernel object has a decidable well-formedness predicate:
   caller is woken and the server's priority chain walked, then the same loop
   runs on no endpoint, so nothing unwraps (`capTransferK_eq_at`), from the
   replier's request read off its own saved frame
-  (`replyCapRequest_of_routedReply`).  Since `v0.37.8` the same holds at any
+  (`ReplyFrameCounted.of_decode`).  Since `v0.37.8` the same holds at any
   length and for every reply shape: a capability-carrying send, call or take
   of more than four words runs the transfer in place and then the long frame,
   which copies the overflow words from the sender's IPC buffer into the
   receiver's (`performSendCapsDeliveredLong`, `performCallCapsDeliveredLong`,
   `performTakeCapsDeliveredLong`, `performCallTakeCapsDeliveredLong`); a
   granting reply on a donated reply object hands the loaned context back down
-  its stack in place before the transfer (`performReplyDonatedCapsDelivered`,
-  `replyTransferChecked_donatedCaps_inPlace`), and one to a caller recording no
-  server returns the context no thread holds in place before it
-  (`performReplyUnheldCapsDelivered`,
-  `replyTransferChecked_unheldCaps_inPlace`); a reply of more than four words
+  its stack in place before the transfer, and one to a caller recording no
+  server returns the context no thread holds in place before it, both through
+  the written reply pop on every reply-stack shape
+  (`performReplyPopCapsDelivered`, `performReplyPopUnheldCapsDelivered`,
+  `replyTransferChecked_popCapsWritten`,
+  `replyTransferChecked_popUnheldCapsWritten`); a reply of more than four words
   does each of these with the long frame (`performReplyCapsDeliveredLong`,
-  `performReplyDonatedCapsDeliveredLong`, `performReplyUnheldCapsDeliveredLong`,
-  `ReplyCapsLongDelivered.lean`).  These writes leave every buffer address,
+  `performReplyPopCapsDeliveredLong`, `performReplyPopUnheldCapsDeliveredLong`,
+  `LongReplyPopDelivered.lean`), and answers a faulted caller on every
+  reply-stack shape from its IPC buffer (`performFaultReplyPopAnswerLong`,
+  `faultReplyTransferChecked_popWrittenLong`), so no reply takes the
+  specification's dispatch.  These writes leave every buffer address,
   VSpace root and CNode the transfer reads where they were
   (`ipcBufferReadsAgree_replyDonationPopInPlace`,
   `ipcBufferReadsAgree_returnUnheldSchedContextInPlace`), and the transfer

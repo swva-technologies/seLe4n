@@ -1622,7 +1622,8 @@ theorem syscallEntryCheckedR_eq_of_replyRecv (ctx : LabelingContext)
   simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRRRegs, Bool.false_eq_true, ↓reduceIte]
   rw [routedExtraCapCount_eq hDec hRR]
   rw [dispatchReplyRecvCheckedR_eq ctx decoded tid executingCore SeLe4n.arm64DefaultLayout
-    tcb.registerContext hRR hRegs'.symm hReply]
+    tcb.registerContext hRR hRegs'.symm hReply (by decide) st
+    (ReplyFrameCounted.of_decode (frameOf hObj) hDec (by rw [hRR]; rfl))]
   simp only [RefusalCarrying.ofKernelReporting, syscallEntryChecked, hCtx, hCur, hRegs, hDec,
     hObj, hRRRegs, hRR, cancelReceiveBusyReply, replyRecvEntryReport, Bool.false_eq_true,
     ↓reduceIte]
@@ -1665,9 +1666,10 @@ theorem syscallEntryCheckedR_eq_of_replyRecvLong (ctx : LabelingContext)
       .replyRecv (.inr (.inl ⟨hRRLRegs, rfl⟩)) 0 hn0 e hR0
     rw [routedExtraCapCount_of_msgInfo (n := msgInfo.extraCaps) ⟨_, hD, rfl⟩]
     have hE := dispatchReplyRecvCheckedR_eq ctx (clampedFrameDecode .replyRecv tcb.registerContext capAddr msgInfo)
-      tid executingCore SeLe4n.arm64DefaultLayout tcb.registerContext rfl rfl rfl
+      tid executingCore SeLe4n.arm64DefaultLayout tcb.registerContext rfl rfl rfl (by decide) st
+      (ReplyFrameCounted.of_decode (frameOf hObj) hD rfl)
     simp only [clampedFrameDecode] at hE
-    rw [congrFun hE st]
+    rw [hE]
     simp only [RefusalCarrying.ofKernelReporting, syscallEntryChecked, hCtx, hCur, hRegs, hD,
       cancelReceiveBusyReply, hObj, hRRLRegs, replyRecvEntryReport,
       Bool.false_eq_true, ↓reduceIte, clampedFrameDecode]
@@ -1812,7 +1814,8 @@ theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
           subst hCap hInfo
           rw [routedExtraCapCount_eq hDec hReply]
           rw [dispatchReplyCheckedR_eq ctx decoded tid executingCore SeLe4n.arm64DefaultLayout tcb.registerContext
-            hReply hRegs'.symm]
+            hReply hRegs'.symm (by decide) st
+            (ReplyFrameCounted.of_decode (frameOf hObj) hDec (by rw [hReply]; rfl))]
           simp only [RefusalCarrying.ofKernel, syscallEntryChecked, hCtx, hCur, hRegs, hDec,
             Bool.false_eq_true, ↓reduceIte]
         · next capAddr canReply replyAddr hRecvRegs =>
@@ -1957,9 +1960,10 @@ theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
               .reply (.inl ⟨hReplyLongRegs, rfl⟩) 0 hn0 e hR0
             rw [routedExtraCapCount_of_msgInfo (n := msgInfo.extraCaps) ⟨_, hD, rfl⟩]
             have hE := dispatchReplyCheckedR_eq ctx (clampedFrameDecode .reply tcb.registerContext capAddr msgInfo)
-              tid executingCore SeLe4n.arm64DefaultLayout tcb.registerContext rfl rfl
+              tid executingCore SeLe4n.arm64DefaultLayout tcb.registerContext rfl rfl (by decide) st
+              (ReplyFrameCounted.of_decode (frameOf hObj) hD rfl)
             simp only [clampedFrameDecode] at hE
-            rw [congrFun hE st]
+            rw [hE]
             simp only [RefusalCarrying.ofKernel, syscallEntryChecked, hCtx, hCur, hRegs, hD,
               Bool.false_eq_true, ↓reduceIte, clampedFrameDecode]
           | ok w0 =>

@@ -1,3 +1,58 @@
+## v0.37.166 — Every reply arm writes in place; the reply specification dispatch is spec-only (WS-SX SX53.3)
+
+No reply arm, short or long, falls back to the specification dispatch any
+more. Each reply-stack shape (a caller the reply wakes in its slots, a donated
+reply object, a caller recording no server, a reply object linked to nothing,
+a missing reply object) either refuses on the entry state, where the pop's
+refusal code says so, or runs the reply leg and the written pop
+(`replyPopWritten`) and then its answer in place:
+
+- **Short arms** drop their length test (the default layout holds at most four
+  inline words; the arms' equations take `layout.msgRegs.size ≤ 4`) and answer
+  a missing reply object through the same written reply.
+- **Fault replies** answer through `performFaultReplyPopAnswer` /
+  `performFaultReplyPopUnheldAnswer` (`faultReplyTransferChecked_popWritten`).
+- **Capability-carrying replies** run the transfer after the written pop
+  (`performReplyPopCapsDelivered`, `performReplyPopUnheldCapsDelivered`,
+  `replyTransferChecked_popCapsWritten`,
+  `replyTransferChecked_popUnheldCapsWritten`). The arms read the request
+  count off the replier's message-info register: `ReplyFrameCounted`, derived
+  once at the entry from the frame's decode (`ReplyFrameCounted.of_decode`),
+  replaces the per-arm routing match, so the arm equations take it as a
+  hypothesis. Each arm makes one out-of-line call (`performReply*CapsOfReplier`)
+  so no second perform call holds the state, and `routedExtraCaps` reads a
+  byte-width count (`@[csimp] routedExtraCapsImpl`), which removes its bignum
+  sites.
+- **Long replies** (new `LongReplyPopDelivered.lean`) answer a fault from the
+  replier's IPC buffer or run the transfer and the long frame after the
+  written pop (`performFaultReplyPopAnswerLong`,
+  `performReplyPopCapsDeliveredLong` and their unheld forms;
+  `faultReplyTransferChecked_popWrittenLong`,
+  `replyTransferChecked_popCapsWrittenLong`,
+  `replyTransferChecked_popUnheldCapsWrittenLong`).
+
+`endpointReplyCheckedArmGeneralR` and `endpointReplyLongGeneralR` are now
+`noncomputable` and listed as non-executed transitions: they remain only as
+the forms the compiled arms are proven equal to. Retired: the per-shape
+donated, unheld and unlinked reply, fault and capability forms (short and
+long) with their transfer theorems, the admits gates
+(`replyDonatedAdmits`, `replyUnheldAdmits`, `replyUnlinkedAdmits`), the
+`endpointReplyCheckedArmRegs*R` and long general arm flag families, and
+`replyDispatch_unlinked_inPlace` (`endpointReplyCrossCoreDispatch_written`
+covers that shape). The reply-receive's after-reply route still runs the
+staged reply transfer; it is the next change.
+
+Pins (all shrink): state holds 1,009 → 898 (511 → 498 entries); census fresh
+690 → 677, boxed words 63 → 61, bignum 6,360 → 6,216; closure 19, array
+growth 41, indirect 35 unchanged. Rows **renamed** with the same or a lower
+count: the census and hold rows of the retired per-shape forms move to their
+`Pop` replacements (`performReplyPopCapsDelivered`,
+`performReplyPopUnheldCapsDelivered`, `performReplyPopCapsDeliveredLong`,
+`performReplyPopUnheldCapsDeliveredLong`, 42 bignum sites each, one fewer
+row of each kind than before), `replyRoutedArm` and `replyLongRoutedArm` are
+now compiled as `._redArg` (bignum 141 → 133 and 61 → 59), and the routed
+reply-receive arms' hold rows name the new `perform*` calls (one hold each).
+
 ## v0.37.165 — Short replies write in place on every reply-stack shape (WS-SX SX53.3)
 
 A plain reply of at most four words now writes in place on every reply-stack

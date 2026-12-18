@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyUnheldInPlace
 import SeLe4n.Kernel.IPC.CrossCore.LongCapsDelivered
 import SeLe4n.Kernel.IPC.CrossCore.LongReplyInPlace
+import SeLe4n.Kernel.IPC.CrossCore.ReplyPopDelivered
 
 /-!
 # A reply that transfers capabilities, delivered in place, whatever it returns
@@ -18,15 +19,16 @@ seL4-MCS's `doReplyTransfer` hands a loaned scheduling context back down its
 stack (`reply_pop`) when the reply object heads it, then runs `doIPCTransfer`:
 `transferCaps`, then the message.  The plain reply on a caller whose server is
 recorded (`performReplyPopDelivered`) and on a caller recording none
-(`performReplyPopUnheldDelivered`) write the return in place; here the transfer
-runs in place after them (`capTransferK`) and the frame, or the long frame with
-its overflow words, is written last with the transfer's report.
+(`performReplyPopUnheldDelivered`) write the return in place through the
+written pop (`replyPopWritten`); here the transfer runs in place after them
+(`capTransferK`, `performReplyPopCapsDelivered`,
+`performReplyPopUnheldCapsDelivered`) and the frame, or the long frame with its
+overflow words, is written last with the transfer's report.
 
-The return writes a scheduling context, reply links, thread bindings, release
-links and scheduler flags, never a thread's buffer address, a VSpace root, a
-CNode or the machine (`ipcBufferReadsAgree_replyDonationPopInPlace`,
-`ipcBufferReadsAgree_returnUnheldSchedContextInPlace`), so the transfer reads
-every slot and every word where the reply found it.
+Every shape of the return writes a scheduling context, reply links, thread
+bindings, release links and scheduler flags, never a thread's buffer address, a
+VSpace root, a CNode or the machine (`ipcBufferReadsAgree_replyPopWritten`), so
+the transfer reads every slot and every word where the reply found it.
 -/
 
 namespace SeLe4n.Kernel
@@ -244,25 +246,76 @@ theorem replyHeldCapsLong_eq_delivered (st X : SystemState) (c replier : SeLe4n.
   rw [deliverLongCapsFrame_eq Y1 st c replier SeLe4n.arm64DefaultLayout rf len badgeWord badged
     s.capInfo ((ipcWordReadsAgree_receiveTransferCaps _ _ _ hT).trans hA.words) rfl hLen]
 
-/-! ## The donated reply that transfers capabilities -/
+/-! ## The written pop keeps every read -/
 
-/-- **The donated reply that transfers capabilities, delivered**: the caller
-woken without the message, the loaned context handed back down the stack in
-place (`replyDonationPopInPlace`), the server's priority walk, the transfer in
+/-- **The held pop keeps every read**, as the donation pop does: it writes the
+context, the reply links and the holder's binding. -/
+theorem ipcBufferReadsAgree_keepDonatedSchedContextInPlace (st : SystemState)
+    (holder : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) :
+    ipcBufferReadsAgree (keepDonatedSchedContextInPlace st holder scId) st := by
+  unfold keepDonatedSchedContextInPlace
+  split
+  · exact .refl st
+  split
+  · exact .refl st
+  rename_i hr _
+  split
+  · exact .refl st
+  rename_i r _
+  split
+  · exact .refl st
+  dsimp only
+  refine (ipcBufferReadsAgree_updateTcb _ _ _ ?_).trans ?_
+  · exact fun _ => ⟨rfl, rfl⟩
+  · exact ipcBufferReadsAgree_popLinks st scId _ hr r.prev _ _
+
+/-- **The sever keeps every read**: it writes the context and the reply links. -/
+theorem ipcBufferReadsAgree_severUnheldSchedContextInPlace (st : SystemState)
+    (scId : SeLe4n.SchedContextId) :
+    ipcBufferReadsAgree (severUnheldSchedContextInPlace st scId) st := by
+  unfold severUnheldSchedContextInPlace
+  split
+  · exact .refl st
+  split
+  · exact .refl st
+  rename_i hr _
+  split
+  · exact .refl st
+  rename_i r _
+  exact ipcBufferReadsAgree_popLinks st scId _ hr r.prev _ _
+
+/-- **The written pop keeps every read**: each of its shapes writes a context,
+reply links, bindings, release links and scheduler flags only. -/
+theorem ipcBufferReadsAgree_replyPopWritten (st : SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) (home : Concurrency.CoreId) (keep : Bool) (core : Concurrency.CoreId) :
+    ipcBufferReadsAgree (replyPopWritten st rid c home keep core) st := by
+  unfold replyPopWritten
+  repeat' split
+  all_goals first
+    | exact .refl _
+    | exact (ipcBufferReadsAgree_settleReturnedContext _ _ _).trans
+        (ipcBufferReadsAgree_returnUnheldSchedContextInPlace _ _ _)
+    | exact ipcBufferReadsAgree_severUnheldSchedContextInPlace _ _
+    | exact ipcBufferReadsAgree_replyDonationPopInPlace _ _ _ _ _ _ _
+    | exact ipcBufferReadsAgree_keepDonatedSchedContextInPlace _ _ _
+
+/-! ## The reply that transfers capabilities, on every reply-stack shape -/
+
+/-- **A reply to a caller whose server is recorded that transfers capabilities,
+delivered**: the reply leg with the caller woken holding no message, the
+written pop (`replyPopWritten`), the server's priority walk, the transfer in
 place on no endpoint, then the caller's frame with the transfer's report.  The
 replier and the caller enter as the words the transfer reads of them, read
 before the reply's writes. -/
-@[noinline] def performReplyDonatedCapsDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (home : Concurrency.CoreId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
+@[noinline] def performReplyPopCapsDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
+    (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
     (keepCurrent : Bool := false) : SystemState :=
+  let S1 := storeReplyRendezvousReady st c server rid
   let X := (PriorityInheritance.propagatePipChainCrossCore
-    (replyDonationPopInPlace (storeReplyRendezvousReady st c server rid) c server scId home
-      keepCurrent core)
-    server core).1
+    (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1
   capTransferK X c.toObjId sv sb sroot count rv rb rroot
     fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame
@@ -270,17 +323,35 @@ before the reply's writes. -/
       (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
       c layout rf len badgeWord badged
 
-/-- **The checked donated reply that transfers capabilities, in place**: under
-the flow gate and `replyPopsInPlace`, a granting reply of at most four words to
-an unfaulted caller blocked on it, whose reply object heads the stack of the
-context the server holds on loan, from a replier whose frame routes as a reply,
-commits `performReplyDonatedCapsDelivered`'s state. -/
-theorem replyTransferChecked_donatedCaps_inPlace (ctx : LabelingContext) (st : SystemState)
+/-- **A reply to a caller recording no server that transfers capabilities,
+delivered**: the reply leg, the written pop, the transfer, then the frame.  No
+server's waiters to leave and no boost to revert. -/
+@[noinline] def performReplyPopUnheldCapsDelivered (st : SystemState) (c : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
+    (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
+    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
+    (keepCurrent : Bool := false) : SystemState :=
+  let S1 := storeReplyLegReady st c rid
+  let X := replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core
+  capTransferK X c.toObjId sv sb sroot count rv rb rroot
+    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
+    deliverCapsFrame
+      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
+      (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
+      c layout rf len badgeWord badged
+
+/-- **The checked reply to a caller whose server is recorded that transfers
+capabilities, written**: under the flow gate, a granting reply of at most four
+words to an unfaulted caller blocked on it, the pop's refusal code reading
+nothing, from a replier whose frame asks for the count its message-info word
+names (`ReplyFrameCounted`), commits `performReplyPopCapsDelivered`'s state, for
+every reply-stack shape. -/
+theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : SystemState)
     (replier c server : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)
-    (rid : SeLe4n.ReplyId) (mi' : MessageInfo) (regs : Array SeLe4n.RegValue)
+    (rid : SeLe4n.ReplyId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (msg : IpcMessage)
-    (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
     (hMsg : msg =
       { registers := Architecture.regMessageBody layout rf len,
         badge := SeLe4n.Badge.opt badgeWord badged })
@@ -288,227 +359,112 @@ theorem replyTransferChecked_donatedCaps_inPlace (ctx : LabelingContext) (st : S
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep (some server))
     (hRO : ct.replyObject = some rid)
-    (hSRes : server.isReserved = false)
-    (hG : replyPopsInPlace st c ct.scBindingScCode server rid = true)
+    (hCRes : c.isReserved = false) (hSRes : server.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
     (hNoF : ct.faultWords.isFault = false)
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
-    (hS : st.getTcb? replier = some stcb)
-    (hR : Architecture.RegisterDecode.registerRoutedSyscallOf opCode SeLe4n.arm64DefaultLayout
-      stcb.registerContext = .reply capAddr mi)
+    (hS : st.getTcb? replier = some stcb) (hRq : ReplyFrameCounted st replier)
     (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi' regs msg true core st keep =
-      .ok ((), performReplyDonatedCapsDelivered st c server rid
-        ⟨replyHeadContextCode st rid⟩ (determineTargetCore st c) layout rf len badgeWord
-        badged core stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (routedExtraCaps stcb.registerContext) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep) := by
-  obtain ⟨rp, scId, _, hRp, hN, _, _, _, hCode, hCRes, hNe, hLC, hFC, hLR, hFR, hDon, _⟩ :=
-    replyPopsInPlace_donation st c server rid msg ct hT hSRes hG
-  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]
-  rw [hSc]
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [hMsg, Architecture.regMessageBody_size]
-    have : (4 : Nat) ≤ maxMessageRegisters := by decide
-    omega
-  obtain ⟨hEq, _⟩ := replyOnCore_eq_store st replier c server ct ep rid rp msg core hSz' hT hIpc hRO
-    hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
+    replyTransferOnCoreChecked ctx replier c mi regs msg true core st keep =
+      .ok ((), performReplyPopCapsDelivered st c server rid layout rf len badgeWord badged core
+        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        (routedExtraCaps stcb.registerContext) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+        keep) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hLC := storeLeavesIndexAndTypes_of_getTcb? hTc
+  have hPre : replyPopRefusalPre? st rid c = none := by
+    rw [← replyPopRefusalCode_eq, hK]; rfl
+  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
+    rw [hMsg, Architecture.regMessageBody_size]; simp only [maxMessageRegisters]; omega
+  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
+  obtain ⟨sgi, hD⟩ := endpointReplyCrossCoreDispatch_written st replier c (some server) ct ep rid
+    msg core keep cv hSz' hT hIpc hRO hCRes hLC hcv
+    (fun x hx => by cases hx; exact (SeLe4n.ThreadId.toValid?_isSome_iff _).mpr hSRes) hPre
+  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
   have hNF : threadHasPendingFault st c = false := by
     simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp
-    ((SeLe4n.ThreadId.toValid?_isSome_iff server).mpr hSRes)
-  have hRec : recordedReplyServer? st c = some server := by
-    simp only [recordedReplyServer?, hTc, hIpc]
-  have hAns : answeredReplyObject? st c = some rid := by
-    simp only [answeredReplyObject?, hTc, Option.bind_some, hRO]
+  have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
+    unfold receiverCapTarget? capTargetOf; rw [hTc]
   have hAX := (ipcBufferReadsAgree_propagatePipChainCrossCore _ server core).trans
-    ((ipcBufferReadsAgree_replyDonationPopInPlace _ c server scId (determineTargetCore st c) keep core).trans (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid))
-  have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
-    unfold receiverCapTarget? capTargetOf; rw [hTc]
-  unfold replyTransferOnCoreChecked
-  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  unfold endpointReplyCrossCoreDispatch
-  rw [hEq]
-  simp only [hRec, hsv, hAns, hcv]
-  rw [storeReplyRendezvous_eq_hold _ _ _ _ _,
-    hDon keep core cv (SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv)]
-  simp only []
-  rw [replyDonationPopInPlace_msg c id _ id _ c server scId _ keep core,
-    propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
-  unfold replyTransferCaps
-  rw [replyCapRequest_of_routedReply st replier stcb capAddr mi hS hR, hTgt]
-  subst hMsg
-  unfold performReplyDonatedCapsDelivered
-  exact replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct _
-     hAX hSz4
-
-/-! ## The reply to a caller recording no server that transfers capabilities -/
-
-/-- **The reply to a caller recording no server that transfers capabilities,
-delivered**: the caller woken without the message, the context no thread holds
-handed back to it in place and settled on its home, the transfer in place on
-no endpoint, then the caller's frame with the transfer's report. -/
-@[noinline] def performReplyUnheldCapsDelivered (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (home : Concurrency.CoreId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
-  let X := SchedContextOps.settleReturnedContext
-    (returnUnheldSchedContextInPlace (storeReplyLegReady st c rid) c scId) home scId
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    deliverCapsFrame
-      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-      c layout rf len badgeWord badged
-
-/-- **The checked reply to a caller recording no server that transfers
-capabilities, in place**: under the flow gate and `replyUnheldPopsInPlace`, a
-granting reply of at most four words to an unfaulted caller blocked on it with
-no server recorded, from a replier whose frame routes as a reply, commits
-`performReplyUnheldCapsDelivered`'s state. -/
-theorem replyTransferChecked_unheldCaps_inPlace (ctx : LabelingContext) (st : SystemState)
-    (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi' : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (msg : IpcMessage)
-    (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len,
-        badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep none)
-    (hRO : ct.replyObject = some rid)
-    (hG : replyUnheldPopsInPlace st c rid = true)
-    (hNoF : ct.faultWords.isFault = false)
-    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
-    (hS : st.getTcb? replier = some stcb)
-    (hR : Architecture.RegisterDecode.registerRoutedSyscallOf opCode SeLe4n.arm64DefaultLayout
-      stcb.registerContext = .reply capAddr mi)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi' regs msg true core st keep =
-      .ok ((), performReplyUnheldCapsDelivered st c rid ⟨replyHeadContextCode st rid⟩
-        (determineTargetCore st c) layout rf len badgeWord badged stcb.spaceCells[2] stcb.ipcBuffer
-        stcb.spaceCells[0] (routedExtraCaps stcb.registerContext) ct.spaceCells[2] ct.ipcBuffer
-        ct.spaceCells[0]) := by
-  obtain ⟨rp, scId, hRp, hN, hCode, hCRes, hLC, hFC, hLR, hFR, -, hPop⟩ :=
-    replyUnheldPopsInPlace_pop st c rid msg ct hT hG
-  have hSc : (⟨replyHeadContextCode st rid⟩ : SeLe4n.SchedContextId) = scId := by
-    rw [hCode]
-  rw [hSc]
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [hMsg, Architecture.regMessageBody_size]
-    have : (4 : Nat) ≤ maxMessageRegisters := by decide
-    omega
-  obtain ⟨hEq, _⟩ := replyOnCore_eq_storeLeg st replier c none ct ep rid rp msg core hSz' hT hIpc
-    hRO hCRes hLC hFC hLR hFR hRp (Or.inr ⟨scId, hN⟩)
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hNF : threadHasPendingFault st c = false := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  have hRec : recordedReplyServer? st c = none := by
-    simp only [recordedReplyServer?, hTc, hIpc]
-  have hAns : answeredReplyObject? st c = some rid := by
-    simp only [answeredReplyObject?, hTc, Option.bind_some, hRO]
-  have hAX := (ipcBufferReadsAgree_settleReturnedContext _ (determineTargetCore st c) scId).trans
-    ((ipcBufferReadsAgree_returnUnheldSchedContextInPlace _ c scId).trans
-      (ipcBufferReadsAgree_storeReplyLegReady st c rid))
-  have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
-    unfold receiverCapTarget? capTargetOf; rw [hTc]
-  unfold replyTransferOnCoreChecked
-  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  unfold endpointReplyCrossCoreDispatch
-  rw [hEq]
-  simp only [hRec, hAns, hcv, SystemState.unlinkReplyWaiterOpt]
-  rw [storeReplyLeg_eq_hold _ _ _ _, hPop keep core cv (SeLe4n.ThreadId.toValid?_some_val_eq _ _ hcv)]
-  simp only []
-  rw [returnUnheldSchedContextInPlace_msg c id _ id _ c scId, settleReturnedContext_msg]
-  unfold replyTransferCaps
-  rw [replyCapRequest_of_routedReply st replier stcb capAddr mi hS hR, hTgt]
-  subst hMsg
-  unfold performReplyUnheldCapsDelivered
-  exact replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct _ hAX hSz4
-
-/-! ## The reply to a caller recording no server, its reply object linked to nothing, that transfers capabilities -/
-
-/-- **The reply to a caller recording no server, its reply object linked to
-nothing, that transfers capabilities, delivered** (WS-SX SX8.3): the caller
-woken without the message, the transfer in place on no endpoint, then the
-caller's frame with the transfer's report.  No context to hand back. -/
-@[noinline] def performReplyUnlinkedCapsDelivered (st : SystemState) (c : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
-  let X := storeReplyLegReady st c rid
-  capTransferK X c.toObjId sv sb sroot count rv rb rroot
-    fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
-    deliverCapsFrame
-      (capStepsInfo c.toObjId false x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl X 0 n free 0 0)
-      (capStepsApply c.toObjId false rv rb x0 x1 x2 a0 b0 a1 b1 a2 b2 dcn dsl 0 n free X)
-      c layout rf len badgeWord badged
-
-/-- **The checked reply to a caller recording no server, its reply object
-linked to nothing, that transfers capabilities, in place**: under the flow gate
-and `replyUnlinkedInPlace`, a granting reply of at most four words to an
-unfaulted caller blocked on it with no server recorded, from a replier whose
-frame routes as a reply, commits `performReplyUnlinkedCapsDelivered`'s state. -/
-theorem replyTransferChecked_unlinkedCaps_inPlace (ctx : LabelingContext) (st : SystemState)
-    (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
-    (mi' : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (msg : IpcMessage)
-    (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (hMsg : msg =
-      { registers := Architecture.regMessageBody layout rf len,
-        badge := SeLe4n.Badge.opt badgeWord badged })
-    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
-    (hT : st.objects[c.toObjId]? = some (.tcb ct))
-    (hIpc : ct.ipcState = .blockedOnReply ep none)
-    (hRO : ct.replyObject = some rid)
-    (hG : replyWakesAnyInPlace st c rid = true)
-    (hNoF : ct.faultWords.isFault = false)
-    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
-    (hS : st.getTcb? replier = some stcb)
-    (hR : Architecture.RegisterDecode.registerRoutedSyscallOf opCode SeLe4n.arm64DefaultLayout
-      stcb.registerContext = .reply capAddr mi)
-    (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi' regs msg true core st keep =
-      .ok ((), performReplyUnlinkedCapsDelivered st c rid layout rf len badgeWord badged
-        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0] (routedExtraCaps stcb.registerContext)
-        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]) := by
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [hMsg, Architecture.regMessageBody_size]
-    have : (4 : Nat) ≤ maxMessageRegisters := by decide
-    omega
-  obtain ⟨sgi, hD⟩ := replyDispatch_unlinked_inPlace st replier c ct ep rid msg core hSz' hT hIpc
-    hRO hG keep
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
-  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  have hNF : threadHasPendingFault st c = false := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  have hAX := ipcBufferReadsAgree_storeReplyLegReady st c rid
-  have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
-    unfold receiverCapTarget? capTargetOf; rw [hTc]
+    ((ipcBufferReadsAgree_replyPopWritten _ rid c
+      (determineTargetCore (storeReplyRendezvousReady st c server rid) c) keep core).trans
+      (ipcBufferReadsAgree_storeReplyRendezvousReady st c server rid))
   unfold replyTransferOnCoreChecked
   rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [hD]
   simp only []
-  rw [storeReplyLeg_eq_hold _ _ _ _]
+  unfold replyDispatchWritten
+  simp only [SystemState.unlinkReplyWaiterOpt]
+  rw [show (storeReplyLeg st c rid msg).unlinkReplyWaiter c server =
+      storeReplyRendezvous st c server rid msg from rfl,
+    storeReplyRendezvous_eq_hold _ _ _ _ _]
+  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
+    propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
   unfold replyTransferCaps
-  rw [replyCapRequest_of_routedReply st replier stcb capAddr mi hS hR, hTgt]
+  rw [hRq stcb hS, hTgt]
   subst hMsg
-  unfold performReplyUnlinkedCapsDelivered
+  unfold performReplyPopCapsDelivered
   exact replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct _ hAX hSz4
+
+/-- **The checked reply to a caller recording no server that transfers
+capabilities, written**: as `replyTransferChecked_popCapsWritten`, committing
+`performReplyPopUnheldCapsDelivered`'s state. -/
+theorem replyTransferChecked_popUnheldCapsWritten (ctx : LabelingContext) (st : SystemState)
+    (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)
+    (rid : SeLe4n.ReplyId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (msg : IpcMessage)
+    (hMsg : msg =
+      { registers := Architecture.regMessageBody layout rf len,
+        badge := SeLe4n.Badge.opt badgeWord badged })
+    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
+    (hT : st.objects[c.toObjId]? = some (.tcb ct))
+    (hIpc : ct.ipcState = .blockedOnReply ep none)
+    (hRO : ct.replyObject = some rid)
+    (hCRes : c.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
+    (hNoF : ct.faultWords.isFault = false)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
+    (hS : st.getTcb? replier = some stcb) (hRq : ReplyFrameCounted st replier)
+    (keep : Bool := false) :
+    replyTransferOnCoreChecked ctx replier c mi regs msg true core st keep =
+      .ok ((), performReplyPopUnheldCapsDelivered st c rid layout rf len badgeWord badged core
+        stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
+        (routedExtraCaps stcb.registerContext) ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+        keep) := by
+  have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hLC := storeLeavesIndexAndTypes_of_getTcb? hTc
+  have hPre : replyPopRefusalPre? st rid c = none := by
+    rw [← replyPopRefusalCode_eq, hK]; rfl
+  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
+    rw [hMsg, Architecture.regMessageBody_size]; simp only [maxMessageRegisters]; omega
+  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
+  obtain ⟨sgi, hD⟩ := endpointReplyCrossCoreDispatch_written st replier c none ct ep rid
+    msg core keep cv hSz' hT hIpc hRO hCRes hLC hcv (fun x hx => by cases hx) hPre
+  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
+  have hNF : threadHasPendingFault st c = false := by
+    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
+  have hTgt : receiverCapTarget? st c = capTargetOf st ct := by
+    unfold receiverCapTarget? capTargetOf; rw [hTc]
+  have hAX := (ipcBufferReadsAgree_replyPopWritten _ rid c
+      (determineTargetCore (storeReplyLegReady st c rid) c) keep core).trans
+      (ipcBufferReadsAgree_storeReplyLegReady st c rid)
+  unfold replyTransferOnCoreChecked
+  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  rw [hD]
+  simp only []
+  unfold replyDispatchWritten
+  simp only [SystemState.unlinkReplyWaiterOpt]
+  rw [storeReplyLeg_eq_hold _ _ _ _]
+  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id]
+  unfold replyTransferCaps
+  rw [hRq stcb hS, hTgt]
+  subst hMsg
+  unfold performReplyPopUnheldCapsDelivered
+  exact replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct _ hAX hSz4
+
 
 /-! ## The request a routed long reply makes -/
 
