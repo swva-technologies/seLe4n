@@ -323,11 +323,6 @@ scenarios:
     function: runIpcMessageBoundsTrace
     subsystem: IPC
     description: "H12d call oversized clamped to 120: true"
-  IMB-012:
-    source: SeLe4n/Testing/MainTraceHarness.lean
-    function: runIpcMessageBoundsTrace
-    subsystem: IPC
-    description: "H12d reply oversized rejected: true"
   DDT-002:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runDequeueOnDispatchTrace

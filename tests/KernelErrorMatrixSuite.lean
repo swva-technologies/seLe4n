@@ -308,6 +308,31 @@ private def row_flowDenied_send_secret_to_public : KernelErrorRejection :=
       runUnit (SeLe4n.Testing.ipcSendKernelUnder ctx .send endpointId senderId
         (.frame none false true) st) }
 
+/-- Row: the kernel's call arm refuses a call from a high-confidentiality
+thread to a low endpoint with `.flowDenied`: a call carries the caller's
+message to the receiver as a send does, so the same flow gate stands first. -/
+private def row_flowDenied_call_secret_to_public : KernelErrorRejection :=
+  { syscall       := "callOperandArmThenTaintR"
+    expectedError := .flowDenied
+    scenarioTag   := "AN11A.2.flowDenied.call_secret_to_public"
+    scenarioDesc  := "SeLe4n.Testing.ipcSendKernelUnder refuses a call from a" ++
+                     " high-confidentiality thread to a low endpoint"
+    runScenario   := fun _ =>
+      let callerId : ThreadId := ThreadId.ofNat 1
+      let endpointId : ObjId := ObjId.ofNat 141
+      let low : SeLe4n.Kernel.SecurityLabel := { confidentiality := .low, integrity := .untrusted }
+      let high : SeLe4n.Kernel.SecurityLabel := { confidentiality := .high, integrity := .trusted }
+      let ctx : SeLe4n.Kernel.LabelingContext :=
+        { objectLabels := SeLe4n.Kernel.LabelMap.const low
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize
+            fun n => if n = callerId.toNat then high else low
+          endpointLabels := SeLe4n.Kernel.LabelMap.const low }
+      let st : SystemState := { (default : SystemState) with
+        objects := ((default : SystemState).objects.insert endpointId (.endpoint {})).insert
+          callerId.toObjId (.tcb (mkTcb 1)) }
+      runUnit (SeLe4n.Testing.ipcSendKernelUnder ctx .call endpointId callerId
+        (.frame none false true) st) }
+
 /-- Row: `syscallEntryChecked`, under the harness deployment labeling the
 guard admits, rejects an empty current-thread slot on the executing core with
 `.illegalState`.  The default state has no current thread on any core. -/
@@ -939,6 +964,7 @@ def errorMatrix : List KernelErrorRejection :=
     row_rangeError_period_over_max,
     row_invalidRegister,
     row_flowDenied_send_secret_to_public,
+    row_flowDenied_call_secret_to_public,
     row_illegalState_no_current,
     row_policyDenied_insecure_default,
     row_nullCapability_mint,
