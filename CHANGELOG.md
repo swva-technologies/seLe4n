@@ -16,7 +16,8 @@ after-reply route's branch for a receive that completes a bound notification.
 - **The writes a reply chooses between** run out of line
   (`replyHeldInPlaceWrite`, `replyHeldPopWrite`, `replyUnheldPopWrite`,
   `replyHeldInPlaceWriteLong`). The refusal code therefore reads none of what
-  only picks a write. The inertness test is the shared
+  only picks a write. Each reads the caller from the state it writes, so no
+  thread cell is held across the writes. The inertness test is the shared
   `replyRecvCallTakeReplyInert`, moved to `InertCapTransfer.lean`.
 - **The signal branch** of `replyRecvAfterReplyRunW` runs the same pair with
   the current thread kept. Its equation goes through
