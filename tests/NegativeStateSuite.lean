@@ -3227,7 +3227,7 @@ def runWSM3CapTransferNegativeChecks : IO Unit := do
   | .ok _ => throw <| IO.userError "an install into an occupied receive slot was not refused"
   | .error _ => IO.println "check passed [an install into an occupied receive slot is refused]"
 
-  let caps : Array TransferCap := #[TransferCap.fromSlot cap srcSlot]
+  let caps : Array TransferCap := #[({ cap := cap, srcSlot := srcSlot } : TransferCap)]
   let rtcb : TCB :=
     { tid := ⟨5002⟩, priority := ⟨100⟩, domain := ⟨0⟩,
       spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverRoot receiverRoot,
@@ -3251,7 +3251,7 @@ def runWSM3CapTransferNegativeChecks : IO Unit := do
     { target := .object endpointObj, rights := AccessRightSet.ofList [.write],
       badgeWord := SeLe4n.Badge.ofNatMasked 7, badged := true }
   let unwrapCaps : Array TransferCap :=
-    #[TransferCap.fromSlot epCap srcSlot, TransferCap.fromSlot cap srcSlot]
+    #[({ cap := epCap, srcSlot := srcSlot } : TransferCap), ({ cap := cap, srcSlot := srcSlot } : TransferCap)]
   let (st', capInfo) := capTransferCompiled unwrapCaps endpointObj rtcb none st0
   if capInfo != 1 + 4 * 1 then
     throw <| IO.userError s!"expected capInfo 5 (one processed, bit 0 unwrapped), got {capInfo}"
@@ -3310,9 +3310,9 @@ def runL13CapTransferShortCircuitChecks : IO Unit := do
   -- Distinct source slots: the transfer records its derivation edge against
   -- each capability's own slot.
   let caps : Array TransferCap :=
-    #[TransferCap.fromSlot cap { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 0 },
-      TransferCap.fromSlot cap { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 1 },
-      TransferCap.fromSlot cap { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 2 }]
+    #[({ cap := cap, srcSlot := { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 0 } } : TransferCap),
+      ({ cap := cap, srcSlot := { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 1 } } : TransferCap),
+      ({ cap := cap, srcSlot := { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 2 } } : TransferCap)]
 
   -- L13-01: the receive slot names a TCB, not a CNode → the install fails
   let notCNode : SeLe4n.Kernel.CSpaceAddr := { cnode := receiverRoot, slot := SeLe4n.Slot.ofNat 0 }
@@ -3328,7 +3328,7 @@ def runL13CapTransferShortCircuitChecks : IO Unit := do
   -- L13-03: 1 cap, the receive slot's CNode is missing entirely
   let missing : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨9999⟩, slot := SeLe4n.Slot.ofNat 0 }
   let (st1', capInfo1) := capTransferCompiled
-      #[TransferCap.fromSlot cap { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 0 }]
+      #[({ cap := cap, srcSlot := { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 0 } } : TransferCap)]
       endpointObj tcbObj (some missing) st0
   if capInfo1 != 0 || st1'.objects.toList != st0.objects.toList then
     throw <| IO.userError "a missing receive CNode installed something"

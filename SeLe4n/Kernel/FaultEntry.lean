@@ -278,7 +278,7 @@ noncomputable def faultEntryStep (lctx : LabelingContext) (st : SystemState)
 /-- The exception context an unknown syscall is delivered with: the trap's,
 its `ELR_EL1` replaced by the `SVC`'s own address (`Platform.FFI.svcFaultIP`),
 so the fault's restart PC is seL4's `FaultIP`. -/
-def unknownSyscallContext (ectx : ExceptionContext) : ExceptionContext :=
+noncomputable def unknownSyscallContext (ectx : ExceptionContext) : ExceptionContext :=
   { ectx with elr := Platform.FFI.svcFaultIP ectx.elr }
 
 theorem unknownSyscallContext_elr (ectx : ExceptionContext) :

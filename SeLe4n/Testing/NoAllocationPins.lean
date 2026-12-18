@@ -536,7 +536,7 @@ def pins : Array (String × String × Nat) := #[
   ("boxedWord", "SeLe4n.Kernel.syscallOperandLookup", 5),
   ("boxedWord", "SeLe4n.Kernel.writeReceiverMessageFrame", 1),
   ("boxedWord", "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.Architecture.RegisterDecode.clampedFrameDecode.spec_0", 1),
-  ("boxedWord", "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.holdDeliveredBody.spec_1", 1),
+  ("boxedWord", "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.blockedSenderDecode.spec_0", 1),
   ("closure", "List.foldl._at_.SeLe4n.Kernel.pageTablesOrphaned.spec_0", 2),
   ("closure", "SeLe4n.Kernel.Architecture.recordIcacheMaintenanceList", 1),
   ("closure", "SeLe4n.Kernel.chooseBestRunnableInDomainEffective", 1),

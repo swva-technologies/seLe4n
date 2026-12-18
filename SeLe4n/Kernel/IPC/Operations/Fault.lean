@@ -256,7 +256,7 @@ WS-ZA ZA4.7: it also marks the fault as the message the thread holds
 (`ipcFaultSend`): a fault Call that blocks parks no message, and the receive
 that takes it builds the message from `pendingFault` (`blockedSenderMessage`),
 as seL4 builds it from `tcbFault`. -/
-def recordPendingFault (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def recordPendingFault (st : SystemState) (tid : SeLe4n.ThreadId)
     (tf : ThreadFault) : SystemState :=
   st.updateTcb tid fun tcb => { tcb.setPendingFault (some tf) with ipcFaultSend := true }
 

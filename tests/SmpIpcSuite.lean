@@ -4833,6 +4833,99 @@ private def runReceiveLinkRuleLockChecks : IO Unit := do
          | some t => t.schedContextBinding == SchedContextBinding.unbound | none => false)
 
 
+-- ============================================================================
+-- The live paths against their declared footprints
+-- ============================================================================
+
+/-- **The objects a live step changed that its declared footprint names no
+write lock for.**  The footprint is the resolver the coverage theorems are
+stated over (`lockSet_endpoint*OnCore`), evaluated on the state the step ran
+from; the step is the kernel's compiled arm.  A footprint holding the object
+store's table lock covers every object.  A thread's run-queue links are the
+scheduler footprint's (the run-queue lock of its core), so a thread whose only
+change is to them is not counted here.  An object listed is one the theorems
+say the step does not write and the kernel did: a wrong footprint statement
+that its proof would not catch, or a write the kernel should not make. -/
+private def writesOutsideFootprint (S : LockSet) (st st' : SystemState) : List SeLe4n.ObjId :=
+  if S.pairs.contains (LockKey.objStore, AccessMode.write) then [] else
+  let keys := ((st.objects.toList.map (·.1)) ++ (st'.objects.toList.map (·.1))).eraseDups
+  let changed := keys.filter fun oid =>
+    match st.objects[oid]?, st'.objects[oid]? with
+    | some (KernelObject.tcb a), some (KernelObject.tcb b) => !(a.withoutRunLinks == b.withoutRunLinks)
+    | a, b => !(a == b)
+  changed.filter fun oid =>
+    !S.pairs.any fun p => p.2 == AccessMode.write &&
+      (match p.1 with
+       | .object l => l.objId == oid
+       | _ => false)
+
+/-- One live step checked against its footprint, reporting what it wrote
+outside it. -/
+private def assertWithinFootprint (label : String) (S : LockSet) (st : SystemState)
+    (post : Option SystemState) : IO Unit :=
+  match post with
+  | none => assertBool s!"{label}: the live step succeeds" false
+  | some st' =>
+    let outside := writesOutsideFootprint S st st'
+    assertBool s!"{label}: every object it wrote is in its declared footprint (outside: {repr outside})"
+      outside.isEmpty
+
+/-- **The live IPC paths write only what their footprints declare.**  The
+footprint coverage theorems (`lockSet_endpoint*OnCore_correct`, `_covers_*`)
+are checked by Lean; this runs the kernel's compiled send, call, receive and
+reply arms and checks each one's writes against the same resolver, so a
+footprint statement that is proved but describes the wrong writes is caught by
+a run as well. -/
+private def runLiveFootprintChecks : IO Unit := do
+  IO.println "--- live IPC paths against their declared footprints ---"
+  let sendPl : SendPayload := .frame none false true
+  -- A send with no receiver blocks on the send queue.
+  assertWithinFootprint "send (blocks)"
+    (lockSet_endpointSendOnCore stFourCore epAB clientA cnRoot sendPl) stFourCore
+    ((okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stFourCore)).map (·.1))
+  -- A call with no receiver blocks on the send queue.
+  assertWithinFootprint "call (blocks)"
+    (lockSet_endpointCallOnCore stFourCore epAB clientA cnRoot sendPl) stFourCore
+    ((okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stFourCore)).map (·.1))
+  -- A receive with no sender blocks, stashing its reply object.
+  assertWithinFootprint "receive (blocks)"
+    (lockSet_endpointReceiveOnCore stFourCore epAB serverB cnRoot (some replyB)) stFourCore
+    ((okPair (recvRead epAB serverB (some replyB) c1 stFourCore)).map (·.1))
+  match okPair (recvRead epAB serverB (some replyB) c1 stFourCore) with
+  | none => assertBool "live footprint setup: server B blocks on its receive" false
+  | some (stWait, _) =>
+    -- A send and a call that find the receiver waiting.
+    assertWithinFootprint "send (rendezvous)"
+      (lockSet_endpointSendOnCore stWait epAB clientA cnRoot sendPl) stWait
+      ((okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stWait)).map (·.1))
+    assertWithinFootprint "call (rendezvous, links the reply)"
+      (lockSet_endpointCallOnCore stWait epAB clientA cnRoot sendPl) stWait
+      ((okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stWait)).map (·.1))
+    match okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stWait) with
+    | none => assertBool "live footprint setup: client A's call links" false
+    | some (stCalled, _) =>
+      -- CONTROL: the check is not vacuous.  The server's receive footprint does
+      -- not name the caller's TCB, which the call writes, so it reports it.
+      let missed := writesOutsideFootprint
+        (lockSet_endpointReceiveOnCore stFourCore epAB serverB cnRoot (some replyB)) stWait stCalled
+      assertBool s!"CONTROL: a footprint that omits the call's writes is caught (outside: {repr missed})"
+        (missed.contains clientA.toObjId)
+      -- The server answers the linked caller.
+      assertWithinFootprint "reply"
+        (lockSet_endpointReplyOnCore stCalled serverB cnRoot clientA) stCalled
+        ((okPair (replyArmAsCurrent serverB clientA IpcMessage.empty c1 stCalled)).map (·.1))
+  -- A receive that takes a blocked sender, and one that takes a blocked caller.
+  match okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stFourCore),
+      okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stFourCore) with
+  | some (stSent, _), some (stCalling, _) =>
+    assertWithinFootprint "receive (takes a sender)"
+      (lockSet_endpointReceiveOnCore stSent epAB serverB cnRoot (some replyB)) stSent
+      ((okPair (recvRead epAB serverB (some replyB) c1 stSent)).map (·.1))
+    assertWithinFootprint "receive (takes a caller, links the reply)"
+      (lockSet_endpointReceiveOnCore stCalling epAB serverB cnRoot (some replyB)) stCalling
+      ((okPair (recvRead epAB serverB (some replyB) c1 stCalling)).map (·.1))
+  | _, _ => assertBool "live footprint setup: client A blocks sending and calling" false
+
 def runSmpIpcChecks : IO Unit := do
   IO.println "WS-SM SM6.F.1 — Aggregate SMP cross-core IPC suite (4 threads / 4 cores)"
   IO.println "===================================="
@@ -4872,6 +4965,7 @@ def runSmpIpcChecks : IO Unit := do
   runCarveIdentityChecks
   runObjectDomainDonationMemberChecks
   runReceiveLinkRuleLockChecks
+  runLiveFootprintChecks
   runTraceFixtureCheck
   IO.println "===================================="
   IO.println "All SM6.F cross-core IPC checks PASS."

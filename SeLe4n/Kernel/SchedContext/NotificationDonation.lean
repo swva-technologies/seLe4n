@@ -228,7 +228,7 @@ def notificationContext? (st : SystemState) (n : SeLe4n.ObjId) : Option SeLe4n.S
   (st.getNotification? n).bind (·.schedContext)
 
 /-- **The context a donation writes**, where seL4's guard holds. -/
-def signalDonationContext? (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
+noncomputable def signalDonationContext? (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   if signalDonationGuard st n tid then notificationContext? st n else none
 
@@ -601,7 +601,7 @@ noncomputable def signalReturnReplenishCores (st : SystemState) (n : SeLe4n.ObjI
   else []
 
 /-- **The context a return writes**, where seL4's guard holds. -/
-def signalReturnContext? (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
+noncomputable def signalReturnContext? (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   if signalReturnGuard st n tid then notificationContext? st n else none
 
@@ -610,7 +610,7 @@ and completes (seL4's `completeSignal`, which donates), and a wait on a
 notification holding none blocks (seL4's `receiveSignal`'s block, which returns
 the context).  Read on a wait's entry state, it says which of the two the wait
 runs, so a footprint locks the one it runs and not the other. -/
-def notificationPending (st : SystemState) (n : SeLe4n.ObjId) : Bool :=
+noncomputable def notificationPending (st : SystemState) (n : SeLe4n.ObjId) : Bool :=
   match st.getNotification? n with
   | some ntfn => ntfn.pendingBadge.isSome
   | none => false
@@ -618,7 +618,7 @@ def notificationPending (st : SystemState) (n : SeLe4n.ObjId) : Bool :=
 /-- **The context a wait's completion writes**, read on the wait's entry state:
 the donation's where the notification holds a word, the return's where it holds
 none. -/
-def waitCompletionContext? (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
+noncomputable def waitCompletionContext? (st : SystemState) (n : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   if notificationPending st n then signalDonationContext? st n tid
   else signalReturnContext? st n tid
@@ -1178,13 +1178,13 @@ receive's lock sets read it to resolve whether the receive blocks
 `maybeReturnSchedContext`, for a blocking receive, applied to the state the leg
 is handed.  One owner for the dispatch and for the footprints that re-run the
 leg. -/
-def receiveLegState (st : SystemState) (receiver : SeLe4n.ThreadId) : SystemState :=
+noncomputable def receiveLegState (st : SystemState) (receiver : SeLe4n.ThreadId) : SystemState :=
   receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st receiver)) st receiver
 
 /-- **The context a blocking receive returns**, read on the state the return
 runs on: the bound notification's context where the receive blocks and seL4's
 guard holds (`receiveReturnFires`), `none` otherwise. -/
-def receiveReturnContextAt? (blocks : Bool) (st : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def receiveReturnContextAt? (blocks : Bool) (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   if blocks then
     match st.getTcb? receiver with
@@ -1195,7 +1195,7 @@ def receiveReturnContextAt? (blocks : Bool) (st : SystemState) (receiver : SeLe4
 
 /-- The context the `.receive` arm's return returns: `receiveReturnContextAt?`
 at the blocking flag of the caller's syscall word. -/
-def receiveReturnContext? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def receiveReturnContext? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   receiveReturnContextAt? (Syscall.wordReceiveBlocks (callerSyscallWord st receiver)) st receiver
 
@@ -1203,7 +1203,7 @@ def receiveReturnContext? (st : SystemState) (receiver : SeLe4n.ThreadId) :
 notification's context where the receive blocks, read without seL4's guard —
 the guard's superset, which a footprint locks where an earlier step of the same
 syscall (the busy-reply cancel) may change what the guard reads. -/
-def receiveReturnNotificationContext? (st : SystemState) (receiver : SeLe4n.ThreadId) :
+noncomputable def receiveReturnNotificationContext? (st : SystemState) (receiver : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   if Syscall.wordReceiveBlocks (callerSyscallWord st receiver) then
     match st.getTcb? receiver with

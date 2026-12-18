@@ -136,7 +136,7 @@ each update is specialised in. -/
 /-- `storeSendRendezvous` behind the successor's link **code**, decoded by a
 match so no `some` cell is built for a receiver with a successor
 (`storeSendRendezvousCode_eq`). -/
-@[noinline] def storeSendRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def storeSendRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
     (head : SeLe4n.ThreadId) (nextCode : Nat) (msg : IpcMessage) : SystemState :=
   let s1 := st.modifyObject endpointId (popEndpoint true nextCode)
   let s2 := match nextCode with

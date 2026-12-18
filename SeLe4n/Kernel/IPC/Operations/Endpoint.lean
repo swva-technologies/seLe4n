@@ -1002,7 +1002,7 @@ def storeTcbPendingMessage (st : SystemState) (tid : SeLe4n.ThreadId) (msg : Opt
 
 /-- WS-F1: Combined store of IPC state and pending message in a single TCB update.
 Avoids two separate storeObject calls and simplifies proof tracking. -/
-def storeTcbIpcStateAndMessage (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def storeTcbIpcStateAndMessage (st : SystemState) (tid : SeLe4n.ThreadId)
     (ipcState : ThreadIpcState) (msg : Option IpcMessage) : Except KernelError SystemState :=
   modifyTcb st tid (fun tcb => (TCB.setIpcState { tcb with pendingMessage := msg } ipcState))
 
@@ -1042,7 +1042,7 @@ and grant rights (`TCB.setSendCap`), as seL4 keeps `blockingIPCBadge`,
 in the sender's saved registers and IPC buffer, and the receive that takes it
 reads them there (`blockedSenderMessage`).  Written last on a send or call that
 blocks, to fields no invariant reads.  Total: a non-TCB target is unchanged. -/
-def recordSendCap (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def recordSendCap (st : SystemState) (tid : SeLe4n.ThreadId)
     (badge : Option SeLe4n.Badge) (grant grantReply : Bool) : SystemState :=
   st.mapTcbInPlace tid fun tcb => tcb.setSendCap badge grant grantReply
 
@@ -1900,7 +1900,7 @@ stashed reply object is moot and the `pendingReceiveReplyWellFormed` discipline 
 thread that is not `.blockedOnReceive` holds no server-first reply stash") requires it
 cleared.  Distinct from `storeTcbIpcStateAndMessage`, which **preserves** the stash for
 the `Call` rendezvous, where `linkServerStashedReply` consumes it. -/
-def storeTcbReceiveComplete (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def storeTcbReceiveComplete (st : SystemState) (tid : SeLe4n.ThreadId)
     (msg : Option IpcMessage) : Except KernelError SystemState :=
   modifyTcb st tid
     (fun tcb => (TCB.setIpcState { tcb with pendingMessage := msg, pendingReceiveReplyCode := 0 } .ready))
@@ -5599,7 +5599,7 @@ frame below still links up to it; removing that top clears the lower frame's
 upward link, then the top's own `prev`, so nothing names the removed frame.
 `b` is read from the pre-state; the two keys differ, since `b` links up to
 `rid` and `r` links up to nothing. -/
-def severReplyFrameBelowStores (st : SystemState) (rid below : SeLe4n.ReplyId)
+noncomputable def severReplyFrameBelowStores (st : SystemState) (rid below : SeLe4n.ReplyId)
     (r b : Reply) : Except KernelError SystemState :=
   match storeObject below.toObjId (.reply { b with next := none }) st with
   | .error e => .error e
@@ -6452,7 +6452,7 @@ members, the removal and the pop's trigger cannot disagree about *which* frame a
 reply answers.  It is the answered caller's own forward link -- the one
 `linkCallerReply` wrote and `consumeCallerReply` clears -- so every one of those
 sites must read it from the **pre**-state. -/
-noncomputable def answeredReplyObject? (st : SystemState) (target : SeLe4n.ThreadId) :
+def answeredReplyObject? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.ReplyId :=
   (st.getTcb? target).bind (·.replyObject)
 
@@ -6564,7 +6564,7 @@ theorem replyFrameHeadHolder?_congr {s1 s2 : SystemState} (rid : SeLe4n.ReplyId)
 `replyFrameHeadHolder?`.  This is the **pre**-state form -- the footprint's and
 HP2's -- and it is the composition rather than a second spelling, so the two
 entry points cannot disagree about what a frame heads. -/
-noncomputable def answeredFrameHeadContext? (st : SystemState) (target : SeLe4n.ThreadId) :
+def answeredFrameHeadContext? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match answeredReplyObject? st target with
   | none => none
@@ -6617,7 +6617,7 @@ expression the reply footprints' context members read: the pop writes that
 context, its stack head and the frame below whether or not a thread holds it
 (`popUnheldReplyHead` where none does), so a member keyed on the holder's answer
 would leave the unheld pop's writes undeclared. -/
-noncomputable def answeredFrameHeadContextId? (st : SystemState) (target : SeLe4n.ThreadId) :
+def answeredFrameHeadContextId? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.SchedContextId :=
   (answeredReplyObject? st target).bind (replyFrameHeadContext? st)
 

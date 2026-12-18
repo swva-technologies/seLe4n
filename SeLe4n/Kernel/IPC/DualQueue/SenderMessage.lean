@@ -132,7 +132,7 @@ theorem resolveExtraCaps_slot (cspaceRoot : Capability) (capAddrs : Array SeLe4n
 /-- WS-ZA ZA4.7: the decode of a blocked sender's saved frame — the entry's own
 decoder (`decodeSyscallArgsFromState`) on the registers the entry saved
 (`registerContext`), with the overflow words read from its IPC buffer. -/
-noncomputable def blockedSenderDecode (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+def blockedSenderDecode (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     Except KernelError SyscallDecodeResult :=
   Architecture.RegisterDecode.decodeSyscallArgsFromState
     (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout tcb.registerContext)
@@ -553,7 +553,7 @@ no capability addresses, or no CSpace root capability.  The send that meets a
 waiting receiver and the receive that takes a blocked sender both resolve this
 request at the rendezvous (`receiveTransferCaps`), so no capability is looked up
 on the arm that blocks. -/
-noncomputable def senderFrameCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB)
+def senderFrameCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB)
     (grant : Bool) : Option (Capability × Array SeLe4n.CPtr) :=
   if !grant then none else
   match blockedSenderDecode st sender tcb with
@@ -649,7 +649,7 @@ right, a frame that no longer decodes, no capability addresses, or a missing
 CSpace root.  `resolveExtraCaps` of the request is what the receive installs;
 `receiveInstallsCaps` is this function's `isSome`, so the receive's lock
 footprint and its install read one answer. -/
-@[inline] noncomputable def blockedSenderCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+@[inline] def blockedSenderCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     Option (Capability × Array SeLe4n.CPtr) :=
   if tcb.ipcFaultSend then none else senderFrameCapRequest st sender tcb tcb.ipcCanGrant
 
@@ -774,7 +774,7 @@ makes (`sendPayloadMessage_frame_eq_blockedSenderMessage`). -/
 /-- WS-ZA ZA4.7: **the capabilities a send transfers** to a waiting receiver:
 the frame's request (`senderFrameCapRequest`) under the capability's grant
 right, none for a fault. -/
-noncomputable def sendPayloadCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
+def sendPayloadCapRequest (st : SystemState) (sender : SeLe4n.ThreadId) (tcb : TCB) :
     SendPayload → Option (Capability × Array SeLe4n.CPtr)
   | .frame _ g _ => senderFrameCapRequest st sender tcb g
   | .fault _ _ _ _ => none

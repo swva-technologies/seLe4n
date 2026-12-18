@@ -1247,7 +1247,7 @@ For fixtures, which build messages by hand rather than through
 `resolveExtraCaps`.  There is deliberately **no** default: a stand-in derivation
 parent is exactly the defect this structure exists to prevent, so a caller with
 no real slot to name has to say so explicitly. -/
-def TransferCap.fromSlot (cap : Capability) (src : SlotRef) : TransferCap :=
+noncomputable def TransferCap.fromSlot (cap : Capability) (src : SlotRef) : TransferCap :=
   { cap := cap, srcSlot := src }
 
 /-- WS-E4/M-02: Structured IPC message payload for endpoint transfers.
@@ -1340,12 +1340,10 @@ inductive CapTransferResult where
   written to the receiver's `caps_or_badges` word, and no capability was
   installed (seL4's `setExtraBadge` and `capsUnwrapped`). -/
   | unwrapped (badge : SeLe4n.Badge)
-  deriving Repr, DecidableEq
 
 /-- M-D01: the capabilities a transfer processed, one entry each, in order. -/
 structure CapTransferSummary where
   results : Array CapTransferResult := #[]
-  deriving Repr, DecidableEq
 
 namespace CapTransferSummary
 

@@ -916,7 +916,7 @@ private def ipcCapTransferRevocable : IO Unit := do
     match SeLe4n.Kernel.lookupSlotFrom senderRoot (SeLe4n.CPtr.ofNat srcSlot.toNat) st1 with
     | .ok ref =>
       match SystemState.lookupSlotCap st1 ref with
-      | some cap => #[TransferCap.fromSlot cap ref]
+      | some cap => #[({ cap := cap, srcSlot := ref } : TransferCap)]
       | none => #[]
     | .error _ => #[]
   expect "chain12b: the resolver names the real source slot"
@@ -985,7 +985,7 @@ private def ipcUntypedGrantFollowsDerivationRule : IO Unit := do
       ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   -- A childless source: the carving right moves to the receiver.
   -- The transfers run the kernel's in-place loop (`capTransferCompiled`).
-  let (st1, info1) := SeLe4n.Testing.capTransferCompiled #[TransferCap.fromSlot utCap utSlot]
+  let (st1, info1) := SeLe4n.Testing.capTransferCompiled #[({ cap := utCap, srcSlot := utSlot } : TransferCap)]
     epId rtcb (some (recvSlot 0)) st0
   expect "untyped grant: the childless untyped capability is installed"
     (info1 == 1 && (SystemState.lookupSlotCap st1 (recvSlot 0)).isSome)
@@ -998,7 +998,7 @@ private def ipcUntypedGrantFollowsDerivationRule : IO Unit := do
   let (_, stChild) ← expectOkSt "untyped grant: copy the untyped capability (the source gains a child)"
     (SeLe4n.Kernel.cspaceCopy utSlot { cnode := senderCNode, slot := SeLe4n.Slot.ofNat 6 } .full st0)
   let (st2, info2) := SeLe4n.Testing.capTransferCompiled
-      #[TransferCap.fromSlot utCap utSlot, TransferCap.fromSlot ntfnCap ntfnSlot]
+      #[({ cap := utCap, srcSlot := utSlot } : TransferCap), ({ cap := ntfnCap, srcSlot := ntfnSlot } : TransferCap)]
       epId rtcb (some (recvSlot 0)) stChild
   expect "untyped grant: NEGATIVE — an untyped capability whose source has a child is not transferred, and the transfer stops"
     (info2 == 0)

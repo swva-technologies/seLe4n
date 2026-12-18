@@ -2414,7 +2414,7 @@ request of the sender it dequeues (`blockedSenderCapRequest`), read from the
 pre-state, or `none` when it dequeues nothing or the sender asks for nothing.
 The WithCaps receives resolve and install exactly this (`receiveTransferCaps`),
 and `receiveInstallsCaps` is its `isSome`. -/
-@[inline] noncomputable def receiveCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId) :
+@[inline] def receiveCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match receiveRendezvousSender? st endpointId with
   | none => none
@@ -2429,7 +2429,7 @@ request its frame makes under its capability's grant right
 waits (the send blocks, and the receive that takes it resolves the request
 then) or the sender asks for nothing.  The WithCaps sends resolve and install
 exactly this (`receiveTransferCaps`), only on the arm that delivers. -/
-noncomputable def sendCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId)
+def sendCapRequest (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) :
     Option (Capability × Array SeLe4n.CPtr) :=
   match (st.getEndpoint? endpointId).bind (·.receiveQ.head) with
@@ -2473,7 +2473,7 @@ from the same fact the transition uses -- `lockSet_endpointReceive` /
 `lockSet_replyRecv` hold the receiver's own CSpace root in **write** mode, and
 the state-level lock, whenever this is `true`, because only then can
 `ipcTransferSingleCap` write them. -/
-noncomputable def receiveInstallsCaps (st : SystemState) (endpointId : SeLe4n.ObjId) : Bool :=
+def receiveInstallsCaps (st : SystemState) (endpointId : SeLe4n.ObjId) : Bool :=
   (receiveCapRequest st endpointId).isSome
 
 /-- WS-F1/WS-E4/M-01: Receive from endpoint using intrusive dual-queue semantics

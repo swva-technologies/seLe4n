@@ -5326,7 +5326,7 @@ the server provided no reply object (a plain `Recv` cannot answer a `Call`); the
 caller-side single-use barrier in `linkCallerReply` rejects an already-linked caller.
 Reads the server explicitly (the dequeued thread) rather than re-deriving it from the
 caller's `blockedOnReply` payload. -/
-def linkServerStashedReplyCore (caller server : SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def linkServerStashedReplyCore (caller server : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match (st.getTcb? server).bind (·.pendingReceiveReply) with
     | none => .error .replyCapInvalid
@@ -5344,7 +5344,7 @@ is running, so it waits on no queue, and a caller named at the head of the
 receive queue is a state no kernel path makes.  It is refused rather than
 linked to its own reply, as the receive refuses a sender that is its own
 receiver (`.illegalState`); otherwise the link is `linkServerStashedReplyCore`. -/
-def linkServerStashedReply (caller server : SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def linkServerStashedReply (caller server : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     if caller == server then .error .illegalState
     else linkServerStashedReplyCore caller server st

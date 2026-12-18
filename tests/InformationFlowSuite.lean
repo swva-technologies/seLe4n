@@ -1565,7 +1565,7 @@ def runInformationFlowChecks : IO Unit := do
       match SeLe4n.Kernel.lookupSlotFrom (cnodeCapOf senderCNode 0 60) (SeLe4n.CPtr.ofNat 0) st with
       | .ok ref =>
         match SystemState.lookupSlotCap st ref with
-        | some cap => #[TransferCap.fromSlot cap ref]
+        | some cap => #[({ cap := cap, srcSlot := ref } : TransferCap)]
         | none => #[]
       | .error _ => #[]
     expect "the sender's capability address resolves" (resolved.size = 1)

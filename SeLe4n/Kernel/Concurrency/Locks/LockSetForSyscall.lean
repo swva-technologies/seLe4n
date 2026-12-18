@@ -203,13 +203,13 @@ structure SyscallLockOperands where
   targetSlot : Option SeLe4n.Slot := none
 
 /-- **WS-RR RR7.10**: the operands of a thread-directed syscall. -/
-def SyscallLockOperands.ofThreadTarget (caller target : ThreadId) :
+noncomputable def SyscallLockOperands.ofThreadTarget (caller target : ThreadId) :
     SyscallLockOperands :=
   { caller := caller, targetThread := some target }
 
 /-- **WS-RR RR7.10**: the operands of an object-directed syscall, with what a
 send carries in from its capability. -/
-def SyscallLockOperands.ofObjectTarget (caller : ThreadId) (target : ObjId)
+noncomputable def SyscallLockOperands.ofObjectTarget (caller : ThreadId) (target : ObjId)
     (payload : Option SendPayload := none) : SyscallLockOperands :=
   { caller := caller, targetObject := some target, payload := payload }
 
@@ -218,12 +218,12 @@ def SyscallLockOperands.ofObjectTarget (caller : ThreadId) (target : ObjId)
 `.reply` names a reply object and nothing else; `.replyRecv` names one *and* the
 endpoint it receives on next, which is why the endpoint is an argument here
 rather than a second constructor. -/
-def SyscallLockOperands.ofReplyTarget (caller : ThreadId) (reply : ReplyId)
+noncomputable def SyscallLockOperands.ofReplyTarget (caller : ThreadId) (reply : ReplyId)
     (endpoint : Option ObjId := none) : SyscallLockOperands :=
   { caller := caller, targetObject := endpoint, targetReply := some reply }
 
 /-- **The notification bound to `receiver`**, if any (`TCB.boundNotification`). -/
-def receiverBoundNotification? (st : SystemState) (receiver : ThreadId) : Option ObjId :=
+noncomputable def receiverBoundNotification? (st : SystemState) (receiver : ThreadId) : Option ObjId :=
   (st.getTcb? receiver).bind (·.boundNotification)
 
 /-- **The context a completed signal donates, as a lock operand**, for a thread
@@ -234,7 +234,7 @@ the guard reads, `receiveCompletion_signalDonationContext?_eq`).
 which may return the receiver's donated context; that names the notification's
 bound context whenever it has one (`notificationContext?`), a superset
 (`replyRecvDonationContext_superset`). -/
-def boundSignalDonationContext? (st : SystemState) (receiver : ThreadId)
+noncomputable def boundSignalDonationContext? (st : SystemState) (receiver : ThreadId)
     (afterEarlierStep : Bool) : Option SchedContextId :=
   (receiverBoundNotification? st receiver).bind fun n =>
     if afterEarlierStep then SeLe4n.Kernel.notificationContext? st n

@@ -233,7 +233,7 @@ pre-supplied `pendingReceiveReply`, which the folded `linkServerStashedReply` wr
 on a server-first rendezvous). This is the footprint the runtime `withLockSet` bracket
 (the SM5.I FFI seam) acquires before invoking
 `endpointCallOnCore endpointId caller … executingCore st`. -/
-noncomputable def lockSet_endpointCallOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+def lockSet_endpointCallOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (caller : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     -- **WS-RR RR7.8**: what the call carries in from its capability, because
     -- whether it installs capabilities depends on its grant right (WS-ZA
@@ -306,7 +306,7 @@ destination is the first member that has to be read from the state.
 The receiver is the endpoint's receive-queue head, as it is for the call; the
 destination is `rendezvousCapsDestination?`, the expression
 `endpointSendDualWithCaps` itself evaluates. -/
-noncomputable def lockSet_endpointSendOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
+def lockSet_endpointSendOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     (payload : SendPayload := .frame none false false) : LockSet :=
   lockSet_endpointSend sender cnodeRootObjId endpointId

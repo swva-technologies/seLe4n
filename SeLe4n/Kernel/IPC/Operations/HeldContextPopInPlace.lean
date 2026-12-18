@@ -433,7 +433,7 @@ admits it, every check read as a code before the first write; the
 specification's held pop otherwise.  Not `@[inline]`: it names the constant it
 replaces, so it is compiled once, before the `@[csimp]` below, and that call
 stays the specification's. -/
-noncomputable def keepDonatedSchedContextResolvedImpl (st : SystemState) (holder : SeLe4n.ThreadId)
+def keepDonatedSchedContextResolvedImpl (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) : Except KernelError SystemState :=
   if keptPopsInPlace st holder scId then .ok (keepDonatedSchedContextInPlace st holder scId)
   else keepDonatedSchedContextResolved st holder scId
@@ -449,7 +449,7 @@ noncomputable def keepDonatedSchedContextResolvedImpl (st : SystemState) (holder
 /-- **The held-head pop, as compiled**: the router as specified, compiled after
 `keepDonatedSchedContextResolved_eq_impl`, so its held arm is the held pop in
 place where `keptPopsInPlace` admits it. -/
-noncomputable def popHeldReplyHeadImpl (st : SystemState) (holder : SeLe4n.ThreadId)
+def popHeldReplyHeadImpl (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (recipient : SeLe4n.ThreadId) :
     Except KernelError SystemState :=
   if donationRecipientAcceptable st recipient then

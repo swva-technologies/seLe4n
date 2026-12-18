@@ -269,7 +269,7 @@ def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool) (c0 c1 c2 : Capability)
     else n + 4 * m
 
 /-- The transfer's capability `j` of the three. -/
-@[inline] def transferCapAt (c0 c1 c2 : Capability)
+noncomputable def transferCapAt (c0 c1 c2 : Capability)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (j : Nat) : TransferCap :=
   TransferCap.fromSlot (pick3 j c0 c1 c2) ⟨pick3 j r0c r1c r2c, pick3 j r0s r1s r2s⟩
