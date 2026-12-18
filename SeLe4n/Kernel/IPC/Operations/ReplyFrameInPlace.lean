@@ -238,6 +238,8 @@ frame.  Read off the links, so no cell is built for the answer
    | some b => b.nextNamesFrame rid
    | none => false)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- `cutReplyFrameStoresInPlace` as it is compiled: the frame below found from
 the cut frame's own `prev` (`cutFrameBelowLinks`), so neither the comparison
 with the frame link nor the resolved pair builds a cell. -/
