@@ -545,8 +545,12 @@ private def row_objectNotFound_send_missing : KernelErrorRejection :=
     scenarioDesc  := "SeLe4n.Testing.ipcSendKernel .send rejects when the endpoint does not" ++
                      " exist in the object store"
     runScenario   := fun _ =>
+      -- The sender exists (the arm reads its frame); only the endpoint is absent.
+      let st : SystemState := { (default : SystemState) with
+        objects := (default : SystemState).objects.insert (ThreadId.ofNat 1).toObjId
+          (.tcb (mkTcb 1)) }
       runUnit (SeLe4n.Testing.ipcSendKernel .send (ObjId.ofNat 9999) (ThreadId.ofNat 1)
-        (.frame none false true) (default : SystemState)) }
+        (.frame none false true) st) }
 
 /-- Row: `endpointQueueEnqueue` on a thread with non-`.ready` ipcState
 returns `.alreadyWaiting`. -/

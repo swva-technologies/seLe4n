@@ -779,6 +779,8 @@ def invokeWithCapAsCurrentRefusing (ctx : SeLe4n.Kernel.LabelingContext)
     SystemState × Except (KernelError × SystemState) (Unit × SystemState) :=
   let st1 := withDecodedRegisters (withCurrentOnCore st core tid) tid decoded
   match st1.getTcb? tid with
+  -- A current thread with no TCB: the entry refuses it before any arm, with
+  -- `objectNotFound` (`syscallEntryRoutedWith`).
   | none => (st1, .error (.objectNotFound, st1))
   | some tcb =>
     let rf := tcb.registerContext
