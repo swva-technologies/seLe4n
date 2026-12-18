@@ -3081,13 +3081,13 @@ whose server is recorded (`performReplyPopCapsDelivered`). -/
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (replier : SeLe4n.ThreadId) (rv : Option Capability) (rb : SeLe4n.VAddr)
-    (rroot : Option Capability) (keep : Bool) : SystemState :=
+    (rroot : Option Capability) (keep : Bool) (recv : Bool := false) : SystemState :=
   match st.getTcb? replier with
   | some stcb =>
       performReplyPopCapsDelivered st c server rid layout rf len badgeWord badged core
         stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (routedExtraCaps stcb.registerContext) rv rb rroot keep
-  | none => performReplyPopDelivered st c server rid layout rf len badgeWord badged core keep
+        (routedExtraCaps stcb.registerContext) rv rb rroot keep recv
+  | none => performReplyPopDelivered st c server rid layout rf len badgeWord badged core keep recv
 
 /-- As `performReplyCapsOfReplier`, on every reply-stack shape of a caller
 recording no server (`performReplyPopUnheldCapsDelivered`). -/
@@ -3095,13 +3095,13 @@ recording no server (`performReplyPopUnheldCapsDelivered`). -/
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (replier : SeLe4n.ThreadId) (rv : Option Capability) (rb : SeLe4n.VAddr)
-    (rroot : Option Capability) (keep : Bool) : SystemState :=
+    (rroot : Option Capability) (keep : Bool) (recv : Bool := false) : SystemState :=
   match st.getTcb? replier with
   | some stcb =>
       performReplyPopUnheldCapsDelivered st c rid layout rf len badgeWord badged core
         stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (routedExtraCaps stcb.registerContext) rv rb rroot keep
-  | none => performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged core keep
+        (routedExtraCaps stcb.registerContext) rv rb rroot keep recv
+  | none => performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged core keep recv
 
 /-- **The checked reply arm on a reply that transfers capabilities**, its
 caller woken in place (`replyWakesAnyInPlace`) and unfaulted: the transfer and
@@ -4564,32 +4564,32 @@ grant right: without it the transfer counts none and moves nothing. -/
 @[noinline] def performReplyPopCapsLongOfReplier (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (grant keep : Bool) :
-    SystemState :=
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (grant keep : Bool)
+    (recv : Bool := false) : SystemState :=
   match st.getTcb? replier with
   | some stcb =>
       performReplyPopCapsDeliveredLong st c server rid rf len replier badgeWord badged core
         stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (if grant then routedExtraCaps rf else 0) rv rb rroot keep
+        (if grant then routedExtraCaps rf else 0) rv rb rroot keep recv
   | none =>
       performReplyPopCapsDeliveredLong st c server rid rf len replier badgeWord badged core
-        none default none 0 rv rb rroot keep
+        none default none 0 rv rb rroot keep recv
 
 /-- As `performReplyPopCapsLongOfReplier`, on every reply-stack shape of a
 caller recording no server (`performReplyPopUnheldCapsDeliveredLong`). -/
 @[noinline] def performReplyPopUnheldCapsLongOfReplier (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (rf : SeLe4n.RegisterFile) (len : Nat) (replier : SeLe4n.ThreadId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (grant keep : Bool) :
-    SystemState :=
+    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (grant keep : Bool)
+    (recv : Bool := false) : SystemState :=
   match st.getTcb? replier with
   | some stcb =>
       performReplyPopUnheldCapsDeliveredLong st c rid rf len replier badgeWord badged core
         stcb.spaceCells[2] stcb.ipcBuffer stcb.spaceCells[0]
-        (if grant then routedExtraCaps rf else 0) rv rb rroot keep
+        (if grant then routedExtraCaps rf else 0) rv rb rroot keep recv
   | none =>
       performReplyPopUnheldCapsDeliveredLong st c rid rf len replier badgeWord badged core
-        none default none 0 rv rb rroot keep
+        none default none 0 rv rb rroot keep recv
 
 /-- The checked reply arm for a reply of `len` words, more than four, refusing
 in the state it was handed (`endpointReplyLongCheckedArmR_eq`).  A reply to a
@@ -6764,28 +6764,6 @@ specification leg's place: the two are equal with no assumption. -/
   funext epId tid rid executingCore recordedServer returnedSc? stA
   rw [replyRecvReceiveLegC_eq]
   rfl
-
--- Its own compiled copy is never run (every caller inlines it), so it
--- extracts no boot-time constants into the image.
-set_option compiler.extract_closed false in
-/-- **The after-reply route as compiled**: the route over the written receive
-leg (`replyRecvReceiveLegC`).  It is lowered here, where the leg's compiled
-form is in scope, because the route is inlined and an inlined body keeps the
-code it was lowered to where it was defined. -/
-@[inline] def replyRecvAfterReplyRunC (ctx : LabelingContext) (gate : SyscallGate)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
-    (replyGrant : Bool) : RefusalCarrying Unit :=
-  replyRecvAfterReplyRunWith replyRecvReceiveLegC ctx gate decoded tid executingCore rid
-    prevCaller replyBadge replyGrant
-
-/-- The compiler runs the after-reply route over the written receive leg, with
-no assumption. -/
-@[csimp] theorem replyRecvAfterReplyRunR_eq_runC :
-    @replyRecvAfterReplyRunR = @replyRecvAfterReplyRunC := by
-  funext ctx gate decoded tid executingCore rid prevCaller replyBadge replyGrant
-  unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunC
-  rw [replyRecvAnsweringReceiveLegS_eq_legC]
 
 /-- The checked receive arm once its reply object is resolved, given as its
 code: the blocking receive written in place when it may be

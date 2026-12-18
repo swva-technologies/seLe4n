@@ -299,7 +299,42 @@ theorem ipcBufferReadsAgree_replyPopWritten (st : SystemState) (rid : SeLe4n.Rep
     | exact ipcBufferReadsAgree_replyDonationPopInPlace _ _ _ _ _ _ _
     | exact ipcBufferReadsAgree_keepDonatedSchedContextInPlace _ _ _
 
+theorem ipcBufferReadsAgree_replyRecvPopWritten (st : SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) (home : Concurrency.CoreId) :
+    ipcBufferReadsAgree (replyRecvPopWritten st rid c home) st := by
+  unfold replyRecvPopWritten
+  repeat' split
+  all_goals first
+    | exact .refl _
+    | exact (ipcBufferReadsAgree_settleReturnedContext _ _ _).trans
+        (ipcBufferReadsAgree_returnUnheldSchedContextInPlace _ _ _)
+    | exact ipcBufferReadsAgree_severUnheldSchedContextInPlace _ _
+    | exact (ipcBufferReadsAgree_settleReturnedContext _ _ _).trans
+        (ipcBufferReadsAgree_returnDonatedSchedContextInPlace _ _ _ _)
+    | exact ipcBufferReadsAgree_keepDonatedSchedContextInPlace _ _ _
+
 /-! ## The reply that transfers capabilities, on every reply-stack shape -/
+
+/-- **The pop a capability-transferring reply runs before its transfer, for a
+caller whose server is recorded**: the reply-receive's written pop
+(`replyRecvPopWritten`, the receive leg follows) when `recv`, else the reply's
+written pop (`replyPopWritten`) then the server's priority walk.  Out of line,
+so the transfer after it reads the popped state as one value rather than as a
+join over the two pops, which kept the transfer's slot offsets from folding. -/
+@[noinline] def replyCapsHeldPop (S1 : SystemState) (rid : SeLe4n.ReplyId)
+    (c server : SeLe4n.ThreadId) (keepCurrent : Bool) (core : Concurrency.CoreId)
+    (recv : Bool) : SystemState :=
+  bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
+  else (PriorityInheritance.propagatePipChainCrossCore
+    (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1
+
+/-- **The pop a capability-transferring reply runs before its transfer, for a
+caller recording no server**: as `replyCapsHeldPop`, with no server to walk. -/
+@[noinline] def replyCapsUnheldPop (S1 : SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) (keepCurrent : Bool) (core : Concurrency.CoreId)
+    (recv : Bool) : SystemState :=
+  bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
+  else replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core
 
 /-- **A reply to a caller whose server is recorded that transfers capabilities,
 delivered**: the reply leg with the caller woken holding no message, the
@@ -312,10 +347,9 @@ before the reply's writes. -/
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
-    (keepCurrent : Bool := false) : SystemState :=
+    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyRendezvousReady st c server rid
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1
+  let X := replyCapsHeldPop S1 rid c server keepCurrent core recv
   capTransferK X c.toObjId sv sb sroot count rv rb rroot
     fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame
@@ -331,9 +365,9 @@ server's waiters to leave and no boost to revert. -/
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
-    (keepCurrent : Bool := false) : SystemState :=
+    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyLegReady st c rid
-  let X := replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core
+  let X := replyCapsUnheldPop S1 rid c keepCurrent core recv
   capTransferK X c.toObjId sv sb sroot count rv rb rroot
     fun free dcn dsl n x0 x1 x2 a0 b0 a1 b1 a2 b2 =>
     deliverCapsFrame
@@ -404,7 +438,7 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
   unfold replyTransferCaps
   rw [hRq stcb hS, hTgt]
   subst hMsg
-  unfold performReplyPopCapsDelivered
+  unfold performReplyPopCapsDelivered replyCapsHeldPop
   exact replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct _ hAX hSz4
 
 /-- **The checked reply to a caller recording no server that transfers
@@ -462,7 +496,7 @@ theorem replyTransferChecked_popUnheldCapsWritten (ctx : LabelingContext) (st : 
   unfold replyTransferCaps
   rw [hRq stcb hS, hTgt]
   subst hMsg
-  unfold performReplyPopUnheldCapsDelivered
+  unfold performReplyPopUnheldCapsDelivered replyCapsUnheldPop
   exact replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct _ hAX hSz4
 
 

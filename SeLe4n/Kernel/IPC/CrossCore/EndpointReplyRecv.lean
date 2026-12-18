@@ -214,7 +214,7 @@ refusal-carrying forms, so a refusal before the pop's first write carries the
 state handed in and one after it the state its stores reached; nothing reads
 the state handed in once a store has run.  It is the pop with the refusal's
 state forgotten, with no assumption (`replyRecvPopDonationR_eq`). -/
-def replyRecvPopDonationR (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId) :
+noncomputable def replyRecvPopDonationR (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId) :
     RefusalCarrying (Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :=
   fun st =>
     match replyFrameHeadHolder? st rid with
@@ -579,7 +579,7 @@ pre-state: `none` for a caller carrying no fault (its message is delivered), and
 for a faulted one the outcome `decodeFaultReply` gives the reply against the fault
 the caller carries — the one decode the `.reply` arm's `faultReplyOnCore` runs.
 The reply's words are `msg.registers` under the reply's `label`. -/
-def replyRecvCallerFaultAnswer? (st : SystemState) (prevCaller : SeLe4n.ThreadId)
+noncomputable def replyRecvCallerFaultAnswer? (st : SystemState) (prevCaller : SeLe4n.ThreadId)
     (label : Nat) (msg : IpcMessage) : Option Architecture.FaultReplyOutcome :=
   match st.getTcb? prevCaller with
   | none => none

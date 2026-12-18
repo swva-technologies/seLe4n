@@ -24,78 +24,6 @@ specification's pop wherever the reply's pop refuses nothing
 namespace SeLe4n.Kernel
 open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 
-/-- **The reply-receive's pop, written**: `replyPopWritten` with the donation
-from a holder settled on `home` and its holder left for the receive leg
-(`popDonationSettledInPlace`). -/
-@[noinline] def replyRecvPopWritten (st : SystemState) (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId)
-    (home : CoreId) : SystemState :=
-  match st.getReply? rid with
-  | some rp =>
-    match rp.next with
-    | some (.head s) =>
-      match st.getSchedContext? s with
-      | some sc =>
-        if (match sc.scReply with
-            | some h => h.val == rid.val
-            | none => false) then
-          match sc.boundThreadCode with
-          | 0 =>
-            if recipientAcceptableCode st c then
-              SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace st c s) home s
-            else severUnheldSchedContextInPlace st s
-          | h@(_ + 1) =>
-            if recipientAcceptableCode st c then
-              popDonationSettledInPlace st c ⟨h⟩ s home
-            else keepDonatedSchedContextInPlace st ⟨h⟩ s
-        else st
-      | none => st
-    | _ => st
-  | none => st
-
-/-- **What the reply-receive's pop hands back, as a code**: the holder's id
-where the pop returns a donated context from its holder to the answered caller
-`c`, 0 otherwise.  Out of line, the state borrowed. -/
-@[noinline] def replyRecvPopReturnedCode (st : @& SystemState) (rid : SeLe4n.ReplyId)
-    (c : SeLe4n.ThreadId) : Nat :=
-  match st.getReply? rid with
-  | some rp =>
-    match rp.next with
-    | some (.head s) =>
-      match st.getSchedContext? s with
-      | some sc =>
-        if (match sc.scReply with
-            | some h => h.val == rid.val
-            | none => false) then
-          match sc.boundThreadCode with
-          | 0 => 0
-          | h@(_ + 1) => if recipientAcceptableCode st c then h else 0
-        else 0
-      | none => 0
-    | _ => 0
-  | none => 0
-
-/-- What the reply-receive's pop hands back, as the specification states it:
-the returned context and its holder where the pop returns a donation from a
-holder. -/
-noncomputable def replyRecvPopReturned? (st : SystemState) (rid : SeLe4n.ReplyId)
-    (c : SeLe4n.ThreadId) : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
-  match st.getReply? rid with
-  | some rp =>
-    match rp.next with
-    | some (.head s) =>
-      match st.getSchedContext? s with
-      | some sc =>
-        if (match sc.scReply with
-            | some h => h.val == rid.val
-            | none => false) then
-          match sc.boundThreadCode with
-          | 0 => none
-          | h@(_ + 1) => if recipientAcceptableCode st c then some (s, ⟨h⟩) else none
-        else none
-      | none => none
-    | _ => none
-  | none => none
-
 /-- The code reads the returned holder: nonzero exactly where something is
 handed back, and then the holder's id. -/
 theorem replyRecvPopReturned?_of_code (st : SystemState) (rid : SeLe4n.ReplyId)
@@ -280,7 +208,23 @@ caller's reply link names the answered reply, the reply's pop refusal read
 before the leg (`replyPopRefusalPre?`); nothing otherwise. -/
 noncomputable def replyRecvEntryPopRefusal? (st : SystemState) (rid : SeLe4n.ReplyId)
     (c : SeLe4n.ThreadId) : Option KernelError :=
-  if answeredReplyObject? st c = some rid then replyPopRefusalPre? st rid c else none
+  if answeredReplyObject? st c = some rid then
+    (if replyPopRefusalCode st rid c = 0 then none
+     else some (popRefusalError (replyPopRefusalCode st rid c)))
+  else none
+
+/-- The entry refusal is the reply's pop refusal read on the entry state. -/
+theorem replyRecvEntryPopRefusal?_eq (st : SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) :
+    replyRecvEntryPopRefusal? st rid c =
+      if answeredReplyObject? st c = some rid then replyPopRefusalPre? st rid c else none := by
+  unfold replyRecvEntryPopRefusal?
+  rw [← replyPopRefusalCode_eq]
+  split
+  · split
+    · next h => rw [h]; rfl
+    · next h => rw [popRefusalOfCode_of_ne_zero h]
+  · rfl
 
 /-- What the reply leg reads of its caller where it succeeds: the caller's TCB,
 blocked on the reply, a thread, its reply link some reply, the message within
@@ -321,7 +265,7 @@ theorem replyRecvPopDonation_leg_refused {replier c : SeLe4n.ThreadId} {msg : Ip
     replyRecvPopDonation rid c st1 = .error e := by
   obtain ⟨ct, ep, server?, r, hT, hIpc, hR, hCRes, hSz⟩ := endpointReplyOnCore_ok_facts h
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
-  unfold replyRecvEntryPopRefusal? at hE
+  rw [replyRecvEntryPopRefusal?_eq] at hE
   split at hE
   · next hA =>
     have hRO : ct.replyObject = some rid := by
@@ -359,5 +303,85 @@ theorem replyRecvPopDonation_leg_written {c : SeLe4n.ThreadId} {msg : IpcMessage
         replyRecvPopWritten ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid c
           (determineTargetCore ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) c)) :=
   replyRecvPopDonation_written _ rid c hCRes (replyPopRefusal?_leg_none st c ct rid msg server? hT hPre)
+
+/-- A pop that succeeds after the leg read no refusal on the entry state. -/
+theorem replyRecvEntryPopRefusal?_none_of_pop {replier c : SeLe4n.ThreadId} {msg : IpcMessage}
+    {core : CoreId} {st st1 : SystemState} {x : Option (CoreId × SgiKind)}
+    {rid : SeLe4n.ReplyId} {r : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) × SystemState}
+    (h : endpointReplyOnCore replier c msg core st = (st1, .ok x))
+    (hP : replyRecvPopDonation rid c st1 = .ok r) :
+    replyRecvEntryPopRefusal? st rid c = none := by
+  cases hE : replyRecvEntryPopRefusal? st rid c with
+  | none => rfl
+  | some e => rw [replyRecvPopDonation_leg_refused h hE] at hP; cases hP
+
+/-- A frame that heads no context returns no donation. -/
+theorem replyRecvPopReturned?_of_headContext_none {st : SystemState} {rid : SeLe4n.ReplyId}
+    (c : SeLe4n.ThreadId) (hH : replyFrameHeadContext? st rid = none) :
+    replyRecvPopReturned? st rid c = none := by
+  unfold replyFrameHeadContext? at hH
+  unfold replyRecvPopReturned?
+  cases hq : st.getReply? rid with
+  | none => rfl
+  | some rp =>
+    rw [hq] at hH; dsimp only at hH ⊢
+    split
+    · next s hN =>
+      rw [hN] at hH; dsimp only at hH
+      cases hs : st.getSchedContext? s with
+      | none => rfl
+      | some sc =>
+        rw [hs] at hH; dsimp only at hH ⊢
+        cases hr : sc.scReply with
+        | none => rfl
+        | some h =>
+          rw [hr] at hH
+          by_cases hv : h.val = rid.val
+          · have : h = rid := by cases h; cases rid; simp only at hv; rw [hv]
+            subst this; simp at hH
+          · simp [hv]
+    · rfl
+
+/-- The returned donation reads the same on a state that keeps the pop's
+reads. -/
+theorem ReplyPopReadsKept.replyRecvPopReturned? {s' s : SystemState} {c : SeLe4n.ThreadId}
+    {rid : SeLe4n.ReplyId} (h : ReplyPopReadsKept s' s c rid) :
+    SeLe4n.Kernel.replyRecvPopReturned? s' rid c = SeLe4n.Kernel.replyRecvPopReturned? s rid c := by
+  have hA : recipientAcceptableCode s' c = recipientAcceptableCode s c := by
+    rw [recipientAcceptableCode_eq, recipientAcceptableCode_eq, h.donationRecipientAcceptable]
+  unfold SeLe4n.Kernel.replyRecvPopReturned?
+  cases hx : s.getReply? rid with
+  | none => rw [h.reply_none hx]
+  | some x =>
+    obtain ⟨y, hy, hn, _⟩ := h.reply_some hx
+    rw [hy]; dsimp only; rw [hn]
+    split
+    · next sId _ => rw [h.sc sId, hA]
+    · rfl
+
+/-- **The reply-receive's returned donation reads the same before and after the
+reply leg**, so the compiled route reads it on the entry state. -/
+theorem replyRecvPopReturned?_leg (st : SystemState) (c : SeLe4n.ThreadId) (ct : TCB)
+    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (server? : Option SeLe4n.ThreadId)
+    (hT : st.objects[c.toObjId]? = some (.tcb ct)) :
+    replyRecvPopReturned? ((storeReplyLeg st c rid msg).unlinkReplyWaiterOpt c server?) rid c =
+      replyRecvPopReturned? st rid c := by
+  cases hq : st.getReply? rid with
+  | none =>
+    have h := storeReplyLeg_getReply?_none st c ct rid msg server? hT hq
+    unfold replyRecvPopReturned?; rw [h, hq]
+  | some rp =>
+  have hRo : st.objects[rid.toObjId]? = some (.reply rp) :=
+    (SystemState.getReply?_eq_some_iff _ _ _).mp hq
+  cases hH : replyFrameHeadContext? st rid with
+  | none =>
+    rw [replyRecvPopReturned?_of_headContext_none c hH,
+      replyRecvPopReturned?_of_headContext_none c
+        (storeReplyLeg_headContext_none st c ct rid rp msg server? hT hRo hH)]
+  | some sc =>
+    obtain ⟨r, _, hR, hN, _, _⟩ := replyFrameHeadContext?_eq_some hH
+    have hRp : st.getReply? rid = some rp := (SystemState.getReply?_eq_some_iff _ _ _).mpr hRo
+    rw [hRp] at hR; cases hR
+    exact (storeReplyLeg_popReadsKept st c ct rid rp msg server? sc hT hRo hN).replyRecvPopReturned?
 
 end SeLe4n.Kernel

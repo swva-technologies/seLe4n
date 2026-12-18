@@ -530,6 +530,82 @@ theorem applyReplyDonationOnCore_written (st : SystemState) (rid : SeLe4n.ReplyI
           exact keepDonated_written ⟨k + 1⟩ hRp hNx hSc hSR hK hOk
       · rw [if_neg hK] at hOk; cases hOk
 
+section ReplyRecvPopWrittenDefs
+
+/-- **The reply-receive's pop, written**: `replyPopWritten` with the donation
+from a holder settled on `home` and its holder left for the receive leg
+(`popDonationSettledInPlace`). -/
+@[noinline] def replyRecvPopWritten (st : SystemState) (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId)
+    (home : CoreId) : SystemState :=
+  match st.getReply? rid with
+  | some rp =>
+    match rp.next with
+    | some (.head s) =>
+      match st.getSchedContext? s with
+      | some sc =>
+        if (match sc.scReply with
+            | some h => h.val == rid.val
+            | none => false) then
+          match sc.boundThreadCode with
+          | 0 =>
+            if recipientAcceptableCode st c then
+              SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace st c s) home s
+            else severUnheldSchedContextInPlace st s
+          | h@(_ + 1) =>
+            if recipientAcceptableCode st c then
+              popDonationSettledInPlace st c ⟨h⟩ s home
+            else keepDonatedSchedContextInPlace st ⟨h⟩ s
+        else st
+      | none => st
+    | _ => st
+  | none => st
+
+/-- **What the reply-receive's pop hands back, as a code**: the holder's id
+where the pop returns a donated context from its holder to the answered caller
+`c`, 0 otherwise.  Out of line, the state borrowed. -/
+@[noinline] def replyRecvPopReturnedCode (st : @& SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) : Nat :=
+  match st.getReply? rid with
+  | some rp =>
+    match rp.next with
+    | some (.head s) =>
+      match st.getSchedContext? s with
+      | some sc =>
+        if (match sc.scReply with
+            | some h => h.val == rid.val
+            | none => false) then
+          match sc.boundThreadCode with
+          | 0 => 0
+          | h@(_ + 1) => if recipientAcceptableCode st c then h else 0
+        else 0
+      | none => 0
+    | _ => 0
+  | none => 0
+
+/-- What the reply-receive's pop hands back, as the specification states it:
+the returned context and its holder where the pop returns a donation from a
+holder. -/
+noncomputable def replyRecvPopReturned? (st : SystemState) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
+  match st.getReply? rid with
+  | some rp =>
+    match rp.next with
+    | some (.head s) =>
+      match st.getSchedContext? s with
+      | some sc =>
+        if (match sc.scReply with
+            | some h => h.val == rid.val
+            | none => false) then
+          match sc.boundThreadCode with
+          | 0 => none
+          | h@(_ + 1) => if recipientAcceptableCode st c then some (s, ⟨h⟩) else none
+        else none
+      | none => none
+    | _ => none
+  | none => none
+
+end ReplyRecvPopWrittenDefs
+
 end ReplyPopWritten
 
 end SeLe4n.Kernel

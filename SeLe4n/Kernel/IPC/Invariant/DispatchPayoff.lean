@@ -208,7 +208,7 @@ payload (the whole message, MR0 on, under the reply capability's badge: the
 reply capability rides `replyRegister`, x6) to an unfaulted caller, and
 nothing to a faulted one, whose answer is the fault reply's restart or abandon
 (`replyRecvTransferOnCore`). -/
-def replyRecvArmLegMessage (decoded : SyscallDecodeResult) (st : SystemState)
+noncomputable def replyRecvArmLegMessage (decoded : SyscallDecodeResult) (st : SystemState)
     (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge) : IpcMessage :=
   let msg : IpcMessage :=
     { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo,
@@ -218,7 +218,7 @@ def replyRecvArmLegMessage (decoded : SyscallDecodeResult) (st : SystemState)
 /-- The answer `.replyRecv`'s reply leg gives its caller on the arm's decode: the
 fault reply's outcome to a faulted caller, `none` (the ordinary staging, and the
 capability transfer) to an unfaulted one. -/
-def replyRecvArmAnswer (decoded : SyscallDecodeResult) (st : SystemState)
+noncomputable def replyRecvArmAnswer (decoded : SyscallDecodeResult) (st : SystemState)
     (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge) :
     Option Architecture.FaultReplyOutcome :=
   replyRecvCallerFaultAnswer? st prevCaller decoded.msgInfo.label

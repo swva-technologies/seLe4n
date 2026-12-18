@@ -63,7 +63,8 @@ apart, a result under the first. -/
 caller. -/
 theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (length extraCaps label : Nat)
-    (st : SystemState) (hCur : st.scheduler.currentOnCore executingCore = some tid) :
+    (st : SystemState) (hCur : st.scheduler.currentOnCore executingCore = some tid)
+    (hRq : ReplyFrameCounted st tid) (hL4 : 4 ≤ length) (hMax : length ≤ maxMessageRegisters) :
     replyRecvLongRoutedArm ctx executingCore tid capWord 0 length extraCaps label st =
       match st.getObject? tid.toObjId with
       | some (.tcb tcb) =>
@@ -147,7 +148,12 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
         dsimp only [replyRecvRefusedOnEntryThen]
         rw [if_pos rfl]
         exact replyRecvAfterReplyRoute_routedK ctx executingCore tid capWord tcb true length
-          extraCaps label st gate rid c b g _ hT hR hIs
+          extraCaps label st gate rid c b g _ hT hR hIs (fun h => by cases h)
+          (fun _ => ⟨hL4, hMax, by
+            rw [show st.getTcb? tid = some tcb by
+              rw [SystemState.getObject?_eq_getElem] at hT
+              simp only [SystemState.getTcb?, hT]]; rfl,
+            fun stcb hS => by rw [hRq stcb hS, frameOf hT stcb hS]⟩)
     | _ => rfl
 
 end SeLe4n.Kernel

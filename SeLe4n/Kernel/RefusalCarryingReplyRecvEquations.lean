@@ -518,9 +518,11 @@ theorem replyRecvCapsArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (hNoF : threadHasPendingFault st c = false) :
+    (hNoF : threadHasPendingFault st c = false) (hL : layout.msgRegs.size ≤ 4)
+    (hRq : ReplyFrameCounted st tid) :
     replyRecvCapsArmR epId tid c rid badge grant layout rf len label executingCore st =
       replyRecvRendezvousR epId tid c rid badge grant layout rf len label executingCore st := by
+  rw [← replyRecvRendezvousW_eq epId tid c rid badge grant layout rf len label executingCore st hL hRq]
   unfold replyRecvCapsArmR
   cases hS : st.getTcb? tid with
   | none => rfl
@@ -544,6 +546,7 @@ theorem replyRecvCapsArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
           obtain ⟨ct, rt, ep, rp, hAd, hT, hRO, hE, hS', hR', hEnq, hRp, hStash, hRecR, hTail⟩ :=
             replyRecvBlockArmCode_spec hK
           obtain rfl : ct = ct0 := by rw [hT] at hTc0'; cases hTc0'; rfl
+          rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
           unfold replyRecvRendezvousR
           rw [replyRecvTransferOnCoreR_eq_match]
           rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO), hTail]
@@ -650,9 +653,11 @@ theorem replyRecvArmTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (hNoF : threadHasPendingFault st c = false) :
+    (hNoF : threadHasPendingFault st c = false) (hL : layout.msgRegs.size ≤ 4)
+    (hRq : ReplyFrameCounted st tid) :
     replyRecvArmTakeR epId tid c rid badge grant layout rf len label executingCore st =
       replyRecvRendezvousR epId tid c rid badge grant layout rf len label executingCore st := by
+  rw [← replyRecvRendezvousW_eq epId tid c rid badge grant layout rf len label executingCore st hL hRq]
   unfold replyRecvArmTakeR
   split
   · next hA =>
@@ -680,6 +685,7 @@ theorem replyRecvArmTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
           (replyRecvReplyInertW_spec hI hT) hE hH hS hSC hG
           ((Architecture.RegisterDecode.registerRoutedSyscall_default _).trans hR) hF
         rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
+        rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
         unfold replyRecvRendezvousR
         rw [replyRecvTransferOnCoreR_eq_match]
         rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO)]
@@ -713,6 +719,7 @@ theorem replyRecvArmTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
                   hE hH hS hSC hG ((Architecture.RegisterDecode.registerRoutedSyscall_default _).trans hR)
                   hF hReq
                 rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
+                rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
                 unfold replyRecvRendezvousR
                 rw [replyRecvTransferOnCoreR_eq_match]
                 rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO)]
@@ -726,8 +733,9 @@ theorem replyRecvArmTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
               · rfl
           all_goals rfl
     all_goals rfl
-  · exact replyRecvCapsArmR_eq epId tid c rid badge grant layout rf len label executingCore st
-      hNoF
+  · rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
+    exact replyRecvCapsArmR_eq epId tid c rid badge grant layout rf len label executingCore st
+      hNoF hL hRq
 
 theorem replyRecvArmCallCode_spec {arm : ReplyRecvArm} {st : SystemState}
     {epId : SeLe4n.ObjId} {tid c : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {ct : TCB}
@@ -889,9 +897,11 @@ theorem replyRecvArmCallTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (hNoF : threadHasPendingFault st c = false) :
+    (hNoF : threadHasPendingFault st c = false) (hL : layout.msgRegs.size ≤ 4)
+    (hRq : ReplyFrameCounted st tid) :
     replyRecvArmCallTakeR epId tid c rid badge grant layout rf len label executingCore st =
       replyRecvRendezvousR epId tid c rid badge grant layout rf len label executingCore st := by
+  rw [← replyRecvRendezvousW_eq epId tid c rid badge grant layout rf len label executingCore st hL hRq]
   unfold replyRecvArmCallTakeR
   split
   · next hA =>
@@ -918,6 +928,7 @@ theorem replyRecvArmCallTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
       have h := replyRecvOnCore_arm_callTakeDelivered _ _ st epId tid c rid layout rf len badge
         grant executingCore ct rp ep s sTcb capAddr mi hAd hCA hSz4 hT hRO hRp
         (replyRecvReplyInertW_spec hI hT) hE hH hS hSC hR' hF
+      rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
       unfold replyRecvRendezvousR
       rw [replyRecvTransferOnCoreR_eq_match]
       rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO)]
@@ -949,6 +960,7 @@ theorem replyRecvArmCallTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
           have h := replyRecvOnCore_arm_callTakeCapsDelivered _ _ st epId tid c rid layout rf
             len badge executingCore ct rp ep s sTcb capAddr mi stcb _ hAd hCA hSz4 hT hRO
             hRp hE hH hS hSC hR' hF hReq
+          rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
           unfold replyRecvRendezvousR
           rw [replyRecvTransferOnCoreR_eq_match]
           rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO)]
@@ -960,17 +972,20 @@ theorem replyRecvArmCallTakeR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
           · simp only [Except.ok.injEq] at h ⊢
             exact h.symm
         all_goals intro hRR; cases hRR
-  · exact replyRecvArmTakeR_eq epId tid c rid badge grant layout rf len label executingCore
-      st hNoF
+  · rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
+    exact replyRecvArmTakeR_eq epId tid c rid badge grant layout rf len label executingCore
+      st hNoF hL hRq
 
 /-- On a faulted caller the arm is the specification's path. -/
 theorem replyRecvFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (hF : threadHasPendingFault st c = true) :
+    (hF : threadHasPendingFault st c = true) (hL : layout.msgRegs.size ≤ 4)
+    (hRq : ReplyFrameCounted st tid) :
     replyRecvFaultArmR epId tid c rid badge grant layout rf len label executingCore st =
       replyRecvRendezvousR epId tid c rid badge grant layout rf len label executingCore st := by
+  rw [← replyRecvRendezvousW_eq epId tid c rid badge grant layout rf len label executingCore st hL hRq]
   unfold replyRecvFaultArmR
   cases hTc0 : st.getTcb? c with
   | none => rfl
@@ -990,6 +1005,7 @@ theorem replyRecvFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
       obtain ⟨hEq, hStg⟩ := replyRecvTransferOnCore_arm_fault_inPlace _ st epId tid c rid label
         layout rf len badge grant executingCore ct rt ep rp tf hAd hPF hT hRO hE hS hR hEnq hRp
         hStash hRecR
+      rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
       unfold replyRecvRendezvousR
       rw [replyRecvTransferOnCoreR_eq_match]
       rw [hEq]
@@ -1019,6 +1035,7 @@ theorem replyRecvFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
             hRp hE hH hS hSC hG
             ((Architecture.RegisterDecode.registerRoutedSyscall_default _).trans hR) hFs
           rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
+          rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
           unfold replyRecvRendezvousR
           rw [replyRecvTransferOnCoreR_eq_match]
           generalize replyRecvTransferOnCore epId tid rid c label
@@ -1036,9 +1053,11 @@ theorem replyRecvCallFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (hF : threadHasPendingFault st c = true) :
+    (hF : threadHasPendingFault st c = true) (hL : layout.msgRegs.size ≤ 4)
+    (hRq : ReplyFrameCounted st tid) :
     replyRecvCallFaultArmR epId tid c rid badge grant layout rf len label executingCore st =
       replyRecvRendezvousR epId tid c rid badge grant layout rf len label executingCore st := by
+  rw [← replyRecvRendezvousW_eq epId tid c rid badge grant layout rf len label executingCore st hL hRq]
   unfold replyRecvCallFaultArmR
   split
   · next hK =>
@@ -1058,6 +1077,7 @@ theorem replyRecvCallFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
     have h := replyRecvTransferOnCore_arm_callFaultTake _ _ st epId tid c rid label layout rf len
       badge grant executingCore ct rp ep tf s sTcb capAddr mi hAd hCA hSz4 hPF hT hRO hRp hE hH hS
       hSC ((Architecture.RegisterDecode.registerRoutedSyscall_default _).trans hRt) hFs
+    rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
     unfold replyRecvRendezvousR
     rw [replyRecvTransferOnCoreR_eq_match]
     generalize replyRecvTransferOnCore epId tid rid c label
@@ -1067,7 +1087,9 @@ theorem replyRecvCallFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
     · cases h
     · simp only [Except.ok.injEq] at h ⊢
       exact h.symm
-  · exact replyRecvFaultArmR_eq epId tid c rid badge grant layout rf len label executingCore st hF
+  · rw [replyRecvRendezvousW_eq _ _ _ _ _ _ _ _ _ _ _ _ hL hRq]
+    exact replyRecvFaultArmR_eq epId tid c rid badge grant layout rf len label executingCore st hF
+      hL hRq
 
 /-- **The reply leg's words, read as the `.reply` arm reads them**: the layout's
 message registers under the declared length, or the body the reply-receive cut
@@ -1209,7 +1231,7 @@ theorem endpointReplyRecvCheckedArmR_eq_general (ctx : LabelingContext)
           split
           · next hFault =>
             rw [replyRecvCallFaultArmR_eq epId tid c rid badge grant layout rf len label
-              executingCore st hFault]
+              executingCore st hFault hL hRq]
             unfold replyRecvRendezvousR
             all_goals rfl
           rename_i hNoFault
@@ -1233,7 +1255,7 @@ theorem endpointReplyRecvCheckedArmR_eq_general (ctx : LabelingContext)
             · simp only [Except.ok.injEq] at h ⊢
               exact h.symm
           rw [replyRecvArmCallTakeR_eq epId tid c rid badge grant layout rf len label executingCore
-            st (by simpa using hNoFault)]
+            st (by simpa using hNoFault) hL hRq]
           unfold replyRecvRendezvousR
           all_goals rfl
         · rfl
@@ -1757,9 +1779,11 @@ theorem replyRecvLongTakeArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (st : SystemState) (hLen : 5 ≤ len)
     (hSzL : ¬ (longReplyRecvRegs rf st tid len).size > maxMessageRegisters)
     (hReqOf : ∀ stcb, st.getTcb? tid = some stcb →
-      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf)) :
+      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf))
+    (hTid : (st.getTcb? tid).isSome = true) :
     replyRecvLongTakeArmR epId tid c rid badge grant rf len label executingCore st =
       replyRecvLongRendezvousR epId tid c rid badge grant rf len label executingCore st := by
+  rw [← replyRecvLongRendezvousW_eq_of epId tid c rid badge grant rf len label executingCore st (by omega) hSzL hTid hReqOf]
   unfold replyRecvLongTakeArmR
   split
   · next hA =>
@@ -1788,6 +1812,8 @@ theorem replyRecvLongTakeArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
           executingCore ct rp ep s sTcb capAddr mi hAd hLen hSzL hT hRO hRp
           (replyRecvReplyInertW_spec hI hT) hE hH hS hSC hG hR' hF
         rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
+        rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+        (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
         unfold replyRecvLongRendezvousR
         rw [replyRecvTransferOnCoreR_eq_match]
         rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO)]
@@ -1815,6 +1841,8 @@ theorem replyRecvLongTakeArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
                 executingCore ct rp ep s sTcb capAddr mi stcb _ hAd hLen hSzL hT hRO
                 hRp hE hH hS hSC hG hR' hF (hReqOf stcb hS')
               rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
+              rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+        (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
               unfold replyRecvLongRendezvousR
               rw [replyRecvTransferOnCoreR_eq_match]
               rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO)]
@@ -1837,9 +1865,11 @@ theorem replyRecvLongCallTakeArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Threa
     (st : SystemState) (hLen : 5 ≤ len)
     (hSzL : ¬ (longReplyRecvRegs rf st tid len).size > maxMessageRegisters)
     (hReqOf : ∀ stcb, st.getTcb? tid = some stcb →
-      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf)) :
+      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf))
+    (hTid : (st.getTcb? tid).isSome = true) :
     replyRecvLongCallTakeArmR epId tid c rid badge grant rf len label executingCore st =
       replyRecvLongRendezvousR epId tid c rid badge grant rf len label executingCore st := by
+  rw [← replyRecvLongRendezvousW_eq_of epId tid c rid badge grant rf len label executingCore st (by omega) hSzL hTid hReqOf]
   unfold replyRecvLongCallTakeArmR
   split
   · next hA =>
@@ -1866,6 +1896,8 @@ theorem replyRecvLongCallTakeArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Threa
       have h := replyRecvOnCore_arm_callTakeDeliveredLong _ _ st epId tid c rid rf len badge grant
         executingCore ct rp ep s sTcb capAddr mi hAd hCA hLen hSzL hT hRO hRp
         (replyRecvReplyInertW_spec hI hT) hE hH hS hSC hR' hF
+      rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+        (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
       unfold replyRecvLongRendezvousR
       rw [replyRecvTransferOnCoreR_eq_match]
       rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO)]
@@ -1889,6 +1921,8 @@ theorem replyRecvLongCallTakeArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Threa
       have h := replyRecvOnCore_arm_callTakeCapsDeliveredLong _ _ st epId tid c rid rf len
         badge executingCore ct rp ep s sTcb capAddr mi stcb _ hAd hCA hLen hSzL hT hRO
         hRp hE hH hS hSC hR' hF (hReqOf stcb hS')
+      rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+        (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
       unfold replyRecvLongRendezvousR
       rw [replyRecvTransferOnCoreR_eq_match]
       rw [replyRecvTransferOnCore_of_no_fault (h := hNoF) (hA := hAd.popAdmits hT hRO)]
@@ -1899,8 +1933,10 @@ theorem replyRecvLongCallTakeArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Threa
       · cases h
       · simp only [Except.ok.injEq] at h ⊢
         exact h.symm
-  · exact replyRecvLongTakeArmR_eq epId tid c rid badge grant rf len label executingCore st hLen
-      hSzL hReqOf
+  · rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+      (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
+    exact replyRecvLongTakeArmR_eq epId tid c rid badge grant rf len label executingCore st hLen
+      hSzL hReqOf hTid
 
 /-- The long transferring arm is the specification's path, the replier's frame
 asking for its routed capabilities under the grant right (`hReqOf`). -/
@@ -1910,9 +1946,11 @@ theorem replyRecvLongCapsR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (st : SystemState) (hLen : 5 ≤ len)
     (hSzL : ¬ (longReplyRecvRegs rf st tid len).size > maxMessageRegisters)
     (hReqOf : ∀ stcb, st.getTcb? tid = some stcb →
-      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf)) :
+      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf))
+    (hTid : (st.getTcb? tid).isSome = true) :
     replyRecvLongCapsR epId tid c rid badge grant rf len label executingCore st =
       replyRecvLongRendezvousR epId tid c rid badge grant rf len label executingCore st := by
+  rw [← replyRecvLongRendezvousW_eq_of epId tid c rid badge grant rf len label executingCore st (by omega) hSzL hTid hReqOf]
   unfold replyRecvLongCapsR
   split
   · next hG =>
@@ -1932,6 +1970,8 @@ theorem replyRecvLongCapsR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
         dsimp only
         obtain rfl : ct = ct0 := by
           rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hTc0] at hT; cases hT; rfl
+        rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+        (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
         unfold replyRecvLongRendezvousR
         rw [replyRecvTransferOnCoreR_eq_match]
         rw [replyRecvTransferOnCore_of_no_fault (h := hNoFault) (hA := hAd.popAdmits hT hRO)]
@@ -1946,16 +1986,23 @@ theorem replyRecvLongCapsR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
         · cases h
         · simp only [Except.ok.injEq] at h ⊢
           exact h.symm
-  · exact replyRecvLongCallTakeArmR_eq epId tid c rid badge grant rf len label executingCore st
-      hLen hSzL hReqOf
+  · rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+      (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
+    exact replyRecvLongCallTakeArmR_eq epId tid c rid badge grant rf len label executingCore st
+      hLen hSzL hReqOf hTid
 
 /-- On a faulted caller the long arm is the specification's path. -/
 theorem replyRecvLongFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (rf : SeLe4n.RegisterFile) (len label : Nat) (executingCore : Concurrency.CoreId)
-    (st : SystemState) (hLen : 4 ≤ len) (hF : threadHasPendingFault st c = true) :
+    (st : SystemState) (hLen : 4 ≤ len) (hF : threadHasPendingFault st c = true)
+    (hSzL : ¬ (longReplyRecvRegs rf st tid len).size > maxMessageRegisters)
+    (hTid : (st.getTcb? tid).isSome = true)
+    (hReqOf : ∀ stcb, st.getTcb? tid = some stcb →
+      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf)) :
     replyRecvLongFaultArmR epId tid c rid badge grant rf len label executingCore st =
       replyRecvLongRendezvousR epId tid c rid badge grant rf len label executingCore st := by
+  rw [← replyRecvLongRendezvousW_eq_of epId tid c rid badge grant rf len label executingCore st (by omega) hSzL hTid hReqOf]
   unfold replyRecvLongFaultArmR
   cases hTc0 : st.getTcb? c with
   | none => rfl
@@ -1975,6 +2022,8 @@ theorem replyRecvLongFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
       obtain ⟨hEq, hStg⟩ := replyRecvTransferOnCore_arm_fault_inPlaceLong _ st epId tid c rid
         label rf len badge grant executingCore ct rt ep rp tf hAd hLen hPF hT hRO hE hS hR hEnq hRp
         hStash hRecR
+      rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+        (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
       unfold replyRecvLongRendezvousR
       rw [replyRecvTransferOnCoreR_eq_match]
       rw [hEq]
@@ -2004,6 +2053,8 @@ theorem replyRecvLongFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
             hRp hE hH hS hSC hG
             ((Architecture.RegisterDecode.registerRoutedSyscall_default _).trans hR) hFs
           rw [Architecture.regMessageFrameW_eq, ← TCB.ipcBadgeView_eq_opt]
+          rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+        (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
           unfold replyRecvLongRendezvousR
           rw [replyRecvTransferOnCoreR_eq_match]
           generalize replyRecvTransferOnCore epId tid rid c label
@@ -2019,9 +2070,14 @@ theorem replyRecvLongFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId
 /-- On a faulted caller the Call-take fault arm is the specification's path. -/
 theorem replyRecvLongCallFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
-    (rf : SeLe4n.RegisterFile) (len label : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) (hLen : 4 ≤ len) (hF : threadHasPendingFault st c = true) :
+    (rf : SeLe4n.RegisterFile) (len label : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) (hLen : 4 ≤ len) (hF : threadHasPendingFault st c = true)
+    (hSzL : ¬ (longReplyRecvRegs rf st tid len).size > maxMessageRegisters)
+    (hTid : (st.getTcb? tid).isSome = true)
+    (hReqOf : ∀ stcb, st.getTcb? tid = some stcb →
+      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf)) :
     replyRecvLongCallFaultArmR epId tid c rid badge grant rf len label executingCore st =
       replyRecvLongRendezvousR epId tid c rid badge grant rf len label executingCore st := by
+  rw [← replyRecvLongRendezvousW_eq_of epId tid c rid badge grant rf len label executingCore st (by omega) hSzL hTid hReqOf]
   unfold replyRecvLongCallFaultArmR
   split
   · next hK =>
@@ -2039,6 +2095,8 @@ theorem replyRecvLongCallFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Thre
     have h := replyRecvTransferOnCore_arm_callFaultTakeLong _ _ st epId tid c rid label rf len
       badge grant executingCore ct rp ep tf s sTcb capAddr mi hAd hCA hLen hPF hT hRO hRp hE hH hS
       hSC ((Architecture.RegisterDecode.registerRoutedSyscall_default _).trans hRt) hFs
+    rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+        (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
     unfold replyRecvLongRendezvousR
     rw [replyRecvTransferOnCoreR_eq_match]
     generalize replyRecvTransferOnCore epId tid rid c label
@@ -2048,7 +2106,10 @@ theorem replyRecvLongCallFaultArmR_eq (epId : SeLe4n.ObjId) (tid c : SeLe4n.Thre
     · cases h
     · simp only [Except.ok.injEq] at h ⊢
       exact h.symm
-  · exact replyRecvLongFaultArmR_eq epId tid c rid badge grant rf len label executingCore st hLen hF
+  · rw [replyRecvLongRendezvousW_eq_of (st := st) (tid := tid) (rf := rf) (len := len)
+      (hLen := by omega) (hSzL := hSzL) (hTid := hTid) (hReqOf := hReqOf)]
+    exact replyRecvLongFaultArmR_eq epId tid c rid badge grant rf len label executingCore st hLen hF hSzL hTid
+      hReqOf
 
 /-- **A cut of the reply's words decodes as the words it was cut from**, on
 every word a fault decode reads (`Architecture.decodeFaultReply_congr`): the
@@ -2147,6 +2208,20 @@ theorem endpointReplyRecvLongCheckedArmR_eq_general (ctx : LabelingContext)
       capAddr mi hR
   have hSz4 : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
   rw [hSz4] at hGt
+  have hSzL : ¬ (longReplyRecvRegs rf st tid mi.length).size > maxMessageRegisters := by
+    rw [longReplyRecvRegs_size rf st tid mi.length (by omega)]; omega
+  have hTid : (st.getTcb? tid).isSome = true := by
+    obtain ⟨w, hw⟩ := hRead 0 (by omega)
+    obtain ⟨tcb, ht⟩ := SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr_ok_implies_tcb
+      st tid 0 w hw
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr ht]; rfl
+  have hReqOf : ∀ stcb, st.getTcb? tid = some stcb →
+      replyCapRequest st tid true = frameCapRequestOf st stcb (routedExtraCaps rf) :=
+    fun stcb hS' => by
+      have hReq := replyCapRequest_of_routedReplyLong st tid stcb rf capAddr mi .replyRecv
+        true hS' (hRf stcb hS') (.inr ⟨hR, rfl⟩) hRead
+      simp only [↓reduceIte] at hReq
+      exact hReq
   have hExt : extractMessageRegisters (longReplyRegs st tid rf mi.length)
       { length := mi.length, extraCaps := mi.extraCaps, label := mi.label } =
       (longSendMessage SeLe4n.arm64DefaultLayout rf st tid mi.length none).registers :=
@@ -2202,7 +2277,7 @@ theorem endpointReplyRecvLongCheckedArmR_eq_general (ctx : LabelingContext)
           split
           · next hFlt =>
             rw [replyRecvLongCallFaultArmR_eq epId tid c rid badge grant rf mi.length mi.label
-              executingCore st (by omega) hFlt]
+              executingCore st (by omega) hFlt hSzL hTid hReqOf]
             rfl
           · next hFlt =>
             have hNoFault : threadHasPendingFault st c = false := Bool.eq_false_iff.mpr hFlt
@@ -2230,11 +2305,7 @@ theorem endpointReplyRecvLongCheckedArmR_eq_general (ctx : LabelingContext)
             · have hSzL : ¬ (longReplyRecvRegs rf st tid mi.length).size > maxMessageRegisters := by
                 rw [longReplyRecvRegs_size rf st tid mi.length (by omega)]; omega
               rw [replyRecvLongCapsR_eq epId tid c rid badge grant rf mi.length mi.label executingCore
-                st (by omega) hSzL (fun stcb hS' => by
-                  have hReq := replyCapRequest_of_routedReplyLong st tid stcb rf capAddr mi .replyRecv
-                    true hS' (hRf stcb hS') (.inr ⟨hR, rfl⟩) hRead
-                  simp only [↓reduceIte] at hReq
-                  exact hReq)]
+                st (by omega) hSzL hReqOf hTid]
               rfl
         · rfl
   | _ => rfl

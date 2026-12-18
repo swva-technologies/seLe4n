@@ -1254,6 +1254,14 @@ def nonExecutedTransitionsPlain : List Name :=
   -- the long reply-receive's general arm, the form its checked arm is proven
   -- equal to (`endpointReplyRecvLongCheckedArmR_eq_general`).
   , `SeLe4n.Kernel.endpointReplyRecvLongGeneralR
+  -- The reply-receive's rendezvous as the specification runs it, short and
+  -- long, and the staged steps under it, which the compiled arms' written
+  -- rendezvous are proven equal to (`replyRecvRendezvousW_eq`,
+  -- `replyRecvLongRendezvousW_eq`, `replyRecvAnsweringReplyLegR_stepK`).
+  , `SeLe4n.Kernel.replyRecvRendezvousR
+  , `SeLe4n.Kernel.replyRecvLongRendezvousR
+  , `SeLe4n.Kernel.replyRecvTransferOnCoreS
+  , `SeLe4n.Kernel.endpointReplyRecvAnsweringBodyS
   -- WS-SX SX53.3: the send, call and capability-carrying arms' general forms,
   -- which the compiled arms, written in place for every shape, are proven
   -- equal to (`endpointSendCheckedArmR_eq_general`,

@@ -371,7 +371,8 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
       rw [hRt]; symm
       simp only [show routedExtraCapCount .replyRecv tcb.registerContext = 0 from rfl,
         show syscallExtraCapCount .replyRecv msgInfo.extraCaps = 0 from rfl]
-      rw [replyRecvRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC]
+      rw [replyRecvRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC
+        (replyFrameCounted_of_routedReplyRecv hO hRt)]
       simp only [hO, finish_replyRecvRoutedK finish kRes kLook hR hL hRL,
         finish_operandReply finish kGen kRes kLook hG hR hL hRL]; rfl
     next sid capAddr hRt =>
@@ -411,9 +412,15 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
       rw [hRt]; symm
       simp only [show routedExtraCapCount .replyRecv tcb.registerContext = 0 from rfl,
         show syscallExtraCapCount .replyRecv msgInfo.extraCaps = 0 from rfl]
-      rw [replyRecvLongRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC]
+      have hRq := replyFrameCounted_of_routedReplyRecvLong hO hRt
+      obtain ⟨hGt, hMax, -⟩ :=
+        Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReplyRecvLong st tid _ _ _
+          capAddr msgInfo hRt
+      have hSz4 : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+      rw [replyRecvLongRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC hRq
+        (by omega) hMax]
       simp only [hO, ipcBufferReadMrK_comp (finish _ _),
-        replyRecvRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC,
+        replyRecvRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC hRq,
         finish_replyRecvRoutedK finish kRes kLook hR hL hRL,
         finish_operandReply finish kGen kRes kLook hG hR hL hRL]
       rfl

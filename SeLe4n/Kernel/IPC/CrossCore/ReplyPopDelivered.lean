@@ -253,6 +253,50 @@ theorem replyPopWritten_msg (st : SystemState) (rid : SeLe4n.ReplyId) (c : SeLe4
               exact keepDonatedSchedContextInPlace_msg r ρ μ π st _ s
         · simp only [hT, Bool.false_eq_true, ↓reduceIte]
 
+/-- **The reply-receive's written pop commutes with a message write to any
+thread.** -/
+theorem replyRecvPopWritten_msg (st : SystemState) (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId)
+    (home : CoreId) :
+    replyRecvPopWritten (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) rid c home =
+      (replyRecvPopWritten st rid c home).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
+  unfold replyRecvPopWritten
+  simp only [SystemState.getSchedContext?_mapTcbInPlace, SystemState.getReply?_mapTcbInPlace,
+    recipientAcceptableCode_msg]
+  cases st.getReply? rid with
+  | none => rfl
+  | some rp =>
+    dsimp only
+    rcases rp.next with _ | ⟨_ | s⟩
+    · rfl
+    · rfl
+    dsimp only
+    cases st.getSchedContext? s with
+    | none => rfl
+    | some sc =>
+      dsimp only
+      cases sc.scReply with
+      | none => rfl
+      | some h =>
+        dsimp only
+        by_cases hT : (h.val == rid.val) = true
+        · simp only [hT, ↓reduceIte]
+          cases sc.boundThreadCode with
+          | zero =>
+            dsimp only
+            by_cases hA : recipientAcceptableCode st c = true
+            · simp only [hA, ↓reduceIte]
+              rw [returnUnheldSchedContextInPlace_msg, settleReturnedContext_msg]
+            · simp only [hA, Bool.false_eq_true, ↓reduceIte]
+              rw [severUnheldSchedContextInPlace_msg]
+          | succ k =>
+            dsimp only
+            by_cases hA : recipientAcceptableCode st c = true
+            · simp only [hA, ↓reduceIte]
+              exact popDonationSettledInPlace_msg r ρ μ π st c _ s home
+            · simp only [hA, Bool.false_eq_true, ↓reduceIte]
+              exact keepDonatedSchedContextInPlace_msg r ρ μ π st _ s
+        · simp only [hT, Bool.false_eq_true, ↓reduceIte]
+
 end PopWrittenMsg
 
 section ReplyPopDelivered
@@ -266,10 +310,11 @@ caller included. -/
 @[noinline] def performReplyPopDelivered (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
-    (keepCurrent : Bool := false) : SystemState :=
+    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyRendezvousReady st c server rid
-  let X := (PriorityInheritance.propagatePipChainCrossCore
-    (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1
+  let X := (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
+      else (PriorityInheritance.propagatePipChainCrossCore
+        (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
     (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
 
@@ -279,9 +324,10 @@ revert. -/
 @[noinline] def performReplyPopUnheldDelivered (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
-    (keepCurrent : Bool := false) : SystemState :=
+    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyLegReady st c rid
-  let X := replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core
+  let X := bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
+    else replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
     (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
 

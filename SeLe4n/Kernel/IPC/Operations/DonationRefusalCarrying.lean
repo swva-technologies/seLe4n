@@ -53,7 +53,7 @@ reschedule hook's candidacy reading, taken before the writes. -/
 thread as it was there, and whether it had budget (`markKeyChangeFrom_eq_of`).
 A writer that hands in its keys rather than its pre-state keeps no pre-state
 alive across its stores. -/
-def markKeyChangeOf (t? : Option TCB) (budget : Bool) (post : SystemState)
+noncomputable def markKeyChangeOf (t? : Option TCB) (budget : Bool) (post : SystemState)
     (tid : SeLe4n.ThreadId) : SystemState :=
   match t? with
   | some tcb => markKeyChangeFor (markCandidacyGainFor post tid budget) tid
@@ -74,7 +74,7 @@ section ReplyStackStores
 
 /-- `storeDonationHeadClear`, its refusal (the head is no reply) carrying the
 state handed in: it precedes the store. -/
-def storeDonationHeadClearR : Option SeLe4n.ReplyId → RefusalCarryingStep
+noncomputable def storeDonationHeadClearR : Option SeLe4n.ReplyId → RefusalCarryingStep
   | none, st => .ok st
   | some rid, st =>
     match st.getReply? rid with
@@ -93,7 +93,7 @@ theorem storeDonationHeadClearR_eq (h? : Option SeLe4n.ReplyId) (st : SystemStat
 
 /-- `storeReplyReHead`, its refusal (the frame below is no reply) carrying the
 state handed in: it precedes the store. -/
-def storeReplyReHeadR (scId : SeLe4n.SchedContextId) : Option SeLe4n.ReplyId → RefusalCarryingStep
+noncomputable def storeReplyReHeadR (scId : SeLe4n.SchedContextId) : Option SeLe4n.ReplyId → RefusalCarryingStep
   | none, st => .ok st
   | some rid, st =>
     match st.getReply? rid with
@@ -112,7 +112,7 @@ theorem storeReplyReHeadR_eq (scId : SeLe4n.SchedContextId) (b? : Option SeLe4n.
 
 /-- `storeDonationHeadPop`: the head cleared, then the frame below re-headed;
 the re-head's refusal carries the cleared state. -/
-def storeDonationHeadPopR (scId : SeLe4n.SchedContextId) :
+noncomputable def storeDonationHeadPopR (scId : SeLe4n.SchedContextId) :
     Option (SeLe4n.ReplyId × Reply) → RefusalCarryingStep
   | none, st => .ok st
   | some (rid, r), st =>
@@ -140,7 +140,7 @@ section ContextPops
 /-- `returnDonatedSchedContext` (seL4-MCS's `reply_pop`, the context handed back
 to `originalOwner`): its checks refuse on the state handed in; the thread
 lookups after the stores refuse on the state the stores reached. -/
-def returnDonatedSchedContextR (serverTid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
+noncomputable def returnDonatedSchedContextR (serverTid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (originalOwner : SeLe4n.ThreadId) (newOwner? : Option SeLe4n.ThreadId) :
     RefusalCarryingStep := fun st =>
   match st.getSchedContext? scId with
@@ -192,7 +192,7 @@ theorem returnDonatedSchedContextR_eq (serverTid : SeLe4n.ThreadId)
 
 /-- `returnDonatedSchedContextResolved`: the resolver's refusal precedes every
 write. -/
-def returnDonatedSchedContextResolvedR (serverTid : SeLe4n.ThreadId)
+noncomputable def returnDonatedSchedContextResolvedR (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) : RefusalCarryingStep :=
   fun st =>
     match replyStackOuterCaller? st scId with
@@ -212,7 +212,7 @@ theorem returnDonatedSchedContextResolvedR_eq (serverTid : SeLe4n.ThreadId)
 a context: the head popped off the holder): its checks refuse on the state
 handed in; the holder's lookup and binding guard after the stores refuse on the
 state the stores reached. -/
-def keepDonatedSchedContextR (holder : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
+noncomputable def keepDonatedSchedContextR (holder : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (newOwner? : Option SeLe4n.ThreadId) : RefusalCarryingStep := fun st =>
   match st.getSchedContext? scId with
   | some sc =>
@@ -254,7 +254,7 @@ theorem keepDonatedSchedContextR_eq (holder : SeLe4n.ThreadId) (scId : SeLe4n.Sc
 (`keepDonatedSchedContextResolvedImpl`): in place where `keptPopsInPlace`
 admits it, which never refuses; the resolver, whose refusal precedes every
 write, then the held pop otherwise. -/
-def keepDonatedSchedContextResolvedR (holder : SeLe4n.ThreadId)
+noncomputable def keepDonatedSchedContextResolvedR (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) : RefusalCarryingStep := fun st =>
   if keptPopsInPlace st holder scId then .ok (keepDonatedSchedContextInPlace st holder scId)
   else
@@ -278,7 +278,7 @@ theorem keepDonatedSchedContextResolvedR_eq (holder : SeLe4n.ThreadId)
 /-- `returnUnheldSchedContext` (seL4-MCS's `reply_pop` at a head no thread
 holds, the context handed to `owner`): its checks refuse on the state handed
 in; the owner's lookup after the stores refuses on the state they reached. -/
-def returnUnheldSchedContextR (scId : SeLe4n.SchedContextId) (owner : SeLe4n.ThreadId)
+noncomputable def returnUnheldSchedContextR (scId : SeLe4n.SchedContextId) (owner : SeLe4n.ThreadId)
     (newOwner? : Option SeLe4n.ThreadId) : RefusalCarryingStep := fun st =>
   match st.getSchedContext? scId with
   | some sc =>
@@ -327,7 +327,7 @@ theorem returnUnheldSchedContextR_eq (scId : SeLe4n.SchedContextId) (owner : SeL
 /-- `severUnheldSchedContext` (the head popped off a context no thread holds,
 the caller holding a context of its own): its checks refuse on the state
 handed in; the pop's re-head refuses on the state the stores reached. -/
-def severUnheldSchedContextR (scId : SeLe4n.SchedContextId) : RefusalCarryingStep := fun st =>
+noncomputable def severUnheldSchedContextR (scId : SeLe4n.SchedContextId) : RefusalCarryingStep := fun st =>
   match st.getSchedContext? scId with
   | some sc =>
     if sc.boundThreadCode != 0 then .error (.illegalState, st)
@@ -352,7 +352,7 @@ the reply heads no context; in place where `unheldPopsInPlace` admits it, which
 never refuses; otherwise the resolver, whose refusal precedes every write, then
 the unheld pop settled on `home` where `target` holds no context and the sever
 where it holds one. -/
-def popUnheldReplyHeadR (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId)
+noncomputable def popUnheldReplyHeadR (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId)
     (home : Concurrency.CoreId) : RefusalCarryingStep := fun st =>
   match replyFrameHeadContext? st rid with
   | none => .ok st
