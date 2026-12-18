@@ -65,7 +65,8 @@ heartbeats. -/
 does not run, the after-reply route where it does, on a running caller. -/
 theorem replyRecvRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (length extraCaps label : Nat)
-    (st : SystemState) (hCur : st.scheduler.currentOnCore executingCore = some tid) :
+    (st : SystemState) (hCur : st.scheduler.currentOnCore executingCore = some tid)
+    (hRq : ReplyFrameCounted st tid) :
     replyRecvRoutedArm ctx executingCore tid capWord 0 length extraCaps label st =
       match st.getObject? tid.toObjId with
       | some (.tcb tcb) =>
@@ -145,7 +146,7 @@ theorem replyRecvRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurren
         dsimp only [replyRecvRefusedOnEntryThen]
         rw [if_pos rfl]
         exact replyRecvAfterReplyRoute_routedK ctx executingCore tid capWord tcb false length
-          extraCaps label st gate rid c b g _ hT hR hIs
+          extraCaps label st gate rid c b g _ hT hR hIs (fun _ => hRq) (fun h => by cases h)
     | _ => rfl
 
 end SeLe4n.Kernel

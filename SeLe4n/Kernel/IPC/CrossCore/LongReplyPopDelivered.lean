@@ -53,10 +53,11 @@ the fault answer from the replier's registers and IPC buffer. -/
 @[noinline] def performFaultReplyPopAnswerLong (st : SystemState) (c server : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (replier : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (len : Nat) (keepCurrent : Bool := false) : SystemState :=
+    (rf : SeLe4n.RegisterFile) (len : Nat) (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeFaultReplyRendezvous st c server rid
-  performFaultAnswerLong (PriorityInheritance.propagatePipChainCrossCore
-      (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1
+  performFaultAnswerLong (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
+      else (PriorityInheritance.propagatePipChainCrossCore
+        (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
     c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 replier rf len
 
 /-- **A long fault reply to a caller recording no server, answered**: the reply
@@ -64,9 +65,10 @@ leg with no message, the written pop, then the fault answer. -/
 @[noinline] def performFaultReplyPopUnheldAnswerLong (st : SystemState) (c : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (replier : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (len : Nat) (keepCurrent : Bool := false) : SystemState :=
+    (rf : SeLe4n.RegisterFile) (len : Nat) (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeFaultReplyLeg st c rid
-  performFaultAnswerLong (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core)
+  performFaultAnswerLong (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
+      else replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core)
     c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 replier rf len
 
 /-- **The checked long fault reply, written**: a reply of `len` words, more
@@ -152,10 +154,9 @@ moves nothing, so the same writer answers a reply whose transfer is inert. -/
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
-    (keepCurrent : Bool := false) : SystemState :=
+    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyRendezvousReady st c server rid
-  replyCapsLongTail (PriorityInheritance.propagatePipChainCrossCore
-      (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1
+  replyCapsLongTail (replyCapsHeldPop S1 rid c server keepCurrent core recv)
     c replier rf len badgeWord badged sv sb sroot count rv rb rroot
 
 /-- **A long reply to a caller recording no server that transfers
@@ -166,9 +167,9 @@ the long frame. -/
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability)
-    (keepCurrent : Bool := false) : SystemState :=
+    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeReplyLegReady st c rid
-  replyCapsLongTail (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core)
+  replyCapsLongTail (replyCapsUnheldPop S1 rid c keepCurrent core recv)
     c replier rf len badgeWord badged sv sb sroot count rv rb rroot
 
 /-- **The checked long reply to a caller whose server is recorded, written**:
@@ -235,7 +236,7 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
     propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
   unfold replyTransferCaps
   rw [replyCapRequest_of_routedReplyLong st replier stcb rf capAddr mi sid g hS hRf hR hRead, hTgt]
-  unfold performReplyPopCapsDeliveredLong replyCapsLongTail
+  unfold performReplyPopCapsDeliveredLong replyCapsHeldPop replyCapsLongTail
   exact replyHeldCapsLong_eq_delivered st _ c replier rf mi.length badgeWord badged stcb ct _
     hAX hLen
 
@@ -296,7 +297,7 @@ theorem replyTransferChecked_popUnheldCapsWrittenLong (ctx : LabelingContext) (s
   rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id]
   unfold replyTransferCaps
   rw [replyCapRequest_of_routedReplyLong st replier stcb rf capAddr mi sid g hS hRf hR hRead, hTgt]
-  unfold performReplyPopUnheldCapsDeliveredLong replyCapsLongTail
+  unfold performReplyPopUnheldCapsDeliveredLong replyCapsUnheldPop replyCapsLongTail
   exact replyHeldCapsLong_eq_delivered st _ c replier rf mi.length badgeWord badged stcb ct _
     hAX hLen
 

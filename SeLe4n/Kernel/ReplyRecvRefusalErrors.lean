@@ -546,6 +546,8 @@ theorem endpointReplyRecvAnsweringBodyR_error_notLookup
     cases hq : replyRecvPopDonationR rid prevCaller st1 with
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop] at h
+  dsimp only at h
   rw [hPopR] at h
   dsimp only at h
   refine Or.inr ?_
@@ -806,6 +808,8 @@ theorem replyRecvTransferThenR_refused_error
     cases hq : replyRecvPopDonationR rid prevCaller st1 with
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop] at h
+  dsimp only at h
   rw [hPopR] at h
   dsimp only at h
   have hXo := receiveTransferCaps_eq_done req none target popped
@@ -972,6 +976,10 @@ theorem replyRecvAnsweringReadState?_cnodeSlotsKept {ctx : LabelingContext}
         cases r1 with
         | error e1 => intro hL; cases hL
         | ok sgi =>
+          dsimp only
+          cases hEn : replyRecvEntryPopRefusal? st rid prev with
+          | some e => intro hL; cases hL
+          | none =>
           dsimp only
           cases hP : replyRecvPopDonationR rid prev st1 with
           | error es => intro hL; cases hL
@@ -1159,6 +1167,8 @@ theorem endpointReplyRecvAnsweringBodyThenR_error_notLookup_of_ok
     cases hq : replyRecvPopDonationR rid prevCaller st1 with
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop] at h
+  dsimp only at h
   rw [hPopR] at h
   dsimp only at h
   obtain ⟨epId, hE⟩ := hOk ret? popped hPop

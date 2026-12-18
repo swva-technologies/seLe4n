@@ -27,10 +27,11 @@ the caller's home, the server's priority walk, then the fault answer. -/
     (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (n : Nat)
-    (keepCurrent : Bool := false) : SystemState :=
+    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeFaultReplyRendezvous st c server rid
-  performFaultAnswer (PriorityInheritance.propagatePipChainCrossCore
-      (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1
+  performFaultAnswer (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
+      else (PriorityInheritance.propagatePipChainCrossCore
+        (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
     c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0
 
 /-- **A fault reply to a caller recording no server, answered**: the reply leg
@@ -39,9 +40,10 @@ with no message (`storeFaultReplyLeg`), the written pop, then the fault answer. 
     (rid : SeLe4n.ReplyId) (core : CoreId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (n : Nat)
-    (keepCurrent : Bool := false) : SystemState :=
+    (keepCurrent : Bool := false) (recv : Bool := false) : SystemState :=
   let S1 := storeFaultReplyLeg st c rid
-  performFaultAnswer (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core)
+  performFaultAnswer (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
+      else replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core)
     c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0
 
 /-- **The checked fault reply, written**: a reply to a faulted caller blocked

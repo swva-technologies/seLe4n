@@ -1,3 +1,59 @@
+## v0.37.167 — The reply-receive's reply step is written; its specification rendezvous is spec-only (WS-SX SX53.3)
+
+The reply-receive answers its caller without running the specification's
+reply leg on every compiled path but one: the main arm's rendezvous, short and
+long (`replyRecvRendezvousW`, `replyRecvLongRendezvousW`, replacing the
+`…RendezvousC` copies of the specification), and the after-reply route's
+answering branch (`replyRecvAfterReplyRunW`).
+
+- **The step** (new `ReplyRecvReplyWritten.lean`) runs its checks on the
+  entry state first (`replyRecvReplyStepK`): a caller that is reserved or has
+  no TCB, one not blocked on a reply, one holding no reply object, then the
+  pop's refusal code. It then writes the reply leg and the reply-receive's
+  written pop (`replyRecvPopWritten`, which settles a donation from its holder
+  and leaves the holder for the receive leg) with the answer in place
+  (`replyRecvReplyWritten`, `replyRecvReplyWrittenLong`: the fault answer, the
+  message alone, or the capability transfer then the frame). The receive leg
+  is taken at the code of what the pop returns (`replyRecvPopReturnedCode`,
+  `replyRecvReceiveLegCode`), so no `Option` is built. Each written form is
+  proven equal to the specification form it replaces
+  (`replyRecvAnsweringReplyLegR_stepK`, `…_stepKLong`,
+  `replyRecvRendezvousW_eq`, `replyRecvLongRendezvousW_eq`,
+  `replyRecvAfterReplyRunW_eq`).
+- **Specification order.** The specification's reply leg now refuses the pop
+  on the **entry** state, after the leg's own checks
+  (`replyRecvEntryPopRefusal?`), as seL4 checks before it writes; it used to
+  read the pop's refusal after the leg's writes.
+- **Hypotheses.** The short equations take `layout.msgRegs.size ≤ 4` and
+  `ReplyFrameCounted`, the long ones the replier's TCB and its frame's request
+  count; the routed dispatch derives both from the routing
+  (`replyFrameCounted_of_routedReplyRecv[Long]`).
+- The capability-transferring perform forms take a `recv` flag that selects
+  the reply-receive's pop. They select it out of line (`replyCapsHeldPop`,
+  `replyCapsUnheldPop`) so the transfer's slot offsets still fold.
+
+Now `noncomputable` and listed as non-executed transitions: the specification
+rendezvous (`replyRecvRendezvousR`, `replyRecvLongRendezvousR`), its staged
+body and transfer (`endpointReplyRecvAnsweringBodyS`,
+`replyRecvTransferOnCoreS`), the staged reply leg
+(`replyRecvAnsweringReplyLegR`), the after-reply route's specification form
+(`replyRecvAfterReplyRunWith`), and the refusal-carrying donation steps only
+the old path reached. Retired: `replyRecvAfterReplyRunC` and its `@[csimp]`,
+and three duplicate and two unrooted theorems. The after-reply route's branch
+for a receive that completes a bound notification still runs the
+specification's reply transfer; it is the next change.
+
+Pins (all shrink): census fresh 677 → 606, closure 19 → 18, bignum 6,216
+unchanged; state holds 898 → 890 (498 → 490 entries). Rows **renamed** with
+the same or a lower count: fresh `replyRecvRendezvousC` and
+`replyRecvLongRendezvousC` (5 each) → the `W` forms (5 each). The decode of
+the caller's recorded server (`state - 5`) moves onto `replyRecvReplyWritten`
+and `replyRecvReplyWrittenLong` (1 bignum site each) as two rows leave
+(`replyRecvLongRendezvousC`, `markKeyChangeOf`). One hold row,
+`replyRecvReplyWritten → replyRecvCallTakeReplyInert` (1), takes the place of
+the old rendezvous's IPC-buffer reads (`replyCapRequest`,
+`receiverCapTarget?`), and nine hold rows go.
+
 ## v0.37.166 — Every reply arm writes in place; the reply specification dispatch is spec-only (WS-SX SX53.3)
 
 No reply arm, short or long, falls back to the specification dispatch any

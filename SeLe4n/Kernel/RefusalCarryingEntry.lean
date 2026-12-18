@@ -968,6 +968,8 @@ theorem endpointReplyRecvAnsweringBodyR_stopped {answer : Option Architecture.Fa
     | ok r => rw [hq] at this; cases this; rfl
   have hInvP := replyRecvPopDonation_preserves_objects_invExt rid prevCaller st1 popped ret? hInv1 hPop
   dsimp only at h
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop] at h
+  dsimp only at h
   rw [hPopR] at h
   dsimp only at h
   refine Or.inr ⟨sgi, ret?, popped, rfl, hPop, hInvP, ?_⟩
@@ -1038,6 +1040,8 @@ theorem endpointReplyRecvAnsweringBodyThenR_stopped {answer : Option Architectur
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
   have hInvP := replyRecvPopDonation_preserves_objects_invExt rid prevCaller st1 popped ret? hInv1 hPop
+  dsimp only at h
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop] at h
   dsimp only at h
   rw [hPopR] at h
   dsimp only at h
@@ -1360,6 +1364,8 @@ theorem endpointReplyRecvAnsweringBodyThenR_stoppedState_induct
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
   have hInvP := replyRecvPopDonation_preserves_objects_invExt rid prevCaller st1 popped ret? hInv1 hPop1
+  rw [replyRecvEntryPopRefusal?_none_of_pop hRp hPop1]
+  dsimp only
   rw [hPopR]
   dsimp only
   have h2 := hTrans _ _ _ hInv h1 (hPop _ _ _ _ _ hInv1 hPop1)

@@ -56,6 +56,9 @@ the leg runs and the entry state is handed to the leg alone. -/
   match endpointReplyOnCore tid prevCaller msg executingCore st with
   | (s, .error e) => .error (e, s)
   | (st1, .ok _replySgi) =>
+    match replyRecvEntryPopRefusal? st rid prevCaller with
+    | some e => .error (e, st)
+    | none =>
     match replyRecvPopDonationR rid prevCaller st1 with
     | .error es => .error es
     | .ok (returnedSc?, st1q) =>
@@ -88,6 +91,19 @@ theorem endpointReplyRecvAnsweringBodyR_eq (answer : Option Architecture.FaultRe
       endpointReplyRecvAnsweringBody answer epId tid rid prevCaller msg executingCore
         recordedServer req target st := by
   unfold endpointReplyRecvAnsweringBodyR endpointReplyRecvAnsweringBody
+  cases hL : endpointReplyOnCore tid prevCaller msg executingCore st with
+  | mk st1 r1 =>
+  cases r1 with
+  | error e => rfl
+  | ok sgi =>
+  dsimp only
+  cases hE : replyRecvEntryPopRefusal? st rid prevCaller with
+  | some e =>
+    dsimp only
+    rw [replyRecvPopDonation_leg_refused hL hE]
+    rfl
+  | none =>
+  dsimp only
   simp only [← replyRecvPopDonationR_eq, receiveTransferCaps_eq_done,
     ← replyRecvPostReceiveDonationR_eq]
   repeat' (first | rfl | (split <;> (try (rename_i h; simp only [h, refusalCarrying_mapError_error,

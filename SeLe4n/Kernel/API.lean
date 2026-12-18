@@ -22,6 +22,7 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointSendInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatch
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecv
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecvInvariant
+import SeLe4n.Kernel.IPC.CrossCore.ReplyRecvPopWritten
 import SeLe4n.Kernel.IPC.CrossCore.Fault
 import SeLe4n.Kernel.IPC.CrossCore.NotificationBindDispatch
 -- WS-SM SM6.E: the live per-core suspend (`suspendThreadOnCore`) behind the
@@ -8387,7 +8388,7 @@ theorem endpointReceiveDualWithCapsOnCore_error_state {endpointId : SeLe4n.ObjId
 
 /-- The reply's capability transfer as its result: it never refuses
 (`receiveTransferCaps_ok`). -/
-def receiveTransferCapsDone (req : Option (Capability × Array SeLe4n.CPtr))
+noncomputable def receiveTransferCapsDone (req : Option (Capability × Array SeLe4n.CPtr))
     (ep : Option SeLe4n.ObjId) (tgt : Option (TCB × Option CSpaceAddr)) (st : SystemState) :
     CapTransferSummary × SystemState :=
   match h : receiveTransferCaps req ep tgt st with
@@ -8428,6 +8429,9 @@ before any of its writes, so a refused leg commits no part of the receive. -/
   match endpointReplyOnCore tid prevCaller msg executingCore st with
   | (s, .error e) => .error (e, s)
   | (st1, .ok _replySgi) =>
+    match replyRecvEntryPopRefusal? st rid prevCaller with
+    | some e => .error (e, st)
+    | none =>
     match replyRecvPopDonationR rid prevCaller st1 with
     | .error es => .error es
     | .ok (returnedSc?, st1q) =>
@@ -8470,6 +8474,13 @@ theorem endpointReplyRecvAnsweringBodyThenR_eq (answer : Option Architecture.Fau
     cases r1 with
     | error e => rfl
     | ok sgi =>
+      dsimp only
+      cases hE : replyRecvEntryPopRefusal? st rid prevCaller with
+      | some e =>
+        dsimp only
+        rw [replyRecvPopDonation_leg_refused hL hE]
+        rfl
+      | none =>
       dsimp only
       rw [← replyRecvPopDonationR_eq]
       cases hP : replyRecvPopDonationR rid prevCaller st1 with
@@ -8622,7 +8633,7 @@ stopped in**: the reply leg, the pop, the reply's capability transfer and the
 caller's answer of `endpointReplyRecvAnsweringBodyThenR`, returning the context
 the pop handed back and the state the receive capability is read on.  Out of
 line, so the state it returns is the one value the route holds across it. -/
-@[noinline] def replyRecvAnsweringReplyLegR (answer : Option Architecture.FaultReplyOutcome)
+@[noinline] noncomputable def replyRecvAnsweringReplyLegR (answer : Option Architecture.FaultReplyOutcome)
     (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : Concurrency.CoreId)
     (req : Option (Capability × Array SeLe4n.CPtr)) (target : Option (TCB × Option CSpaceAddr)) :
@@ -8630,6 +8641,9 @@ line, so the state it returns is the one value the route holds across it. -/
   match endpointReplyOnCore tid prevCaller msg executingCore st with
   | (s, .error e) => .error (e, s)
   | (st1, .ok _replySgi) =>
+    match replyRecvEntryPopRefusal? st rid prevCaller with
+    | some e => .error (e, st)
+    | none =>
     match replyRecvPopDonationR rid prevCaller st1 with
     | .error es => .error es
     | .ok (returnedSc?, st1q) =>
@@ -8696,6 +8710,10 @@ theorem endpointReplyRecvAnsweringBodyThenR_split (answer : Option Architecture.
     cases r1 with
     | error e => rfl
     | ok sgi =>
+      dsimp only
+      cases replyRecvEntryPopRefusal? st rid prevCaller with
+      | some e => rfl
+      | none =>
       dsimp only
       cases replyRecvPopDonationR rid prevCaller st1 with
       | error es => rfl
@@ -8969,9 +8987,10 @@ reply, compiled** (WS-SX SX36): `replyRecvAnsweringThenR` with its taint step
 taken through words captured as scalars -- the server's before the reply
 (`wT`), the receive leg's bound notification and sender on the state the
 receive capability is read on (`wN`, `wS`) -- so the step reads no taint map
-(`replyRecvAfterReplyRunR_eq`).  The one compiled form of the after-reply route:
-the routed reply-receive and the general dispatcher both run it. -/
-@[inline] def replyRecvAfterReplyRunWith
+(`replyRecvAfterReplyRunR_eq`).  The specification's form of the after-reply
+route: the compiled route runs its written form (`replyRecvAfterReplyRunW`),
+which runs no specification step. -/
+@[inline] noncomputable def replyRecvAfterReplyRunWith
     (leg : SeLe4n.ObjId → SeLe4n.ThreadId → SeLe4n.ReplyId → Concurrency.CoreId →
       SeLe4n.ThreadId → Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) → RefusalCarrying Unit)
     (ctx : LabelingContext) (gate : SyscallGate)
@@ -9048,10 +9067,9 @@ the routed reply-receive and the general dispatcher both run it. -/
       ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
 
 /-- The after-reply route over the staged receive leg
-(`replyRecvAnsweringReceiveLegS`).  Its compiled copy
-(`replyRecvAfterReplyRunC`, by `replyRecvAfterReplyRunR_eq_runC`) is the same
-route over the written leg, built where the leg's own compiled form is in
-scope: an inlined body keeps the code it was lowered to where it was defined. -/
+(`replyRecvAnsweringReceiveLegS`), as the specification runs it.  The compiled
+route runs its written form (`replyRecvAfterReplyRunW`, by
+`replyRecvAfterReplyRunW_eq`), which takes no specification step. -/
 @[inline] noncomputable def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)

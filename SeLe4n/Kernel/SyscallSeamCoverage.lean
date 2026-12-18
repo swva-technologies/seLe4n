@@ -330,6 +330,8 @@ theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
     cases hq : replyRecvPopDonationR rid prevCaller st1 with
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop] at hB
+  dsimp only at hB
   rw [hPopR] at hB
   rw [hPop]
   dsimp only at hB ⊢
@@ -513,6 +515,8 @@ theorem replyRecvTransferStoppedState_replenishQueueOnCore_ne (epId : SeLe4n.Obj
     cases hq : replyRecvPopDonationR rid prevCaller st1 with
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop] at hB
+  dsimp only at hB
   rw [hPopR] at hB
   rw [hPop] at hne
   dsimp only at hB hne
@@ -620,6 +624,8 @@ theorem replyRecvTransferThenR_refused_confinedToCores
     cases hq : replyRecvPopDonationR rid prevCaller st1 with
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop]
+  dsimp only
   rw [hPopR, hPop]
   dsimp only
   have hXo := receiveTransferCaps_eq_done req none target popped
@@ -691,6 +697,8 @@ theorem replyRecvTransferThenR_refused_replenishQueueOnCore_ne
     cases hq : replyRecvPopDonationR rid prevCaller st1 with
     | error es => rw [hq] at this; cases this
     | ok r => rw [hq] at this; cases this; rfl
+  rw [replyRecvEntryPopRefusal?_none_of_pop hR hPop]
+  dsimp only
   rw [hPopR]
   rw [hPop] at hne
   dsimp only at hne ⊢

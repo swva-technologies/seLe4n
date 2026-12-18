@@ -959,7 +959,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def replyTransferInertW[^
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def frameNamesNoExtraCapsW[^\n]*(\n([ \t][^\n]*)?)*readRegWord tcb\.registerContext SeLe4n\.arm64DefaultLayout\.msgInfoReg >>> 7\)" SeLe4n/Kernel/IPC/DualQueue/SenderMessage.lean'
 run_check "INVARIANT" rg -n '^theorem senderFrameCapRequest_of_noExtraCaps($|[ ({:\[\]])' SeLe4n/Kernel/IPC/DualQueue/SenderMessage.lean
 run_check "INVARIANT" rg -n '^theorem replyCapRequest_of_noCapsW($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/InertCapTransfer.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def replyRecvReplyInertW[^\n]*(\n([ \t][^\n]*)?)*\| some ct => replyTransferInertW st tid ct grant" SeLe4n/Kernel/RefusalCarryingReplyRecv.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def replyRecvReplyInertW[^\n]*(\n([ \t][^\n]*)?)*\| some ct => replyTransferInertW st tid ct grant" SeLe4n/Kernel/ReplyRecvReplyWritten.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def capUnwrapsAt[^\n]*(\n([ \t][^\n]*)?)*\| \.object id, some ep => id == ep" SeLe4n/Kernel/IPC/Operations/CapTransfer.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def capTransferInert[^\n]*(\n([ \t][^\n]*)?)*capUnwrapsAt cap endpointId" SeLe4n/Kernel/IPC/CrossCore/InertCapTransfer.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "def endpointSendCapsCheckedArmR[^\n]*(\n([ \t][^\n]*)?)*sendCapsRendezvousW st epId r rt rf len tid cap executingCore" SeLe4n/Kernel/RefusalCarryingEndpoint.lean'
@@ -4536,7 +4536,7 @@ run_check "INVARIANT" rg -n '^@\[noinline\] def replyRecvLongCallFaultTakeAnswer
 run_negative_check "INVARIANT" rg -n '\breplyRecvLoadReplierRegisters\b' SeLe4n tests Main.lean SeLe4n.lean
 run_negative_check "INVARIANT" rg -n -U '^@\[noinline\] def replyRecv(Long)?Call(Fault)?TakeAnswer\b[^\n]*(\n    [^\n]*)*RegisterFile' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_negative_check "INVARIANT" rg -n -U '^@\[noinline\] def performReplyRecvArmCall(Fault)?Take(Caps)?Legs(Long)?\b[^\n]*(\n    [^\n]*)*RegisterFile' SeLe4n/Kernel/IPC/CrossCore/ReplyRecvCallTakeComposed.lean
-run_check "INVARIANT" rg -n '^@\[noinline\] def replyRecvCallTakeReplyInert($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
+run_check "INVARIANT" rg -n '^@\[noinline\] def replyRecvCallTakeReplyInert($|[ ({:\[\]])' SeLe4n/Kernel/ReplyRecvReplyWritten.lean
 run_check "INVARIANT" rg -n -U '^@\[noinline\] def replyRecvCallTakeAnswer[^\n]*(\n([ \t][^\n]*)?)*\n  \| none => st\n\n' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_check "INVARIANT" rg -n -U '^@\[noinline\] def replyRecvLongCallTakeAnswer[^\n]*(\n([ \t][^\n]*)?)*\n  \| none => st\n\n' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
 run_check "INVARIANT" rg -n -U '^@\[noinline\] def replyRecvCallFaultTakeAnswer[^\n]*(\n([ \t][^\n]*)?)*\n  \| none => st\n\n' SeLe4n/Kernel/RefusalCarryingReplyRecv.lean
@@ -4764,7 +4764,7 @@ run_check "INVARIANT" rg -n -U '^@\[csimp\] theorem endpointReplyRecvAnsweringOn
 # read first, `markKeyChangeOf`).
 run_check "INVARIANT" rg -n '^theorem replyRecvPopDonationR_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyRecv.lean
 run_check "INVARIANT" rg -n '^theorem replyRecvPostReceiveDonationR_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyRecv.lean
-run_check "INVARIANT" rg -n -U '^def replyRecvPopDonationR [^\n]*(\n([ \t][^\n]*)?)*\n              match returnDonatedSchedContextResolvedR holder oldScId target st with\n(\n|[ \t][^\n]*\n)*              match keepDonatedSchedContextResolvedR holder oldScId st with\n(\n|[ \t][^\n]*\n)*        match popUnheldReplyHeadR rid target \(determineTargetCore st target\) st with\n' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyRecv.lean
+run_check "INVARIANT" rg -n -U '^noncomputable def replyRecvPopDonationR [^\n]*(\n([ \t][^\n]*)?)*\n              match returnDonatedSchedContextResolvedR holder oldScId target st with\n(\n|[ \t][^\n]*\n)*              match keepDonatedSchedContextResolvedR holder oldScId st with\n(\n|[ \t][^\n]*\n)*        match popUnheldReplyHeadR rid target \(determineTargetCore st target\) st with\n' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyRecv.lean
 run_check "INVARIANT" rg -n -U '^noncomputable def replyRecvPostReceiveDonationR [^\n]*(\n([ \t][^\n]*)?)*\n            match applyRendezvousCallDonationR tid nextThread st with\n(\n|[ \t][^\n]*\n)*            match applyRendezvousCallDonationR tid nextThread\n                \(replyRecvHolderDeschedule tid holder st\) with\n' SeLe4n/Kernel/IPC/CrossCore/EndpointReplyRecv.lean
 run_check "INVARIANT" rg -n '^theorem storeDonationHeadClearR_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
 run_check "INVARIANT" rg -n '^theorem storeReplyReHeadR_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
@@ -4782,8 +4782,8 @@ run_check "INVARIANT" rg -n '^theorem applyCallDonationOnCoreR_eq($|[ ({:\[\]])'
 run_check "INVARIANT" rg -n '^theorem applyRendezvousCallDonationR_eq($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
 run_check "INVARIANT" rg -n '^theorem markKeyChangeFrom_eq_of($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
 run_negative_check "INVARIANT" rg -n 'markKeyChangeFrom st|callDonationSchedContext\? st' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
-run_check "INVARIANT" rg -n -U '^def keepDonatedSchedContextResolvedR [^\n]*\n[^\n]*\n  if keptPopsInPlace st holder scId then \.ok \(keepDonatedSchedContextInPlace st holder scId\)\n' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
-run_check "INVARIANT" rg -n -U '^def popUnheldReplyHeadR [^\n]*(\n([ \t][^\n]*)?)*\n    if unheldPopsInPlace st scId target then\n' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
+run_check "INVARIANT" rg -n -U '^noncomputable def keepDonatedSchedContextResolvedR [^\n]*\n[^\n]*\n  if keptPopsInPlace st holder scId then \.ok \(keepDonatedSchedContextInPlace st holder scId\)\n' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
+run_check "INVARIANT" rg -n -U '^noncomputable def popUnheldReplyHeadR [^\n]*(\n([ \t][^\n]*)?)*\n    if unheldPopsInPlace st scId target then\n' SeLe4n/Kernel/IPC/Operations/DonationRefusalCarrying.lean
 # The reply-receive's transition, each refusal carrying the state its step stopped in (WS-SX SX34.2):
 # a refused receive reports the nothing-received outcome on the state that step returned (D60's
 # option (b)), and a refused post-receive donation reports it on the state the receive was handed
