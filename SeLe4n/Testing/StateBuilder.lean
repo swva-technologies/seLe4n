@@ -789,6 +789,66 @@ def invokeWithCapAsCurrent (ctx : SeLe4n.Kernel.LabelingContext) (decoded : Sysc
           (SeLe4n.Kernel.routedExtraCapCount decoded.syscallId rf) rf tid core
     (arm (some cap) st1).mapError Prod.fst
 
+/-- **A reply issued through the kernel's reply arm**: thread `tid` made current
+on `core` and its registers set to issue `.reply` with `msg`'s words and
+`label`, then the arm the entry runs once its operand has resolved to a reply
+capability to reply object `rid` (granting as `grant`), through
+`invokeWithCapAsCurrent`.  The caller answered is the one the reply object
+records, as the kernel reads it.  The suites call it where a fixture names the
+reply object rather than placing a capability to it in the replier's CSpace. -/
+def replyWithCapAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (grant : Bool)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) (label : Nat := 0) :
+    Except KernelError (Unit × SystemState) :=
+  invokeWithCapAsCurrent ctx
+    { capAddr := SeLe4n.CPtr.ofNat 0,
+      msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
+      syscallId := .reply, msgRegs := msg.registers }
+    tid core
+    { target := .replyCap rid,
+      rights := AccessRightSet.ofList (if grant then [.write, .grant] else [.write]) } st
+
+/-- `replyWithCapAsCurrentUnder` under the harness's labelling context. -/
+def replyWithCapAsCurrent (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage)
+    (grant : Bool) (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState)
+    (label : Nat := 0) : Except KernelError (Unit × SystemState) :=
+  replyWithCapAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext tid rid msg grant core st label
+
+/-- **A reply through the kernel's arm, read in the specification's shape**:
+`replier` replies to `target` with a reply capability to the reply object
+`target` is linked to (`replyWithCapAsCurrentUnder`), answering the state the
+arm wrote (the pre-state on a refusal) and the reschedule it raised on another
+core.  A reply records a cross-core wake as that core's reschedule flag, so the
+flags are read off a run from a state whose other cores' flags are clear: a
+flag already pending says nothing about this reply. -/
+def replyArmAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext)
+    (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) (grant : Bool := false) :
+    SystemState × Except KernelError
+      (Option (SeLe4n.Kernel.Concurrency.CoreId × SeLe4n.Kernel.Concurrency.SgiKind)) :=
+  let rid : SeLe4n.ReplyId := match st.getTcb? target with
+    | some t => t.replyObject.getD ⟨0⟩
+    | none => ⟨0⟩
+  match replyWithCapAsCurrentUnder ctx replier rid msg grant core st with
+  | .error e => (st, .error e)
+  | .ok ((), s) =>
+    let cleared := SeLe4n.Kernel.Concurrency.allCores.foldl
+      (fun sc c => if c == core then sc else sc.setReschedulePendingOnCore c false) st.scheduler
+    let raised := match replyWithCapAsCurrentUnder ctx replier rid msg grant core
+        { st with scheduler := cleared } with
+      | .ok ((), s') => (SeLe4n.Kernel.Concurrency.allCores.find? (fun c =>
+          c != core && s'.scheduler.reschedulePendingOnCore c)).map
+          (fun c => (c, SeLe4n.Kernel.Concurrency.SgiKind.reschedule))
+      | .error _ => none
+    (s, .ok raised)
+
+/-- `replyArmAsCurrentUnder` under the harness's labelling context. -/
+def replyArmAsCurrent (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) (grant : Bool := false) :
+    SystemState × Except KernelError
+      (Option (SeLe4n.Kernel.Concurrency.CoreId × SeLe4n.Kernel.Concurrency.SgiKind)) :=
+  replyArmAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext replier target msg core st grant
+
 /-- **Seed the object-id ranges so the next carve draws `id`** (WS-SX SX53.1,
 D87): one range `[0, bound)`, which holds every fixture untyped's id, whose
 only free id is `id`, when no object holds it.  A retype draws its ids from the

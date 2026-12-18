@@ -1215,40 +1215,59 @@ private def liveReceiveAsFrozen (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadI
                            pendingMessage := SeLe4n.Testing.receivedMessage? post receiver }))
       | _, _ => .ok (taken, post)
 
-/-- **The live `.reply` spine, in the shape `liveWithTaint` consumes.**
+/-- **The kernel's `.reply`, read in the frozen surface's representation**, in the
+shape `liveWithTaint` consumes.
 
-`endpointReplyCrossCoreDispatch` is what the live `.reply` arm routes through
-(`replyTransferOnCoreChecked` → `replyTransferOnCore` → this), and it answers
-`SystemState × Except _ (Option (CoreId × SgiKind))` because the runtime needs the
-cross-core poke.  The frozen surface models no per-core scheduler, so the SGI is
-discarded and the state compared; on a fixture whose threads are unpinned every
+The kernel's reply arm runs as the replier, current on the boot core with its
+registers set to issue the reply (`replyArmAsCurrent`), and delivers into the
+answered caller's saved frame.  The frozen surface models neither the issuing
+thread's registers nor a per-core current thread, and records a delivered message
+as the caller's `pendingMessage` (the single-core specification's representation,
+which the frozen stack mirrors until it runs the kernel's own arms, WS-FZ).  So
+the live post-state is compared with the replier's frame and the boot core's
+current thread as they were, and the caller's frame restored with the message it
+received recorded where the frozen side records it, as `liveReceiveAsFrozen`
+does for a receive.  A reply carries no badge (the caller's `x0` reads 0), so
+where the frame shows none the recorded message keeps the badge field the
+replier's message had, which is the representation the frozen side records.  Nothing else is adjusted: a disagreement anywhere else is a
+disagreement.  On a fixture whose threads are unpinned every
 `determineTargetCore` answers `bootCoreId`, so the per-core writes land where
 `frozenStateAgrees` reads them.
 
 The **superseded** single-core composite `endpointReplyWithDonation` is
 deliberately not used here (PR #895 review round 22): it has no production caller
-and its bare reply leg refuses a delegated reply-cap holder, which the live spine
-and the frozen mirror both accept. -/
+and its bare reply leg refuses a delegated reply-cap holder, which the kernel's
+arm and the frozen mirror both accept. -/
 private def liveReplySpine (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (st : SystemState) : Except KernelError (Unit × SystemState) :=
-  match SeLe4n.Kernel.endpointReplyCrossCoreDispatch replier target msg bootCoreId st with
-  | (st', .ok _) => .ok ((), st')
+  match SeLe4n.Testing.replyArmAsCurrent replier target msg bootCoreId st with
   | (_, .error e) => .error e
+  | (post, .ok _) =>
+    let post1 := { post with scheduler :=
+      post.scheduler.setCurrentOnCore bootCoreId (st.scheduler.currentOnCore bootCoreId) }
+    let post2 := match st.getTcb? replier, post1.getTcb? replier with
+      | some pre, some r =>
+          post1.withObjectStored replier.toObjId (.tcb { r with registerContext := pre.registerContext })
+      | _, _ => post1
+    let post3 := match st.getTcb? target, post2.getTcb? target with
+      | some pre, some t =>
+          post2.withObjectStored target.toObjId
+            (.tcb { t with registerContext := pre.registerContext,
+                           pendingMessage := (SeLe4n.Testing.receivedMessage? post target).map
+                             fun m => { m with badge := if m.badge.isNone then msg.badge else m.badge } })
+      | _, _ => post2
+    .ok ((), post3)
 
-/-- **The live reply LEG, in the same shape** — and the sweep the round-22 finding
-owed its sibling.
-
-The review named the operation-level claim; the leg claim one table above asked
-the identical question and had the identical answer wrong.  `frozenEndpointReply`
-mirrors `endpointReplyOnCore`, whose `_replier` parameter is unused, and *not* the
-bare `endpointReply`, which keeps the `replier == expected` gate the cross-core
-spelling dropped.  Both claims were latent for the same reason — every fixture
-here made the replier the recorded server, where the two coincide. -/
+/-- **The live reply LEG, in the same shape.**  The kernel's arm runs the leg
+and the donation pop as one step, so the leg's own state is not observable; on
+the fixtures that use this name the answered frame heads no context, so the pop
+is the identity and the arm's state is the leg's (`frozenEndpointReply` mirrors
+`endpointReplyOnCore`, whose `_replier` parameter is unused, and not the bare
+`endpointReply`, which keeps the `replier == expected` gate the cross-core
+spelling dropped). -/
 private def liveReplyLeg (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (st : SystemState) : Except KernelError (Unit × SystemState) :=
-  match SeLe4n.Kernel.endpointReplyOnCore replier target msg bootCoreId st with
-  | (st', .ok _) => .ok ((), st')
-  | (_, .error e) => .error e
+  liveReplySpine replier target msg st
 
 /-- FO-026: the signal, against the live entry the `.notificationSignal` arm
 runs.  A notification with no ordinary waiter and a bound TCB parked on an

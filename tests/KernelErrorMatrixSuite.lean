@@ -296,28 +296,6 @@ private def row_ipcMessageTooLarge : KernelErrorRejection :=
       runUnit (endpointReply (ThreadId.ofNat 1) (ThreadId.ofNat 2)
         oversized (default : SystemState)) }
 
-/-- Row: the reply leg a reply-and-receive runs on its core
-(`endpointReplyOnCore`, compiled through `endpointReplyOnCoreChecked`) rejects a
-reply exceeding maxMessageRegisters with `.ipcMessageTooLarge`, before it looks
-at the caller.
-
-(This row replaced one for `.ipcMessageTooManyCaps`: a message holds no
-capabilities — a sender's extra capabilities are addresses in its frame,
-looked up at the rendezvous — so no reply path can carry too many, and that
-code is now raised nowhere.  It stays allocated in the syscall ABI.) -/
-private def row_ipcMessageTooLarge_replyRecv : KernelErrorRejection :=
-  { syscall       := "endpointReplyRecv"
-    expectedError := .ipcMessageTooLarge
-    scenarioTag   := "AN11A.2.ipcMessageTooLarge.replyRecv_over_max"
-    scenarioDesc  := "the reply leg of endpointReplyRecv rejects a reply whose register" ++
-                     " count exceeds maxMessageRegisters (120)"
-    runScenario   := fun _ =>
-      let oversized : IpcMessage :=
-        { registers := Array.replicate (maxMessageRegisters + 1) (rv 0)
-          badge := none }
-      runUnit (SeLe4n.Kernel.endpointReplyOnCore (ThreadId.ofNat 1) (ThreadId.ofNat 2)
-        oversized SeLe4n.Kernel.Concurrency.bootCoreId (default : SystemState)).2 }
-
 /-- Row: `syscallEntryChecked`, under the harness deployment labeling the
 guard admits, rejects an empty current-thread slot on the executing core with
 `.illegalState`.  The default state has no current thread on any core. -/
@@ -949,7 +927,6 @@ def errorMatrix : List KernelErrorRejection :=
     row_rangeError_period_over_max,
     row_invalidRegister,
     row_ipcMessageTooLarge,
-    row_ipcMessageTooLarge_replyRecv,
     row_illegalState_no_current,
     row_policyDenied_insecure_default,
     row_nullCapability_mint,

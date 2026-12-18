@@ -366,7 +366,7 @@ restart it with the frame the handler chose, or leave it inactive.
 An abandoned thread is descheduled where it is placed (`faultAbandonCore`), not
 on the replier's core: the reply chain woke it onto its home core, and the
 handler may be running anywhere. -/
-def faultReplyApplyOnCore (st : SystemState) (faulted : SeLe4n.ThreadId)
+noncomputable def faultReplyApplyOnCore (st : SystemState) (faulted : SeLe4n.ThreadId)
     (outcome : FaultReplyOutcome) : SystemState :=
   match outcome with
   | .restart frame => applyFaultRestart st faulted frame
@@ -408,7 +408,7 @@ authorisation; the dispatch arm is the one that has it.
 Fails `.illegalState` for a thread carrying no fault: that is the *ordinary*
 reply's business, and answering it here would let a handler rewrite a
 non-faulted thread's program counter. -/
-def faultReplyOnCore (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
+noncomputable def faultReplyOnCore (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (executingCore : CoreId) (st : SystemState)
     (keepCurrent : Bool := false) :
     SystemState × Except KernelError (FaultReplyOutcome × Option (CoreId × SgiKind)) :=
@@ -713,7 +713,7 @@ reads the caller's fault record off the pre-state, runs the reply leg with the
 empty message this branch delivers, and ends with `faultReplyApplyOnCore` in
 place of the delivered-message staging, the receive leg and the donation return
 running between unchanged. -/
-def replyTransferOnCore (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
+noncomputable def replyTransferOnCore (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (executingCore : CoreId)
     (st : SystemState) (keepCurrent : Bool := false) :
     Except KernelError (Unit × SystemState) :=
@@ -1040,7 +1040,7 @@ theorem faultDeliverOnCoreChecked_delivered_flows (ctx : LabelingContext)
 faulted thread is placed on on an abandon
 (`faultAbandonOnCore … (faultAbandonCore st faulted)`), read off the state the
 apply runs on — the dispatch's post-state, exactly as the apply reads it. -/
-def faultReplyApplyCores (st : SystemState) (faulted : SeLe4n.ThreadId)
+noncomputable def faultReplyApplyCores (st : SystemState) (faulted : SeLe4n.ThreadId)
     (outcome : FaultReplyOutcome) : List CoreId :=
   match outcome with
   | .restart _ => []
@@ -1050,7 +1050,7 @@ def faultReplyApplyCores (st : SystemState) (faulted : SeLe4n.ThreadId)
 own set at the empty message, then the outcome's at the dispatch's post-state,
 where the apply runs.  Mirrors `faultReplyOnCore` clause for clause, so every arm on
 which the seam commits nothing returns `[]`. -/
-def faultReplyWriteSet (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
+noncomputable def faultReplyWriteSet (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (executingCore : CoreId) (st : SystemState) :
     List CoreId :=
   match st.getTcb? faulted with
@@ -1069,7 +1069,7 @@ def faultReplyWriteSet (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
 /-- **WS-RR RR8.12 Cut C3a**: the cores the live `.reply` arm may write — the seam's
 own branch, clause for clause: the fault reply's set on a faulted caller, the
 dispatch's at the delivered message otherwise. -/
-def replyTransferWriteSet (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
+noncomputable def replyTransferWriteSet (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (executingCore : CoreId)
     (st : SystemState) : List CoreId :=
   if threadHasPendingFault st callerTid then
@@ -1082,7 +1082,7 @@ the dispatch's, at the message the branch hands it.  Neither the staging nor the
 outcome touches a replenish queue
 (`replyTransferOnCore_replenishQueueOnCore_of_dispatch`), so the arm's replenish
 story is the dispatch's. -/
-def replyTransferReplenishCores (replier callerTid : SeLe4n.ThreadId) (msg : IpcMessage)
+noncomputable def replyTransferReplenishCores (replier callerTid : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : CoreId) (st : SystemState) : List CoreId :=
   if threadHasPendingFault st callerTid then
     endpointReplyDispatchReplenishCores replier callerTid IpcMessage.empty executingCore st
@@ -1097,7 +1097,7 @@ segments); on a faulted one it is the dispatch's footprint at the empty message
 plus, on an abandon, the faulted thread's home-core run-queue write lock.  Every
 core is derived, nothing is a parameter, and the branch is the seam's own
 predicate `threadHasPendingFault`. -/
-def schedLockSet_replyTransferOnCore (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
+noncomputable def schedLockSet_replyTransferOnCore (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (executingCore : CoreId)
     (st : SystemState) : List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (replyTransferWriteSet replier callerTid mi regs msg executingCore st)

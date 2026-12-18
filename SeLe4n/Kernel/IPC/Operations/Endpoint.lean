@@ -1115,7 +1115,7 @@ def storeTcbIpcStateAndMessage_fromTcb (st : SystemState) (tid : SeLe4n.ThreadId
 is one store, `.ok` by definition (`storeObject_isOk`), so a step that writes
 the thread and goes on reads its state here
 (`storeTcbIpcStateAndMessage_fromTcb_eq_state`). -/
-def storeTcbIpcStateAndMessageState (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def storeTcbIpcStateAndMessageState (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (ipcState : ThreadIpcState) (msg : Option IpcMessage) : SystemState :=
   st.withObjectStored tid.toObjId (.tcb (TCB.setIpcState { tcb with pendingMessage := msg } ipcState))
 
@@ -7002,7 +7002,7 @@ def removeCallerReplyFrame (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
 given, and the consume is the pure teardown `consumeCallerReplyLink`.  So a
 step that runs the removal after a write reads its state here and holds nothing
 for an error arm (`removeCallerReplyFrame_eq_state`). -/
-def removeCallerReplyFrameState (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+noncomputable def removeCallerReplyFrameState (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (st : SystemState) : SystemState :=
   (cutReplyFrameOutOrSelf st rid).consumeCallerReplyLink caller rid
 

@@ -345,7 +345,7 @@ private def bCheckReplyPopHeld : Bool :=
                            callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     bScAt 64 (some server) (some rid), bScAt 65 (some caller) none]
   let msg : IpcMessage := { registers := #[SeLe4n.RegValue.ofNat 7], badge := none }
-  match SeLe4n.Kernel.endpointReplyCrossCoreDispatch server caller msg bootCoreId st with
+  match SeLe4n.Testing.replyArmAsCurrent server caller msg bootCoreId st with
   | (st', .ok _) =>
     bBinding st' caller == some own && bBoundTo st' 64 == some server &&
       bBinding st' server == some lent && bHeadOf st' 64 == none &&

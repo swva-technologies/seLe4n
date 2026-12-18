@@ -4662,7 +4662,7 @@ private def runLiveCrossCoreArmChecks : IO Unit := do
   -- (c) The composed replyRecv: its write set leads with the reply target's
   -- home core, and the receive leg is read at the *intermediate* state.
   assertBool "the reply leg really succeeds here (a blocked-on-reply caller on core 3)"
-    (match (SeLe4n.Kernel.endpointReplyOnCore remoteHomedThread replyBlockedCaller
+    (match (SeLe4n.Testing.replyArmAsCurrent remoteHomedThread replyBlockedCaller
         replyRecvMsg c0 replyRecvState).2 with
      | .ok _ => decide (SeLe4n.Kernel.determineTargetCore replyRecvState replyBlockedCaller = c3)
      | .error _ => false)

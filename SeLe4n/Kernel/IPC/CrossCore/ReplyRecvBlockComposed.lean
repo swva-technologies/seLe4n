@@ -326,7 +326,7 @@ faulted caller's answer first, as the composite now runs it (WS-SX SX32, seL4's
 `doReplyTransfer` before `handleRecv`); an ordinary answer stages a register
 frame, which the fast forms write last (`replyRecvStageLast`), the two orders
 being equal there (`endpointReplyRecvAnsweringOnCore_answerFirst_at`). -/
-@[inline] def replyRecvFaultFirst (answer : Option Architecture.FaultReplyOutcome) (Y : SystemState)
+@[inline] noncomputable def replyRecvFaultFirst (answer : Option Architecture.FaultReplyOutcome) (Y : SystemState)
     (c : SeLe4n.ThreadId) : SystemState :=
   match answer with
   | none => Y

@@ -120,7 +120,7 @@ itself never touches a `cpuAffinity`
 (`returnDonatedSchedContext_getTcb?_placement_eq`), so a pre-state reading is
 the post-state's.  The purge's core is the context's own release link, which
 the return keeps (`returnDonatedSchedContext_purgeReplenishCores`). -/
-def applyReplyDonationOnCore (st : SystemState) (rid : SeLe4n.ReplyId)
+noncomputable def applyReplyDonationOnCore (st : SystemState) (rid : SeLe4n.ReplyId)
     (targetVtid : SeLe4n.ValidThreadId)
     (ownerHome : CoreId) (keepCurrent : Bool := false) (executingCore : CoreId := bootCoreId) :
     Except KernelError SystemState :=
@@ -185,7 +185,7 @@ whose pop resolves the same trigger at the same state
 home (`determineTargetCore`), as the dispatch passes it; `_of_head` is the
 expanded form the `.replyRecv` coverage consumes.  Declared here, beside the resolvers and below both
 askers, because a shared answer must be reachable from every asker. -/
-def replyDonationReturnReplenishCores (st : SystemState) (rid : SeLe4n.ReplyId)
+noncomputable def replyDonationReturnReplenishCores (st : SystemState) (rid : SeLe4n.ReplyId)
     (target : SeLe4n.ThreadId) : List CoreId :=
   match replyFrameHeadHolder? st rid with
   | some (scId, _) => SchedContextOps.purgeReplenishCores st scId ++
@@ -238,7 +238,7 @@ Relocated to production at **WS-RR RR8.12 Cut C3a**, beside the two home resolve
 it sits with, so the production `.reply` write set can read it; its confinement
 theorem `applyReplyDonationOnCore_confinedToCores` is in the production
 `SlotConfinement/Legs.lean` since WS-LS LS2.3. -/
-def replyDonationDescheduleCores (st : SystemState) (rid : SeLe4n.ReplyId) : List CoreId :=
+noncomputable def replyDonationDescheduleCores (st : SystemState) (rid : SeLe4n.ReplyId) : List CoreId :=
   match replyFrameHeadHolder? st rid with
   | none => []
   | some (_, holder) => descheduleAtPlacementCores st holder
@@ -892,7 +892,7 @@ PIP **reversion** on top; the live `.reply` dispatch arm
 A direct below-API caller of `endpointReplyOnCore` now gets single-use reply
 semantics by construction — the Reply object is freed the moment the reply is
 delivered, so it can be re-linked or cleaned up immediately. -/
-def endpointReplyCrossCoreDispatch
+noncomputable def endpointReplyCrossCoreDispatch
     (replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : CoreId) (st : SystemState) (keepCurrent : Bool := false) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
@@ -1031,7 +1031,7 @@ composed with `endpointReplyCrossCoreDispatch`.  Mirrors the single-core checked
 (`securityFlowsTo replierLabel targetLabel`, rejecting with `.flowDenied` on a
 disallowed flow — the reply may flow information from the replier's domain to the
 caller's), then runs the full cross-core dispatch. -/
-def endpointReplyCrossCoreDispatchChecked
+noncomputable def endpointReplyCrossCoreDispatchChecked
     (ctx : LabelingContext) (replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st : SystemState) (keepCurrent : Bool := false) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
@@ -1217,7 +1217,7 @@ Relocated to production at **WS-RR RR8.12 Cut C3a**, beside the dispatch it mirr
 so the scheduler-domain footprint `schedLockSet_endpointReplyOnCore` can read it; its
 confinement theorem is in the production `SlotConfinement/IpcArms.lean` since
 WS-LS LS2.3. -/
-def endpointReplyDispatchWriteSet (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
+noncomputable def endpointReplyDispatchWriteSet (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : CoreId) (st : SystemState) : List CoreId :=
   match endpointReplyOnCore replier target msg executingCore st with
   | (_, .error _) => []
@@ -1289,7 +1289,7 @@ on the frame at the state the pop runs on, and reading it at the pre-state would
 be a footprint/transition asymmetry.  Re-running the leg is what makes this footprint's
 resolution and the transition's one computation, which is the discipline Cut C2
 set for `.replyRecv`. -/
-def endpointReplyDispatchReplenishCores (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
+noncomputable def endpointReplyDispatchReplenishCores (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : CoreId) (st : SystemState) : List CoreId :=
   match endpointReplyOnCore replier target msg executingCore st with
   | (_, .error _) => []
@@ -1418,7 +1418,7 @@ replier's own core — so the parametric member is a sound over-declaration this
 derived form drops.  What the parametric shape declares *correctly* — the
 donation-return footprint at the resolved cores — this one covers
 (`…_covers_donation`), and that is the relation the RR2.10 lemmas rest on. -/
-def schedLockSet_endpointReplyOnCore (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
+noncomputable def schedLockSet_endpointReplyOnCore (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
     (executingCore : CoreId) (st : SystemState) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores (endpointReplyDispatchWriteSet replier target msg executingCore st)

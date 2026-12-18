@@ -290,6 +290,7 @@ private def stBase : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject epId (.endpoint {})
     |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
+    |>.withObject wrongTid.toObjId (.tcb (mkTcb 604 40 none .ready))
     |>.withObject clientLocalTid.toObjId (.tcb (mkReplyClient 602 none replyLocal711))
     |>.withObject clientRemoteTid.toObjId (.tcb (mkReplyClient 603 (some core1) replyRemote712))
     |>.withObject replyLocal711.toObjId
@@ -299,6 +300,10 @@ private def stBase : SystemState :=
     |>.withRunnable [serverTid]
     |>.build)
 
+/-- A reply object recording the client as its caller, which the client does not
+hold. -/
+private def replyOrphan713 : SeLe4n.ReplyId := ⟨713⟩
+
 /-- A client blocked on a reply that records no reply object: a malformed state,
 which the reply leg refuses with `illegalState`. -/
 private def stNoReplyObject : SystemState :=
@@ -307,15 +312,38 @@ private def stNoReplyObject : SystemState :=
     |>.withObject serverTid.toObjId (.tcb (mkTcb 601 50 none .ready))
     |>.withObject clientLocalTid.toObjId
         (.tcb (mkTcb 602 30 none (.blockedOnReply epId (some serverTid))))
+    |>.withObject replyOrphan713.toObjId
+        (.reply { replyId := replyOrphan713,
+                  callerCode := SeLe4n.ThreadId.linkCode (some clientLocalTid) })
     |>.withRunnable [serverTid]
     |>.build)
 
-/-- The optional SGI surfaced by a cross-core reply (`none` on a kernel error). -/
+/-- **A reply through the kernel's reply arm**: `replier` replies to `target`
+with a reply capability to the reply object `target` holds
+(`replyWithCapAsCurrent`), the answer read as the specification's pair: the
+state the reply wrote and its outcome, the state it was handed on a refusal.
+The kernel authorizes a reply by the reply capability, as seL4 does, and
+answers the caller the reply object records. -/
+private def replyArm (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (ec : CoreId)
+    (st : SystemState) : SystemState × Except KernelError Unit :=
+  let rid : SeLe4n.ReplyId := match st.getTcb? target with
+    | some t => t.replyObject.getD ⟨0⟩
+    | none => ⟨0⟩
+  match SeLe4n.Testing.replyWithCapAsCurrent replier rid msg false ec st with
+  | .ok ((), s) => (s, .ok ())
+  | .error e => (st, .error e)
+
+/-- The reschedule a cross-core reply raises on another core (`none` on a kernel
+error or a local wake): the core whose reschedule flag the reply set, the
+kernel's record of the SGI it sends. -/
 private def replySgi (replier target : SeLe4n.ThreadId) (st : SystemState) (ec : CoreId) :
     Option (CoreId × SgiKind) :=
-  match (endpointReplyOnCore replier target replyMsg ec st).2 with
-  | .ok sgi => sgi
-  | .error _ => none
+  match replyArm replier target replyMsg ec st with
+  | (s, .ok ()) =>
+      (Concurrency.allCores.find? (fun c => c != ec &&
+        s.scheduler.reschedulePendingOnCore c && !st.scheduler.reschedulePendingOnCore c)).map
+        (fun c => (c, SgiKind.reschedule))
+  | (_, .error _) => none
 
 private def runLockSetChecks : IO Unit := do
   IO.println "--- §3.1 SM6.C.1/.6 lock-set footprint + caller-TCB write lock ---"
@@ -364,14 +392,14 @@ private def runLockSetChecks : IO Unit := do
 
 private def runDeliveryChecks : IO Unit := do
   IO.println "--- §3.2 SM6.C.4 reply payload delivery to the right TCB ---"
-  let (st', res) := endpointReplyOnCore serverTid clientLocalTid replyMsg bootCoreId stBase
+  let (st', res) := replyArm serverTid clientLocalTid replyMsg bootCoreId stBase
   -- The reply succeeds (the server is the authorised replier).
   assertBool "authorised reply succeeds (no error)"
     (match res with | .ok _ => true | .error _ => false)
   -- The caller is delivered the reply message and made ready.
   assertBool "reply delivers the payload to the caller (.ready + the reply registers)"
     (match st'.getTcb? clientLocalTid with
-     | some t => decide (t.ipcState = .ready ∧ t.pendingMessage = some replyMsg)
+     | some t => decide (t.ipcState = .ready) && deliveredInRegisters st' clientLocalTid replyMsg
      | none => false)
   -- No OTHER thread receives the payload (the server's pendingMessage is unchanged).
   assertBool "the replier (server) does not receive the payload"
@@ -390,7 +418,7 @@ private def runWakeChecks : IO Unit := do
      | some (tgt, kind) => decide (tgt = core1 ∧ kind = SgiKind.reschedule)
      | none => false)
   -- The woken remote caller is enqueued on core 1's run queue (its home core).
-  let (st', _) := endpointReplyOnCore serverTid clientRemoteTid replyMsg bootCoreId stBase
+  let (st', _) := replyArm serverTid clientRemoteTid replyMsg bootCoreId stBase
   assertBool "the woken remote caller is enqueued on core 1 (its home core)"
     ((st'.queuedOn core1 clientRemoteTid))
   assertBool "the boot core's run queue is untouched by the remote wake"
@@ -399,9 +427,9 @@ private def runWakeChecks : IO Unit := do
 private def runReplayChecks : IO Unit := do
   IO.println "--- §3.4 SM6.C.7 reply-replay barrier + confused-deputy rejection ---"
   -- A delivered reply leaves the caller `.ready`; a SECOND reply (replay) fails closed.
-  let (post, _) := endpointReplyOnCore serverTid clientLocalTid replyMsg bootCoreId stBase
+  let (post, _) := replyArm serverTid clientLocalTid replyMsg bootCoreId stBase
   assertBool "a replayed reply to a now-ready caller fails with replyCapInvalid"
-    (match (endpointReplyOnCore serverTid clientLocalTid replyMsg2 bootCoreId post).2 with
+    (match (replyArm serverTid clientLocalTid replyMsg2 bootCoreId post).2 with
      | .error .replyCapInvalid => true | _ => false)
   -- PR #822 review 6J-lYm: a replier that is NOT the originally-recorded server — a holder
   -- of a copied/minted (delegated) reply cap — now SUCCEEDS.  Authority is the reply
@@ -410,19 +438,22 @@ private def runReplayChecks : IO Unit := do
   -- is the cap (only a holder reaches this primitive); replay is the `.blockedOnReply`
   -- barrier (verified above) — a consumed reply leaves the caller `.ready`.
   assertBool "a delegated replier (copied reply-cap holder) succeeds (cap-based authority)"
-    (match (endpointReplyOnCore wrongTid clientLocalTid replyMsg bootCoreId stBase).2 with
+    (match (replyArm wrongTid clientLocalTid replyMsg bootCoreId stBase).2 with
      | .ok _ => true | _ => false)
   -- A reply to a thread NOT in blockedOnReply state (the server itself) is rejected.
   assertBool "a reply to a non-blockedOnReply target is rejected"
-    (match (endpointReplyOnCore serverTid serverTid replyMsg bootCoreId stBase).2 with
+    (match (replyArm serverTid serverTid replyMsg bootCoreId stBase).2 with
      | .error .replyCapInvalid => true | _ => false)
-  -- A reply to an absent object fails with objectNotFound.
-  assertBool "a reply to an absent target fails with objectNotFound"
-    (match (endpointReplyOnCore serverTid ⟨9999⟩ replyMsg bootCoreId stBase).2 with
-     | .error .objectNotFound => true | _ => false)
+  -- A reply on a reply object the store does not hold is refused: the capability
+  -- names no reply, so it answers no caller (`endpointReplyArmOnR`).
+  assertBool "a reply on an absent reply object fails with replyCapInvalid"
+    (match SeLe4n.Testing.replyWithCapAsCurrent serverTid ⟨9999⟩ replyMsg false bootCoreId
+        stBase with
+     | .error .replyCapInvalid => true | _ => false)
   -- A caller blocked on a reply that holds no reply object is refused.
   assertBool "a caller blocked on a reply with no reply object is refused (illegalState)"
-    (match (endpointReplyOnCore serverTid clientLocalTid replyMsg bootCoreId stNoReplyObject).2 with
+    (match SeLe4n.Testing.replyWithCapAsCurrent serverTid replyOrphan713 replyMsg false
+        bootCoreId stNoReplyObject with
      | .error .illegalState => true | _ => false)
 
 private def replyId707 : SeLe4n.ReplyId := ⟨707⟩
@@ -448,10 +479,10 @@ private def runConsumeChecks : IO Unit := do
   IO.println "--- §3.8 PR #827 #3 reply-fold: the in-transition single-use consume ---"
   -- A reply to a LINKED caller tears down both halves of the caller↔Reply link
   -- atomically with the delivery (formerly the separate dispatch-step consume).
-  let (post, res) := endpointReplyOnCore serverTid clientLocalTid replyMsg bootCoreId stLinked
+  let (post, res) := replyArm serverTid clientLocalTid replyMsg bootCoreId stLinked
   assertBool "linked reply delivers (payload + .ready)"
     (match res, post.getTcb? clientLocalTid with
-     | .ok _, some t => decide (t.ipcState = .ready ∧ t.pendingMessage = some replyMsg)
+     | .ok _, some t => decide (t.ipcState = .ready) && deliveredInRegisters post clientLocalTid replyMsg
      | _, _ => false)
   assertBool "folded consume clears the Reply's caller (single-use barrier)"
     (match post.getReply? replyId707 with
@@ -464,14 +495,15 @@ private def runConsumeChecks : IO Unit := do
   -- Replay on the consumed reply: the caller is `.ready`, so a second reply
   -- fails closed — the freed Reply is available for re-linking (one-object reuse).
   assertBool "replay after the folded consume fails closed"
-    (match (endpointReplyOnCore serverTid clientLocalTid replyMsg2 bootCoreId post).2 with
+    (match (replyArm serverTid clientLocalTid replyMsg2 bootCoreId post).2 with
      | .error .replyCapInvalid => true | _ => false)
   -- An UNLINKED caller (blocked on a reply, no replyObject) is a malformed
-  -- state: the reply leg refuses it and leaves the caller blocked.
-  let (post2, res2) := endpointReplyOnCore serverTid clientRemoteTid replyMsg bootCoreId stLinked
-  assertBool "unlinked reply is refused (illegalState), caller left blocked"
+  -- state no reply capability reaches: a capability names a reply object, and
+  -- none records this caller, so the reply is refused and the caller stays blocked.
+  let (post2, res2) := replyArm serverTid clientRemoteTid replyMsg bootCoreId stLinked
+  assertBool "unlinked caller is answered by no reply (replyCapInvalid), caller left blocked"
     (match res2, post2.getTcb? clientRemoteTid with
-     | .error .illegalState, some t => decide (t.ipcState = .blockedOnReply epId (some serverTid))
+     | .error .replyCapInvalid, some t => decide (t.ipcState = .blockedOnReply epId (some serverTid))
      | _, _ => false)
 
 /-- **WS-RM (`v0.35.6`)**: `stLinked` with the answered Reply carrying a frame
@@ -512,7 +544,7 @@ private def runFrameSpliceChecks : IO Unit := do
   assertBool "in-order reply: the answered frame has no frame above it"
     (decide (answeredReplyFrameAbove? stLinked clientLocalTid = none))
   let (postInOrder, resInOrder) :=
-    endpointReplyOnCore serverTid clientLocalTid replyMsg bootCoreId stLinked
+    replyArm serverTid clientLocalTid replyMsg bootCoreId stLinked
   assertBool "in-order reply succeeds"
     (match resInOrder with | .ok _ => true | .error _ => false)
   assertBool "in-order reply: the removal is the bare consume (no other Reply moves)"
@@ -522,7 +554,7 @@ private def runFrameSpliceChecks : IO Unit := do
   assertBool "out-of-order reply: the answered frame HAS a frame above it"
     (decide (answeredReplyFrameAbove? stLinkedWithFrameAbove clientLocalTid = some replyId708))
   let (postDetached, resDetached) :=
-    endpointReplyOnCore serverTid clientLocalTid replyMsg bootCoreId stLinkedWithFrameAbove
+    replyArm serverTid clientLocalTid replyMsg bootCoreId stLinkedWithFrameAbove
   assertBool "out-of-order reply succeeds"
     (match resDetached with | .ok _ => true | .error _ => false)
   assertBool "the frame above has its `prev` cleared — no stale reference survives"
@@ -664,9 +696,12 @@ private def runDonationChecks : IO Unit := do
   -- so the trigger declines and the step is the identity.
   match SeLe4n.ThreadId.toValid? clientLocalTid with
   | some clientV =>
-      assertBool "applyReplyDonationOnCore on a frame heading no context is a no-op (ok)"
-        (match applyReplyDonationOnCore stBase replyId707 clientV bootCoreId with
-         | .ok _ => true | .error _ => false)
+      assertBool "a reply whose frame heads no context returns no donation (the caller's binding is kept)"
+        (match replyArm serverTid clientV.val replyMsg bootCoreId stBase with
+         | (s, .ok ()) =>
+             decide ((s.getTcb? clientLocalTid).map (·.schedContextBinding)
+               = (stBase.getTcb? clientLocalTid).map (·.schedContextBinding))
+         | (_, .error _) => false)
       assertBool "…and the trigger really does decline there, so this is not a vacuous pass"
         (decide (replyFrameHeadHolder? stBase replyId707 = none))
   | none => assertBool "clientLocalTid is a valid thread id" false
@@ -839,8 +874,8 @@ private def runDonationChecks : IO Unit := do
     (decide (replyFrameHeadHolder? stQueuedServer replyId707 = some (scId, serverTid)))
   match SeLe4n.ThreadId.toValid? clientLocalTid with
   | some clientV =>
-      match applyReplyDonationOnCore stQueuedServer replyId707 clientV core2 with
-      | .ok stAfter =>
+      match replyArm serverTid clientV.val replyMsg core2 stQueuedServer with
+      | (stAfter, .ok ()) =>
           assertBool "the donation return DESCHEDULES a queued recorded server (v0.35.37)"
             (!(stAfter.queuedOn core2 serverTid))
           assertBool "…and on no other core either — the server is off every run queue"
@@ -863,7 +898,7 @@ private def runDonationChecks : IO Unit := do
                  ).queuedOn core2 serverTid)
              && ((removeRunnableOnCore stQueuedServer serverTid bootCoreId
                   ).queuedOn core2 serverTid))
-      | .error _ =>
+      | (_, .error _) =>
           assertBool "the donation return succeeds on the queued-server shape" false
   | none => assertBool "clientLocalTid is a valid thread id" false
 
@@ -901,7 +936,7 @@ private def runUnheldOrphanChecks : IO Unit := do
   assertBool "the reply footprint declares the unheld context's write"
     (decide ((schedContextLock scId, AccessMode.write)
       ∈ (lockSet_endpointReplyOnCore stUnheldOrphan wrongTid cnRoot clientLocalTid).pairs))
-  let (st', res) := endpointReplyCrossCoreDispatch wrongTid clientLocalTid replyMsg
+  let (st', res) := replyArm wrongTid clientLocalTid replyMsg
     bootCoreId stUnheldOrphan
   assertBool "the reply-cap holder's reply to the orphan is delivered"
     (match res with | .ok _ => true | .error _ => false)
@@ -948,7 +983,7 @@ private def runUnheldOrphanSeverChecks : IO Unit := do
     (match stUnheldOrphanHoldsOwn.getTcb? clientLocalTid with
      | some t => decide (t.schedContextBinding = .bound ownScId)
      | none => false)
-  let (st', res) := endpointReplyCrossCoreDispatch wrongTid clientLocalTid replyMsg
+  let (st', res) := replyArm wrongTid clientLocalTid replyMsg
     bootCoreId stUnheldOrphanHoldsOwn
   assertBool "the reply-cap holder's reply to the orphan is delivered"
     (match res with | .ok _ => true | .error _ => false)
@@ -968,11 +1003,12 @@ private def runUnheldOrphanSeverChecks : IO Unit := do
 private def runDispatchChecks : IO Unit := do
   IO.println "--- §3.6 SM6.C cross-core dispatch + SM6.C.9 chain bound ---"
   -- The live cross-core reply dispatch wakes the remote caller on its home core.
-  let (st', res) := endpointReplyCrossCoreDispatch serverTid clientRemoteTid replyMsg bootCoreId stBase
+  let (st', res) := replyArm serverTid clientRemoteTid replyMsg bootCoreId stBase
   assertBool "cross-core reply dispatch succeeds"
     (match res with | .ok _ => true | .error _ => false)
   assertBool "cross-core reply dispatch surfaces the reschedule SGI to core 1"
-    (match res with | .ok (some (tgt, kind)) => decide (tgt = core1 ∧ kind = SgiKind.reschedule) | _ => false)
+    (match replySgi serverTid clientRemoteTid stBase bootCoreId with
+     | some (tgt, kind) => decide (tgt = core1 ∧ kind = SgiKind.reschedule) | none => false)
   assertBool "cross-core reply dispatch enqueues the remote caller on core 1"
     ((st'.queuedOn core1 clientRemoteTid))
   -- SM6.C.9: the cross-core PIP-revert chain emits at most `fuel` SGIs.

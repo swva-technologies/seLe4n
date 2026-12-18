@@ -124,7 +124,7 @@ bracket still releases cleanly), or `.ok sgi?` with the optional cross-core SGI
 to emit after the state commit.  (`_replier` — the cap holder the dispatch passes —
 is retained for documentation but unused in the body since the `replier == expected`
 gate was removed: authority is the reply capability, PR #822 review 6J-lYm.) -/
-def endpointReplyOnCore (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
+noncomputable def endpointReplyOnCore (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   if msg.registers.size > maxMessageRegisters then (st, .error .ipcMessageTooLarge)
@@ -234,7 +234,7 @@ those steps as states, so it keeps no entry state alive across a write for an
 error arm that cannot run, and the store meets a table nothing else holds.  It
 is equal to the specification with no assumption
 (`endpointReplyOnCore_eq_checked`), through which the compiler runs it. -/
-def endpointReplyOnCoreChecked (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
+noncomputable def endpointReplyOnCoreChecked (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   if msg.registers.size > maxMessageRegisters then (st, .error .ipcMessageTooLarge)

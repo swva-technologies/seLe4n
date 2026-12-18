@@ -556,12 +556,8 @@ private def runIpcPayloadBoundsNegativeChecks : IO Unit := do
       { registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none } baseState)
     .ipcMessageTooLarge
 
-  -- endpointReplyRecv's reply leg (`endpointReplyOnCore`) rejects oversized registers
-  expectErr "endpointReplyRecv rejects oversized registers"
-    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 1)
-      (SeLe4n.ThreadId.ofNat 2)
-      { registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none } bootCoreId baseState).2
-    .ipcMessageTooLarge
+  -- The kernel's reply reads its message length clamped to 120, as seL4 does
+  -- (`regMessageLength`), so no oversized reply reaches the reply leg.
 
   -- The boundary message (exactly 120 registers, 3 extra caps) decodes.
   if (MessageInfo.decode (MessageInfo.mk maxMessageRegisters maxExtraCaps 0 0).encode).isSome then
@@ -1720,14 +1716,16 @@ private def runNegativeChecks : IO Unit := do
 private def runAuditCoverageChecks : IO Unit := do
   -- ── Audit: endpointReplyRecv coverage ────────────────────────────────
   -- NEG-REPLYRECV-01: the reply leg with a non-existent reply target
+  -- A reply names its caller through a reply capability, so a target that does
+  -- not exist is a capability to no reply object.
   expectErr "endpointReplyRecv non-existent reply target"
-    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 999)
+    (SeLe4n.Testing.replyArmAsCurrent (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 999)
       .empty bootCoreId baseState).2
-    .objectNotFound
+    .replyCapInvalid
 
   -- NEG-REPLYRECV-02: the reply leg when the reply target is not in blockedOnReply state
   expectErr "endpointReplyRecv target not blocked on reply"
-    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 7)
+    (SeLe4n.Testing.replyArmAsCurrent (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 7)
       .empty bootCoreId baseState).2
     .replyCapInvalid
 
