@@ -820,7 +820,7 @@ second gate — the checked dispatch arm applies
 `securityFlowsTo replier→caller` before reaching either branch, which is the
 identical test `endpointReplyCrossCoreDispatchChecked` applies, so the two
 coincide under it (`replyTransferOnCoreChecked_eq_unchecked_of_flow_allowed`). -/
-def replyTransferOnCoreChecked (ctx : LabelingContext)
+noncomputable def replyTransferOnCoreChecked (ctx : LabelingContext)
     (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (executingCore : CoreId)
     (st : SystemState) (keepCurrent : Bool := false) :

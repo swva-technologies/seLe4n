@@ -2190,6 +2190,134 @@ theorem replyRecvLongSignalArmR_eq (ctx : LabelingContext) (rf : SeLe4n.Register
   · rfl
   · exact replyRecvSignalLeg_eq ctx tid executingCore st st1
 
+/-- A reply capability onto `rid` carrying the badge `badge` and granting where
+`grant` says: the capability the checked reply arms read as words. -/
+private noncomputable def replyCapOfWords (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool) :
+    Capability :=
+  { target := .replyCap rid, rights := if grant then .singleton .grant else .empty,
+    badgeWord := badge.getD SeLe4n.Badge.zero, badged := badge.isSome }
+
+private theorem replyCapOfWords_grant (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge)
+    (grant : Bool) : (replyCapOfWords rid badge grant).rights.mem .grant = grant := by
+  unfold replyCapOfWords; cases grant <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> decide
+
+private theorem replyCapOfWords_badge (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge)
+    (grant : Bool) : (replyCapOfWords rid badge grant).badge = badge :=
+  Badge.opt_getD_isSome badge
+
+/-- **The written reply arm, keeping the current thread, is the reply-receive's
+reply transfer**: on a reply object whose caller `c` the replier may flow to,
+the checked reply arm read as words (`endpointReplyArmCheckedR`) is the
+specification's transfer to `c`, its refusal carrying the state it was handed. -/
+theorem endpointReplyArmCheckedR_eq_transfer (ctx : LabelingContext)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid : SeLe4n.ReplyId)
+    (c : SeLe4n.ThreadId) (badge : Option SeLe4n.Badge) (grant : Bool) (st : SystemState)
+    (hAns : replyAnsweredCaller? st rid = some c)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true)
+    (hL : layout.msgRegs.size ≤ 4) (hRq : ReplyFrameCounted st tid) :
+    endpointReplyArmCheckedR ctx layout rf len label tid executingCore rid
+        (badge.getD SeLe4n.Badge.zero) badge.isSome grant true st =
+      match replyTransferOnCoreChecked ctx tid c
+          (replyRecvReplyMessageInfo label
+            { registers := Architecture.regMessageBody layout rf len, badge := badge })
+          (Architecture.regMessageBody layout rf len)
+          { registers := Architecture.regMessageBody layout rf len, badge := badge }
+          grant executingCore st true with
+      | .ok r => .ok r
+      | .error e => .error (e, st) := by
+  have h := endpointReplyCheckedArmR_eq_general ctx layout rf len 0 label tid executingCore
+    (replyCapOfWords rid badge grant) true hL st hRq
+  have hG := replyCapOfWords_grant rid badge grant
+  have hB := replyCapOfWords_badge rid badge grant
+  unfold endpointReplyCheckedArmR at h
+  dsimp only [replyCapOfWords] at h hG
+  rw [hG] at h
+  rw [h]
+  unfold endpointReplyCheckedArmGeneralR
+  dsimp only [replyCapOfWords]
+  rw [hAns]
+  dsimp only
+  rw [if_pos hFlow]
+  rw [replyTransferOnCoreChecked_congr_words ctx tid c
+    { length := len, extraCaps := 0, label := label }
+    (replyRecvReplyMessageInfo label
+      { registers := Architecture.regMessageBody layout rf len, badge := badge })
+    (Architecture.regMessageRegs layout rf) (Architecture.regMessageBody layout rf len) _ _ _ st
+    rfl (fun i fb hi => replyWordOr_regMessageRegs_body layout rf len 0 label i fb hi) true]
+  dsimp only [replyCapOfWords] at hB hG
+  rw [hB, hG]
+  have hMsg : ({ registers := extractMessageRegisters (Architecture.regMessageRegs layout rf) { length := len, extraCaps := 0, label := label }, badge := badge } : IpcMessage) =
+      { registers := Architecture.regMessageBody layout rf len, badge := badge } := rfl
+  rw [hMsg]
+  rcases replyTransferOnCoreChecked ctx tid c _ _
+      { registers := Architecture.regMessageBody layout rf len, badge := badge }
+      grant executingCore st true with e | ⟨⟨⟩, st1⟩ <;> rfl
+
+/-- As `endpointReplyArmCheckedR_eq_transfer`, for a long reply on its routed
+message. -/
+theorem endpointReplyLongArmCheckedR_eq_transfer (ctx : LabelingContext)
+    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId)
+    (badge : Option SeLe4n.Badge) (grant : Bool) (st : SystemState)
+    (hR : Architecture.RegisterDecode.registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 =
+      .replyRecvLong capAddr mi)
+    (hRead : ∀ j, j < mi.length - 4 →
+      ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st tid j = .ok w)
+    (hRf : ∀ stcb, st.getTcb? tid = some stcb → stcb.registerContext = rf)
+    (hAns : replyAnsweredCaller? st rid = some c)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true) :
+    endpointReplyLongArmCheckedR ctx rf mi.length mi.label tid executingCore rid
+        (badge.getD SeLe4n.Badge.zero) badge.isSome grant true st =
+      match replyTransferOnCoreChecked ctx tid c
+          (replyRecvReplyMessageInfo mi.label
+            { registers := longReplyRecvRegs rf st tid mi.length, badge := badge })
+          (longReplyRecvRegs rf st tid mi.length)
+          { registers := longReplyRecvRegs rf st tid mi.length, badge := badge }
+          grant executingCore st true with
+      | .ok r => .ok r
+      | .error e => .error (e, st) := by
+  obtain ⟨hGt, hMax, -⟩ :=
+    Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReplyRecvLong st tid _ rf 32
+      capAddr mi hR
+  have hSz4 : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
+  rw [hSz4] at hGt
+  have hExt : extractMessageRegisters (longReplyRegs st tid rf mi.length)
+      { length := mi.length, extraCaps := mi.extraCaps, label := mi.label } =
+      longReplyRecvRegs rf st tid mi.length :=
+    congrArg IpcMessage.registers
+      (longMessageDecode_message .replyRecv st tid rf capAddr mi none (by omega) hMax)
+  have h := endpointReplyLongCheckedArmR_eq_general ctx rf capAddr mi tid executingCore
+    (replyCapOfWords rid badge grant) st .replyRecv (.inr ⟨hR, rfl⟩) hRead hRf true
+  have hG := replyCapOfWords_grant rid badge grant
+  have hB := replyCapOfWords_badge rid badge grant
+  unfold endpointReplyLongCheckedArmR at h
+  dsimp only [replyCapOfWords] at h hG
+  rw [hG] at h
+  rw [h]
+  unfold endpointReplyLongGeneralR endpointReplyCheckedArmGeneralR
+  dsimp only [replyCapOfWords]
+  rw [hAns]
+  dsimp only
+  rw [if_pos hFlow]
+  dsimp only [replyCapOfWords] at hB hG
+  rw [hB, hG]
+  rw [replyTransferOnCoreChecked_congr_words ctx tid c
+    { length := mi.length, extraCaps := mi.extraCaps, label := mi.label }
+    (replyRecvReplyMessageInfo mi.label
+      { registers := longReplyRecvRegs rf st tid mi.length, badge := badge })
+    (longReplyRegs st tid rf mi.length) (longReplyRecvRegs rf st tid mi.length) _ _ _ st rfl
+    (fun i fb hi => by
+      rw [← hExt]
+      exact replyWordOr_extractMessageRegisters _ _ _ i fb
+        (by unfold maxMessageRegisters; omega) rfl) true]
+  have hMsg : ({ registers := extractMessageRegisters (longReplyRegs st tid rf mi.length) { length := mi.length, extraCaps := mi.extraCaps, label := mi.label }, badge := badge } : IpcMessage) = { registers := longReplyRecvRegs rf st tid mi.length, badge := badge } := by
+    rw [hExt]
+  rw [hMsg]
+  rcases replyTransferOnCoreChecked ctx tid c _ _
+      { registers := longReplyRecvRegs rf st tid mi.length, badge := badge }
+      grant executingCore st true with e | ⟨⟨⟩, st1⟩ <;> rfl
+
 theorem endpointReplyRecvLongCheckedArmR_eq_general (ctx : LabelingContext)
     (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)

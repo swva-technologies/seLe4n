@@ -1,3 +1,56 @@
+## v0.37.168 — The reply arms check first; the reply-receive's signal branch is written (WS-SX SX53.3)
+
+No compiled path runs the specification's reply transfer
+(`replyTransferOnCoreChecked`, now `noncomputable`). The last one was the
+after-reply route's branch for a receive that completes a bound notification.
+
+- **Checks first.** Both reply arms, short and long, read the refusal's code on
+  the entry state (`replyArmRefusalCode`, `replyArmLongRefusalCode`, the state
+  borrowed), then run the writes (`replyArmWritten`, `replyArmLongWritten`).
+  Both halves are projections of one body on the reply object
+  (`endpointReplyArmOnR`, `endpointReplyLongArmOnR`), and the arm equals that
+  body with no assumption (`endpointReplyCheckedArmR_eq_branches`,
+  `endpointReplyLongCheckedArmR_eq_branches`). The capability is read as its
+  words (reply object, badge, grant). Every arm that answers a reply shares
+  one compiled copy of the checks instead of inlining them.
+- **The writes a reply chooses between** run out of line
+  (`replyHeldInPlaceWrite`, `replyHeldPopWrite`, `replyUnheldPopWrite`,
+  `replyHeldInPlaceWriteLong`). The refusal code therefore reads none of what
+  only picks a write. Each reads the caller from the state it writes, so no
+  thread cell is held across the writes. The inertness test is the shared
+  `replyRecvCallTakeReplyInert`, moved to `InertCapTransfer.lean`.
+- **The signal branch** of `replyRecvAfterReplyRunW` runs the same pair with
+  the current thread kept. Its equation goes through
+  `endpointReplyArmCheckedR_eq_transfer` and
+  `endpointReplyLongArmCheckedR_eq_transfer`.
+  `replyRecvAfterReplyRunW_eq` and `replyRecvAfterReplyRoute_eq` take the
+  answered caller and the flow to it (`replyRecvAnsweringReply?_answers`), and
+  for a long reply `ReplyRecvLongRouted`: the routing, the overflow reads and
+  the register file. The long routed arm derives these from the routing and
+  from slot 0's read.
+- Retired: the proof-only capability sub-arms (`endpointReplyCapsArmR`,
+  `endpointReplyPopCapsArmR`, `endpointReplyPopUnheldCapsArmR`; their
+  equations are now stated on the perform forms) and the arms' branch forms.
+
+Pins: census bignum 6,216 → 5,813, fresh 606 → 535, arrayGrowth 41 → 36;
+state holds 890 → 813 (490 → 453 entries).
+
+Rows **renamed** with lower counts:
+- Bignum: the reply arms' inline copies (`replyRoutedArm`, `replyLongRoutedArm`,
+  `replyRecvRoutedArm`, `replyRecvLongRoutedArm`, 608 sites together) become
+  288 sites. Four of those (1 each) are on the new out-of-line halves.
+- Holds: the in-place writes' reads of the caller's IPC buffer, once inlined
+  into each arm, become one call each from the four write helpers to
+  `replyRecvCallTakeReplyInert` (1 each).
+
+The reach gate's test-only list gains 35 specification functions that the
+kernel no longer runs and only suites call (the reply transfer's pieces). Image
+slimming removes them, as ruled for that list. Ten of them keep a closed
+constant in the linked image through their module's initializer
+(`kernel_image_survivors.json`, both platforms, 2,112 → 2,121). The checked
+reply arm's entry left it (`endpointReplyCheckedArmR`), and the arm's shared
+body extracts no closed constant of its own (`endpointReplyArmOnR`).
+
 ## v0.37.167 — The reply-receive's reply step is written; its specification rendezvous is spec-only (WS-SX SX53.3)
 
 The reply-receive answers its caller without running the specification's

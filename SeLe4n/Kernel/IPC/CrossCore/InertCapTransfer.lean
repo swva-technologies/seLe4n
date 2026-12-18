@@ -289,6 +289,39 @@ so an ordinary word-only reply never walks the caller's CSpace. -/
   !grant || replyFrameNamesNoCapsW st replier || !receiverHasBuffer st ct ||
     receiveSlotAbsentW st ct
 
+-- Its own compiled copy is never run (every caller inlines it), so it
+-- extracts no boot-time constants into the image.
+set_option compiler.extract_closed false in
+/-- **The reply-receive's reply leg transfers no capability, decided in place**:
+the reply capability lacks the grant right, or the replier `tid`'s frame names
+no extra capability, or the answered caller `c` has no IPC buffer the kernel may
+write or names no receive slot there (`replyTransferInertW`); a caller with no
+TCB takes none.  Every in-place form of the arm answering an unfaulted caller is
+taken only then, because none of them runs seL4's `doReplyTransfer` capability
+transfer (`replyRecvReplyInertW_spec`, then `replyRecvReplyTransfer_of_inert`).
+A word-only reply (no extra capability) passes on the count alone, whatever
+receive path the caller configured. -/
+@[inline] def replyRecvReplyInertW (st : SystemState) (tid c : SeLe4n.ThreadId) (grant : Bool) :
+    Bool :=
+  match st.getTcb? c with
+  | some ct => replyTransferInertW st tid ct grant
+  | none => true
+
+/-- Whether the reply-receive's reply leg transfers no capability
+(`replyRecvReplyInertW`), out of line, so the Call take's admission tests and
+answers and the written reply step (`replyRecvReplyWritten`) share one copy
+rather than each inlining the test into every exit of its own branches. -/
+@[noinline] def replyRecvCallTakeReplyInert (st : SystemState) (tid c : SeLe4n.ThreadId)
+    (grant : Bool) : Bool :=
+  replyRecvReplyInertW st tid c grant
+
+/-- The shared inertness test on a caller holding a TCB is that TCB's. -/
+theorem replyRecvCallTakeReplyInert_of_tcb {st : SystemState} {tid c : SeLe4n.ThreadId}
+    {ct : TCB} {grant : Bool} (hT : st.getTcb? c = some ct) :
+    replyRecvCallTakeReplyInert st tid c grant = replyTransferInertW st tid ct grant := by
+  unfold replyRecvCallTakeReplyInert replyRecvReplyInertW
+  rw [hT]
+
 theorem replyTransferInert_of_W {st : SystemState} {replier : SeLe4n.ThreadId} {ct : TCB}
     {grant : Bool} (h : replyTransferInertW st replier ct grant = true) :
     replyTransferInert st replier ct grant = true := by

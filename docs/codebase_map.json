@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "claude/project-thread-9u4ak6-sentinel18",
-      "commit_sha": "4a48b5eea48142dbe0be8b5c05a9fb834c9bb71c",
-      "tree_sha": "9b88d2ef1951eb69fc218f43cf009881a8c2f936",
-      "committed_at_utc": "2026-12-18T02:10:37+00:00"
+      "branch": "claude/project-thread-9u4ak6-sentinel19",
+      "commit_sha": "d5d41346295c32dcb838a0eed0356b855693bedc",
+      "tree_sha": "9b09808d612b018613a894126f83008953d39470",
+      "committed_at_utc": "2026-12-18T03:48:25+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "097dc6ccbc5227fe6535868aff2dcb327e8b32bb929055b1ddbbb0942d2e2a9a"
+    "source_digest": "e78b54a011aa638b29e496fe75f7f023e05a02351d81b8fa369982ce23426ae8"
   },
   "summary": {
     "module_count": 876,
-    "declaration_count": 43137
+    "declaration_count": 43162
   },
   "readme_sync": {
-    "version": "0.37.167",
+    "version": "0.37.168",
     "lean_toolchain": "v4.28.0",
     "production_files": 802,
-    "production_loc": 765561,
+    "production_loc": 765989,
     "test_files": 74,
     "test_loc": 96854,
-    "proved_theorem_lemma_decls": 28679,
+    "proved_theorem_lemma_decls": 28691,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -147367,7 +147367,7 @@
     {
       "module": "SeLe4n.Kernel.IPC.CrossCore.InertCapTransfer",
       "path": "SeLe4n/Kernel/IPC/CrossCore/InertCapTransfer.lean",
-      "declaration_count": 17,
+      "declaration_count": 20,
       "declarations": [
         {
           "kind": "theorem",
@@ -147582,10 +147582,48 @@
           ]
         },
         {
+          "kind": "def",
+          "name": "replyRecvReplyInertW",
+          "full_name": "SeLe4n.Kernel.replyRecvReplyInertW",
+          "line": 304,
+          "called": [
+            "SeLe4n.Kernel.replyTransferInertW",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyRecvCallTakeReplyInert",
+          "full_name": "SeLe4n.Kernel.replyRecvCallTakeReplyInert",
+          "line": 314,
+          "called": [
+            "SeLe4n.Kernel.replyRecvReplyInertW",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "replyRecvCallTakeReplyInert_of_tcb",
+          "full_name": "SeLe4n.Kernel.replyRecvCallTakeReplyInert_of_tcb",
+          "line": 319,
+          "called": [
+            "SeLe4n.Kernel.replyRecvCallTakeReplyInert",
+            "SeLe4n.Kernel.replyRecvReplyInertW",
+            "SeLe4n.Kernel.replyTransferInertW",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
           "kind": "theorem",
           "name": "replyTransferInert_of_W",
           "full_name": "SeLe4n.Kernel.replyTransferInert_of_W",
-          "line": 292,
+          "line": 325,
           "called": [
             "SeLe4n.Kernel.receiveSlotAbsentW_eq",
             "SeLe4n.Kernel.replyCapRequest_of_noCapsW",
@@ -147601,7 +147639,7 @@
           "kind": "def",
           "name": "extraCapStaysW",
           "full_name": "SeLe4n.Kernel.extraCapStaysW",
-          "line": 306,
+          "line": 339,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.capUnwrapsAt",
@@ -147616,7 +147654,7 @@
           "kind": "theorem",
           "name": "extraCapStaysW_eq",
           "full_name": "SeLe4n.Kernel.extraCapStaysW_eq",
-          "line": 314,
+          "line": 347,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.capUnwrapsAt",
@@ -404742,7 +404780,7 @@
     {
       "module": "SeLe4n.Kernel.RefusalCarryingEndpoint",
       "path": "SeLe4n/Kernel/RefusalCarryingEndpoint.lean",
-      "declaration_count": 198,
+      "declaration_count": 215,
       "declarations": [
         {
           "kind": "theorem",
@@ -407273,27 +407311,10 @@
           ]
         },
         {
-          "kind": "def",
-          "name": "endpointReplyCapsArmR",
-          "full_name": "SeLe4n.Kernel.endpointReplyCapsArmR",
-          "line": 3113,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.CoreId",
-            "SeLe4n.Kernel.performReplyCapsOfReplier",
-            "SeLe4n.Model.Capability",
-            "SeLe4n.Model.RefusalCarrying",
-            "SeLe4n.RegisterFile",
-            "SeLe4n.ReplyId",
-            "SeLe4n.SyscallRegisterLayout",
-            "SeLe4n.ThreadId",
-            "SeLe4n.VAddr"
-          ]
-        },
-        {
           "kind": "theorem",
-          "name": "endpointReplyCapsArmR_eq",
-          "full_name": "SeLe4n.Kernel.endpointReplyCapsArmR_eq",
-          "line": 3125,
+          "name": "performReplyCapsOfReplier_eq_general",
+          "full_name": "SeLe4n.Kernel.performReplyCapsOfReplier_eq_general",
+          "line": 3113,
           "called": [
             "SeLe4n.Badge.opt",
             "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters",
@@ -407304,7 +407325,6 @@
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.threadLabelOf",
             "SeLe4n.Kernel.ReplyFrameCounted",
-            "SeLe4n.Kernel.endpointReplyCapsArmR",
             "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR",
             "SeLe4n.Kernel.grant_of_replyTransferring",
             "SeLe4n.Kernel.performReplyCapsOfReplier",
@@ -407317,6 +407337,7 @@
             "SeLe4n.Model.AccessRightSet.mem",
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.IpcMessage",
+            "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.SystemState.getTcb?_eq_some_iff",
@@ -407333,27 +407354,10 @@
           ]
         },
         {
-          "kind": "def",
-          "name": "endpointReplyPopCapsArmR",
-          "full_name": "SeLe4n.Kernel.endpointReplyPopCapsArmR",
-          "line": 3165,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.CoreId",
-            "SeLe4n.Kernel.performReplyPopCapsOfReplier",
-            "SeLe4n.Model.Capability",
-            "SeLe4n.Model.RefusalCarrying",
-            "SeLe4n.RegisterFile",
-            "SeLe4n.ReplyId",
-            "SeLe4n.SyscallRegisterLayout",
-            "SeLe4n.ThreadId",
-            "SeLe4n.VAddr"
-          ]
-        },
-        {
           "kind": "theorem",
-          "name": "endpointReplyPopCapsArmR_eq",
-          "full_name": "SeLe4n.Kernel.endpointReplyPopCapsArmR_eq",
-          "line": 3175,
+          "name": "performReplyPopCapsOfReplier_eq_general",
+          "full_name": "SeLe4n.Kernel.performReplyPopCapsOfReplier_eq_general",
+          "line": 3154,
           "called": [
             "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters",
             "SeLe4n.Kernel.Architecture.regMessageLength",
@@ -407363,7 +407367,6 @@
             "SeLe4n.Kernel.LabelingContext.threadLabelOf",
             "SeLe4n.Kernel.ReplyFrameCounted",
             "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR",
-            "SeLe4n.Kernel.endpointReplyPopCapsArmR",
             "SeLe4n.Kernel.grant_of_replyTransferring",
             "SeLe4n.Kernel.performReplyPopCapsOfReplier",
             "SeLe4n.Kernel.replierTcb_of_replyTransferring",
@@ -407375,6 +407378,7 @@
             "SeLe4n.Model.AccessRightSet.mem",
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.Capability.badge",
+            "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.SystemState.getTcb?_eq_some_iff",
@@ -407391,27 +407395,10 @@
           ]
         },
         {
-          "kind": "def",
-          "name": "endpointReplyPopUnheldCapsArmR",
-          "full_name": "SeLe4n.Kernel.endpointReplyPopUnheldCapsArmR",
-          "line": 3214,
-          "called": [
-            "SeLe4n.Kernel.Concurrency.CoreId",
-            "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier",
-            "SeLe4n.Model.Capability",
-            "SeLe4n.Model.RefusalCarrying",
-            "SeLe4n.RegisterFile",
-            "SeLe4n.ReplyId",
-            "SeLe4n.SyscallRegisterLayout",
-            "SeLe4n.ThreadId",
-            "SeLe4n.VAddr"
-          ]
-        },
-        {
           "kind": "theorem",
-          "name": "endpointReplyPopUnheldCapsArmR_eq",
-          "full_name": "SeLe4n.Kernel.endpointReplyPopUnheldCapsArmR_eq",
-          "line": 3224,
+          "name": "performReplyPopUnheldCapsOfReplier_eq_general",
+          "full_name": "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier_eq_general",
+          "line": 3194,
           "called": [
             "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters",
             "SeLe4n.Kernel.Architecture.regMessageLength",
@@ -407421,7 +407408,6 @@
             "SeLe4n.Kernel.LabelingContext.threadLabelOf",
             "SeLe4n.Kernel.ReplyFrameCounted",
             "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR",
-            "SeLe4n.Kernel.endpointReplyPopUnheldCapsArmR",
             "SeLe4n.Kernel.grant_of_replyTransferring",
             "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier",
             "SeLe4n.Kernel.replierTcb_of_replyTransferring",
@@ -407433,6 +407419,7 @@
             "SeLe4n.Model.AccessRightSet.mem",
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.Capability.badge",
+            "SeLe4n.Model.KernelError",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
             "SeLe4n.Model.SystemState.getTcb?_eq_some_iff",
@@ -407450,43 +407437,251 @@
         },
         {
           "kind": "def",
-          "name": "endpointReplyCheckedArmR",
-          "full_name": "SeLe4n.Kernel.endpointReplyCheckedArmR",
-          "line": 3275,
+          "name": "replyHeldInPlaceWrite",
+          "full_name": "SeLe4n.Kernel.replyHeldInPlaceWrite",
+          "line": 3236,
           "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.performFaultReplyAnswer",
+            "SeLe4n.Kernel.performReplyCapsOfReplier",
+            "SeLe4n.Kernel.replyRecvCallTakeReplyInert",
+            "SeLe4n.Kernel.replyRendezvousDelivered",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.Model.TCB.faultWords",
+            "SeLe4n.Model.ThreadFaultWords.isFault",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyHeldPopWrite",
+          "full_name": "SeLe4n.Kernel.replyHeldPopWrite",
+          "line": 3255,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.performFaultReplyPopAnswer",
+            "SeLe4n.Kernel.performReplyPopCapsOfReplier",
+            "SeLe4n.Kernel.performReplyPopDelivered",
+            "SeLe4n.Kernel.replyRecvCallTakeReplyInert",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.Model.TCB.faultWords",
+            "SeLe4n.Model.ThreadFaultWords.isFault",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyUnheldPopWrite",
+          "full_name": "SeLe4n.Kernel.replyUnheldPopWrite",
+          "line": 3272,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.performFaultReplyPopUnheldAnswer",
+            "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier",
+            "SeLe4n.Kernel.performReplyPopUnheldDelivered",
+            "SeLe4n.Kernel.replyRecvCallTakeReplyInert",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.Model.TCB.faultWords",
+            "SeLe4n.Model.ThreadFaultWords.isFault",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "endpointReplyArmOnR",
+          "full_name": "SeLe4n.Kernel.endpointReplyArmOnR",
+          "line": 3303,
+          "called": [
+            "SeLe4n.Badge",
             "SeLe4n.Kernel.Architecture.regMessageLength",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.threadLabelOf",
-            "SeLe4n.Kernel.endpointReplyCapsArmR",
-            "SeLe4n.Kernel.endpointReplyPopCapsArmR",
-            "SeLe4n.Kernel.endpointReplyPopUnheldCapsArmR",
-            "SeLe4n.Kernel.performFaultReplyAnswer",
-            "SeLe4n.Kernel.performFaultReplyPopAnswer",
-            "SeLe4n.Kernel.performFaultReplyPopUnheldAnswer",
-            "SeLe4n.Kernel.performReplyPopDelivered",
-            "SeLe4n.Kernel.performReplyPopUnheldDelivered",
             "SeLe4n.Kernel.popRefusalError",
+            "SeLe4n.Kernel.replyHeldInPlaceWrite",
+            "SeLe4n.Kernel.replyHeldPopWrite",
             "SeLe4n.Kernel.replyPopRefusalCode",
-            "SeLe4n.Kernel.replyRendezvousDelivered",
-            "SeLe4n.Kernel.replyTransferInertW",
+            "SeLe4n.Kernel.replyUnheldPopWrite",
             "SeLe4n.Kernel.replyWakesAnyInPlace",
             "SeLe4n.Kernel.securityFlowsTo",
-            "SeLe4n.Model.AccessRightSet.mem",
-            "SeLe4n.Model.Capability",
             "SeLe4n.Model.RefusalCarrying",
             "SeLe4n.Model.maxMessageRegisters",
             "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
             "SeLe4n.SyscallRegisterLayout",
-            "SeLe4n.ThreadId",
-            "SeLe4n.ThreadId.isReserved"
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyArmCodeOf",
+          "full_name": "SeLe4n.Kernel.replyArmCodeOf",
+          "line": 3359,
+          "called": [
+            "SeLe4n.Model.KernelError"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyArmErrorOf",
+          "full_name": "SeLe4n.Kernel.replyArmErrorOf",
+          "line": 3368,
+          "called": [
+            "SeLe4n.Model.KernelError"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyArmRefusalCode",
+          "full_name": "SeLe4n.Kernel.replyArmRefusalCode",
+          "line": 3380,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyArmOnR",
+            "SeLe4n.Kernel.replyArmCodeOf",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyArmWritten",
+          "full_name": "SeLe4n.Kernel.replyArmWritten",
+          "line": 3393,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyArmOnR",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "endpointReplyArmCheckedR",
+          "full_name": "SeLe4n.Kernel.endpointReplyArmCheckedR",
+          "line": 3407,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.replyArmErrorOf",
+            "SeLe4n.Kernel.replyArmRefusalCode",
+            "SeLe4n.Kernel.replyArmWritten",
+            "SeLe4n.Model.RefusalCarrying",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "endpointReplyCheckedArmR",
+          "full_name": "SeLe4n.Kernel.endpointReplyCheckedArmR",
+          "line": 3422,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyArmCheckedR",
+            "SeLe4n.Model.AccessRightSet.mem",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.RefusalCarrying",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "endpointReplyArmOnR_error",
+          "full_name": "SeLe4n.Kernel.endpointReplyArmOnR_error",
+          "line": 3435,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyArmOnR",
+            "SeLe4n.Kernel.popRefusalError",
+            "SeLe4n.Kernel.replyArmCodeOf",
+            "SeLe4n.Kernel.replyArmErrorOf",
+            "SeLe4n.Model.KernelError",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "endpointReplyArmCheckedR_eq_onR",
+          "full_name": "SeLe4n.Kernel.endpointReplyArmCheckedR_eq_onR",
+          "line": 3452,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyArmCheckedR",
+            "SeLe4n.Kernel.endpointReplyArmOnR",
+            "SeLe4n.Kernel.endpointReplyArmOnR_error",
+            "SeLe4n.Kernel.replyArmRefusalCode",
+            "SeLe4n.Kernel.replyArmWritten",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "endpointReplyCheckedArmR_eq_branches",
+          "full_name": "SeLe4n.Kernel.endpointReplyCheckedArmR_eq_branches",
+          "line": 3473,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyArmCheckedR_eq_onR",
+            "SeLe4n.Kernel.endpointReplyArmOnR",
+            "SeLe4n.Kernel.endpointReplyCheckedArmR",
+            "SeLe4n.Model.AccessRightSet.mem",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
           ]
         },
         {
           "kind": "theorem",
           "name": "endpointReplyCheckedArmR_eq_general",
           "full_name": "SeLe4n.Kernel.endpointReplyCheckedArmR_eq_general",
-          "line": 3354,
+          "line": 3488,
           "called": [
             "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters",
             "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters_length",
@@ -407498,18 +407693,23 @@
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.Reply.caller",
             "SeLe4n.Kernel.ReplyFrameCounted",
-            "SeLe4n.Kernel.endpointReplyCapsArmR_eq",
+            "SeLe4n.Kernel.endpointReplyArmOnR",
             "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR",
             "SeLe4n.Kernel.endpointReplyCheckedArmR",
-            "SeLe4n.Kernel.endpointReplyPopCapsArmR_eq",
-            "SeLe4n.Kernel.endpointReplyPopUnheldCapsArmR_eq",
+            "SeLe4n.Kernel.endpointReplyCheckedArmR_eq_branches",
             "SeLe4n.Kernel.faultReplyTransferChecked_inPlace",
             "SeLe4n.Kernel.faultReplyTransferChecked_popWritten",
             "SeLe4n.Kernel.performFaultReplyPopAnswer_eq",
             "SeLe4n.Kernel.performFaultReplyPopUnheldAnswer_eq",
+            "SeLe4n.Kernel.performReplyCapsOfReplier_eq_general",
+            "SeLe4n.Kernel.performReplyPopCapsOfReplier_eq_general",
+            "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier_eq_general",
             "SeLe4n.Kernel.regMessageLength_le_four",
             "SeLe4n.Kernel.replyAnsweredCaller?",
             "SeLe4n.Kernel.replyAnsweredCaller?_of_getReply",
+            "SeLe4n.Kernel.replyHeldInPlaceWrite",
+            "SeLe4n.Kernel.replyHeldPopWrite",
+            "SeLe4n.Kernel.replyRecvCallTakeReplyInert_of_tcb",
             "SeLe4n.Kernel.replyRendezvousDelivered_eq",
             "SeLe4n.Kernel.replyTransferChecked_inPlace",
             "SeLe4n.Kernel.replyTransferChecked_popUnheldWritten",
@@ -407519,7 +407719,9 @@
             "SeLe4n.Kernel.replyTransferOnCoreChecked_notWaiting",
             "SeLe4n.Kernel.replyTransferOnCoreChecked_popRefused",
             "SeLe4n.Kernel.replyTransferOnCoreChecked_serverReserved",
+            "SeLe4n.Kernel.replyUnheldPopWrite",
             "SeLe4n.Kernel.securityFlowsTo",
+            "SeLe4n.Model.AccessRightSet.mem",
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.Capability.badge",
             "SeLe4n.Model.SystemState",
@@ -407535,7 +407737,7 @@
           "kind": "theorem",
           "name": "endpointReplyCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.endpointReplyCheckedArmR_eq",
-          "line": 3616,
+          "line": 3754,
           "called": [
             "SeLe4n.Kernel.Architecture.regMessageRegs",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -407560,7 +407762,7 @@
           "kind": "def",
           "name": "replyOperandArmThenTaintR",
           "full_name": "SeLe4n.Kernel.replyOperandArmThenTaintR",
-          "line": 3633,
+          "line": 3771,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -407586,7 +407788,7 @@
           "kind": "theorem",
           "name": "replyOperandArmThenTaintR_eq",
           "full_name": "SeLe4n.Kernel.replyOperandArmThenTaintR_eq",
-          "line": 3653,
+          "line": 3791,
           "called": [
             "SeLe4n.Kernel.Architecture.regMessageRegs",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -407626,7 +407828,7 @@
           "kind": "def",
           "name": "dispatchReplyCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchReplyCheckedR",
-          "line": 3697,
+          "line": 3835,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -407644,7 +407846,7 @@
           "kind": "theorem",
           "name": "dispatchReplyCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchReplyCheckedR_eq",
-          "line": 3705,
+          "line": 3843,
           "called": [
             "SeLe4n.Kernel.Architecture.regMessageRegs",
             "SeLe4n.Kernel.AuditRing",
@@ -407672,7 +407874,7 @@
           "kind": "def",
           "name": "endpointSendCapsGeneralR",
           "full_name": "SeLe4n.Kernel.endpointSendCapsGeneralR",
-          "line": 3737,
+          "line": 3875,
           "called": [
             "SeLe4n.Kernel.Architecture.stageWokenDelivery",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -407693,7 +407895,7 @@
           "kind": "theorem",
           "name": "endpointSendCapsGeneralR_eq",
           "full_name": "SeLe4n.Kernel.endpointSendCapsGeneralR_eq",
-          "line": 3755,
+          "line": 3893,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -407718,7 +407920,7 @@
           "kind": "def",
           "name": "grantedExtraCaps",
           "full_name": "SeLe4n.Kernel.grantedExtraCaps",
-          "line": 3782,
+          "line": 3920,
           "called": [
             "SeLe4n.RegisterFile",
             "SeLe4n.SyscallRegisterLayout",
@@ -407730,7 +407932,7 @@
           "kind": "theorem",
           "name": "grantedExtraCaps_eq",
           "full_name": "SeLe4n.Kernel.grantedExtraCaps_eq",
-          "line": 3786,
+          "line": 3924,
           "called": [
             "SeLe4n.Kernel.grantedExtraCaps",
             "SeLe4n.Kernel.routedExtraCaps",
@@ -407741,7 +407943,7 @@
           "kind": "def",
           "name": "sendCapsRendezvousW",
           "full_name": "SeLe4n.Kernel.sendCapsRendezvousW",
-          "line": 3797,
+          "line": 3935,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.performSendCapsDelivered",
@@ -407761,7 +407963,7 @@
           "kind": "def",
           "name": "endpointSendCapsCheckedArmR",
           "full_name": "SeLe4n.Kernel.endpointSendCapsCheckedArmR",
-          "line": 3837,
+          "line": 3975,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -407791,7 +407993,7 @@
           "kind": "theorem",
           "name": "endpointSendCapsCheckedArmR_eq_general",
           "full_name": "SeLe4n.Kernel.endpointSendCapsCheckedArmR_eq_general",
-          "line": 3880,
+          "line": 4018,
           "called": [
             "SeLe4n.Badge.opt",
             "SeLe4n.CPtr",
@@ -407869,7 +408071,7 @@
           "kind": "theorem",
           "name": "endpointSendCapsCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.endpointSendCapsCheckedArmR_eq",
-          "line": 4049,
+          "line": 4187,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -407895,7 +408097,7 @@
           "kind": "def",
           "name": "endpointCallCapsCheckedArmR",
           "full_name": "SeLe4n.Kernel.endpointCallCapsCheckedArmR",
-          "line": 4078,
+          "line": 4216,
           "called": [
             "SeLe4n.Kernel.Architecture.regMessageWord",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -407931,7 +408133,7 @@
           "kind": "theorem",
           "name": "endpointCallCapsCheckedArmR_eq_general",
           "full_name": "SeLe4n.Kernel.endpointCallCapsCheckedArmR_eq_general",
-          "line": 4163,
+          "line": 4301,
           "called": [
             "SeLe4n.Badge.opt",
             "SeLe4n.CPtr",
@@ -408025,7 +408227,7 @@
           "kind": "theorem",
           "name": "endpointCallCapsCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.endpointCallCapsCheckedArmR_eq",
-          "line": 4397,
+          "line": 4535,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408051,7 +408253,7 @@
           "kind": "def",
           "name": "transferringCheckedArmR",
           "full_name": "SeLe4n.Kernel.transferringCheckedArmR",
-          "line": 4412,
+          "line": 4550,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -408068,7 +408270,7 @@
           "kind": "theorem",
           "name": "transferringCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.transferringCheckedArmR_eq",
-          "line": 4420,
+          "line": 4558,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408094,7 +408296,7 @@
           "kind": "def",
           "name": "transferringOperandArmThenTaintR",
           "full_name": "SeLe4n.Kernel.transferringOperandArmThenTaintR",
-          "line": 4440,
+          "line": 4578,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -408119,7 +408321,7 @@
           "kind": "theorem",
           "name": "transferringOperandArmThenTaintR_eq",
           "full_name": "SeLe4n.Kernel.transferringOperandArmThenTaintR_eq",
-          "line": 4458,
+          "line": 4596,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -408160,7 +408362,7 @@
           "kind": "def",
           "name": "dispatchTransferringCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchTransferringCheckedR",
-          "line": 4500,
+          "line": 4638,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408178,7 +408380,7 @@
           "kind": "theorem",
           "name": "dispatchTransferringCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchTransferringCheckedR_eq",
-          "line": 4506,
+          "line": 4644,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.AuditRing",
@@ -408207,7 +408409,7 @@
           "kind": "def",
           "name": "longReplyRegs",
           "full_name": "SeLe4n.Kernel.longReplyRegs",
-          "line": 4531,
+          "line": 4669,
           "called": [
             "SeLe4n.Kernel.Architecture.regMessageRegs",
             "SeLe4n.Kernel.overflowRegsFrom",
@@ -408222,7 +408424,7 @@
           "kind": "def",
           "name": "endpointReplyLongGeneralR",
           "full_name": "SeLe4n.Kernel.endpointReplyLongGeneralR",
-          "line": 4539,
+          "line": 4677,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -408238,7 +408440,7 @@
           "kind": "def",
           "name": "performReplyCapsLongOfReplier",
           "full_name": "SeLe4n.Kernel.performReplyCapsLongOfReplier",
-          "line": 4551,
+          "line": 4689,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408258,7 +408460,7 @@
           "kind": "def",
           "name": "performReplyPopCapsLongOfReplier",
           "full_name": "SeLe4n.Kernel.performReplyPopCapsLongOfReplier",
-          "line": 4564,
+          "line": 4702,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408277,7 +408479,7 @@
           "kind": "def",
           "name": "performReplyPopUnheldCapsLongOfReplier",
           "full_name": "SeLe4n.Kernel.performReplyPopUnheldCapsLongOfReplier",
-          "line": 4580,
+          "line": 4718,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408294,38 +408496,180 @@
         },
         {
           "kind": "def",
-          "name": "endpointReplyLongCheckedArmR",
-          "full_name": "SeLe4n.Kernel.endpointReplyLongCheckedArmR",
-          "line": 4611,
+          "name": "replyHeldInPlaceWriteLong",
+          "full_name": "SeLe4n.Kernel.replyHeldInPlaceWriteLong",
+          "line": 4736,
           "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.performFaultReplyAnswerLong",
+            "SeLe4n.Kernel.performReplyCapsLongOfReplier",
+            "SeLe4n.Kernel.performReplyDeliveredLong",
+            "SeLe4n.Kernel.replyRecvCallTakeReplyInert",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.TCB",
+            "SeLe4n.Model.TCB.faultWords",
+            "SeLe4n.Model.ThreadFaultWords.isFault",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "endpointReplyLongArmOnR",
+          "full_name": "SeLe4n.Kernel.endpointReplyLongArmOnR",
+          "line": 4768,
+          "called": [
+            "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.threadLabelOf",
-            "SeLe4n.Kernel.performFaultReplyAnswerLong",
             "SeLe4n.Kernel.performFaultReplyPopAnswerLong",
             "SeLe4n.Kernel.performFaultReplyPopUnheldAnswerLong",
-            "SeLe4n.Kernel.performReplyCapsLongOfReplier",
-            "SeLe4n.Kernel.performReplyDeliveredLong",
             "SeLe4n.Kernel.performReplyPopCapsLongOfReplier",
             "SeLe4n.Kernel.performReplyPopUnheldCapsLongOfReplier",
             "SeLe4n.Kernel.popRefusalError",
+            "SeLe4n.Kernel.replyHeldInPlaceWriteLong",
             "SeLe4n.Kernel.replyPopRefusalCode",
-            "SeLe4n.Kernel.replyTransferInertW",
             "SeLe4n.Kernel.replyWakesAnyInPlace",
             "SeLe4n.Kernel.securityFlowsTo",
+            "SeLe4n.Model.RefusalCarrying",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyArmLongRefusalCode",
+          "full_name": "SeLe4n.Kernel.replyArmLongRefusalCode",
+          "line": 4829,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyLongArmOnR",
+            "SeLe4n.Kernel.replyArmCodeOf",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "replyArmLongWritten",
+          "full_name": "SeLe4n.Kernel.replyArmLongWritten",
+          "line": 4841,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyLongArmOnR",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "endpointReplyLongArmCheckedR",
+          "full_name": "SeLe4n.Kernel.endpointReplyLongArmCheckedR",
+          "line": 4854,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.replyArmErrorOf",
+            "SeLe4n.Kernel.replyArmLongRefusalCode",
+            "SeLe4n.Kernel.replyArmLongWritten",
+            "SeLe4n.Model.RefusalCarrying",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "endpointReplyLongCheckedArmR",
+          "full_name": "SeLe4n.Kernel.endpointReplyLongCheckedArmR",
+          "line": 4868,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyLongArmCheckedR",
             "SeLe4n.Model.AccessRightSet.mem",
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.RefusalCarrying",
             "SeLe4n.RegisterFile",
-            "SeLe4n.ThreadId",
-            "SeLe4n.ThreadId.isReserved"
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "endpointReplyLongArmOnR_error",
+          "full_name": "SeLe4n.Kernel.endpointReplyLongArmOnR_error",
+          "line": 4880,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyLongArmOnR",
+            "SeLe4n.Kernel.popRefusalError",
+            "SeLe4n.Kernel.replyArmCodeOf",
+            "SeLe4n.Kernel.replyArmErrorOf",
+            "SeLe4n.Model.KernelError",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "endpointReplyLongArmCheckedR_eq_onR",
+          "full_name": "SeLe4n.Kernel.endpointReplyLongArmCheckedR_eq_onR",
+          "line": 4897,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyLongArmCheckedR",
+            "SeLe4n.Kernel.endpointReplyLongArmOnR",
+            "SeLe4n.Kernel.endpointReplyLongArmOnR_error",
+            "SeLe4n.Kernel.replyArmLongRefusalCode",
+            "SeLe4n.Kernel.replyArmLongWritten",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "endpointReplyLongCheckedArmR_eq_branches",
+          "full_name": "SeLe4n.Kernel.endpointReplyLongCheckedArmR_eq_branches",
+          "line": 4918,
+          "called": [
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.endpointReplyLongArmCheckedR_eq_onR",
+            "SeLe4n.Kernel.endpointReplyLongArmOnR",
+            "SeLe4n.Kernel.endpointReplyLongCheckedArmR",
+            "SeLe4n.Model.AccessRightSet.mem",
+            "SeLe4n.Model.Capability",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ThreadId"
           ]
         },
         {
           "kind": "theorem",
           "name": "endpointReplyLongCheckedArmR_eq_general",
           "full_name": "SeLe4n.Kernel.endpointReplyLongCheckedArmR_eq_general",
-          "line": 4681,
+          "line": 4933,
           "called": [
             "SeLe4n.Badge.opt",
             "SeLe4n.CPtr",
@@ -408341,7 +408685,9 @@
             "SeLe4n.Kernel.Reply",
             "SeLe4n.Kernel.Reply.caller",
             "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR",
+            "SeLe4n.Kernel.endpointReplyLongArmOnR",
             "SeLe4n.Kernel.endpointReplyLongCheckedArmR",
+            "SeLe4n.Kernel.endpointReplyLongCheckedArmR_eq_branches",
             "SeLe4n.Kernel.endpointReplyLongGeneralR",
             "SeLe4n.Kernel.faultReplyTransferChecked_inPlaceLong",
             "SeLe4n.Kernel.faultReplyTransferChecked_popWrittenLong",
@@ -408359,6 +408705,8 @@
             "SeLe4n.Kernel.performReplyRendezvous_eq_deliveredLong",
             "SeLe4n.Kernel.replyAnsweredCaller?",
             "SeLe4n.Kernel.replyAnsweredCaller?_of_getReply",
+            "SeLe4n.Kernel.replyHeldInPlaceWriteLong",
+            "SeLe4n.Kernel.replyRecvCallTakeReplyInert_of_tcb",
             "SeLe4n.Kernel.replyTransferChecked_capsLong_inPlace",
             "SeLe4n.Kernel.replyTransferChecked_inPlace",
             "SeLe4n.Kernel.replyTransferChecked_popCapsWrittenLong",
@@ -408390,7 +408738,7 @@
           "kind": "theorem",
           "name": "endpointReplyLongCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.endpointReplyLongCheckedArmR_eq",
-          "line": 4876,
+          "line": 5131,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr",
@@ -408419,7 +408767,7 @@
           "kind": "def",
           "name": "replyLongOperandArmThenTaintR",
           "full_name": "SeLe4n.Kernel.replyLongOperandArmThenTaintR",
-          "line": 4900,
+          "line": 5155,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -408444,7 +408792,7 @@
           "kind": "theorem",
           "name": "replyLongOperandArmThenTaintR_eq",
           "full_name": "SeLe4n.Kernel.replyLongOperandArmThenTaintR_eq",
-          "line": 4918,
+          "line": 5173,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr",
@@ -408487,7 +408835,7 @@
           "kind": "def",
           "name": "dispatchReplyLongCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchReplyLongCheckedR",
-          "line": 4961,
+          "line": 5216,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408504,7 +408852,7 @@
           "kind": "theorem",
           "name": "dispatchReplyLongCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchReplyLongCheckedR_eq",
-          "line": 4968,
+          "line": 5223,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr",
@@ -408535,7 +408883,7 @@
           "kind": "def",
           "name": "receiveQueueTailCode",
           "full_name": "SeLe4n.Kernel.receiveQueueTailCode",
-          "line": 4993,
+          "line": 5248,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getEndpoint?",
@@ -408546,7 +408894,7 @@
           "kind": "def",
           "name": "receiveBlocksFast",
           "full_name": "SeLe4n.Kernel.receiveBlocksFast",
-          "line": 5001,
+          "line": 5256,
           "called": [
             "SeLe4n.Kernel.receiveBlockAdmits",
             "SeLe4n.Kernel.receiveBlocksInPlaceCode",
@@ -408561,7 +408909,7 @@
           "kind": "def",
           "name": "receiveBlockW",
           "full_name": "SeLe4n.Kernel.receiveBlockW",
-          "line": 5019,
+          "line": 5274,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.cleanupPreReceiveDonationMigratedW",
@@ -408577,7 +408925,7 @@
           "kind": "def",
           "name": "resolveRecvReplyIdRootR",
           "full_name": "SeLe4n.Kernel.resolveRecvReplyIdRootR",
-          "line": 5029,
+          "line": 5284,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.SyscallGate",
@@ -408595,7 +408943,7 @@
           "kind": "def",
           "name": "resolveRecvReplyIdR",
           "full_name": "SeLe4n.Kernel.resolveRecvReplyIdR",
-          "line": 5048,
+          "line": 5303,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.callerCspaceRoot",
@@ -408610,7 +408958,7 @@
           "kind": "theorem",
           "name": "resolveRecvReplyIdRootR_eq",
           "full_name": "SeLe4n.Kernel.resolveRecvReplyIdRootR_eq",
-          "line": 5052,
+          "line": 5307,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.SyscallGate",
@@ -408627,7 +408975,7 @@
           "kind": "theorem",
           "name": "resolveRecvReplyIdR_eq",
           "full_name": "SeLe4n.Kernel.resolveRecvReplyIdR_eq",
-          "line": 5069,
+          "line": 5324,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.SyscallGate",
@@ -408645,7 +408993,7 @@
           "kind": "def",
           "name": "recvReplyCapK",
           "full_name": "SeLe4n.Kernel.recvReplyCapK",
-          "line": 5082,
+          "line": 5337,
           "called": [
             "SeLe4n.Kernel.capTargetsReservedKernelObject",
             "SeLe4n.Model.Capability",
@@ -408660,7 +409008,7 @@
           "kind": "def",
           "name": "resolveRecvReplyRootK",
           "full_name": "SeLe4n.Kernel.resolveRecvReplyRootK",
-          "line": 5105,
+          "line": 5360,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.lookupSlotFromK",
@@ -408677,7 +409025,7 @@
           "kind": "def",
           "name": "resolveRecvReplyK",
           "full_name": "SeLe4n.Kernel.resolveRecvReplyK",
-          "line": 5119,
+          "line": 5374,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.callerCspaceRoot",
@@ -408691,7 +409039,7 @@
           "kind": "theorem",
           "name": "resolveRecvReplyRootK_eq",
           "full_name": "SeLe4n.Kernel.resolveRecvReplyRootK_eq",
-          "line": 5123,
+          "line": 5378,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.SyscallGate.lookupSlot",
@@ -408720,7 +409068,7 @@
           "kind": "theorem",
           "name": "resolveRecvReplyK_eq",
           "full_name": "SeLe4n.Kernel.resolveRecvReplyK_eq",
-          "line": 5165,
+          "line": 5420,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.resolveRecvReplyIdR",
@@ -408736,7 +409084,7 @@
           "kind": "def",
           "name": "endpointReceiveDualWithCapsOnCoreCode",
           "full_name": "SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode",
-          "line": 5177,
+          "line": 5432,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -408753,7 +409101,7 @@
           "kind": "def",
           "name": "endpointReceiveRendezvousR",
           "full_name": "SeLe4n.Kernel.endpointReceiveRendezvousR",
-          "line": 5188,
+          "line": 5443,
           "called": [
             "SeLe4n.Kernel.Architecture.stageDeliveredMessage",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408768,7 +409116,7 @@
           "kind": "def",
           "name": "endpointReceiveRendezvousGR",
           "full_name": "SeLe4n.Kernel.endpointReceiveRendezvousGR",
-          "line": 5207,
+          "line": 5462,
           "called": [
             "SeLe4n.Kernel.Architecture.stageDeliveredMessage",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -408783,7 +409131,7 @@
           "kind": "theorem",
           "name": "endpointReceiveRendezvousGR_false",
           "full_name": "SeLe4n.Kernel.endpointReceiveRendezvousGR_false",
-          "line": 5223,
+          "line": 5478,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveRendezvousGR",
@@ -408796,7 +409144,7 @@
           "kind": "theorem",
           "name": "callerLinksNoReply_of_caller",
           "full_name": "SeLe4n.Kernel.callerLinksNoReply_of_caller",
-          "line": 5232,
+          "line": 5487,
           "called": [
             "SeLe4n.Kernel.callerLinksNoReply",
             "SeLe4n.Kernel.callerLinksReply",
@@ -408808,7 +409156,7 @@
           "kind": "theorem",
           "name": "callerLinksNoReply_false_of_caller",
           "full_name": "SeLe4n.Kernel.callerLinksNoReply_false_of_caller",
-          "line": 5247,
+          "line": 5502,
           "called": [
             "SeLe4n.Kernel.callerLinksNoReply",
             "SeLe4n.Kernel.callerLinksNoReply_of_caller",
@@ -408821,7 +409169,7 @@
           "kind": "def",
           "name": "endpointReceiveTakeShortG",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeShortG",
-          "line": 5264,
+          "line": 5519,
           "called": [
             "SeLe4n.Badge.ofWord",
             "SeLe4n.Kernel.Architecture.regMessageFrameW",
@@ -408846,7 +409194,7 @@
           "kind": "def",
           "name": "endpointReceiveTakeLongG",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeLongG",
-          "line": 5308,
+          "line": 5563,
           "called": [
             "SeLe4n.Badge.ofWord",
             "SeLe4n.Kernel.Architecture.regMessageWord",
@@ -408871,7 +409219,7 @@
           "kind": "def",
           "name": "endpointReceiveTakeCapsG",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeCapsG",
-          "line": 5355,
+          "line": 5610,
           "called": [
             "SeLe4n.Badge.ofWord",
             "SeLe4n.Kernel.Architecture.badgeWordIf",
@@ -408906,7 +409254,7 @@
           "kind": "def",
           "name": "endpointReceiveTakeG",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeG",
-          "line": 5519,
+          "line": 5774,
           "called": [
             "SeLe4n.Badge.ofWord",
             "SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode",
@@ -408939,7 +409287,7 @@
           "kind": "theorem",
           "name": "endpointReceiveTakeG_rel",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeG_rel",
-          "line": 5601,
+          "line": 5856,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveTakeCapsG",
@@ -408955,7 +409303,7 @@
           "kind": "theorem",
           "name": "endpointReceiveRendezvousR_ok_dual",
           "full_name": "SeLe4n.Kernel.endpointReceiveRendezvousR_ok_dual",
-          "line": 5617,
+          "line": 5872,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveDualOnCore",
@@ -408972,7 +409320,7 @@
           "kind": "theorem",
           "name": "receiveDual_ok_receiverTcb",
           "full_name": "SeLe4n.Kernel.receiveDual_ok_receiverTcb",
-          "line": 5640,
+          "line": 5895,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.SgiKind",
@@ -408998,7 +409346,7 @@
           "kind": "theorem",
           "name": "receiveBlockW_of_ok",
           "full_name": "SeLe4n.Kernel.receiveBlockW_of_ok",
-          "line": 5670,
+          "line": 5925,
           "called": [
             "SeLe4n.Kernel.Architecture.stageDeliveredMessage",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409031,7 +409379,7 @@
           "kind": "def",
           "name": "endpointReceiveTakeR",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeR",
-          "line": 5717,
+          "line": 5972,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveTakeG",
@@ -409044,7 +409392,7 @@
           "kind": "theorem",
           "name": "endpointReceiveTakeShortG_of_ok",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeShortG_of_ok",
-          "line": 5726,
+          "line": 5981,
           "called": [
             "SeLe4n.Kernel.Architecture.regMessageFrameW_eq",
             "SeLe4n.Kernel.BlockedSenderShort",
@@ -409083,7 +409431,7 @@
           "kind": "theorem",
           "name": "endpointReceiveTakeLongG_of_ok",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeLongG_of_ok",
-          "line": 5821,
+          "line": 6076,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots",
@@ -409129,7 +409477,7 @@
           "kind": "theorem",
           "name": "receiveTake_noReceiver",
           "full_name": "SeLe4n.Kernel.receiveTake_noReceiver",
-          "line": 5927,
+          "line": 6182,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveRendezvousGR",
@@ -409149,7 +409497,7 @@
           "kind": "theorem",
           "name": "endpointReceiveTakeCapsG_of_ok",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeCapsG_of_ok",
-          "line": 5943,
+          "line": 6198,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots",
@@ -409205,7 +409553,7 @@
           "kind": "theorem",
           "name": "endpointReceiveTakeG_of_ok",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeG_of_ok",
-          "line": 6142,
+          "line": 6397,
           "called": [
             "SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderRouted_shape",
             "SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall_default",
@@ -409253,7 +409601,7 @@
           "kind": "theorem",
           "name": "endpointReceiveTakeR_of_ok",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakeR_of_ok",
-          "line": 6310,
+          "line": 6565,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveRendezvousGR_false",
@@ -409269,7 +409617,7 @@
           "kind": "def",
           "name": "endpointReceiveLegR",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegR",
-          "line": 6323,
+          "line": 6578,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveRendezvousR",
@@ -409286,7 +409634,7 @@
           "kind": "theorem",
           "name": "endpointReceiveLegR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegR_eq",
-          "line": 6333,
+          "line": 6588,
           "called": [
             "SeLe4n.Kernel.Architecture.stageDeliveredMessage",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409326,7 +409674,7 @@
           "kind": "def",
           "name": "endpointReceiveTakePerform",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakePerform",
-          "line": 6404,
+          "line": 6659,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveTakeG",
@@ -409339,7 +409687,7 @@
           "kind": "def",
           "name": "endpointReceiveLegW",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegW",
-          "line": 6410,
+          "line": 6665,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveTakePerform",
@@ -409356,7 +409704,7 @@
           "kind": "theorem",
           "name": "endpointReceiveLegR_ok_state",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegR_ok_state",
-          "line": 6418,
+          "line": 6673,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegR",
@@ -409375,7 +409723,7 @@
           "kind": "theorem",
           "name": "endpointReceiveLegR_checked",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegR_checked",
-          "line": 6440,
+          "line": 6695,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.applyReceiveRendezvousHandoff",
@@ -409399,7 +409747,7 @@
           "kind": "def",
           "name": "receiveLegRefusalCode?",
           "full_name": "SeLe4n.Kernel.receiveLegRefusalCode?",
-          "line": 6466,
+          "line": 6721,
           "called": [
             "SeLe4n.Kernel.receiveLegRefusal?",
             "SeLe4n.Model.KernelError",
@@ -409412,7 +409760,7 @@
           "kind": "theorem",
           "name": "receiveLegRefusalCode?_eq",
           "full_name": "SeLe4n.Kernel.receiveLegRefusalCode?_eq",
-          "line": 6472,
+          "line": 6727,
           "called": [
             "SeLe4n.Kernel.receiveLegRefusal?",
             "SeLe4n.Kernel.receiveLegRefusalCode?",
@@ -409426,7 +409774,7 @@
           "kind": "def",
           "name": "endpointReceiveLegC",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegC",
-          "line": 6484,
+          "line": 6739,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveTakePerform",
@@ -409444,7 +409792,7 @@
           "kind": "theorem",
           "name": "endpointReceiveLegC_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveLegC_eq",
-          "line": 6496,
+          "line": 6751,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegC",
@@ -409462,7 +409810,7 @@
           "kind": "theorem",
           "name": "receiveReturnSchedContext_receiveBlocksFast",
           "full_name": "SeLe4n.Kernel.receiveReturnSchedContext_receiveBlocksFast",
-          "line": 6513,
+          "line": 6768,
           "called": [
             "SeLe4n.Kernel.receiveBlocksFast",
             "SeLe4n.Kernel.receiveBlocksInPlaceCode_eq",
@@ -409482,7 +409830,7 @@
           "kind": "def",
           "name": "receiveBlockAfterReturn",
           "full_name": "SeLe4n.Kernel.receiveBlockAfterReturn",
-          "line": 6549,
+          "line": 6804,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.removeRunnableOnCore",
@@ -409496,7 +409844,7 @@
           "kind": "def",
           "name": "receiveReturnedLegRefusal?",
           "full_name": "SeLe4n.Kernel.receiveReturnedLegRefusal?",
-          "line": 6558,
+          "line": 6813,
           "called": [
             "SeLe4n.Kernel.receiveLegRefusalCode?",
             "SeLe4n.Kernel.receiveReturnFires",
@@ -409510,7 +409858,7 @@
           "kind": "def",
           "name": "endpointReceiveReturnedRendezvousPerform",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedRendezvousPerform",
-          "line": 6567,
+          "line": 6822,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegW",
@@ -409524,7 +409872,7 @@
           "kind": "def",
           "name": "endpointReceiveReturnedRendezvousR",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedRendezvousR",
-          "line": 6578,
+          "line": 6833,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveReturnedRendezvousPerform",
@@ -409539,7 +409887,7 @@
           "kind": "theorem",
           "name": "endpointReceiveReturnedRendezvousR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedRendezvousR_eq",
-          "line": 6587,
+          "line": 6842,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegR",
@@ -409562,7 +409910,7 @@
           "kind": "def",
           "name": "endpointReceiveReturnedLegR",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedLegR",
-          "line": 6609,
+          "line": 6864,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveReturnedRendezvousR",
@@ -409579,7 +409927,7 @@
           "kind": "theorem",
           "name": "endpointReceiveReturnedLegR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveReturnedLegR_eq",
-          "line": 6618,
+          "line": 6873,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveLegR",
@@ -409599,7 +409947,7 @@
           "kind": "theorem",
           "name": "endpointReceiveTakePerform_of_ok",
           "full_name": "SeLe4n.Kernel.endpointReceiveTakePerform_of_ok",
-          "line": 6639,
+          "line": 6894,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveRendezvousGR",
@@ -409616,7 +409964,7 @@
           "kind": "def",
           "name": "replyRecvReturnedHolder",
           "full_name": "SeLe4n.Kernel.replyRecvReturnedHolder",
-          "line": 6658,
+          "line": 6913,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.ThreadId"
@@ -409626,7 +409974,7 @@
           "kind": "theorem",
           "name": "replyRecvReturnedHolder_eq",
           "full_name": "SeLe4n.Kernel.replyRecvReturnedHolder_eq",
-          "line": 6664,
+          "line": 6919,
           "called": [
             "SeLe4n.Kernel.replyRecvReturnedHolder",
             "SeLe4n.SchedContextId",
@@ -409637,7 +409985,7 @@
           "kind": "def",
           "name": "replyRecvReceiveLegRefusal?",
           "full_name": "SeLe4n.Kernel.replyRecvReceiveLegRefusal?",
-          "line": 6671,
+          "line": 6926,
           "called": [
             "SeLe4n.Kernel.receiveLegRefusal?",
             "SeLe4n.Kernel.receiveReturnFires",
@@ -409652,7 +410000,7 @@
           "kind": "def",
           "name": "replyRecvReceiveLegPerform",
           "full_name": "SeLe4n.Kernel.replyRecvReceiveLegPerform",
-          "line": 6679,
+          "line": 6934,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReceiveTakePerform",
@@ -409666,7 +410014,7 @@
           "kind": "def",
           "name": "replyRecvReceiveLegC",
           "full_name": "SeLe4n.Kernel.replyRecvReceiveLegC",
-          "line": 6690,
+          "line": 6945,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.receiveReturnSchedContextFast",
@@ -409685,7 +410033,7 @@
           "kind": "theorem",
           "name": "replyRecvReceiveLegC_eq",
           "full_name": "SeLe4n.Kernel.replyRecvReceiveLegC_eq",
-          "line": 6704,
+          "line": 6959,
           "called": [
             "SeLe4n.Kernel.Architecture.stageDeliveredMessage",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409721,7 +410069,7 @@
           "kind": "theorem",
           "name": "replyRecvAnsweringReceiveLegS_eq_legC",
           "full_name": "SeLe4n.Kernel.replyRecvAnsweringReceiveLegS_eq_legC",
-          "line": 6762,
+          "line": 7017,
           "called": [
             "SeLe4n.Kernel.replyRecvAnsweringReceiveLegS",
             "SeLe4n.Kernel.replyRecvReceiveLegC",
@@ -409732,7 +410080,7 @@
           "kind": "def",
           "name": "endpointReceiveResolvedR",
           "full_name": "SeLe4n.Kernel.endpointReceiveResolvedR",
-          "line": 6772,
+          "line": 7027,
           "called": [
             "SeLe4n.Kernel.Architecture.nbRecvFailedTransfer",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409755,7 +410103,7 @@
           "kind": "def",
           "name": "endpointReceiveReplyResolvedR",
           "full_name": "SeLe4n.Kernel.endpointReceiveReplyResolvedR",
-          "line": 6798,
+          "line": 7053,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409772,7 +410120,7 @@
           "kind": "theorem",
           "name": "endpointReceiveReplyResolvedR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveReplyResolvedR_eq",
-          "line": 6805,
+          "line": 7060,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409809,7 +410157,7 @@
           "kind": "def",
           "name": "replySlotBusyHolderCode",
           "full_name": "SeLe4n.Kernel.replySlotBusyHolderCode",
-          "line": 6848,
+          "line": 7103,
           "called": [
             "SeLe4n.Kernel.busyReplyHolderCode",
             "SeLe4n.Kernel.capTargetsReservedKernelObject",
@@ -409823,7 +410171,7 @@
           "kind": "def",
           "name": "receiveHolderFlowCode",
           "full_name": "SeLe4n.Kernel.receiveHolderFlowCode",
-          "line": 6861,
+          "line": 7116,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.LabelingContext.threadLabelOf",
@@ -409835,7 +410183,7 @@
           "kind": "def",
           "name": "receiveArmHolderCode",
           "full_name": "SeLe4n.Kernel.receiveArmHolderCode",
-          "line": 6872,
+          "line": 7127,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.LabelingContext",
@@ -409852,7 +410200,7 @@
           "kind": "theorem",
           "name": "receiveArmHolderCode_eq",
           "full_name": "SeLe4n.Kernel.receiveArmHolderCode_eq",
-          "line": 6882,
+          "line": 7137,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.LabelingContext",
@@ -409879,7 +410227,7 @@
           "kind": "def",
           "name": "cancelReceiveArmBusyReply",
           "full_name": "SeLe4n.Kernel.cancelReceiveArmBusyReply",
-          "line": 6920,
+          "line": 7175,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409895,7 +410243,7 @@
           "kind": "def",
           "name": "receiveArmReport",
           "full_name": "SeLe4n.Kernel.receiveArmReport",
-          "line": 6930,
+          "line": 7185,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409914,7 +410262,7 @@
           "kind": "def",
           "name": "endpointReceiveCheckedArmR",
           "full_name": "SeLe4n.Kernel.endpointReceiveCheckedArmR",
-          "line": 6945,
+          "line": 7200,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409934,7 +410282,7 @@
           "kind": "theorem",
           "name": "endpointReceiveCheckedArmR_eq_resolved",
           "full_name": "SeLe4n.Kernel.endpointReceiveCheckedArmR_eq_resolved",
-          "line": 6963,
+          "line": 7218,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409964,7 +410312,7 @@
           "kind": "theorem",
           "name": "endpointReceiveCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.endpointReceiveCheckedArmR_eq",
-          "line": 6994,
+          "line": 7249,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -409995,7 +410343,7 @@
           "kind": "def",
           "name": "receiveTaintSourceCode",
           "full_name": "SeLe4n.Kernel.receiveTaintSourceCode",
-          "line": 7035,
+          "line": 7290,
           "called": [
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.SystemState",
@@ -410006,7 +410354,7 @@
           "kind": "def",
           "name": "receiveTaintSignalCode",
           "full_name": "SeLe4n.Kernel.receiveTaintSignalCode",
-          "line": 7046,
+          "line": 7301,
           "called": [
             "SeLe4n.Kernel.boundSignalTaintCode",
             "SeLe4n.Model.Capability",
@@ -410018,7 +410366,7 @@
           "kind": "theorem",
           "name": "receiveTaintStep_eq",
           "full_name": "SeLe4n.Kernel.receiveTaintStep_eq",
-          "line": 7052,
+          "line": 7307,
           "called": [
             "SeLe4n.Kernel.TaintWords",
             "SeLe4n.Kernel.TaintWords.decode",
@@ -410057,7 +410405,7 @@
           "kind": "def",
           "name": "receiveOperandArmThenTaintR",
           "full_name": "SeLe4n.Kernel.receiveOperandArmThenTaintR",
-          "line": 7102,
+          "line": 7357,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -410083,7 +410431,7 @@
           "kind": "def",
           "name": "receiveOperandReport",
           "full_name": "SeLe4n.Kernel.receiveOperandReport",
-          "line": 7125,
+          "line": 7380,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -410102,7 +410450,7 @@
           "kind": "theorem",
           "name": "receiveOperandArmThenTaintR_eq",
           "full_name": "SeLe4n.Kernel.receiveOperandArmThenTaintR_eq",
-          "line": 7137,
+          "line": 7392,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -410143,7 +410491,7 @@
           "kind": "def",
           "name": "dispatchReceiveCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchReceiveCheckedR",
-          "line": 7188,
+          "line": 7443,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -410159,7 +410507,7 @@
           "kind": "theorem",
           "name": "dispatchReceiveCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchReceiveCheckedR_eq",
-          "line": 7194,
+          "line": 7449,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -416690,7 +417038,7 @@
     {
       "module": "SeLe4n.Kernel.RefusalCarryingReplyRecvEquations",
       "path": "SeLe4n/Kernel/RefusalCarryingReplyRecvEquations.lean",
-      "declaration_count": 48,
+      "declaration_count": 53,
       "declarations": [
         {
           "kind": "theorem",
@@ -418067,10 +418415,128 @@
           ]
         },
         {
+          "kind": "def",
+          "name": "replyCapOfWords",
+          "full_name": "SeLe4n.Kernel.replyCapOfWords",
+          "line": 2195,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Badge.zero",
+            "SeLe4n.ReplyId"
+          ],
+          "private": true
+        },
+        {
+          "kind": "theorem",
+          "name": "replyCapOfWords_grant",
+          "full_name": "SeLe4n.Kernel.replyCapOfWords_grant",
+          "line": 2200,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.replyCapOfWords",
+            "SeLe4n.ReplyId"
+          ],
+          "private": true
+        },
+        {
+          "kind": "theorem",
+          "name": "replyCapOfWords_badge",
+          "full_name": "SeLe4n.Kernel.replyCapOfWords_badge",
+          "line": 2204,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.Badge.opt_getD_isSome",
+            "SeLe4n.Kernel.replyCapOfWords",
+            "SeLe4n.ReplyId"
+          ],
+          "private": true
+        },
+        {
+          "kind": "theorem",
+          "name": "endpointReplyArmCheckedR_eq_transfer",
+          "full_name": "SeLe4n.Kernel.endpointReplyArmCheckedR_eq_transfer",
+          "line": 2212,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Badge.zero",
+            "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters",
+            "SeLe4n.Kernel.Architecture.regMessageBody",
+            "SeLe4n.Kernel.Architecture.regMessageRegs",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.LabelingContext.threadLabelOf",
+            "SeLe4n.Kernel.ReplyFrameCounted",
+            "SeLe4n.Kernel.endpointReplyArmCheckedR",
+            "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR",
+            "SeLe4n.Kernel.endpointReplyCheckedArmR",
+            "SeLe4n.Kernel.endpointReplyCheckedArmR_eq_general",
+            "SeLe4n.Kernel.replyAnsweredCaller?",
+            "SeLe4n.Kernel.replyCapOfWords",
+            "SeLe4n.Kernel.replyCapOfWords_badge",
+            "SeLe4n.Kernel.replyCapOfWords_grant",
+            "SeLe4n.Kernel.replyRecvReplyMessageInfo",
+            "SeLe4n.Kernel.replyTransferOnCoreChecked",
+            "SeLe4n.Kernel.replyTransferOnCoreChecked_congr_words",
+            "SeLe4n.Kernel.replyWordOr_regMessageRegs_body",
+            "SeLe4n.Kernel.securityFlowsTo",
+            "SeLe4n.Model.IpcMessage",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "endpointReplyLongArmCheckedR_eq_transfer",
+          "full_name": "SeLe4n.Kernel.endpointReplyLongArmCheckedR_eq_transfer",
+          "line": 2259,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Badge.zero",
+            "SeLe4n.CPtr",
+            "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr",
+            "SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReplyRecvLong",
+            "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters",
+            "SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall",
+            "SeLe4n.Kernel.Concurrency.CoreId",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.LabelingContext.threadLabelOf",
+            "SeLe4n.Kernel.endpointReplyCheckedArmGeneralR",
+            "SeLe4n.Kernel.endpointReplyLongArmCheckedR",
+            "SeLe4n.Kernel.endpointReplyLongCheckedArmR",
+            "SeLe4n.Kernel.endpointReplyLongCheckedArmR_eq_general",
+            "SeLe4n.Kernel.endpointReplyLongGeneralR",
+            "SeLe4n.Kernel.longMessageDecode_message",
+            "SeLe4n.Kernel.longReplyRecvRegs",
+            "SeLe4n.Kernel.longReplyRegs",
+            "SeLe4n.Kernel.replyAnsweredCaller?",
+            "SeLe4n.Kernel.replyCapOfWords",
+            "SeLe4n.Kernel.replyCapOfWords_badge",
+            "SeLe4n.Kernel.replyCapOfWords_grant",
+            "SeLe4n.Kernel.replyRecvReplyMessageInfo",
+            "SeLe4n.Kernel.replyTransferOnCoreChecked",
+            "SeLe4n.Kernel.replyTransferOnCoreChecked_congr_words",
+            "SeLe4n.Kernel.replyWordOr_extractMessageRegisters",
+            "SeLe4n.Kernel.securityFlowsTo",
+            "SeLe4n.Model.IpcMessage",
+            "SeLe4n.Model.MessageInfo",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.Model.maxMessageRegisters",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ReplyId",
+            "SeLe4n.SyscallRegisterLayout",
+            "SeLe4n.ThreadId",
+            "SeLe4n.arm64DefaultLayout"
+          ]
+        },
+        {
           "kind": "theorem",
           "name": "endpointReplyRecvLongCheckedArmR_eq_general",
           "full_name": "SeLe4n.Kernel.endpointReplyRecvLongCheckedArmR_eq_general",
-          "line": 2193,
+          "line": 2321,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.CPtr",
@@ -418129,7 +418595,7 @@
           "kind": "theorem",
           "name": "endpointReplyRecvLongCheckedArmR_eq",
           "full_name": "SeLe4n.Kernel.endpointReplyRecvLongCheckedArmR_eq",
-          "line": 2314,
+          "line": 2442,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.ofWord",
@@ -418163,7 +418629,7 @@
           "kind": "theorem",
           "name": "replyRecvLongOperandArmThenTaintR_eq",
           "full_name": "SeLe4n.Kernel.replyRecvLongOperandArmThenTaintR_eq",
-          "line": 2342,
+          "line": 2470,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.ofWord",
@@ -418223,7 +418689,7 @@
           "kind": "def",
           "name": "dispatchReplyRecvLongCheckedR",
           "full_name": "SeLe4n.Kernel.dispatchReplyRecvLongCheckedR",
-          "line": 2419,
+          "line": 2547,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.ofWord",
@@ -418247,7 +418713,7 @@
           "kind": "theorem",
           "name": "dispatchReplyRecvLongCheckedR_eq",
           "full_name": "SeLe4n.Kernel.dispatchReplyRecvLongCheckedR_eq",
-          "line": 2431,
+          "line": 2559,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.ofWord",
@@ -420901,7 +421367,7 @@
     {
       "module": "SeLe4n.Kernel.ReplyRecvReplyWritten",
       "path": "SeLe4n/Kernel/ReplyRecvReplyWritten.lean",
-      "declaration_count": 31,
+      "declaration_count": 29,
       "declarations": [
         {
           "kind": "theorem",
@@ -421256,32 +421722,9 @@
         },
         {
           "kind": "def",
-          "name": "replyRecvReplyInertW",
-          "full_name": "SeLe4n.Kernel.replyRecvReplyInertW",
-          "line": 344,
-          "called": [
-            "SeLe4n.Kernel.replyTransferInertW",
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.Model.SystemState.getTcb?",
-            "SeLe4n.ThreadId"
-          ]
-        },
-        {
-          "kind": "def",
-          "name": "replyRecvCallTakeReplyInert",
-          "full_name": "SeLe4n.Kernel.replyRecvCallTakeReplyInert",
-          "line": 354,
-          "called": [
-            "SeLe4n.Kernel.replyRecvReplyInertW",
-            "SeLe4n.Model.SystemState",
-            "SeLe4n.ThreadId"
-          ]
-        },
-        {
-          "kind": "def",
           "name": "replyRecvReplyWritten",
           "full_name": "SeLe4n.Kernel.replyRecvReplyWritten",
-          "line": 367,
+          "line": 345,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Architecture.regMessageLength",
@@ -421305,7 +421748,7 @@
           "kind": "def",
           "name": "replyRecvReplyStepK",
           "full_name": "SeLe4n.Kernel.replyRecvReplyStepK",
-          "line": 405,
+          "line": 386,
           "called": [
             "SeLe4n.Kernel.popRefusalError",
             "SeLe4n.Kernel.replyPopRefusalCode",
@@ -421321,7 +421764,7 @@
           "kind": "theorem",
           "name": "endpointReplyOnCore_noTcb",
           "full_name": "SeLe4n.Kernel.endpointReplyOnCore_noTcb",
-          "line": 423,
+          "line": 404,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.endpointReplyOnCore",
@@ -421336,7 +421779,7 @@
           "kind": "theorem",
           "name": "replyRecvAnsweringReplyLegR_stepK",
           "full_name": "SeLe4n.Kernel.replyRecvAnsweringReplyLegR_stepK",
-          "line": 437,
+          "line": 418,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.opt",
@@ -421409,7 +421852,7 @@
           "kind": "theorem",
           "name": "replyCapRequest_of_counted",
           "full_name": "SeLe4n.Kernel.replyCapRequest_of_counted",
-          "line": 586,
+          "line": 567,
           "called": [
             "SeLe4n.Kernel.frameCapRequestOf",
             "SeLe4n.Kernel.frameCapRequestOf_zero",
@@ -421427,7 +421870,7 @@
           "kind": "theorem",
           "name": "replyRecvTail_capsLong",
           "full_name": "SeLe4n.Kernel.replyRecvTail_capsLong",
-          "line": 604,
+          "line": 585,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.opt",
@@ -421472,7 +421915,7 @@
           "kind": "theorem",
           "name": "replyRecvTail_capsLongUnheld",
           "full_name": "SeLe4n.Kernel.replyRecvTail_capsLongUnheld",
-          "line": 649,
+          "line": 630,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.opt",
@@ -421515,7 +421958,7 @@
           "kind": "theorem",
           "name": "replyRecvTail_faultLong",
           "full_name": "SeLe4n.Kernel.replyRecvTail_faultLong",
-          "line": 694,
+          "line": 675,
           "called": [
             "SeLe4n.Kernel.Architecture.decodeFaultReply",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -421551,7 +421994,7 @@
           "kind": "theorem",
           "name": "replyRecvTail_faultLongUnheld",
           "full_name": "SeLe4n.Kernel.replyRecvTail_faultLongUnheld",
-          "line": 723,
+          "line": 704,
           "called": [
             "SeLe4n.Kernel.Architecture.decodeFaultReply",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -421587,7 +422030,7 @@
           "kind": "def",
           "name": "replyRecvReplyWrittenLong",
           "full_name": "SeLe4n.Kernel.replyRecvReplyWrittenLong",
-          "line": 756,
+          "line": 737,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Kernel.Concurrency.CoreId",
@@ -421606,7 +422049,7 @@
           "kind": "theorem",
           "name": "replyRecvAnsweringReplyLegR_stepKLong",
           "full_name": "SeLe4n.Kernel.replyRecvAnsweringReplyLegR_stepKLong",
-          "line": 786,
+          "line": 767,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.opt",
@@ -421669,7 +422112,7 @@
           "kind": "def",
           "name": "replyRecvNothingReceivedCode",
           "full_name": "SeLe4n.Kernel.replyRecvNothingReceivedCode",
-          "line": 920,
+          "line": 901,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.PriorityInheritance.propagatePipChainCrossCore",
@@ -421682,7 +422125,7 @@
           "kind": "def",
           "name": "replyRecvReceiveLegCode",
           "full_name": "SeLe4n.Kernel.replyRecvReceiveLegCode",
-          "line": 929,
+          "line": 910,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.receiveReturnSchedContextFast",
@@ -421699,7 +422142,7 @@
           "kind": "theorem",
           "name": "replyRecvReceiveLegCode_eq",
           "full_name": "SeLe4n.Kernel.replyRecvReceiveLegCode_eq",
-          "line": 943,
+          "line": 924,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.replyRecvNothingReceived",
@@ -421720,7 +422163,7 @@
           "kind": "theorem",
           "name": "replyRecvReplyStepK_congr_ok",
           "full_name": "SeLe4n.Kernel.replyRecvReplyStepK_congr_ok",
-          "line": 971,
+          "line": 952,
           "called": [
             "SeLe4n.Kernel.replyRecvPopReturnedCode",
             "SeLe4n.Kernel.replyRecvReplyStepK",
@@ -421734,7 +422177,7 @@
           "kind": "theorem",
           "name": "replyRecvNothingReceivedCode_eq",
           "full_name": "SeLe4n.Kernel.replyRecvNothingReceivedCode_eq",
-          "line": 982,
+          "line": 963,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.replyRecvNothingReceived",
@@ -421751,7 +422194,7 @@
           "kind": "theorem",
           "name": "replyRecvAnsweringReplyLegR_eq_stepK",
           "full_name": "SeLe4n.Kernel.replyRecvAnsweringReplyLegR_eq_stepK",
-          "line": 999,
+          "line": 980,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.opt",
@@ -421782,7 +422225,7 @@
           "kind": "theorem",
           "name": "replyRecvAnsweringReplyLegR_eq_stepKLong",
           "full_name": "SeLe4n.Kernel.replyRecvAnsweringReplyLegR_eq_stepKLong",
-          "line": 1034,
+          "line": 1015,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.opt",
@@ -435488,7 +435931,7 @@
     {
       "module": "SeLe4n.Kernel.RoutedArms.ReplyRecvAfterReplyInPlace",
       "path": "SeLe4n/Kernel/RoutedArms/ReplyRecvAfterReplyInPlace.lean",
-      "declaration_count": 33,
+      "declaration_count": 35,
       "declarations": [
         {
           "kind": "def",
@@ -436006,14 +436449,48 @@
           ]
         },
         {
+          "kind": "theorem",
+          "name": "replyRecvAnsweringReply?_answers",
+          "full_name": "SeLe4n.Kernel.replyRecvAnsweringReply?_answers",
+          "line": 593,
+          "called": [
+            "SeLe4n.Badge",
+            "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.LabelingContext.threadLabelOf",
+            "SeLe4n.Kernel.SyscallGate",
+            "SeLe4n.Kernel.replyAnsweredCaller?",
+            "SeLe4n.Kernel.replyRecvAnsweringReply?",
+            "SeLe4n.Kernel.resolveReplyRecvReply",
+            "SeLe4n.Kernel.securityFlowsTo",
+            "SeLe4n.Model.SyscallDecodeResult",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.ReplyId",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "ReplyRecvLongRouted",
+          "full_name": "SeLe4n.Kernel.ReplyRecvLongRouted",
+          "line": 622,
+          "called": [
+            "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr",
+            "SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getTcb?",
+            "SeLe4n.RegisterFile",
+            "SeLe4n.ThreadId",
+            "SeLe4n.arm64DefaultLayout"
+          ]
+        },
+        {
           "kind": "def",
           "name": "replyRecvAfterReplyRunW",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyRunW",
-          "line": 598,
+          "line": 637,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.zero",
-            "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.SyscallGate",
@@ -436028,20 +436505,22 @@
             "SeLe4n.Kernel.receiverBoundNotification",
             "SeLe4n.Kernel.receiverIpcReady",
             "SeLe4n.Kernel.recordedReplyServer?",
+            "SeLe4n.Kernel.replyArmErrorOf",
+            "SeLe4n.Kernel.replyArmLongRefusalCode",
+            "SeLe4n.Kernel.replyArmLongWritten",
+            "SeLe4n.Kernel.replyArmRefusalCode",
+            "SeLe4n.Kernel.replyArmWritten",
             "SeLe4n.Kernel.replyRecvNothingReceivedCode",
             "SeLe4n.Kernel.replyRecvPopAdmits",
             "SeLe4n.Kernel.replyRecvReceiveEndpoint",
             "SeLe4n.Kernel.replyRecvReceiveLegCode",
             "SeLe4n.Kernel.replyRecvRefusalTaintStep",
-            "SeLe4n.Kernel.replyRecvReplyMessageInfo",
             "SeLe4n.Kernel.replyRecvReplyStepK",
             "SeLe4n.Kernel.replyRecvReplyWritten",
             "SeLe4n.Kernel.replyRecvReplyWrittenLong",
-            "SeLe4n.Kernel.replyTransferOnCoreChecked",
             "SeLe4n.Kernel.senderAwaitsReceiveOfCode",
             "SeLe4n.Kernel.threadObjOfCode",
             "SeLe4n.Kernel.withTaintWordsAt",
-            "SeLe4n.Model.IpcMessage",
             "SeLe4n.Model.MessageInfo",
             "SeLe4n.Model.RefusalCarrying",
             "SeLe4n.Model.SyscallDecodeResult",
@@ -436055,24 +436534,34 @@
           "kind": "theorem",
           "name": "replyRecvAfterReplyRunW_eq",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyRunW_eq",
-          "line": 677,
+          "line": 723,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.zero",
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.RegisterDecode.extractMessageRegisters",
+            "SeLe4n.Kernel.Architecture.regMessageBody",
             "SeLe4n.Kernel.Architecture.regMessageRegs",
             "SeLe4n.Kernel.Badge.opt_getD_isSome",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.LabelingContext.threadLabelOf",
             "SeLe4n.Kernel.ReplyFrameCounted",
+            "SeLe4n.Kernel.ReplyRecvLongRouted",
             "SeLe4n.Kernel.SyscallGate",
+            "SeLe4n.Kernel.endpointReplyArmCheckedR",
+            "SeLe4n.Kernel.endpointReplyArmCheckedR_eq_transfer",
+            "SeLe4n.Kernel.endpointReplyLongArmCheckedR",
+            "SeLe4n.Kernel.endpointReplyLongArmCheckedR_eq_transfer",
             "SeLe4n.Kernel.frameCapRequestOf",
             "SeLe4n.Kernel.longMessageDecode_message",
             "SeLe4n.Kernel.longReplyRecvRegs",
             "SeLe4n.Kernel.longReplyRecvRegs_size",
             "SeLe4n.Kernel.longReplyRegs",
             "SeLe4n.Kernel.receiveCompletesSignal",
+            "SeLe4n.Kernel.replyAnsweredCaller?",
+            "SeLe4n.Kernel.replyArmLongRefusalCode",
+            "SeLe4n.Kernel.replyArmRefusalCode",
             "SeLe4n.Kernel.replyCapRequest",
             "SeLe4n.Kernel.replyRecvAfterReplyDecode",
             "SeLe4n.Kernel.replyRecvAfterReplyRunR",
@@ -436087,6 +436576,7 @@
             "SeLe4n.Kernel.replyRecvReplyStepK",
             "SeLe4n.Kernel.replyRecvRoutedDecode",
             "SeLe4n.Kernel.routedExtraCaps",
+            "SeLe4n.Kernel.securityFlowsTo",
             "SeLe4n.Kernel.withTaintWordsAt_eq",
             "SeLe4n.Model.IpcMessage",
             "SeLe4n.Model.SystemState",
@@ -436102,7 +436592,7 @@
           "kind": "def",
           "name": "replyRecvAfterReplyRouteOn",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyRouteOn",
-          "line": 780,
+          "line": 894,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.CPtr.ofWord",
@@ -436151,7 +436641,7 @@
           "kind": "def",
           "name": "replyRecvAfterReplyRoute",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyRoute",
-          "line": 833,
+          "line": 947,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.CPtr.ofWord",
@@ -436172,7 +436662,7 @@
           "kind": "theorem",
           "name": "replyRecvAfterReplyRoute_eq",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyRoute_eq",
-          "line": 842,
+          "line": 956,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.CPtr.ofWord",
@@ -436182,11 +436672,13 @@
             "SeLe4n.Kernel.Architecture.regMessageRegs",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
+            "SeLe4n.Kernel.LabelingContext.threadLabelOf",
             "SeLe4n.Kernel.ReplyFrameCounted",
             "SeLe4n.Kernel.ReplyRecvArm.legReady",
             "SeLe4n.Kernel.ReplyRecvArm.ofCode",
             "SeLe4n.Kernel.ReplyRecvArm.pop",
             "SeLe4n.Kernel.ReplyRecvArm.returned",
+            "SeLe4n.Kernel.ReplyRecvLongRouted",
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.entryReportPushOk",
             "SeLe4n.Kernel.frameCapRequestOf",
@@ -436194,6 +436686,7 @@
             "SeLe4n.Kernel.liftReport",
             "SeLe4n.Kernel.receiveCompletesSignal",
             "SeLe4n.Kernel.receiverCapTarget?",
+            "SeLe4n.Kernel.replyAnsweredCaller?",
             "SeLe4n.Kernel.replyCapRequest",
             "SeLe4n.Kernel.replyHeadContextCode",
             "SeLe4n.Kernel.replyRecvAfterReplyDecode",
@@ -436216,6 +436709,7 @@
             "SeLe4n.Kernel.replyRecvReplyAddr",
             "SeLe4n.Kernel.replyRecvRoutedDecode",
             "SeLe4n.Kernel.routedExtraCaps",
+            "SeLe4n.Kernel.securityFlowsTo",
             "SeLe4n.Kernel.withTaintWordsAt_eq",
             "SeLe4n.Kernel.writeDeliveredFrameIfReady",
             "SeLe4n.Model.Capability",
@@ -436232,7 +436726,7 @@
           "kind": "def",
           "name": "replyRecvAfterReplyOr",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyOr",
-          "line": 923,
+          "line": 1040,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.CPtr.ofWord",
@@ -436249,7 +436743,7 @@
           "kind": "theorem",
           "name": "replyRecvAfterReplyOr_eq",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyOr_eq",
-          "line": 931,
+          "line": 1048,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.CPtr.ofWord",
@@ -436274,13 +436768,14 @@
           "kind": "theorem",
           "name": "replyRecvAfterReplyRoute_routedK",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyRoute_routedK",
-          "line": 965,
+          "line": 1082,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.CPtr.ofWord",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.ReplyFrameCounted",
+            "SeLe4n.Kernel.ReplyRecvLongRouted",
             "SeLe4n.Kernel.SyscallGate",
             "SeLe4n.Kernel.entryReportLookupFor",
             "SeLe4n.Kernel.entryReportResolved",
@@ -436293,6 +436788,7 @@
             "SeLe4n.Kernel.replyRecvAfterReplyRoute",
             "SeLe4n.Kernel.replyRecvAfterReplyRoute_eq",
             "SeLe4n.Kernel.replyRecvAfterReplyRunR_eq",
+            "SeLe4n.Kernel.replyRecvAnsweringReply?_answers",
             "SeLe4n.Kernel.replyRecvCallerGate",
             "SeLe4n.Kernel.replyRecvEntryLookupOkW_eq",
             "SeLe4n.Kernel.replyRecvOperandGate",
@@ -436317,7 +436813,7 @@
           "kind": "def",
           "name": "replyRecvAfterReplyRouted",
           "full_name": "SeLe4n.Kernel.replyRecvAfterReplyRouted",
-          "line": 1016,
+          "line": 1136,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
@@ -436372,7 +436868,12 @@
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.ofWord",
+            "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowReadable",
+            "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr",
             "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK",
+            "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq",
+            "SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots",
+            "SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall",
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Kernel.ReplyFrameCounted",
