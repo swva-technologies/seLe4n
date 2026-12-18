@@ -3283,6 +3283,8 @@ server** (`performFaultReplyPopUnheldAnswer`, `performReplyPopUnheldDelivered`,
   else performReplyPopUnheldCapsOfReplier st c rid layout rf len badgeWord badged executingCore
     tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA4.7: the checked reply arm (`dispatchWithCapChecked`'s `.reply`
 case), refusing in the state it was handed (`endpointReplyCheckedArmR_eq`).  A
 reply to an unfaulted caller blocked on it whose checks all pass before any

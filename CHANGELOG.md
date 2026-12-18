@@ -44,7 +44,11 @@ Rows **renamed** with lower counts:
 
 The reach gate's test-only list gains 35 specification functions that the
 kernel no longer runs and only suites call (the reply transfer's pieces). Image
-slimming removes them, as ruled for that list.
+slimming removes them, as ruled for that list. Ten of them keep a closed
+constant in the linked image through their module's initializer
+(`kernel_image_survivors.json`, both platforms, 2,112 → 2,121). The checked
+reply arm's entry left it (`endpointReplyCheckedArmR`), and the arm's shared
+body extracts no closed constant of its own (`endpointReplyArmOnR`).
 
 ## v0.37.167 — The reply-receive's reply step is written; its specification rendezvous is spec-only (WS-SX SX53.3)
 
