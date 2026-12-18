@@ -51,7 +51,9 @@ Fixtures:
 
 Pins: compiled reach unreached 2,580 → 2,566, classTwoOnly 1,446 → 1,338.
 `instReprTaintFlowEdge.repr` moves from unreached to classTwoOnly: only the
-harness prints it. Census and state holds are unchanged.
+harness prints it. Image survivors 2,121 → 2,086 on each platform
+(`cutReplyFrameStoresInPlaceImpl` extracts no closed terms). Census and state
+holds are unchanged.
 
 ## v0.37.168 — The reply arms check first; the reply-receive's signal branch is written (WS-SX SX53.3)
 
