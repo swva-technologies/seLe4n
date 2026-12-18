@@ -45,6 +45,14 @@ the kernel's routed entry runs, and the specifications they used to call are
   (`refusalWroteNothing`: every object, and each core's run queue and current
   thread). An arm that writes before refusing therefore fails every
   unchanged-state check, and a control case in `SmpIpcSuite` shows it.
+- **Error-matrix rows carry their near miss.** A row may name a `control`: the
+  same scenario with only the guarded condition made to hold, which must
+  succeed. The rows on the compiled IPC arms (flow-denied send and call, a
+  send to a notification or to no object, a reply to a ready target or through
+  a reply object linking no caller) carry one each, so a fixture that trips an
+  earlier refusal fails instead of passing. The wrong-replier row becomes the
+  unlinked-reply row: the reply capability is the authority, as in seL4-MCS,
+  and the replier gate it tested was removed from the specification earlier.
 - **Negative Tier 3 anchors** on a definition's header match it whether or not
   it is `noncomputable` (`^(noncomputable )?def`). Otherwise a definition made
   proof-only would silently disable the check.

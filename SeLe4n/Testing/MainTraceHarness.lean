@@ -483,10 +483,9 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
   checkInvariants counter "post-cspaceCopy-dualQueue-send" st1
   -- M-12: Reply operation
   -- Create a state with a thread blocked on reply
-  -- WS-H1/M-02: a caller recording a server is answered only by that server;
-  -- one recording none (its server finalised, WS-ZA ZA6.34) by any holder of
-  -- its reply.  This trace takes the recorded-server path, with the replier
-  -- named explicitly.
+  -- The reply capability is the authority (seL4-MCS): whoever holds a capability
+  -- to the reply object linked to the caller answers it.  This trace replies as
+  -- the server the caller recorded, with the replier named explicitly.
   let replyTarget : SeLe4n.ThreadId := ⟨1⟩
   let replierTid : SeLe4n.ThreadId := ⟨12⟩
   -- The reply's authority is a reply capability: the target is linked to a Reply
@@ -501,7 +500,6 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
     ((st1.runRemoveOnCore bootCoreId replyTarget).withObjectStored replyTarget.toObjId replyTcb)
       |>.withObjectStored cicReplyId.toObjId
         (.reply { replyId := cicReplyId, callerCode := SeLe4n.ThreadId.linkCode (some replyTarget) })
-  -- WS-H1/M-02: endpointReply now requires a replier that matches replyTarget.
   match SeLe4n.Testing.replyKernel replierTid replyTarget .empty stReply with
   | .error err => IO.println s!"[CIC-009] endpointReply error: {reprStr err}"
   | .ok (_, stReplied) =>
@@ -743,7 +741,8 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
                   | _ => false
                 | none => false
               IO.println s!"[IMT-021] H1 caller ready after reply: {callerReady}"
-              -- WS-H1/M-02: Verify unauthorized reply fails
+              -- A reply without authority fails: the replier holds no capability
+              -- to the caller's reply object.
               let unauthorizedId : SeLe4n.ThreadId := ⟨99⟩
               -- Re-block caller for the unauthorized test
               match SeLe4n.Testing.ipcSendKernel .call epId callerId (.frame h1CallMsg.badge false true) (SeLe4n.Testing.withSenderFrame stH1 callerId h1CallMsg) with
