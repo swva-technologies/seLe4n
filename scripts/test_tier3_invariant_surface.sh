@@ -21321,7 +21321,6 @@ run_check "INVARIANT" rg -n '^          if !info\.escaping\.contains x then retu
 run_negative_check "INVARIANT" rg -n 'info\.sets\.any' SeLe4n/Testing/StateHoldAnalysis.lean
 # The kernel's `BaseIO` panics resolve to core's direct `ST` default, so no
 # `Monad` record of `ST` is compiled into the kernel.
-run_check "INVARIANT" rg -U -n '^instance instInhabitedBaseIO \{α : Type\} \[Inhabited α\] : Inhabited \(BaseIO α\) :=\n  inferInstanceAs \(Inhabited \(ST IO\.RealWorld α\)\)$' SeLe4n/Kernel/Concurrency/Types.lean
 # WS-SX SX46: the theorem-liveness gate's anchor witness.  This anchor is the
 # only thing that names `anchoredWitness`, so the gate's witness run must root
 # it through the anchor's own matched line; the gate's wiring is pinned too.

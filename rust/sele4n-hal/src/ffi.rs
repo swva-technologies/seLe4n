@@ -381,6 +381,20 @@ pub extern "C" fn ffi_uart_putc(c: u8) -> crate::lean_runtime::Obj {
     crate::lean_runtime::base_io_unit()
 }
 
+/// Transmit the bytes of a Lean string on the debug UART (PL011).
+///
+/// The fail-closed halt's message.  The string is borrowed (`@& String`): it
+/// is read, never released.
+/// Lean binding: `SeLe4n.Platform.FFI.ffiUartPuts`
+#[no_mangle]
+pub extern "C" fn ffi_uart_puts(s: crate::lean_runtime::Obj) -> crate::lean_runtime::Obj {
+    // SAFETY: the Lean caller passes a live string object it keeps alive for
+    // the whole call (a borrowed `@& String` parameter).
+    let bytes = unsafe { crate::lean_runtime::string::bytes(s) };
+    crate::uart::boot_puts(bytes);
+    crate::lean_runtime::base_io_unit()
+}
+
 /// Disable all maskable interrupts (set PSTATE.DAIF = 0b1111).
 ///
 /// Returns the previous DAIF value for later restoration.

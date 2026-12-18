@@ -590,7 +590,7 @@ theorem runLinkOn_updateTcbAtCode_zero (st : SystemState) (k : Nat) (g : TCB →
 
 /-- WS-ZA ZA4.5: core `c`'s queue in order, walked along the threads' successor
 links from the core's head, at most its size steps. -/
-def runQueueWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
+noncomputable def runQueueWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
   walk (fun t => (st.runLinkOn c t).next) (st.scheduler.runQueueEndsOnCore c).size
     (st.scheduler.runQueueEndsOnCore c).head
 
@@ -598,10 +598,47 @@ def runQueueWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
 along the threads' bucket links from that bucket's head; empty when the core's
 queue is, since the walk is bounded by the queue's size, so the bucket word is
 read with no test for an empty queue. -/
-def runMaxBucketWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
+noncomputable def runMaxBucketWalk (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
   walk (fun t => (st.runLinkOn c t).bucketNext) (st.scheduler.runQueueEndsOnCore c).size
     (RunQueue.endsOf (st.scheduler.runQueueEndsOnCore c).buckets
       ⟨(st.scheduler.runQueueEndsOnCore c).maxPrio⟩).head
+
+/-- The walk along core `c`'s queue links, the successor link or the bucket
+link as `bucket` says: `walk` with its link reader written out, so the two
+walks the chooser makes pass no closure and share one loop. -/
+def runLinksWalk (st : SystemState) (c : CoreId) (bucket : Bool) :
+    Nat → Nat → List SeLe4n.ThreadId
+  | 0, _ => []
+  | n + 1, k =>
+    if k = 0 then []
+    else ⟨k⟩ :: runLinksWalk st c bucket n
+      (if bucket then (st.runLinkOn c ⟨k⟩).bucketNext else (st.runLinkOn c ⟨k⟩).next)
+
+theorem runLinksWalk_eq_walk (st : SystemState) (c : CoreId) (bucket : Bool) :
+    ∀ n k, runLinksWalk st c bucket n k =
+      walk (fun t => if bucket then (st.runLinkOn c t).bucketNext else (st.runLinkOn c t).next) n k
+  | 0, _ => rfl
+  | n + 1, k => by
+    simp only [runLinksWalk, walk, runLinksWalk_eq_walk st c bucket n]
+
+/-- `runQueueWalk` through `runLinksWalk`. -/
+def runQueueWalkImpl (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
+  runLinksWalk st c false (st.scheduler.runQueueEndsOnCore c).size
+    (st.scheduler.runQueueEndsOnCore c).head
+
+@[csimp] theorem runQueueWalk_eq_impl : @runQueueWalk = @runQueueWalkImpl := by
+  funext st c
+  simp only [runQueueWalk, runQueueWalkImpl, runLinksWalk_eq_walk, Bool.false_eq_true, ite_false]
+
+/-- `runMaxBucketWalk` through `runLinksWalk`. -/
+def runMaxBucketWalkImpl (st : SystemState) (c : CoreId) : List SeLe4n.ThreadId :=
+  runLinksWalk st c true (st.scheduler.runQueueEndsOnCore c).size
+    (RunQueue.endsOf (st.scheduler.runQueueEndsOnCore c).buckets
+      ⟨(st.scheduler.runQueueEndsOnCore c).maxPrio⟩).head
+
+@[csimp] theorem runMaxBucketWalk_eq_impl : @runMaxBucketWalk = @runMaxBucketWalkImpl := by
+  funext st c
+  simp only [runMaxBucketWalk, runMaxBucketWalkImpl, runLinksWalk_eq_walk, ite_true]
 
 namespace runQueueRefinedOnCore
 

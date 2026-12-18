@@ -127,24 +127,9 @@ core field holds while it names none (`TCB.runCoreCode`). -/
 @[simp] theorem numCores_ne_val (c : CoreId) : numCores ≠ c.val := Nat.ne_of_gt c.isLt
 
 /-- WS-SM SM1.B.5: `Inhabited` instance for `CoreId`, witnessed by
-`bootCoreId`.  Used by `BaseIO`-monad `panic!` paths in
-`Concurrency.Runtime.currentCoreId` (which needs an `Inhabited`
-witness to discharge the `panic!` return-type obligation).  The
-boot core is the canonical default because every supported platform
-boots on it. -/
-instance : Inhabited CoreId := ⟨bootCoreId⟩
-
-/-- The default of a `BaseIO` action: the action that returns the type's
-default.  It discharges the `Inhabited` obligation of the kernel's
-`panic!`s in `BaseIO` (`Concurrency.currentCoreId`'s out-of-range arm,
-`haltFailClosed`).  Lean core's instance for a monad
-(`instInhabitedOfMonad`) has the same default, `pure default`, but takes
-the whole `Monad` record of `BaseIO`, so the compiled kernel would carry
-that record's `map` and `seq` closures, which nothing applies.  This one
-is core's direct instance for `ST` (`fun s => .mk default s`), which
-`BaseIO` unfolds to, as core states `BaseIO`'s own `Monad` instance. -/
-instance instInhabitedBaseIO {α : Type} [Inhabited α] : Inhabited (BaseIO α) :=
-  inferInstanceAs (Inhabited (ST IO.RealWorld α))
+`bootCoreId`: the default the derived `Inhabited` instances of records
+holding a core take. -/
+@[inline] instance : Inhabited CoreId := ⟨bootCoreId⟩
 
 /-- WS-SM SM0.E: enumeration of every core id.
 

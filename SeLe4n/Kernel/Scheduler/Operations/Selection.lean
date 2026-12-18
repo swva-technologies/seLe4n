@@ -519,7 +519,7 @@ Extends `chooseBestRunnableBy` with two SchedContext enhancements:
 
 The three-level comparison logic (`isBetterCandidate`) is unchanged — only
 the priority/deadline source and eligibility filter differ. -/
-def chooseBestRunnableEffective
+@[specialize] def chooseBestRunnableEffective
     (st : SystemState)
     (eligible : TCB → Bool)
     (runnable : List SeLe4n.ThreadId)

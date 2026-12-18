@@ -138,7 +138,7 @@ end ObjId
 /-- Identifier for threads (TCBs). -/
 structure ThreadId where
   val : Nat
-deriving DecidableEq, Repr, Inhabited
+deriving Repr, Inhabited
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
@@ -150,6 +150,30 @@ namespace ThreadId
 /-- WS-H12b: Extensionality theorem for ThreadId. -/
 theorem ext {a b : ThreadId} (h : a.val = b.val) : a = b := by
   cases a; cases b; simp_all
+
+end ThreadId
+
+/-- Equality of threads, decided on their ids: a word comparison, inlined at
+each use. -/
+@[inline] instance instDecidableEqThreadId : DecidableEq ThreadId := fun a b =>
+  if h : a.val = b.val then isTrue (ThreadId.ext h) else isFalse (fun e => h (by rw [e]))
+
+/-- Equality of optional threads, decided by comparing the two ids.  The
+generic `Option` instance takes the element's decision procedure as an
+argument, so every compiled `o = some t` test built a closure over
+`instDecidableEqThreadId` and called through it; this instance is chosen
+first for `Option ThreadId` and compiles to a word comparison. -/
+@[inline] instance instDecidableEqOptionThreadId : DecidableEq (Option ThreadId) :=
+  fun a b =>
+    match a, b with
+    | none, none => isTrue rfl
+    | some x, some y =>
+        if h : x.val = y.val then isTrue (by rw [ThreadId.ext h])
+        else isFalse (fun e => h (by cases e; rfl))
+    | none, some _ => isFalse (fun e => by cases e)
+    | some _, none => isFalse (fun e => by cases e)
+
+namespace ThreadId
 
 /-- Constructor helper kept explicit for migration ergonomics. -/
 @[inline] def ofNat (n : Nat) : ThreadId := ⟨n⟩
@@ -2519,6 +2543,7 @@ theorem ThreadId.toKinded_ne_schedContext_toKinded
     t.toKinded ≠ s.toKinded :=
   KindedObjId.ne_of_kind_ne (by
     simp [ThreadId.toKinded, SchedContextId.toKinded])
+
 
 end SeLe4n
 

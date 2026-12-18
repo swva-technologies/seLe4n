@@ -4621,6 +4621,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.LinkedQueue.walk",
+   "reason": "the specification of a queue walk over a caller's link reader (`RunQueue.toList`, which suites print); the kernel walks its run queues by the closure-free `SystemState.runLinksWalk` (`runLinksWalk_eq_walk`)"
+  },
+  {
    "constant": "SeLe4n.Kernel.Liveness.rpi5CanonicalConfig",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },

@@ -201,7 +201,7 @@ That is seL4's `finaliseCap` condition for a page table, and reading it off the
 destroyed capabilities, not off a state before the step, is what lets the step
 write the store in place.  Each table appears once, however many destroyed
 capabilities named it. -/
-def pageTablesOrphaned (named : List SeLe4n.ObjId) (st : SystemState) :
+noncomputable def pageTablesOrphaned (named : List SeLe4n.ObjId) (st : SystemState) :
     List (SeLe4n.ObjId × PageTableInstall) :=
   named.foldl (init := []) fun acc id =>
     if acc.any (·.1 == id) then acc
@@ -215,6 +215,66 @@ def pageTablesOrphaned (named : List SeLe4n.ObjId) (st : SystemState) :
           else acc
         | none => acc
       | none => acc
+
+/-- Whether a pair of `acc` names table `id`: `acc.any (·.1 == id)` as a
+first-order loop. -/
+def orphanListed (id : SeLe4n.ObjId) : List (SeLe4n.ObjId × PageTableInstall) → Bool
+  | [] => false
+  | p :: rest => p.1 == id || orphanListed id rest
+
+theorem orphanListed_eq_any (id : SeLe4n.ObjId) :
+    ∀ acc : List (SeLe4n.ObjId × PageTableInstall), orphanListed id acc = acc.any (·.1 == id)
+  | [] => rfl
+  | p :: rest => by simp [orphanListed, orphanListed_eq_any id rest]
+
+/-- One step of `pageTablesOrphaned`'s fold. -/
+def pageTablesOrphanedStep (st : SystemState) (acc : List (SeLe4n.ObjId × PageTableInstall))
+    (id : SeLe4n.ObjId) : List (SeLe4n.ObjId × PageTableInstall) :=
+  if orphanListed id acc then acc
+  else
+    match st.getPageTable? id with
+    | some p =>
+      match p.installedIn with
+      | some inst =>
+        if Architecture.pageTableInstallLive st id then (id, inst) :: acc else acc
+      | none => acc
+    | none => acc
+
+/-- `pageTablesOrphaned`'s fold as a first-order loop: no closure. -/
+def pageTablesOrphanedFrom (st : SystemState) :
+    List SeLe4n.ObjId → List (SeLe4n.ObjId × PageTableInstall) →
+      List (SeLe4n.ObjId × PageTableInstall)
+  | [], acc => acc
+  | id :: rest, acc => pageTablesOrphanedFrom st rest (pageTablesOrphanedStep st acc id)
+
+/-- `pageTablesOrphaned` through `pageTablesOrphanedFrom`. -/
+def pageTablesOrphanedImpl (named : List SeLe4n.ObjId) (st : SystemState) :
+    List (SeLe4n.ObjId × PageTableInstall) :=
+  pageTablesOrphanedFrom st named []
+
+@[csimp] theorem pageTablesOrphaned_eq_impl : @pageTablesOrphaned = @pageTablesOrphanedImpl := by
+  funext named st
+  unfold pageTablesOrphaned pageTablesOrphanedImpl
+  suffices h : ∀ (l : List SeLe4n.ObjId) (acc : List (SeLe4n.ObjId × PageTableInstall)),
+      l.foldl (fun acc id =>
+        if acc.any (·.1 == id) then acc
+        else
+          match st.getPageTable? id with
+          | some p =>
+            match p.installedIn with
+            | some inst =>
+              if Architecture.pageTableInstallLive st id then (id, inst) :: acc else acc
+            | none => acc
+          | none => acc) acc = pageTablesOrphanedFrom st l acc from h named []
+  intro l
+  induction l with
+  | nil => intro acc; rfl
+  | cons id rest ih =>
+    intro acc
+    simp only [List.foldl_cons, pageTablesOrphanedFrom]
+    rw [ih]
+    congr 1
+    simp only [pageTablesOrphanedStep, orphanListed_eq_any]
 
 /-- Every orphan is a named table, with the install its record holds. -/
 theorem mem_pageTablesOrphaned {named : List SeLe4n.ObjId} {s : SystemState}

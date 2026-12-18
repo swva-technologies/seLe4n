@@ -552,6 +552,13 @@ opaque ffiMmioWrite64 : UInt64 → UInt64 → BaseIO Unit
 @[extern "ffi_uart_putc"]
 opaque ffiUartPutc : UInt8 → BaseIO Unit
 
+/-- Write the bytes of `s` to the debug UART: the fail-closed halt's message.
+`panic!` reached the runtime's message path through the `Inhabited` default
+of `BaseIO Unit`, a closure applied indirectly.
+    Rust: `ffi_uart_puts` in `sele4n-hal/src/ffi.rs` -/
+@[extern "ffi_uart_puts"]
+opaque ffiUartPuts : @& String → BaseIO Unit
+
 -- ============================================================================
 -- AG7-A-iii: Interrupt FFI declarations
 -- ============================================================================

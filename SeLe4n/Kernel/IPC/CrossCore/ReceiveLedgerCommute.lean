@@ -280,7 +280,10 @@ theorem markKeyChangeFrom_ledger (pre post : SystemState) (t) :
   unfold markKeyChangeFrom
   show (match pre.getTcb? t with | some tcb => _ | none => _) = _
   cases pre.getTcb? t with
-  | none => exact markReschedulePendingWhere_ledger ws post _ _
+  | none =>
+    show markQueuedOrCurrent t _ allCores = recordPhysicalWrites (markQueuedOrCurrent t post allCores) ws
+    rw [markQueuedOrCurrent_allCores, markQueuedOrCurrent_allCores]
+    exact markReschedulePendingWhere_ledger ws post _ _
   | some tcb =>
     dsimp only
     rw [markCandidacyGainFor_ledger, markKeyChangeFor_ledger]; rfl

@@ -1663,7 +1663,7 @@ theorem markRefillKeyChange_reschedulePendingOnCore_mono (pre st : SystemState)
       split
       · exact markKeyChangeFor_reschedulePendingOnCore_mono _ _ _ _
           (markCandidacyGainFor_reschedulePendingOnCore_mono _ _ _ _ h)
-      · simp [markReschedulePendingWhere_reschedulePendingOnCore, h]
+      · simp [markQueuedOrCurrent_allCores, markReschedulePendingWhere_reschedulePendingOnCore, h]
     · exact h
   · exact h
 
@@ -1753,9 +1753,7 @@ pre-state after the refill. -/
           t tcb.boostedPriority preDeadline tcb.domain
       | none =>
         let post := refillWakeOnCoreImpl st execCore scId now
-        markReschedulePendingWhere post
-          (fun c => post.queuedOn c t || post.scheduler.currentOnCore c == some t)
-          Concurrency.allCores
+        markQueuedOrCurrent t post Concurrency.allCores
     | none => refillWakeOnCoreImpl st execCore scId now
   | none => refillWakeOnCoreImpl st execCore scId now
 
