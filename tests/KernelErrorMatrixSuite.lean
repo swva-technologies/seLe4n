@@ -101,6 +101,10 @@ structure KernelErrorRejection where
   scenarioTag   : String
   scenarioDesc  : String
   runScenario   : Unit → Except KernelError Unit
+  /-- **The near miss**: the scenario with only the guarded condition made to
+  hold, which must succeed.  A row that carries one is refused by the guard it
+  names and not by an earlier one its fixture happens to trip. -/
+  control       : Option (Unit → Except KernelError Unit) := none
 
 -- ============================================================================
 -- Helpers — minimal state constructors used across rows
@@ -123,6 +127,49 @@ private def mkTcb (tid : Nat) : TCB :=
     domain := ⟨0⟩
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf (ObjId.ofNat 0) (ObjId.ofNat 0)
     ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+
+/-- A send or call from thread 1 to endpoint `ep` (absent when `present` is
+false; a notification when `notification`), under a context that labels thread 1
+`senderLabel` and everything else low. -/
+private def ipcFixtureRun (sid : SyscallId) (ep : ObjId) (present notification : Bool)
+    (senderLabel : SeLe4n.Kernel.SecurityLabel) : Except KernelError Unit :=
+  let senderId : ThreadId := ThreadId.ofNat 1
+  let low : SeLe4n.Kernel.SecurityLabel := { confidentiality := .low, integrity := .untrusted }
+  let ctx : SeLe4n.Kernel.LabelingContext :=
+    { objectLabels := SeLe4n.Kernel.LabelMap.const low
+      threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize
+        fun n => if n = senderId.toNat then senderLabel else low
+      endpointLabels := SeLe4n.Kernel.LabelMap.const low }
+  let obj : KernelObject :=
+    if notification then .notification { state := .idle } else .endpoint {}
+  let objs := (default : SystemState).objects.insert senderId.toObjId (.tcb (mkTcb 1))
+  let st : SystemState := { (default : SystemState) with
+    objects := if present then objs.insert ep obj else objs }
+  match SeLe4n.Testing.ipcSendKernelUnder ctx sid ep senderId (.frame none false true) st with
+  | .ok _ => .ok ()
+  | .error e => .error e
+
+/-- The low, untrusted label every other entity carries in `ipcFixtureRun`. -/
+private def lowLabel : SeLe4n.Kernel.SecurityLabel := { confidentiality := .low, integrity := .untrusted }
+
+/-- A reply from thread 60 through a capability to reply object 900, which links
+target 61 (`linked`) or no caller; the target's state is `targetState`. -/
+private def replyFixtureRun (linked : Bool) (targetState : ThreadIpcState) :
+    Except KernelError Unit :=
+  let replierId : ThreadId := ThreadId.ofNat 60
+  let targetId  : ThreadId := ThreadId.ofNat 61
+  let rid : SeLe4n.ReplyId := ⟨900⟩
+  let targetTcb : TCB := { ((mkTcb 61).setIpcState targetState) with
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) }
+  let reply : Reply :=
+    { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (if linked then some targetId else none) }
+  let st : SystemState := { (default : SystemState) with
+    objects := (((default : SystemState).objects.insert targetId.toObjId (.tcb targetTcb)).insert
+      replierId.toObjId (.tcb (mkTcb 60))).insert rid.toObjId (.reply reply) }
+  match SeLe4n.Testing.replyStateAsCurrent replierId rid IpcMessage.empty false
+      SeLe4n.Kernel.Concurrency.bootCoreId st with
+  | (_, .ok ()) => .ok ()
+  | (_, .error e) => .error e
 
 /-- A thread (90) and a CNode (91) whose slot 0 holds a capability to frame 92
 (a device frame when `device`) and slot 1 one to endpoint 93: the sources
@@ -281,42 +328,31 @@ private def row_invalidRegister : KernelErrorRejection :=
     runScenario   := fun _ =>
       SeLe4n.Kernel.Architecture.RegisterDecode.validateRegBound ⟨32⟩ 32 }
 
-/-- Row: `endpointReply` rejects a reply exceeding maxMessageRegisters
-with `.ipcMessageTooLarge`. -/
-private def row_ipcMessageTooLarge : KernelErrorRejection :=
-  { syscall       := "endpointReply"
-    expectedError := .ipcMessageTooLarge
-    scenarioTag   := "AN11A.2.ipcMessageTooLarge.over_max"
-    scenarioDesc  := "endpointReply rejects message whose register" ++
-                     " count exceeds maxMessageRegisters (120)"
-    runScenario   := fun _ =>
-      let oversized : IpcMessage :=
-        { registers := Array.replicate (maxMessageRegisters + 1) (rv 0)
-          badge := none }
-      runUnit (endpointReply (ThreadId.ofNat 1) (ThreadId.ofNat 2)
-        oversized (default : SystemState)) }
+/-- Row: the kernel's send arm refuses a send whose flow the labelling context
+denies with `.flowDenied`, before it reads the queue.  (It replaced the
+`.ipcMessageTooLarge` row: no kernel entry can answer that error, since a
+message-info word's length is clamped to 120 when it is decoded, so the
+specification's guard against a longer message is proof-only.) -/
+private def row_flowDenied_send_secret_to_public : KernelErrorRejection :=
+  { syscall       := "sendOperandArmThenTaintR"
+    expectedError := .flowDenied
+    scenarioTag   := "AN11A.2.flowDenied.send_secret_to_public"
+    scenarioDesc  := "SeLe4n.Testing.ipcSendKernelUnder refuses a send from a" ++
+                     " high-confidentiality thread to a low endpoint"
+    runScenario   := fun _ => ipcFixtureRun .send (ObjId.ofNat 140) true false { confidentiality := .high, integrity := .trusted }
+    control       := some fun _ => ipcFixtureRun .send (ObjId.ofNat 140) true false lowLabel }
 
-/-- Row: the reply leg a reply-and-receive runs on its core
-(`endpointReplyOnCore`, compiled through `endpointReplyOnCoreChecked`) rejects a
-reply exceeding maxMessageRegisters with `.ipcMessageTooLarge`, before it looks
-at the caller.
-
-(This row replaced one for `.ipcMessageTooManyCaps`: a message holds no
-capabilities — a sender's extra capabilities are addresses in its frame,
-looked up at the rendezvous — so no reply path can carry too many, and that
-code is now raised nowhere.  It stays allocated in the syscall ABI.) -/
-private def row_ipcMessageTooLarge_replyRecv : KernelErrorRejection :=
-  { syscall       := "endpointReplyRecv"
-    expectedError := .ipcMessageTooLarge
-    scenarioTag   := "AN11A.2.ipcMessageTooLarge.replyRecv_over_max"
-    scenarioDesc  := "the reply leg of endpointReplyRecv rejects a reply whose register" ++
-                     " count exceeds maxMessageRegisters (120)"
-    runScenario   := fun _ =>
-      let oversized : IpcMessage :=
-        { registers := Array.replicate (maxMessageRegisters + 1) (rv 0)
-          badge := none }
-      runUnit (SeLe4n.Kernel.endpointReplyOnCore (ThreadId.ofNat 1) (ThreadId.ofNat 2)
-        oversized SeLe4n.Kernel.Concurrency.bootCoreId (default : SystemState)).2 }
+/-- Row: the kernel's call arm refuses a call from a high-confidentiality
+thread to a low endpoint with `.flowDenied`: a call carries the caller's
+message to the receiver as a send does, so the same flow gate stands first. -/
+private def row_flowDenied_call_secret_to_public : KernelErrorRejection :=
+  { syscall       := "callOperandArmThenTaintR"
+    expectedError := .flowDenied
+    scenarioTag   := "AN11A.2.flowDenied.call_secret_to_public"
+    scenarioDesc  := "SeLe4n.Testing.ipcSendKernelUnder refuses a call from a" ++
+                     " high-confidentiality thread to a low endpoint"
+    runScenario   := fun _ => ipcFixtureRun .call (ObjId.ofNat 141) true false { confidentiality := .high, integrity := .trusted }
+    control       := some fun _ => ipcFixtureRun .call (ObjId.ofNat 141) true false lowLabel }
 
 /-- Row: `syscallEntryChecked`, under the harness deployment labeling the
 guard admits, rejects an empty current-thread slot on the executing core with
@@ -457,30 +493,20 @@ private def row_targetSlotOccupied : KernelErrorRejection :=
           (.cnode cn) }
       runUnit (cspaceInsertSlot ⟨cnodeId, slot⟩ occupant st) }
 
-/-- Row: `endpointReply` rejects a replier that is not the server the caller
-recorded, with `.replyCapInvalid` (WS-H1/M-02, kept as a hardening over seL4-MCS,
-whose `doReplyTransfer` has no replier gate).  A caller recording no server — its
-server finalised (WS-ZA ZA6.34) — is answered by any replier, so the refused case
-is a recorded server that differs from the replier. -/
-private def row_replyCapInvalid_wrong_replier : KernelErrorRejection :=
+/-- Row: the kernel's reply arm refuses a reply through a capability to a reply
+object that links no caller, with `.replyCapInvalid`.  The reply capability is
+the authority, as in seL4-MCS (`doReplyTransfer` reads the reply's `replyTCB`):
+the replier-equals-recorded-server gate this row once checked was removed from
+the specification (`endpointReplyOnCore`), so the refusal it tests is an
+authority that names no caller. -/
+private def row_replyCapInvalid_unlinked_reply : KernelErrorRejection :=
   { syscall       := "endpointReply"
     expectedError := .replyCapInvalid
-    scenarioTag   := "AN11A.3.replyCapInvalid.wrong_replier"
-    scenarioDesc  := "WS-H1/M-02: endpointReply refuses a replier other" ++
-                     " than the server the caller's blockedOnReply" ++
-                     " records"
-    runScenario   := fun _ =>
-      let endpointId : ObjId := ObjId.ofNat 130
-      let replierId : ThreadId := ThreadId.ofNat 50
-      let serverId  : ThreadId := ThreadId.ofNat 52
-      let targetId  : ThreadId := ThreadId.ofNat 51
-      let targetTcb : TCB :=
-        ((mkTcb 51).setIpcState (.blockedOnReply endpointId (some serverId)))
-      let st : SystemState := { (default : SystemState) with
-        objects := ((default : SystemState).objects.insert
-          targetId.toObjId (.tcb targetTcb)).insert
-          replierId.toObjId (.tcb (mkTcb 50)) }
-      runUnit (endpointReply replierId targetId IpcMessage.empty st) }
+    scenarioTag   := "AN11A.3.replyCapInvalid.unlinked_reply"
+    scenarioDesc  := "SeLe4n.Testing.replyStateAsCurrent refuses a reply through a" ++
+                     " capability to a reply object that links no caller"
+    runScenario   := fun _ => replyFixtureRun false (.blockedOnReply (ObjId.ofNat 130) none)
+    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130) none) }
 
 /-- Row: `endpointReply` on a `.ready` target rejects with
 `.replyCapInvalid` (target is not in any blocking state). -/
@@ -488,17 +514,11 @@ private def row_replyCapInvalid_not_blocked : KernelErrorRejection :=
   { syscall       := "endpointReply"
     expectedError := .replyCapInvalid
     scenarioTag   := "AN11A.3.replyCapInvalid.target_not_blocked"
-    scenarioDesc  := "endpointReply rejects when target is not in" ++
+    scenarioDesc  := "SeLe4n.Testing.replyStateAsCurrent rejects when the linked target is not in" ++
                      " .blockedOnReply (e.g., `.ready`); guards against" ++
                      " confused-deputy on stale reply caps"
-    runScenario   := fun _ =>
-      let replierId : ThreadId := ThreadId.ofNat 60
-      let targetId  : ThreadId := ThreadId.ofNat 61
-      let st : SystemState := { (default : SystemState) with
-        objects := ((default : SystemState).objects.insert
-          targetId.toObjId (.tcb (mkTcb 61))).insert
-          replierId.toObjId (.tcb (mkTcb 60)) }
-      runUnit (endpointReply replierId targetId IpcMessage.empty st) }
+    runScenario   := fun _ => replyFixtureRun true .ready
+    control       := some fun _ => replyFixtureRun true (.blockedOnReply (ObjId.ofNat 130) none) }
 
 -- ============================================================================
 -- AN11-A.4 — IPC / SchedContext / Lifecycle error path variants
@@ -510,16 +530,10 @@ private def row_invalidCapability_send_to_nonEndpoint : KernelErrorRejection :=
   { syscall       := "endpointSendDual"
     expectedError := (.invalidCapability 0)
     scenarioTag   := "AN11A.4.invalidCapability.send_to_nonEndpoint"
-    scenarioDesc  := "endpointSendDual rejects when the target object is" ++
+    scenarioDesc  := "SeLe4n.Testing.ipcSendKernel .send rejects when the target object is" ++
                      " present but not an Endpoint (e.g., a Notification)"
-    runScenario   := fun _ =>
-      let endpointId : ObjId := ObjId.ofNat 140
-      let stuff : Notification := { state := .idle }
-      let st : SystemState := { (default : SystemState) with
-        objects := (default : SystemState).objects.insert endpointId
-          (.notification stuff) }
-      runUnit (endpointSendDual endpointId (ThreadId.ofNat 1)
-        (.frame none false true) st) }
+    runScenario   := fun _ => ipcFixtureRun .send (ObjId.ofNat 140) true true lowLabel
+    control       := some fun _ => ipcFixtureRun .send (ObjId.ofNat 140) true false lowLabel }
 
 /-- Row: `endpointSendDual` rejects send to absent endpoint with
 `.objectNotFound`. -/
@@ -527,11 +541,10 @@ private def row_objectNotFound_send_missing : KernelErrorRejection :=
   { syscall       := "endpointSendDual"
     expectedError := .objectNotFound
     scenarioTag   := "AN11A.4.objectNotFound.send_missing_endpoint"
-    scenarioDesc  := "endpointSendDual rejects when the endpoint does not" ++
+    scenarioDesc  := "SeLe4n.Testing.ipcSendKernel .send rejects when the endpoint does not" ++
                      " exist in the object store"
-    runScenario   := fun _ =>
-      runUnit (endpointSendDual (ObjId.ofNat 9999) (ThreadId.ofNat 1)
-        (.frame none false true) (default : SystemState)) }
+    runScenario   := fun _ => ipcFixtureRun .send (ObjId.ofNat 9999) false false lowLabel
+    control       := some fun _ => ipcFixtureRun .send (ObjId.ofNat 9999) true false lowLabel }
 
 /-- Row: `endpointQueueEnqueue` on a thread with non-`.ready` ipcState
 returns `.alreadyWaiting`. -/
@@ -948,8 +961,8 @@ def errorMatrix : List KernelErrorRejection :=
     row_invalidMessageInfo,
     row_rangeError_period_over_max,
     row_invalidRegister,
-    row_ipcMessageTooLarge,
-    row_ipcMessageTooLarge_replyRecv,
+    row_flowDenied_send_secret_to_public,
+    row_flowDenied_call_secret_to_public,
     row_illegalState_no_current,
     row_policyDenied_insecure_default,
     row_nullCapability_mint,
@@ -959,7 +972,7 @@ def errorMatrix : List KernelErrorRejection :=
     row_schedulerInvariantViolation,
     row_alignmentError_security,
     row_targetSlotOccupied,
-    row_replyCapInvalid_wrong_replier,
+    row_replyCapInvalid_unlinked_reply,
     row_replyCapInvalid_not_blocked,
     -- AN11-A.4 IPC / SchedContext / Lifecycle
     row_invalidCapability_send_to_nonEndpoint,
@@ -1035,6 +1048,12 @@ def coveredVariants : List KernelError :=
 /-- Run a single matrix row, printing PASS/FAIL with the scenarioTag and
 return whether the row passed. -/
 def runRow (row : KernelErrorRejection) : IO Bool := do
+  -- The near miss must succeed, or the row's refusal may be another guard's.
+  if let some control := row.control then
+    if let .error e := control () then
+      IO.println
+        s!"FAIL  [{row.scenarioTag}] {row.syscall}: its control (the guarded condition made to hold) refused with {repr e}"
+      return false
   match row.runScenario () with
   | .ok _ =>
       IO.println

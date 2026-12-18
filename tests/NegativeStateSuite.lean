@@ -518,7 +518,7 @@ private def runBadgeTruncationNegativeChecks : IO Unit := do
     (.invalidCapability 0)
 
   expectErr "dual-queue send on missing object"
-    (SeLe4n.Kernel.endpointSendDual (SeLe4n.ObjId.ofNat 9998) (SeLe4n.ThreadId.ofNat 8)
+    (SeLe4n.Testing.ipcSendKernel .send (SeLe4n.ObjId.ofNat 9998) (SeLe4n.ThreadId.ofNat 8)
       (.frame none false true) baseState)
     .objectNotFound
 
@@ -549,19 +549,12 @@ private def runIpcPayloadBoundsNegativeChecks : IO Unit := do
       throw <| IO.userError "a message-info word decoded more than three extra caps"
   | none => IO.println "negative check passed [a message-info word names at most three extra caps]"
 
-  -- endpointReply rejects oversized registers
-  expectErr "endpointReply rejects oversized registers"
-    (SeLe4n.Kernel.endpointReply (SeLe4n.ThreadId.ofNat 1)
-      (SeLe4n.ThreadId.ofNat 2)
-      { registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none } baseState)
-    .ipcMessageTooLarge
+  -- No reply reaches the kernel's arm with more than 120 registers: the
+  -- clamp above is where an oversized message ends, and the specification's
+  -- `.ipcMessageTooLarge` guard is proof-only.
 
-  -- endpointReplyRecv's reply leg (`endpointReplyOnCore`) rejects oversized registers
-  expectErr "endpointReplyRecv rejects oversized registers"
-    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 1)
-      (SeLe4n.ThreadId.ofNat 2)
-      { registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none } bootCoreId baseState).2
-    .ipcMessageTooLarge
+  -- The kernel's reply reads its message length clamped to 120, as seL4 does
+  -- (`regMessageLength`), so no oversized reply reaches the reply leg.
 
   -- The boundary message (exactly 120 registers, 3 extra caps) decodes.
   if (MessageInfo.decode (MessageInfo.mk maxMessageRegisters maxExtraCaps 0 0).encode).isSome then
@@ -578,7 +571,7 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
   -- ==========================================================================
 
   let (_, stDualSend1) ← expectOkSt "dual queue send blocks sender"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
   match (stDualSend1.objects[endpointId]? : Option KernelObject) with
   | some (.endpoint ep) =>
       if ep.sendQ.head = some (SeLe4n.ThreadId.ofNat 7) ∧ ep.sendQ.tail = some (SeLe4n.ThreadId.ofNat 7) then
@@ -598,9 +591,9 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
 
   -- FIFO check across two blocked senders and one receiver consuming twice.
   let (_, stDualFifo1) ← expectOkSt "dual queue fifo enqueue sender 7"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
   let (_, stDualFifo2) ← expectOkSt "dual queue fifo enqueue sender 8"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stDualFifo1)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stDualFifo1)
   expectThreadQueueLinks "dual queue fifo sender 7 links to sender 8"
     stDualFifo2 (SeLe4n.ThreadId.ofNat 7) none (some .endpointHead) (some (SeLe4n.ThreadId.ofNat 8))
   expectThreadQueueLinks "dual queue fifo sender 8 links from sender 7"
@@ -618,11 +611,11 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
 
   -- Arbitrary O(1) remove with queuePPrev metadata: remove middle waiter 8 from [7,8,9].
   let (_, stDualRemove1) ← expectOkSt "dual queue remove enqueue sender 7"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
   let (_, stDualRemove2) ← expectOkSt "dual queue remove enqueue sender 8"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stDualRemove1)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stDualRemove1)
   let (_, stDualRemove3) ← expectOkSt "dual queue remove enqueue sender 9"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 9) (.frame none false true) stDualRemove2)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 9) (.frame none false true) stDualRemove2)
   let (_, stDualRemove4) ← expectOkSt "dual queue remove middle sender 8"
     (SeLe4n.Kernel.endpointQueueRemoveDual endpointId false (SeLe4n.ThreadId.ofNat 8) stDualRemove3)
   expectThreadQueueLinks "dual queue remove middle clears sender 8 links"
@@ -664,7 +657,7 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
     throw <| IO.userError s!"dual queue fifo ordering expected [7,8], got [{toString fifoFirst},{toString fifoSecond}]"
 
   expectErr "dual queue sender double-wait prevention"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stDualFifo1)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stDualFifo1)
     .alreadyWaiting
 
   let (_, stDualRecvWait1) ← expectOkSt "dual queue receiver wait #1"
@@ -678,7 +671,7 @@ private def runDualQueueEndpointFifoNegativeChecks : IO Unit := do
   expectThreadQueueLinks "dual queue receiver fifo receiver 8 links from receiver 9"
     stDualRecvWait2 (SeLe4n.ThreadId.ofNat 8) (some (SeLe4n.ThreadId.ofNat 9)) (some (.tcbNext (SeLe4n.ThreadId.ofNat 9))) none
   let (_, stDualRecvWake) ← expectOkSt "dual queue sender wakes first waiting receiver"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stDualRecvWait2)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stDualRecvWait2)
   expectThreadQueueLinks "dual queue sender wake clears first receiver links"
     stDualRecvWake (SeLe4n.ThreadId.ofNat 9) none none none
   expectThreadQueueLinks "dual queue sender wake keeps second receiver singleton head"
@@ -1036,11 +1029,11 @@ Four assertions the tree could not make before this cut (the fourth added at
    is where a fact about a queue's head belongs. -/
 private def runDualQueuePPrevPairingChecks : IO Unit := do
   let (_, stPair1) ← expectOkSt "pprev pairing enqueue sender 7"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
   let (_, stPair2) ← expectOkSt "pprev pairing enqueue sender 8"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stPair1)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stPair1)
   let (_, stPair3) ← expectOkSt "pprev pairing enqueue sender 9"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 9) (.frame none false true) stPair2)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 9) (.frame none false true) stPair2)
 
   -- (1) the live queue satisfies the invariant, and the guard holds on it.
   let sendQOf (st : SystemState) : IO IntrusiveQueue :=
@@ -1138,7 +1131,7 @@ private def runDualQueuePPrevPairingChecks : IO Unit := do
   -- where it can be said: `intrusiveQueueWellFormed`'s **P2**, a fact about a
   -- queue's head, which this case is the witness for.
   let (_, stSingle) ← expectOkSt "pprev pairing enqueue a single sender"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
   let stHeadNoBackPointer ← expectOkVal "pprev pairing clear the SOLE member's back-pointer"
     (corruptThreadQueueLinks stSingle (SeLe4n.ThreadId.ofNat 7) none none none)
   let qSingle ← sendQOf stHeadNoBackPointer
@@ -1248,9 +1241,9 @@ Four assertions.
    the third assertion would pass for a guard that refused everything. -/
 private def runDualQueueTailPairingChecks : IO Unit := do
   let (_, stTail1) ← expectOkSt "tail pairing enqueue sender 7"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
   let (_, stTail2) ← expectOkSt "tail pairing enqueue sender 8"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stTail1)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 8) (.frame none false true) stTail1)
 
   let sendQOf (st : SystemState) : IO IntrusiveQueue :=
     match st.getEndpoint? endpointId with
@@ -1336,7 +1329,7 @@ private def runEndpointQueueHeadDisjointChecks : IO Unit := do
   -- links are exactly what the kernel writes; only the second endpoint's boundary
   -- is written by hand.
   let (_, stSingle) ← expectOkSt "head disjoint: enqueue the sole sender"
-    (SeLe4n.Kernel.endpointSendDual endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) baseState)
   let stShared ← expectOkVal "head disjoint: a SECOND endpoint claims the same head"
     (corruptEndpointQueueHeads stSingle otherEndpointId none (some (SeLe4n.ThreadId.ofNat 7)))
 
@@ -1429,7 +1422,7 @@ private def runEndpointQueueLinksOnlyBlockedChecks : IO Unit := do
   let ready := SeLe4n.ThreadId.ofNat 7
   -- (1) the live send: thread 8 is `.blockedOnSend` and the sole sendQ member.
   let (_, stSent) ← expectOkSt "queue links: enqueue the sole sender"
-    (SeLe4n.Kernel.endpointSendDual endpointId sender (.frame none false true) baseState)
+    (SeLe4n.Testing.ipcSendKernel .send endpointId sender (.frame none false true) baseState)
   expectBool "the live queue satisfies the check"
     (endpointQueueLinksOnlyBlockedBool stSent) true
   let stEmptied ← expectOkVal "queue links: empty the endpoint's queues"
@@ -1502,13 +1495,13 @@ private def runReplyNextLinkReciprocalChecks : IO Unit := do
     (failing.length == 1 && failing.all (fun l => l.startsWith
       s!"reply next link reciprocal: oid={lower.toObjId}")) true
   -- (3) the live removal of the bottom frame.
-  match SeLe4n.Kernel.cutReplyFrameOut stPair lower with
-  | .error e => throw <| IO.userError s!"reply next link: the bottom splice refused: {reprStr e}"
-  | .ok stCut =>
-      expectBool "the bottom splice leaves no dangling upward link" (check stCut) true
-      expectBool "...having cleared both the frame above's prev and the cut frame's next"
-        ((stCut.getReply? upper).any (·.prev.isNone) &&
-          (stCut.getReply? lower).any (·.next.isNone)) true
+  -- The kernel's compiled splice (`cutReplyFrameOutOrSelfInPlace`); a refusal
+  -- would leave the pair as it was and fail the second check.
+  let stCut := SeLe4n.Kernel.cutReplyFrameOutOrSelfInPlaceImpl stPair lower
+  expectBool "the bottom splice leaves no dangling upward link" (check stCut) true
+  expectBool "...having cleared both the frame above's prev and the cut frame's next"
+    ((stCut.getReply? upper).any (·.prev.isNone) &&
+      (stCut.getReply? lower).any (·.next.isNone)) true
   -- The proof-side refusal, elaborated because a run cannot exercise a theorem.
   let _ := @SeLe4n.Kernel.donationChainWellFormed.not_of_dangling_next
   pure ()
@@ -1720,14 +1713,16 @@ private def runNegativeChecks : IO Unit := do
 private def runAuditCoverageChecks : IO Unit := do
   -- ── Audit: endpointReplyRecv coverage ────────────────────────────────
   -- NEG-REPLYRECV-01: the reply leg with a non-existent reply target
+  -- A reply names its caller through a reply capability, so a target that does
+  -- not exist is a capability to no reply object.
   expectErr "endpointReplyRecv non-existent reply target"
-    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 999)
+    (SeLe4n.Testing.replyArmAsCurrent (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 999)
       .empty bootCoreId baseState).2
-    .objectNotFound
+    .replyCapInvalid
 
   -- NEG-REPLYRECV-02: the reply leg when the reply target is not in blockedOnReply state
   expectErr "endpointReplyRecv target not blocked on reply"
-    (SeLe4n.Kernel.endpointReplyOnCore (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 7)
+    (SeLe4n.Testing.replyArmAsCurrent (SeLe4n.ThreadId.ofNat 6) (SeLe4n.ThreadId.ofNat 7)
       .empty bootCoreId baseState).2
     .replyCapInvalid
 
@@ -1747,7 +1742,7 @@ private def runAuditCoverageChecks : IO Unit := do
       bootCoreId rrSetupState)
   -- Caller calls endpoint (handshakes with queued receiver, caller blocks for reply)
   let (_, stCallSetup2) ← expectOkOnCore "replyRecv setup: caller calls endpoint"
-    (SeLe4n.Kernel.endpointCallOnCore endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) bootCoreId
+    (SeLe4n.Testing.ipcSendAsCurrent .call endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) bootCoreId
       stCallSetup1)
   -- Verify caller is now blocked on reply
   match (stCallSetup2.objects[(SeLe4n.ThreadId.ofNat 7).toObjId]? : Option KernelObject) with
@@ -1777,7 +1772,7 @@ private def runAuditCoverageChecks : IO Unit := do
   let (_, stNoStashRecv) ← expectOkSt "no-reply receive setup (server blocks, no stash)"
     (SeLe4n.Testing.receiveTaking endpointId (SeLe4n.ThreadId.ofNat 8) none baseState)
   let (_, stNoLinkCall) ← expectOkSt "Call with no server reply object links nothing"
-    (SeLe4n.Kernel.endpointCall endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stNoStashRecv)
+    (SeLe4n.Testing.ipcSendKernel .call endpointId (SeLe4n.ThreadId.ofNat 7) (.frame none false true) stNoStashRecv)
   match stNoLinkCall.getTcb? (SeLe4n.ThreadId.ofNat 7) with
   | some t =>
       if t.ipcState = .ready && t.threadState == .Inactive && t.replyObject.isNone then
@@ -2168,7 +2163,7 @@ private def runWSH15Checks : IO Unit := do
   expectErr "H15 syscall endpoint send insufficient rights"
     (SeLe4n.Kernel.syscallInvokeTyped .send { wrongRightGate with requiredRight := some .write } none (fun cap =>
       if cap.target ≠ .object epId then fun _ => .error (.invalidCapability 0)
-      else SeLe4n.Kernel.endpointSendDual epId wrongRightGate.callerId (.frame msg.badge false true)) st)
+      else SeLe4n.Testing.ipcSendKernel .send epId wrongRightGate.callerId (.frame msg.badge false true)) st)
     (.invalidCapability 0)
 
   -- H15-NEG-06: syscallLookupCap with no CSpace root capability → invalidRoot
@@ -3149,11 +3144,11 @@ def runWSL4BlockedThreadChecks : IO Unit := do
 
   -- Block thread 7 on send (no receiver → enqueues on sendQ)
   let (_, stSendBlocked) ← expectOkSt "setup: send blocks thread 7"
-    (SeLe4n.Kernel.endpointSendDual epId tid7 (.frame none false true) blockedState)
+    (SeLe4n.Testing.ipcSendKernel .send epId tid7 (.frame none false true) blockedState)
 
   -- Attempt another send on same endpoint while already blocked → alreadyWaiting
   expectErr "blocked-on-send rejects second send"
-    (SeLe4n.Kernel.endpointSendDual epId tid7 (.frame none false true) stSendBlocked)
+    (SeLe4n.Testing.ipcSendKernel .send epId tid7 (.frame none false true) stSendBlocked)
     .alreadyWaiting
 
   -- Block thread 7 on receive instead
@@ -3171,7 +3166,7 @@ def runWSL4BlockedThreadChecks : IO Unit := do
 
   -- Attempt send while blocked on notification → alreadyWaiting
   expectErr "blocked-on-notification rejects send"
-    (SeLe4n.Kernel.endpointSendDual epId tid7 (.frame none false true) stNtfnBlocked)
+    (SeLe4n.Testing.ipcSendKernel .send epId tid7 (.frame none false true) stNtfnBlocked)
     .alreadyWaiting
 
   -- Cross-type: blocked on receive → send to DIFFERENT endpoint rejected
@@ -3181,7 +3176,7 @@ def runWSL4BlockedThreadChecks : IO Unit := do
   let stRecvBlockedWithEp2 : SystemState := { stRecvBlocked with
     objects := stRecvBlocked.objects.insert epId2 (.endpoint (Endpoint.ofQueues {} {})) }
   expectErr "blocked-on-receive rejects send to different endpoint"
-    (SeLe4n.Kernel.endpointSendDual epId2 tid7 (.frame none false true) stRecvBlockedWithEp2)
+    (SeLe4n.Testing.ipcSendKernel .send epId2 tid7 (.frame none false true) stRecvBlockedWithEp2)
     .alreadyWaiting
 
   -- Cross-type: blocked on send → receive from DIFFERENT endpoint rejected
@@ -3232,26 +3227,22 @@ def runWSM3CapTransferNegativeChecks : IO Unit := do
   | .ok _ => throw <| IO.userError "an install into an occupied receive slot was not refused"
   | .error _ => IO.println "check passed [an install into an occupied receive slot is refused]"
 
-  let caps : Array TransferCap := #[TransferCap.fromSlot cap srcSlot]
+  let caps : Array TransferCap := #[({ cap := cap, srcSlot := srcSlot } : TransferCap)]
   let rtcb : TCB :=
     { tid := ⟨5002⟩, priority := ⟨100⟩, domain := ⟨0⟩,
       spaceCells := SeLe4n.Model.TCB.spaceCellsOf receiverRoot receiverRoot,
       ipcBuffer := (SeLe4n.VAddr.ofNat 0) }
-  match SeLe4n.Kernel.ipcUnwrapCaps caps endpointObj rtcb (some occupied) st0 with
-  | .ok (summary, st') =>
-    if summary.results.size != 0 || summary.capInfo != 0 then
-      throw <| IO.userError "a refused install still reported a capability"
-    if st'.objects.toList != st0.objects.toList then
-      throw <| IO.userError "a refused install changed the objects"
-    IO.println "check passed [a refused install stops the transfer: nothing reported, nothing written]"
-  | .error e => throw <| IO.userError s!"ipcUnwrapCaps returned error: {toString e}"
+  let (st', capInfo) := capTransferCompiled caps endpointObj rtcb (some occupied) st0
+  if capInfo != 0 then
+    throw <| IO.userError "a refused install still reported a capability"
+  if st'.objects.toList != st0.objects.toList then
+    throw <| IO.userError "a refused install changed the objects"
+  IO.println "check passed [a refused install stops the transfer: nothing reported, nothing written]"
 
-  match SeLe4n.Kernel.ipcUnwrapCaps caps endpointObj rtcb none st0 with
-  | .ok (summary, st') =>
-    if summary.results.size != 0 || st'.objects.toList != st0.objects.toList then
-      throw <| IO.userError "a transfer with no receive slot installed something"
-    IO.println "check passed [no receive slot: the transfer stops, nothing written]"
-  | .error e => throw <| IO.userError s!"ipcUnwrapCaps returned error: {toString e}"
+  let (st', capInfo) := capTransferCompiled caps endpointObj rtcb none st0
+  if capInfo != 0 || st'.objects.toList != st0.objects.toList then
+    throw <| IO.userError "a transfer with no receive slot installed something"
+  IO.println "check passed [no receive slot: the transfer stops, nothing written]"
 
   -- seL4's unwrap: a badged capability to the endpoint the message was sent on
   -- delivers its badge and installs nothing, even with no receive slot; the
@@ -3260,17 +3251,13 @@ def runWSM3CapTransferNegativeChecks : IO Unit := do
     { target := .object endpointObj, rights := AccessRightSet.ofList [.write],
       badgeWord := SeLe4n.Badge.ofNatMasked 7, badged := true }
   let unwrapCaps : Array TransferCap :=
-    #[TransferCap.fromSlot epCap srcSlot, TransferCap.fromSlot cap srcSlot]
-  match SeLe4n.Kernel.ipcUnwrapCaps unwrapCaps endpointObj rtcb none st0 with
-  | .ok (summary, st') =>
-    if summary.results != #[.unwrapped (SeLe4n.Badge.ofNatMasked 7)] then
-      throw <| IO.userError s!"expected one unwrapped badge, got {reprStr summary.results}"
-    if summary.capInfo != 1 + 4 * 1 then
-      throw <| IO.userError s!"expected capInfo 5 (one processed, bit 0 unwrapped), got {summary.capInfo}"
-    if st'.objects.toList != st0.objects.toList then
-      throw <| IO.userError "an unwrap changed the objects"
-    IO.println "check passed [an unwrap reports its badge and bit, installs nothing]"
-  | .error e => throw <| IO.userError s!"ipcUnwrapCaps returned error: {toString e}"
+    #[({ cap := epCap, srcSlot := srcSlot } : TransferCap), ({ cap := cap, srcSlot := srcSlot } : TransferCap)]
+  let (st', capInfo) := capTransferCompiled unwrapCaps endpointObj rtcb none st0
+  if capInfo != 1 + 4 * 1 then
+    throw <| IO.userError s!"expected capInfo 5 (one processed, bit 0 unwrapped), got {capInfo}"
+  if st'.objects.toList != st0.objects.toList then
+    throw <| IO.userError "an unwrap changed the objects"
+  IO.println "check passed [an unwrap reports its bit, installs nothing]"
 
   IO.println "all WS-M3-G3 cap transfer negative tests passed"
 
@@ -3323,35 +3310,29 @@ def runL13CapTransferShortCircuitChecks : IO Unit := do
   -- Distinct source slots: the transfer records its derivation edge against
   -- each capability's own slot.
   let caps : Array TransferCap :=
-    #[TransferCap.fromSlot cap { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 0 },
-      TransferCap.fromSlot cap { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 1 },
-      TransferCap.fromSlot cap { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 2 }]
+    #[({ cap := cap, srcSlot := { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 0 } } : TransferCap),
+      ({ cap := cap, srcSlot := { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 1 } } : TransferCap),
+      ({ cap := cap, srcSlot := { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 2 } } : TransferCap)]
 
   -- L13-01: the receive slot names a TCB, not a CNode → the install fails
   let notCNode : SeLe4n.Kernel.CSpaceAddr := { cnode := receiverRoot, slot := SeLe4n.Slot.ofNat 0 }
-  match SeLe4n.Kernel.ipcUnwrapCaps caps endpointObj tcbObj (some notCNode) st0 with
-  | .ok (summary, st') =>
-    if summary.results.size != 0 then
-      throw <| IO.userError s!"expected no results, got {summary.results.size}"
-    IO.println "check passed [3 caps, the receive slot's CNode is a TCB → nothing reported]"
-    -- L13-02: State unchanged after the stop
-    if st'.objects.toList != st0.objects.toList then
-      throw <| IO.userError "objects should be unchanged after the stop"
-    IO.println "check passed [state unchanged after the stop]"
-  | .error e =>
-    throw <| IO.userError s!"ipcUnwrapCaps returned error: {toString e}"
+  let (st', capInfo) := capTransferCompiled caps endpointObj tcbObj (some notCNode) st0
+  if capInfo != 0 then
+    throw <| IO.userError s!"expected nothing reported, got capInfo {capInfo}"
+  IO.println "check passed [3 caps, the receive slot's CNode is a TCB → nothing reported]"
+  -- L13-02: State unchanged after the stop
+  if st'.objects.toList != st0.objects.toList then
+    throw <| IO.userError "objects should be unchanged after the stop"
+  IO.println "check passed [state unchanged after the stop]"
 
   -- L13-03: 1 cap, the receive slot's CNode is missing entirely
   let missing : SeLe4n.Kernel.CSpaceAddr := { cnode := ⟨9999⟩, slot := SeLe4n.Slot.ofNat 0 }
-  match SeLe4n.Kernel.ipcUnwrapCaps
-      #[TransferCap.fromSlot cap { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 0 }]
-      endpointObj tcbObj (some missing) st0 with
-  | .ok (summary1, st1') =>
-    if summary1.results.size != 0 || st1'.objects.toList != st0.objects.toList then
-      throw <| IO.userError "a missing receive CNode installed something"
-    IO.println "check passed [1 cap, missing receive CNode → nothing, state unchanged]"
-  | .error e =>
-    throw <| IO.userError s!"ipcUnwrapCaps returned error: {toString e}"
+  let (st1', capInfo1) := capTransferCompiled
+      #[({ cap := cap, srcSlot := { cnode := senderRoot, slot := SeLe4n.Slot.ofNat 0 } } : TransferCap)]
+      endpointObj tcbObj (some missing) st0
+  if capInfo1 != 0 || st1'.objects.toList != st0.objects.toList then
+    throw <| IO.userError "a missing receive CNode installed something"
+  IO.println "check passed [1 cap, missing receive CNode → nothing, state unchanged]"
 
   IO.println "all L-13 cap transfer short-circuit tests passed"
 
@@ -4377,25 +4358,25 @@ private def r1FaultyState (st : SystemState) : SystemState :=
   { st with objects := st.objects.erase r1ReceiverTid.toObjId }
 
 private def r1CheckHealthyState (stQueued : SystemState) : IO Unit := do
-  let result := SeLe4n.Kernel.endpointCallWithCaps r1EpId r1CallerTid
+  let result := SeLe4n.Testing.ipcSendKernelSummary .call r1EpId r1CallerTid
     (.frame none (r1EndpointRights.mem .grant) true) (r1Framed stQueued)
   match result with
   | .ok _ =>
-      IO.println "positive check passed [R1-NEG-01 endpointCallWithCaps healthy state succeeds]"
+      IO.println "positive check passed [R1-NEG-01 SeLe4n.Testing.ipcSendKernelSummary .call healthy state succeeds]"
   | .error e =>
       throw <| IO.userError
-        s!"R1-NEG-01: endpointCallWithCaps on healthy state should succeed, got error {toString e}"
+        s!"R1-NEG-01: SeLe4n.Testing.ipcSendKernelSummary .call on healthy state should succeed, got error {toString e}"
 
 private def r1CheckFaultyState (stFaulty : SystemState) : IO Unit := do
-  let result := SeLe4n.Kernel.endpointCallWithCaps r1EpId r1CallerTid
+  let result := SeLe4n.Testing.ipcSendKernelSummary .call r1EpId r1CallerTid
     (.frame none (r1EndpointRights.mem .grant) true) (r1Framed stFaulty)
   match result with
   | .ok _ =>
       throw <| IO.userError
-        "R1-NEG-02: endpointCallWithCaps must NEVER silently succeed on missing-TCB receiver (covert channel)"
+        "R1-NEG-02: SeLe4n.Testing.ipcSendKernelSummary .call must NEVER silently succeed on missing-TCB receiver (covert channel)"
   | .error _ =>
       IO.println
-        "negative check passed [R1-NEG-02 endpointCallWithCaps fail-closed on missing-TCB receiver]"
+        "negative check passed [R1-NEG-02 SeLe4n.Testing.ipcSendKernelSummary .call fail-closed on missing-TCB receiver]"
 
 /-- WS-RC R1 (DEEP-IPC-03): Confirm `endpointCallWithCaps` fails closed on a
 structural fault of its receiver, as `endpointSendDualWithCaps` and

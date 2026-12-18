@@ -124,7 +124,7 @@ bracket still releases cleanly), or `.ok sgi?` with the optional cross-core SGI
 to emit after the state commit.  (`_replier` — the cap holder the dispatch passes —
 is retained for documentation but unused in the body since the `replier == expected`
 gate was removed: authority is the reply capability, PR #822 review 6J-lYm.) -/
-def endpointReplyOnCore (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
+noncomputable def endpointReplyOnCore (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   if msg.registers.size > maxMessageRegisters then (st, .error .ipcMessageTooLarge)
@@ -234,7 +234,7 @@ those steps as states, so it keeps no entry state alive across a write for an
 error arm that cannot run, and the store meets a table nothing else holds.  It
 is equal to the specification with no assumption
 (`endpointReplyOnCore_eq_checked`), through which the compiler runs it. -/
-def endpointReplyOnCoreChecked (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
+noncomputable def endpointReplyOnCoreChecked (_replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   if msg.registers.size > maxMessageRegisters then (st, .error .ipcMessageTooLarge)
@@ -2027,7 +2027,7 @@ applied under the grant right (`replyTransferCaps` at `true`), which is the
 transfer the reply leg runs (seL4's `doReplyTransfer` before `receiveIPC`) when
 it installs at all.  The transfer never refuses; the refusal arm is total
 bookkeeping. -/
-def replyTransferInstalledState (st : SystemState) (replier target : SeLe4n.ThreadId) :
+noncomputable def replyTransferInstalledState (st : SystemState) (replier target : SeLe4n.ThreadId) :
     SystemState :=
   match replyTransferCaps st replier target true st with
   | .ok (_, s) => s
@@ -2042,7 +2042,7 @@ names (the answered caller and the replier sharing a CSpace) makes the path
 reach a CNode the pre-state resolution never names.  Whether the leg installs
 at all is the pre-state's `receiveInstallsCaps`: the dequeued sender's request
 reads its own TCB and frame, which the reply leg's transfer does not write. -/
-def receiveInstallCNodeAfterReply? (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def receiveInstallCNodeAfterReply? (st : SystemState) (endpointId : SeLe4n.ObjId)
     (replier target : SeLe4n.ThreadId) : Option SeLe4n.ObjId :=
   if receiveInstallsCaps st endpointId then
     (receiverCapSlot? (replyTransferInstalledState st replier target) replier).map (·.cnode)
@@ -2059,7 +2059,7 @@ donation pop, `replyRecvPopDonation`, keys the **old** return on
 the *recorded* server — like the delegatable plain `.reply` path — so a delegated
 `replyRecv` returns the previous caller's donation from the server that actually
 holds it, while still donating any new received `Call` to the receiver.) -/
-def lockSet_endpointReplyRecvOnCore (st : SystemState) (replier : SeLe4n.ThreadId)
+noncomputable def lockSet_endpointReplyRecvOnCore (st : SystemState) (replier : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (target : SeLe4n.ThreadId)
     (endpointObjId : SeLe4n.ObjId) : LockSet :=
   -- **PR #894 review**: through `receiveRendezvousSender?`, not through an

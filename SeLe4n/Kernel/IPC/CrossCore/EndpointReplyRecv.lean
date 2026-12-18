@@ -133,7 +133,7 @@ a different thread to the deschedule than the one this pop unbound.
 The `.reply` arm's two pops (`applyReplyDonation`, `applyReplyDonationOnCore`)
 have always descheduled `holder`; this is the fourth site of the same question,
 and it was the only one answering it with a proxy. -/
-def replyRecvPopDonation (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId) :
+noncomputable def replyRecvPopDonation (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId) :
     Kernel (Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :=
   fun st =>
     match replyFrameHeadHolder? st rid with
@@ -180,7 +180,7 @@ form reads that core before the return, where the guard that selects the
 return is read, so no entry state is alive across the return's writes.  It is
 the pop, with no assumption (`replyRecvPopDonation_eq_checked`), through which
 the compiler runs it. -/
-def replyRecvPopDonationChecked (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId) :
+noncomputable def replyRecvPopDonationChecked (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId) :
     Kernel (Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :=
   fun st =>
     match replyFrameHeadHolder? st rid with
@@ -560,7 +560,7 @@ Renamed from `replyRecvPoppedDonation` at PR #897's review, with the pair the po
 now returns: an accessor called "context" that answers a `(context, holder)` pair
 is a name that no longer describes what it is, and the holder is the load-bearing
 half — it is the thread the post-receive half deschedules. -/
-def replyRecvPoppedDonation (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId)
+noncomputable def replyRecvPoppedDonation (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId)
     (st1 : SystemState) : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match replyRecvPopDonation rid target st1 with
   | .error _ => none
@@ -620,7 +620,7 @@ capability transfer, `replyRecvReplyTransfer`); on a fault answer,
 `faultReplyApplyOnCore` — the restart frame installed or the thread left
 inactive, the fault record cleared — which is what the `.reply` arm's fault
 branch applies, and stages no message. -/
-@[inline] def replyRecvAnswerCaller (answer : Option Architecture.FaultReplyOutcome)
+@[inline] noncomputable def replyRecvAnswerCaller (answer : Option Architecture.FaultReplyOutcome)
     (st : SystemState) (prevCaller : SeLe4n.ThreadId) (capInfo : Nat) : SystemState :=
   match answer with
   | none => Architecture.stageDeliveredMessage st prevCaller capInfo
@@ -632,7 +632,7 @@ on an ordinary answer the replier's extra capabilities go into the answered
 caller's receive slot (`replyTransferCaps`, read off the entry's state `pre`);
 a faulted caller takes none, as seL4's `handleFaultReply` branch transfers no
 capability. -/
-@[inline] def replyRecvReplyTransfer (answer : Option Architecture.FaultReplyOutcome)
+@[inline] noncomputable def replyRecvReplyTransfer (answer : Option Architecture.FaultReplyOutcome)
     (pre : SystemState) (replier prevCaller : SeLe4n.ThreadId) (grant : Bool) :
     Kernel CapTransferSummary :=
   match answer with
@@ -704,7 +704,7 @@ never refuses (`replyRecvReplyTransfer_ok`).
 
 Derived from the transition rather than restated, so the accessor and the steps
 cannot disagree about which state the receive leg sees. -/
-def replyRecvReceiveLegState (answer : Option Architecture.FaultReplyOutcome)
+noncomputable def replyRecvReceiveLegState (answer : Option Architecture.FaultReplyOutcome)
     (pre : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool)
     (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId)
     (st1 : SystemState) : SystemState :=
@@ -726,7 +726,7 @@ invariant families hold at it from the reply leg's and the pop's success
 (`RecordsStep.replyRecvReplyStep` and its siblings).  Total, as
 `replyRecvReceiveLegState`: a refusing pop answers the state before it, a value
 nothing reads; the transfer never refuses (`replyRecvReplyTransfer_ok`). -/
-def replyRecvReplyStepState (answer : Option Architecture.FaultReplyOutcome)
+noncomputable def replyRecvReplyStepState (answer : Option Architecture.FaultReplyOutcome)
     (pre : SystemState) (replier : SeLe4n.ThreadId) (grant : Bool)
     (rid : SeLe4n.ReplyId) (target : SeLe4n.ThreadId)
     (st1 : SystemState) : SystemState :=
@@ -740,7 +740,7 @@ def replyRecvReplyStepState (answer : Option Architecture.FaultReplyOutcome)
 /-- The cores answering the caller may write: none for the staging (a register
 write), and the fault outcome's (`faultReplyApplyCores`: an abandon deschedules
 the thread where it is placed) on a fault answer. -/
-@[inline] def replyRecvAnswerCores (answer : Option Architecture.FaultReplyOutcome)
+@[inline] noncomputable def replyRecvAnswerCores (answer : Option Architecture.FaultReplyOutcome)
     (st : SystemState) (prevCaller : SeLe4n.ThreadId) : List Concurrency.CoreId :=
   match answer with
   | none => []

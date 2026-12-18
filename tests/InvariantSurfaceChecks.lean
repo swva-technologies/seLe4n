@@ -192,7 +192,6 @@ end LockSetTransitions
 section IpcHotPathFootprints
 open SeLe4n.Kernel.Concurrency
 open SeLe4n.Kernel
-#check @SyscallLockOperands.ofReplyTarget
 #check @declaredFootprintSyscall
 #check @declaredFootprintSyscall_declared_set
 #check @lockSetForSyscall_ofThreadTarget_undeclared

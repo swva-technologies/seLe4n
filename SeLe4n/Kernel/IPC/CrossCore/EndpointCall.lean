@@ -394,7 +394,7 @@ Returns the post-state paired with `Except KernelError (Option (CoreId ×
 SgiKind))`: an error on a failed step (pre-state returned, so a `withLockSet`
 bracket still releases cleanly), or `.ok sgi?` with the optional cross-core SGI
 to emit after the state commit. -/
-def endpointCallOnCore (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
+noncomputable def endpointCallOnCore (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with

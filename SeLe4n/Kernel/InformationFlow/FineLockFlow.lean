@@ -2327,7 +2327,7 @@ parameters, which let a caller bracket `.tcbSuspend`'s footprint around whatever
 the registers happened to decode to — a *false* footprint of exactly the kind the
 section note above says must never be assembled, since the 2PL argument would
 then rest on coverage nobody established. -/
-def declaredLockSetForEntry (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
+noncomputable def declaredLockSetForEntry (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
     (executingCore : CoreId) (regCount : Nat) (s : SystemState) : Option LockSet :=
   match entryDecode ctx layout executingCore regCount s with
   | none => none

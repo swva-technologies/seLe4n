@@ -648,6 +648,11 @@ def runInformationFlowChecks : IO Unit := do
   let publicEndpointState :=
     (BootstrapBuilder.empty
       |>.withObject ⟨10⟩ (.endpoint {})
+      -- The sender is a thread: the kernel's arm reads its frame.
+      |>.withObject (⟨1⟩ : SeLe4n.ThreadId).toObjId (.tcb
+          { tid := ⟨1⟩, priority := ⟨1⟩, domain := ⟨0⟩,
+            spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel,
+            ipcBuffer := (SeLe4n.VAddr.ofNat 0) })
       |>.withRunnable []
       |>.withCurrent (some ⟨1⟩)
       |>.buildChecked)
@@ -660,9 +665,9 @@ def runInformationFlowChecks : IO Unit := do
   -- Same-domain send should be allowed (same result as unchecked)
   let testMsg : IpcMessage := { registers := #[], badge := none }
   -- AH1-E: Updated to pass cap transfer params (default values — no caps in testMsg)
-  let checkedResult := SeLe4n.Kernel.endpointSendDualChecked publicCtx ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
-  let uncheckedResult := SeLe4n.Kernel.endpointSendDual ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
-  expect "same-domain endpointSendDualChecked equals unchecked send"
+  let checkedResult := SeLe4n.Testing.ipcSendKernelUnder publicCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
+  let uncheckedResult := SeLe4n.Testing.ipcSendKernel .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
+  expect "same-domain SeLe4n.Testing.ipcSendKernelUnder equals .send unchecked send"
     (match checkedResult, uncheckedResult with
       | .ok (_, s₁), .ok ((), s₂) => s₁.objects[(⟨10⟩ : SeLe4n.ObjId)]? == s₂.objects[(⟨10⟩ : SeLe4n.ObjId)]?
       | .error e₁, .error e₂ => e₁ = e₂
@@ -674,8 +679,8 @@ def runInformationFlowChecks : IO Unit := do
       threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩; if tid = ⟨1⟩ then secretLabel else publicLabel
       endpointLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel }
 
-  let deniedResult := SeLe4n.Kernel.endpointSendDualChecked secretSenderCtx ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
-  expect "secret-to-public endpointSendDualChecked returns flowDenied"
+  let deniedResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
+  expect "secret-to-public SeLe4n.Testing.ipcSendKernelUnder returns .send flowDenied"
     (match deniedResult with
       | .error .flowDenied => true
       | _ => false)
@@ -863,16 +868,16 @@ def runInformationFlowChecks : IO Unit := do
     (SeLe4n.Kernel.enforcementBoundary.length == 56)
 
   -- Verify enforcement boundary: denied flows produce errors
-  let deniedSendResult := SeLe4n.Kernel.endpointSendDualChecked secretSenderCtx ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
+  let deniedSendResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
   expect "enforcement boundary blocks cross-domain endpointSendDual"
     (match deniedSendResult with
       | .error .flowDenied => true
       | _ => false)
 
   -- Verify that same-domain operations pass through unchecked
-  let allowedSendResult := SeLe4n.Kernel.endpointSendDualChecked publicCtx ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
-  let uncheckedSendResult := SeLe4n.Kernel.endpointSendDual ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
-  expect "same-domain endpointSendDualChecked matches unchecked"
+  let allowedSendResult := SeLe4n.Testing.ipcSendKernelUnder publicCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
+  let uncheckedSendResult := SeLe4n.Testing.ipcSendKernel .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
+  expect "same-domain SeLe4n.Testing.ipcSendKernelUnder matches .send unchecked"
     (match allowedSendResult, uncheckedSendResult with
       | .ok (_, s₁), .ok ((), s₂) => s₁.objects[(⟨10⟩ : SeLe4n.ObjId)]? == s₂.objects[(⟨10⟩ : SeLe4n.ObjId)]?
       | .error e₁, .error e₂ => e₁ = e₂
@@ -884,21 +889,20 @@ def runInformationFlowChecks : IO Unit := do
   -- checks are the runtime half — a wrapper that stopped denying, or started
   -- denying with a different discriminant, fails here rather than only in a
   -- proof a reader has to go find.
-  let deniedCall :=
-    SeLe4n.Kernel.endpointCallChecked secretSenderCtx ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true)
-      publicEndpointState
-  expect "SM8.C: endpointCallChecked denies a cross-domain call"
+  -- The call runs through the kernel's compiled call arm under the same labels.
+  let (deniedCallSt, deniedCall) :=
+    SeLe4n.Testing.ipcSendAsCurrentUnder secretSenderCtx .call ⟨10⟩ ⟨1⟩
+      (.frame testMsg.badge false true) SeLe4n.Kernel.Concurrency.bootCoreId publicEndpointState
+  expect "SM8.C: the kernel's call arm denies a cross-domain call"
     (match deniedCall with | .error .flowDenied => true | _ => false)
   expect "SM8.C: the denied call left the endpoint untouched"
-    (match deniedCall with
-      | .error _ => true
-      | .ok (_, st') => st'.objects[(⟨10⟩ : SeLe4n.ObjId)]? ==
-          publicEndpointState.objects[(⟨10⟩ : SeLe4n.ObjId)]?)
+    (deniedCallSt.objects[(⟨10⟩ : SeLe4n.ObjId)]? ==
+      publicEndpointState.objects[(⟨10⟩ : SeLe4n.ObjId)]?)
 
-  let deniedReply := SeLe4n.Kernel.endpointReplyChecked secretSenderCtx ⟨1⟩ ⟨2⟩ testMsg
-    publicEndpointState
-  expect "SM8.C: endpointReplyChecked denies a cross-domain reply"
-    (match deniedReply with | .error .flowDenied => true | _ => false)
+  -- `endpointReplyChecked` is the single-core reply's proof-only wrapper: its
+  -- denial is `endpointReplyChecked_denied_preserves_state`, and the kernel's
+  -- reply arm answers a denied flow as an invalid reply capability
+  -- (`checkedDispatch_reply_flow_denied_collapses`), which the reply suites run.
 
   -- The notification gate runs **object → waiter**, the opposite direction to
   -- the send/call gates, so `secretSenderCtx` (a secret *thread*) allows it —
@@ -1558,17 +1562,20 @@ def runInformationFlowChecks : IO Unit := do
     -- The capabilities the rendezvous resolves from the sender's CSpace, as
     -- the transient array the unwrap installs from.
     let resolved : Array TransferCap :=
-      SeLe4n.Kernel.resolveExtraCaps (cnodeCapOf senderCNode 0 60) #[SeLe4n.CPtr.ofNat 0]
-        true st
+      match SeLe4n.Kernel.lookupSlotFrom (cnodeCapOf senderCNode 0 60) (SeLe4n.CPtr.ofNat 0) st with
+      | .ok ref =>
+        match SystemState.lookupSlotCap st ref with
+        | some cap => #[({ cap := cap, srcSlot := ref } : TransferCap)]
+        | none => #[]
+      | .error _ => #[]
     expect "the sender's capability address resolves" (resolved.size = 1)
     let rtcb : TCB :=
       { tid := ⟨3541⟩, priority := ⟨1⟩, domain := ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
-    let result := SeLe4n.Kernel.ipcUnwrapCaps resolved (some ⟨3542⟩) rtcb
+    -- The kernel's in-place transfer loop (`capTransferCompiled`).
+    let (st', capInfo) := SeLe4n.Testing.capTransferCompiled resolved ⟨3542⟩ rtcb
       (some { cnode := nonCNodeRoot, slot := SeLe4n.Slot.ofNat 0 }) st
-    expect "ipcUnwrapCaps into a non-CNode receive slot stops without a fault"
-      (match result with
-       | .ok (summary, st') => summary.results.isEmpty && st'.objects[nonCNodeRoot]? == st.objects[nonCNodeRoot]?
-       | .error _ => false)
+    expect "a transfer into a non-CNode receive slot stops without a fault"
+      (capInfo == 0 && st'.objects[nonCNodeRoot]? == st.objects[nonCNodeRoot]?)
     -- Test 2: the missing-TCB structural fault, made by deleting the queued
     -- peer's TCB via a state splice — the case the NI audit flagged.
     let epId : SeLe4n.ObjId := ⟨3700⟩
@@ -1597,14 +1604,13 @@ def runInformationFlowChecks : IO Unit := do
       -- Splice out the receiver TCB (simulates missing-TCB structural fault).
       let stFaulty : SystemState := { stQueued with
         objects := stQueued.objects.erase receiverTid.toObjId }
-      -- A receiver with no TCB is offered no capability (`receiverCapTarget?`),
-      -- and the send itself fails on the missing peer: never a silent success.
-      expect "a missing receiver has no capability target"
-        (SeLe4n.Kernel.receiverCapTarget? stFaulty receiverTid).isNone
-      let sendResult := SeLe4n.Kernel.endpointSendDualWithCaps epId senderTid
+      -- A receiver with no TCB is offered no capability (`receiverCapTarget?`
+      -- reads its TCB), and the send itself fails on the missing peer: never a
+      -- silent success.
+      let sendResult := SeLe4n.Testing.ipcSendKernel .send epId senderTid
         (.frame none ((AccessRightSet.ofList [.write, .grant]).mem .grant) true)
         (SeLe4n.Testing.withSenderFrame stFaulty senderTid IpcMessage.empty #[SeLe4n.CPtr.ofNat 0])
-      expect "endpointSendDualWithCaps never silently succeeds on a missing receiver"
+      expect "the kernel's send never silently succeeds on a missing receiver"
         (match sendResult with | .ok _ => false | .error _ => true)
     -- Test 3 (WS-RC R1 / DEEP-IPC-03): Direct invocation of
     -- `endpointCallWithCaps` exercises the early-error propagation. With a
@@ -1648,14 +1654,14 @@ def runInformationFlowChecks : IO Unit := do
         -- The caller's frame names one extra capability address (WS-ZA ZA4.7).
         let stFramed := SeLe4n.Testing.withSenderFrame stFaulty callerTid IpcMessage.empty
           #[SeLe4n.CPtr.ofNat 0]
-        let callResult := SeLe4n.Kernel.endpointCallWithCaps epId callerTid
+        let callResult := SeLe4n.Testing.ipcSendKernelSummary .call epId callerTid
           (.frame none ((AccessRightSet.ofList [.write, .grant]).mem .grant) true)
           stFramed
-        expect "endpointCallWithCaps never silently succeeds on missing-TCB receiver"
+        expect "SeLe4n.Testing.ipcSendKernelSummary .call never silently succeeds on missing-TCB receiver"
           (match callResult with
            | .ok _ => false
            | .error _ => true)
-        IO.println "endpointCallWithCaps fail-closed under missing-TCB fault verified"
+        IO.println "SeLe4n.Testing.ipcSendKernelSummary .call fail-closed under missing-TCB fault verified"
     IO.println "NI-symmetric missing-receiver behaviour verified for send/call"
 
   -- ======================================================================
@@ -1892,7 +1898,7 @@ private def runTwoWayGateChecks : IO Unit := do
     { objectLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel, threadLabels := SeLe4n.Kernel.LabelMap.const <| publicLabel,
       endpointLabels := SeLe4n.Kernel.LabelMap.const <| secretLabel }
   expect "a public sender on a secret endpoint is refused flowDenied"
-    (match SeLe4n.Kernel.endpointSendDualChecked upCtx twoWayObjId twoWayHigh
+    (match SeLe4n.Testing.ipcSendKernelUnder upCtx .send twoWayObjId twoWayHigh
         (.frame SeLe4n.Badge.zero false true) epSt with
       | .error .flowDenied => true | _ => false)
   -- The load-bearing negative: with the object labelled like the thread, the
@@ -1908,7 +1914,7 @@ private def runTwoWayGateChecks : IO Unit := do
     (match SeLe4n.Testing.receiveTakingChecked sameCtx twoWayObjId twoWayHigh epSt with
       | .error .flowDenied => false | _ => true)
   expect "the same send is admitted when the endpoint is labelled like the sender"
-    (match SeLe4n.Kernel.endpointSendDualChecked sameCtx twoWayObjId twoWayHigh
+    (match SeLe4n.Testing.ipcSendKernelUnder sameCtx .send twoWayObjId twoWayHigh
         (.frame SeLe4n.Badge.zero false true) epSt with
       | .error .flowDenied => false | _ => true)
   expect "the same bind is admitted when the notification is labelled like the thread"

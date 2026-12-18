@@ -345,7 +345,7 @@ private def bCheckReplyPopHeld : Bool :=
                            callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     bScAt 64 (some server) (some rid), bScAt 65 (some caller) none]
   let msg : IpcMessage := { registers := #[SeLe4n.RegValue.ofNat 7], badge := none }
-  match SeLe4n.Kernel.endpointReplyCrossCoreDispatch server caller msg bootCoreId st with
+  match SeLe4n.Testing.replyArmAsCurrent server caller msg bootCoreId st with
   | (st', .ok _) =>
     bBinding st' caller == some own && bBoundTo st' 64 == some server &&
       bBinding st' server == some lent && bHeadOf st' 64 == none &&
@@ -474,8 +474,8 @@ private def bRefused {α} : Except KernelError α → Bool
   | .error .flowDenied => true
   | _ => false
 private def bCheckCrossSend : Bool :=
-  bRefused (endpointSendDualChecked bUpCtx bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState) &&
-  !bRefused (endpointSendDualChecked bSameCtx bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState)
+  bRefused (SeLe4n.Testing.ipcSendKernelUnder bUpCtx .send bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState) &&
+  !bRefused (SeLe4n.Testing.ipcSendKernelUnder bSameCtx .send bLabelObj bWaiter (.frame SeLe4n.Badge.zero false true) bEpState)
 private def bCheckCrossReceive : Bool :=
   bRefused (SeLe4n.Testing.receiveTakingChecked bCrossCtx bLabelObj bWaiter bEpState) &&
   !bRefused (SeLe4n.Testing.receiveTakingChecked bSameCtx bLabelObj bWaiter bEpState)

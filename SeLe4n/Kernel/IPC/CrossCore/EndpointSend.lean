@@ -61,7 +61,7 @@ scheduling calls with their per-core forms:
 
 Fail-closed on every error arm: the **pre-state** is returned, so a rejected
 send leaves neither the endpoint queues nor the scheduler touched. -/
-def endpointSendDualOnCore (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
+noncomputable def endpointSendDualOnCore (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with
@@ -136,7 +136,7 @@ each update is specialised in. -/
 /-- `storeSendRendezvous` behind the successor's link **code**, decoded by a
 match so no `some` cell is built for a receiver with a successor
 (`storeSendRendezvousCode_eq`). -/
-@[noinline] def storeSendRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
+@[noinline] noncomputable def storeSendRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
     (head : SeLe4n.ThreadId) (nextCode : Nat) (msg : IpcMessage) : SystemState :=
   let s1 := st.modifyObject endpointId (popEndpoint true nextCode)
   let s2 := match nextCode with
@@ -283,7 +283,7 @@ writes stay in their slots (`sendWakesInPlace`) makes them in place
 (`storeSendRendezvous`, `sendRendezvous_inPlace_eq`) and holds no pre-state
 for a refusal that cannot happen (WS-ZA D1);
 otherwise the specification's body. -/
-def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
+noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with
@@ -554,7 +554,7 @@ optional cross-core SGI.
 Capability-transfer behaviour is unchanged from `endpointSendDualWithCaps`,
 including the AK1-I fail-closed `.invalidCapability` on a receiver with no CSpace
 root (the NI-symmetry fix shared by all three transfer paths). -/
-def endpointSendDualWithCapsOnCore
+noncomputable def endpointSendDualWithCapsOnCore
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) :
@@ -608,7 +608,7 @@ the single-core checked `.send` arm exactly: the SM-IF guard
 cross-core WithCaps send.  It checks no message bound: the message is read from
 the sender's frame and is bounded by construction (`sendPayloadMessage_bounded`). This is the operation the live `dispatchWithCapChecked`
 `.send` arm routes through, replacing the boot-pinned `endpointSendDualChecked`. -/
-def endpointSendCrossCoreDispatchChecked
+noncomputable def endpointSendCrossCoreDispatchChecked
     (ctx : LabelingContext) (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) :

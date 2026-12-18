@@ -1376,18 +1376,8 @@ private def runLubMergeChecks : IO Unit := do
               || blockingReplyRecvSplicing.size = maxLockSetSize
               || rendezvousReplyRecv.size = maxLockSetSize))
 
-private def runUnionChecks : IO Unit := do
-  IO.println "--- §10 LockSet.union semantics ---"
-  let s1 := LockSet.singleton (.object ⟨.tcb, ObjId.ofNat 1⟩) .write
-  let s2 := LockSet.singleton (.object ⟨.endpoint, ObjId.ofNat 2⟩) .write
-  assertBool "union of disjoint LockSets has size 2"
-    (decide ((s1.union s2).size = 2))
-  let s3 := LockSet.singleton (.object ⟨.tcb, ObjId.ofNat 1⟩) .read
-  let s4 := LockSet.singleton (.object ⟨.tcb, ObjId.ofNat 1⟩) .write
-  assertBool "union of overlapping LockSets merges via lub"
-    (decide ((s3.union s4).pairs = [(.object ⟨.tcb, ObjId.ofNat 1⟩, .write)]))
-  assertBool "union with empty is identity"
-    (decide (s1.union LockSet.empty = s1))
+-- §10 LockSet.union semantics: `union` is proof-only (no kernel path builds a
+-- footprint by union), so its three facts are the `decide` examples of §6b.
 
 private def runConsistencyRuntimeChecks : IO Unit := do
   IO.println "--- §11 Runtime exercise of lockSet_consistent_* ---"
@@ -1679,7 +1669,7 @@ private def runFstInjChecks : IO Unit := do
   -- via insertOrMerge).
   let p1 : LockKey × AccessMode := (.object ⟨.tcb, ObjId.ofNat 1⟩, .write)
   let p2 : LockKey × AccessMode := (.object ⟨.endpoint, ObjId.ofNat 2⟩, .write)
-  let S := (LockSet.singleton p1.fst p1.snd).union (LockSet.singleton p2.fst p2.snd)
+  let S := LockSet.insertOrMerge p2.fst p2.snd (LockSet.singleton p1.fst p1.snd)
   assertBool "S contains p1"
     (decide (p1 ∈ S.pairs))
   assertBool "S contains p2"
@@ -1796,7 +1786,6 @@ def runLockSetChecks : IO Unit := do
   runPerTransitionShapeChecks
   runInventoryChecks
   runLubMergeChecks
-  runUnionChecks
   runConsistencyRuntimeChecks
   runCanonicalSortRuntimeChecks
   runFstInjChecks

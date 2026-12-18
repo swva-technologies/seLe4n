@@ -632,7 +632,7 @@ noncomputable def cancelRecvBusyReply (ctx : LabelingContext) (tid : SeLe4n.Thre
 `resolveRecvReplyId` and `recvBusyReplyHolderCode` both make, without the
 freeness check: what the receive's lock operands name when its reply is busy, so
 its footprints can name the holder the receive cancels. -/
-def recvReplyLookup? (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def recvReplyLookup? (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (st : SystemState) : Option SeLe4n.ReplyId :=
   match receiveReplyAddr? decoded with
   | none => none

@@ -725,7 +725,7 @@ private def stCallBase : SystemState :=
 /-- Drive the victim into `.blockedOnCall epId` via the real cross-core call
 (block path: no receiver waiting). -/
 private def stCallBlocked? : Option SystemState :=
-  match endpointCallOnCore epId victimTid (.frame none false true) bootCoreId stCallBase with
+  match SeLe4n.Testing.ipcSendAsCurrent .call epId victimTid (.frame none false true) bootCoreId stCallBase with
   | (st, .ok none) => some st
   | _ => none
 
@@ -776,7 +776,7 @@ private def runEndpointCancelChecks : IO Unit := do
       assertBool "no notification/reply lock in the endpoint-blocked footprint"
         (decide ((notificationLock nId, AccessMode.write) ∉ ls.pairs
           ∧ (replyLock rId, AccessMode.write) ∉ ls.pairs))
-  | none => assertBool "setup: endpointCallOnCore block path succeeded" false
+  | none => assertBool "setup: SeLe4n.Testing.ipcSendAsCurrent .call block path succeeded" false
 
 -- ----------------------------------------------------------------------------
 -- Scenario B: victim blocked on a notification (driven through the real
@@ -1169,11 +1169,11 @@ private def stThreeDeep? : Option SystemState :=
       |>.withObject nextTid.toObjId (.tcb (mkTcb 714 30 none))
       |>.withRunnable [prevTid, victimTid, nextTid]
       |>.build)
-  match endpointCallOnCore epId prevTid (.frame none false true) bootCoreId base with
+  match SeLe4n.Testing.ipcSendAsCurrent .call epId prevTid (.frame none false true) bootCoreId base with
   | (st1, .ok none) =>
-      match endpointCallOnCore epId victimTid (.frame none false true) bootCoreId st1 with
+      match SeLe4n.Testing.ipcSendAsCurrent .call epId victimTid (.frame none false true) bootCoreId st1 with
       | (st2, .ok none) =>
-          match endpointCallOnCore epId nextTid (.frame none false true) bootCoreId st2 with
+          match SeLe4n.Testing.ipcSendAsCurrent .call epId nextTid (.frame none false true) bootCoreId st2 with
           | (st3, .ok none) => some st3
           | _ => none
       | _ => none
@@ -1811,8 +1811,15 @@ private def stCallBlockedStale? : Option SystemState :=
       |>.withObject bystanderTid.toObjId (.tcb (mkTcb 712 20 none))
       |>.withRunnable [victimTid, bystanderTid]
       |>.build)
-  match endpointCallOnCore epId victimTid (.frame none false true) bootCoreId base with
-  | (st, .ok none) => some st
+  -- The harness issues the call by writing its syscall words into the victim's
+  -- frame; the recognisable window is put back once it blocks, so the checks
+  -- read known words rather than the ones the harness wrote.
+  match SeLe4n.Testing.ipcSendAsCurrent .call epId victimTid (.frame none false true) bootCoreId base with
+  | (st, .ok none) =>
+      match st.getTcb? victimTid with
+      | some t => some (st.withObjectStored victimTid.toObjId
+          (.tcb { t with registerContext := { staleRequestRegs with pc := t.registerContext.pc } }))
+      | none => none
   | _ => none
 
 /-- The notification-blocked scenario, likewise. -/
@@ -1899,7 +1906,7 @@ private def runUnblockFrameStagingChecks : IO Unit := do
         (match st'.getTcb? bystanderTid, st.getTcb? bystanderTid with
          | some a, some b => decide (a.registerContext = b.registerContext)
          | _, _ => false)
-  | none => assertBool "setup: endpointCallOnCore block path succeeded (stale-reg fixture)" false
+  | none => assertBool "setup: SeLe4n.Testing.ipcSendAsCurrent .call block path succeeded (stale-reg fixture)" false
   -- The notification-blocked victim: the fourth arm, and the one whose return
   -- would otherwise have been a badge.
   match stNtfnBlockedStale? with

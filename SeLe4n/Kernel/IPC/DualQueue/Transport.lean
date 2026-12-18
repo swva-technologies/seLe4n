@@ -2278,7 +2278,7 @@ orders deliver one message, and no caller can hand the send words its frame
 does not hold.  The payload bound holds by construction
 (`sendPayloadMessage_bounded`): a body is cut to its declared length, at most
 `maxMessageRegisters` (seL4's `seL4_MsgMaxLength`). -/
-def endpointSendDual (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
+noncomputable def endpointSendDual (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel Unit :=
   fun st =>
     match st.getObject? endpointId with
@@ -2691,7 +2691,7 @@ production seL4 deployments, this is mitigated by:
 
 The abstract model faithfully captures this: there is no timeout parameter
 to `endpointCall` and no automatic unblocking mechanism. -/
-def endpointCall (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
+noncomputable def endpointCall (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel Unit :=
   fun st =>
     -- WS-H12d/A-09: Enforce message payload bounds at send boundary
@@ -2795,7 +2795,7 @@ end-to-end; the former separate dispatch-layer consume is gone.
 `removeCallerReplyFrame` is total (`removeCallerReplyFrame_isOk`) — both its
 legs are — so the folded transition's error surface is exactly the delivery
 leg's. -/
-def endpointReply (replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
+noncomputable def endpointReply (replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) : Kernel Unit :=
   fun st =>
     -- WS-H12d/A-09: Enforce message payload bounds at send boundary

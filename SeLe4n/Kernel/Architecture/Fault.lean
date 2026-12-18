@@ -668,7 +668,7 @@ Bounded on **both** the declared length and the array actually delivered:
 seL4 takes `MIN(length, n_syscallMessage)`, and a reply whose declared length
 outruns its payload must not read a fabricated zero into the faulted thread's
 program counter. -/
-def replyWordOr (mi : MessageInfo) (regs : Array SeLe4n.RegValue) (i : Nat)
+noncomputable def replyWordOr (mi : MessageInfo) (regs : Array SeLe4n.RegValue) (i : Nat)
     (fallback : UInt64) : UInt64 :=
   if i < min mi.length regs.size then wordAt regs i else fallback
 
@@ -717,7 +717,7 @@ continue.  This decoder returns `.abandon` without a frame, so the register
 write never happens: a handler that abandons a thread influences nothing about
 how that thread would run if some other authority resumes it.  Restarting is
 the only path by which a reply reaches the register file. -/
-def decodeFaultReply (f : Fault) (ctx : FaultContext) (mi : MessageInfo)
+noncomputable def decodeFaultReply (f : Fault) (ctx : FaultContext) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) : FaultReplyOutcome :=
   let base := faultRestartFrameOfContext ctx
   match f with

@@ -2172,6 +2172,21 @@ no observer projects, the write is confined to no core at all. -/
 -- runtime stores per object.  Registered as data for the same reason as the
 -- entry above: a docstring is something enabling fine locks can skip reading.
 #check @UncoveredLockDomain.taintWordsPerKeyCommit
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_send_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_call_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_receive_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_reply_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_replyRecv_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_send_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_send_covers_capsWrites
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_call_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_call_covers_capsWrites
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_receive_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_receive_covers_donationContext
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_receive_covers_capsWrites
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_reply_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_replyRecv_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_replyRecv_covers_capsWrites
 
 -- ============================================================================
 -- §2  Elaboration-time examples: each headline theorem applied
@@ -4662,7 +4677,7 @@ private def runLiveCrossCoreArmChecks : IO Unit := do
   -- (c) The composed replyRecv: its write set leads with the reply target's
   -- home core, and the receive leg is read at the *intermediate* state.
   assertBool "the reply leg really succeeds here (a blocked-on-reply caller on core 3)"
-    (match (SeLe4n.Kernel.endpointReplyOnCore remoteHomedThread replyBlockedCaller
+    (match (SeLe4n.Testing.replyArmAsCurrent remoteHomedThread replyBlockedCaller
         replyRecvMsg c0 replyRecvState).2 with
      | .ok _ => decide (SeLe4n.Kernel.determineTargetCore replyRecvState replyBlockedCaller = c3)
      | .error _ => false)
@@ -4986,7 +5001,7 @@ private def vacatingSendMsg : IpcMessage :=
 /-- The blocking send: `lowEndpoint` has no receiver, so `lowCurrent` parks on
 its send queue and `removeRunnableOnCore` clears core 0's `current` slot. -/
 private def vacatedPost : SystemState :=
-  (SeLe4n.Kernel.endpointSendDualOnCore lowEndpoint lowCurrent (.frame vacatingSendMsg.badge false true) c0 niState).1
+  (SeLe4n.Testing.ipcSendAsCurrent .send lowEndpoint lowCurrent (.frame vacatingSendMsg.badge false true) c0 niState).1
 
 /-- The same state after the entry seam's local reschedule. -/
 private def vacatedRescheduled : SystemState :=
@@ -6267,7 +6282,7 @@ private def crossCoreSendUnder (ctx : LabelingContext) (epId : SeLe4n.ObjId) :
     SystemState ×
       Except KernelError (CapTransferSummary ×
         Option (CoreId × SeLe4n.Kernel.Concurrency.SgiKind)) :=
-  endpointSendCrossCoreDispatchChecked ctx epId lowCurrent (.frame none false true)
+  SeLe4n.Testing.ipcSendDispatchAsCurrentUnder ctx .send epId lowCurrent (.frame none false true)
     c0 niState
 
 /-- §6.8  The live per-endpoint flow policy — SM8.B's registered debt (a). -/
@@ -7708,11 +7723,8 @@ lockOnly={lockWritesOnlyCheck niLocked bracketedEntryResult.1}"
 lowInvisible={allCores.all (fun c => lowEquivalentSliceOnCoreCheckWithRegsByLinks
   fineLockEntryLabeling c lowLabel successEntryResult.1.kernel successEntryState)}"
   , s!"[smp-fine-lock] declared footprints: \
-tcbSuspend={(SeLe4n.Kernel.Concurrency.lockSetForSyscall .tcbSuspend
-      (.ofThreadTarget lowCurrent highCurrent)
-  niState).isSome} \
-send={(SeLe4n.Kernel.Concurrency.lockSetForSyscall .send
-      (.ofThreadTarget lowCurrent highCurrent) niState).isSome}"
+tcbSuspend={(SeLe4n.Kernel.Concurrency.suspendFootprintOf niState lowCurrent
+      highCurrent).isSome}"
   , s!"[smp-fine-lock] claims: {FineLockClaimId.all.length} over \
 {traceClaimSubTaskCount} distinct proof-carrying sub-tasks" ]
 
@@ -7757,314 +7769,14 @@ private def distinctRootState : SystemState :=
   { niState with
       objects := niState.objects.insert highCurrent.toObjId (.tcb distinctRootVictim) }
 
--- ---------------------------------------------------------------------------
--- §7.10 fixture: the WS-RR RR7.11 IPC hot-path footprints.
---
--- Until this group existed the only declared arm was `.tcbSuspend`, so every
--- runtime observation of `lockSetForSyscall` was of a thread-directed
--- footprint.  The seven IPC arms are object- and reply-directed and their
--- state-dependent members — the rendezvous partner, the capability-transfer
--- destination, the CDT write that install performs — are resolved from the
--- pre-state, so a fixture is the only way to run them.
---
--- The state parks a receiver on `lowEndpoint`'s receive queue (giving the
--- caps destination a CSpace root to resolve to), a sender on its send queue
--- carrying a caps-bearing message (which is what makes `receiveInstallsCaps`
--- true), and a Reply object linked to `lowQueued` (which is what makes the two
--- reply-shaped arms resolvable).
--- ---------------------------------------------------------------------------
-
-private def ipcReplyId : SeLe4n.ReplyId := ⟨1041⟩
-private def ipcReceiverRoot : SeLe4n.ObjId := ⟨1042⟩
-private def ipcReceiver : SeLe4n.ThreadId := ⟨1043⟩
-private def ipcSender : SeLe4n.ThreadId := ⟨1044⟩
-
-/-- The sender's message: no words.  A send counts as caps-carrying when its
-capability grants (`ipcSendOperands true`) and its frame names a capability
-address (`withSenderFrame … #[0]` below), resolved at the rendezvous; the
-non-granting send (`ipcSendOperands false`) is the capless shape, for the
-negatives. -/
-private def ipcMessage : IpcMessage := { registers := #[] }
-
-private def ipcReceiverTcb : TCB :=
-  (TCB.withGuardedCSpaceRoot (mkTcb 1043 40 (some c1)) ipcReceiverRoot 60)
-
-/-- A sender parked with a caps-bearing message — `receiveInstallsCaps`'s
-condition: the grant right in its TCB and one capability address in its saved
-frame (WS-ZA ZA4.7), resolved in its CSpace root.
-
-**WS-RR RR8.16 (`v0.35.189`)**: it is `.blockedOnCall lowEndpoint`, which is what
-a thread sitting on an endpoint's *send* queue is; before the object-domain
-donation members followed the transition's own guard, the fixture could leave it
-`.ready` — a shape no reachable state produces — and the donation assertions below
-still fired.  Parking it properly is what makes each of them decided by the
-`schedContextBinding` alone, which is what each one claims to be about. -/
-private def ipcSenderTcb : TCB :=
-  TCB.setIpcState
-    ((SeLe4n.Testing.tcbWithSenderFrame (mkTcb 1044 40 (some c0)) ipcMessage 1).setSendCap
-      none true true)
-    (.blockedOnCall lowEndpoint)
-
-private def ipcFootprintState : SystemState :=
-  { niState with
-      objects :=
-        (((((niState.objects.insert ipcReceiverRoot
-              (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([])))).insert
-              ipcReplyId.toObjId
-              (.reply { replyId := ipcReplyId, callerCode := SeLe4n.ThreadId.linkCode (some lowQueued) })).insert
-            ipcReceiver.toObjId (.tcb ipcReceiverTcb)).insert
-            ipcSender.toObjId (.tcb ipcSenderTcb)).insert
-          lowEndpoint
-          (.endpoint (Endpoint.ofQueues { head := some ipcSender, tail := some ipcSender } { head := some ipcReceiver, tail := some ipcReceiver }))) }
-    |> fun st => SeLe4n.Testing.withSenderFrame st lowCurrent ipcMessage
-        #[SeLe4n.CPtr.ofNat 0]
-    |> fun st => SeLe4n.Testing.withReceiveSlot st ipcReceiver ⟨1046⟩ 0
-    |> fun st => SeLe4n.Testing.withSenderCapAddrs st ipcSender #[SeLe4n.CPtr.ofNat 0]
-
-/-- **WS-OD OD3.6** — the SchedContext a rendezvous donates.  Only the sender's
-`schedContextBinding` is read (`endpointCallDonatedSc?`), so the fixture need
-not store the object itself. -/
-private def ipcDonatedScId : SeLe4n.SchedContextId := ⟨1045⟩
-
-/-- A parked `Call` sender holding its own budget, with a caps-bearing message:
-the rendezvous both installs and donates. -/
-private def ipcDonatingSenderTcb : TCB :=
-  { ipcSenderTcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ipcDonatedScId), scBindingOwnerCode := 0 }
-
-/-- ...and the **passive-server steady state**: the same donating sender with a
-capless message.  This is the arm OD3.6 exists for — it writes
-`SystemState.scThreadIndex` and installs no capability, so a state-level member
-conditioned on `installsCaps` alone would be absent exactly here. -/
-private def ipcDonatingCaplessSenderTcb : TCB :=
-  (TCB.setIpcState ({ mkTcb 1044 40 (some c0) with
-      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound ipcDonatedScId),
-      scBindingOwnerCode := 0 }.setSendCap none false true) (.blockedOnCall lowEndpoint))
-
-/-- The fixture with a donating, caps-carrying rendezvous sender. -/
-private def ipcDonatingFootprintState : SystemState :=
-  { ipcFootprintState with
-      objects := ipcFootprintState.objects.insert ipcSender.toObjId (.tcb ipcDonatingSenderTcb) }
-
-/-- The fixture with a donating, capless rendezvous sender. -/
-private def ipcDonatingCaplessFootprintState : SystemState :=
-  { ipcFootprintState with
-      objects :=
-        ipcFootprintState.objects.insert ipcSender.toObjId (.tcb ipcDonatingCaplessSenderTcb) }
-
-/-- The donating sender with a cap that grants neither `Grant` nor `GrantReply`:
-seL4's receive delivers its `Call` and leaves it `Inactive`, linking no reply, so
-nothing is donated. -/
-private def ipcNoGrantDonatingFootprintState : SystemState :=
-  { ipcFootprintState with
-      objects := ipcFootprintState.objects.insert ipcSender.toObjId
-        (.tcb (ipcDonatingSenderTcb.setSendCap none false false)) }
-
-/-- The operands of a `.receive` that supplies a reply object (`seL4_Recv` with a
-reply capability), which a call rendezvous links the caller to. -/
-private def ipcReceiveWithReply : Concurrency.SyscallLockOperands :=
-  { (Concurrency.SyscallLockOperands.ofObjectTarget lowCurrent lowEndpoint) with
-      targetReply := some ipcReplyId }
-
-/-- ...and one that neither donates nor installs, for the negatives.  The sender
-is parked on the send queue as a `Call` exactly as the donating ones are, so the
-negatives below are decided by its `.unbound` binding and by nothing else. -/
-private def ipcInertFootprintState : SystemState :=
-  { ipcFootprintState with
-      objects :=
-        ipcFootprintState.objects.insert ipcSender.toObjId
-          (.tcb (TCB.setIpcState (mkTcb 1044 40 (some c0)) (.blockedOnCall lowEndpoint))) }
-
-/-- The operands a live `.send` supplies: the endpoint its capability names and
-what the capability contributes, the badge and the grant right (WS-ZA ZA4.7).
-The words and capability addresses are in the caller's frame, which
-`ipcFootprintState` stages. -/
-private def ipcSendOperands (grant : Bool) : Concurrency.SyscallLockOperands :=
-  .ofObjectTarget lowCurrent lowEndpoint (some (.frame ipcMessage.badge grant true))
-
-private def ipcDeclaredMember
-    (declared : Option Concurrency.LockSet)
-    (l : Concurrency.LockKey) (m : Concurrency.AccessMode) : Bool :=
-  match declared with
-  | some S => decide ((l, m) ∈ S.pairs)
-  | none => false
-
-/-- §7.10  WS-RR RR7.11 — the seven IPC hot-path footprints, resolved from
-operands and covering their transitions' writes.
-
-Positive and negative in the same group, because the whole value of a declared
-footprint is that it is `some` exactly when its operands resolve and covers
-exactly what the arm writes. -/
-private def runIpcDeclaredFootprintChecks : IO Unit := do
-  IO.println "--- §7.10 WS-RR RR7.11 — the seven IPC hot-path footprints ---"
-  -- Each arm declares at the operands its live dispatcher supplies.
-  assertBool "`.send` declares at (endpoint, message)"
-    (decide ((Concurrency.lockSetForSyscall .send
-      (ipcSendOperands false) ipcFootprintState).isSome))
-  assertBool "`.call` declares at (endpoint, message)"
-    (decide ((Concurrency.lockSetForSyscall .call
-      (ipcSendOperands false) ipcFootprintState).isSome))
-  assertBool "`.receive` declares at an endpoint, with no message"
-    (decide ((Concurrency.lockSetForSyscall .receive
-      (.ofObjectTarget lowCurrent lowEndpoint) ipcFootprintState).isSome))
-  assertBool "`.notificationSignal` declares at a notification"
-    (decide ((Concurrency.lockSetForSyscall .notificationSignal
-      (.ofObjectTarget lowCurrent lowEndpoint) ipcFootprintState).isSome))
-  assertBool "`.notificationWait` declares at a notification"
-    (decide ((Concurrency.lockSetForSyscall .notificationWait
-      (.ofObjectTarget lowCurrent lowEndpoint) ipcFootprintState).isSome))
-  assertBool "`.reply` declares at a linked reply capability"
-    (decide ((Concurrency.lockSetForSyscall .reply
-      (.ofReplyTarget lowCurrent ipcReplyId) ipcFootprintState).isSome))
-  assertBool "`.replyRecv` declares at a reply capability AND an endpoint"
-    (decide ((Concurrency.lockSetForSyscall .replyRecv
-      (.ofReplyTarget lowCurrent ipcReplyId (some lowEndpoint))
-      ipcFootprintState).isSome))
-  -- NEGATIVE: a send whose message is unknown declares nothing.  Defaulting to
-  -- the capless footprint would omit the receiver's CSpace root and the
-  -- state-level lock on precisely the path that writes them.
-  assertBool "NEGATIVE: `.send` with no message declares nothing"
-    (decide ((Concurrency.lockSetForSyscall .send
-      (.ofObjectTarget lowCurrent lowEndpoint) ipcFootprintState) = none))
-  -- NEGATIVE: a reply capability naming no live Reply object declares nothing —
-  -- the live arm answers `.replyCapInvalid` for it.
-  assertBool "NEGATIVE: `.reply` at a dangling reply capability declares nothing"
-    (decide ((Concurrency.lockSetForSyscall .reply
-      (.ofReplyTarget lowCurrent ⟨999999⟩) ipcFootprintState) = none))
-  -- NEGATIVE: and `.replyRecv` needs both its operands.
-  assertBool "NEGATIVE: `.replyRecv` without an endpoint declares nothing"
-    (decide ((Concurrency.lockSetForSyscall .replyRecv
-      (.ofReplyTarget lowCurrent ipcReplyId) ipcFootprintState) = none))
-  -- NEGATIVE: the twenty-seven arms this cut did not declare still answer
-  -- `none`, whatever operands are handed to them.
-  assertBool "NEGATIVE: `.cspaceMint` is undeclared even at full operands"
-    (decide ((Concurrency.lockSetForSyscall .cspaceMint
-      (ipcSendOperands true) ipcFootprintState) = none))
-  -- **RR7.11's finding, at runtime.**  A caps-carrying rendezvous writes the
-  -- CDT maps through `ipcTransferSingleCap`, and the state-level lock is the
-  -- declared subject for `SystemState`-level structure.  The sending arms
-  -- declared it since RR7.7; the receiving arms declared it on neither side.
-  assertBool "a caps-carrying `.send` declares the state-level write"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .send
-      (ipcSendOperands true) ipcFootprintState)
-      Concurrency.stateLevelLock .write)
-  assertBool "a caps-carrying `.send` declares the receiver's CSpace root"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .send
-      (ipcSendOperands true) ipcFootprintState)
-      (Concurrency.cnodeLock ipcReceiverRoot) .write)
-  assertBool "a caps-installing `.receive` declares the state-level write (RR7.11)"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-      (.ofObjectTarget lowCurrent lowEndpoint) ipcFootprintState)
-      Concurrency.stateLevelLock .write)
-  assertBool "a caps-installing `.replyRecv` declares the state-level write (RR7.11)"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .replyRecv
-      (.ofReplyTarget lowCurrent ipcReplyId (some lowEndpoint)) ipcFootprintState)
-      Concurrency.stateLevelLock .write)
-  -- **WS-OD OD3.6's finding, at runtime.**  `.receive` performed no donation at
-  -- all, so it declared none — seL4-MCS's `receiveIPC` hands a dequeued `Call`
-  -- caller's scheduling context to a passive receiver, and this arm skipped it
-  -- while `.replyRecv` did it.  The resolver reads the same send-queue head the
-  -- `senderTid` member does, so these run against a fixture whose head is a
-  -- `.bound` caller rather than asserting a shape no state produces.
-  --
-  -- **WS-RR RR8.16 (`v0.35.189`)**: and since the member follows the donation's
-  -- own guard, the head must be parked as a `Call` and the receiver must be
-  -- `.unbound` — both true of this fixture, the first only since that cut made
-  -- the sender `.blockedOnCall` rather than `.ready`.
-  --
-  -- seL4 `receiveIPC` donates through `reply_push`, which runs only where the
-  -- receive links the caller to a reply: the caller's cap grants (`Grant` or
-  -- `GrantReply`) and the receive supplies a reply object.  So the donating
-  -- receives here supply one (`ipcReceiveWithReply`), and the controls below
-  -- show the same fixture declaring no donation without it.
-  assertBool "the rendezvous resolver finds the donation on a `.bound` sender"
-    (decide (receiveRendezvousDonatedSc? ipcDonatingFootprintState lowEndpoint lowCurrent true
-      = some ipcDonatedScId))
-  assertBool "a donating `.receive` declares the donated SchedContext write"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-      ipcReceiveWithReply ipcDonatingFootprintState)
-      (Concurrency.schedContextLock ipcDonatedScId) .write)
-  assertBool "NEGATIVE: a receive with no reply object links no caller, so donates nothing"
-    (decide (receiveRendezvousDonatedSc? ipcDonatingFootprintState lowEndpoint lowCurrent false
-      = none))
-  assertBool "NEGATIVE: ...and declares no SchedContext write"
-    (decide (¬ ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-      (.ofObjectTarget lowCurrent lowEndpoint) ipcDonatingFootprintState)
-      (Concurrency.schedContextLock ipcDonatedScId) .write))
-  assertBool "NEGATIVE: a caller whose cap grants no reply is not linked, so donates nothing"
-    (decide (receiveRendezvousDonatedSc? ipcNoGrantDonatingFootprintState lowEndpoint lowCurrent
-      true = none))
-  assertBool "NEGATIVE: ...and declares no SchedContext write even with a reply object"
-    (decide (¬ ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-      ipcReceiveWithReply ipcNoGrantDonatingFootprintState)
-      (Concurrency.schedContextLock ipcDonatedScId) .write))
-  -- The passive-server steady state: donates, installs nothing, and STILL
-  -- declares the state-level lock — `scThreadIndex` is an `RHTable` whose insert
-  -- may rehash, so no per-object member covers it.  This is the case a member
-  -- conditioned on `installsCaps` alone would miss.
-  assertBool "a capless donating `.receive` declares the state-level write"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-      ipcReceiveWithReply ipcDonatingCaplessFootprintState)
-      Concurrency.stateLevelLock .write)
-  assertBool "...and the donated SchedContext write with it"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-      ipcReceiveWithReply ipcDonatingCaplessFootprintState)
-      (Concurrency.schedContextLock ipcDonatedScId) .write)
-  -- NEGATIVE: a rendezvous with an `.unbound` sender carrying no capability
-  -- declares neither member, so both track the write rather than being
-  -- unconditionally present.
-  assertBool "NEGATIVE: a non-donating capless `.receive` declares no SchedContext"
-    (decide (¬ ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-      (.ofObjectTarget lowCurrent lowEndpoint) ipcInertFootprintState)
-      (Concurrency.schedContextLock ipcDonatedScId) .write))
-  assertBool "NEGATIVE: ...nor the state-level write"
-    (decide (¬ ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-      (.ofObjectTarget lowCurrent lowEndpoint) ipcInertFootprintState)
-      Concurrency.stateLevelLock .write))
-  -- NEGATIVE: and a **capless** send does not, so the member tracks the write
-  -- rather than being unconditionally present.
-  assertBool "NEGATIVE: a capless `.send` does not declare the state-level write"
-    (decide (¬ ipcDeclaredMember (Concurrency.lockSetForSyscall .send
-      (ipcSendOperands false) ipcFootprintState)
-      Concurrency.stateLevelLock .write))
-  -- Coverage: the endpoint queue is the rendezvous' primary write, and every
-  -- endpoint-shaped arm declares it.
-  assertBool "every endpoint-shaped arm declares the endpoint write"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .send
-        (ipcSendOperands false) ipcFootprintState)
-        (Concurrency.endpointLock lowEndpoint) .write &&
-     ipcDeclaredMember (Concurrency.lockSetForSyscall .call
-        (ipcSendOperands false) ipcFootprintState)
-        (Concurrency.endpointLock lowEndpoint) .write &&
-     ipcDeclaredMember (Concurrency.lockSetForSyscall .receive
-        (.ofObjectTarget lowCurrent lowEndpoint) ipcFootprintState)
-        (Concurrency.endpointLock lowEndpoint) .write &&
-     ipcDeclaredMember (Concurrency.lockSetForSyscall .replyRecv
-        (.ofReplyTarget lowCurrent ipcReplyId (some lowEndpoint)) ipcFootprintState)
-        (Concurrency.endpointLock lowEndpoint) .write)
-  -- Coverage: `.reply` locks the thread it answers — read from the Reply object
-  -- the capability names, exactly as the live arm reads it.
-  assertBool "`.reply` locks the thread its capability answers"
-    (ipcDeclaredMember (Concurrency.lockSetForSyscall .reply
-      (.ofReplyTarget lowCurrent ipcReplyId) ipcFootprintState)
-      (Concurrency.tcbLock lowQueued) .write)
-  -- Every declared footprint is within the static size bound, which is what
-  -- makes it usable by the bounded-wait argument.
-  assertBool "every declared IPC footprint is within maxLockSetSize"
-    ([Concurrency.lockSetForSyscall .send (ipcSendOperands true) ipcFootprintState,
-      Concurrency.lockSetForSyscall .call (ipcSendOperands true) ipcFootprintState,
-      Concurrency.lockSetForSyscall .receive (.ofObjectTarget lowCurrent lowEndpoint)
-        ipcFootprintState,
-      Concurrency.lockSetForSyscall .reply (.ofReplyTarget lowCurrent ipcReplyId)
-        ipcFootprintState,
-      Concurrency.lockSetForSyscall .replyRecv
-        (.ofReplyTarget lowCurrent ipcReplyId (some lowEndpoint)) ipcFootprintState,
-      Concurrency.lockSetForSyscall .notificationSignal
-        (.ofObjectTarget lowCurrent lowEndpoint) ipcFootprintState,
-      Concurrency.lockSetForSyscall .notificationWait
-        (.ofObjectTarget lowCurrent lowEndpoint) ipcFootprintState].all
-      (fun d => match d with
-                | some S => decide (S.size ≤ Concurrency.maxLockSetSize)
-                | none => false))
+-- §7.10, the WS-RR RR7.11 IPC hot-path footprints, are specification objects
+-- the compiled kernel never computes (`lockSetForSyscall`'s IPC arms re-run the
+-- IPC specification), so they are proven for every state rather than sampled
+-- on a fixture: each arm declares exactly when its operands resolve
+-- (`lockSetForSyscall_{send,call,receive,reply,replyRecv}_isSome_iff`) and covers
+-- its arm's writes, the capability transfer's and the donation's included
+-- (`lockSetForSyscall_*_covers_writes`, `_covers_capsWrites`,
+-- `lockSetForSyscall_receive_covers_donationContext`).
 
 /-- §7.9  SM8.D.5 — the declared footprint, bound to the decode, and the
 fail-closed default.
@@ -8075,9 +7787,8 @@ decode rather than against arguments the test supplies. -/
 private def runDeclaredFootprintChecks : IO Unit := do
   IO.println "--- §7.9 the bracket over SM3.C.9's declared footprint (SM8.D.5) ---"
   assertBool "`.tcbSuspend` is the one declared arm, and it resolves for a real TCB"
-    (decide ((SeLe4n.Kernel.Concurrency.lockSetForSyscall .tcbSuspend
-      (.ofThreadTarget lowCurrent highCurrent)
-      niState).isSome))
+    (decide ((SeLe4n.Kernel.Concurrency.suspendFootprintOf niState lowCurrent
+      highCurrent).isSome))
   -- The resolver reads the entry's own decode: caller from the executing core's
   -- current thread, syscall id from that thread's registers.
   assertBool "the resolver decodes the fixture's caller and its registers"
@@ -8090,12 +7801,16 @@ private def runDeclaredFootprintChecks : IO Unit := do
   -- it, because the operation the registers decode to is `.receive`.  Under the
   -- old free-parameter form a caller could pass `.tcbSuspend` alongside these
   -- very registers and bracket an unrelated operation in the suspend footprint.
+  -- The entry's declared footprint is proof-only (`declaredLockSetForEntry`):
+  -- an entry whose decode is not `.tcbSuspend` declares none
+  -- (`declaredLockSetForEntry_undeclared`), and this one decodes `.receive`.
   assertBool "NEGATIVE: a resolvable suspend footprint does not bracket a `.receive` decode"
-    (decide ((SeLe4n.Kernel.Concurrency.lockSetForSyscall .tcbSuspend
-      (.ofThreadTarget lowCurrent highCurrent)
-        niState).isSome) &&
-     decide ((declaredLockSetForEntry fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32
-        successEntryState) = none))
+    (decide ((SeLe4n.Kernel.Concurrency.suspendFootprintOf niState lowCurrent
+      highCurrent).isSome) &&
+     (match entryDecode fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32
+             successEntryState with
+      | some (_, decoded) => decide (decoded.syscallId ≠ .tcbSuspend)
+      | none => false))
   -- ...so nothing is bracketed: `syscallEntryUnderDeclaredLockSet_undeclared`.
   -- NEGATIVE: where the entry itself would refuse, nothing is bracketed at all.
   -- Core 3 runs no thread in the fixture, so the decode never happens.
@@ -8141,9 +7856,13 @@ private def runDeclaredFootprintChecks : IO Unit := do
   -- through a write capability to a real TCB resolve a genuine footprint.  Every
   -- other state in this group yields `none`, so without this the resolver's
   -- success branch was never run.
-  assertBool "a `.tcbSuspend` decode through a write cap resolves a real footprint"
-    (decide ((declaredLockSetForEntry fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32
-        suspendEntryState).isSome))
+  -- (The declared footprint at that decode is the suspend footprint,
+  -- `declaredLockSetForEntry_is_suspend_footprint`.)
+  assertBool "registers decoding `.tcbSuspend` through a write cap reach the declared path"
+    (match entryDecode fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32
+             suspendEntryState with
+     | some (_, decoded) => decide (decoded.syscallId = .tcbSuspend)
+     | none => false)
   -- The resolve/acquire race (a footprint resolved before its own CNode read
   -- lock is held) is not a kernel outcome: the ghost acquire models the
   -- blocking FIFO lock, and the re-resolve-and-retry fine locks need is the
@@ -12030,7 +11749,7 @@ private def flowReceiverFalse : LabelingContext := flowLabeling highLabel highLa
 
 /-- The live checked `.call` dispatch under a labelling. -/
 private def flowCall (ctx : LabelingContext) : SystemState :=
-  (endpointCallCrossCoreDispatchChecked ctx flowEp flowClient
+  (SeLe4n.Testing.ipcCallDispatchAsCurrentUnder ctx flowEp flowClient
     (.frame none ((AccessRightSet.ofList [.read, .write, .grant]).mem .grant) true)
     bootCoreId
     flowState).1
@@ -12161,7 +11880,6 @@ declassification, causal provenance and the acceptance scenarios"
   runFineLockEntryChecks
   runFineLockSuccessPathChecks
   runDeclaredFootprintChecks
-  runIpcDeclaredFootprintChecks
   runFineLockClaimInventoryChecks
   runFineLockTraceFixtureCheck
   runPhaseSurfaceChecks

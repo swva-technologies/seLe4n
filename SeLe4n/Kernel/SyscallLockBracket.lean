@@ -108,7 +108,7 @@ resolves is a syscall that will reach `dispatchSyscallChecked`.
 The point of naming it is `abiEntryPlan_dispatches` below: a footprint resolved
 from a decode the dispatch does not use is a footprint for a different
 operation. -/
-def abiEntryPlan (ctx : LabelingContext) (executingCore : CoreId)
+noncomputable def abiEntryPlan (ctx : LabelingContext) (executingCore : CoreId)
     (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
     Option (SeLe4n.ThreadId × SyscallDecodeResult × SystemState) :=
   if isInsecureDefaultContext ctx then none
@@ -324,7 +324,7 @@ multi-level resolution cannot be covered by any declared footprint, and a
 declared footprint that does not cover the read selecting its own target is the
 false footprint this whole family exists to refuse.  A refused entry declares
 nothing and the seam keeps the coarser serialisation it already has. -/
-def abiEntryGate (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (s : SystemState) :
+noncomputable def abiEntryGate (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (s : SystemState) :
     Option (TCB × SyscallGate) :=
   match s.getTcb? tid with
   | none => none
@@ -459,7 +459,7 @@ invoked capability's badge and grant right.  Whether capabilities travel and
 where they land is read from the sender's frame at the state the footprint is
 resolved in (`sendCapRequest`, `rendezvousCapsDestination?`), so nothing is
 resolved, and no derivation node minted, before the bracket holds its locks. -/
-def abiEntryPayload (cap : Capability) : SendPayload :=
+noncomputable def abiEntryPayload (cap : Capability) : SendPayload :=
   .frame cap.badge (cap.rights.mem .grant) (cap.rights.mem .grantReply)
 
 /-- **The operands a receive declares** on the endpoint `epId`: the reply the
@@ -468,7 +468,7 @@ capability names, through which its footprints name the holder the receive
 cancels first (seL4-MCS `receiveIPC`'s `cancelIPC(replyTCB)`,
 `cancelRecvBusyReply`); `none` when the reply refuses otherwise.  A `.receive`
 declares these, and so does a `.replyRecv` whose reply is skipped. -/
-def receiveLockOperands (gate : SyscallGate) (decoded : SyscallDecodeResult)
+noncomputable def receiveLockOperands (gate : SyscallGate) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (s : SystemState) :
     Option SyscallLockOperands :=
   match resolveRecvReplyId gate decoded s with
@@ -568,7 +568,7 @@ here gets the fail-closed answer.
 the caller's TCB or any capability is looked up — so its operands are the caller
 alone, answered before the gate rather than through a lookup the yield never
 makes. -/
-def abiEntryLockOperands (ctx : LabelingContext) (decoded : SyscallDecodeResult)
+noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (s : SystemState) : Option SyscallLockOperands :=
   if decoded.syscallId = .yield then some { caller := tid } else
   -- an extra capability whose lookup fails faults before the invocation's
@@ -727,7 +727,7 @@ the caller the executing core is running, and the operands that caller's
 capability names — every input derived from the entry's own resolution rather
 than supplied alongside it.  A caller cannot bracket one syscall's footprint
 around another's. -/
-def declaredLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
+noncomputable def declaredLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
     (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
     Option LockSet :=
   match abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st with

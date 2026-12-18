@@ -1002,7 +1002,7 @@ def storeTcbPendingMessage (st : SystemState) (tid : SeLe4n.ThreadId) (msg : Opt
 
 /-- WS-F1: Combined store of IPC state and pending message in a single TCB update.
 Avoids two separate storeObject calls and simplifies proof tracking. -/
-def storeTcbIpcStateAndMessage (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def storeTcbIpcStateAndMessage (st : SystemState) (tid : SeLe4n.ThreadId)
     (ipcState : ThreadIpcState) (msg : Option IpcMessage) : Except KernelError SystemState :=
   modifyTcb st tid (fun tcb => (TCB.setIpcState { tcb with pendingMessage := msg } ipcState))
 
@@ -1042,7 +1042,7 @@ and grant rights (`TCB.setSendCap`), as seL4 keeps `blockingIPCBadge`,
 in the sender's saved registers and IPC buffer, and the receive that takes it
 reads them there (`blockedSenderMessage`).  Written last on a send or call that
 blocks, to fields no invariant reads.  Total: a non-TCB target is unchanged. -/
-def recordSendCap (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def recordSendCap (st : SystemState) (tid : SeLe4n.ThreadId)
     (badge : Option SeLe4n.Badge) (grant grantReply : Bool) : SystemState :=
   st.mapTcbInPlace tid fun tcb => tcb.setSendCap badge grant grantReply
 
@@ -1115,7 +1115,7 @@ def storeTcbIpcStateAndMessage_fromTcb (st : SystemState) (tid : SeLe4n.ThreadId
 is one store, `.ok` by definition (`storeObject_isOk`), so a step that writes
 the thread and goes on reads its state here
 (`storeTcbIpcStateAndMessage_fromTcb_eq_state`). -/
-def storeTcbIpcStateAndMessageState (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def storeTcbIpcStateAndMessageState (st : SystemState) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (ipcState : ThreadIpcState) (msg : Option IpcMessage) : SystemState :=
   st.withObjectStored tid.toObjId (.tcb (TCB.setIpcState { tcb with pendingMessage := msg } ipcState))
 
@@ -1900,7 +1900,7 @@ stashed reply object is moot and the `pendingReceiveReplyWellFormed` discipline 
 thread that is not `.blockedOnReceive` holds no server-first reply stash") requires it
 cleared.  Distinct from `storeTcbIpcStateAndMessage`, which **preserves** the stash for
 the `Call` rendezvous, where `linkServerStashedReply` consumes it. -/
-def storeTcbReceiveComplete (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def storeTcbReceiveComplete (st : SystemState) (tid : SeLe4n.ThreadId)
     (msg : Option IpcMessage) : Except KernelError SystemState :=
   modifyTcb st tid
     (fun tcb => (TCB.setIpcState { tcb with pendingMessage := msg, pendingReceiveReplyCode := 0 } .ready))
@@ -5012,7 +5012,7 @@ The cut frame's record is an **argument** rather than re-read from `st`: the one
 caller has already resolved it and read the `next` that named `above`, so reading
 it again would answer one question twice and give the two answers a way to
 disagree. -/
-def cutFrameBelow? (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
+noncomputable def cutFrameBelow? (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply)
     (above : SeLe4n.ReplyId) : Option (SeLe4n.ReplyId × Reply) :=
   match r.prev with
   | none => none
@@ -5131,7 +5131,7 @@ validation establish that the keys are pairwise distinct
 (`cutReplyFrameStores_break_values`).  Re-reading either from an intermediate
 state would answer one question twice and give the two answers a way to
 disagree. -/
-def cutReplyFrameStores (st : SystemState) (rid above : SeLe4n.ReplyId)
+noncomputable def cutReplyFrameStores (st : SystemState) (rid above : SeLe4n.ReplyId)
     (r a : Reply) : Except KernelError SystemState :=
   match cutFrameBelow? st rid r above with
   | none =>
@@ -5222,7 +5222,7 @@ theorem cutReplyFrameStores_isOk (st : SystemState) (rid above : SeLe4n.ReplyId)
 (`storeObject_isOk`), so a step that runs it reads its state here, with no
 error arm to keep an entry state alive for (`cutReplyFrameStores_eq_state`).
 The same reads and the same stores, in the same order. -/
-def cutReplyFrameStoresState (st : SystemState) (rid above : SeLe4n.ReplyId)
+noncomputable def cutReplyFrameStoresState (st : SystemState) (rid above : SeLe4n.ReplyId)
     (r a : Reply) : SystemState :=
   match cutFrameBelow? st rid r above with
   | none =>
@@ -5599,7 +5599,7 @@ frame below still links up to it; removing that top clears the lower frame's
 upward link, then the top's own `prev`, so nothing names the removed frame.
 `b` is read from the pre-state; the two keys differ, since `b` links up to
 `rid` and `r` links up to nothing. -/
-def severReplyFrameBelowStores (st : SystemState) (rid below : SeLe4n.ReplyId)
+noncomputable def severReplyFrameBelowStores (st : SystemState) (rid below : SeLe4n.ReplyId)
     (r b : Reply) : Except KernelError SystemState :=
   match storeObject below.toObjId (.reply { b with next := none }) st with
   | .error e => .error e
@@ -5616,7 +5616,7 @@ theorem severReplyFrameBelowStores_isOk (st : SystemState) (rid below : SeLe4n.R
 
 /-- **The cut from the frame below, as a state**: its two stores never refuse,
 so a step that runs it reads its state here (`severReplyFrameBelowStores_eq_state`). -/
-def severReplyFrameBelowStoresState (st : SystemState) (rid below : SeLe4n.ReplyId)
+noncomputable def severReplyFrameBelowStoresState (st : SystemState) (rid below : SeLe4n.ReplyId)
     (r b : Reply) : SystemState :=
   (st.withObjectStored below.toObjId (.reply { b with next := none })).withObjectStored
     rid.toObjId (.reply { r with prev := none })
@@ -5823,7 +5823,7 @@ stale upward link, which is exactly the trust `Reply.consumed` withholds from su
 links.  **Resolution and validation of the frame above are unchanged from the
 sever**, so this operation's refusal set is exactly the sever's and every refusal
 theorem carries verbatim. -/
-def cutReplyFrameOut (st : SystemState) (rid : SeLe4n.ReplyId) :
+noncomputable def cutReplyFrameOut (st : SystemState) (rid : SeLe4n.ReplyId) :
     Except KernelError SystemState :=
   match st.getReply? rid with
   | none => .ok st
@@ -6700,7 +6700,7 @@ the fold answers the refusals on the entry state and reads the stores as
 states, and keeps no entry state alive across a store for an error arm that
 cannot run.  It is the fold, with no assumption
 (`cutReplyFrameOutOrSelf_eq_checked`), through which the compiler runs it. -/
-def cutReplyFrameOutOrSelfChecked (st : SystemState) (rid : SeLe4n.ReplyId) : SystemState :=
+noncomputable def cutReplyFrameOutOrSelfChecked (st : SystemState) (rid : SeLe4n.ReplyId) : SystemState :=
   match st.getReply? rid with
   | none => st
   | some r =>
@@ -6768,7 +6768,7 @@ whose success the frame is already unlinked and this is the identity
 deliberately — a head is popped by the reclaim, never removed this way, and a
 reclaim that *declined* on a head is an invariant violation this step must not
 paper over by dropping a stack. -/
-def cutThreadReplyFrameOut (st : SystemState) (tcb : TCB) : SystemState :=
+noncomputable def cutThreadReplyFrameOut (st : SystemState) (tcb : TCB) : SystemState :=
   match tcb.replyObject with
   | none => st
   | some rid => cutReplyFrameOutOrSelf st rid
@@ -6993,7 +6993,7 @@ On a frame with nothing above it — every head, every bottom frame, and every
 Reply the tree consumed before the stack became doubly linked — the splice is the
 identity and this **is** `consumeCallerReply`, definitionally
 (`removeCallerReplyFrame_eq_consume_of_no_frame_above`). -/
-def removeCallerReplyFrame (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
+noncomputable def removeCallerReplyFrame (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     Kernel Unit :=
   fun st => SystemState.consumeCallerReply caller rid (cutReplyFrameOutOrSelf st rid)
 
@@ -7002,7 +7002,7 @@ def removeCallerReplyFrame (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
 given, and the consume is the pure teardown `consumeCallerReplyLink`.  So a
 step that runs the removal after a write reads its state here and holds nothing
 for an error arm (`removeCallerReplyFrame_eq_state`). -/
-def removeCallerReplyFrameState (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+noncomputable def removeCallerReplyFrameState (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (st : SystemState) : SystemState :=
   (cutReplyFrameOutOrSelf st rid).consumeCallerReplyLink caller rid
 

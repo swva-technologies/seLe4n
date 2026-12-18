@@ -269,13 +269,13 @@ def capStepsInfo (ep : SeLe4n.ObjId) (unw : Bool) (c0 c1 c2 : Capability)
     else n + 4 * m
 
 /-- The transfer's capability `j` of the three. -/
-@[inline] def transferCapAt (c0 c1 c2 : Capability)
+noncomputable def transferCapAt (c0 c1 c2 : Capability)
     (r0c : SeLe4n.ObjId) (r0s : SeLe4n.Slot) (r1c : SeLe4n.ObjId) (r1s : SeLe4n.Slot)
     (r2c : SeLe4n.ObjId) (r2s : SeLe4n.Slot) (j : Nat) : TransferCap :=
   TransferCap.fromSlot (pick3 j c0 c1 c2) ⟨pick3 j r0c r1c r2c, pick3 j r0s r1s r2s⟩
 
 /-- The report's counts over the results so far. -/
-def capInfoCounts (acc : Array CapTransferResult) : Nat × Nat :=
+noncomputable def capInfoCounts (acc : Array CapTransferResult) : Nat × Nat :=
   acc.foldl CapTransferSummary.capInfoStep (0, 0)
 
 /-- `Z` is `Zs` with only its physical-write ledger written. -/
@@ -445,7 +445,7 @@ def frameCapRequestOf (st : SystemState) (stcb : TCB) (count : Nat) :
 
 /-- The receiver's side as the specification reads it (`receiverCapTarget?`
 past the receiver's lookup). -/
-def capTargetOf (st : SystemState) (rt : TCB) : Option (TCB × Option CSpaceAddr) :=
+noncomputable def capTargetOf (st : SystemState) (rt : TCB) : Option (TCB × Option CSpaceAddr) :=
   if receiverHasBuffer st rt then some (rt, receiveSlot? st rt) else none
 
 /-- **The specification's transfer over capabilities read into the three**:
@@ -540,7 +540,7 @@ abbrev capRunFinish {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bo
 
 /-- The specification's transfer over the capabilities `caps` resolved, to a
 receiver with a buffer, its answer handed to `K`. -/
-abbrev capSpecFinish {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB)
+noncomputable abbrev capSpecFinish {α : Type} (st : SystemState) (ep : SeLe4n.ObjId) (unw : Bool) (rt : TCB)
     (K : Nat → SystemState → α) (caps : Array TransferCap) : α :=
   match (if caps.isEmpty then .ok ({ results := #[] }, st)
       else ipcUnwrapCaps caps (transferEndpoint? unw ep) rt (receiveSlot? st rt) st) with

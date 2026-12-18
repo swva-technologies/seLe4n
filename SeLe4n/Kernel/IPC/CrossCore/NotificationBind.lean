@@ -595,7 +595,7 @@ def sendSignalWriteSet (st : SystemState) (n : SeLe4n.ObjId) : List CoreId :=
 signal is handed: the notification's context where seL4's guard holds for the
 thread the signal wakes (`signalDonationContext?`), none otherwise.  Exact, as
 the cores are (`notificationSignalBoundOnCore_signalDonationContext?_eq`). -/
-def signalWakeDonationContext? (st : SystemState) (n : SeLe4n.ObjId) :
+noncomputable def signalWakeDonationContext? (st : SystemState) (n : SeLe4n.ObjId) :
     Option SeLe4n.SchedContextId :=
   (signalWokenThread? st n).bind (signalDonationContext? st n)
 

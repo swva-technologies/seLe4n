@@ -94,7 +94,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- Z7: Donation-aware endpointReply. Composes the standard `endpointReply`
 with post-reply SchedContext return from the server. -/
-def endpointReplyWithDonation
+noncomputable def endpointReplyWithDonation
     (replier : SeLe4n.ThreadId) (target : SeLe4n.ThreadId)
     (msg : IpcMessage) : Kernel Unit :=
   fun st =>

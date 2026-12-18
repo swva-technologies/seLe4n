@@ -713,7 +713,7 @@ carries the original link, and the step re-reads the TCB from the state, so the
 `consumeReplyLink_*` fact in the tree is a corollary of its `consumeCallerReply_*`
 twin through `SystemState.consumeCallerReply_eq_link`; nothing about the
 teardown is proved twice. -/
-def consumeReplyLink (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+noncomputable def consumeReplyLink (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     : SystemState :=
   match tcb.replyObject with
   | none => st

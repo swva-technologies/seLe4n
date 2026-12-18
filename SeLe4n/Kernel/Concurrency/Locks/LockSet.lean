@@ -392,7 +392,7 @@ Merges duplicate keys per `AccessMode.lub` (write dominates read).
 Used to combine the per-object lock declarations of a multi-object
 transition (e.g., `endpointCall` touching caller TCB, endpoint, and
 receiver TCB). -/
-def union (S₁ S₂ : LockSet) : LockSet :=
+noncomputable def union (S₁ S₂ : LockSet) : LockSet :=
   S₂.pairs.foldl (init := S₁) (fun acc p => acc.insertOrMerge p.fst p.snd)
 
 /-- WS-SM SM3.B: `union` with the empty set on the right is identity. -/

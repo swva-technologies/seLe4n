@@ -450,13 +450,6 @@ def _root_.SeLe4n.Model.VSpaceRoot.withTableSlot (root : VSpaceRoot) (level inde
     (table : SeLe4n.ObjId) : VSpaceRoot :=
   { root with tables := root.tables ++ [PageTableSlot.mk level index table] }
 
-/-- The root once the slot `inst` names for `table` is removed. -/
-noncomputable def _root_.SeLe4n.Model.VSpaceRoot.withoutTableSlot (root : VSpaceRoot) (inst : PageTableInstall)
-    (table : SeLe4n.ObjId) : VSpaceRoot :=
-  let keep := fun (s : PageTableSlot) =>
-    !(s.level == inst.level && s.index == inst.index && s.table == table)
-  { root with tables := root.tables.filter keep }
-
 /-- The address space a `.pageTableMap` names at MR0: its argument capability
 `0` (seL4's `decodeARMPageTableInvocation` answers a VSpace capability that names
 no address space `invalidCapNumber = 1`). -/

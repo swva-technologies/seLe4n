@@ -15,5 +15,5 @@
 [smp-fine-lock] integrity rules at a trusted object with an untrusted subject: biba=false authority=true
 [smp-fine-lock] bracketed entry refused: SeLe4n.Model.KernelError.illegalState lockOnly=true
 [smp-fine-lock] bracketed entry succeeded: ok lowInvisible=true
-[smp-fine-lock] declared footprints: tcbSuspend=true send=false
+[smp-fine-lock] declared footprints: tcbSuspend=true
 [smp-fine-lock] claims: 9 over 5 distinct proof-carrying sub-tasks

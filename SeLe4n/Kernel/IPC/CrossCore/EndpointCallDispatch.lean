@@ -29,9 +29,7 @@ The pure cross-core `.call` dispatch operations — `endpointCallWithCapsOnCore`
 `endpointCallCrossCoreDispatch`, and the information-flow-checked
 `endpointCallCrossCoreDispatchChecked`. These live *below* `SeLe4n.Kernel.API`
 (no `Platform.FFI` dependency) so the live `.call` dispatch arm can route through
-them. The BaseIO live driver (`endpointCallCrossCoreEntry`, which reads the
-hardware core and fires the SGI) layers on top of these in
-`EndpointCallEntry.lean`, which imports `Platform.FFI`.
+them.
 -/
 
 namespace SeLe4n.Kernel
@@ -52,7 +50,7 @@ transfer capabilities under the grant right (`sendCapRequest`) —
 the receiver's (WS-ZA ZA4.7: nothing is looked up on the arm that blocks).
 Returns the post-state, the capability-transfer summary, and the optional
 cross-core SGI. -/
-def endpointCallWithCapsOnCore
+noncomputable def endpointCallWithCapsOnCore
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) :
@@ -96,7 +94,7 @@ invariant `replenishQueueAffinityConsistentOnCore` says they must live on the
 `cancelDonatedDonationOnCore` has since SM6.E, and
 `applyCallDonationOnCore_preserves_replenishQueueAffinityConsistent_smp` proves
 the invariant holds on every core afterwards. -/
-def endpointCallCrossCoreDispatch
+noncomputable def endpointCallCrossCoreDispatch
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) :
@@ -168,7 +166,7 @@ on its *home* core.
 The donation is seL4-MCS's, with no label check of its own (WS-SX SX19): a
 caller holding a context carries the context's label (`bindingLabelsEqual`),
 so the lend reads nothing the endpoint gate has not already admitted. -/
-def endpointCallCrossCoreDispatchChecked
+noncomputable def endpointCallCrossCoreDispatchChecked
     (ctx : LabelingContext) (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) :
@@ -324,7 +322,7 @@ Relocated to production at **WS-RR RR8.12 Cut C3a**, beside the dispatch it mirr
 so the scheduler-domain footprint `schedLockSet_endpointCallOnCore` can read it; its
 confinement theorem is in the production `SlotConfinement/IpcArms.lean` since
 WS-LS LS2.3. -/
-def endpointCallDispatchChainWriteSet
+noncomputable def endpointCallDispatchChainWriteSet
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId)
     (st : SystemState) : List CoreId :=
@@ -360,7 +358,7 @@ Relocated to production at **WS-RR RR8.12 Cut C3a**, beside the dispatch it mirr
 so the scheduler-domain footprint `schedLockSet_endpointCallOnCore` can read it; its
 confinement theorem is in the production `SlotConfinement/IpcArms.lean` since
 WS-LS LS2.3. -/
-def endpointCallDispatchWriteSet
+noncomputable def endpointCallDispatchWriteSet
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId)
     (st : SystemState) : List CoreId :=
@@ -452,7 +450,7 @@ exact rather than merely narrow
 matters: lock contention is an observable channel (SM8.D's CC-5), so a segment
 naming two cores for a migration that does not happen is a footprint wider than
 its operation — the over-declaration Cut C1 removed from the `.receive` segment. -/
-def endpointCallDispatchReplenishCores
+noncomputable def endpointCallDispatchReplenishCores
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId)
     (st : SystemState) : List CoreId :=
@@ -564,7 +562,7 @@ parametric `endpointCallCrossCoreDispatchLockSet` is the shape this refines:
 on the rendezvous arm whose donation resolves, this footprint covers it at the
 resolved cores (`…_covers_parametric`), and names besides the chain members the
 parametric form left to the walker. -/
-def schedLockSet_endpointCallOnCore
+noncomputable def schedLockSet_endpointCallOnCore
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId)
     (st : SystemState) : List (LockKey × Concurrency.AccessMode) :=

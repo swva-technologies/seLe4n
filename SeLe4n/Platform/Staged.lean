@@ -571,21 +571,15 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointCallNiPerCore
 -- receiver, and its other writes are run-queue links) composed with the
 -- single-core per-step preservation lemmas.
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallInvariant
--- WS-SM SM6.A: cross-core endpoint call — WithCaps + donation + live FFI seam.
+-- WS-SM SM6.A: cross-core endpoint call — WithCaps + donation.
 -- `endpointCallWithCapsOnCore` (cross-core endpointCallWithCaps), the full
 -- `endpointCallCrossCoreDispatch` (.call semantics across cores: WithCaps +
 -- applyCallDonation passive-server SchedContext donation + PIP propagation,
--- surfacing the SGI), and the reference `endpointCallCrossCoreEntry` BaseIO driver
--- (read currentCoreId, commit via modifyGetKernelState, fire the surfaced SGI via
--- emitWakeSgi).  The former 2-arg `@[export lean_endpoint_call_cross_core]` C seam
--- was removed (PR #820 review #4 — empty-context footgun); the live cross-core
--- `.call` is the full-context `syscallDispatchCrossCoreEntry` in
--- `SyscallDispatchEntry` (now production).  The pure dispatch ops the driver layers
--- over (`endpointCallWithCapsOnCore`, `endpointCallCrossCoreDispatch`, and the
--- info-flow-checked `endpointCallCrossCoreDispatchChecked`) live below the API
--- layer in `EndpointCallDispatch` and back the live `.call` arm.
+-- surfacing the SGI) and the info-flow-checked
+-- `endpointCallCrossCoreDispatchChecked`: the specification the live `.call` arm
+-- is proven equal to.  The live cross-core `.call` is the full-context
+-- `syscallDispatchCrossCoreEntry` in `SyscallDispatchEntry`.
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
-import SeLe4n.Kernel.IPC.CrossCore.EndpointCallEntry
 -- WS-SM SM6.B: the cross-core notification transitions `NotificationSignal` /
 -- `NotificationInvariant` are now **production** (reached from `API` via the live
 -- bound-aware `.notificationSignal` dispatch), and the bound-notification stack

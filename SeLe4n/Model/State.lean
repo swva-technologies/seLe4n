@@ -5203,7 +5203,7 @@ donation pop that follows the reply leg in the same transition takes a head
 off).  One store, as before; what changed is the record, so a frame that no pop
 will ever reach — the cut frame the splice has already taken out from between its
 neighbours — leaves the structure here rather than pinning its object forever.  See `Reply.consumed`. -/
-def consumeReply (rid : SeLe4n.ReplyId) : Kernel Unit :=
+noncomputable def consumeReply (rid : SeLe4n.ReplyId) : Kernel Unit :=
   fun st =>
     match st.getReply? rid with
     | some r => storeObject rid.toObjId (.reply r.consumed) st
@@ -5306,7 +5306,7 @@ fails closed) and the inverse `caller.replyObject := none` on the
 (now-unblocked) caller TCB.  No-op on the TCB leg if the caller is absent
 (the link is then already moot).  Composed by the reply transitions
 (Phase C-wire).  Standalone prep — unreferenced this slice, trace unchanged. -/
-def consumeCallerReply (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Kernel Unit :=
+noncomputable def consumeCallerReply (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Kernel Unit :=
   fun st =>
     match consumeReply rid st with
     | .error e => .error e
@@ -5326,7 +5326,7 @@ the server provided no reply object (a plain `Recv` cannot answer a `Call`); the
 caller-side single-use barrier in `linkCallerReply` rejects an already-linked caller.
 Reads the server explicitly (the dequeued thread) rather than re-deriving it from the
 caller's `blockedOnReply` payload. -/
-def linkServerStashedReplyCore (caller server : SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def linkServerStashedReplyCore (caller server : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match (st.getTcb? server).bind (·.pendingReceiveReply) with
     | none => .error .replyCapInvalid
@@ -5344,7 +5344,7 @@ is running, so it waits on no queue, and a caller named at the head of the
 receive queue is a state no kernel path makes.  It is refused rather than
 linked to its own reply, as the receive refuses a sender that is its own
 receiver (`.illegalState`); otherwise the link is `linkServerStashedReplyCore`. -/
-def linkServerStashedReply (caller server : SeLe4n.ThreadId) : Kernel Unit :=
+noncomputable def linkServerStashedReply (caller server : SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     if caller == server then .error .illegalState
     else linkServerStashedReplyCore caller server st
@@ -5907,7 +5907,7 @@ fallback here would read as a decision the operation never takes.  The definitio
 carries the infallibility instead; computationally the arm is unreachable
 (`False.elim` erases), so the executable is the `.ok` projection and nothing
 else. -/
-def consumeCallerReplyLink (st : SystemState) (caller : SeLe4n.ThreadId)
+noncomputable def consumeCallerReplyLink (st : SystemState) (caller : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) : SystemState :=
   match h : consumeCallerReply caller rid st with
   | .ok ((), st') => st'

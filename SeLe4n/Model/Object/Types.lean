@@ -1247,7 +1247,7 @@ For fixtures, which build messages by hand rather than through
 `resolveExtraCaps`.  There is deliberately **no** default: a stand-in derivation
 parent is exactly the defect this structure exists to prevent, so a caller with
 no real slot to name has to say so explicitly. -/
-def TransferCap.fromSlot (cap : Capability) (src : SlotRef) : TransferCap :=
+noncomputable def TransferCap.fromSlot (cap : Capability) (src : SlotRef) : TransferCap :=
   { cap := cap, srcSlot := src }
 
 /-- WS-E4/M-02: Structured IPC message payload for endpoint transfers.
@@ -1340,18 +1340,16 @@ inductive CapTransferResult where
   written to the receiver's `caps_or_badges` word, and no capability was
   installed (seL4's `setExtraBadge` and `capsUnwrapped`). -/
   | unwrapped (badge : SeLe4n.Badge)
-  deriving Repr, DecidableEq
 
 /-- M-D01: the capabilities a transfer processed, one entry each, in order. -/
 structure CapTransferSummary where
   results : Array CapTransferResult := #[]
-  deriving Repr, DecidableEq
 
 namespace CapTransferSummary
 
 /-- One processed capability's contribution to the report: the count, and the
 unwrapped bit at its index. -/
-def capInfoStep : Nat × Nat → CapTransferResult → Nat × Nat
+noncomputable def capInfoStep : Nat × Nat → CapTransferResult → Nat × Nat
   | (n, m), .installed _ _ => (n + 1, m)
   | (n, m), .unwrapped _ => (n + 1, m + 2 ^ n)
 
@@ -1360,7 +1358,7 @@ def capInfoStep : Nat × Nat → CapTransferResult → Nat × Nat
 (`extraCaps`, the low two bits) and which of them were unwrapped
 (`capsUnwrapped`, the next three).  Never the sender's requested count: a
 transfer that stops at its first capability reports none. -/
-def capInfo (s : CapTransferSummary) : Nat :=
+noncomputable def capInfo (s : CapTransferSummary) : Nat :=
   let p := s.results.foldl capInfoStep (0, 0)
   p.1 + 4 * p.2
 

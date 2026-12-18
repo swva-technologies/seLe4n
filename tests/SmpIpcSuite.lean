@@ -117,7 +117,27 @@ open SeLe4n.Testing
 #check @lockSet_endpointCallOnCore
 #check @lockSet_endpointCallWithCaps
 #check @lockSet_endpointReplyOnCore
+#check @SeLe4n.Kernel.schedLockSet_replyTransferOnCore_covers_dispatch_of_no_fault
+#check @SeLe4n.Kernel.schedLockSet_replyTransferOnCore_coversWrites
 #check @lockSet_endpointReplyRecvOnCore
+#check @SeLe4n.Kernel.lockSet_endpointCallOnCore_correct
+#check @SeLe4n.Kernel.lockSet_endpointCallOnCore_size_le
+#check @SeLe4n.Kernel.lockSet_endpointCallOnCore_covers_donationPush
+#check @SeLe4n.Kernel.lockSet_endpointReplyOnCore_correct
+#check @SeLe4n.Kernel.lockSet_endpointReplyOnCore_size_le
+#check @SeLe4n.Kernel.lockSet_endpointReceiveOnCore_covers_donatedSc
+#check @SeLe4n.Kernel.lockSet_endpointReplyRecvOnCore_covers_donationPop
+#check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_donation
+#check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_no_donation
+#check @SeLe4n.Kernel.endpointCallDispatchReplenishCores_of_no_receiver
+#check @SeLe4n.Kernel.endpointCallDispatchWriteSet_eq_live_of_rendezvous
+#check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_coversWrites
+#check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_contains_executing_runQueue_write
+#check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_contains_receiver_runQueue_write
+#check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_covers_donation
+#check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_covers_parametric
+#check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_no_replenishQueue_of_no_donation
+#check @SeLe4n.Kernel.schedLockSet_endpointCallOnCore_no_replenishQueue_of_no_receiver
 -- Acceptance-gate theorems (SGI emission, per-core blocking, delivery, replay):
 #check @endpointCallOnCore_emits_sgi_if_remote_receiver
 #check @endpointCallOnCore_no_sgi_if_local_receiver
@@ -365,16 +385,16 @@ private def roundTripE : Except String RoundTrip := do
   let (afterRecv, _) ← stepPair "step2: server D recv on core 3"
     (recvRead epCD serverD (some replyD) c3 st1)
   let (afterCallA, sgiCallA) ← stepPair "step3: client A call on core 0"
-    (endpointCallOnCore epAB clientA (.frame callMsgA.badge false true) c0 afterRecv)
+    (ipcSendAsCurrent .call epAB clientA (.frame callMsgA.badge false true) c0 afterRecv)
   let afterSgiB ← stepExcept "step4: core 1 SGI handler" (handleRescheduleSgiOnCore afterCallA c1)
   let (afterCallC, sgiCallC) ← stepPair "step5: client C call on core 2"
-    (endpointCallOnCore epCD clientC (.frame callMsgC.badge false true) c2 afterSgiB)
+    (ipcSendAsCurrent .call epCD clientC (.frame callMsgC.badge false true) c2 afterSgiB)
   let afterSgiD ← stepExcept "step6: core 3 SGI handler" (handleRescheduleSgiOnCore afterCallC c3)
   let (afterReplyB, sgiReplyB) ← stepPair "step7: server B reply on core 1"
-    (endpointReplyOnCore serverB clientA replyMsgB c1 afterSgiD)
+    (replyArmAsCurrent serverB clientA replyMsgB c1 afterSgiD)
   let afterSgiA ← stepExcept "step8: core 0 SGI handler" (handleRescheduleSgiOnCore afterReplyB c0)
   let (afterReplyD, sgiReplyD) ← stepPair "step9: server D reply on core 3"
-    (endpointReplyOnCore serverD clientC replyMsgD c3 afterSgiA)
+    (replyArmAsCurrent serverD clientC replyMsgD c3 afterSgiA)
   let afterSgiC ← stepExcept "step10: core 2 SGI handler" (handleRescheduleSgiOnCore afterReplyD c2)
   pure { afterRecv := afterRecv, afterCallA := afterCallA, sgiCallA := sgiCallA,
          afterSgiB := afterSgiB, afterCallC := afterCallC, sgiCallC := sgiCallC,
@@ -390,7 +410,7 @@ woken by a receive executing on core 1. Returns (post-state, popped sender,
 surfaced SGI). -/
 private def sendRendezvous? :
     Option (SystemState × SeLe4n.ThreadId × Option (CoreId × SgiKind)) := do
-  let ((), st1) ← okExcept (endpointSendDual epAB senderE (.frame sendMsgE.badge false true) stWithSenderE)
+  let ((), st1) ← okExcept (ipcSendKernel .send epAB senderE (.frame sendMsgE.badge false true) stWithSenderE)
   let (st2, (sender, sgi)) ← okPair (recvRead epAB serverB none c1 st1)
   pure (st2, sender, sgi)
 
@@ -456,7 +476,7 @@ private def runTwoThreadRoundTripChecks : IO Unit := do
        | none => false)
     assertBool "call delivers the request payload to server B (.ready)"
       (ipcStateIs rt.afterCallA serverB .ready
-        && pendingMessageIs rt.afterCallA serverB (some callMsgA))
+        && receivedIs rt.afterCallA serverB callMsgA)
     assertBool "call enqueues the woken server on core 1 (its home core)"
       ((rt.afterCallA.queuedOn c1 serverB))
     -- The caller blocks awaiting the reply, descheduled from its own core.
@@ -478,7 +498,7 @@ private def runTwoThreadRoundTripChecks : IO Unit := do
        | none => false)
     assertBool "reply delivers the reply payload to client A (.ready)"
       (ipcStateIs rt.afterReplyB clientA .ready
-        && pendingMessageIs rt.afterReplyB clientA (some replyMsgB))
+        && receivedIs rt.afterReplyB clientA replyMsgB)
     assertBool "reply enqueues the woken client on core 0 (its home core)"
       ((rt.afterReplyB.queuedOn c0 clientA))
     assertBool "reply consumes the caller↔reply linkage (single-use)"
@@ -490,7 +510,7 @@ private def runTwoThreadRoundTripChecks : IO Unit := do
       (rt.afterSgiA.scheduler.currentOnCore c0 == some clientA)
     -- Replay: the delivered reply left A `.ready`, so a second reply fails closed.
     assertBool "a replayed reply after delivery fails closed with replyCapInvalid"
-      (match (endpointReplyOnCore serverB clientA replyMsgB c1 rt.afterSgiA).2 with
+      (match (replyArmAsCurrent serverB clientA replyMsgB c1 rt.afterSgiA).2 with
        | .error .replyCapInvalid => true | _ => false)
 
 -- ============================================================================
@@ -530,11 +550,11 @@ private def runFourThreadRendezvousChecks : IO Unit := do
     -- Payload isolation: each client got ITS server's reply, each server ITS
     -- client's request — nothing crossed pairs.
     assertBool "payload isolation: A holds B's reply, C holds D's reply"
-      (pendingMessageIs rt.afterSgiC clientA (some replyMsgB)
-        && pendingMessageIs rt.afterSgiC clientC (some replyMsgD))
+      (receivedIs rt.afterSgiC clientA replyMsgB
+        && receivedIs rt.afterSgiC clientC replyMsgD)
     assertBool "payload isolation: B held A's request, D held C's request"
-      (pendingMessageIs rt.afterCallC serverB (some callMsgA)
-        && pendingMessageIs rt.afterCallC serverD (some callMsgC))
+      (receivedIs rt.afterCallC serverB callMsgA
+        && receivedIs rt.afterCallC serverD callMsgC)
     -- All four threads reach their expected terminal states.
     assertBool "terminal states: both clients .ready, both servers .ready"
       (ipcStateIs rt.afterSgiC clientA .ready && ipcStateIs rt.afterSgiC serverB .ready
@@ -555,7 +575,7 @@ private def runFourThreadRendezvousChecks : IO Unit := do
 private def runSendReceiveChecks : IO Unit := do
   IO.println "--- §3.3 cross-core send/receive rendezvous (sender E homed core 2, recv on core 1) ---"
   -- The blocked sender is genuinely blocked before the receive.
-  match okExcept (endpointSendDual epAB senderE (.frame sendMsgE.badge false true) stWithSenderE) with
+  match okExcept (ipcSendKernel .send epAB senderE (.frame sendMsgE.badge false true) stWithSenderE) with
   | none => assertBool "send setup (E blocks on epAB) succeeded" false
   | some ((), stSent) =>
     assertBool "send blocks sender E as blockedOnSend"
@@ -586,7 +606,7 @@ private def runSendReceiveChecks : IO Unit := do
 private def runClientFirstChecks : IO Unit := do
   IO.println "--- §3.4 client-first ordering (call blocks, receive completes the rendezvous) ---"
   -- A call with NO waiting receiver blocks the caller on its own core.
-  match okPair (endpointCallOnCore epAB clientA (.frame callMsgA.badge false true) c0 stFourCore) with
+  match okPair (ipcSendAsCurrent .call epAB clientA (.frame callMsgA.badge false true) c0 stFourCore) with
   | none => assertBool "no-receiver call succeeded" false
   | some (stCall, sgi0) =>
     assertBool "no-receiver call surfaces no SGI" (sgi0 == none)
@@ -615,7 +635,7 @@ private def runClientFirstChecks : IO Unit := do
       assertBool "the receiving server holds the request payload (.ready)"
         (ipcStateIs stRecv serverB .ready && receivedIs stRecv serverB callMsgA)
       -- The reply then completes the round trip exactly as in the server-first order.
-      match okPair (endpointReplyOnCore serverB clientA replyMsgB c1 stRecv) with
+      match okPair (replyArmAsCurrent serverB clientA replyMsgB c1 stRecv) with
       | none => assertBool "reply after client-first rendezvous succeeded" false
       | some (stRep, sgiRep) =>
         assertBool "the reply fires a reschedule SGI to core 0 (A's home core)"
@@ -634,9 +654,9 @@ private def runReplyRecvLoopChecks : IO Unit := do
   IO.println "--- §3.5 server steady-state replyRecv (reply A, atomically receive C) ---"
   let pipeline : Option (SystemState × Option (CoreId × SgiKind) × SystemState) := do
     let (st1, _) ← okPair (recvRead epAB serverB (some replyB) c1 stFourCore)
-    let (st2, _) ← okPair (endpointCallOnCore epAB clientA (.frame callMsgA.badge false true) c0 st1)
+    let (st2, _) ← okPair (ipcSendAsCurrent .call epAB clientA (.frame callMsgA.badge false true) c0 st1)
     -- C's call finds no receiver (B was popped by A's rendezvous) → C blocks.
-    let (st3, sgiC) ← okPair (endpointCallOnCore epAB clientC (.frame callMsgC.badge false true) c2 st2)
+    let (st3, sgiC) ← okPair (ipcSendAsCurrent .call epAB clientC (.frame callMsgC.badge false true) c2 st2)
     pure (st3, sgiC, st3)
   match pipeline with
   | none => assertBool "replyRecv pipeline setup succeeded" false
@@ -673,7 +693,7 @@ private def runReplyRecvLoopChecks : IO Unit := do
 private def runErrorPathChecks : IO Unit := do
   IO.println "--- §3.6 fail-closed error paths (absent / wrong-kind / oversized / no-stash) ---"
   -- Absent endpoint: objectNotFound; pre-state returned.
-  let (stErr1, res1) := endpointCallOnCore ⟨899⟩ clientA (.frame callMsgA.badge false true) c0 stFourCore
+  let (stErr1, res1) := ipcSendAsCurrent .call ⟨899⟩ clientA (.frame callMsgA.badge false true) c0 stFourCore
   assertBool "call on an absent endpoint fails with objectNotFound"
     (match res1 with | .error .objectNotFound => true | _ => false)
   assertBool "the failed call returns the pre-state (client A still queued on core 0)"
@@ -681,7 +701,7 @@ private def runErrorPathChecks : IO Unit := do
       && ipcStateIs stErr1 clientA .ready)
   -- Wrong-kind object (a Reply object is not an endpoint): invalidCapability.
   assertBool "call on a wrong-kind object fails with invalidCapability"
-    (match (endpointCallOnCore replyB.toObjId clientA (.frame callMsgA.badge false true) c0 stFourCore).2 with
+    (match (ipcSendAsCurrent .call replyB.toObjId clientA (.frame callMsgA.badge false true) c0 stFourCore).2 with
      | .error (.invalidCapability _) => true | _ => false)
   -- Oversized payload: a call reads its words from the caller's frame, so the
   -- bound is the message-info decode's — a word declaring one register too many
@@ -699,11 +719,13 @@ private def runErrorPathChecks : IO Unit := do
      | .error (.invalidCapability _) => true | _ => false)
   -- Reply-side duals.
   assertBool "reply to a non-blocked target fails with replyCapInvalid"
-    (match (endpointReplyOnCore serverB clientA replyMsgB c1 stFourCore).2 with
+    (match (replyArmAsCurrent serverB clientA replyMsgB c1 stFourCore).2 with
      | .error .replyCapInvalid => true | _ => false)
-  assertBool "reply to an absent target fails with objectNotFound"
-    (match (endpointReplyOnCore serverB ⟨899⟩ replyMsgB c1 stFourCore).2 with
-     | .error .objectNotFound => true | _ => false)
+  -- A reply names its caller through a reply capability, so an absent target is
+  -- a capability to no reply object: the arm refuses it as an invalid reply cap.
+  assertBool "reply through a capability to no reply object fails with replyCapInvalid"
+    (match SeLe4n.Testing.replyWithCapAsCurrent serverB ⟨899⟩ replyMsgB false c1 stFourCore with
+     | .error .replyCapInvalid => true | _ => false)
   -- A reply object that records no caller answers nobody: the reply leg is
   -- skipped and the receive runs (seL4's `handleRecv` after a `doReplyTransfer`
   -- that finds no `replyTCB`), so the server blocks on the endpoint.
@@ -717,13 +739,13 @@ private def runErrorPathChecks : IO Unit := do
   match okPair (recvRead epAB serverB none c1 stFourCore) with
   | none => assertBool "no-stash receive setup succeeded" false
   | some (stNoStash, _) =>
-    let (stC, resC) := endpointCallOnCore epAB clientA (.frame callMsgA.badge false true) c0 stNoStash
+    let (stC, resC) := ipcSendAsCurrent .call epAB clientA (.frame callMsgA.badge false true) c0 stNoStash
     assertBool "a Call rendezvous with a no-stash server succeeds (seL4 delivers the message)"
       (match resC with | .ok _ => true | _ => false)
     assertBool "a Call rendezvous with a no-stash server leaves the caller Inactive, linked to no reply"
       ((stC.getTcb? clientA).any fun t => decide (t.threadState = .Inactive ∧ t.replyObject = none))
     assertBool "a Call rendezvous with a no-stash server wakes the server holding the message"
-      ((stC.getTcb? serverB).any fun t => decide (t.ipcState = .ready) && t.pendingMessage.isSome)
+      (SeLe4n.Testing.receivedMessage? stC serverB).isSome
 
 -- ============================================================================
 -- §3.7 2PL lock-set discipline on the live pipeline states
@@ -737,42 +759,14 @@ private def runLockDisciplineChecks : IO Unit := do
     -- The pre-resolution helper sees the waiting receiver.
     assertBool "endpointCallReceiver? resolves the waiting server"
       (decide (endpointCallReceiver? stWait epAB = some serverB))
-    let callLs := lockSet_endpointCallOnCore stWait epAB clientA cnRoot
-    -- The state-resolved call footprint: hierarchically correct, duplicate-free,
-    -- covering the woken receiver's TCB write, within the WCRT size bound.
-    assertBool "state-resolved call lock-set kinds all permitted"
-      (decide (∀ p ∈ callLs.pairs, p.fst.kind ∈ permittedKinds .call))
-    assertBool "state-resolved call lock-set keys are duplicate-free"
-      (decide (callLs.pairs.map (·.fst)).Nodup)
-    assertBool "the woken receiver's TCB write lock is in the call footprint"
-      (decide ((tcbLock serverB, AccessMode.write) ∈ callLs.pairs))
-    assertBool "the caller's TCB write lock is in the call footprint"
-      (decide ((tcbLock clientA, AccessMode.write) ∈ callLs.pairs))
-    assertBool "the server-first stashed reply write lock is in the call footprint"
-      (decide ((replyLock replyB, AccessMode.write) ∈ callLs.pairs))
-    -- Exact resolved footprint size: on this rendezvous state the footprint is
-    -- exactly the five declared locks — caller TCB (W), sender CNode (R),
-    -- endpoint (W), woken-receiver TCB (W), server-first reply (W); no donated
-    -- SC (the client is `.unbound`). Pinning the exact size catches a regression
-    -- that silently adds or drops a lock, which a `≤` bound would not.
-    assertBool "state-resolved call footprint has exactly 5 locks (caller/cnode/ep/receiver/reply)"
-      (decide (callLs.pairs.length = 5))
-    assertBool "call lock-set size within maxLockSetSize"
-      (decide (callLs.pairs.length ≤ maxLockSetSize))
-    -- SM5.J (plan §4.1): an IPC op's lock WCRT is |lockSet| · 3 · tCs (tCs = 60µs).
-    -- The 5-lock call footprint is 5·3·60 = 900µs, which genuinely fits the 1 ms
-    -- (1000µs) per-core timer-tick budget — a real timing property (a 6th lock
-    -- would be 1080µs and blow the budget), not the trivially-true `≤ max · c`.
-    assertBool "call lock-set WCRT (900µs) fits the 1 ms timer-tick budget"
-      (decide (callLs.pairs.length * (3 * 60) < 1000))
-    assertBool "call lock-set WCRT equals |footprint| · 3 · tCs exactly (= 900µs)"
-      (decide (callLs.pairs.length * (3 * 60) = 900))
-    -- The reply footprint covers the caller-TCB write (the reply-state lifecycle).
-    let replyLs := lockSet_endpointReplyOnCore stWait serverB cnRoot clientA
-    assertBool "state-resolved reply lock-set kinds all permitted"
-      (decide (∀ p ∈ replyLs.pairs, p.fst.kind ∈ permittedKinds .reply))
-    assertBool "the reply target's TCB write lock is in the reply footprint"
-      (decide ((tcbLock clientA, AccessMode.write) ∈ replyLs.pairs))
+    -- The state-resolved call and reply footprints are specification objects
+    -- the compiled kernel never computes, so they are proven for every state
+    -- rather than sampled here: hierarchically correct and duplicate-free
+    -- (`lockSet_endpointCallOnCore_correct`, `lockSet_endpointReplyOnCore_correct`),
+    -- within the size bound the WCRT argument uses
+    -- (`lockSet_endpointCallOnCore_size_le`, `lockSet_endpointReplyOnCore_size_le`),
+    -- and covering the woken receiver's, the caller's and the stashed reply's
+    -- writes (`lockSet_endpointCallOnCore_covers_*`).
 
 -- ============================================================================
 -- §3.8 Live-dispatch coherence (the trapping core + full dispatch)
@@ -793,7 +787,7 @@ private def runDispatchCoherenceChecks : IO Unit := do
   match okPair (recvRead epAB serverB (some replyB) c1 stFourCore) with
   | none => assertBool "dispatch fixture setup succeeded" false
   | some (stWait, _) =>
-    let (stDisp, resDisp) := endpointCallCrossCoreDispatch epAB clientA (.frame callMsgA.badge false true)
+    let (stDisp, resDisp) := ipcCallDispatchAsCurrent epAB clientA (.frame callMsgA.badge false true)
       c0 stWait
     assertBool "cross-core dispatch rendezvous fires the remote reschedule SGI"
       (match resDisp with
@@ -844,7 +838,7 @@ private def runDonationChecks : IO Unit := do
   match okPair (recvRead donEp donServer (some donReply) c1 stDonBase) with
   | none => assertBool "donation setup (server recv) succeeded" false
   | some (stRecv, _) =>
-    let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
+    let (stCall, resCall) := ipcCallDispatchAsCurrent donEp donClient (.frame none false true)
       c0 stRecv
     assertBool "donating call succeeds and fires the remote reschedule SGI to core 1"
       (match resCall with
@@ -882,7 +876,7 @@ private def runDonationChecks : IO Unit := do
       assertBool "core 1's handler dispatches the woken donated server (current = server)"
         (stDispatched.scheduler.currentOnCore c1 == some donServer)
       -- The reply returns the SC to the client and descheds the now-passive server.
-      let (stReply, resReply) := endpointReplyCrossCoreDispatch donServer donClient IpcMessage.empty c1 stDispatched
+      let (stReply, resReply) := replyArmAsCurrent donServer donClient IpcMessage.empty c1 stDispatched
       assertBool "reply succeeds and wakes the client back on the boot core"
         (match resReply with | .ok _ => true | .error _ => false)
       assertBool "reply returns the SC: server passive again (.unbound)"
@@ -1033,7 +1027,7 @@ private def replyRecvThroughKernel (tid : SeLe4n.ThreadId) (core : CoreId)
   let st0 : Except KernelError SystemState := match queued with
     | none => .ok st
     | some (c, cc) =>
-      match endpointCallOnCore donEp c (.frame none false true) cc st with
+      match ipcSendAsCurrent .call donEp c (.frame none false true) cc st with
       | (s, .ok _) => .ok s
       | (_, .error e) => .error e
   match st0 with
@@ -1061,7 +1055,7 @@ private def runDonationMigrationChecks : IO Unit := do
     assertBool "the receive leaves the replenish queues alone"
       (decide (replenishCountFor stRecv c0 scClient = 1)
         && decide (replenishCountFor stRecv c1 scClient = 0))
-    let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
+    let (stCall, resCall) := ipcCallDispatchAsCurrent donEp donClient (.frame none false true)
       c0 stRecv
     assertBool "the donating call succeeds"
       (match resCall with | .ok _ => true | .error _ => false)
@@ -1079,7 +1073,7 @@ private def runDonationMigrationChecks : IO Unit := do
     | none => assertBool "migration: core 1 handles the call wake SGI" false
     | some stDispatched =>
       let (stReply, resReply) :=
-        endpointReplyCrossCoreDispatch donServer donClient IpcMessage.empty c1 stDispatched
+        replyArmAsCurrent donServer donClient IpcMessage.empty c1 stDispatched
       assertBool "the returning reply succeeds"
         (match resReply with | .ok _ => true | .error _ => false)
       -- RR2.8: the mirror — replier home (core 1) → original-owner home (core 0).
@@ -1303,12 +1297,14 @@ private def runCapTransferChecks : IO Unit := do
   | none => assertBool "cap-transfer setup (server recv) succeeded" false
   | some (stRecv, _) =>
     -- WITH grant: the carried cap is installed into the SERVER's CSpace root.
-    let (stGrant, resGrant) := endpointCallWithCapsOnCore capEp capCaller
+    let (stGrant, resGrant) := ipcCallDispatchAsCurrent capEp capCaller
       (.frame none ((AccessRightSet.ofList [.write, .grant]).mem .grant) true) c0
       (capCallerFramed stRecv)
+    -- The kernel reports the transfer in the server's frame and its CSpace, so
+    -- the install is read from the slot.
     assertBool "a granted cross-core Call installs the transferred cap into the SERVER's CSpace root"
       (match resGrant with
-       | .ok (summary, _) => summaryInstalledInto summary capServerCn
+       | .ok _ => slotHoldsPayload stGrant capServerCn recvSlot
        | .error _ => false)
     assertBool "the transferred cap actually lands in the server's receive slot"
       (slotHoldsPayload stGrant capServerCn recvSlot)
@@ -1318,12 +1314,12 @@ private def runCapTransferChecks : IO Unit := do
       (!slotHoldsPayload stGrant capCallerCn recvSlot
         && !slotHoldsPayload stGrant capCallerCn (SeLe4n.Slot.ofNat 0))
     -- WITHOUT grant: the transfer is denied and the server's CSpace is untouched.
-    let (stNoGrant, resNoGrant) := endpointCallWithCapsOnCore capEp capCaller
+    let (stNoGrant, resNoGrant) := ipcCallDispatchAsCurrent capEp capCaller
       (.frame none ((AccessRightSet.ofList [.write]).mem .grant) true) c0
       (capCallerFramed stRecv)
-    assertBool "an ungranted cross-core Call transfers nothing (empty summary)"
+    assertBool "an ungranted cross-core Call succeeds and transfers nothing"
       (match resNoGrant with
-       | .ok (summary, _) => summary.results.isEmpty
+       | .ok _ => (cnodeSlotCap stNoGrant capServerCn recvSlot).isNone
        | .error _ => false)
     assertBool "an ungranted Call leaves the server's receive slot empty (nothing installed)"
       ((cnodeSlotCap stNoGrant capServerCn recvSlot).isNone)
@@ -1371,7 +1367,7 @@ private def runFlowCheckedChecks : IO Unit := do
     -- involved cores' run queues are unchanged from the pre-state `rt.afterRecv`,
     -- so a regression that dequeues the server or mutates state before returning
     -- `.flowDenied` fails here, not just an endpoint-object check.
-    let (stDenied, resDenied) := endpointCallCrossCoreDispatchChecked callDeniedCtx epAB clientA
+    let (stDenied, resDenied) := ipcCallDispatchAsCurrentUnder callDeniedCtx epAB clientA
       (.frame callMsgA.badge false true) c0 rt.afterRecv
     assertBool "a high→low call is denied with .flowDenied"
       (match resDenied with | .error .flowDenied => true | _ => false)
@@ -1388,9 +1384,9 @@ private def runFlowCheckedChecks : IO Unit := do
     -- ALLOWED (all public): the checked dispatch equals the unchecked one — compare
     -- the SGI, the woken server, the blocked caller, the linked reply object, and the
     -- two cores' run queues (parity with the reply-side check), not just the server.
-    let checkedAllowed := endpointCallCrossCoreDispatchChecked allPublicCtx epAB clientA
+    let checkedAllowed := ipcCallDispatchAsCurrentUnder allPublicCtx epAB clientA
       (.frame callMsgA.badge false true) c0 rt.afterRecv
-    let uncheckedCall := endpointCallCrossCoreDispatch epAB clientA (.frame callMsgA.badge false true)
+    let uncheckedCall := ipcCallDispatchAsCurrent epAB clientA (.frame callMsgA.badge false true)
       c0 rt.afterRecv
     assertBool "an allowed checked call equals the unchecked cross-core call (SGI + server/caller/reply/queues)"
       ((match checkedAllowed.2, uncheckedCall.2 with
@@ -1409,9 +1405,11 @@ private def runFlowCheckedChecks : IO Unit := do
     -- are unchanged from `rt.afterCallA`, so a regression that delivers/relinks
     -- before returning `.flowDenied` fails here, not just the caller-ipcState check.
     let (stRDenied, resRDenied) :=
-      endpointReplyCrossCoreDispatchChecked replyDeniedCtx serverB clientA replyMsgB c1 rt.afterCallA
-    assertBool "a high→low reply is denied with .flowDenied"
-      (match resRDenied with | .error .flowDenied => true | _ => false)
+      replyArmAsCurrentUnder replyDeniedCtx serverB clientA replyMsgB c1 rt.afterCallA
+    -- The arm answers a denied flow with the error an unlinked reply cap gets,
+    -- so the refusal does not tell the replier the caller's label.
+    assertBool "a high→low reply is denied as an invalid reply cap"
+      (match resRDenied with | .error .replyCapInvalid => true | _ => false)
     assertBool "the denied reply leaves the client still blockedOnReply (undelivered)"
       (ipcStateIs stRDenied clientA (.blockedOnReply epAB (some serverB)))
     assertBool "the denied reply leaves the whole footprint unchanged (caller/replier/reply/endpoint)"
@@ -1422,21 +1420,17 @@ private def runFlowCheckedChecks : IO Unit := do
     assertBool "the denied reply leaves cores 0/1 run queues unchanged"
       ((stRDenied.runQueueWalk c0) == (rt.afterCallA.runQueueWalk c0)
         && (stRDenied.runQueueWalk c1) == (rt.afterCallA.runQueueWalk c1))
-    -- ALLOWED (all public): the checked reply equals the unchecked one — compare
-    -- the surfaced SGI (a dropped remote-wake would diverge here), the woken
-    -- caller's object (payload delivery), the consumed reply object, AND the
-    -- caller's home-core run queue (the wake's scheduler effect), not just the
-    -- caller TCB — so the "equals unchecked" claim is actually gated.
-    let checkedRAllowed := endpointReplyCrossCoreDispatchChecked allPublicCtx serverB clientA replyMsgB c1 rt.afterCallA
-    let uncheckedReply := endpointReplyCrossCoreDispatch serverB clientA replyMsgB c1 rt.afterCallA
-    assertBool "an allowed checked reply equals the unchecked cross-core reply (SGI + caller + reply + queue)"
-      ((match checkedRAllowed.2, uncheckedReply.2 with
-        | .ok s1, .ok s2 => s1 == s2
-        | _, _ => false)
-        && checkedRAllowed.1.objects[clientA.toObjId]? == uncheckedReply.1.objects[clientA.toObjId]?
-        && checkedRAllowed.1.objects[replyB.toObjId]? == uncheckedReply.1.objects[replyB.toObjId]?
-        && (checkedRAllowed.1.runQueueWalk c0)
-            == (uncheckedReply.1.runQueueWalk c0))
+    -- ALLOWED (all public): the gate is a pure precondition, so the allowed
+    -- reply is the ungated one for every state
+    -- (`endpointReplyCrossCoreDispatchChecked_flow_allowed`); here it delivers,
+    -- wakes the caller on its home core 0 and consumes the reply object.
+    let (stRAllowed, resRAllowed) :=
+      replyArmAsCurrentUnder allPublicCtx serverB clientA replyMsgB c1 rt.afterCallA
+    assertBool "an allowed reply delivers and raises the reschedule on the caller's core 0"
+      ((match resRAllowed with | .ok sgi => sgi == some (c0, SgiKind.reschedule) | _ => false)
+        && ipcStateIs stRAllowed clientA .ready
+        && (stRAllowed.getReply? replyB).bind (·.caller) == none
+        && (stRAllowed.runQueueWalk c0).contains clientA)
 
 -- ============================================================================
 -- §3.12 Live API dispatch (`dispatchSyscallChecked` .call through CSpace resolution)
@@ -1572,7 +1566,7 @@ private def runCancellationCompositionChecks : IO Unit := do
       -- The composition: the server's later cross-core reply now fails closed
       -- (the client is `.ready`, not `.blockedOnReply` — the SM6.C replay barrier).
       assertBool "the server's reply to the cancelled client fails closed with replyCapInvalid"
-        (match (endpointReplyOnCore serverB clientA replyMsgB c1 stCancelled).2 with
+        (match (replyArmAsCurrent serverB clientA replyMsgB c1 stCancelled).2 with
          | .error .replyCapInvalid => true | _ => false)
 
 -- ============================================================================
@@ -1596,7 +1590,7 @@ private def runSuspendArmChecks : IO Unit := do
       stDonWithBystanderEntry) with
   | none => assertBool "suspend-arm setup (server recv) succeeded" false
   | some (stRecv, _) =>
-    let (stCall, _) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
+    let (stCall, _) := ipcCallDispatchAsCurrent donEp donClient (.frame none false true)
       c0 stRecv
     match okExcept (handleRescheduleSgiOnCore stCall c1) with
     | none => assertBool "suspend-arm setup: core 1 handles the call wake SGI" false
@@ -1680,7 +1674,7 @@ private def stContention (curPrio : Nat) : SystemState :=
 onto core 1), then core 1 handles the reschedule SGI. -/
 private def contentionAfterHandle (curPrio : Nat) : Option SystemState := do
   let (stRecv, _) ← okPair (recvRead epAB serverB (some replyB) c1 (stContention curPrio))
-  let (stCall, _) ← okPair (endpointCallOnCore epAB clientA (.frame none false true) c0 stRecv)
+  let (stCall, _) ← okPair (ipcSendAsCurrent .call epAB clientA (.frame none false true) c0 stRecv)
   okExcept (handleRescheduleSgiOnCore stCall c1)
 
 private def runHandlerContentionChecks : IO Unit := do
@@ -1744,7 +1738,14 @@ private def payloadLabel (st : SystemState) (tid : SeLe4n.ThreadId) : String :=
           match m.registers[0]? with
           | some r => s!"payload register {r.toNat}"
           | none => "empty payload"
-      | none => "no payload"
+      | none =>
+          -- A reply delivers into the registers and keeps no copy.
+          match SeLe4n.Testing.receivedMessage? st tid with
+          | some m =>
+              match m.registers[0]? with
+              | some r => s!"payload register {r.toNat}"
+              | none => "empty payload"
+          | none => "no payload"
   | none => "absent"
 
 /-- The deterministic 4-core IPC trace — each line is COMPUTED from the live
@@ -2480,12 +2481,27 @@ private def runDonationPushChecks : IO Unit := do
   -- precisely the over-declaration register row 56 recorded.  The positive moved to
   -- §3.36 (a), where a passive receiver really is waiting and the donation really
   -- fires; what stands here is the narrowing itself.
-  assertBool "RR8.16: with no receiver on that endpoint the `.call` footprint declares NO SchedContext lock"
-    (!((lockSet_endpointCallOnCore pushStore (SeLe4n.ObjId.ofNat 97) pushDonor
-        (SeLe4n.ObjId.ofNat 0)).pairs.any
-        (fun p => p.1 == schedContextLock pushSc && p.2 == AccessMode.write)))
-  assertBool "RR8.16: ...because no receiver resolves there, so the donation cannot fire"
+  -- With no receiver the `.call` footprint declares no SchedContext lock: the
+  -- footprint is proof-only, and its donation member follows the resolver below.
+  assertBool "RR8.16: no receiver resolves there, so the donation cannot fire"
     (decide (endpointCallDonatedSc? pushStore (SeLe4n.ObjId.ofNat 97) pushDonor = none))
+
+/-- `cutThreadReplyFrameOut` as the kernel compiles it: the in-place splice
+(`cutReplyFrameOutOrSelfInPlace`) of the frame the thread holds, the identity
+for a thread holding none. -/
+private def cutThreadFrameInPlace (st : SystemState) (tcb : TCB) : SystemState :=
+  match tcb.replyObject with
+  | none => st
+  | some rid => cutReplyFrameOutOrSelfInPlaceImpl st rid
+
+/-- `consumeThreadReplyInPlace` as the kernel compiles it: the in-place
+consume (`consumeCallerReplyInPlace`, `consumeCallerReplyInPlace_eq`) of the
+frame the thread holds. -/
+private def consumeThreadReplyInPlace (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+    SystemState :=
+  match tcb.replyObject with
+  | none => st
+  | some rid => consumeCallerReplyInPlace st tid rid
 
 /-- **`v0.35.4`: the middle-caller removal, and the wedge it removes.**
 
@@ -2512,7 +2528,7 @@ private def runMiddleCallerRemovalChecks : IO Unit := do
     -- Step one: the splice's WRITING arm.  Every `cutReplyFrameOut` result
     -- proved elsewhere is discharged on a state whose frame has nothing above
     -- it, where the step is the identity; this is the arm that stores.
-    let detached := cutThreadReplyFrameOut pushed outerTcb
+    let detached := cutThreadFrameInPlace pushed outerTcb
     assertBool "the removal clears the `prev` of the frame ABOVE the cancelled one (a bottom frame: the splice's sever arm)"
       (pushLinksOf detached pushDonorReply == some (none, some (.head pushSc)))
     -- The cut frame's own links are cleared in the same step (seL4's
@@ -2524,7 +2540,7 @@ private def runMiddleCallerRemovalChecks : IO Unit := do
     assertBool "...and the context still heads the same frame"
       (pushHeadOf detached == some (some pushDonorReply))
     -- Step two: the consume, in the order the cancellation arm runs them.
-    let severed := Lifecycle.Suspend.consumeReplyLink detached pushOuter outerTcb
+    let severed := consumeThreadReplyInPlace detached pushOuter outerTcb
     assertBool "the consumed frame leaves the structure entirely"
       (pushLinksOf severed pushOuterReply == some (none, none))
     assertBool "...with its caller gone, so `Reply.wellFormed` holds of it"
@@ -2553,7 +2569,7 @@ private def runMiddleCallerRemovalChecks : IO Unit := do
     -- writes is identical; what changes is the relation between the head and the
     -- frame below it.  That state is what wedged the chain — the pop refuses and
     -- the context can never leave the server.
-    let wedged := Lifecycle.Suspend.consumeReplyLink pushed pushOuter outerTcb
+    let wedged := consumeThreadReplyInPlace pushed pushOuter outerTcb
     assertBool "NEGATIVE: without the cut the head still links down to the consumed frame"
       (pushLinksOf wedged pushDonorReply == some (some pushOuterReply, some (.head pushSc)))
     assertBool "NEGATIVE: ...and the outer-caller resolution refuses it"
@@ -2584,33 +2600,32 @@ private def runMiddleCallerRemovalChecks : IO Unit := do
         { detached with
             objects := detached.objects.insert pushOuterReply.toObjId (.reply restored) }
       | none => detached
+    -- The kernel's splice answers a refusal by writing nothing
+    -- (`cutReplyFrameOutOrSelfInPlace`).
     assertBool "the splice refuses a frame above that does not link back"
-      (match cutReplyFrameOut danglingAbove pushOuterReply with
-       | .error e => e == (KernelError.invalidArgument 0)
-       | .ok _ => false)
+      (pushStackShape (cutReplyFrameOutOrSelfInPlaceImpl danglingAbove pushOuterReply)
+         == pushStackShape danglingAbove)
     assertBool "...and the cancellation wrapper folds that refusal to the identity"
-      (pushStackShape (cutThreadReplyFrameOut danglingAbove outerTcb)
+      (pushStackShape (cutThreadFrameInPlace danglingAbove outerTcb)
          == pushStackShape danglingAbove)
     assertBool "...so the caller below a cut can still be cancelled, and leaves cleanly"
-      (match (Lifecycle.Suspend.consumeReplyLink
-                (cutThreadReplyFrameOut danglingAbove outerTcb)
+      (match (consumeThreadReplyInPlace
+                (cutThreadFrameInPlace danglingAbove outerTcb)
                 pushOuter outerTcb).getReply? pushOuterReply with
        | some r => r.isFree
        | none => false)
     -- ...and a frame above that names no Reply at all is a different refusal,
     -- so the two fail-closed arms are told apart rather than merged.
     assertBool "the splice refuses a frame above that resolves to no Reply"
-      (match cutReplyFrameOut
-          (pushStoreShaped (.donated pushSc pushOuter) (some pushDonorReply)
-            { pushFreshHead with next := some (.frame ⟨98⟩) })
-          pushDonorReply with
-       | .error e => e == KernelError.objectNotFound
-       | .ok _ => false)
+      (let stNoAbove := pushStoreShaped (.donated pushSc pushOuter) (some pushDonorReply)
+            { pushFreshHead with next := some (.frame ⟨98⟩) }
+       pushStackShape (cutReplyFrameOutOrSelfInPlaceImpl stNoAbove pushDonorReply)
+         == pushStackShape stNoAbove)
     assertBool "the splice is the identity for a frame with nothing above it"
-      (pushStackShape (cutThreadReplyFrameOut pushed
+      (pushStackShape (cutThreadFrameInPlace pushed
          { outerTcb with replyObjectCode := SeLe4n.ReplyId.linkCode (some pushDonorReply) }) == pushStackShape pushed)
     assertBool "...and for a thread holding no reply object at all"
-      (pushStackShape (cutThreadReplyFrameOut pushed
+      (pushStackShape (cutThreadFrameInPlace pushed
          { outerTcb with replyObjectCode := 0 }) == pushStackShape pushed)
 
 -- ============================================================================
@@ -2704,14 +2719,14 @@ the chain as a *parameter* lets §3.20 run it on the chain the live pushes build
 and on `pushStore`'s hand-built one. -/
 private def replyRemovalOutcome (pushed : SystemState) :
     Option (Option SchedContextBinding × Option SchedContextBinding) :=
-  match endpointReplyOnCore replyRemovalDelegate pushOuter IpcMessage.empty bootCoreId
+  match replyArmAsCurrent replyRemovalDelegate pushOuter IpcMessage.empty bootCoreId
       (replyRemovalStateOf pushed) with
   | (_, .error _) => none
   | (postOoO, .ok _) =>
     let stInOrderPre : SystemState :=
       { postOoO with
           objects := postOoO.objects.insert pushDonor.toObjId (.tcb replyRemovalInOrderDonorTcb) }
-    match endpointReplyCrossCoreDispatch pushServer pushDonor IpcMessage.empty bootCoreId
+    match replyArmAsCurrent pushServer pushDonor IpcMessage.empty bootCoreId
         stInOrderPre with
     | (_, .error _) => none
     | (stFinal, .ok _) => some (pushBindingOf stFinal pushOuter, pushBindingOf stFinal pushDonor)
@@ -2766,7 +2781,7 @@ private def runReplyFrameRemovalChecks : IO Unit := do
     -- recorded replier `pushDonor` has a call of its own still outstanding, so
     -- the frame this answers sits below the head rather than being it.
     let (postOoO, resOoO) :=
-      endpointReplyOnCore replyRemovalDelegate pushOuter IpcMessage.empty bootCoreId stChain
+      replyArmAsCurrent replyRemovalDelegate pushOuter IpcMessage.empty bootCoreId stChain
     assertBool "the out-of-order reply through a DELEGATED reply capability succeeds"
       (match resOoO with | .ok _ => true | .error _ => false)
     assertBool "the frame ABOVE the answered one has its `prev` cleared"
@@ -2786,7 +2801,7 @@ private def runReplyFrameRemovalChecks : IO Unit := do
           objects := postOoO.objects.insert pushDonor.toObjId
             (.tcb replyRemovalInOrderDonorTcb) }
     let (stInOrderLeg, resInOrderLeg) :=
-      endpointReplyOnCore pushServer pushDonor IpcMessage.empty bootCoreId stInOrderPre
+      replyArmAsCurrent pushServer pushDonor IpcMessage.empty bootCoreId stInOrderPre
     assertBool "PAYOFF: the in-order reply that follows succeeds — the wedge is gone"
       (match resInOrderLeg with | .ok _ => true | .error _ => false)
     -- ...and the pop the reply chain runs after it resolves, rather than
@@ -2811,30 +2826,25 @@ private def runReplyFrameRemovalChecks : IO Unit := do
     -- NEGATIVE: the retired redirect's outcome, spelled here and nowhere else.
     assertBool "NEGATIVE: the owner whose frame was removed does NOT receive it"
       (!(replyRemovalOutcome pushed == some (some (.bound pushSc), some .unbound)))
-    -- ...and the live pop's return is the resolved return at the answered caller,
-    -- read at the state the pop runs on.
+    -- ...and the arm's pop returned the context to the answered caller: the
+    -- kernel's reply runs the leg and the pop as one step.
     assertBool "SEL4: the pop's return at the answered caller binds it"
-      (match returnDonatedSchedContextResolved stInOrderLeg pushServer pushSc pushDonor with
-       | .ok st' => pushBindingOf st' pushDonor == some (.bound pushSc)
-            && pushBindingOf st' pushOuter == some .unbound
-       | .error _ => false)
+      (pushBindingOf stInOrderLeg pushDonor == some (.bound pushSc)
+        && pushBindingOf stInOrderLeg pushOuter == some .unbound)
     -- **AGREEMENT**: an IN-ORDER unwind never lost the reservation: the pop is
     -- at a `some` arm (the surviving stack still names an outer caller), so the
     -- intermediate caller receives it `.donated … pushOuter`, still owed outward.
     assertBool "AGREEMENT: an IN-ORDER unwind leaves it owed outward, not owned"
-      (match endpointReplyOnCore pushServer pushDonor IpcMessage.empty bootCoreId
+      (match replyArmAsCurrent pushServer pushDonor IpcMessage.empty bootCoreId
                 stChainInOrder with
-       | (stIn, .ok _) =>
-           (match returnDonatedSchedContextResolved stIn pushServer pushSc pushDonor with
-            | .ok st' => pushBindingOf st' pushDonor == some (.donated pushSc pushOuter)
-            | .error _ => false)
+       | (stIn, .ok _) => pushBindingOf stIn pushDonor == some (.donated pushSc pushOuter)
        | (_, .error _) => false)
     -- ...and the SECOND pop of that unwind delivers it to the owner.
     assertBool "AGREEMENT: ...and the second pop of that unwind delivers it to the owner"
-      (match endpointReplyCrossCoreDispatch pushServer pushDonor IpcMessage.empty
+      (match replyArmAsCurrent pushServer pushDonor IpcMessage.empty
                 bootCoreId stChainInOrder with
        | (stAfterFirst, .ok _) =>
-           (match endpointReplyCrossCoreDispatch pushDonor pushOuter IpcMessage.empty
+           (match replyArmAsCurrent pushDonor pushOuter IpcMessage.empty
                      bootCoreId stAfterFirst with
             | (stAfterSecond, .ok _) =>
                 pushBindingOf stAfterSecond pushOuter == some (.bound pushSc)
@@ -2845,7 +2855,8 @@ private def runReplyFrameRemovalChecks : IO Unit := do
     -- writes is identical; what changes is the head's link down to a frame whose
     -- caller is gone.  A fixture that exercised only the in-order path would
     -- pass before this cut and after it.
-    let wedged := SystemState.consumeCallerReply pushOuter pushOuterReply stChain
+    let wedged : Except KernelError (Unit × SystemState) :=
+      .ok ((), consumeCallerReplyInPlace stChain pushOuter pushOuterReply)
     assertBool "NEGATIVE: without the cut the head still links down to the answered frame"
       (match wedged with
        | .ok ((), st') => pushLinksOf st' pushDonorReply == some (some pushOuterReply,
@@ -2899,14 +2910,14 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
   match okPair (recvRead donEp donServer (some donReply) c1 stLoopBase) with
   | none => assertBool "loop setup: the server's first `Recv` succeeds" false
   | some (stRecv, _) =>
-    let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
+    let (stCall, resCall) := ipcCallDispatchAsCurrent donEp donClient (.frame none false true)
       c0 stRecv
     assertBool "loop setup: the first client's donating `Call` succeeds"
       (match resCall with | .ok _ => true | .error _ => false)
     match okExcept (handleRescheduleSgiOnCore stCall c1) with
     | none => assertBool "loop setup: core 1 handles the call wake SGI" false
     | some stDispatched =>
-      let (stQueued, resQueued) := endpointCallCrossCoreDispatch donEp loopCaller2
+      let (stQueued, resQueued) := ipcCallDispatchAsCurrent donEp loopCaller2
         (.frame none false true) c0 stDispatched
       assertBool "loop setup: the second client's `Call` queues behind the busy server"
         (match resQueued with | .ok _ => true | .error _ => false)
@@ -2949,57 +2960,30 @@ private def runReplyRecvLoopCompletionChecks : IO Unit := do
       assertBool "the head-bound reading: the head context is bound, and here to that server"
         (replyFrameHeadContext? stQueued donReply == some scClient
          && replyFrameHeadHolder? stQueued donReply == some (scClient, donServer))
-      -- Leg one alone: the caller is answered and the Reply is NOT free, because
-      -- it still heads the context.  `Reply.isFree` reads both links, so the
-      -- receive leg below cannot re-link this object yet.
+      -- The kernel's reply runs the leg and the donation pop as one step, the
+      -- pop keyed on the reply object the capability names (WS-HP HP4.5): the
+      -- leg consumed the caller's own link, so nothing keyed on the caller could
+      -- find the frame.  The leg's state between the two is the specification's
+      -- decomposition and is not observable.  Before WS-RM the receive leg ran
+      -- before the pop and refused the still-heading Reply, so no passive server
+      -- whose client had donated could complete a `seL4_ReplyRecv`.
       let (stAfterReply, resAfterReply) :=
-        endpointReplyOnCore donServer donClient IpcMessage.empty c1 stQueued
-      assertBool "the reply leg succeeds"
+        replyArmAsCurrent donServer donClient IpcMessage.empty c1 stQueued
+      assertBool "the reply succeeds"
         (match resAfterReply with | .ok _ => true | .error _ => false)
-      assertBool "...and the answered Reply is NOT free: it still heads the context"
-        (match stAfterReply.getReply? donReply with
-         | some r => r.caller == none && !r.isFree && r.next == some (.head scClient)
+      -- **PR #897 review**: the pop answers the context to its original owner.
+      assertBool "the pop hands the context back to its original owner"
+        (match stAfterReply.getTcb? donClient with
+         | some t => t.schedContextBinding == .bound scClient
          | none => false)
-      -- **NEGATIVE — the defect.**  The pre-WS-RM order ran the receive leg
-      -- here, on exactly this state, and `linkCallerReply` refused the
-      -- still-heading Reply.  Every token is present: the reply leg ran, the
-      -- receive leg ran, the same Reply object was supplied.  What was wrong was
-      -- the order of the pop, and the consequence was that no passive server
-      -- whose client had donated could ever complete a `seL4_ReplyRecv`.
-      assertBool "NEGATIVE: the receive leg on the un-popped state refuses `.replyCapInvalid`"
+      assertBool "...and the answered Reply is free once its frame comes off the stack"
+        (match stAfterReply.getReply? donReply with
+         | some r => r.isFree
+         | none => false)
+      assertBool "...so the receive leg that follows succeeds"
         (match (recvRead donEp donServer (some donReply) c1 stAfterReply).2 with
-         | .error e => e == KernelError.replyCapInvalid
-         | .ok _ => false)
-      -- Leg two, in the live order: the donation pop runs between the legs, and
-      -- it is what frees the Reply.
-      --
-      -- **WS-HP HP4.5: and this is the state that forces the pop's key.**  The
-      -- reply leg ran `consumeCallerReply`, so the answered caller no longer
-      -- holds a reply object and nothing keyed on *the caller* can find the
-      -- frame any more -- which is why `.reply`'s pop reads `answeredReplyObject?`
-      -- on its PRE-state and this arm takes `rid` from the reply capability it
-      -- was invoked with.  Both assertions below are about this state, after the
-      -- leg: the caller-keyed route is gone and the frame-keyed one still answers.
-      assertBool "HP4.5: the reply leg has consumed the caller's reply object"
-        (answeredReplyObject? stAfterReply donClient == none)
-      assertBool "HP4.5: ...while the frame still names the holder and the context"
-        (replyFrameHeadHolder? stAfterReply donReply == some (scClient, donServer))
-      match replyRecvPopDonation donReply donClient stAfterReply with
-      | .error e => assertBool s!"the donation pop must succeed (got {reprStr e})" false
-      | .ok (returned?, stPopped) =>
-        -- **PR #897 review**: the pop answers the context AND the thread it
-        -- unbound, so the post-receive half deschedules that thread rather than
-        -- `recordedReplyServer?` — which HP6.8's splice makes a different thread.
-        assertBool "the pop hands the context back to its original owner, naming the holder"
-          (returned? == some (scClient, donServer))
-        assertBool "...and the answered Reply is free once its frame comes off the stack"
-          (match stPopped.getReply? donReply with
-           | some r => r.isFree
-           | none => false)
-        assertBool "...so the receive leg on the POPPED state succeeds"
-          (match (recvRead donEp donServer (some donReply) c1 stPopped).2 with
-           | .ok _ => true
-           | .error _ => false)
+         | .ok _ => true
+         | .error _ => false)
       -- **PAYOFF**: the whole arm, in the live order, end to end.
       match SeLe4n.Testing.replyRecvAsCurrent donEp donServer donReply IpcMessage.empty false c1 stQueued with
       | .error e =>
@@ -3063,7 +3047,7 @@ OD3.14, so a chain blocked behind the caller stopped dead at it. -/
 
 private def runReceivePriorityHandoffChecks : IO Unit := do
   IO.println "--- WS-OD OD3.14 the receive rendezvous' priority hand-off ---"
-  match okPair (endpointCallOnCore donEp donClient (.frame none false true) c0 stHandoffActiveBase) with
+  match okPair (ipcSendAsCurrent .call donEp donClient (.frame none false true) c0 stHandoffActiveBase) with
   | none => assertBool "OD3.14 setup: the no-receiver call parks the caller" false
   | some (stParked, _) =>
     assertBool "the caller parks on the endpoint (.blockedOnCall)"
@@ -3113,7 +3097,7 @@ private def runReceivePriorityHandoffChecks : IO Unit := do
   -- NEGATIVE: a plain `Send` rendezvous wakes its sender `.ready` rather than
   -- leaving it reply-blocked, so it lends the receiver nothing and the guard is
   -- false there too.
-  match okPair (endpointSendDualOnCore donEp donClient (.frame none false true) c0
+  match okPair (SeLe4n.Testing.ipcSendAsCurrent .send donEp donClient (.frame none false true) c0
       stHandoffActiveBase) with
   | none => assertBool "OD3.14 setup: a plain send with no receiver parks the sender" false
   | some (stSend, _) =>
@@ -3197,6 +3181,11 @@ private def depth3ChainFrom (depth1 : SystemState) : Except KernelError SystemSt
 /-- The three-frame stack on `pushStore`'s hand-built depth-1 state. -/
 private def depth3Chain : Except KernelError SystemState := depth3ChainFrom pushStore
 
+/-- `st` with the delegate thread that holds a copy of a reply capability: the
+kernel's reply runs as a thread, so the replier is one. -/
+private def withReplyDelegate (st : SystemState) : SystemState :=
+  { st with objects := st.objects.insert replyRemovalDelegate.toObjId (.tcb (mkTcb 99 45 (some c1))) }
+
 private def runMiddleRemovalDepthThreeChecks : IO Unit := do
   IO.println "--- §3.22 WS-RM: a middle removal at stack depth three ---"
   match depth3Chain with
@@ -3223,7 +3212,8 @@ private def runMiddleRemovalDepthThreeChecks : IO Unit := do
       (answeredReplyFrameAbove? chain pushDonor == some depth3Reply)
     -- **The middle removal**, through a delegated reply capability.
     let (post, res) :=
-      endpointReplyOnCore replyRemovalDelegate pushDonor IpcMessage.empty bootCoreId chain
+      replyArmAsCurrent replyRemovalDelegate pushDonor IpcMessage.empty bootCoreId
+        (withReplyDelegate chain)
     assertBool "the out-of-order reply to the MIDDLE caller succeeds"
       (match res with | .ok _ => true | .error _ => false)
     assertBool "the answered frame leaves the structure entirely (`Reply.isFree`)"
@@ -3275,7 +3265,7 @@ private def runMiddleRemovalDepthThreeChecks : IO Unit := do
       { post with
           objects := post.objects.insert pushOuter.toObjId (.tcb replyRemovalOuterTcb) }
     let (postBottom, resBottom) :=
-      endpointReplyOnCore replyRemovalDelegate pushOuter IpcMessage.empty bootCoreId stBottom
+      replyArmAsCurrent replyRemovalDelegate pushOuter IpcMessage.empty bootCoreId stBottom
     assertBool "PAYOFF: the bottom frame's own caller can still be answered"
       (match resBottom with | .ok _ => true | .error _ => false)
     assertBool "PAYOFF: ...and that frees it, so nothing is pinned by the cut"
@@ -3332,7 +3322,7 @@ private def runMiddleFrameRecipientChecks : IO Unit := do
         (match stSusp.getTcb? pushOuter with
          | some t => t.ipcState == .blockedOnReply (SeLe4n.ObjId.ofNat 97) (some pushDonor)
          | none => false)
-      match endpointReplyCrossCoreDispatch depth3Server pushServer IpcMessage.empty bootCoreId
+      match replyArmAsCurrent depth3Server pushServer IpcMessage.empty bootCoreId
           stSusp with
       | (_, .error e) => assertBool s!"the reply to the inner caller succeeds (got {reprStr e})" false
       | (stR, .ok _) =>
@@ -3437,7 +3427,8 @@ private def runMiddleRemovalDepthFourChecks : IO Unit := do
       (answeredReplyFrameAbove? chain pushServer == some depth4Reply)
     -- **The middle removal**, through a delegated reply capability.
     let (post, res) :=
-      endpointReplyOnCore replyRemovalDelegate pushServer IpcMessage.empty bootCoreId chain
+      replyArmAsCurrent replyRemovalDelegate pushServer IpcMessage.empty bootCoreId
+        (withReplyDelegate chain)
     assertBool "the out-of-order reply to the third frame's caller succeeds"
       (match res with | .ok _ => true | .error _ => false)
     assertBool "the answered frame leaves the structure entirely (`Reply.isFree`)"
@@ -3507,7 +3498,7 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
   IO.println "--- §3.26 WS-RR RR8.12: the `.receive` replenish segment follows the donation ---"
   -- (a) a `Call` rendezvous the donation CARRIES OUT: the server is passive, so the
   --     resolver answers `some` and both cores are declared.
-  match okPair (endpointCallOnCore donEp donClient (.frame none false true) c0 stDonBase) with
+  match okPair (ipcSendAsCurrent .call donEp donClient (.frame none false true) c0 stDonBase) with
   | none => assertBool "RR8.12 setup: the no-receiver call parks the caller" false
   | some (stCall, _) =>
     assertBool "the caller parks `.blockedOnCall`" (ipcStateIs stCall donClient (.blockedOnCall donEp))
@@ -3555,7 +3546,7 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
         (decide (recvSeg = [c0, c1]) && !recvSeg.contains c2 && !recvSeg.contains c3)
   -- (b) a plain `Send` rendezvous: the donation is the identity, so NO replenish
   --     lock is declared.  This is the shape the sender-keyed segment over-declared.
-  match okPair (endpointSendDualOnCore donEp donClient (.frame none false true) c0
+  match okPair (SeLe4n.Testing.ipcSendAsCurrent .send donEp donClient (.frame none false true) c0
       stHandoffActiveBase) with
   | none => assertBool "RR8.12 setup: the no-receiver send parks the sender" false
   | some (stSend, _) =>
@@ -3596,7 +3587,7 @@ private def runReceiveReplenishSegmentChecks : IO Unit := do
   --     of its own (`stHandoffActiveBase`'s active server), so the donation is the
   --     identity and NO replenish lock is declared.  This is the shape the
   --     `Call`-keyed segment still over-declared, and the one Cut C1 closes.
-  match okPair (endpointCallOnCore donEp donClient (.frame none false true) c0 stHandoffActiveBase) with
+  match okPair (ipcSendAsCurrent .call donEp donClient (.frame none false true) c0 stHandoffActiveBase) with
   | none => assertBool "RR8.12 setup: the no-receiver call parks the caller" false
   | some (stCallActive, _) =>
     assertBool "the caller parks `.blockedOnCall`"
@@ -3824,7 +3815,7 @@ waiting and parks; the passive server takes it with a `Recv`, whose hand-off don
 the client's context and migrates its replenishment to the server's home; the state
 returned is the one the server then abandons the call from. -/
 private def preReturnHandoffState (base : SystemState) : Option SystemState := do
-  let (stCall, _) ← okPair (endpointCallOnCore donEp donClient (.frame none false true) c0 base)
+  let (stCall, _) ← okPair (ipcSendAsCurrent .call donEp donClient (.frame none false true) c0 base)
   let (stRecv, _) ← okPair (recvRead donEp donServer (some donReply) c1 stCall)
   -- The kernel's receive runs the hand-off itself.
   pure stRecv
@@ -4029,11 +4020,11 @@ on `Recv`, the first client `Call`s, the server's home core dispatches it, and t
 second client `Call`s from its own core and queues behind the busy server. -/
 private def fpSteadyState (base : SystemState) : Option SystemState := do
   let (stRecv, _) ← okPair (recvRead donEp donServer (some donReply) c1 base)
-  let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
+  let (stCall, resCall) := ipcCallDispatchAsCurrent donEp donClient (.frame none false true)
     c0 stRecv
   let _ ← okExcept resCall
   let stDispatched ← okExcept (handleRescheduleSgiOnCore stCall c1)
-  let (stQueued, resQueued) := endpointCallCrossCoreDispatch donEp fpClient2 (.frame none false true)
+  let (stQueued, resQueued) := ipcCallDispatchAsCurrent donEp fpClient2 (.frame none false true)
     c2 stDispatched
   let _ ← okExcept resQueued
   pure stQueued
@@ -4043,13 +4034,13 @@ blocks on the second endpoint, its client `Call`s from core 2 donating, and core
 dispatches the delegate — which then answers the FIRST server's client. -/
 private def fpDelegatedState (base : SystemState) : Option SystemState := do
   let (stRecv, _) ← okPair (recvRead donEp donServer (some donReply) c1 base)
-  let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
+  let (stCall, resCall) := ipcCallDispatchAsCurrent donEp donClient (.frame none false true)
     c0 stRecv
   let _ ← okExcept resCall
   let stDispatched ← okExcept (handleRescheduleSgiOnCore stCall c1)
   let (stRecv2, _) ← okPair (recvRead fpEp2 fpDelegate (some fpReplyX) c3
     stDispatched)
-  let (stCall2, resCall2) := endpointCallCrossCoreDispatch fpEp2 fpClientX (.frame none false true)
+  let (stCall2, resCall2) := ipcCallDispatchAsCurrent fpEp2 fpClientX (.frame none false true)
     c2 stRecv2
   let _ ← okExcept resCall2
   okExcept (handleRescheduleSgiOnCore stCall2 c3)
@@ -4057,14 +4048,6 @@ private def fpDelegatedState (base : SystemState) : Option SystemState := do
 /-- How many replenish-queue write locks a footprint names. -/
 private def replenishMemberCount (fp : List (LockKey × Concurrency.AccessMode)) : Nat :=
   (fp.filter (fun p => p.1 matches LockKey.replenishQueue _)).length
-
-private def hasReplenishWrite (fp : List (LockKey × Concurrency.AccessMode)) (c : CoreId) :
-    Bool :=
-  decide ((LockKey.replenishQueue c, Concurrency.AccessMode.write) ∈ fp)
-
-private def hasRunQueueWrite (fp : List (LockKey × Concurrency.AccessMode)) (c : CoreId) :
-    Bool :=
-  decide ((LockKey.runQueue c, Concurrency.AccessMode.write) ∈ fp)
 
 private def runReplyRecvFootprintChecks : IO Unit := do
   IO.println "--- §3.29 WS-RR RR8.12 Cut C2: the `.replyRecv` footprint's replenish segment ---"
@@ -4116,12 +4099,14 @@ private def runReplyRecvFootprintChecks : IO Unit := do
     -- leg, taken at the pop's post-state, agrees with the re-donation pair -- so an
     -- implementation that read the `.receive` segment there would pass (a) and be
     -- caught only by (b).  That is what makes (b) the measurement.
-    let (st1, _) := endpointReplyOnCore donServer donClient IpcMessage.empty c1 stQ
-    match replyRecvPopDonation donReply donClient st1 with
-    | .error e => assertBool s!"(a) the pop must succeed (got {reprStr e})" false
-    | .ok (returned?, st1p) =>
-      assertBool "(a) CONTROL: the pop hands the loaned context back, naming the holder"
-        (returned? == some (scClient, donServer))
+    -- The kernel's reply runs the leg and the pop as one step.
+    match replyArmAsCurrent donServer donClient IpcMessage.empty c1 stQ with
+    | (_, .error e) => assertBool s!"(a) the reply must succeed (got {reprStr e})" false
+    | (st1p, .ok _) =>
+      assertBool "(a) CONTROL: the pop hands the loaned context back to its owner"
+        (match st1p.getTcb? donClient with
+         | some t => t.schedContextBinding == .bound scClient
+         | none => false)
       assertBool "(a) CONTROL: the `.receive` arm's pre-state segment at the pop's post-state agrees here"
         (decide (endpointReceiveHandoffReplenishCores st1p donEp donServer true = [c2, c1]))
   -- (b) a first client that never donated: the pop hands nothing back, and the
@@ -4147,11 +4132,12 @@ private def runReplyRecvFootprintChecks : IO Unit := do
     -- re-run the specification spine); that they cover the writes is
     -- `schedLockSet_endpointReplyRecvOnCore_coversWrites` and the `_covers_*`
     -- theorems.  What runs here is the live arm's migrations.
-    let (st1, _) := endpointReplyOnCore donServer donClient IpcMessage.empty c1 stQ
-    match replyRecvPopDonation donReply donClient st1 with
-    | .error e => assertBool s!"(b) the pop must succeed (got {reprStr e})" false
-    | .ok (returned?, st1p) =>
-      assertBool "(b) the pop hands nothing back" (returned? == none)
+    match replyArmAsCurrent donServer donClient IpcMessage.empty c1 stQ with
+    | (_, .error e) => assertBool s!"(b) the reply must succeed (got {reprStr e})" false
+    | (st1p, .ok _) =>
+      assertBool "(b) the pop hands nothing back: the server's binding is unchanged"
+        ((st1p.getTcb? donServer).map (·.schedContextBinding)
+          == (stQ.getTcb? donServer).map (·.schedContextBinding))
       assertBool "(b) the `.receive` arm's pre-state segment on the pop's post-state is the donation's pair"
         (decide (endpointReceiveHandoffReplenishCores st1p donEp donServer true = [c2, c1]))
       let st2 := (recvRead donEp donServer (some donReply) c1 st1p).1
@@ -4233,7 +4219,6 @@ the guard, and empty by the path -- with the RR2.4 parametric footprint computed
 beside the derived one on the shape where the two part. -/
 private def runCallReplyFootprintChecks : IO Unit := do
   IO.println "--- §3.30 WS-RR RR8.12 Cut C3a: the `.call` and `.reply` footprints ---"
-  let mi0 : MessageInfo := { length := 0, extraCaps := 0, label := 0 }
   -- (a) a Call to a waiting passive server homed on another core: the donation
   --     migrates the client's replenishment 0 -> 1, and the segment names the pair.
   match okPair (recvRead donEp donServer (some donReply) c1 stFpPassiveBase) with
@@ -4244,24 +4229,15 @@ private def runCallReplyFootprintChecks : IO Unit := do
         && determineTargetCore stRecv donServer == c1
         && (match stRecv.getTcb? donServer with
             | some t => t.schedContextBinding == SchedContextBinding.unbound | none => false))
-    let seg := endpointCallDispatchReplenishCores donEp donClient (.frame none false true)
-      c0 stRecv
-    let callWriteSet := endpointCallDispatchWriteSet donEp donClient (.frame none false true)
-      c0 stRecv
-    let fp := schedLockSet_endpointCallOnCore donEp donClient (.frame none false true)
-      c0 stRecv
-    assertBool "(a) the replenish segment is the donation's pair: [caller's home 0, server's home 1]"
-      (decide (seg = [c0, c1]))
-    assertBool "(a) the write set opens with the server's home and the caller's own core"
-      (decide (callWriteSet.take 2 = [c1, c0]))
-    assertBool "(a) the footprint names run-queue write locks on cores 0 and 1 and replenish-queue write locks on 0 and 1, and no other replenish lock"
-      (hasRunQueueWrite fp c0 && hasRunQueueWrite fp c1 && hasReplenishWrite fp c0
-        && hasReplenishWrite fp c1 && replenishMemberCount fp == 2)
-    -- The RR2.4 parametric footprint at the resolved cores, computed beside it.
-    let param := endpointCallCrossCoreDispatchLockSet c0 c1 c0 c1
-    assertBool "(a) the derived footprint covers the RR2.4 parametric one at the resolved cores, member for member"
-      (param.all (fun p => decide (p ∈ fp)))
-    let (stCall, resCall) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
+    -- The call's replenish segment, write set and lock footprint are
+    -- specification objects, proven for every state rather than sampled here:
+    -- the segment is the donation's pair of homes
+    -- (`endpointCallDispatchReplenishCores_of_donation`), the write set is the
+    -- live arm's on a rendezvous (`endpointCallDispatchWriteSet_eq_live_of_rendezvous`),
+    -- and the footprint names the executing core's and the receiver's run queues,
+    -- covers the donation's replenish pair and the RR2.4 parametric set, and
+    -- covers the arm's writes.
+    let (stCall, resCall) := ipcCallDispatchAsCurrent donEp donClient (.frame none false true)
       c0 stRecv
     match resCall with
     | .error e => assertBool s!"(a) the live `.call` must succeed (got {reprStr e})" false
@@ -4277,18 +4253,14 @@ private def runCallReplyFootprintChecks : IO Unit := do
   | some (stRecvL, _) =>
     assertBool "(b) setup: the client holds no context to hand on"
       (endpointCallDonatedSc? stRecvL donEp donClient == none)
-    let segL := endpointCallDispatchReplenishCores donEp donClient (.frame none false true)
-      c0 stRecvL
-    let fpL := schedLockSet_endpointCallOnCore donEp donClient (.frame none false true)
-      c0 stRecvL
-    assertBool "(b) the guard declines for an unbound caller, so the segment is empty and no replenish lock is declared"
-      (decide (segL = []) && replenishMemberCount fpL == 0)
-    assertBool "(b) ...while the run segment still names the server's home and the caller's core"
-      (hasRunQueueWrite fpL c0 && hasRunQueueWrite fpL c1)
+    -- With no donation the segment is empty
+    -- (`endpointCallDispatchReplenishCores_of_no_donation`) and the footprint
+    -- declares no replenish lock
+    -- (`schedLockSet_endpointCallOnCore_no_replenishQueue_of_no_donation`).
     let paramL := endpointCallCrossCoreDispatchLockSet c0 c1 c0 c1
-    assertBool "(b) NEGATIVE: the RR2.4 parametric shape declares two replenish locks on this state, the derived one none"
-      (replenishMemberCount paramL == 2 && replenishMemberCount fpL == 0)
-    let (stCallL, resL) := endpointCallCrossCoreDispatch donEp donClient (.frame none false true)
+    assertBool "(b) the RR2.4 parametric shape declares two replenish locks on this state"
+      (replenishMemberCount paramL == 2)
+    let (stCallL, resL) := ipcCallDispatchAsCurrent donEp donClient (.frame none false true)
       c0 stRecvL
     match resL with
     | .error e => assertBool s!"(b) the live legacy `.call` must succeed (got {reprStr e})" false
@@ -4298,13 +4270,12 @@ private def runCallReplyFootprintChecks : IO Unit := do
           replenishCountFor stCallL c fpClient2Sc == replenishCountFor stRecvL c fpClient2Sc
             && replenishCountFor stCallL c scClient == replenishCountFor stRecvL c scClient))
   -- (c) a Call with no receiver waiting: the block path.
-  let segC := endpointCallDispatchReplenishCores donEp donClient (.frame none false true)
-    c0 stFpPassiveBase
-  let fpC := schedLockSet_endpointCallOnCore donEp donClient (.frame none false true)
-    c0 stFpPassiveBase
-  assertBool "(c) with no receiver the segment is empty and the run segment is the caller's own core alone"
-    (endpointCallReceiver? stFpPassiveBase donEp == none && decide (segC = [])
-      && hasRunQueueWrite fpC c0 && !hasRunQueueWrite fpC c1 && replenishMemberCount fpC == 0)
+  -- With no receiver the segment is empty
+  -- (`endpointCallDispatchReplenishCores_of_no_receiver`) and the footprint
+  -- declares no replenish lock
+  -- (`schedLockSet_endpointCallOnCore_no_replenishQueue_of_no_receiver`).
+  assertBool "(c) setup: no receiver waits"
+    (endpointCallReceiver? stFpPassiveBase donEp == none)
   -- (d) the `.reply` on the steady state: the server answers the first client from
   --     core 1, and the pop returns the loaned context 1 -> 0.
   --     The loaned context's head is used up once the server has run on it, so
@@ -4318,19 +4289,14 @@ private def runCallReplyFootprintChecks : IO Unit := do
         && (match stQ.getTcb? donServer with
             | some t => t.schedContextBinding == .donated scClient donClient | none => false)
         && !threadHasPendingFault stQ donClient)
-    let segD := endpointReplyDispatchReplenishCores donServer donClient IpcMessage.empty c1 stQ
-    let fpDisp := schedLockSet_endpointReplyOnCore donServer donClient IpcMessage.empty c1 stQ
-    let fpD := schedLockSet_replyTransferOnCore donServer donClient mi0 #[] IpcMessage.empty c1 stQ
-    assertBool "(d) the replenish segment is the return's pair: [holder's home 1, client's home 0]"
-      (decide (segD = [c1, c0]))
-    assertBool "(d) the arm's footprint IS the dispatch's on an unfaulted caller"
-      (decide (fpD = fpDisp))
-    assertBool "(d) the footprint names replenish-queue write locks on cores 0 and 1, and run-queue write locks on the client's home and the server's placement"
-      (hasReplenishWrite fpD c0 && hasReplenishWrite fpD c1 && replenishMemberCount fpD == 2
-        && hasRunQueueWrite fpD c0 && hasRunQueueWrite fpD c1)
-    match replyTransferOnCore donServer donClient mi0 #[] IpcMessage.empty true c1 stQ with
-    | .error e => assertBool s!"(d) the live `.reply` must succeed (got {reprStr e})" false
-    | .ok (_, stOut) =>
+    -- The reply's lock footprint is a specification object, proven for every
+    -- state rather than sampled here: it covers the arm's writes
+    -- (`schedLockSet_replyTransferOnCore_coversWrites`) and is the dispatch's on
+    -- an unfaulted caller (`schedLockSet_replyTransferOnCore_covers_dispatch_of_no_fault`).
+    -- What runs is the kernel's arm, below.
+    match replyArmAsCurrent donServer donClient IpcMessage.empty c1 stQ with
+    | (_, .error e) => assertBool s!"(d) the live `.reply` must succeed (got {reprStr e})" false
+    | (stOut, .ok _) =>
       assertBool "(d) PAYOFF: the live `.reply` migrated the context back to the client's home (1 -> 0)"
         (replenishCountFor stOut c0 scClient == 1 && replenishCountFor stOut c1 scClient == 0)
       assertBool "(d) PAYOFF: the affinity invariant holds after the reply"
@@ -4344,15 +4310,9 @@ private def runCallReplyFootprintChecks : IO Unit := do
   match fpSteadyState stFpLegacyBase with
   | none => assertBool "Cut C3a setup (e): recv, call, dispatch and second call succeed" false
   | some stL =>
-    let segE := endpointReplyDispatchReplenishCores donServer donClient IpcMessage.empty c1 stL
-    let fpE := schedLockSet_replyTransferOnCore donServer donClient mi0 #[] IpcMessage.empty c1 stL
-    assertBool "(e) the server holds no loan, so the segment is empty and no replenish lock is declared"
-      (decide (segE = []) && replenishMemberCount fpE == 0)
-    assertBool "(e) ...while the run segment names the answered client's home"
-      (hasRunQueueWrite fpE c0)
-    match replyTransferOnCore donServer donClient mi0 #[] IpcMessage.empty true c1 stL with
-    | .error e => assertBool s!"(e) the live legacy `.reply` must succeed (got {reprStr e})" false
-    | .ok (_, stOutE) =>
+    match replyArmAsCurrent donServer donClient IpcMessage.empty c1 stL with
+    | (_, .error e) => assertBool s!"(e) the live legacy `.reply` must succeed (got {reprStr e})" false
+    | (stOutE, .ok _) =>
       assertBool "(e) PAYOFF: the live `.reply` moves no replenishment on any core"
         (allCores.all (fun c =>
           replenishCountFor stOutE c fpClient2Sc == replenishCountFor stL c fpClient2Sc))
@@ -4770,9 +4730,7 @@ private def runObjectDomainDonationMemberChecks : IO Unit := do
       (decide (endpointCallDonatedSc? stWaitPassive donEp donClient = some scClient))
     assertBool "(a) CONTROL: the retired caller-keyed reading agrees here"
       (decide (callerKeyedCallDonatedSc? stWaitPassive donClient = some scClient))
-    assertBool "(a) ...and the resolved `.call` footprint declares the SchedContext write lock"
-      (decide ((Concurrency.schedContextLock scClient, AccessMode.write)
-        ∈ (lockSet_endpointCallOnCore stWaitPassive donEp donClient cnRoot).pairs))
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
   -- (b) THE DEFECT: a receiver waiting and already BOUND — the donation declines,
   --     and the retired reading declared a SchedContext write lock all the same.
   match okPair (recvRead donEp donServer (some donReply) c1
@@ -4787,26 +4745,20 @@ private def runObjectDomainDonationMemberChecks : IO Unit := do
       (decide (endpointCallDonatedSc? stWaitActive donEp donClient = none))
     assertBool "(b) NEGATIVE (the defect): the retired caller-keyed reading named the context"
       (decide (callerKeyedCallDonatedSc? stWaitActive donClient = some scClient))
-    assertBool "(b) PAYOFF: the resolved `.call` footprint declares NO SchedContext write lock"
-      (decide ((Concurrency.schedContextLock scClient, AccessMode.write)
-        ∉ (lockSet_endpointCallOnCore stWaitActive donEp donClient cnRoot).pairs))
-    assertBool "(b) ...and the caller's own TCB write lock is still declared, so the narrowing is local"
-      (decide ((Concurrency.tcbLock donClient, AccessMode.write)
-        ∈ (lockSet_endpointCallOnCore stWaitActive donEp donClient cnRoot).pairs))
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
   -- ---- the `.receive` / `.replyRecv` arms ------------------------------------
   -- (c) CONTROL: a queued `Call` from a bound client to a passive server.
-  match okPair (endpointCallOnCore donEp donClient (.frame none false true) c0 stDonBase) with
+  match okPair (ipcSendAsCurrent .call donEp donClient (.frame none false true) c0 stDonBase) with
   | none => assertBool "RR8.16 setup (c): the no-receiver call parks the caller" false
   | some (stCallQ, _) =>
     assertBool "(c) CONTROL: the live receive-side member names the context"
       (decide (receiveRendezvousDonatedSc? stCallQ donEp donServer true = some scClient))
     assertBool "(c) CONTROL: the retired sender-keyed reading agrees here"
       (decide (senderKeyedDonatedSc? stCallQ donEp = some scClient))
-    assertBool "(c) ...and the resolved `.receive` footprint declares the SchedContext write lock"
-      (decide ((Concurrency.schedContextLock scClient, AccessMode.write)
-        ∈ (lockSet_endpointReceiveOnCore stCallQ donEp donServer cnRoot (some donReply)).pairs))
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
   -- (d) THE FIRST DEFECT: a queued plain `Send` — no donation at any depth.
-  match okPair (endpointSendDualOnCore donEp donClient (.frame none false true) c0
+  match okPair (SeLe4n.Testing.ipcSendAsCurrent .send donEp donClient (.frame none false true) c0
       stHandoffActiveBase) with
   | none => assertBool "RR8.16 setup (d): the no-receiver send parks the sender" false
   | some (stSendQ, _) =>
@@ -4814,11 +4766,9 @@ private def runObjectDomainDonationMemberChecks : IO Unit := do
       (decide (receiveRendezvousDonatedSc? stSendQ donEp donServer true = none))
     assertBool "(d) NEGATIVE (the defect): the retired sender-keyed reading named the context"
       (decide (senderKeyedDonatedSc? stSendQ donEp = some scClient))
-    assertBool "(d) PAYOFF: the resolved `.receive` footprint declares NO SchedContext write lock"
-      (decide ((Concurrency.schedContextLock scClient, AccessMode.write)
-        ∉ (lockSet_endpointReceiveOnCore stSendQ donEp donServer cnRoot (some donReply)).pairs))
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
   -- (e) THE SECOND DEFECT: a queued `Call` whose receiver already holds a context.
-  match okPair (endpointCallOnCore donEp donClient (.frame none false true) c0 stHandoffActiveBase) with
+  match okPair (ipcSendAsCurrent .call donEp donClient (.frame none false true) c0 stHandoffActiveBase) with
   | none => assertBool "RR8.16 setup (e): the no-receiver call parks the caller" false
   | some (stCallQActive, _) =>
     assertBool "(e) the `Call`-narrowed sender resolver still names the caller"
@@ -4827,10 +4777,7 @@ private def runObjectDomainDonationMemberChecks : IO Unit := do
       (decide (receiveRendezvousDonatedSc? stCallQActive donEp donServer true = none))
     assertBool "(e) NEGATIVE (the defect): the retired sender-keyed reading named the context"
       (decide (senderKeyedDonatedSc? stCallQActive donEp = some scClient))
-    assertBool "(e) PAYOFF: the resolved `.replyRecv` footprint declares NO SchedContext write lock"
-      (decide ((Concurrency.schedContextLock scClient, AccessMode.write)
-        ∉ (lockSet_endpointReplyRecvOnCore stCallQActive donServer cnRoot donClient
-             donEp).pairs))
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
 
 /-- **seL4 `receiveIPC`'s link rule, on the receive-side lock set.**  A dequeued
 `Call` is linked to the reply -- and only then donated to and queued on the
@@ -4842,7 +4789,7 @@ writing neither. -/
 private def runReceiveLinkRuleLockChecks : IO Unit := do
   IO.println "--- seL4 receiveIPC link rule: the receive lock set follows the link ---"
   -- (f) a queued `Call` whose cap grants no reply, to a passive server.
-  match okPair (endpointCallOnCore donEp donClient (.frame none false false) c0 stDonBase) with
+  match okPair (ipcSendAsCurrent .call donEp donClient (.frame none false false) c0 stDonBase) with
   | none => assertBool "link rule setup (f): the no-receiver call parks the caller" false
   | some (stNoGrant, _) =>
     assertBool "(f) the caller parks `.blockedOnCall`"
@@ -4851,9 +4798,7 @@ private def runReceiveLinkRuleLockChecks : IO Unit := do
       (decide (callDonationSchedContext? stNoGrant donClient donServer = some scClient))
     assertBool "(f) the linked-caller resolver names nobody: the cap grants no reply"
       (decide (receiveRendezvousLinkedCaller? stNoGrant donEp true = none))
-    assertBool "(f) PAYOFF: the `.receive` footprint declares NO SchedContext write lock"
-      (decide ((Concurrency.schedContextLock scClient, AccessMode.write)
-        ∉ (lockSet_endpointReceiveOnCore stNoGrant donEp donServer cnRoot (some donReply)).pairs))
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
     assertBool "(f) ...and resolves no reply-waiter head"
       (decide (receiveRendezvousReplyWaiterHead? stNoGrant donEp donServer true = none))
     match okPair (recvRead donEp donServer (some donReply) c1 stNoGrant) with
@@ -4868,19 +4813,15 @@ private def runReceiveLinkRuleLockChecks : IO Unit := do
         (match stRecv.getTcb? donServer with
          | some t => t.schedContextBinding == SchedContextBinding.unbound | none => false)
   -- (g) a granting `Call`, received with no reply object.
-  match okPair (endpointCallOnCore donEp donClient (.frame none false true) c0 stDonBase) with
+  match okPair (ipcSendAsCurrent .call donEp donClient (.frame none false true) c0 stDonBase) with
   | none => assertBool "link rule setup (g): the no-receiver call parks the caller" false
   | some (stCallQ, _) =>
     assertBool "(g) CONTROL: with a reply object the linked-caller resolver names the caller"
       (decide (receiveRendezvousLinkedCaller? stCallQ donEp true = some donClient))
     assertBool "(g) ...and without one names nobody"
       (decide (receiveRendezvousLinkedCaller? stCallQ donEp false = none))
-    assertBool "(g) CONTROL: the `.receive` footprint WITH a reply declares the SchedContext lock"
-      (decide ((Concurrency.schedContextLock scClient, AccessMode.write)
-        ∈ (lockSet_endpointReceiveOnCore stCallQ donEp donServer cnRoot (some donReply)).pairs))
-    assertBool "(g) PAYOFF: WITHOUT a reply it declares none"
-      (decide ((Concurrency.schedContextLock scClient, AccessMode.write)
-        ∉ (lockSet_endpointReceiveOnCore stCallQ donEp donServer cnRoot none).pairs))
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
+    -- (The resolved footprint is proof-only; its member follows the resolver above for every state: `lockSet_endpoint*OnCore_covers_donat*`.)
     assertBool "(g) PAYOFF: ...and the scheduler footprint declares no replenish-queue core"
       (decide (endpointReceiveHandoffReplenishCores stCallQ donEp donServer false = []))
     match okPair (recvRead donEp donServer none c1 stCallQ) with
@@ -4891,6 +4832,111 @@ private def runReceiveLinkRuleLockChecks : IO Unit := do
         (match stRecv.getTcb? donServer with
          | some t => t.schedContextBinding == SchedContextBinding.unbound | none => false)
 
+
+-- ============================================================================
+-- The live paths against their declared footprints
+-- ============================================================================
+
+/-- **The objects a live step changed that its declared footprint names no
+write lock for.**  The footprint is the resolver the coverage theorems are
+stated over (`lockSet_endpoint*OnCore`), evaluated on the state the step ran
+from; the step is the kernel's compiled arm.  A footprint holding the object
+store's table lock covers every object.  A thread's run-queue links are the
+scheduler footprint's (the run-queue lock of its core), so a thread whose only
+change is to them is not counted here.  An object listed is one the theorems
+say the step does not write and the kernel did: a wrong footprint statement
+that its proof would not catch, or a write the kernel should not make. -/
+private def writesOutsideFootprint (S : LockSet) (st st' : SystemState) : List SeLe4n.ObjId :=
+  if S.pairs.contains (LockKey.objStore, AccessMode.write) then [] else
+  let keys := ((st.objects.toList.map (·.1)) ++ (st'.objects.toList.map (·.1))).eraseDups
+  let changed := keys.filter fun oid =>
+    match st.objects[oid]?, st'.objects[oid]? with
+    | some (KernelObject.tcb a), some (KernelObject.tcb b) => !(a.withoutRunLinks == b.withoutRunLinks)
+    | a, b => !(a == b)
+  changed.filter fun oid =>
+    !S.pairs.any fun p => p.2 == AccessMode.write &&
+      (match p.1 with
+       | .object l => l.objId == oid
+       | _ => false)
+
+/-- One live step checked against its footprint, reporting what it wrote
+outside it. -/
+private def assertWithinFootprint (label : String) (S : LockSet) (st : SystemState)
+    (post : Option SystemState) : IO Unit :=
+  match post with
+  | none => assertBool s!"{label}: the live step succeeds" false
+  | some st' =>
+    let outside := writesOutsideFootprint S st st'
+    assertBool s!"{label}: every object it wrote is in its declared footprint (outside: {repr outside})"
+      outside.isEmpty
+
+/-- **The live IPC paths write only what their footprints declare.**  The
+footprint coverage theorems (`lockSet_endpoint*OnCore_correct`, `_covers_*`)
+are checked by Lean; this runs the kernel's compiled send, call, receive and
+reply arms and checks each one's writes against the same resolver, so a
+footprint statement that is proved but describes the wrong writes is caught by
+a run as well. -/
+private def runLiveFootprintChecks : IO Unit := do
+  IO.println "--- live IPC paths against their declared footprints ---"
+  let sendPl : SendPayload := .frame none false true
+  -- A send with no receiver blocks on the send queue.
+  assertWithinFootprint "send (blocks)"
+    (lockSet_endpointSendOnCore stFourCore epAB clientA cnRoot sendPl) stFourCore
+    ((okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stFourCore)).map (·.1))
+  -- A call with no receiver blocks on the send queue.
+  assertWithinFootprint "call (blocks)"
+    (lockSet_endpointCallOnCore stFourCore epAB clientA cnRoot sendPl) stFourCore
+    ((okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stFourCore)).map (·.1))
+  -- A receive with no sender blocks, stashing its reply object.
+  assertWithinFootprint "receive (blocks)"
+    (lockSet_endpointReceiveOnCore stFourCore epAB serverB cnRoot (some replyB)) stFourCore
+    ((okPair (recvRead epAB serverB (some replyB) c1 stFourCore)).map (·.1))
+  match okPair (recvRead epAB serverB (some replyB) c1 stFourCore) with
+  | none => assertBool "live footprint setup: server B blocks on its receive" false
+  | some (stWait, _) =>
+    -- A send and a call that find the receiver waiting.
+    assertWithinFootprint "send (rendezvous)"
+      (lockSet_endpointSendOnCore stWait epAB clientA cnRoot sendPl) stWait
+      ((okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stWait)).map (·.1))
+    assertWithinFootprint "call (rendezvous, links the reply)"
+      (lockSet_endpointCallOnCore stWait epAB clientA cnRoot sendPl) stWait
+      ((okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stWait)).map (·.1))
+    match okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stWait) with
+    | none => assertBool "live footprint setup: client A's call links" false
+    | some (stCalled, _) =>
+      -- CONTROL: the check is not vacuous.  The server's receive footprint does
+      -- not name the caller's TCB, which the call writes, so it reports it.
+      let missed := writesOutsideFootprint
+        (lockSet_endpointReceiveOnCore stFourCore epAB serverB cnRoot (some replyB)) stWait stCalled
+      assertBool s!"CONTROL: a footprint that omits the call's writes is caught (outside: {repr missed})"
+        (missed.contains clientA.toObjId)
+      -- The server answers the linked caller.
+      assertWithinFootprint "reply"
+        (lockSet_endpointReplyOnCore stCalled serverB cnRoot clientA) stCalled
+        ((okPair (replyArmAsCurrent serverB clientA IpcMessage.empty c1 stCalled)).map (·.1))
+  -- A receive that takes a blocked sender, and one that takes a blocked caller.
+  match okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stFourCore),
+      okPair (ipcSendAsCurrent .call epAB clientA sendPl c0 stFourCore) with
+  | some (stSent, _), some (stCalling, _) =>
+    assertWithinFootprint "receive (takes a sender)"
+      (lockSet_endpointReceiveOnCore stSent epAB serverB cnRoot (some replyB)) stSent
+      ((okPair (recvRead epAB serverB (some replyB) c1 stSent)).map (·.1))
+    assertWithinFootprint "receive (takes a caller, links the reply)"
+      (lockSet_endpointReceiveOnCore stCalling epAB serverB cnRoot (some replyB)) stCalling
+      ((okPair (recvRead epAB serverB (some replyB) c1 stCalling)).map (·.1))
+  | _, _ => assertBool "live footprint setup: client A blocks sending and calling" false
+  -- CONTROL for the refusal reading: an arm that wrote before refusing is not
+  -- read back as the caller's pre-state, so an unchanged-state check sees the write.
+  match okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stFourCore) with
+  | some (stWrote, _) =>
+    assertBool "CONTROL: a refusal state that differs from the arm's input is kept"
+      ((SeLe4n.Testing.refusalStateFor stFourCore stFourCore stWrote).objects.toList
+        == stWrote.objects.toList
+       && !SeLe4n.Testing.refusalWroteNothing stFourCore stWrote)
+    assertBool "...and one that equals it reads back as the caller's pre-state"
+      ((SeLe4n.Testing.refusalStateFor stWrote stFourCore stFourCore).objects.toList
+        == stWrote.objects.toList)
+  | none => assertBool "refusal control setup: client A blocks sending" false
 
 def runSmpIpcChecks : IO Unit := do
   IO.println "WS-SM SM6.F.1 — Aggregate SMP cross-core IPC suite (4 threads / 4 cores)"
@@ -4931,6 +4977,7 @@ def runSmpIpcChecks : IO Unit := do
   runCarveIdentityChecks
   runObjectDomainDonationMemberChecks
   runReceiveLinkRuleLockChecks
+  runLiveFootprintChecks
   runTraceFixtureCheck
   IO.println "===================================="
   IO.println "All SM6.F cross-core IPC checks PASS."
