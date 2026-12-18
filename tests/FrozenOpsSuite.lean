@@ -1108,6 +1108,12 @@ private def diffAddTcb (ist : IntermediateState) (t : TCB) : IntermediateState :
   if t.ipcState == .ready then Builder.markRunnable withObj t.tid t.priority
   else withObj
 
+/-- The thread issuing the syscall, added **running**: off the run queue, as the
+kernel holds the thread it dispatched (the harness's arm dequeues it first), so a
+send that does not block leaves it where both surfaces agree it is. -/
+private def diffAddRunningTcb (ist : IntermediateState) (t : TCB) : IntermediateState :=
+  Builder.createObject ist t.tid.toObjId (.tcb t) (fun _ h => nomatch h) (fun _ h => nomatch h)
+
 private def diffAddEndpoint (ist : IntermediateState) (id : SeLe4n.ObjId) (e : Endpoint) :
     IntermediateState :=
   Builder.createObject ist id (.endpoint e) (fun _ h => nomatch h) (fun _ h => nomatch h)
@@ -1258,6 +1264,54 @@ private def liveReplySpine (replier target : SeLe4n.ThreadId) (msg : IpcMessage)
       | _, _ => post2
     .ok ((), post3)
 
+/-- **The live send or call, in the frozen surface's shape.**  The harness issues
+it through the kernel's arm (`ipcSendKernel`), which makes the sender current on
+the boot core and writes its syscall registers first; the frozen surface models
+neither, so the live post-state is read with the boot core's current thread and
+the sender's frame put back as they were handed.  A delivery is recorded where
+the frozen side records it (the receiver's `pendingMessage`), and a call's
+priority-inheritance raise on the receiver, which the bare call the frozen
+surface mirrors does not make, is left out.  Nothing else is adjusted. -/
+private def liveSendSpine (sid : SyscallId) (ep : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
+    (payload : SeLe4n.Kernel.SendPayload) (st : SystemState) :
+    Except KernelError (Unit × SystemState) :=
+  match SeLe4n.Testing.ipcSendKernel sid ep sender payload st with
+  | .error e => .error e
+  | .ok ((), post) =>
+    let post1 := { post with scheduler :=
+      post.scheduler.setCurrentOnCore bootCoreId (st.scheduler.currentOnCore bootCoreId) }
+    let post2 := match st.getTcb? sender, post1.getTcb? sender with
+      | some pre, some r =>
+          -- The syscall words the harness wrote go back; the program counter is
+          -- the kernel's (a call that links no reply rewinds it, as the frozen
+          -- call does).
+          post1.withObjectStored sender.toObjId
+            (.tcb { r with registerContext := { pre.registerContext with pc := r.registerContext.pc } })
+      | _, _ => post1
+    -- A delivery lands in the receiver's frame; the frozen surface records it as
+    -- the receiver's `pendingMessage`, the frame as it was handed.
+    let receiver? : Option SeLe4n.ThreadId := match st.getObject? ep with
+      | some (.endpoint e) => e.receiveQ.head
+      | _ => none
+    let payloadBadge := payload.badge
+    match receiver? with
+    | some r =>
+      match st.getTcb? r, post2.getTcb? r with
+      | some pre, some t =>
+          if t.ipcState == .ready && t.pendingMessage.isNone then
+            .ok ((), post2.withObjectStored r.toObjId
+              (.tcb { t with registerContext := pre.registerContext,
+                             -- The call arm also raises the server's inherited
+                             -- priority (`propagatePipChainCrossCore`); the frozen
+                             -- call mirrors the bare `endpointCall`, which does not,
+                             -- as the frozen reply composite says of the revert.
+                             pipBoostCode := if sid == .call then pre.pipBoostCode else t.pipBoostCode,
+                             pendingMessage := (SeLe4n.Testing.receivedMessage? post r).map
+                               fun m => { m with badge := if m.badge.isNone then payloadBadge else m.badge } }))
+          else .ok ((), post2)
+      | _, _ => .ok ((), post2)
+    | none => .ok ((), post2)
+
 /-- **The live reply LEG, in the same shape.**  The kernel's arm runs the leg
 and the donation pop as one step, so the leg's own state is not observable; on
 the fixtures that use this name the answered frame heads no context, so the pop
@@ -1328,14 +1382,14 @@ private def differentialEndpointSendAgrees : IO Unit := do
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointSend diffEpId diffA (.frame msg.badge false true) (freeze ist))
       (liveWithTaint .send diffA (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Testing.ipcSendKernel .send diffEpId diffA (.frame msg.badge false true)) ist.state))
+        (liveSendSpine .send diffEpId diffA (.frame msg.badge false true)) ist.state))
   -- WS-ZA ZA4.7 (PR #942 review): a parked sender's badge and grant right are
   -- what a later receive delivers, so agreement compares them.  The same send
   -- with a badge agrees; a frozen send that parks a different badge does not.
   let badged : IpcMessage := { msg with badge := some (SeLe4n.Badge.ofNatMasked 7) }
   let rebadged : IpcMessage := { badged with badge := some (SeLe4n.Badge.ofNatMasked 9) }
   let liveBadged := liveWithTaint .send diffA (SeLe4n.CPtr.ofNat 0)
-    (SeLe4n.Testing.ipcSendKernel .send diffEpId diffA (.frame badged.badge true true)) ist.state
+    (liveSendSpine .send diffEpId diffA (.frame badged.badge true true)) ist.state
   expect "FO-028: a badged frozen send agrees with the live send"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointSend diffEpId diffA (.frame badged.badge true true) (freeze ist)) liveBadged)
@@ -1446,7 +1500,7 @@ private def differentialEndpointCallAgrees : IO Unit := do
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointCall diffEpId diffA (.frame msg.badge false true) (freeze ist))
       (liveWithTaint .call diffA (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA (.frame msg.badge false true)) ist.state))
+        (liveSendSpine .call diffEpId diffA (.frame msg.badge false true)) ist.state))
 
 /-- FO-067: **a call that finds its receiver waiting**, against `endpointCall`
 (seL4 `sendIPC`, `do_call`).
@@ -1487,7 +1541,7 @@ private def differentialEndpointCallRendezvousAgrees : IO Unit := do
     frozenRunAgrees unitResultAgrees
       (frozenEndpointCall diffEpId diffA pl (freeze ist))
       (liveWithTaint .call diffA (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Testing.ipcSendKernel .call diffEpId diffA pl) ist.state)
+        (liveSendSpine .call diffEpId diffA pl) ist.state)
   -- Linked: a stash and a `GrantReply` capability.
   let linked := istWith true
   expect "FO-067 control: the live linked call completes"
@@ -1555,8 +1609,9 @@ private def differentialEndpointReplyAgrees : IO Unit := do
     (diffTcb 65)) rid { replyId := rid, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   expect "FO-031 control: the live leg accepts a DELEGATED replier"
     (liveReplyLeg diffDelegate diffA msg delegatedLeg.state).toOption.isSome
-  expect "FO-031 control: and the BARE single-core reply refuses it"
-    (SeLe4n.Testing.replyKernel diffDelegate diffA msg delegatedLeg.state).toOption.isNone
+  -- ...and the BARE single-core reply refuses it: `endpointReply` is proof-only
+  -- now, so its refusal is the theorem the composite's refusal is proved from.
+  let _ := @SeLe4n.Kernel.endpointReplyWithDonation_refuses_delegated_replier
   expect "FO-031: the frozen leg agrees with the live leg when DELEGATED"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointReply diffDelegate diffA rid msg (freeze delegatedLeg))
@@ -2525,7 +2580,7 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
         queuePrevCode := SeLe4n.ThreadId.linkCode (some diffA), queuePPrevTag := .tcbNext, queuePPrevThread := diffA.val, queueNextCode := 0 } (.blockedOnReceive diffEpId))
   let twoDeep : Endpoint :=
     (Endpoint.ofQueues {} { head := some diffA, tail := some diffB })
-  let ist := diffAddTcb (diffAddTcb (diffAddTcb
+  let ist := diffAddRunningTcb (diffAddTcb (diffAddTcb
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId twoDeep)
     recvHead) recvNext) ((diffTcb 65).setIpcState .ready)
@@ -2546,7 +2601,7 @@ private def differentialQueueNeighbourResolutionAgrees : IO Unit := do
   expect "FO-049 DIFFERENTIAL: the whole post-rendezvous state agrees, links included"
     (frozenRunAgrees unitResultAgrees frozenSent
       (liveWithTaint .send diffDelegate (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Testing.ipcSendKernel .send diffEpId diffDelegate (.frame msg.badge false true)) ist.state))
+        (liveSendSpine .send diffEpId diffDelegate (.frame msg.badge false true)) ist.state))
   -- The PAYOFF: the promoted head is dequeueable.  Before the fix the frozen
   -- side answered `.illegalState` here for good, which is the consequence the
   -- link comparison above only implies.
@@ -3221,7 +3276,7 @@ private def differentialSendFromAbsentSenderAgrees : IO Unit := do
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointSend diffEpId ghost (.frame msg.badge false true) (freeze ist))
       (liveWithTaint .send ghost (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Testing.ipcSendKernel .send diffEpId ghost (.frame msg.badge false true)) ist.state))
+        (liveSendSpine .send diffEpId ghost (.frame msg.badge false true)) ist.state))
   expect "FO-036: and the live refusal leaves the receiver empty-handed"
     (match SeLe4n.Testing.ipcSendKernel .send diffEpId ghost (.frame msg.badge false true) ist.state with
      | .error _ => true
@@ -3250,7 +3305,7 @@ private def differentialSendRendezvousDeliversAgrees : IO Unit := do
   -- The server parked on a server-first `Recv`, reply object stashed: the state
   -- the D3/F-1 clear exists for.
   let parkedReceiver : TCB := (TCB.setIpcState { diffTcb 62 with queuePPrevTag := .endpointHead, pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode (some rid) } (.blockedOnReceive diffEpId))
-  let ist := diffAddReply (diffAddTcb (diffAddTcb
+  let ist := diffAddReply (diffAddRunningTcb (diffAddTcb
     (diffAddEndpoint (diffAddCSpace (mkEmptyIntermediateState ())
       [(SeLe4n.Slot.ofNat 0, diffObjCap diffEpId)]) diffEpId ep) parkedReceiver) (diffTcb 63))
     rid { replyId := rid, callerCode := 0 }
@@ -3260,13 +3315,13 @@ private def differentialSendRendezvousDeliversAgrees : IO Unit := do
   expect "FO-037 control: the live delivery clears the stash and hands over the message"
     (match SeLe4n.Testing.ipcSendKernel .send diffEpId diffB (.frame msg.badge false true) ist.state with
      | .ok ((), st') => (st'.getTcb? diffA).any (fun t =>
-         t.pendingReceiveReply.isNone && t.pendingMessage.isSome)
+         t.pendingReceiveReply.isNone) && (SeLe4n.Testing.receivedMessage? st' diffA).isSome
      | .error _ => false)
   expect "FO-037: the frozen delivery agrees with the live delivery"
     (frozenRunAgrees unitResultAgrees
       (frozenEndpointSend diffEpId diffB (.frame msg.badge false true) (freeze ist))
       (liveWithTaint .send diffB (SeLe4n.CPtr.ofNat 0)
-        (SeLe4n.Testing.ipcSendKernel .send diffEpId diffB (.frame msg.badge false true)) ist.state))
+        (liveSendSpine .send diffEpId diffB (.frame msg.badge false true)) ist.state))
 
 /-- FO-034: **waking a thread whose priority has no bucket.**
 

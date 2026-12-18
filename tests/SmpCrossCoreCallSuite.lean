@@ -419,7 +419,7 @@ private def runRendezvousChecks : IO Unit := do
       assertBool "no-stash rendezvous takes the caller off its core's run queue"
         (!st'.queuedOn bootCoreId callerTid)
       assertBool "no-stash rendezvous wakes the receiver holding the message"
-        ((st'.getTcb? recvRemoteTid).any (fun t => decide (t.ipcState = .ready) && t.pendingMessage.isSome))
+        (SeLe4n.Testing.receivedMessage? st' recvRemoteTid).isSome
   | none => assertBool "rendezvous setup (no-reply receiver) succeeded" false
   -- Second: a server that stashed a Reply object, called through a capability with
   -- neither `Grant` nor `GrantReply`: delivered, caller `Inactive`, the stash
@@ -433,8 +433,8 @@ private def runRendezvousChecks : IO Unit := do
         ((st'.getTcb? callerTid).any (fun t => decide (t.ipcState = .ready ∧
           t.threadState = .Inactive ∧ t.replyObject = none)))
       assertBool "no-grant call wakes the receiver holding the message, its stash dropped"
-        ((st'.getTcb? recvRemoteTid).any (fun t => decide (t.ipcState = .ready ∧
-          t.pendingReceiveReply = none) && t.pendingMessage.isSome))
+        ((st'.getTcb? recvRemoteTid).any (fun t => decide (t.pendingReceiveReply = none))
+          && (SeLe4n.Testing.receivedMessage? st' recvRemoteTid).isSome)
       assertBool "no-grant call links no caller into the reply object"
         ((st'.getReply? replyId).all (fun r => decide (r.caller = none)))
   | none => assertBool "rendezvous setup (no-grant call) succeeded" false

@@ -281,20 +281,32 @@ private def row_invalidRegister : KernelErrorRejection :=
     runScenario   := fun _ =>
       SeLe4n.Kernel.Architecture.RegisterDecode.validateRegBound ⟨32⟩ 32 }
 
-/-- Row: `endpointReply` rejects a reply exceeding maxMessageRegisters
-with `.ipcMessageTooLarge`. -/
-private def row_ipcMessageTooLarge : KernelErrorRejection :=
-  { syscall       := "endpointReply"
-    expectedError := .ipcMessageTooLarge
-    scenarioTag   := "AN11A.2.ipcMessageTooLarge.over_max"
-    scenarioDesc  := "SeLe4n.Testing.replyKernel rejects message whose register" ++
-                     " count exceeds maxMessageRegisters (120)"
+/-- Row: the kernel's send arm refuses a send whose flow the labelling context
+denies with `.flowDenied`, before it reads the queue.  (It replaced the
+`.ipcMessageTooLarge` row: no kernel entry can answer that error, since a
+message-info word's length is clamped to 120 when it is decoded, so the
+specification's guard against a longer message is proof-only.) -/
+private def row_flowDenied_send_secret_to_public : KernelErrorRejection :=
+  { syscall       := "sendOperandArmThenTaintR"
+    expectedError := .flowDenied
+    scenarioTag   := "AN11A.2.flowDenied.send_secret_to_public"
+    scenarioDesc  := "SeLe4n.Testing.ipcSendKernelUnder refuses a send from a" ++
+                     " high-confidentiality thread to a low endpoint"
     runScenario   := fun _ =>
-      let oversized : IpcMessage :=
-        { registers := Array.replicate (maxMessageRegisters + 1) (rv 0)
-          badge := none }
-      runUnit (SeLe4n.Testing.replyKernel (ThreadId.ofNat 1) (ThreadId.ofNat 2)
-        oversized (default : SystemState)) }
+      let senderId : ThreadId := ThreadId.ofNat 1
+      let endpointId : ObjId := ObjId.ofNat 140
+      let low : SeLe4n.Kernel.SecurityLabel := { confidentiality := .low, integrity := .untrusted }
+      let high : SeLe4n.Kernel.SecurityLabel := { confidentiality := .high, integrity := .trusted }
+      let ctx : SeLe4n.Kernel.LabelingContext :=
+        { objectLabels := SeLe4n.Kernel.LabelMap.const low
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize
+            fun n => if n = senderId.toNat then high else low
+          endpointLabels := SeLe4n.Kernel.LabelMap.const low }
+      let st : SystemState := { (default : SystemState) with
+        objects := ((default : SystemState).objects.insert endpointId (.endpoint {})).insert
+          senderId.toObjId (.tcb (mkTcb 1)) }
+      runUnit (SeLe4n.Testing.ipcSendKernelUnder ctx .send endpointId senderId
+        (.frame none false true) st) }
 
 /-- Row: `syscallEntryChecked`, under the harness deployment labeling the
 guard admits, rejects an empty current-thread slot on the executing core with
@@ -494,8 +506,8 @@ private def row_invalidCapability_send_to_nonEndpoint : KernelErrorRejection :=
       let endpointId : ObjId := ObjId.ofNat 140
       let stuff : Notification := { state := .idle }
       let st : SystemState := { (default : SystemState) with
-        objects := (default : SystemState).objects.insert endpointId
-          (.notification stuff) }
+        objects := ((default : SystemState).objects.insert endpointId
+          (.notification stuff)).insert (ThreadId.ofNat 1).toObjId (.tcb (mkTcb 1)) }
       runUnit (SeLe4n.Testing.ipcSendKernel .send endpointId (ThreadId.ofNat 1)
         (.frame none false true) st) }
 
@@ -926,7 +938,7 @@ def errorMatrix : List KernelErrorRejection :=
     row_invalidMessageInfo,
     row_rangeError_period_over_max,
     row_invalidRegister,
-    row_ipcMessageTooLarge,
+    row_flowDenied_send_secret_to_public,
     row_illegalState_no_current,
     row_policyDenied_insecure_default,
     row_nullCapability_mint,

@@ -549,12 +549,9 @@ private def runIpcPayloadBoundsNegativeChecks : IO Unit := do
       throw <| IO.userError "a message-info word decoded more than three extra caps"
   | none => IO.println "negative check passed [a message-info word names at most three extra caps]"
 
-  -- endpointReply rejects oversized registers
-  expectErr "SeLe4n.Testing.replyKernel rejects oversized registers"
-    (SeLe4n.Testing.replyKernel (SeLe4n.ThreadId.ofNat 1)
-      (SeLe4n.ThreadId.ofNat 2)
-      { registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none } baseState)
-    .ipcMessageTooLarge
+  -- No reply reaches the kernel's arm with more than 120 registers: the
+  -- clamp above is where an oversized message ends, and the specification's
+  -- `.ipcMessageTooLarge` guard is proof-only.
 
   -- The kernel's reply reads its message length clamped to 120, as seL4 does
   -- (`regMessageLength`), so no oversized reply reaches the reply leg.

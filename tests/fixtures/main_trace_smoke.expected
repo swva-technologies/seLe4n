@@ -62,7 +62,6 @@
 [IMB-004] H12d oversized caps rejected: true
 [IMB-008] H12d boundary message accepted: true
 [IMB-009] H12d call oversized clamped to 120: true
-[IMB-012] H12d reply oversized rejected: true
 [DDT-002] H12f dequeue-on-dispatch current: some 1
 [DDT-003] H12f dispatched thread absent from runQueue: true
 [DDT-004] H12f non-dispatched thread in runQueue: true

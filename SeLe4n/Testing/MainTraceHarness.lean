@@ -470,7 +470,7 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
   let dualEp : KernelObject := .endpoint (Endpoint.ofQueues {} {})
   let stDual : SystemState := st1.withObjectStored dualEpId dualEp
   match SeLe4n.Testing.ipcSendKernel .send dualEpId ⟨1⟩ (.frame none false true) stDual with
-  | .error err => IO.println s!"[CIC-006] SeLe4n.Testing.ipcSendKernel .send error: {reprStr err}"
+  | .error err => IO.println s!"[CIC-006] endpointSendDual error: {reprStr err}"
   | .ok (_, stSent) =>
       match stSent.getEndpoint? dualEpId with
       | some ep =>
@@ -488,19 +488,25 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
   -- its reply.  This trace takes the recorded-server path, with the replier
   -- named explicitly.
   let replyTarget : SeLe4n.ThreadId := ⟨1⟩
-  let replierTid : SeLe4n.ThreadId := ⟨2⟩
+  let replierTid : SeLe4n.ThreadId := ⟨12⟩
+  -- The reply's authority is a reply capability: the target is linked to a Reply
+  -- object naming it back, which the replier's capability names.
+  let cicReplyId : SeLe4n.ReplyId := ⟨9010⟩
   let replyTcb : KernelObject := .tcb (TCB.setIpcState {
     tid := replyTarget, priority := ⟨100⟩, domain := ⟨0⟩,
-    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
+    spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
+    replyObjectCode := SeLe4n.ReplyId.linkCode (some cicReplyId)
     } (.blockedOnReply demoEndpoint (some replierTid)))
   let stReply : SystemState :=
-    (st1.runRemoveOnCore bootCoreId replyTarget).withObjectStored replyTarget.toObjId replyTcb
+    ((st1.runRemoveOnCore bootCoreId replyTarget).withObjectStored replyTarget.toObjId replyTcb)
+      |>.withObjectStored cicReplyId.toObjId
+        (.reply { replyId := cicReplyId, callerCode := SeLe4n.ThreadId.linkCode (some replyTarget) })
   -- WS-H1/M-02: endpointReply now requires a replier that matches replyTarget.
   match SeLe4n.Testing.replyKernel replierTid replyTarget .empty stReply with
-  | .error err => IO.println s!"[CIC-009] SeLe4n.Testing.replyKernel error: {reprStr err}"
+  | .error err => IO.println s!"[CIC-009] endpointReply error: {reprStr err}"
   | .ok (_, stReplied) =>
       let unblocked := (stReplied.runQueueWalk bootCoreId).any (· == replyTarget)
-      IO.println s!"[CIC-010] SeLe4n.Testing.replyKernel unblocked target: {unblocked}"
+      IO.println s!"[CIC-010] endpointReply unblocked target: {unblocked}"
 
 -- ============================================================================
 -- WS-E6: Model completeness trace scenarios
@@ -746,7 +752,15 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
                   match SeLe4n.Testing.receiveTaking epId serverId (some h1ReplyId) stBlocked2 with
                   | .error _ => IO.println "[IMT-023] H1 unauthorized setup skipped"
                   | .ok (_, stForAuth) =>
-                      match SeLe4n.Testing.replyKernel unauthorizedId callerId h1ReplyMsg stForAuth with
+                      -- A thread holding no capability to the caller's reply
+                      -- object: the one it presents names a reply nothing links.
+                      let stUnauth := match stForAuth.getTcb? callerId with
+                        | some t => stForAuth.withObjectStored unauthorizedId.toObjId
+                            (.tcb { tid := unauthorizedId, priority := t.priority, domain := t.domain,
+                                    spaceCells := t.spaceCells, ipcBuffer := t.ipcBuffer })
+                        | none => stForAuth
+                      match SeLe4n.Testing.replyWithCapAsCurrent unauthorizedId ⟨9011⟩ h1ReplyMsg false
+                          SeLe4n.Kernel.Concurrency.bootCoreId stUnauth with
                       | .error .replyCapInvalid =>
                           IO.println s!"[IMT-024] H1 unauthorized reply rejected: true"
                       | .error err =>
@@ -819,16 +833,9 @@ private def runIpcMessageBoundsTrace (counter : IO.Ref Nat) (st1 : SystemState) 
     | none => IpcMessage.empty
   IO.println s!"[IMB-009] H12d call oversized clamped to 120: {decide (callMsg.registers.size ≤ maxMessageRegisters) && callMsg.registers.size != 0}"
 
-  -- H12d-05: endpointReply with oversized message should be rejected
-  let oversizedRegs : IpcMessage := {
-    registers := Array.mk (List.replicate 121 ⟨0⟩), badge := none }
-  match SeLe4n.Testing.replyKernel senderId ⟨12⟩ oversizedRegs st1 with
-  | .error .ipcMessageTooLarge =>
-      IO.println s!"[IMB-012] H12d reply oversized rejected: true"
-  | .error err =>
-      IO.println s!"[IMB-013] H12d reply oversized unexpected error: {reprStr err}"
-  | .ok _ =>
-      IO.println s!"[IMB-014] H12d reply oversized rejected: false"
+  -- H12d-05: a reply's words are read through the same message-info decode, so
+  -- IMB-001's clamp is where an oversized reply ends; the specification's
+  -- `.ipcMessageTooLarge` guard on `endpointReply` is proof-only.
   checkInvariants counter "post-ipc-message-bounds" st1
 
 -- ============================================================================

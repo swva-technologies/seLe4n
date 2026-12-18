@@ -648,6 +648,11 @@ def runInformationFlowChecks : IO Unit := do
   let publicEndpointState :=
     (BootstrapBuilder.empty
       |>.withObject ⟨10⟩ (.endpoint {})
+      -- The sender is a thread: the kernel's arm reads its frame.
+      |>.withObject (⟨1⟩ : SeLe4n.ThreadId).toObjId (.tcb
+          { tid := ⟨1⟩, priority := ⟨1⟩, domain := ⟨0⟩,
+            spaceCells := SeLe4n.Model.TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel,
+            ipcBuffer := (SeLe4n.VAddr.ofNat 0) })
       |>.withRunnable []
       |>.withCurrent (some ⟨1⟩)
       |>.buildChecked)

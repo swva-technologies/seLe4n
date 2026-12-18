@@ -1811,8 +1811,15 @@ private def stCallBlockedStale? : Option SystemState :=
       |>.withObject bystanderTid.toObjId (.tcb (mkTcb 712 20 none))
       |>.withRunnable [victimTid, bystanderTid]
       |>.build)
+  -- The harness issues the call by writing its syscall words into the victim's
+  -- frame; the recognisable window is put back once it blocks, so the checks
+  -- read known words rather than the ones the harness wrote.
   match SeLe4n.Testing.ipcSendAsCurrent .call epId victimTid (.frame none false true) bootCoreId base with
-  | (st, .ok none) => some st
+  | (st, .ok none) =>
+      match st.getTcb? victimTid with
+      | some t => some (st.withObjectStored victimTid.toObjId
+          (.tcb { t with registerContext := { staleRequestRegs with pc := t.registerContext.pc } }))
+      | none => none
   | _ => none
 
 /-- The notification-blocked scenario, likewise. -/

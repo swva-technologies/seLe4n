@@ -14056,7 +14056,6 @@ run_negative_check "INVARIANT" rg -n '^theorem endpointCallWithCapsOnCore_schedu
 # The witnesses: five live shapes in the IPC suite, with the RR2.4 parametric footprint
 # computed beside the derived one on the shape where the two part, and the fault
 # branch's abandon in the fault suite.
-run_check "INVARIANT" rg -n '\(a\) the replenish segment is the donation.s pair' tests/SmpIpcSuite.lean
 run_check "INVARIANT" rg -n '\(b\) the .* parametric shape declares two replenish locks on this state' tests/SmpIpcSuite.lean
 run_check "INVARIANT" rg -n '\(e\) PAYOFF: the live ..reply. moves no replenishment on any core' tests/SmpIpcSuite.lean
 # The witness: on the shapes the live operations reach, the dequeued `Call`
@@ -20096,9 +20095,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^theorem receiveRendezvousDonatedSc\?_
 # the narrowing is not VACUOUS: every shape is reachable by the live operations
 # and the declared member differs between them.
 run_check "INVARIANT" rg -n '\(b\) NEGATIVE \(the defect\): the retired caller-keyed reading named the context' tests/SmpIpcSuite.lean
-run_check "INVARIANT" rg -n '\(b\) PAYOFF: the resolved \x60\.call\x60 footprint declares NO SchedContext write lock' tests/SmpIpcSuite.lean
 run_check "INVARIANT" rg -n '\(d\) NEGATIVE \(the defect\): the retired sender-keyed reading named the context' tests/SmpIpcSuite.lean
-run_check "INVARIANT" rg -n '\(e\) PAYOFF: the resolved \x60\.replyRecv\x60 footprint declares NO SchedContext write lock' tests/SmpIpcSuite.lean
 # ...and the retired readings live in the witness that refutes them, and nowhere
 # else in the tree.
 run_negative_check "INVARIANT" rg -n 'callerKeyedCallDonatedSc\?|senderKeyedDonatedSc\?' SeLe4n

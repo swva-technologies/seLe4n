@@ -766,7 +766,9 @@ def invokeCapThroughEntry (ctx : SeLe4n.Kernel.LabelingContext) (decoded : Sysca
 `tid` made current on `core` with its registers set to issue `decoded`
 (`withCurrentOnCore`, `withDecodedRegisters`), then the arm the entry runs once
 its operand capability and extra capabilities have looked up
-(`replyOperandArmThenTaintR` for a reply, `invocationOperandArmR` for an object
+(`replyOperandArmThenTaintR` for a reply, `sendOperandArmThenTaintR` and
+`callOperandArmThenTaintR` for a send or call, `transferringOperandArmThenTaintR`
+for one carrying extra capabilities, `invocationOperandArmR` for an object
 invocation), handed `cap`.  These are the arms of a message its registers hold
 (at most four words); a longer message goes through the entry
 (`invokeCapThroughEntry`), which routes it.  The suites call it where a fixture
@@ -784,6 +786,16 @@ def invokeWithCapAsCurrent (ctx : SeLe4n.Kernel.LabelingContext) (decoded : Sysc
         SeLe4n.Kernel.replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf
           decoded.msgInfo.length decoded.msgInfo.extraCaps decoded.msgInfo.label tid core
           (SeLe4n.Kernel.syscallRequiredRight .reply)
+      else if (decoded.syscallId == .send || decoded.syscallId == .call) &&
+          decoded.msgInfo.extraCaps != 0 then
+        SeLe4n.Kernel.transferringOperandArmThenTaintR ctx decoded.syscallId rf
+          decoded.msgInfo.length tid core (SeLe4n.Kernel.syscallRequiredRight decoded.syscallId)
+      else if decoded.syscallId == .send then
+        SeLe4n.Kernel.sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf
+          decoded.msgInfo.length tid core (SeLe4n.Kernel.syscallRequiredRight .send)
+      else if decoded.syscallId == .call then
+        SeLe4n.Kernel.callOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf
+          decoded.msgInfo.length tid core (SeLe4n.Kernel.syscallRequiredRight .call)
       else
         SeLe4n.Kernel.invocationOperandArmR ctx decoded.syscallId decoded.capAddr
           (SeLe4n.Kernel.routedExtraCapCount decoded.syscallId rf) rf tid core
@@ -889,10 +901,11 @@ def ipcSendAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId
   let cap : Capability :=
     { target := .object ep, rights := AccessRightSet.ofList rights,
       badgeWord := payload.badge.getD SeLe4n.Badge.zero, badged := payload.badge.isSome }
+  -- Dispatched first: the thread running on `core` is off that core's run queue.
   let run (s : SystemState) :=
     invokeWithCapAsCurrent ctx
       { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := info, syscallId := sid, msgRegs := words }
-      tid core cap s
+      tid core cap (SeLe4n.Kernel.removeRunnableOnCore s tid core)
   match run st with
   | .error e => (st, .error e)
   | .ok ((), s) =>

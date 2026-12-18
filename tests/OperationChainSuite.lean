@@ -1894,13 +1894,9 @@ private def chain14IpcBadgeAndCapTransfer : IO Unit := do
      | some pa => (SeLe4n.Testing.pendingWrites st2).contains (.storeUserWord pa unwrapBadge.word)
      | none => false)
 
-  -- Verify: receiver's TCB has pending message with badge 0xCAFE
-  let badgeCheck := match st2.objects[receiver.toObjId]? with
-    | some (.tcb tcb) =>
-        match tcb.pendingMessage with
-        | some recvMsg => recvMsg.badge == some badgeVal
-        | none => false
-    | _ => false
+  -- Verify: the receiver's frame carries badge 0xCAFE
+  let badgeCheck := (SeLe4n.Testing.receivedMessage? st2 receiver).any
+    (fun recvMsg => recvMsg.badge == some badgeVal)
   expect "chain14: receiver got badge 0xCAFE" badgeCheck
 
   -- Verify: only the receive slot is filled, with the notification cap.
@@ -1912,12 +1908,8 @@ private def chain14IpcBadgeAndCapTransfer : IO Unit := do
   expect "chain14: the receive slot holds the notification cap; nothing else installed" recvCnodeCheck
 
   -- Verify: register payload also came through
-  let regCheck := match st2.objects[receiver.toObjId]? with
-    | some (.tcb tcb) =>
-        match tcb.pendingMessage with
-        | some recvMsg => recvMsg.registers == #[⟨77⟩]
-        | none => false
-    | _ => false
+  let regCheck := (SeLe4n.Testing.receivedMessage? st2 receiver).any
+    (fun recvMsg => recvMsg.registers == #[⟨77⟩])
   expect "chain14: receiver got register payload" regCheck
 
   assertInvariants "chain14: IPC badge + cap transfer combined" st2

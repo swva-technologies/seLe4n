@@ -3029,7 +3029,7 @@ private def sd053_serverFirstLink : IO Unit := do
             decide (t.ipcState = .ready) && t.threadState == .Inactive && t.replyObject.isNone))
           "a server-first Call with no stashed reply object leaves the caller Inactive, linked to no reply"
         expect "sd053d_server_receives_message"
-          ((stCalled.getTcb? server).any (fun t => decide (t.ipcState = .ready) && t.pendingMessage.isSome))
+          (SeLe4n.Testing.receivedMessage? stCalled server).isSome
           "the server is woken holding the call's message"
     | .error _ => failLine "sd053d" "server-first Call without a reply object completes as seL4's sendIPC"
   -- (e) PR #822 review: a plain `Send` that wakes a server-first receiver clears the

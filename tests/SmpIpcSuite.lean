@@ -476,7 +476,7 @@ private def runTwoThreadRoundTripChecks : IO Unit := do
        | none => false)
     assertBool "call delivers the request payload to server B (.ready)"
       (ipcStateIs rt.afterCallA serverB .ready
-        && pendingMessageIs rt.afterCallA serverB (some callMsgA))
+        && receivedIs rt.afterCallA serverB callMsgA)
     assertBool "call enqueues the woken server on core 1 (its home core)"
       ((rt.afterCallA.queuedOn c1 serverB))
     -- The caller blocks awaiting the reply, descheduled from its own core.
@@ -553,8 +553,8 @@ private def runFourThreadRendezvousChecks : IO Unit := do
       (receivedIs rt.afterSgiC clientA replyMsgB
         && receivedIs rt.afterSgiC clientC replyMsgD)
     assertBool "payload isolation: B held A's request, D held C's request"
-      (pendingMessageIs rt.afterCallC serverB (some callMsgA)
-        && pendingMessageIs rt.afterCallC serverD (some callMsgC))
+      (receivedIs rt.afterCallC serverB callMsgA
+        && receivedIs rt.afterCallC serverD callMsgC)
     -- All four threads reach their expected terminal states.
     assertBool "terminal states: both clients .ready, both servers .ready"
       (ipcStateIs rt.afterSgiC clientA .ready && ipcStateIs rt.afterSgiC serverB .ready
@@ -745,7 +745,7 @@ private def runErrorPathChecks : IO Unit := do
     assertBool "a Call rendezvous with a no-stash server leaves the caller Inactive, linked to no reply"
       ((stC.getTcb? clientA).any fun t => decide (t.threadState = .Inactive ∧ t.replyObject = none))
     assertBool "a Call rendezvous with a no-stash server wakes the server holding the message"
-      ((stC.getTcb? serverB).any fun t => decide (t.ipcState = .ready) && t.pendingMessage.isSome)
+      (SeLe4n.Testing.receivedMessage? stC serverB).isSome
 
 -- ============================================================================
 -- §3.7 2PL lock-set discipline on the live pipeline states
