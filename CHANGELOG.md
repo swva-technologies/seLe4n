@@ -1,3 +1,56 @@
+## v0.37.169 — The suites drive the compiled kernel; the IPC specifications are proof-only (WS-SX SX53.3)
+
+No test reaches the kernel through a specification function any more. Every
+suite and the main trace issue send, call, receive and reply through the arms
+the kernel's routed entry runs, and the specifications they used to call are
+`noncomputable` (proof-only).
+
+- **Reply.** Suites reply through `SeLe4n.Testing.replyArmAsCurrent[Under]`,
+  which issues the reply with a capability to the caller's reply object and
+  reads the reschedule it raises from the per-core flags. Messages past four
+  words go through the entry with the capability in the replier's CSpace.
+- **Send, call, receive.** `invokeWithCapAsCurrent` routed a send or a call
+  through the object-invocation arm, which answers `illegalState` for them; it
+  now runs the send, call or transferring arm. New helpers:
+  `ipcSendAsCurrent[Under]`, `ipcCallDispatchAsCurrent[Under]`,
+  `ipcSendKernel`, `faultDeliverCompiled`, `capTransferCompiled`,
+  `receivedCapInfo`, `receivedMessage?`. Deliveries are read from the
+  receiver's frame, and every sending thread has a TCB (the arm reads its
+  frame).
+- **Rows restated against the kernel.** These rows checked behaviour that only
+  the specification had:
+  - A reply to a target that does not exist, or one whose flow is denied,
+    answers `replyCapInvalid`, because the reply capability is the authority.
+  - The leg's state between the reply and the donation pop cannot be observed.
+  - `ipcMessageTooLarge` cannot come out of any kernel entry, because decoding
+    clamps a message length to 120. The error matrix's row for it becomes a
+    `flowDenied` send row (still 43 rows), and the main trace drops IMB-012.
+  - FrozenOps compares the live send and call through `liveSendSpine`, leaving
+    out the call's priority-inheritance raise, as for the bare call that the
+    frozen surface mirrors.
+- **Footprints are tested on the live kernel.** The specification footprint
+  and lock-set samples are now `#check` citations of the theorems that cover
+  every state. `SmpIpcSuite` runs the compiled send, call, receive and reply
+  arms in eight scenarios (blocking, rendezvous, reply link, reply, receive
+  taking a sender or a caller). For each it diffs the object store and fails
+  if any changed object is not a write the operation's lock-set resolver
+  declares. A control case must catch a call's write to the caller under the
+  receive's footprint. The four IPC resolvers stay computable for this check.
+- **Deleted:** the unused reference call driver `EndpointCallEntry.lean`,
+  `SyscallLockOperands.ofReplyTarget`, `VSpaceRoot.withoutTableSlot`,
+  `LockSetSuite`'s runtime union checks (the `decide` examples state them),
+  and the `Repr`/`DecidableEq` derivations on the capability-transfer results.
+
+Fixtures:
+- `main_trace_smoke` drops IMB-012, the oversized-message refusal that no
+  entry can produce.
+- `smp_fine_lock_contention` drops the send footprint sample, which is now a
+  theorem citation.
+
+Pins: compiled reach unreached 2,580 → 2,566, classTwoOnly 1,446 → 1,338.
+`instReprTaintFlowEdge.repr` moves from unreached to classTwoOnly: only the
+harness prints it. Census and state holds are unchanged.
+
 ## v0.37.168 — The reply arms check first; the reply-receive's signal branch is written (WS-SX SX53.3)
 
 No compiled path runs the specification's reply transfer

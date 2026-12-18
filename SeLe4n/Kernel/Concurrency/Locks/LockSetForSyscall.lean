@@ -213,15 +213,6 @@ noncomputable def SyscallLockOperands.ofObjectTarget (caller : ThreadId) (target
     (payload : Option SendPayload := none) : SyscallLockOperands :=
   { caller := caller, targetObject := some target, payload := payload }
 
-/-- **WS-RR RR7.11**: the operands of a reply-shaped syscall.
-
-`.reply` names a reply object and nothing else; `.replyRecv` names one *and* the
-endpoint it receives on next, which is why the endpoint is an argument here
-rather than a second constructor. -/
-noncomputable def SyscallLockOperands.ofReplyTarget (caller : ThreadId) (reply : ReplyId)
-    (endpoint : Option ObjId := none) : SyscallLockOperands :=
-  { caller := caller, targetObject := endpoint, targetReply := some reply }
-
 /-- **The notification bound to `receiver`**, if any (`TCB.boundNotification`). -/
 noncomputable def receiverBoundNotification? (st : SystemState) (receiver : ThreadId) : Option ObjId :=
   (st.getTcb? receiver).bind (·.boundNotification)
