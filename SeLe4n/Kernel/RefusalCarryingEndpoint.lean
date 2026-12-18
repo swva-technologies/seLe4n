@@ -3236,17 +3236,20 @@ between writes. -/
 @[noinline] def replyHeldInPlaceWrite (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len label : Nat) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge) (badged grant : Bool)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (ct : TCB) (st : SystemState) :
+    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (st : SystemState) :
     SystemState :=
-  if !ct.faultWords.isFault then
-    if replyRecvCallTakeReplyInert st tid c grant then
-      replyRendezvousDelivered st c server rid layout rf len badgeWord badged executingCore
-    else performReplyCapsOfReplier st c server rid layout rf len badgeWord badged executingCore
-      tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
-  else
-    performFaultReplyAnswer st c server rid executingCore ct.faultKind label ct.faultIp
-      ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-      ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size)
+  match st.getTcb? c with
+  | some ct =>
+      if !ct.faultWords.isFault then
+        if replyRecvCallTakeReplyInert st tid c grant then
+          replyRendezvousDelivered st c server rid layout rf len badgeWord badged executingCore
+        else performReplyCapsOfReplier st c server rid layout rf len badgeWord badged executingCore
+          tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+      else
+        performFaultReplyAnswer st c server rid executingCore ct.faultKind label ct.faultIp
+          ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+          ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size)
+  | none => st
 
 /-- **The reply arm's writes on a popped reply, its caller's server recorded**:
 the fault answer, the message alone, or the transfer and the message
@@ -3255,16 +3258,19 @@ the fault answer, the message alone, or the transfer and the message
 @[noinline] def replyHeldPopWrite (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len label : Nat) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge) (badged grant : Bool)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (ct : TCB) (keep : Bool)
+    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (keep : Bool)
     (st : SystemState) : SystemState :=
-  if ct.faultWords.isFault then
-    performFaultReplyPopAnswer st c server rid executingCore ct.faultKind label ct.faultIp
-      ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-      ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size) keep
-  else if replyRecvCallTakeReplyInert st tid c grant then
-    performReplyPopDelivered st c server rid layout rf len badgeWord badged executingCore keep
-  else performReplyPopCapsOfReplier st c server rid layout rf len badgeWord badged executingCore
-    tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
+  match st.getTcb? c with
+  | some ct =>
+      if ct.faultWords.isFault then
+        performFaultReplyPopAnswer st c server rid executingCore ct.faultKind label ct.faultIp
+          ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+          ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size) keep
+      else if replyRecvCallTakeReplyInert st tid c grant then
+        performReplyPopDelivered st c server rid layout rf len badgeWord badged executingCore keep
+      else performReplyPopCapsOfReplier st c server rid layout rf len badgeWord badged executingCore
+        tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
+  | none => st
 
 /-- **The reply arm's writes on a popped reply, its caller recording no
 server** (`performFaultReplyPopUnheldAnswer`, `performReplyPopUnheldDelivered`,
@@ -3272,16 +3278,19 @@ server** (`performFaultReplyPopUnheldAnswer`, `performReplyPopUnheldDelivered`,
 @[noinline] def replyUnheldPopWrite (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len label : Nat) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge) (badged grant : Bool)
-    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (ct : TCB) (keep : Bool) (st : SystemState) :
+    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (keep : Bool) (st : SystemState) :
     SystemState :=
-  if ct.faultWords.isFault then
-    performFaultReplyPopUnheldAnswer st c rid executingCore ct.faultKind label ct.faultIp
-      ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-      ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size) keep
-  else if replyRecvCallTakeReplyInert st tid c grant then
-    performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged executingCore keep
-  else performReplyPopUnheldCapsOfReplier st c rid layout rf len badgeWord badged executingCore
-    tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
+  match st.getTcb? c with
+  | some ct =>
+      if ct.faultWords.isFault then
+        performFaultReplyPopUnheldAnswer st c rid executingCore ct.faultKind label ct.faultIp
+          ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+          ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size) keep
+      else if replyRecvCallTakeReplyInert st tid c grant then
+        performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged executingCore keep
+      else performReplyPopUnheldCapsOfReplier st c rid layout rf len badgeWord badged executingCore
+        tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
+  | none => st
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -3327,12 +3336,12 @@ object, its badge and whether it grants. -/
                             securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
                             !server.isReserved && replyWakesAnyInPlace st c rid then
                           .ok ((), replyHeldInPlaceWrite layout rf len label tid executingCore
-                            badgeWord badged grant c server rid ct st)
+                            badgeWord badged grant c server rid st)
                         else if replyPopRefusalCode st rid c != 0 then
                           .error (popRefusalError (replyPopRefusalCode st rid c), st)
                         else
                           .ok ((), replyHeldPopWrite layout rf len label tid executingCore
-                            badgeWord badged grant c server rid ct keep st)
+                            badgeWord badged grant c server rid keep st)
                     | none =>
                         .error ((if c.isReserved then .objectNotFound else .illegalState), st)
                 | .blockedOnReply _ none =>
@@ -3342,7 +3351,7 @@ object, its badge and whether it grants. -/
                           .error (popRefusalError (replyPopRefusalCode st rid c), st)
                         else
                           .ok ((), replyUnheldPopWrite layout rf len label tid executingCore
-                            badgeWord badged grant c rid ct keep st)
+                            badgeWord badged grant c rid keep st)
                     | none =>
                         .error ((if c.isReserved then .objectNotFound else .illegalState), st)
                 | _ =>
@@ -4743,17 +4752,20 @@ caller recording no server (`performReplyPopUnheldCapsDeliveredLong`). -/
 (`replyArmLongRefusalCode`) reads none of what only chooses between writes. -/
 @[noinline] def replyHeldInPlaceWriteLong (rf : SeLe4n.RegisterFile) (len label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge)
-    (badged grant : Bool) (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (ct : TCB)
+    (badged grant : Bool) (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (st : SystemState) : SystemState :=
-  if ct.faultWords.isFault then
-    performFaultReplyAnswerLong st c server rid executingCore ct.faultKind label ct.faultIp
-      ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-      ct.faultX6 ct.faultX7 tid rf len
-  else if replyRecvCallTakeReplyInert st tid c grant then
-    performReplyDeliveredLong st c server rid rf len tid badgeWord badged executingCore
-  else
-    performReplyCapsLongOfReplier st c server rid rf len tid badgeWord badged executingCore
-      ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+  match st.getTcb? c with
+  | some ct =>
+      if ct.faultWords.isFault then
+        performFaultReplyAnswerLong st c server rid executingCore ct.faultKind label ct.faultIp
+          ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+          ct.faultX6 ct.faultX7 tid rf len
+      else if replyRecvCallTakeReplyInert st tid c grant then
+        performReplyDeliveredLong st c server rid rf len tid badgeWord badged executingCore
+      else
+        performReplyCapsLongOfReplier st c server rid rf len tid badgeWord badged executingCore
+          ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+  | none => st
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -4797,7 +4809,7 @@ its words. -/
                             else .invalidArgument 0), st) else
                         if replyWakesAnyInPlace st c rid then
                           .ok ((), replyHeldInPlaceWriteLong rf len label tid executingCore
-                            badgeWord badged grant c server rid ct st)
+                            badgeWord badged grant c server rid st)
                         else if replyPopRefusalCode st rid c != 0 then
                           .error (popRefusalError (replyPopRefusalCode st rid c), st)
                         else if ct.faultWords.isFault then
