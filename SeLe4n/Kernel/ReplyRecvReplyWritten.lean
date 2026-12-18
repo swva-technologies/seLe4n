@@ -332,6 +332,9 @@ theorem replyRecvTail_faultUnheld (st : SystemState) (c : SeLe4n.ThreadId)
 
 /-! ## The step, written -/
 
+-- Its own compiled copy is never run (every caller inlines it), so it
+-- extracts no boot-time constants into the image.
+set_option compiler.extract_closed false in
 /-- **The reply-receive's reply leg transfers no capability, decided in place**:
 the reply capability lacks the grant right, or the replier `tid`'s frame names
 no extra capability, or the answered caller `c` has no IPC buffer the kernel may
@@ -395,6 +398,9 @@ caller's words read before the writes, so its TCB is not held across them. -/
     | _ => st
   | none => st
 
+-- Its own compiled copy is never run (every caller inlines it), so it
+-- extracts no boot-time constants into the image.
+set_option compiler.extract_closed false in
 /-- **The reply-receive's reply step, checks first, in continuation form**: the
 reply leg's refusals on the entry state (a caller that is reserved or has no
 TCB, one not blocked on a reply, one holding no reply object), then the pop's

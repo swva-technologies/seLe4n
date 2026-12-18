@@ -238,10 +238,13 @@ DECLARED_TAINT_CONSUMERS = {
     # compiled form (`replyRecvAfterReplyRunR`, proven the specification's by
     # `replyRecvAfterReplyRunR_eq`) and a refusal's taint, the receive leg's
     # step then the reply leg's (`replyRecvAfterReplyRefusalTaint`).  Its body
-    # is the route over a receive leg (`replyRecvAfterReplyRunWith`), lowered
-    # once over the specified leg and once over the compiled one.
+    # is the route over a receive leg (`replyRecvAfterReplyRunWith`).  The
+    # compiled route runs its written form (`replyRecvAfterReplyRunW`, proven
+    # the specification's by `replyRecvAfterReplyRunW_eq`), whose reply step
+    # is written and whose receive leg is taken at the pop's code.
     "SeLe4n.Kernel.replyRecvAfterReplyRunR",
     "SeLe4n.Kernel.replyRecvAfterReplyRunWith",
+    "SeLe4n.Kernel.replyRecvAfterReplyRunW",
     "SeLe4n.Kernel.replyRecvAfterReplyRefusalTaint",
     # WS-SX SX38: the after-reply route with its reply leg in place, its taint
     # steps on words captured before the reply, proven the compiled form's
