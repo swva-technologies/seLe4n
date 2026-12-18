@@ -4925,6 +4925,18 @@ private def runLiveFootprintChecks : IO Unit := do
       (lockSet_endpointReceiveOnCore stCalling epAB serverB cnRoot (some replyB)) stCalling
       ((okPair (recvRead epAB serverB (some replyB) c1 stCalling)).map (·.1))
   | _, _ => assertBool "live footprint setup: client A blocks sending and calling" false
+  -- CONTROL for the refusal reading: an arm that wrote before refusing is not
+  -- read back as the caller's pre-state, so an unchanged-state check sees the write.
+  match okPair (ipcSendAsCurrent .send epAB clientA sendPl c0 stFourCore) with
+  | some (stWrote, _) =>
+    assertBool "CONTROL: a refusal state that differs from the arm's input is kept"
+      ((SeLe4n.Testing.refusalStateFor stFourCore stFourCore stWrote).objects.toList
+        == stWrote.objects.toList
+       && !SeLe4n.Testing.refusalWroteNothing stFourCore stWrote)
+    assertBool "...and one that equals it reads back as the caller's pre-state"
+      ((SeLe4n.Testing.refusalStateFor stWrote stFourCore stFourCore).objects.toList
+        == stWrote.objects.toList)
+  | none => assertBool "refusal control setup: client A blocks sending" false
 
 def runSmpIpcChecks : IO Unit := do
   IO.println "WS-SM SM6.F.1 — Aggregate SMP cross-core IPC suite (4 threads / 4 cores)"

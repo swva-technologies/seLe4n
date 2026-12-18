@@ -773,12 +773,13 @@ invocation), handed `cap`.  These are the arms of a message its registers hold
 (at most four words); a longer message goes through the entry
 (`invokeCapThroughEntry`), which routes it.  The suites call it where a fixture
 names the capability rather than placing it in the caller's CSpace. -/
-def invokeWithCapAsCurrent (ctx : SeLe4n.Kernel.LabelingContext) (decoded : SyscallDecodeResult)
-    (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId) (cap : Capability)
-    (st : SystemState) : Except KernelError (Unit × SystemState) :=
+def invokeWithCapAsCurrentRefusing (ctx : SeLe4n.Kernel.LabelingContext)
+    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (cap : Capability) (st : SystemState) :
+    SystemState × Except (KernelError × SystemState) (Unit × SystemState) :=
   let st1 := withDecodedRegisters (withCurrentOnCore st core tid) tid decoded
   match st1.getTcb? tid with
-  | none => .error .objectNotFound
+  | none => (st1, .error (.objectNotFound, st1))
   | some tcb =>
     let rf := tcb.registerContext
     let arm : Option Capability → RefusalCarrying Unit :=
@@ -799,7 +800,30 @@ def invokeWithCapAsCurrent (ctx : SeLe4n.Kernel.LabelingContext) (decoded : Sysc
       else
         SeLe4n.Kernel.invocationOperandArmR ctx decoded.syscallId decoded.capAddr
           (SeLe4n.Kernel.routedExtraCapCount decoded.syscallId rf) rf tid core
-    (arm (some cap) st1).mapError Prod.fst
+    (st1, arm (some cap) st1)
+
+/-- `invokeWithCapAsCurrentRefusing` answering the error alone. -/
+def invokeWithCapAsCurrent (ctx : SeLe4n.Kernel.LabelingContext) (decoded : SyscallDecodeResult)
+    (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId) (cap : Capability)
+    (st : SystemState) : Except KernelError (Unit × SystemState) :=
+  (invokeWithCapAsCurrentRefusing ctx decoded tid core cap st).2.mapError Prod.fst
+
+/-- **Did a refused arm write anything?**  The state the arm refused in, `s`,
+against the state it was handed, `st1`: every object and, on every core, the
+run queue and the current thread.  A refusal reports the state it was refused
+in, and the kernel checks before it writes, so the two agree. -/
+def refusalWroteNothing (st1 s : SystemState) : Bool :=
+  st1.objects.toList == s.objects.toList &&
+  SeLe4n.Kernel.Concurrency.allCores.all fun c =>
+    st1.runQueueWalk c == s.runQueueWalk c &&
+    st1.scheduler.currentOnCore c == s.scheduler.currentOnCore c
+
+/-- **The state a suite reads after a refusal**: the caller's own pre-state `st`
+when the arm wrote nothing (the arm's input differs from `st` only by the
+harness's register and current-thread setup), else the state the arm refused
+in, so an arm that writes before it refuses fails every unchanged-state check. -/
+def refusalStateFor (st st1 s : SystemState) : SystemState :=
+  if refusalWroteNothing st1 s then st else s
 
 /-- **A reply issued through the kernel's reply arm**: thread `tid` made current
 on `core` and its registers set to issue `.reply` with `msg`'s words and
@@ -826,10 +850,33 @@ def replyWithCapAsCurrent (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : 
     (label : Nat := 0) : Except KernelError (Unit × SystemState) :=
   replyWithCapAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext tid rid msg grant core st label
 
+/-- **A reply through the kernel's reply arm, with the state it answered**:
+`replyWithCapAsCurrentUnder`'s reply, answering the state it wrote, or on a
+refusal `refusalStateFor`'s reading of the state it refused in. -/
+def replyStateAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (msg : IpcMessage) (grant : Bool)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) (label : Nat := 0) :
+    SystemState × Except KernelError Unit :=
+  match invokeWithCapAsCurrentRefusing ctx
+      { capAddr := SeLe4n.CPtr.ofNat 0,
+        msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
+        syscallId := .reply, msgRegs := msg.registers }
+      tid core
+      { target := .replyCap rid,
+        rights := AccessRightSet.ofList (if grant then [.write, .grant] else [.write]) } st with
+  | (st1, .error (e, sRef)) => (refusalStateFor st st1 sRef, .error e)
+  | (_, .ok ((), s)) => (s, .ok ())
+
+/-- `replyStateAsCurrentUnder` under the harness's labelling context. -/
+def replyStateAsCurrent (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage)
+    (grant : Bool) (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState)
+    (label : Nat := 0) : SystemState × Except KernelError Unit :=
+  replyStateAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext tid rid msg grant core st label
+
 /-- **A reply through the kernel's arm, read in the specification's shape**:
 `replier` replies to `target` with a reply capability to the reply object
 `target` is linked to (`replyWithCapAsCurrentUnder`), answering the state the
-arm wrote (the pre-state on a refusal) and the reschedule it raised on another
+arm wrote (on a refusal, `refusalStateFor`'s reading) and the reschedule it raised on another
 core.  A reply records a cross-core wake as that core's reschedule flag, so the
 flags are read off a run from a state whose other cores' flags are clear: a
 flag already pending says nothing about this reply. -/
@@ -841,9 +888,9 @@ def replyArmAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext)
   let rid : SeLe4n.ReplyId := match st.getTcb? target with
     | some t => t.replyObject.getD ⟨0⟩
     | none => ⟨0⟩
-  match replyWithCapAsCurrentUnder ctx replier rid msg grant core st with
-  | .error e => (st, .error e)
-  | .ok ((), s) =>
+  match replyStateAsCurrentUnder ctx replier rid msg grant core st with
+  | (sRef, .error e) => (sRef, .error e)
+  | (s, .ok ()) =>
     let cleared := SeLe4n.Kernel.Concurrency.allCores.foldl
       (fun sc c => if c == core then sc else sc.setReschedulePendingOnCore c false) st.scheduler
     let raised := match replyWithCapAsCurrentUnder ctx replier rid msg grant core
@@ -906,9 +953,12 @@ def ipcSendAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId
     invokeWithCapAsCurrent ctx
       { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := info, syscallId := sid, msgRegs := words }
       tid core cap (SeLe4n.Kernel.removeRunnableOnCore s tid core)
-  match run st with
-  | .error e => (st, .error e)
-  | .ok ((), s) =>
+  let decoded : SyscallDecodeResult :=
+    { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := info, syscallId := sid, msgRegs := words }
+  match invokeWithCapAsCurrentRefusing ctx decoded tid core cap
+      (SeLe4n.Kernel.removeRunnableOnCore st tid core) with
+  | (st1, .error (e, sRef)) => (refusalStateFor st st1 sRef, .error e)
+  | (_, .ok ((), s)) =>
     (s, .ok (raisedRemoteSgi (fun s0 => match run s0 with
       | .ok ((), s1) => some s1 | .error _ => none) core st))
 

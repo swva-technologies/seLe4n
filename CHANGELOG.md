@@ -38,6 +38,16 @@ the kernel's routed entry runs, and the specifications they used to call are
   if any changed object is not a write the operation's lock-set resolver
   declares. A control case must catch a call's write to the caller under the
   receive's footprint. The four IPC resolvers stay computable for this check.
+- **Refusals are read as the kernel left them.** A refused send, call or reply
+  in the harness answers the state the arm refused in
+  (`invokeWithCapAsCurrentRefusing`, `replyStateAsCurrent[Under]`). The
+  caller's own pre-state stands in only when the arm wrote nothing
+  (`refusalWroteNothing`: every object, and each core's run queue and current
+  thread). An arm that writes before refusing therefore fails every
+  unchanged-state check, and a control case in `SmpIpcSuite` shows it.
+- **Negative Tier 3 anchors** on a definition's header match it whether or not
+  it is `noncomputable` (`^(noncomputable )?def`). Otherwise a definition made
+  proof-only would silently disable the check.
 - **Deleted:** the unused reference call driver `EndpointCallEntry.lean`,
   `SyscallLockOperands.ofReplyTarget`, `VSpaceRoot.withoutTableSlot`,
   `LockSetSuite`'s runtime union checks (the `decide` examples state them),

@@ -425,19 +425,21 @@ private def faultReplyArm (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
   let sched := Concurrency.allCores.foldl
     (fun s c => if c == core then s else s.setReschedulePendingOnCore c false) st.scheduler
   let st := { st with scheduler := sched }
-  let replied :=
+  let replied : SystemState × Except KernelError Unit :=
     if mi.length ≤ 4 then
-      SeLe4n.Testing.replyWithCapAsCurrent replier rid msg false core st mi.label
+      SeLe4n.Testing.replyStateAsCurrent replier rid msg false core st mi.label
     else
-      SeLe4n.Testing.invokeCapThroughEntry harnessLabelingContext
+      match SeLe4n.Testing.invokeCapThroughEntry harnessLabelingContext
         { capAddr := SeLe4n.CPtr.ofNat 0,
           msgInfo := { length := mi.length, extraCaps := 0, label := mi.label },
           syscallId := .reply, msgRegs := msg.registers }
         replier core
-        { target := .replyCap rid, rights := AccessRightSet.ofList [.write] } 3 st
+        { target := .replyCap rid, rights := AccessRightSet.ofList [.write] } 3 st with
+      | .ok ((), s) => (s, .ok ())
+      | .error e => (st, .error e)
   match replied with
-  | .error e => (st, .error e)
-  | .ok ((), s) =>
+  | (sRef, .error e) => (sRef, .error e)
+  | (s, .ok ()) =>
     let outcome : FaultReplyOutcome := match s.getTcb? faulted with
       | some t =>
         if t.threadState == .Inactive then .abandon

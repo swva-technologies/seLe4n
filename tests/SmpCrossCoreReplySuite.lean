@@ -325,7 +325,8 @@ private def stNoReplyObject : SystemState :=
 /-- **A reply through the kernel's reply arm**: `replier` replies to `target`
 with a reply capability to the reply object `target` holds
 (`replyWithCapAsCurrent`), the answer read as the specification's pair: the
-state the reply wrote and its outcome, the state it was handed on a refusal.
+state the reply wrote and its outcome (on a refusal, the pre-state only when
+the arm wrote nothing: `SeLe4n.Testing.refusalStateFor`).
 The kernel authorizes a reply by the reply capability, as seL4 does, and
 answers the caller the reply object records. -/
 private def replyArm (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (ec : CoreId)
@@ -333,9 +334,7 @@ private def replyArm (replier target : SeLe4n.ThreadId) (msg : IpcMessage) (ec :
   let rid : SeLe4n.ReplyId := match st.getTcb? target with
     | some t => t.replyObject.getD ⟨0⟩
     | none => ⟨0⟩
-  match SeLe4n.Testing.replyWithCapAsCurrent replier rid msg false ec st with
-  | .ok ((), s) => (s, .ok ())
-  | .error e => (st, .error e)
+  SeLe4n.Testing.replyStateAsCurrent replier rid msg false ec st
 
 /-- The reschedule a cross-core reply raises on another core (`none` on a kernel
 error or a local wake): the core whose reschedule flag the reply set, the
