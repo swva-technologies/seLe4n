@@ -3366,6 +3366,8 @@ built for the refusal. -/
   | .invalidCapability n => if n == 0 then 5 else 0
   | _ => 0
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The refusal a checked reply arm's code names (`replyArmCodeOf`). -/
 @[inline] def replyArmErrorOf : Nat → KernelError
   | 1 => .replyCapInvalid
