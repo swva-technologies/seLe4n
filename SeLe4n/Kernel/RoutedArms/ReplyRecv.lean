@@ -147,6 +147,7 @@ theorem replyRecvRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurren
         rw [if_pos rfl]
         exact replyRecvAfterReplyRoute_routedK ctx executingCore tid capWord tcb false length
           extraCaps label st gate rid c b g _ hT hR hIs (fun _ => hRq) (fun h => by cases h)
+          (fun h => by cases h)
     | _ => rfl
 
 end SeLe4n.Kernel

@@ -64,7 +64,11 @@ caller. -/
 theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (length extraCaps label : Nat)
     (st : SystemState) (hCur : st.scheduler.currentOnCore executingCore = some tid)
-    (hRq : ReplyFrameCounted st tid) (hL4 : 4 ≤ length) (hMax : length ≤ maxMessageRegisters) :
+    (hRq : ReplyFrameCounted st tid) (hL4 : 4 ≤ length) (hMax : length ≤ maxMessageRegisters)
+    (hRt : ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) → ∃ op capAddr mi,
+      Architecture.RegisterDecode.registerRoutedSyscall op SeLe4n.arm64DefaultLayout
+        tcb.registerContext 32 = .replyRecvLong capAddr mi ∧
+      mi.length = length ∧ mi.extraCaps = extraCaps ∧ mi.label = label) :
     replyRecvLongRoutedArm ctx executingCore tid capWord 0 length extraCaps label st =
       match st.getObject? tid.toObjId with
       | some (.tcb tcb) =>
@@ -93,8 +97,16 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
     cases o with
     | tcb tcb =>
       dsimp only
-      congr 1
-      funext _
+      rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq,
+        SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
+      cases h0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
+      | error _ => rfl
+      | ok w0 =>
+      dsimp only
+      have hRead := SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowReadable
+        (n := length - 4)
+        (by unfold SeLe4n.Kernel.Architecture.IpcBufferRead.maxOverflowSlots; omega) ⟨w0, h0⟩
+      obtain ⟨op, capAddr', mi, hRtT, hl, he, hb⟩ := hRt tcb hT
       refine (replyRecvOperandCheckedKW_eq ctx
         (replyRecvRoutedDecode (SeLe4n.CPtr.ofWord capWord)
           (longReplyRegs st tid tcb.registerContext length)
@@ -154,6 +166,7 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
               rw [SystemState.getObject?_eq_getElem] at hT
               simp only [SystemState.getTcb?, hT]]; rfl,
             fun stcb hS => by rw [hRq stcb hS, frameOf hT stcb hS]⟩)
+          (fun _ => ⟨op, capAddr', mi, hRtT, hl, he, hb, hRead, frameOf hT⟩)
     | _ => rfl
 
 end SeLe4n.Kernel

@@ -418,7 +418,7 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
           capAddr msgInfo hRt
       have hSz4 : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
       rw [replyRecvLongRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC hRq
-        (by omega) hMax]
+        (by omega) hMax (fun t hT => by rw [hO] at hT; cases hT; exact ⟨_, capAddr, msgInfo, hRt, rfl, rfl, rfl⟩)]
       simp only [hO, ipcBufferReadMrK_comp (finish _ _),
         replyRecvRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC hRq,
         finish_replyRecvRoutedK finish kRes kLook hR hL hRL,

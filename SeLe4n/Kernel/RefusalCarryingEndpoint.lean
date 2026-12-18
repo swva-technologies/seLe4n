@@ -3110,19 +3110,7 @@ the frame in place (`performReplyCapsDelivered`,
 write and the caller entering as the words its transfer reads (`rv`, `rb`,
 `rroot`).  A replier with no TCB names no capability
 (`replierTcb_of_replyTransferring`), and its reply is the message alone. -/
-@[inline] def endpointReplyCapsArmR
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) :
-    RefusalCarrying Unit :=
-  fun st =>
-    .ok ((), performReplyCapsOfReplier st c server rid layout rf len cap.badgeWord cap.badged
-      executingCore tid rv rb rroot)
-
-/-- The capability-transferring reply arm is the general arm, on the checks the
-checked reply arm made before taking it. -/
-theorem endpointReplyCapsArmR_eq (ctx : LabelingContext)
+theorem performReplyCapsOfReplier_eq_general (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (c server : SeLe4n.ThreadId) (rid rid0 : SeLe4n.ReplyId) (ct : TCB) (ep : SeLe4n.ObjId)
@@ -3139,14 +3127,15 @@ theorem endpointReplyCapsArmR_eq (ctx : LabelingContext)
     (hSz4 : Architecture.regMessageLength layout len ≤ 4)
     (hRq : ReplyFrameCounted st tid)
     (keep : Bool := false) :
-    endpointReplyCapsArmR layout rf len tid executingCore cap c server rid
-        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] st =
+    (.ok ((), performReplyCapsOfReplier st c server rid layout rf len cap.badgeWord cap.badged
+        executingCore tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]) :
+        Except (KernelError × SystemState) (Unit × SystemState)) =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
         (Architecture.regMessageRegs layout rf) tid executingCore cap keep st := by
   have hGr := grant_of_replyTransferring hNI
   obtain ⟨stcb, hS⟩ := replierTcb_of_replyTransferring hNI
-  simp only [endpointReplyCapsArmR, performReplyCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow,
+  simp only [performReplyCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow,
     ↓reduceIte, hGr]
   have hMsg : ({ registers := extractMessageRegisters (Architecture.regMessageRegs layout rf) { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge } : IpcMessage) =
       { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt cap.badgeWord cap.badged } := rfl
@@ -3162,17 +3151,7 @@ recorded, on every reply-stack shape**: the reply leg, the written pop, the
 server's priority walk, the transfer and the frame in place
 (`performReplyPopCapsDelivered`, `replyTransferChecked_popCapsWritten`).  A
 replier with no TCB names no capability, and its reply is the message alone. -/
-@[inline] def endpointReplyPopCapsArmR
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (keep : Bool) :
-    RefusalCarrying Unit :=
-  fun st =>
-    .ok ((), performReplyPopCapsOfReplier st c server rid layout rf len cap.badgeWord cap.badged
-      executingCore tid rv rb rroot keep)
-
-theorem endpointReplyPopCapsArmR_eq (ctx : LabelingContext)
+theorem performReplyPopCapsOfReplier_eq_general (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (c server : SeLe4n.ThreadId) (rid rid0 : SeLe4n.ReplyId) (ct : TCB) (ep : SeLe4n.ObjId)
@@ -3189,14 +3168,15 @@ theorem endpointReplyPopCapsArmR_eq (ctx : LabelingContext)
     (hSz4 : Architecture.regMessageLength layout len ≤ 4)
     (hRq : ReplyFrameCounted st tid)
     (keep : Bool) :
-    endpointReplyPopCapsArmR layout rf len tid executingCore cap c server rid
-        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st =
+    (.ok ((), performReplyPopCapsOfReplier st c server rid layout rf len cap.badgeWord
+        cap.badged executingCore tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep) :
+        Except (KernelError × SystemState) (Unit × SystemState)) =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
         (Architecture.regMessageRegs layout rf) tid executingCore cap keep st := by
   have hGr := grant_of_replyTransferring hNI
   obtain ⟨stcb, hS⟩ := replierTcb_of_replyTransferring hNI
-  simp only [endpointReplyPopCapsArmR, performReplyPopCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow,
+  simp only [performReplyPopCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow,
     ↓reduceIte, hGr]
   rw [replyTransferChecked_popCapsWritten ctx st tid c server ct stcb ep rid
     { length := len, extraCaps := extraCaps, label := label }
@@ -3211,17 +3191,7 @@ theorem endpointReplyPopCapsArmR_eq (ctx : LabelingContext)
 recording no server, on every reply-stack shape**: the reply leg, the written
 pop, the transfer and the frame in place (`performReplyPopUnheldCapsDelivered`,
 `replyTransferChecked_popUnheldCapsWritten`). -/
-@[inline] def endpointReplyPopUnheldCapsArmR
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
-    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) (keep : Bool) :
-    RefusalCarrying Unit :=
-  fun st =>
-    .ok ((), performReplyPopUnheldCapsOfReplier st c rid layout rf len cap.badgeWord cap.badged
-      executingCore tid rv rb rroot keep)
-
-theorem endpointReplyPopUnheldCapsArmR_eq (ctx : LabelingContext)
+theorem performReplyPopUnheldCapsOfReplier_eq_general (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (c : SeLe4n.ThreadId) (rid rid0 : SeLe4n.ReplyId) (ct : TCB) (ep : SeLe4n.ObjId)
@@ -3238,14 +3208,15 @@ theorem endpointReplyPopUnheldCapsArmR_eq (ctx : LabelingContext)
     (hSz4 : Architecture.regMessageLength layout len ≤ 4)
     (hRq : ReplyFrameCounted st tid)
     (keep : Bool) :
-    endpointReplyPopUnheldCapsArmR layout rf len tid executingCore cap c rid
-        ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st =
+    (.ok ((), performReplyPopUnheldCapsOfReplier st c rid layout rf len cap.badgeWord
+        cap.badged executingCore tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep) :
+        Except (KernelError × SystemState) (Unit × SystemState)) =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
         (Architecture.regMessageRegs layout rf) tid executingCore cap keep st := by
   have hGr := grant_of_replyTransferring hNI
   obtain ⟨stcb, hS⟩ := replierTcb_of_replyTransferring hNI
-  simp only [endpointReplyPopUnheldCapsArmR, performReplyPopUnheldCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns,
+  simp only [performReplyPopUnheldCapsOfReplier, hS, endpointReplyCheckedArmGeneralR, hTgt, hAns,
     hFlow, ↓reduceIte, hGr]
   rw [replyTransferChecked_popUnheldCapsWritten ctx st tid c ct stcb ep rid
     { length := len, extraCaps := extraCaps, label := label }
@@ -3255,6 +3226,62 @@ theorem endpointReplyPopUnheldCapsArmR_eq (ctx : LabelingContext)
         { length := len, extraCaps := extraCaps, label := label }, badge := cap.badge }
     rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes hK hNoF
     hFlow hS hRq keep]
+
+/-- **The reply arm's in-place writes** on a caller woken in place: the fault
+answer, the message alone, or the capability transfer and the message, as the
+caller's fault and the transfer's inertness say (`performFaultReplyAnswer`,
+`replyRendezvousDelivered`, `performReplyCapsOfReplier`).  Out of line, so the
+arm's refusal code (`replyArmRefusalCode`) reads none of what only chooses
+between writes. -/
+@[noinline] def replyHeldInPlaceWrite (layout : SeLe4n.SyscallRegisterLayout)
+    (rf : SeLe4n.RegisterFile) (len label : Nat) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge) (badged grant : Bool)
+    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (ct : TCB) (st : SystemState) :
+    SystemState :=
+  if !ct.faultWords.isFault then
+    if replyRecvCallTakeReplyInert st tid c grant then
+      replyRendezvousDelivered st c server rid layout rf len badgeWord badged executingCore
+    else performReplyCapsOfReplier st c server rid layout rf len badgeWord badged executingCore
+      tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+  else
+    performFaultReplyAnswer st c server rid executingCore ct.faultKind label ct.faultIp
+      ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+      ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size)
+
+/-- **The reply arm's writes on a popped reply, its caller's server recorded**:
+the fault answer, the message alone, or the transfer and the message
+(`performFaultReplyPopAnswer`, `performReplyPopDelivered`,
+`performReplyPopCapsOfReplier`).  Out of line, as `replyHeldInPlaceWrite`. -/
+@[noinline] def replyHeldPopWrite (layout : SeLe4n.SyscallRegisterLayout)
+    (rf : SeLe4n.RegisterFile) (len label : Nat) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge) (badged grant : Bool)
+    (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (ct : TCB) (keep : Bool)
+    (st : SystemState) : SystemState :=
+  if ct.faultWords.isFault then
+    performFaultReplyPopAnswer st c server rid executingCore ct.faultKind label ct.faultIp
+      ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+      ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size) keep
+  else if replyRecvCallTakeReplyInert st tid c grant then
+    performReplyPopDelivered st c server rid layout rf len badgeWord badged executingCore keep
+  else performReplyPopCapsOfReplier st c server rid layout rf len badgeWord badged executingCore
+    tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
+
+/-- **The reply arm's writes on a popped reply, its caller recording no
+server** (`performFaultReplyPopUnheldAnswer`, `performReplyPopUnheldDelivered`,
+`performReplyPopUnheldCapsOfReplier`).  Out of line, as `replyHeldInPlaceWrite`. -/
+@[noinline] def replyUnheldPopWrite (layout : SeLe4n.SyscallRegisterLayout)
+    (rf : SeLe4n.RegisterFile) (len label : Nat) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge) (badged grant : Bool)
+    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (ct : TCB) (keep : Bool) (st : SystemState) :
+    SystemState :=
+  if ct.faultWords.isFault then
+    performFaultReplyPopUnheldAnswer st c rid executingCore ct.faultKind label ct.faultIp
+      ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+      ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size) keep
+  else if replyRecvCallTakeReplyInert st tid c grant then
+    performReplyPopUnheldDelivered st c rid layout rf len badgeWord badged executingCore keep
+  else performReplyPopUnheldCapsOfReplier st c rid layout rf len badgeWord badged executingCore
+    tid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep
 
 /-- WS-ZA ZA4.7: the checked reply arm (`dispatchWithCapChecked`'s `.reply`
 case), refusing in the state it was handed (`endpointReplyCheckedArmR_eq`).  A
@@ -3270,8 +3297,128 @@ answered by the message alone when the reply transfers no capability
 (`replyTransferInertW`: the reply capability lacks the grant right, or the
 caller has no IPC buffer or names no receive slot); any other reply takes the
 in-place arm that runs seL4's `doReplyTransfer` capability transfer after the
-reply's writes (`endpointReplyCapsArmR`, `endpointReplyPopCapsArmR`,
-`endpointReplyPopUnheldCapsArmR`). -/
+reply's writes (`replyHeldInPlaceWrite`, `replyHeldPopWrite`,
+`replyUnheldPopWrite`), the reply capability read as its words: the reply
+object, its badge and whether it grants. -/
+@[inline] def endpointReplyArmOnR (ctx : LabelingContext)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid0 : SeLe4n.ReplyId)
+    (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool) : RefusalCarrying Unit :=
+  fun st =>
+    match st.getReply? rid0 with
+    | some rp0 =>
+        match rp0.caller with
+        | some c =>
+            if !securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
+              .error (.replyCapInvalid, st) else
+            match st.getTcb? c with
+            | some ct =>
+                match ct.ipcState with
+                | .blockedOnReply _ (some server) =>
+                    match ct.replyObject with
+                    | some rid =>
+                        if server.isReserved then
+                          .error ((if c.isReserved then .objectNotFound
+                            else .invalidArgument 0), st) else
+                        if !decide (Architecture.regMessageLength layout len >
+                              maxMessageRegisters) &&
+                            securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
+                            !server.isReserved && replyWakesAnyInPlace st c rid then
+                          .ok ((), replyHeldInPlaceWrite layout rf len label tid executingCore
+                            badgeWord badged grant c server rid ct st)
+                        else if replyPopRefusalCode st rid c != 0 then
+                          .error (popRefusalError (replyPopRefusalCode st rid c), st)
+                        else
+                          .ok ((), replyHeldPopWrite layout rf len label tid executingCore
+                            badgeWord badged grant c server rid ct keep st)
+                    | none =>
+                        .error ((if c.isReserved then .objectNotFound else .illegalState), st)
+                | .blockedOnReply _ none =>
+                    match ct.replyObject with
+                    | some rid =>
+                        if replyPopRefusalCode st rid c != 0 then
+                          .error (popRefusalError (replyPopRefusalCode st rid c), st)
+                        else
+                          .ok ((), replyUnheldPopWrite layout rf len label tid executingCore
+                            badgeWord badged grant c rid ct keep st)
+                    | none =>
+                        .error ((if c.isReserved then .objectNotFound else .illegalState), st)
+                | _ =>
+                    .error ((if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
+                      (if c.isReserved then .objectNotFound else .replyCapInvalid)
+                      else .replyCapInvalid), st)
+            | none =>
+                .error ((if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
+                  .objectNotFound else .replyCapInvalid), st)
+        | none => .error (.replyCapInvalid, st)
+    | none => .error (.replyCapInvalid, st)
+
+/-- The code of a refusal the checked reply arm makes (`replyArmErrorOf` reads
+it back): `0` for none, and for an error outside the arm's five, so no cell is
+built for the refusal. -/
+@[inline] def replyArmCodeOf : KernelError → Nat
+  | .replyCapInvalid => 1
+  | .objectNotFound => 2
+  | .invalidArgument n => if n == 0 then 3 else 0
+  | .illegalState => 4
+  | .invalidCapability n => if n == 0 then 5 else 0
+  | _ => 0
+
+/-- The refusal a checked reply arm's code names (`replyArmCodeOf`). -/
+@[inline] def replyArmErrorOf : Nat → KernelError
+  | 1 => .replyCapInvalid
+  | 2 => .objectNotFound
+  | 3 => .invalidArgument 0
+  | 4 => .illegalState
+  | _ => .invalidCapability 0
+
+/-- **The checked reply arm's refusal, checks first**: the code of the refusal
+the arm makes on a reply object, on the entry state (`endpointReplyArmOnR`),
+`0` where it writes.  Every write is dead here and dropped.  Out of line, the
+state borrowed, so the reply's checks are compiled once for every arm that
+answers a reply. -/
+@[noinline] def replyArmRefusalCode (ctx : @& LabelingContext)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : @& SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid0 : SeLe4n.ReplyId)
+    (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool) (st : @& SystemState) : Nat :=
+  match endpointReplyArmOnR ctx layout rf len label tid executingCore rid0 badgeWord badged grant
+      keep st with
+  | .error (e, _) => replyArmCodeOf e
+  | .ok _ => 0
+
+/-- **The checked reply arm's writes**: the state the arm commits on a reply
+object where it refuses nothing (`endpointReplyArmOnR`), the entry state where
+it refuses.  Out of line, so every arm that answers a reply shares one copy,
+and no result is built. -/
+@[noinline] def replyArmWritten (ctx : LabelingContext)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid0 : SeLe4n.ReplyId)
+    (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool) (st : SystemState) :
+    SystemState :=
+  match endpointReplyArmOnR ctx layout rf len label tid executingCore rid0 badgeWord badged grant
+      keep st with
+  | .ok ((), s) => s
+  | .error _ => st
+
+/-- **The checked reply arm on a reply object, checks first**: the refusal's
+code on the entry state (`replyArmRefusalCode`), then the writes
+(`replyArmWritten`).  It is `endpointReplyArmOnR`
+(`endpointReplyArmCheckedR_eq_onR`). -/
+@[inline] def endpointReplyArmCheckedR (ctx : LabelingContext)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid0 : SeLe4n.ReplyId)
+    (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool) : RefusalCarrying Unit :=
+  fun st =>
+    let code := replyArmRefusalCode ctx layout rf len label tid executingCore rid0 badgeWord badged
+      grant keep st
+    if code != 0 then .error (replyArmErrorOf code, st)
+    else .ok ((), replyArmWritten ctx layout rf len label tid executingCore rid0 badgeWord badged
+      grant keep st)
+
+/-- WS-ZA ZA4.7, WS-SX SX53.3: the checked reply arm (`dispatchWithCapChecked`'s
+`.reply` case), checks first on the reply object the capability names
+(`endpointReplyArmCheckedR`).  It is the arm's branches
+(`endpointReplyCheckedArmR_eq_branches`). -/
 @[inline] def endpointReplyCheckedArmR (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len _extraCaps label : Nat)
     (tid : SeLe4n.ThreadId)
@@ -3279,77 +3426,64 @@ reply's writes (`endpointReplyCapsArmR`, `endpointReplyPopCapsArmR`,
   fun st =>
     match cap.target with
     | .replyCap rid0 =>
-        match st.getReply? rid0 with
-        | some rp0 =>
-            match rp0.caller with
-            | some c =>
-                if !securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
-                  .error (.replyCapInvalid, st) else
-                match st.getTcb? c with
-                | some ct =>
-                    match ct.ipcState with
-                    | .blockedOnReply _ (some server) =>
-                        match ct.replyObject with
-                        | some rid =>
-                            if server.isReserved then
-                              .error ((if c.isReserved then .objectNotFound
-                                else .invalidArgument 0), st) else
-                            if !decide (Architecture.regMessageLength layout len >
-                                  maxMessageRegisters) &&
-                                securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) &&
-                                !server.isReserved && replyWakesAnyInPlace st c rid then
-                              if !ct.faultWords.isFault then
-                                if replyTransferInertW st tid ct (cap.rights.mem .grant) then
-                                  .ok ((), replyRendezvousDelivered st c server rid
-                                    layout rf len cap.badgeWord cap.badged executingCore)
-                                else endpointReplyCapsArmR layout rf len tid executingCore cap
-                                  c server rid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] st
-                              else
-                                .ok ((), performFaultReplyAnswer st c server rid executingCore
-                                  ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
-                                  ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-                                  ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size))
-                            else if replyPopRefusalCode st rid c != 0 then
-                              .error (popRefusalError (replyPopRefusalCode st rid c), st)
-                            else if ct.faultWords.isFault then
-                              .ok ((), performFaultReplyPopAnswer st c server rid executingCore
-                                ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
-                                ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6
-                                ct.faultX7 layout rf (min len layout.msgRegs.size) keep)
-                            else if replyTransferInertW st tid ct (cap.rights.mem .grant) then
-                              .ok ((), performReplyPopDelivered st c server rid layout rf len
-                                cap.badgeWord cap.badged executingCore keep)
-                            else endpointReplyPopCapsArmR layout rf len tid executingCore cap
-                              c server rid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st
-                        | none =>
-                            .error ((if c.isReserved then .objectNotFound else .illegalState), st)
-                    | .blockedOnReply _ none =>
-                        match ct.replyObject with
-                        | some rid =>
-                            if replyPopRefusalCode st rid c != 0 then
-                              .error (popRefusalError (replyPopRefusalCode st rid c), st)
-                            else if ct.faultWords.isFault then
-                              .ok ((), performFaultReplyPopUnheldAnswer st c rid executingCore
-                                ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
-                                ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6
-                                ct.faultX7 layout rf (min len layout.msgRegs.size) keep)
-                            else if replyTransferInertW st tid ct (cap.rights.mem .grant) then
-                              .ok ((), performReplyPopUnheldDelivered st c rid layout rf len
-                                cap.badgeWord cap.badged executingCore keep)
-                            else endpointReplyPopUnheldCapsArmR layout rf len tid executingCore
-                              cap c rid ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0] keep st
-                        | none =>
-                            .error ((if c.isReserved then .objectNotFound else .illegalState), st)
-                    | _ =>
-                        .error ((if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
-                          (if c.isReserved then .objectNotFound else .replyCapInvalid)
-                          else .replyCapInvalid), st)
-                | none =>
-                    .error ((if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
-                      .objectNotFound else .replyCapInvalid), st)
-            | none => .error (.replyCapInvalid, st)
-        | none => .error (.replyCapInvalid, st)
+        endpointReplyArmCheckedR ctx layout rf len label tid executingCore rid0 cap.badgeWord
+          cap.badged (cap.rights.mem .grant) keep st
     | _ => .error (.invalidCapability 0, st)
+
+/-- Every refusal of the checked reply arm on a reply object carries its entry
+state and names one of the arm's errors. -/
+theorem endpointReplyArmOnR_error {ctx : LabelingContext}
+    {layout : SeLe4n.SyscallRegisterLayout} {rf : SeLe4n.RegisterFile} {len label : Nat}
+    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {rid0 : SeLe4n.ReplyId}
+    {badgeWord : SeLe4n.Badge} {badged grant keep : Bool}
+    {st s : SystemState} {e : KernelError}
+    (h : endpointReplyArmOnR ctx layout rf len label tid executingCore rid0 badgeWord badged grant
+      keep st = .error (e, s)) :
+    s = st ∧ replyArmErrorOf (replyArmCodeOf e) = e ∧ replyArmCodeOf e ≠ 0 := by
+  unfold endpointReplyArmOnR at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (cases h; exact ⟨rfl, rfl, by decide⟩)
+    | (cases h; refine ⟨rfl, ?_, ?_⟩ <;> unfold popRefusalError <;> split <;> decide)
+
+/-- **The checked reply arm on a reply object is its branches**: the refusal's
+code read first, then the writes, with no assumption. -/
+theorem endpointReplyArmCheckedR_eq_onR (ctx : LabelingContext)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid0 : SeLe4n.ReplyId)
+    (badgeWord : SeLe4n.Badge) (badged grant keep : Bool) (st : SystemState) :
+    endpointReplyArmCheckedR ctx layout rf len label tid executingCore rid0 badgeWord badged grant
+        keep st =
+      endpointReplyArmOnR ctx layout rf len label tid executingCore rid0 badgeWord badged grant
+        keep st := by
+  unfold endpointReplyArmCheckedR replyArmRefusalCode replyArmWritten
+  dsimp only
+  cases hB : endpointReplyArmOnR ctx layout rf len label tid executingCore rid0 badgeWord badged
+      grant keep st with
+  | error es =>
+    obtain ⟨e, s⟩ := es
+    obtain ⟨rfl, hE, hN⟩ := endpointReplyArmOnR_error hB
+    simp only [bne_iff_ne, ne_eq, hN, not_false_eq_true, ↓reduceIte, hE]
+  | ok us =>
+    obtain ⟨⟨⟩, s⟩ := us
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+
+/-- **The checked reply arm is its branches**, with no assumption. -/
+theorem endpointReplyCheckedArmR_eq_branches (ctx : LabelingContext)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) (keep : Bool)
+    (st : SystemState) :
+    endpointReplyCheckedArmR ctx layout rf len extraCaps label tid executingCore cap keep st =
+      match cap.target with
+      | .replyCap rid0 =>
+          endpointReplyArmOnR ctx layout rf len label tid executingCore rid0 cap.badgeWord
+            cap.badged (cap.rights.mem .grant) keep st
+      | _ => .error (.invalidCapability 0, st) := by
+  unfold endpointReplyCheckedArmR
+  split
+  · exact endpointReplyArmCheckedR_eq_onR ..
+  · rfl
 
 theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
@@ -3361,7 +3495,9 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
       { length := len, extraCaps := extraCaps, label := label }
       (Architecture.regMessageRegs layout rf) tid
         executingCore cap keep st := by
-  unfold endpointReplyCheckedArmR
+  rw [endpointReplyCheckedArmR_eq_branches]
+  unfold endpointReplyArmOnR replyHeldInPlaceWrite
+    replyHeldPopWrite replyUnheldPopWrite
   split
   · next rid0 hTgt =>
     split
@@ -3377,6 +3513,8 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
             ↓reduceIte]
         split
         · next ct hT =>
+          simp only [replyRecvCallTakeReplyInert_of_tcb (tid := tid) (grant := cap.rights.mem .grant)
+            hT]
           split
           · next ep server hIpc =>
             split
@@ -3412,7 +3550,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                     rfl
                   · next hI =>
                     simp only [Bool.not_eq_true] at hI
-                    refine (endpointReplyCapsArmR_eq ctx layout rf len extraCaps label tid
+                    refine (performReplyCapsOfReplier_eq_general ctx layout rf len extraCaps label tid
                       executingCore cap c server rid rid0 ct ep st hTgt hAns hFlow hT hIpc hRO hSRes
                       hW hNoF hI (regMessageLength_le_four hL len) hRq keep).trans ?_
                     simp only [endpointReplyCheckedArmGeneralR, hTgt, hAns, hFlow, ↓reduceIte]
@@ -3466,7 +3604,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                     simp only [Reply.caller] at hC
                     rw [hC] at this
                     cases c; simp_all [SeLe4n.ThreadId.isReserved]
-                  exact endpointReplyPopCapsArmR_eq ctx layout rf len extraCaps label tid
+                  exact performReplyPopCapsOfReplier_eq_general ctx layout rf len extraCaps label tid
                     executingCore cap c server rid rid0 ct ep st hTgt
                     (by rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]) hFlow hT hIpc hRO
                     hCRes (by simpa using hSRn) (by simpa using hKn) (by simpa using hFn) hI
@@ -3546,7 +3684,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                   simp only [Reply.caller] at hC
                   rw [hC] at this
                   cases c; simp_all [SeLe4n.ThreadId.isReserved]
-                exact endpointReplyPopUnheldCapsArmR_eq ctx layout rf len extraCaps label tid
+                exact performReplyPopUnheldCapsOfReplier_eq_general ctx layout rf len extraCaps label tid
                   executingCore cap c rid rid0 ct ep st hTgt
                   (by rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]) hFlow hT hIpc hRO
                   hCRes (by simpa using hKn) (by simpa using hFn) hI
@@ -4591,6 +4729,24 @@ caller recording no server (`performReplyPopUnheldCapsDeliveredLong`). -/
       performReplyPopUnheldCapsDeliveredLong st c rid rf len replier badgeWord badged core
         none default none 0 rv rb rroot keep recv
 
+/-- **The long reply arm's in-place writes** on a caller woken in place
+(`performFaultReplyAnswerLong`, `performReplyDeliveredLong`,
+`performReplyCapsLongOfReplier`).  Out of line, so the arm's refusal code
+(`replyArmLongRefusalCode`) reads none of what only chooses between writes. -/
+@[noinline] def replyHeldInPlaceWriteLong (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge)
+    (badged grant : Bool) (c server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (ct : TCB)
+    (st : SystemState) : SystemState :=
+  if ct.faultWords.isFault then
+    performFaultReplyAnswerLong st c server rid executingCore ct.faultKind label ct.faultIp
+      ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+      ct.faultX6 ct.faultX7 tid rf len
+  else if replyRecvCallTakeReplyInert st tid c grant then
+    performReplyDeliveredLong st c server rid rf len tid badgeWord badged executingCore
+  else
+    performReplyCapsLongOfReplier st c server rid rf len tid badgeWord badged executingCore
+      ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
+
 /-- The checked reply arm for a reply of `len` words, more than four, refusing
 in the state it was handed (`endpointReplyLongCheckedArmR_eq`).  A reply to a
 caller blocked on it whose checks all pass before any write
@@ -4607,76 +4763,172 @@ leg and the written pop (`replyPopWritten`) on every reply-stack shape, then
 the fault answer or the transfer and the long frame
 (`performFaultReplyPopAnswerLong`, `performFaultReplyPopUnheldAnswerLong`,
 `performReplyPopCapsLongOfReplier`, `performReplyPopUnheldCapsLongOfReplier`).
-No reply takes the specification's dispatch. -/
+No reply takes the specification's dispatch.  The reply capability is read as
+its words. -/
+@[inline] def endpointReplyLongArmOnR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+    (len label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid0 : SeLe4n.ReplyId) (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool) :
+    RefusalCarrying Unit :=
+  fun st =>
+    match st.getReply? rid0 with
+    | some rp0 =>
+        match rp0.caller with
+        | some c =>
+            if !securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
+              .error (.replyCapInvalid, st) else
+            match st.getTcb? c with
+            | some ct =>
+                match ct.ipcState with
+                | .blockedOnReply _ (some server) =>
+                    match ct.replyObject with
+                    | some rid =>
+                        if server.isReserved then
+                          .error ((if c.isReserved then .objectNotFound
+                            else .invalidArgument 0), st) else
+                        if replyWakesAnyInPlace st c rid then
+                          .ok ((), replyHeldInPlaceWriteLong rf len label tid executingCore
+                            badgeWord badged grant c server rid ct st)
+                        else if replyPopRefusalCode st rid c != 0 then
+                          .error (popRefusalError (replyPopRefusalCode st rid c), st)
+                        else if ct.faultWords.isFault then
+                          .ok ((), performFaultReplyPopAnswerLong st c server rid executingCore
+                            ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
+                            ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+                            ct.faultX6 ct.faultX7 tid rf len keep)
+                        else
+                          .ok ((), performReplyPopCapsLongOfReplier st c server rid rf len tid
+                            badgeWord badged executingCore ct.spaceCells[2]
+                            ct.ipcBuffer ct.spaceCells[0] grant keep)
+                    | none =>
+                        .error ((if c.isReserved then .objectNotFound else .illegalState), st)
+                | .blockedOnReply _ none =>
+                    match ct.replyObject with
+                    | some rid =>
+                        if replyPopRefusalCode st rid c != 0 then
+                          .error (popRefusalError (replyPopRefusalCode st rid c), st)
+                        else if ct.faultWords.isFault then
+                          .ok ((), performFaultReplyPopUnheldAnswerLong st c rid executingCore
+                            ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
+                            ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+                            ct.faultX6 ct.faultX7 tid rf len keep)
+                        else
+                          .ok ((), performReplyPopUnheldCapsLongOfReplier st c rid rf len tid
+                            badgeWord badged executingCore ct.spaceCells[2]
+                            ct.ipcBuffer ct.spaceCells[0] grant keep)
+                    | none =>
+                        .error ((if c.isReserved then .objectNotFound else .illegalState), st)
+                | _ =>
+                    .error ((if c.isReserved then .objectNotFound else .replyCapInvalid), st)
+            | none => .error (.objectNotFound, st)
+        | none => .error (.replyCapInvalid, st)
+    | none => .error (.replyCapInvalid, st)
+
+/-- **The long reply arm's refusal, checks first**: the code of the refusal the
+arm makes on a reply object, on the entry state (`endpointReplyLongArmOnR`),
+`0` where it writes.  Every write is dead here and dropped. -/
+@[noinline] def replyArmLongRefusalCode (ctx : @& LabelingContext) (rf : @& SeLe4n.RegisterFile)
+    (len label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid0 : SeLe4n.ReplyId) (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool)
+    (st : @& SystemState) : Nat :=
+  match endpointReplyLongArmOnR ctx rf len label tid executingCore rid0 badgeWord badged grant keep
+      st with
+  | .error (e, _) => replyArmCodeOf e
+  | .ok _ => 0
+
+/-- **The long reply arm's writes**: the state the arm commits on a reply object
+where it refuses nothing (`endpointReplyLongArmOnR`), the entry state where it
+refuses. -/
+@[noinline] def replyArmLongWritten (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+    (len label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid0 : SeLe4n.ReplyId) (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool)
+    (st : SystemState) : SystemState :=
+  match endpointReplyLongArmOnR ctx rf len label tid executingCore rid0 badgeWord badged grant keep
+      st with
+  | .ok ((), s) => s
+  | .error _ => st
+
+/-- **The checked long reply arm on a reply object, checks first**: the
+refusal's code on the entry state (`replyArmLongRefusalCode`), then the writes
+(`replyArmLongWritten`).  It is `endpointReplyLongArmOnR`
+(`endpointReplyLongArmCheckedR_eq_onR`). -/
+@[inline] def endpointReplyLongArmCheckedR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
+    (len label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid0 : SeLe4n.ReplyId) (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool) :
+    RefusalCarrying Unit :=
+  fun st =>
+    let code := replyArmLongRefusalCode ctx rf len label tid executingCore rid0 badgeWord badged
+      grant keep st
+    if code != 0 then .error (replyArmErrorOf code, st)
+    else .ok ((), replyArmLongWritten ctx rf len label tid executingCore rid0 badgeWord badged grant
+      keep st)
+
+/-- The checked long reply arm, checks first on the reply object the capability
+names (`endpointReplyLongArmCheckedR`).  It is the arm's branches
+(`endpointReplyLongCheckedArmR_eq_branches`). -/
 @[inline] def endpointReplyLongCheckedArmR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len _extraCaps label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (cap : Capability) (keep : Bool := false) : RefusalCarrying Unit :=
   fun st =>
     match cap.target with
     | .replyCap rid0 =>
-        match st.getReply? rid0 with
-        | some rp0 =>
-            match rp0.caller with
-            | some c =>
-                if !securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) then
-                  .error (.replyCapInvalid, st) else
-                match st.getTcb? c with
-                | some ct =>
-                    match ct.ipcState with
-                    | .blockedOnReply _ (some server) =>
-                        match ct.replyObject with
-                        | some rid =>
-                            if server.isReserved then
-                              .error ((if c.isReserved then .objectNotFound
-                                else .invalidArgument 0), st) else
-                            if replyWakesAnyInPlace st c rid then
-                              if ct.faultWords.isFault then
-                                .ok ((), performFaultReplyAnswerLong st c server rid executingCore
-                                  ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
-                                  ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-                                  ct.faultX6 ct.faultX7 tid rf len)
-                              else if replyTransferInertW st tid ct (cap.rights.mem .grant) then
-                                .ok ((), performReplyDeliveredLong st c server rid rf len tid
-                                  cap.badgeWord cap.badged executingCore)
-                              else
-                                .ok ((), performReplyCapsLongOfReplier st c server rid rf len tid
-                                  cap.badgeWord cap.badged executingCore ct.spaceCells[2]
-                                  ct.ipcBuffer ct.spaceCells[0])
-                            else if replyPopRefusalCode st rid c != 0 then
-                              .error (popRefusalError (replyPopRefusalCode st rid c), st)
-                            else if ct.faultWords.isFault then
-                              .ok ((), performFaultReplyPopAnswerLong st c server rid executingCore
-                                ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
-                                ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-                                ct.faultX6 ct.faultX7 tid rf len keep)
-                            else
-                              .ok ((), performReplyPopCapsLongOfReplier st c server rid rf len tid
-                                cap.badgeWord cap.badged executingCore ct.spaceCells[2]
-                                ct.ipcBuffer ct.spaceCells[0] (cap.rights.mem .grant) keep)
-                        | none =>
-                            .error ((if c.isReserved then .objectNotFound else .illegalState), st)
-                    | .blockedOnReply _ none =>
-                        match ct.replyObject with
-                        | some rid =>
-                            if replyPopRefusalCode st rid c != 0 then
-                              .error (popRefusalError (replyPopRefusalCode st rid c), st)
-                            else if ct.faultWords.isFault then
-                              .ok ((), performFaultReplyPopUnheldAnswerLong st c rid executingCore
-                                ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
-                                ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-                                ct.faultX6 ct.faultX7 tid rf len keep)
-                            else
-                              .ok ((), performReplyPopUnheldCapsLongOfReplier st c rid rf len tid
-                                cap.badgeWord cap.badged executingCore ct.spaceCells[2]
-                                ct.ipcBuffer ct.spaceCells[0] (cap.rights.mem .grant) keep)
-                        | none =>
-                            .error ((if c.isReserved then .objectNotFound else .illegalState), st)
-                    | _ =>
-                        .error ((if c.isReserved then .objectNotFound else .replyCapInvalid), st)
-                | none => .error (.objectNotFound, st)
-            | none => .error (.replyCapInvalid, st)
-        | none => .error (.replyCapInvalid, st)
+        endpointReplyLongArmCheckedR ctx rf len label tid executingCore rid0 cap.badgeWord
+          cap.badged (cap.rights.mem .grant) keep st
     | _ => .error (.invalidCapability 0, st)
+
+/-- Every refusal of the checked long reply arm on a reply object carries its
+entry state and names one of the arm's errors. -/
+theorem endpointReplyLongArmOnR_error {ctx : LabelingContext}
+    {rf : SeLe4n.RegisterFile} {len label : Nat}
+    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {rid0 : SeLe4n.ReplyId}
+    {badgeWord : SeLe4n.Badge} {badged grant keep : Bool}
+    {st s : SystemState} {e : KernelError}
+    (h : endpointReplyLongArmOnR ctx rf len label tid executingCore rid0 badgeWord badged grant
+      keep st = .error (e, s)) :
+    s = st ∧ replyArmErrorOf (replyArmCodeOf e) = e ∧ replyArmCodeOf e ≠ 0 := by
+  unfold endpointReplyLongArmOnR at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (cases h; exact ⟨rfl, rfl, by decide⟩)
+    | (cases h; refine ⟨rfl, ?_, ?_⟩ <;> unfold popRefusalError <;> split <;> decide)
+
+/-- **The checked long reply arm on a reply object is its branches**, with no
+assumption. -/
+theorem endpointReplyLongArmCheckedR_eq_onR (ctx : LabelingContext)
+    (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid0 : SeLe4n.ReplyId)
+    (badgeWord : SeLe4n.Badge) (badged grant keep : Bool) (st : SystemState) :
+    endpointReplyLongArmCheckedR ctx rf len label tid executingCore rid0 badgeWord badged grant
+        keep st =
+      endpointReplyLongArmOnR ctx rf len label tid executingCore rid0 badgeWord badged grant
+        keep st := by
+  unfold endpointReplyLongArmCheckedR replyArmLongRefusalCode replyArmLongWritten
+  dsimp only
+  cases hB : endpointReplyLongArmOnR ctx rf len label tid executingCore rid0 badgeWord badged
+      grant keep st with
+  | error es =>
+    obtain ⟨e, s⟩ := es
+    obtain ⟨rfl, hE, hN⟩ := endpointReplyLongArmOnR_error hB
+    simp only [bne_iff_ne, ne_eq, hN, not_false_eq_true, ↓reduceIte, hE]
+  | ok us =>
+    obtain ⟨⟨⟩, s⟩ := us
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+
+/-- **The checked long reply arm is its branches**, with no assumption. -/
+theorem endpointReplyLongCheckedArmR_eq_branches (ctx : LabelingContext)
+    (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) (keep : Bool)
+    (st : SystemState) :
+    endpointReplyLongCheckedArmR ctx rf len extraCaps label tid executingCore cap keep st =
+      match cap.target with
+      | .replyCap rid0 =>
+          endpointReplyLongArmOnR ctx rf len label tid executingCore rid0 cap.badgeWord cap.badged
+            (cap.rights.mem .grant) keep st
+      | _ => .error (.invalidCapability 0, st) := by
+  unfold endpointReplyLongCheckedArmR
+  split
+  · exact endpointReplyLongArmCheckedR_eq_onR ..
+  · rfl
 
 theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
     (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
@@ -4718,7 +4970,8 @@ theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
   have hSzL : ¬ (longSendMessage SeLe4n.arm64DefaultLayout rf st tid mi.length
       cap.badge).registers.size > maxMessageRegisters := by
     rw [longSendMessage_size _ _ _ _ _ _ hSz4 (by omega)]; omega
-  unfold endpointReplyLongCheckedArmR
+  rw [endpointReplyLongCheckedArmR_eq_branches]
+  unfold endpointReplyLongArmOnR replyHeldInPlaceWriteLong
   split
   · next rid0 hTgt =>
     split
@@ -4743,6 +4996,8 @@ theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
         split
         · next ct hT =>
           have hT' := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+          simp only [replyRecvCallTakeReplyInert_of_tcb (tid := tid) (grant := cap.rights.mem .grant)
+            hT]
           split
           · next ep server hIpc =>
             split
