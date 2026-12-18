@@ -23,8 +23,10 @@ the kernel's routed entry runs, and the specifications they used to call are
     answers `replyCapInvalid`, because the reply capability is the authority.
   - The leg's state between the reply and the donation pop cannot be observed.
   - `ipcMessageTooLarge` cannot come out of any kernel entry, because decoding
-    clamps a message length to 120. The error matrix's row for it becomes a
-    `flowDenied` send row (still 43 rows), and the main trace drops IMB-012.
+    clamps a message length to 120. The error matrix's two rows for it (send
+    and reply-receive) become `flowDenied` rows for a send and a call from a
+    high thread to a low endpoint (still 43 rows), and the main trace and the
+    scenario registry drop IMB-012.
   - FrozenOps compares the live send and call through `liveSendSpine`, leaving
     out the call's priority-inheritance raise, as for the bare call that the
     frozen surface mirrors.
