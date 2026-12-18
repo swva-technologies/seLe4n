@@ -3404,6 +3404,8 @@ and no result is built. -/
   | .ok ((), s) => s
   | .error _ => st
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The checked reply arm on a reply object, checks first**: the refusal's
 code on the entry state (`replyArmRefusalCode`), then the writes
 (`replyArmWritten`).  It is `endpointReplyArmOnR`
@@ -3419,6 +3421,8 @@ code on the entry state (`replyArmRefusalCode`), then the writes
     else .ok ((), replyArmWritten ctx layout rf len label tid executingCore rid0 badgeWord badged
       grant keep st)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- WS-ZA ZA4.7, WS-SX SX53.3: the checked reply arm (`dispatchWithCapChecked`'s
 `.reply` case), checks first on the reply object the capability names
 (`endpointReplyArmCheckedR`).  It is the arm's branches
@@ -4751,6 +4755,8 @@ caller recording no server (`performReplyPopUnheldCapsDeliveredLong`). -/
     performReplyCapsLongOfReplier st c server rid rf len tid badgeWord badged executingCore
       ct.spaceCells[2] ct.ipcBuffer ct.spaceCells[0]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The checked reply arm for a reply of `len` words, more than four, refusing
 in the state it was handed (`endpointReplyLongCheckedArmR_eq`).  A reply to a
 caller blocked on it whose checks all pass before any write
@@ -4851,6 +4857,8 @@ refuses. -/
   | .ok ((), s) => s
   | .error _ => st
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- **The checked long reply arm on a reply object, checks first**: the
 refusal's code on the entry state (`replyArmLongRefusalCode`), then the writes
 (`replyArmLongWritten`).  It is `endpointReplyLongArmOnR`
@@ -4866,6 +4874,8 @@ refusal's code on the entry state (`replyArmLongRefusalCode`), then the writes
     else .ok ((), replyArmLongWritten ctx rf len label tid executingCore rid0 badgeWord badged grant
       keep st)
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
 /-- The checked long reply arm, checks first on the reply object the capability
 names (`endpointReplyLongArmCheckedR`).  It is the arm's branches
 (`endpointReplyLongCheckedArmR_eq_branches`). -/
