@@ -7104,7 +7104,7 @@ run_check "INVARIANT" rg -n '^theorem shootdownPostedTargets_coalescing_of_quies
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapPageWithShootdown_remote_retire_removes($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^def vspaceHasTranslation($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^theorem vspaceMapPageCheckedWithFlushFromState_ok_fresh($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
-run_check "INVARIANT" rg -n '^def collapseShootdownOps($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def collapseShootdownOps($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^theorem collapseShootdownOps_effect_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^theorem waitAllAckedBounded_least($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownWait.lean
 run_check "INVARIANT" rg -n '^theorem roundLockTryAcquire_mutex($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownWait.lean
