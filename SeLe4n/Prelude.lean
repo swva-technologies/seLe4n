@@ -153,9 +153,8 @@ theorem ext {a b : ThreadId} (h : a.val = b.val) : a = b := by
 
 end ThreadId
 
-/-- Equality of threads, decided on their ids: a word comparison, inlined at
-each use. -/
-@[inline] instance instDecidableEqThreadId : DecidableEq ThreadId := fun a b =>
+/-- Equality of threads, decided on their ids: a word comparison. -/
+instance instDecidableEqThreadId : DecidableEq ThreadId := fun a b =>
   if h : a.val = b.val then isTrue (ThreadId.ext h) else isFalse (fun e => h (by rw [e]))
 
 /-- Equality of optional threads, decided by comparing the two ids.  The

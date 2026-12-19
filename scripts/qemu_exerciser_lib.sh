@@ -307,9 +307,13 @@ for driver in drivers:
         # predecessor's id (`queuePPrevTag`, `queuePPrevThread`) where it was
         # one code: the record gains one boxed field and moves from the
         # 536-byte cell to the 544-byte cell (23 cells, 2312 bytes).
+        # WS-SX SX53.3: a carved CNode's empty slots are one replicated array
+        # (`carvedCNodeImpl`) where the slot array was built from a function
+        # of the slot, whose closure was a 32-byte cell of the carve that is
+        # no cell of the object: 21 cells, 1072 bytes (was 22, 1104).
         carve_cells = {
             "endpoint/0": (5, 216), "notification/0": (5, 216), "reply/0": (9, 224),
-            "tcb/0": (23, 2312), "sched-context/7": (7, 400), "cnode/2": (22, 1104),
+            "tcb/0": (23, 2312), "sched-context/7": (7, 400), "cnode/2": (21, 1072),
             "frame/0": (5, 120), "page-table/0": (8, 12496), "vspace-root/0": (99, 15784),
             "untyped/12": (6, 152), "untyped/13": (6, 152),
             "asid-pool/0": (6, 8304),

@@ -266,7 +266,7 @@ theorem applyTlbInvalidations_of_mem_vmalle1 {ops : List TlbInvalidation}
 list containing a full flush executes as the single full flush (the
 runtime's step-3 TLBI loop need not issue operands a `vmalle1` already
 covers). -/
-def collapseShootdownOps (ops : List TlbInvalidation) : List TlbInvalidation :=
+noncomputable def collapseShootdownOps (ops : List TlbInvalidation) : List TlbInvalidation :=
   if ops.any (fun op => match op with
       | TlbInvalidation.vmalle1 => true
       | _ => false) then
@@ -2444,7 +2444,7 @@ theorem coresWindowOpsAllEq_eq_true (post : SystemState) (x : TlbInvalidation) (
 
 /-- WS-ZA ZA5.4: the posted operands of a commit, given its posted targets
 `changed` and the pre-state's generation `lo` — the specification's list. -/
-def shootdownPostedOpsOf (changed : List CoreId) (lo : Nat) (post : SystemState) :
+noncomputable def shootdownPostedOpsOf (changed : List CoreId) (lo : Nat) (post : SystemState) :
     List TlbInvalidation :=
   (changed.flatMap (fun c =>
     ((post.tlbShootdown.pendingOnCore c).filter (fun d =>
