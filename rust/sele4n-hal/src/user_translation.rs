@@ -594,6 +594,32 @@ impl EntryWordBuffers {
         let data = unsafe { &mut (*cell).data };
         read_user_word_pairs(base, count, covered, &mut data[16 * index..16 * end])
     }
+    /// **The word core `core`'s decode reads at `addr`**: the word of the
+    /// first of the core's pairs naming `addr`, as the kernel's read scans
+    /// them (`IpcBufferRead.syncedWordFrom`), or `None` when no pair names
+    /// it.  The current entry's pairs come first (its runs start at pair 0),
+    /// so for an address the entry captured this is the word it loaded.
+    ///
+    /// # Safety
+    ///
+    /// The caller is core `core` itself, between kernel entries (a test that
+    /// checks the entry it just made), so nothing writes the buffer during
+    /// the call.
+    #[must_use]
+    pub unsafe fn first_word_at(&self, core: usize, addr: u64) -> Option<u64> {
+        let cell = self.cells.get(core)?.get();
+        // SAFETY: no entry runs on core `core` for the call (this function's
+        // contract), so the read races no capture.
+        let data = unsafe { &(*cell).data };
+        data.chunks_exact(16).find_map(|pair| {
+            let a = u64::from_le_bytes(<[u8; 8]>::try_from(&pair[..8]).ok()?);
+            if a == addr {
+                Some(u64::from_le_bytes(<[u8; 8]>::try_from(&pair[8..]).ok()?))
+            } else {
+                None
+            }
+        })
+    }
 }
 
 impl Default for EntryWordBuffers {
@@ -1104,6 +1130,30 @@ mod tests {
         }
         // The refused captures wrote nothing: pair 0 is still zero.
         assert!(data[..16].iter().all(|b| *b == 0));
+    }
+
+    /// The word the decode reads at an address is the first captured pair's
+    /// naming it; an address no pair names reads `None`.
+    #[test]
+    fn the_first_pair_naming_an_address_is_read() {
+        let buffers = EntryWordBuffers::new();
+        // SAFETY: this test is the only user of `buffers`.
+        unsafe {
+            assert_eq!(buffers.capture(0, 0, RAM_PAGE + 16, 2, covered), Some(()));
+            let data = &mut (*buffers.cells[0].get()).data;
+            data[8..16].copy_from_slice(&0x1111u64.to_le_bytes());
+            data[24..32].copy_from_slice(&0x2222u64.to_le_bytes());
+            // A later pair naming the first address again is not read.
+            data[32..40].copy_from_slice(&(RAM_PAGE + 16).to_le_bytes());
+            data[40..48].copy_from_slice(&0x3333u64.to_le_bytes());
+            assert_eq!(buffers.first_word_at(0, RAM_PAGE + 16), Some(0x1111));
+            assert_eq!(buffers.first_word_at(0, RAM_PAGE + 24), Some(0x2222));
+            assert_eq!(buffers.first_word_at(0, RAM_PAGE + 4096), None);
+            assert_eq!(
+                buffers.first_word_at(crate::svc_dispatch::RETURN_FRAME_CORES, RAM_PAGE + 16),
+                None
+            );
+        }
     }
 
     #[test]

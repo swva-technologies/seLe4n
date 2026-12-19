@@ -20793,11 +20793,12 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def configuredSchedContex
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem preemptCurrentOnCore_eq_impl :' SeLe4n/Kernel/Scheduler/Operations/Selection.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem remove_eq_impl : @remove = @removeImpl' SeLe4n/Kernel/SchedContext/ReplenishQueue.lean
 
-# WS-ZA ZA5.4 part 1: the compiled zeroing leaves memory as it was over a range
-# that already reads zero, so a carve/reset loop cannot grow the heap.
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem zeroMemoryRange_eq_impl : @zeroMemoryRange = @zeroMemoryRangeImpl' SeLe4n/Machine.lean
-run_check "INVARIANT" rg -n '^  if rangeReadsZero ms\.memory base\.toNat size then ms else zeroMemoryRange ms base size$' SeLe4n/Machine.lean
-run_check "INVARIANT" rg -n '^theorem zeroMemoryRange_of_rangeReadsZero ' SeLe4n/Machine.lean
+# Memory is proof-only: the machine's memory is a ghost function, a scrub
+# updates only its erased graph, and the decode reads only captured words.
+run_check "INVARIANT" rg -n '^  memory : GhostMemory$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  \{ ms with memory := ms\.memory\.zeroRange base\.toNat size \}$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  \| _, 0 => 0$' SeLe4n/Kernel/Architecture/IpcBufferRead.lean
+run_check "INVARIANT" rg -n '^theorem ipcBufferReadMr_captured ' SeLe4n/Kernel/Architecture/IpcBufferRead.lean
 # A retype refuses a child identifier whose largest extent ends past the physical address width.
 run_check "INVARIANT" rg -n '^  objectIdInAddressSpace st\.machine childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^          else if !objectIdInAddressSpace st\.machine childId then \.addressOutOfBounds$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean

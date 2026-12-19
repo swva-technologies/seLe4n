@@ -117,10 +117,9 @@ def addrInRange_empty_map_rejects : IO Unit := do
   let addr : PAddr := (SeLe4n.PAddr.ofNat 0x1000)
   expect "empty map rejects" (ms.addrInRange addr = false)
 
-/-- `readMemChecked` returns `none` on out-of-range. -/
-def readMemChecked_out_of_range_none : IO Unit := do
-  let ms : MachineState := default
-  expect "readMemChecked OOR=none" ((readMemChecked ms (SeLe4n.PAddr.ofNat 0x1000)).isNone)
+-- `readMemChecked` reads the model's memory, which is proof-only: its
+-- out-of-range refusal is a theorem, not a sample.
+#check @readMemChecked_none_of_outRange
 
 /-- `writeMemChecked` returns `none` on out-of-range. -/
 def writeMemChecked_out_of_range_none : IO Unit := do
@@ -2270,7 +2269,6 @@ def main : IO Unit := do
   freeze_preserves_full_invariants_default
   -- Bounds-checked memory access
   addrInRange_empty_map_rejects
-  readMemChecked_out_of_range_none
   writeMemChecked_out_of_range_none
   addrInRange_ram_region_accepts
   addrInRange_device_region_rejected

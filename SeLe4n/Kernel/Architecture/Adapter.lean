@@ -60,8 +60,10 @@ def adapterWriteRegister
     else
       .error (mapAdapterError .unsupportedBinding)
 
-/-- Runtime adapter: memory read is admitted only when contract allows the address. -/
-def adapterReadMemory
+/-- Runtime adapter: memory read is admitted only when contract allows the address.
+Proof-only: the byte it answers is the model's memory (`MachineState.memory`,
+ghost); `adapterReadMemoryAdmits` is its decision, which runs. -/
+noncomputable def adapterReadMemory
     (contract : RuntimeBoundaryContract)
     (addr : SeLe4n.PAddr) : Kernel UInt8 :=
   fun st =>
@@ -71,6 +73,27 @@ def adapterReadMemory
       .ok (SeLe4n.readMem st.machine addr, st)
     else
       .error (mapAdapterError .unsupportedBinding)
+
+/-- Whether `adapterReadMemory` reads at `addr` (else it refuses with
+`unsupportedBinding`): the contract's decision on the address. -/
+def adapterReadMemoryAdmits (contract : RuntimeBoundaryContract) (addr : SeLe4n.PAddr)
+    (st : SystemState) : Bool :=
+  letI : Decidable (contract.memoryAccessAllowed st addr) :=
+    contract.memoryAccessAllowedDecidable st addr
+  decide (contract.memoryAccessAllowed st addr)
+
+/-- `adapterReadMemory` succeeds exactly where `adapterReadMemoryAdmits` says,
+leaving the state as it was. -/
+theorem adapterReadMemory_admits (contract : RuntimeBoundaryContract) (addr : SeLe4n.PAddr)
+    (st : SystemState) :
+    (match adapterReadMemory contract addr st with
+      | .ok (_, st') => st' = st | .error e => e = mapAdapterError .unsupportedBinding ∧
+          adapterReadMemoryAdmits contract addr st = false) ∧
+    ((adapterReadMemory contract addr st).toBool = adapterReadMemoryAdmits contract addr st) := by
+  unfold adapterReadMemory adapterReadMemoryAdmits
+  by_cases h : contract.memoryAccessAllowed st addr
+  · simp [h, Except.toBool]
+  · simp [h, Except.toBool]
 
 theorem adapterAdvanceTimer_error_invalidContext
     (contract : RuntimeBoundaryContract)

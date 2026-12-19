@@ -326,7 +326,7 @@ def isDeviceAddress (addr : PAddr) : Bool :=
     interrupt acknowledgment). Hardware binding (AN9 / closes DEF-R-HAL-L14
     per WS-AN's closure, `docs/REGISTERED_DEBT.md`) must substitute
     actual MMIO reads via FFI (`@[extern]` bridge to Rust HAL `mmio.rs`). -/
-def mmioReadByte (addr : PAddr) : Kernel UInt8 :=
+noncomputable def mmioReadByte (addr : PAddr) : Kernel UInt8 :=
   fun st =>
     if isDeviceAddress addr then
       .ok (st.machine.memory addr, st)
@@ -499,7 +499,7 @@ def mmioWrite64 (addr : PAddr) (val : UInt64) : Kernel Unit :=
     ARM64 LDR) is the runtime counterpart. Both sides enforce alignment;
     Rust abort asserts misalignment as a safety invariant, Lean propagates
     as a proof-layer error. -/
-def mmioRead32 (addr : PAddr) : Kernel UInt32 :=
+noncomputable def mmioRead32 (addr : PAddr) : Kernel UInt32 :=
   fun st =>
     if !isAligned addr 4 then .error .mmioUnaligned
     else if isDeviceRangeWithinRegion addr 4 then
@@ -519,7 +519,7 @@ def mmioRead32 (addr : PAddr) : Kernel UInt32 :=
     registers (e.g., GIC-500 virtualization extensions, high-half timer
     counters on some peripherals). Same discipline as `mmioRead32` with
     8-byte alignment and an 8-byte region-local range check. -/
-def mmioRead64 (addr : PAddr) : Kernel UInt64 :=
+noncomputable def mmioRead64 (addr : PAddr) : Kernel UInt64 :=
   fun st =>
     if !isAligned addr 8 then .error .mmioUnaligned
     else if isDeviceRangeWithinRegion addr 8 then
@@ -539,6 +539,42 @@ def mmioRead64 (addr : PAddr) : Kernel UInt64 :=
       .ok (v, st)
     else
       .error .policyDenied
+
+/-- **The refusal an MMIO read of `width` bytes at `addr` answers**, `none`
+where it reads: an unaligned address first, then a range that leaves its
+device region.  The model's reads are proof-only (they read
+`MachineState.memory`, which is ghost); this is their decision, which runs. -/
+def mmioReadRefusal? (addr : PAddr) (width : Nat) : Option KernelError :=
+  if !isAligned addr width then some .mmioUnaligned
+  else if isDeviceRangeWithinRegion addr width then none
+  else some .policyDenied
+
+/-- The refusal a byte MMIO read at `addr` answers (`mmioReadByte`). -/
+def mmioReadByteRefusal? (addr : PAddr) : Option KernelError :=
+  if isDeviceAddress addr then none else some .policyDenied
+
+/-- `mmioReadByte` refuses exactly as `mmioReadByteRefusal?` says. -/
+theorem mmioReadByte_refusal (addr : PAddr) (st : SystemState) :
+    (match mmioReadByte addr st with | .error e => some e | .ok _ => none) =
+      mmioReadByteRefusal? addr := by
+  unfold mmioReadByte mmioReadByteRefusal?
+  by_cases h : isDeviceAddress addr <;> simp [h]
+
+/-- `mmioRead32` refuses exactly as `mmioReadRefusal? addr 4` says. -/
+theorem mmioRead32_refusal (addr : PAddr) (st : SystemState) :
+    (match mmioRead32 addr st with | .error e => some e | .ok _ => none) =
+      mmioReadRefusal? addr 4 := by
+  unfold mmioRead32 mmioReadRefusal?
+  by_cases hA : isAligned addr 4 <;> by_cases hR : isDeviceRangeWithinRegion addr 4 <;>
+    simp [hA, hR]
+
+/-- `mmioRead64` refuses exactly as `mmioReadRefusal? addr 8` says. -/
+theorem mmioRead64_refusal (addr : PAddr) (st : SystemState) :
+    (match mmioRead64 addr st with | .error e => some e | .ok _ => none) =
+      mmioReadRefusal? addr 8 := by
+  unfold mmioRead64 mmioReadRefusal?
+  by_cases hA : isAligned addr 8 <;> by_cases hR : isDeviceRangeWithinRegion addr 8 <;>
+    simp [hA, hR]
 
 /-- AK9-A: `mmioRead32` at an unaligned address is rejected with `.mmioUnaligned`. -/
 theorem mmioRead32_rejects_unaligned (addr : PAddr) (st : SystemState)

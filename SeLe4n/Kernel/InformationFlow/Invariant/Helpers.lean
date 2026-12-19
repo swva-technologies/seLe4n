@@ -1567,8 +1567,7 @@ theorem cspaceRevoke_preserves_lowEquivalent
     simp only [projectMachineRegs]
     exact congrArg ObservableState.machineRegs hLow
   · -- R5-C.1: memory
-    funext paddr; simp only [projectMemory]
-    exact congrFun (congrArg ObservableState.memory hLow) paddr
+    exact congrArg ObservableState.memory hLow
   pools_close
 
 -- ============================================================================

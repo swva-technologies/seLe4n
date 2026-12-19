@@ -69,40 +69,28 @@ private def expect (label : String) (cond : Bool) : IO Unit :=
 def ak9a_01_mmioRead32_rejects_unaligned : IO Unit := do
   -- GIC distributor base + 2 is misaligned for a 32-bit read.
   let addr : PAddr := PAddr.ofNat (gicDistributorBase.toNat + 2)
-  let st : SystemState := default
   -- Use the alignment predicate to drive the proof that this addr is unaligned.
   expect "AK9-A-01 mmioRead32 rejects unaligned"
-    (match mmioRead32 addr st with
-     | .error .mmioUnaligned => true
-     | _ => false)
+    (mmioReadRefusal? addr 4 == some .mmioUnaligned)
 
 /-- AK9-A: `mmioRead64` rejects a misaligned address. -/
 def ak9a_02_mmioRead64_rejects_unaligned : IO Unit := do
   let addr : PAddr := PAddr.ofNat (gicDistributorBase.toNat + 4)  -- 4-aligned, not 8
-  let st : SystemState := default
   expect "AK9-A-02 mmioRead64 rejects unaligned"
-    (match mmioRead64 addr st with
-     | .error .mmioUnaligned => true
-     | _ => false)
+    (mmioReadRefusal? addr 8 == some .mmioUnaligned)
 
 /-- AK9-A: `mmioRead32` rejects non-device addresses (e.g., RAM). -/
 def ak9a_03_mmioRead32_rejects_ram : IO Unit := do
   -- An aligned address in the RAM region (base 0x0).
   let addr : PAddr := PAddr.ofNat 0x1000
-  let st : SystemState := default
   expect "AK9-A-03 mmioRead32 rejects RAM address"
-    (match mmioRead32 addr st with
-     | .error .policyDenied => true
-     | _ => false)
+    (mmioReadRefusal? addr 4 == some .policyDenied)
 
 /-- AK9-A: `mmioRead32` succeeds on a valid GIC distributor address. -/
 def ak9a_04_mmioRead32_accepts_gic : IO Unit := do
   let addr : PAddr := gicDistributorBase
-  let st : SystemState := default
   expect "AK9-A-04 mmioRead32 accepts GIC distributor base"
-    (match mmioRead32 addr st with
-     | .ok _ => true
-     | _ => false)
+    (mmioReadRefusal? addr 4).isNone
 
 -- ============================================================================
 -- AK9-D: isDeviceRangeWithinRegion region-local check
@@ -308,11 +296,8 @@ def ak9ge_01_checked_boot_enables_interrupts : IO Unit := do
 /-- AK9-A: The primary `mmioReadByte` function accepts a valid UART address. -/
 def ak9a_05_mmioReadByte_accepts_uart : IO Unit := do
   let addr : PAddr := uart0Base
-  let st : SystemState := default
   expect "AK9-A-05 mmioReadByte accepts UART base"
-    (match mmioReadByte addr st with
-     | .ok _ => true
-     | _ => false)
+    (mmioReadByteRefusal? addr).isNone
 
 -- ============================================================================
 -- AK9-A: positive correctness theorems
@@ -323,20 +308,14 @@ def ak9a_05_mmioReadByte_accepts_uart : IO Unit := do
     exercised at runtime). -/
 def ak9a_07_mmioRead32_positive_success : IO Unit := do
   let addr : PAddr := gicDistributorBase
-  let st : SystemState := default
   expect "AK9-A-07 mmioRead32 positive success at GIC dist"
-    (match mmioRead32 addr st with
-     | .ok _ => true
-     | _ => false)
+    (mmioReadRefusal? addr 4).isNone
 
 /-- AK9-A: `mmioRead64` positive success at an 8-byte aligned GIC-CPU address. -/
 def ak9a_08_mmioRead64_positive_success : IO Unit := do
   let addr : PAddr := gicCpuInterfaceBase  -- 0x10_7FFF_A000 is 8-byte aligned
-  let st : SystemState := default
   expect "AK9-A-08 mmioRead64 positive success at GIC CPU iface"
-    (match mmioRead64 addr st with
-     | .ok _ => true
-     | _ => false)
+    (mmioReadRefusal? addr 8).isNone
 
 -- ============================================================================
 -- AK9-H P-L2: readCStringChecked

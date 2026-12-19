@@ -330,7 +330,7 @@ theorem pageOffset_lt (va : VAddr) : pageOffset va < 4096 := by
 
 /-- Read 8 bytes from physical memory at a given address, assembling a UInt64
     in little-endian order. -/
-def readUInt64 (mem : Memory) (addr : PAddr) : UInt64 :=
+noncomputable def readUInt64 (mem : Memory) (addr : PAddr) : UInt64 :=
   let b0 := (mem (PAddr.ofNat (addr.toNat + 0))).toUInt64
   let b1 := (mem (PAddr.ofNat (addr.toNat + 1))).toUInt64
   let b2 := (mem (PAddr.ofNat (addr.toNat + 2))).toUInt64
@@ -387,7 +387,7 @@ theorem readUInt64_writeUInt64_of_disjoint (mem : Memory) (a b : PAddr) (w : UIn
     writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega)]
 
 /-- Read a page table descriptor from memory at `tableBase + index * 8`. -/
-def readDescriptor (mem : Memory) (tableBase : PAddr) (index : Nat) (level : PageTableLevel) : PageTableDescriptor :=
+noncomputable def readDescriptor (mem : Memory) (tableBase : PAddr) (index : Nat) (level : PageTableLevel) : PageTableDescriptor :=
   let addr := PAddr.ofNat (tableBase.toNat + index * 8)
   uint64ToDescriptor (readUInt64 mem addr) level
 
@@ -415,7 +415,7 @@ def readDescriptor (mem : Memory) (tableBase : PAddr) (index : Nat) (level : Pag
 
     This function uses explicit 4-step unfolding (not fuel-based recursion),
     making it structurally terminating by construction. -/
-def pageTableWalk (mem : Memory) (ttbr : PAddr) (va : VAddr)
+noncomputable def pageTableWalk (mem : Memory) (ttbr : PAddr) (va : VAddr)
     : Option (PAddr × PageAttributes) :=
   let d0 := readDescriptor mem ttbr (l0Index va) .l0
   match d0 with
@@ -463,7 +463,7 @@ theorem pageTableWalk_fault_on_non_table_l0 (mem : Memory) (ttbr : PAddr) (va : 
 
 /-- Page table walk with permissions: wraps `pageTableWalk` to return
     `(PAddr × PagePermissions)` by converting hardware attributes. -/
-def pageTableWalkPerms (mem : Memory) (ttbr : PAddr) (va : VAddr)
+noncomputable def pageTableWalkPerms (mem : Memory) (ttbr : PAddr) (va : VAddr)
     : Option (PAddr × PagePermissions) :=
   (pageTableWalk mem ttbr va).map fun (pa, attrs) =>
     (pa, toPagePermissions attrs)
@@ -503,7 +503,7 @@ def maxPageTableLevel : Nat := 4
     We encode this by defining a depth function that extracts the
     terminal-level depth for a successful walk; the theorem bounds that
     depth at `maxPageTableLevel = 4`. -/
-def pageTableWalkDepth (mem : Memory) (ttbr : PAddr) (va : VAddr) : Option Nat :=
+noncomputable def pageTableWalkDepth (mem : Memory) (ttbr : PAddr) (va : VAddr) : Option Nat :=
   match readDescriptor mem ttbr (l0Index va) .l0 with
   | .table l1base =>
     match readDescriptor mem l1base (l1Index va) .l1 with

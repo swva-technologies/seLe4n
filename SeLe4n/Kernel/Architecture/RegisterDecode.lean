@@ -834,7 +834,6 @@ theorem decodeSyscallArgsFromState_reads_only_caller
                    | .tcb t => some (TCB.spaceCellObject t.spaceCells[2]) | _ => none)
                  = some fr →
               st'.objects[fr]? = st.objects[fr]?)
-    (hMem  : st'.machine.memory = st.machine.memory)
     (hBytes : st'.machine.entryWordBytes = st.machine.entryWordBytes)
     (hCount : st'.machine.entryWordCount = st.machine.entryWordCount) :
     decodeSyscallArgsFromState opCode st' tid layout regs regCount
@@ -848,7 +847,7 @@ theorem decodeSyscallArgsFromState_reads_only_caller
         = SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid i := by
     intro i
     exact SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr_reads_only_caller_tcb
-            st st' tid i hTcb hFrame hMem hBytes hCount
+            st st' tid i hTcb hFrame hBytes hCount
   have hWord : readOverflowWord st' tid = readOverflowWord st tid := by
     funext i; simp only [readOverflowWord, hRead]
   unfold decodeSyscallArgsFromState

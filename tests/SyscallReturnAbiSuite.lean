@@ -70,6 +70,8 @@ open SeLe4n.Platform.FFI
 #check @SeLe4n.Platform.FFI.syscallReturnOutcome
 #check @SeLe4n.Platform.FFI.readReturnValue
 #check @SeLe4n.Platform.FFI.readReturnValue_eq_readReturnFrame_x0
+-- The entry's words never write the model's memory (proof-only).
+#check @SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords_memory
 #check @SeLe4n.Kernel.Architecture.SyscallOutcome
 #check @SeLe4n.Kernel.Architecture.errorFrame
 #check @SeLe4n.Kernel.Architecture.errorLabel_never_zero
@@ -2044,9 +2046,8 @@ private def runOverflowDeliveryWitnesses : IO Unit := do
   assertBool "12: ...and the committed state drops them"
     (let stC := Kernel.Architecture.IpcBufferRead.clearUserWords stR
      stC.machine.entryWordCount == 0 && stC.machine.entryWordBytes.size == 0)
-  assertBool "12: ...and leave model memory unwritten"
-    ((List.range 3).all fun i =>
-      Kernel.Architecture.readUInt64 stR.machine.memory (SeLe4n.PAddr.ofNat (txOverflowPA + 8 * i)) == 0)
+  -- ...and leave model memory unwritten: memory is proof-only, so this is a
+  -- theorem rather than a sample (`syncUserWords_memory`).
   -- A fault message's width: thirteen words (`unknownSyscall`) staged for a woken
   -- handler write nine words past the fourth — the delivery is the one every
   -- wake shares, so a fault handler reads every word the model encodes.

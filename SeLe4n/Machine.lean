@@ -195,6 +195,105 @@ The `RuntimeBoundaryContract.memoryAccessAllowed` predicate already provides
 the extension point for this transition. -/
 abbrev Memory := PAddr → UInt8
 
+/-- **A proof-only function** from `α` to `β`: its graph, held as a relation
+(`rel a b`: `a` maps to `b`) that relates each `a` to exactly one `b`.  A value
+whose type is a predicate is erased by the compiler, so a `GhostFn` costs the
+compiled kernel nothing: building one keeps no function alive, updating one
+writes no closure, and no compiled code can read it.  Proofs read it as a
+function (`GhostFn.read`, also the coercion to a function), and a function
+becomes one by `GhostFn.ofFn` (also a coercion), which may be applied to a
+proof-only function: inlined, its argument appears only in erased fields. -/
+structure GhostFn (α β : Type) where
+  /-- `a` maps to `b`. -/
+  rel : α → β → Prop
+  /-- Every `a` maps to something. -/
+  total : ∀ a, ∃ b, rel a b
+  /-- No `a` maps to two things. -/
+  unique : ∀ a b c, rel a b → rel a c → b = c
+
+namespace GhostFn
+
+variable {α β : Type}
+
+/-- The proof-only function with `f`'s values.  Computable and free: every
+field is erased, so `f` is not kept, and inlined it compiles even where `f`
+is proof-only. -/
+@[inline] def ofFn (f : α → β) : GhostFn α β where
+  rel a b := f a = b
+  total a := ⟨f a, rfl⟩
+  unique _ _ _ h₁ h₂ := h₁.symm.trans h₂
+
+/-- The value at `a`.  Proof-only. -/
+noncomputable def read (m : GhostFn α β) (a : α) : β :=
+  Classical.choose (m.total a)
+
+theorem read_rel (m : GhostFn α β) (a : α) : m.rel a (m.read a) :=
+  Classical.choose_spec (m.total a)
+
+@[simp] theorem read_ofFn (f : α → β) (a : α) : (ofFn f).read a = f a :=
+  ((ofFn f).unique a _ _ (read_rel (ofFn f) a) rfl)
+
+/-- A proof-only function is the one built from its values. -/
+@[simp] theorem ofFn_read (m : GhostFn α β) : ofFn m.read = m := by
+  cases m with
+  | mk rel total unique =>
+    have h : (fun a b => read ⟨rel, total, unique⟩ a = b) = rel := by
+      funext a b
+      apply propext
+      constructor
+      · intro hb; subst hb; exact read_rel ⟨rel, total, unique⟩ a
+      · intro hb; exact unique a _ _ (read_rel ⟨rel, total, unique⟩ a) hb
+    simp only [ofFn, mk.injEq]
+    exact h
+
+/-- Two proof-only functions with the same values are equal. -/
+theorem ext {m₁ m₂ : GhostFn α β} (h : ∀ a, m₁.read a = m₂.read a) : m₁ = m₂ := by
+  rw [← ofFn_read m₁, ← ofFn_read m₂]
+  exact congrArg ofFn (funext h)
+
+theorem ext_iff {m₁ m₂ : GhostFn α β} : m₁ = m₂ ↔ ∀ a, m₁.read a = m₂.read a :=
+  ⟨fun h _ => h ▸ rfl, ext⟩
+
+@[simp] theorem ofFn_inj {f g : α → β} : ofFn f = ofFn g ↔ f = g :=
+  ⟨fun h => funext fun a => by rw [← read_ofFn f a, ← read_ofFn g a, h], fun h => h ▸ rfl⟩
+
+noncomputable instance : CoeFun (GhostFn α β) (fun _ => α → β) := ⟨read⟩
+
+noncomputable instance : Coe (α → β) (GhostFn α β) := ⟨ofFn⟩
+
+end GhostFn
+
+/-- **The machine's memory, proof-only**: the byte at each address
+(`GhostFn`).  The kernel's compiled reads of user memory take the words the
+entry captured (`MachineState.entryWordBytes`). -/
+abbrev GhostMemory := GhostFn PAddr UInt8
+
+namespace GhostMemory
+
+open GhostFn
+
+/-- The memory with every byte of `[lo, lo + n)` zero and the rest `m`'s. -/
+def zeroRange (m : GhostMemory) (lo n : Nat) : GhostMemory where
+  rel a b := if lo ≤ a.toNat ∧ a.toNat < lo + n then b = 0 else m.rel a b
+  total a := by
+    by_cases h : lo ≤ a.toNat ∧ a.toNat < lo + n
+    · exact ⟨0, by simp only [h, and_self, if_true]⟩
+    · exact ⟨m.read a, by simp only [h, if_false]; exact read_rel m a⟩
+  unique a b c hb hc := by
+    by_cases h : lo ≤ a.toNat ∧ a.toNat < lo + n
+    · simp only [h, and_self, if_true] at hb hc; rw [hb, hc]
+    · simp only [h, if_false] at hb hc; exact m.unique a b c hb hc
+
+@[simp] theorem read_zeroRange (m : GhostMemory) (lo n : Nat) (a : PAddr) :
+    (m.zeroRange lo n).read a = if lo ≤ a.toNat ∧ a.toNat < lo + n then 0 else m.read a := by
+  apply (m.zeroRange lo n).unique a _ _ (read_rel _ a)
+  show (if lo ≤ a.toNat ∧ a.toNat < lo + n then _ else _)
+  by_cases h : lo ≤ a.toNat ∧ a.toNat < lo + n
+  · simp only [h, and_self, if_true]
+  · simp only [h, if_false]; exact read_rel m a
+
+end GhostMemory
+
 -- ============================================================================
 -- AG3-B: MemoryKind and MemoryRegion (moved before MachineState for field use)
 -- ============================================================================
@@ -959,7 +1058,7 @@ structure MachineState where
       invariant under per-core dispatch (each core's bank matches its own
       current thread; a dispatch on core `c₀` touches only `c₀`'s bank). -/
   coreRegs : _root_.Vector RegisterFile numCores
-  memory : Memory
+  memory : GhostMemory
   timer : Nat
   /-- X2-D: Physical address width carried in machine state so that kernel
       transitions can enforce platform-specific PA bounds without requiring
@@ -1169,7 +1268,8 @@ structure MachineState where
   irqMaskWord4 : UInt64 := 0
 
 instance : Inhabited MachineState where
-  default := { coreRegs := _root_.Vector.replicate numCores default, memory := (fun _ => 0), timer := 0 }
+  default := { coreRegs := _root_.Vector.replicate numCores default,
+                memory := GhostFn.ofFn (fun _ => 0), timer := 0 }
 
 -- ============================================================================
 -- WS-ZA ZA6.32 — the interrupt-line masks
@@ -2049,7 +2149,7 @@ theorem writeReg_of_ge (rf : RegisterFile) (r : RegName) (v : UInt64) (h : ¬ r.
     writeReg rf r v = rf := by
   simp [writeReg, h]
 
-def readMem (ms : MachineState) (addr : PAddr) : UInt8 :=
+noncomputable def readMem (ms : MachineState) (addr : PAddr) : UInt8 :=
   ms.memory addr
 
 def writeMem (ms : MachineState) (addr : PAddr) (value : UInt8) : MachineState :=
@@ -2103,7 +2203,7 @@ theorem ramRegionsContain_eq (rs : List MemoryRegion) (addr : PAddr) :
     address satisfies `addrInRange`, `none` otherwise. Designed for consumers
     that want fail-closed semantics at the Lean model layer without altering
     the total `readMem` API that drives the existing proof surface. -/
-def readMemChecked (ms : MachineState) (addr : PAddr) : Option UInt8 :=
+noncomputable def readMemChecked (ms : MachineState) (addr : PAddr) : Option UInt8 :=
   if ms.addrInRange addr then some (ms.memory addr) else none
 
 /-- AK7-C (F-M01): Bounds-checked memory write. Returns `some ms'` when the
@@ -2306,7 +2406,7 @@ theorem tick_timer_succ (ms : MachineState) :
 /-- L-02/WS-E6: Default memory returns zero for all addresses.
 This formalizes the zero-initialization assumption documented on `Memory`. -/
 theorem default_memory_returns_zero (addr : PAddr) :
-    (default : MachineState).memory addr = 0 := rfl
+    (default : MachineState).memory addr = 0 := GhostFn.read_ofFn _ addr
 
 /-- L-02/WS-E6: Default register file has PC = 0.
 Combined with zero memory, this ensures the boot entry point is deterministic. -/
@@ -2340,10 +2440,7 @@ theorem default_timer_zero :
     Without scrubbing, a newly allocated object could read data from
     the previous object's memory, violating non-interference. -/
 def zeroMemoryRange (ms : MachineState) (base : PAddr) (size : Nat) : MachineState :=
-  { ms with memory := fun addr =>
-      if base.toNat ≤ addr.toNat ∧ addr.toNat < base.toNat + size
-      then 0
-      else ms.memory addr }
+  { ms with memory := ms.memory.zeroRange base.toNat size }
 
 /-- S6-C: Postcondition predicate — all bytes in `[base, base + size)` are zero. -/
 def memoryZeroed (ms : MachineState) (base : PAddr) (size : Nat) : Prop :=
@@ -2355,20 +2452,16 @@ theorem zeroMemoryRange_establishes_memoryZeroed
     (ms : MachineState) (base : PAddr) (size : Nat) :
     memoryZeroed (zeroMemoryRange ms base size) base size := by
   intro addr hGe hLt
-  simp only [zeroMemoryRange]
-  split
-  · rfl
-  · rename_i h; exact absurd ⟨hGe, hLt⟩ h
+  show GhostFn.read _ addr = 0
+  simp only [zeroMemoryRange, GhostMemory.read_zeroRange, hGe, hLt, and_self, if_true]
 
 /-- S6-C: `zeroMemoryRange` does not modify memory outside the zeroed range. -/
 theorem zeroMemoryRange_frame
     (ms : MachineState) (base : PAddr) (size : Nat) (addr : PAddr)
     (hOut : ¬(base.toNat ≤ addr.toNat ∧ addr.toNat < base.toNat + size)) :
     (zeroMemoryRange ms base size).memory addr = ms.memory addr := by
-  simp only [zeroMemoryRange]
-  split
-  · rename_i h; exact absurd h hOut
-  · rfl
+  show GhostFn.read _ addr = GhostFn.read _ addr
+  simp only [zeroMemoryRange, GhostMemory.read_zeroRange, hOut, if_false]
 
 /-- S6-C: `zeroMemoryRange` preserves register state. -/
 theorem zeroMemoryRange_preserves_regs
@@ -2384,60 +2477,10 @@ theorem zeroMemoryRange_preserves_timer
 theorem zeroMemoryRange_zero_size_memory
     (ms : MachineState) (base : PAddr) (addr : PAddr) :
     (zeroMemoryRange ms base 0).memory addr = ms.memory addr := by
-  simp only [zeroMemoryRange]
+  show GhostFn.read _ addr = GhostFn.read _ addr
+  simp only [zeroMemoryRange, GhostMemory.read_zeroRange]
   split
   · rename_i h; omega
-  · rfl
-
-/-- Whether the `n` bytes at `base, base + 1, …` all read zero.  A loop over the
-range's bytes that builds nothing. -/
-def rangeReadsZero (mem : Memory) (base : Nat) : Nat → Bool
-  | 0 => true
-  | n + 1 => if mem (PAddr.ofNat (base + n)) = 0 then rangeReadsZero mem base n else false
-
-theorem rangeReadsZero_spec {mem : Memory} {base : Nat} :
-    ∀ {n : Nat}, rangeReadsZero mem base n = true → ∀ k, k < n → mem (PAddr.ofNat (base + k)) = 0
-  | 0, _, k, hk => absurd hk (Nat.not_lt_zero k)
-  | n + 1, h, k, hk => by
-      unfold rangeReadsZero at h
-      split at h
-      · rename_i hz
-        rcases Nat.lt_succ_iff_lt_or_eq.mp hk with hlt | heq
-        · exact rangeReadsZero_spec h k hlt
-        · subst heq; exact hz
-      · exact absurd h (by simp)
-
-/-- **WS-ZA: zeroing a range that already reads zero changes nothing.**  The
-model's memory is a function, so `zeroMemoryRange` adds a closure to it on every
-call and the closure never collapses: a thread holding an untyped capability
-could grow the kernel heap without bound by carving and resetting the same page.
-A range whose every byte already reads zero is left as it is, so a zeroing adds
-a closure only over a byte some earlier write made non-zero. -/
-def zeroMemoryRangeImpl (ms : MachineState) (base : PAddr) (size : Nat) : MachineState :=
-  if rangeReadsZero ms.memory base.toNat size then ms else zeroMemoryRange ms base size
-
-/-- Zeroing a range that reads zero is the identity. -/
-theorem zeroMemoryRange_of_rangeReadsZero (ms : MachineState) (base : PAddr) (size : Nat)
-    (h : rangeReadsZero ms.memory base.toNat size = true) :
-    zeroMemoryRange ms base size = ms := by
-  have hMem : (fun addr : PAddr =>
-      if base.toNat ≤ addr.toNat ∧ addr.toNat < base.toNat + size then (0 : UInt8)
-      else ms.memory addr) = ms.memory := by
-    funext addr
-    split
-    · rename_i hIn
-      have hk := rangeReadsZero_spec h (addr.toNat - base.toNat) (by omega)
-      have hAddr : PAddr.ofNat (base.toNat + (addr.toNat - base.toNat)) = addr := by
-        cases addr; simp only [PAddr.ofNat, PAddr.toNat] at hIn ⊢; congr 1; omega
-      rw [hAddr] at hk; exact hk.symm
-    · rfl
-  simp only [zeroMemoryRange, hMem]
-
-@[csimp] theorem zeroMemoryRange_eq_impl : @zeroMemoryRange = @zeroMemoryRangeImpl := by
-  funext ms base size
-  unfold zeroMemoryRangeImpl
-  split
-  · rename_i h; exact zeroMemoryRange_of_rangeReadsZero ms base size h
   · rfl
 
 -- ============================================================================

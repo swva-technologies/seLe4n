@@ -21748,6 +21748,16 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             return Some(false);
         }
     }
+    let checked = CAPTURED_WORDS_CHECKED.load(Ordering::Relaxed);
+    crate::kprintln!(
+        "[smp-test] heap-allocations-per-syscall: captured words: {checked} matched the words written"
+    );
+    if checked == 0 {
+        crate::kprintln!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: no captured word was checked"
+        );
+        return Some(false);
+    }
     Some(true)
 }
 
@@ -26919,6 +26929,26 @@ fn dispatch_round_trip_at(
         (dispatched, crate::trap::take_restored())
     };
     let after = own_heap_allocations(core);
+    if let Some((buffer, words)) = trip.overflow {
+        // The words the entry loaded are the words written: the kernel reads
+        // memory only through the words the entry captured at the addresses
+        // it computed (`IpcBufferRead.ipcBufferReadMr_captured`, whose
+        // hypothesis this checks on the machine).
+        let read = usize::try_from(((msg_info & 0x7f).min(120)).saturating_sub(4))
+            .unwrap_or(0)
+            .min(words.len());
+        if !captured_words_match(core, buffer, &words[..read], trip.name) {
+            return (
+                Dispatched::Failed,
+                before,
+                after,
+                Resumed {
+                    regs: [0; 6],
+                    pc: 0,
+                },
+            );
+        }
+    }
     if let Some((buffer, _)) = trip.overflow {
         // The word back to the zero the boot's scrub left, outside the
         // measured window; the page was mapped a moment ago, so this write
@@ -27317,6 +27347,50 @@ fn root_user_page(vaddr: u64) -> Option<u64> {
 #[cfg(feature = "hw_target")]
 fn write_caps_or_badges(buffer: u64, words: [u64; 3]) -> bool {
     write_buffer_words(buffer, CAPS_OR_BADGES_WORD, &words)
+}
+
+/// How many overflow words the HAL captured that were checked against the
+/// words the exerciser wrote ([`captured_words_match`]).
+#[cfg(feature = "hw_target")]
+static CAPTURED_WORDS_CHECKED: AtomicU64 = AtomicU64::new(0);
+
+/// **The HAL's capture holds what memory holds**: for each overflow word the
+/// exerciser wrote into the IPC buffer at `buffer` (the root task's, and the
+/// partner's copy [`write_buffer_words`] makes), the word core `core`'s last
+/// entry loaded at that address, where it loaded one, is the word written.
+/// An address the entry did not capture (the issuing thread's buffer is
+/// elsewhere) is not counted; [`heap_allocations_per_syscall`] fails if no
+/// word was checked at all.
+#[cfg(feature = "hw_target")]
+fn captured_words_match(core: usize, buffer: u64, words: &[u64], name: &str) -> bool {
+    let mut buffers = [Some(buffer), None];
+    if buffer == ROOT_IPC_BUFFER {
+        buffers[1] = Some(PARTNER_IPC_BUFFER);
+    }
+    for (i, word) in words.iter().enumerate() {
+        for vaddr in buffers.iter().flatten() {
+            let Some(page) = root_user_page(vaddr & !0xFFF) else {
+                continue;
+            };
+            let pa = page + (vaddr & 0xFFF) + (OVERFLOW_BASE_WORD + i as u64) * 8;
+            // SAFETY: core `core` is this core, between its kernel entries;
+            // nothing captures into its buffer during the read.
+            match unsafe { crate::user_translation::entry_word_buffers().first_word_at(core, pa) } {
+                Some(loaded) if loaded == *word => {
+                    CAPTURED_WORDS_CHECKED.fetch_add(1, Ordering::Relaxed);
+                }
+                Some(loaded) => {
+                    crate::kprintln!(
+                        "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the entry \
+                         loaded {loaded:#x} at {pa:#x}, where the test wrote {word:#x}"
+                    );
+                    return false;
+                }
+                None => {}
+            }
+        }
+    }
+    true
 }
 
 /// Write `words` (at most three) into the IPC buffer the root task's tables

@@ -213,11 +213,14 @@ theorem bufferFrameBase?_congr {st st' : SystemState}
 @[inline] def pairWord (b : ByteArray) (i : Nat) : UInt64 := le64At b (16 * i + 8)
 
 /-- The word at `pa` among the pairs `i, i + 1, …` (`k` of them), the first
-match winning, else the model's `memory`. -/
-noncomputable def syncedWordFrom (mem : Memory) (b : ByteArray) (pa : PAddr) : Nat → Nat → UInt64
-  | _, 0 => SeLe4n.Kernel.Architecture.readUInt64 mem pa
+match winning.  A word no pair names reads as `0`: the kernel reads no memory
+of its own (`MachineState.memory` is proof-only), and every word a decode reads
+is one the entry captured (`userWordAt_captured`), so this arm is never the
+answer on a word the kernel computed the address of. -/
+noncomputable def syncedWordFrom (b : ByteArray) (pa : PAddr) : Nat → Nat → UInt64
+  | _, 0 => 0
   | i, k + 1 =>
-    if pairAddr b i = pa.toNat then pairWord b i else syncedWordFrom mem b pa (i + 1) k
+    if pairAddr b i = pa.toNat then pairWord b i else syncedWordFrom b pa (i + 1) k
 
 /-- Whether pair `i`'s address word is `pa`, tested on the word: an address
 `pa` beyond the word's range is no pair's, and one within it is compared as a
@@ -239,13 +242,13 @@ theorem pairAddrIs_iff (b : ByteArray) (i : Nat) (pa : PAddr) :
 
 /-- `syncedWordFrom` as compiled: each pair's address tested on its word
 (`pairAddrIs`). -/
-def syncedWordFromW (mem : Memory) (b : ByteArray) (pa : PAddr) : Nat → Nat → UInt64
-  | _, 0 => SeLe4n.Kernel.Architecture.readUInt64 mem pa
+def syncedWordFromW (b : ByteArray) (pa : PAddr) : Nat → Nat → UInt64
+  | _, 0 => 0
   | i, k + 1 =>
-    if pairAddrIs b i pa then pairWord b i else syncedWordFromW mem b pa (i + 1) k
+    if pairAddrIs b i pa then pairWord b i else syncedWordFromW b pa (i + 1) k
 
 @[csimp] theorem syncedWordFrom_eq_w : @syncedWordFrom = @syncedWordFromW := by
-  funext mem b pa i k
+  funext b pa i k
   induction k generalizing i with
   | zero => rfl
   | succ k ih =>
@@ -257,14 +260,14 @@ def syncedWordFromW (mem : Memory) (b : ByteArray) (pa : PAddr) : Nat → Nat �
 
 /-- **WS-ZA ZA5.2: a word of a thread's IPC buffer at physical address `pa`, as
 the syscall decode reads it** — the word this entry read from RAM there (the
-first of the entry's `n` pairs naming `pa`), else the model's `memory`.  A
-recursion over the pairs' bytes, so no `Option`, list or closure is built. -/
-@[inline] def syncedWordAt (mem : Memory) (b : ByteArray) (n : Nat) (pa : PAddr) : UInt64 :=
-  syncedWordFrom mem b pa 0 n
+first of the entry's `n` pairs naming `pa`).  A recursion over the pairs'
+bytes, so no `Option`, list or closure is built. -/
+@[inline] def syncedWordAt (b : ByteArray) (n : Nat) (pa : PAddr) : UInt64 :=
+  syncedWordFrom b pa 0 n
 
-/-- `syncedWordAt` over a machine state: its entry's words ahead of its memory. -/
+/-- `syncedWordAt` over a machine state: the word its entry captured at `pa`. -/
 @[inline] def userWordAt (ms : MachineState) (pa : PAddr) : UInt64 :=
-  syncedWordAt ms.memory ms.entryWordBytes ms.entryWordCount pa
+  syncedWordAt ms.entryWordBytes ms.entryWordCount pa
 
 /-- Read a single overflow message register from a thread's IPC buffer.
 
@@ -416,7 +419,6 @@ theorem ipcBufferReadMr_reads_only_caller_tcb
                    | .tcb t => some (TCB.spaceCellObject t.spaceCells[2]) | _ => none)
                  = some fr →
               st'.objects[fr]? = st.objects[fr]?)
-    (hMem  : st'.machine.memory = st.machine.memory)
     (hBytes : st'.machine.entryWordBytes = st.machine.entryWordBytes)
     (hCount : st'.machine.entryWordCount = st.machine.entryWordCount) :
     ipcBufferReadMr st' tid idx = ipcBufferReadMr st tid idx := by
@@ -443,7 +445,7 @@ theorem ipcBufferReadMr_reads_only_caller_tcb
           simp only [SystemState.getFrame?, hEq]
         dsimp only
         rw [hB]
-        simp only [userWordAt, hMem, hBytes, hCount]
+        simp only [userWordAt, hBytes, hCount]
       | endpoint _ => rfl
       | notification _ => rfl
       | cnode _ => rfl
@@ -984,5 +986,121 @@ theorem overflowRuns_within_page (st : SystemState) (tcb : SeLe4n.Model.TCB) (st
     (run : PAddr × Nat) (h : run ∈ overflowRuns st tcb stop) :
     0 < run.2 ∧ run.1.toNat % wordRunPageBytes + 8 * run.2 ≤ wordRunPageBytes :=
   overflowRunsFrom_within_page st tcb stop stop 0 run h
+
+-- ============================================================================
+-- The decode reads only captured words
+-- ============================================================================
+
+/-- **The HAL's capture contract** for an entry's `n` word pairs `b` against
+the machine's memory `mem`: each pair holds the word `mem` holds at the
+pair's address.  The kernel names the addresses (`overflowRuns`,
+`captureSenderCapAddrs`, `captureReceivePath`) and the HAL only loads them
+(`ffi_capture_user_words`); this is what the load promises.  It is a
+hypothesis of the theorems that read memory through a capture
+(`ipcBufferReadMr_captured`), never an axiom. -/
+def PairsHoldMemory (mem : GhostMemory) (b : ByteArray) (n : Nat) : Prop :=
+  ∀ j, j < n → ∀ pa : PAddr, pairAddr b j = pa.toNat →
+    pairWord b j = SeLe4n.Kernel.Architecture.readUInt64 mem pa
+
+/-- Some pair of the entry's `n` names address `pa`. -/
+def PairsName (b : ByteArray) (n : Nat) (pa : PAddr) : Prop :=
+  ∃ j, j < n ∧ pairAddr b j = pa.toNat
+
+/-- A scan over pairs that all hold memory, one of which names `pa`, answers
+the word memory holds at `pa`. -/
+theorem syncedWordFrom_of_held (mem : GhostMemory) (b : ByteArray) (pa : PAddr) :
+    ∀ (k i : Nat),
+      (∀ j, i ≤ j → j < i + k → ∀ q : PAddr, pairAddr b j = q.toNat →
+        pairWord b j = SeLe4n.Kernel.Architecture.readUInt64 mem q) →
+      (∃ j, i ≤ j ∧ j < i + k ∧ pairAddr b j = pa.toNat) →
+      syncedWordFrom b pa i k = SeLe4n.Kernel.Architecture.readUInt64 mem pa
+  | 0, i, _, ⟨j, h1, h2, _⟩ => by omega
+  | k + 1, i, hHeld, ⟨j, h1, h2, h3⟩ => by
+    unfold syncedWordFrom
+    by_cases hi : pairAddr b i = pa.toNat
+    · rw [if_pos hi]; exact hHeld i (Nat.le_refl _) (by omega) pa hi
+    · rw [if_neg hi]
+      have hj : j ≠ i := fun e => hi (e ▸ h3)
+      exact syncedWordFrom_of_held mem b pa k (i + 1)
+        (fun j' a c q hq => hHeld j' (by omega) (by omega) q hq) ⟨j, by omega, by omega, h3⟩
+
+/-- **A captured word is memory's word**: where the entry's pairs hold memory
+and one names `pa`, the decode's read at `pa` is the word memory holds
+there. -/
+theorem userWordAt_captured (ms : MachineState) (pa : PAddr)
+    (hHeld : PairsHoldMemory ms.memory ms.entryWordBytes ms.entryWordCount)
+    (hNamed : PairsName ms.entryWordBytes ms.entryWordCount pa) :
+    userWordAt ms pa = SeLe4n.Kernel.Architecture.readUInt64 ms.memory pa := by
+  obtain ⟨j, hj, hA⟩ := hNamed
+  exact syncedWordFrom_of_held ms.memory _ pa _ 0
+    (fun j' _ h q hq => hHeld j' (by omega) q hq) ⟨j, Nat.zero_le _, by omega, hA⟩
+
+/-- **The resolver answers every overflow slot of a buffer the lookup
+answers** at a word-aligned base, at the slot's offset: the address the
+decode reads (`ipcBufferReadMr`) is the address the capture names.  The
+validator admits only a buffer aligned to its size
+(`IpcBufferValidation`, seL4's `checkValidIPCBuffer`), in a page-aligned
+frame. -/
+theorem ipcBufferSlotPAddr?_of_lookup {isReceiver : Bool} {st : SystemState} {tcb : TCB}
+    {base : PAddr} {idx : Nat}
+    (h : lookupIPCBuffer isReceiver st tcb = some base) (hA : base.toNat % 8 = 0)
+    (hIdx : idx < maxOverflowSlots) :
+    ipcBufferSlotPAddr? st tcb idx isReceiver = some (ipcBufferWordAt base idx) := by
+  have hW : idx < ipcBufferWords := by
+    rw [ipcBufferWords_eq]; unfold maxOverflowSlots at hIdx
+    simp [maxMessageRegisters] at hIdx; omega
+  unfold ipcBufferSlotPAddr? ipcBufferWordPAddrIn? ipcBufferWordIn?
+  rw [if_pos hIdx, h]
+  simp only [hW, if_true, ipcBufferWordAt, PAddr.toNat, PAddr.ofNat]
+  have : (base.val + (ipcBufferOverflowBaseWord + idx) * 8) % 8 = 0 := by
+    simp only [PAddr.toNat] at hA; omega
+  simp [this]
+
+/-- The entry's words do not move a buffer. -/
+theorem lookupIPCBuffer_syncUserWords (b : Bool) (st : SystemState) (bytes : ByteArray) (n : Nat)
+    (tcb : TCB) : lookupIPCBuffer b (syncUserWords st bytes n) tcb = lookupIPCBuffer b st tcb := by
+  unfold syncUserWords; split <;> rfl
+
+/-- The entry's words do not move a thread. -/
+theorem getTcb?_syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat) (tid : ThreadId) :
+    (syncUserWords st bytes n).getTcb? tid = st.getTcb? tid := by
+  unfold syncUserWords; split <;> rfl
+
+/-- **The decode reads memory, through the entry's capture.**  Given the HAL's
+capture contract (`PairsHoldMemory`: each captured pair holds the word memory
+holds at its address) and that the capture named the runs of thread `tcb`'s
+overflow slots below `stop` (`overflowRuns`, what the entry's capture walks),
+every read of a slot below `stop` that succeeds answers the word memory holds
+at the slot's address — the address the capture's resolver names.  The
+thread's buffer is word-aligned (`hAligned`), as the validator admits it. -/
+theorem ipcBufferReadMr_captured (st : SystemState) (tid : ThreadId) (tcb : TCB)
+    (stop idx : Nat) (bytes : ByteArray) (n : Nat)
+    (hTcb : st.getTcb? tid = some tcb) (hIdx : idx < stop)
+    (hAligned : ∀ base, lookupIPCBuffer false st tcb = some base → base.toNat % 8 = 0)
+    (hHeld : PairsHoldMemory st.machine.memory bytes n)
+    (hCover : ∀ pa ∈ expandRuns (overflowRuns st tcb stop), PairsName bytes n pa) :
+    match ipcBufferReadMr (syncUserWords st bytes n) tid idx with
+    | .ok w => ∃ pa, ipcBufferSlotPAddr? st tcb idx false = some pa ∧
+        w = SeLe4n.Kernel.Architecture.readUInt64 st.machine.memory pa
+    | .error _ => True := by
+  unfold ipcBufferReadMr
+  rw [getTcb?_syncUserWords, hTcb]
+  by_cases hMax : idx ≥ maxOverflowSlots
+  · simp only [hMax, if_true]
+  · simp only [hMax, if_false, lookupIPCBuffer_syncUserWords]
+    cases hB : lookupIPCBuffer false st tcb with
+    | none => trivial
+    | some base =>
+      have hSlot := ipcBufferSlotPAddr?_of_lookup hB (hAligned base hB) (Nat.lt_of_not_ge hMax)
+      refine ⟨_, hSlot, ?_⟩
+      have hMem : ipcBufferWordAt base idx ∈ expandRuns (overflowRuns st tcb stop) := by
+        rw [expandRuns_overflowRuns]
+        exact List.mem_filterMap.mpr ⟨idx, List.mem_range.mpr hIdx, hSlot⟩
+      obtain ⟨j, hj, hA⟩ := hCover _ hMem
+      have hn : n ≠ 0 := by omega
+      have hW := userWordAt_captured (syncUserWords st bytes n).machine (ipcBufferWordAt base idx)
+        (by simp only [syncUserWords, hn, if_false]; exact hHeld)
+        (by simp only [syncUserWords, hn, if_false]; exact ⟨j, hj, hA⟩)
+      rw [hW, syncUserWords_memory]
 
 end SeLe4n.Kernel.Architecture.IpcBufferRead

@@ -86,7 +86,7 @@ structure ObservableState where
   /-- WS-I2/R-16: Optional memory projection, filtered by domain ownership.
       When `ctx.memoryOwnership = none`, this projection is empty (`none` at
       all addresses) for backward compatibility. -/
-  memory : SeLe4n.PAddr → Option UInt8
+  memory : SeLe4n.GhostFn SeLe4n.PAddr (Option UInt8)
   /-- WS-SX SX53.1 part 7: each id range's extent and free ids, pool by pool,
       where the observer can see the range (its first id): a carve takes its
       id from its untyped's range and a delete returns one there, so which
@@ -1128,8 +1128,17 @@ all addresses, preserving backward compatibility.
 This replaces the prior dummy-byte projection (`some 0`) that was flagged in
 audit finding M-03 as failing to verify content isolation. -/
 def projectMemory (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) :
-    SeLe4n.PAddr → Option UInt8 :=
-  fun paddr => if memoryAddressObservable ctx observer paddr then some (st.machine.memory paddr) else none
+    SeLe4n.GhostFn SeLe4n.PAddr (Option UInt8) :=
+  SeLe4n.GhostFn.ofFn fun paddr =>
+    if memoryAddressObservable ctx observer paddr then some (st.machine.memory paddr) else none
+
+/-- The projected byte at `paddr`: the machine's byte where the observer may
+see the address, none elsewhere. -/
+@[simp] theorem projectMemory_read (ctx : LabelingContext) (observer : IfObserver)
+    (st : SystemState) (paddr : SeLe4n.PAddr) :
+    (projectMemory ctx observer st).read paddr =
+      if memoryAddressObservable ctx observer paddr then some (st.machine.memory paddr) else none :=
+  SeLe4n.GhostFn.read_ofFn _ _
 
 /-- R5-C.1: When no memory ownership model is configured, projectMemory returns
 none for all addresses regardless of state, preserving state-irrelevance. -/
@@ -1137,8 +1146,10 @@ theorem projectMemory_no_ownership
     (ctx : LabelingContext) (observer : IfObserver)
     (hNone : ctx.memoryOwnership = none) (s₁ s₂ : SystemState) :
     projectMemory ctx observer s₁ = projectMemory ctx observer s₂ := by
+  unfold projectMemory
+  congr 1
   funext paddr
-  simp only [projectMemory, memoryAddressObservable, hNone]
+  simp only [memoryAddressObservable, hNone]
   rfl
 
 /-- R5-C.1: When memory is unmodified between two states, projectMemory agrees. -/
@@ -1146,7 +1157,6 @@ theorem projectMemory_eq_of_memory_eq
     (ctx : LabelingContext) (observer : IfObserver) (s₁ s₂ : SystemState)
     (hMem : s₁.machine.memory = s₂.machine.memory) :
     projectMemory ctx observer s₁ = projectMemory ctx observer s₂ := by
-  funext paddr
   simp only [projectMemory, hMem]
 
 /-! ### U6-K (U-M23): Accepted Covert Channels

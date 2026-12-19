@@ -145,12 +145,12 @@ def zeroPage (mem : Memory) (pageAddr : PAddr) : Memory :=
 /-- Hardware page table walk: look up a virtual address using the 4-level
     ARMv8 page table walk from PageTable.lean. This is the actual hardware
     code path used at runtime via FFI. -/
-def ARMv8VSpace.hwLookupPage (vs : ARMv8VSpace) (va : VAddr)
+noncomputable def ARMv8VSpace.hwLookupPage (vs : ARMv8VSpace) (va : VAddr)
     : Option (PAddr × PagePermissions) :=
   pageTableWalkPerms vs.pageTableMemory vs.ttbr va
 
 /-- Physical-address-only hardware lookup. -/
-def ARMv8VSpace.hwLookupAddr (vs : ARMv8VSpace) (va : VAddr) : Option PAddr :=
+noncomputable def ARMv8VSpace.hwLookupAddr (vs : ARMv8VSpace) (va : VAddr) : Option PAddr :=
   (vs.hwLookupPage va).map Prod.fst
 
 -- ============================================================================
@@ -217,7 +217,7 @@ theorem fromPagePermissions_attrIndex
   · cases h; rfl
 
 /-- Ensure a table entry exists at the given level, creating one if needed. -/
-private def ensureTable (mem : Memory) (alloc : BumpAllocator) (tableBase : PAddr)
+private noncomputable def ensureTable (mem : Memory) (alloc : BumpAllocator) (tableBase : PAddr)
     (index : Nat) (level : PageTableLevel)
     : Option (Memory × BumpAllocator × PAddr) :=
   let desc := readDescriptor mem tableBase index level
@@ -242,7 +242,7 @@ private def ensureTable (mem : Memory) (alloc : BumpAllocator) (tableBase : PAdd
     - All three layers must reject independently (defense-in-depth)
 
     Updates both the hardware page table and the shadow HashMap. -/
-def ARMv8VSpace.mapPage (vs : ARMv8VSpace) (va : VAddr) (pa : PAddr)
+noncomputable def ARMv8VSpace.mapPage (vs : ARMv8VSpace) (va : VAddr) (pa : PAddr)
     (perms : PagePermissions) : Option ARMv8VSpace :=
   -- AK3-B.3: L1 W^X gate — reject before any state mutation
   if !perms.wxCompliant then none
@@ -285,7 +285,7 @@ inductive VSpaceWalkError where
 /-- Unmap a virtual address. Updates both hardware page table and shadow.
     AI2-B (M-14): Returns `Except VSpaceWalkError` to surface HW walk failures
     instead of silently succeeding with shadow-only updates. -/
-def ARMv8VSpace.unmapPage (vs : ARMv8VSpace) (va : VAddr)
+noncomputable def ARMv8VSpace.unmapPage (vs : ARMv8VSpace) (va : VAddr)
     : Except VSpaceWalkError ARMv8VSpace :=
   match vs.shadow.unmapPage va with
   | none => .error .shadowUnmapFailed
@@ -399,7 +399,7 @@ theorem ARMv8VSpace.unmapPage_shadow_eq
     `hwLookupPage` with a refinement theorem (AG6-D). -/
 -- AI2-B: Helper to convert ARMv8VSpace.unmapPage (Except) to Option for
 -- VSpaceBackend typeclass contract compatibility.
-private def ARMv8VSpace.unmapPageOpt (vs : ARMv8VSpace) (va : VAddr)
+private noncomputable def ARMv8VSpace.unmapPageOpt (vs : ARMv8VSpace) (va : VAddr)
     : Option ARMv8VSpace :=
   match vs.unmapPage va with
   | .ok v => some v
@@ -412,7 +412,7 @@ private theorem ARMv8VSpace.unmapPageOpt_some_iff_ok (vs vs' : ARMv8VSpace) (va 
   | ok v => simp
   | error e => simp
 
-instance armv8VSpaceBackend : VSpaceBackend ARMv8VSpace where
+noncomputable instance armv8VSpaceBackend : VSpaceBackend ARMv8VSpace where
   mapPage := fun vs va pa perms => vs.mapPage va pa perms
   unmapPage := fun vs va => vs.unmapPageOpt va
   lookupPage := fun vs va => vs.shadow.lookup va

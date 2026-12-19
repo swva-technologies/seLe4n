@@ -3553,7 +3553,7 @@ theorem updatePipBoost_preserves_projection
       PriorityInheritance.updatePipBoost_preserves_current,
       PriorityInheritance.updatePipBoost_preserves_machine]
   · -- projectMemory
-    funext paddr; simp only [projectMemory,
+    simp only [projectMemory,
       PriorityInheritance.updatePipBoost_preserves_machine]
   pools_close
 

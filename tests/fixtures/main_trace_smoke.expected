@@ -6,7 +6,7 @@
 [CAT-003] adapter timer invalid-context branch: SeLe4n.Model.KernelError.illegalState
 [CAT-005] adapter timer unsupported branch: SeLe4n.Model.KernelError.notImplemented
 [CAT-007] adapter read denied branch: SeLe4n.Model.KernelError.notImplemented
-[CAT-010] adapter read success path byte: 0
+[CAT-010] adapter read success path admitted
 [CAT-013] vspace lookup mapped paddr: 8192
 [CAT-015] vspace lookup after unmap branch: SeLe4n.Model.KernelError.translationFault
 [CAT-017] vspace map W^X violation correctly rejected: SeLe4n.Model.KernelError.policyDenied
@@ -33,8 +33,8 @@
 [SST-030] large queue scheduled current: some 1
 [SST-032] context switch regs match incoming: true
 [SST-037] multi-endpoint receive senders: 1, 12
-[SST-041] boundary memory low-address byte: 0
-[SST-043] boundary memory high-address byte: 0
+[SST-041] boundary memory low-address admitted
+[SST-043] boundary memory high-address admitted
 [LEP-011] created sibling cap with the same target
 [LEP-024] handshake send matched waiting receiver
 [LEP-026] queued sender on endpoint
@@ -96,7 +96,7 @@
 [RCF-001] F7 timerOnly timer success: 3
 [RCF-003] F7 timerOnly register denied: SeLe4n.Model.KernelError.notImplemented
 [RCF-005] F7 timerOnly memory denied: SeLe4n.Model.KernelError.notImplemented
-[RCF-007] F7 readOnlyMemory memory success: 0
+[RCF-007] F7 readOnlyMemory memory admitted
 [RCF-009] F7 readOnlyMemory timer denied: SeLe4n.Model.KernelError.notImplemented
 [RCF-011] F7 readOnlyMemory register denied: SeLe4n.Model.KernelError.notImplemented
 [RDT-002] register decode success: syscall=SeLe4n.Model.SyscallId.send, capAddr=0, msgRegs=4
