@@ -289,7 +289,7 @@ theorem writeSlotEntry_savedRegsKept {rootId : SeLe4n.ObjId} {level index : Nat}
 /-- The mapping tag: a store of the address space's root over its root, the
 leaf entry's write, and the frame over the frame. -/
 theorem tagFrameMapping_savedRegsKept {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : Nat} (hInv : st.objects.invExt)
+    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64} (hInv : st.objects.invExt)
     (hStep : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) : savedRegsKept st st' := by
   obtain ⟨f, rootId, root, st1, stW, -, hRootPre, -, -, -, h1, hW, h2, hI1, hIW, hFrW⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hInv hStep

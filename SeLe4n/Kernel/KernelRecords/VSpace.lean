@@ -36,9 +36,9 @@ theorem teardownWellFormed_storeRoot {st st' : SystemState} {rid : SeLe4n.ObjId}
     (hAsid : r'.asid = r.asid)
     (hSub : ∀ (v : SeLe4n.VAddr) (e : SeLe4n.PAddr × PagePermissions),
       r'.mappings[v]? = some e → r.mappings[v]? = some e)
-    (hWF : r'.mappings.invExtK ∧ r'.mappingEpochs.invExtK)
+    (hWF : r'.mappings.invExtK)
     (hGains : r.asid = SeLe4n.ASID.invalid →
-      (∀ (v : SeLe4n.VAddr) (n : Nat),
+      (∀ (v : SeLe4n.VAddr) (n : UInt64),
         r'.mappingEpochs[v]? = some n → r.mappingEpochs[v]? = some n) ∧
       (∀ s ∈ r'.tables, s ∈ r.tables))
     (hS : storeObject rid (.vspaceRoot r') st = .ok ((), st')) : teardownWellFormed st' := by
@@ -119,8 +119,8 @@ theorem teardownWellFormed_assignRoot {st st₁ st' : SystemState} {k : SeLe4n.O
     obtain ⟨q0, h0, hm0, -⟩ := hMapBack o q h
     exact c7 o q0 v p pm h0 (hm0 ▸ hm)
   · intro o q h
-    obtain ⟨q0, h0, hm0, he0⟩ := hMapBack o q h
-    rw [← hm0, ← he0]; exact c8 o q0 h0
+    obtain ⟨q0, h0, hm0, -⟩ := hMapBack o q h
+    rw [← hm0]; exact c8 o q0 h0
 
 /-- A write of VSpace roots and (WS-SX SX53.2 part 8) ASID pools alone keeps
 every thread's reply view. -/
@@ -171,10 +171,9 @@ theorem storeRoot {st st' : SystemState} {rid : SeLe4n.ObjId} {r r' : VSpaceRoot
     (hObj : st.objects[rid]? = some (.vspaceRoot r)) (hAsid : r'.asid = r.asid)
     (hSub : ∀ (v : SeLe4n.VAddr) (e : SeLe4n.PAddr × PagePermissions),
       r'.mappings[v]? = some e → r.mappings[v]? = some e)
-    (hWF : r.mappings.invExtK ∧ r.mappingEpochs.invExtK →
-      r'.mappings.invExtK ∧ r'.mappingEpochs.invExtK)
+    (hWF : r.mappings.invExtK → r'.mappings.invExtK)
     (hGains : r.asid = SeLe4n.ASID.invalid →
-      (∀ (v : SeLe4n.VAddr) (n : Nat),
+      (∀ (v : SeLe4n.VAddr) (n : UInt64),
         r'.mappingEpochs[v]? = some n → r.mappingEpochs[v]? = some n) ∧
       (∀ s ∈ r'.tables, s ∈ r.tables))
     (hS : storeObject rid (.vspaceRoot r') st = .ok ((), st')) : RecordsStage st st' := fun h =>
@@ -216,7 +215,9 @@ theorem writeSlotEntry_recordsFrame {rootId : SeLe4n.ObjId} {level index : Nat}
   rcases Architecture.writeSlotEntry_cases h with hE | ⟨r, -, hr, hs⟩ | ⟨t, -, -, ht, hs⟩
   · rw [hE]; exact RecordsFrame.refl hInv
   · exact RecordsFrame.storeObject hInv hs (by
-      rw [hr, recordViewOf_vspaceRoot, recordViewOf_vspaceRoot]; cases r; rfl)
+      rw [hr, recordViewOf_vspaceRoot, recordViewOf_vspaceRoot, withTopEntry_asid,
+        Architecture.mappings_withTopEntry, Architecture.mappingEpochs_withTopEntry,
+        Architecture.tables_withTopEntry])
   · exact RecordsFrame.storeObject hInv hs (by rw [ht]; simp only [recordViewOf])
 
 namespace RecordsStage
@@ -312,9 +313,9 @@ theorem pageTableUnmap {tableId : SeLe4n.ObjId} {st st' : SystemState}
             refine (fun hK2 => (writeSlotEntry_recordsFrame (KernelRecords.objects_invExt hK2) h).preserves
               hK2) ?_
             exact storeRoot (hS := hS2) (r := root) hR2 (by rfl)
-              (fun _ _ h => Architecture.withoutSubtree_mappings_sub hWF.1 h)
+              (fun _ _ h => Architecture.withoutSubtree_mappings_sub hWF h)
               Architecture.withoutSubtree_invExtK
-              (fun _ => ⟨fun _ _ he => Architecture.withoutSubtree_mappingEpochs_sub hWF.2 he,
+              (fun _ => ⟨fun _ _ he => Architecture.withoutSubtree_mappingEpochs_sub he,
                 fun s hs => Architecture.withoutSubtree_tables_sub hs⟩)
               (performDetachWrites st1 root inst tableId ((Ft hS1).preserves hK))
         · exact Fz h
@@ -423,7 +424,7 @@ theorem teardownWellFormed_vspaceMapPage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VA
     teardownWellFormed st' := by
   have hB := Architecture.vspaceMapPage_success_preserves_vspaceInvariantBundle st st' asid vaddr
     paddr perms hT.2 hBound hCan hT.1
-    (fun oid root hO => (hT.2.2.2.2.2.2.2.2 oid root hO).1.1) h
+    (fun oid root hO => (hT.2.2.2.2.2.2.2.2 oid root hO).1) h
   exact ⟨(vspaceMapPage_ok_frame asid vaddr paddr perms st st' hT.1 h).1, hB⟩
 
 namespace RecordsStage
@@ -450,7 +451,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore {ec : Concurrency.Core
 leaf entry written with it, then the frame's counter advanced. -/
 theorem tagFrameMapping {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {frameId : SeLe4n.ObjId}
     {perms : PagePermissions}
-    {e : Nat} {st st' : SystemState} (h : _root_.SeLe4n.Kernel.tagFrameMapping asid vaddr frameId perms st
+    {e : UInt64} {st st' : SystemState} (h : _root_.SeLe4n.Kernel.tagFrameMapping asid vaddr frameId perms st
       = .ok (e, st')) : RecordsStage st st' := by
   intro hK
   have hI := KernelRecords.objects_invExt hK
@@ -459,7 +460,7 @@ theorem tagFrameMapping {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {frameId : S
   have hRA := (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hR).2.2
   have hK1 := storeRoot (hS := h1) (r := root) (by exact hRootPre) (by rfl)
     (fun _ _ h => by exact h)
-    (fun w => by exact ⟨w.1, RobinHood.RHTable.insert_preserves_invExtK _ _ _ w.2⟩)
+    (fun w => by exact w)
     (fun hV => absurd (by rw [← hRA]; exact hV) (Architecture.resolveAsidRoot_some_ne_invalid hR))
     hK
   have hKW := (writeSlotEntry_recordsFrame (KernelRecords.objects_invExt hK1) hW).preserves hK1

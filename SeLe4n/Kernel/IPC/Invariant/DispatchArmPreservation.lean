@@ -1430,14 +1430,14 @@ it stores back one VSpace root, one page table's leaf entry (WS-SX SX53.3 part
 3.5.4) and one frame, kinds the bundle never reads. -/
 theorem tagFrameMapping_preserves_ipcInvariantFull
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (frameId : SeLe4n.ObjId) {perms : PagePermissions}
-    (st st' : SystemState) (e : Nat)
+    (st st' : SystemState) (e : UInt64)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hStep : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
     ipcInvariantFull st' ∧ st'.objects.invExt := by
   obtain ⟨f, rootId, root, st1, stW, -, hRootPre, -, -, -, h1, hW, h2, hInv1Obj, hInvW, hFrameW⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hObjInv hStep
   have hInv1 := storeObject_inertNonCNode_preserves_ipcInvariantFull st st1 rootId
-    (.vspaceRoot { root with mappingEpochs := root.mappingEpochs.insert vaddr f.mapEpoch })
+    (.vspaceRoot (root.withEpochs (·.insert vaddr (f.mapEpoch + 1))))
     hObjInv hInv (Or.inr (by rw [hRootPre]; trivial)) trivial
     (fun cn h => KernelObject.noConfusion h) h1
   have hInvW' := writeSlotEntry_preserves_ipcInvariantFull hInv1Obj hInv1 hW

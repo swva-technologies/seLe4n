@@ -36,14 +36,9 @@ theorem rootServerVSpace_walkComplete (r : RootServerReservation) (vs : VSpaceRo
   intro l hl
   simp only [VSpaceRoot.translationLevels, List.mem_cons, List.not_mem_nil, or_false] at hl
   refine ⟨rootServerTableSlot r l, ?_, rfl, rfl⟩
-  simp only [rootServerVSpace, rootServerTableLinks, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
+  simp only [rootServerVSpace, VSpaceRoot.tables_withEpochs, rootServerTableLinks, List.mem_append,
+    List.mem_cons, List.not_mem_nil, or_false]
   rcases hl with rfl | rfl | rfl <;> simp
-
-/-- A table recorded by the stage is recorded at its own slot. -/
-theorem rootServerTable_installedIn (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) :
-    (rootServerTable r vsId l).installedIn = some ⟨vsId, l, PageTableSlot.indexOf l r.bufferVAddr⟩ := by
-  unfold rootServerTable
-  split <;> simp [PageTableObject.withEntry, PageTableObject.installedAt, PageTableObject.installedIn]
 
 /-- What the stage stores, when it runs: its objects over the state's. -/
 theorem installRootServer_objects_when_run (config : PlatformConfig) (ist : IntermediateState) :
@@ -102,7 +97,7 @@ theorem installRootServer_preserves_mappingsCovered (config : PlatformConfig)
     intro _ v e hv
     by_cases hEq : r.bufferVAddr = v
     · subst hEq; exact rootServerVSpace_walkComplete r vs
-    · simp only [rootServerVSpace, RHTable_getElem?_eq_get?] at hv
+    · simp only [rootServerVSpace, VSpaceRoot.mappings_withEpochs, RHTable_getElem?_eq_get?] at hv
       rw [RobinHood.RHTable.get_after_insert_ne _ _ _ _ (fun h => hEq (beq_iff_eq.mp h)) hvs,
         ← RHTable_getElem?_eq_get?, mappings_none_of_noSlots (hC _ vs hV) hBase hNoSlot v] at hv
       cases hv
@@ -119,50 +114,8 @@ CNode and thread it rewrites are no tables). -/
 theorem installRootServer_preserves_tableRefsRecorded (config : PlatformConfig)
     (ist : IntermediateState) (hR : tableRefsRecorded ist.state) :
     tableRefsRecorded (installRootServer config ist).state := by
-  rcases installRootServer_objects_when_run config ist with hO | ⟨r, t, cn, vs, hvs, hT, hCn, hV, hI, hObj⟩
+  rcases installRootServer_objects_when_run config ist with hO | ⟨r, t, cn, vs, -, hT, hCn, hV, hI, hObj⟩
   · intro k R s hr hs; rw [hO] at hr ⊢; exact hR k R s hr hs
-  obtain ⟨-, hFresh, -, hNoSlot, -⟩ := rootServerInstallable_spec hI
-  have hOld : ∀ (oid : SeLe4n.ObjId) (pt : PageTableObject),
-      ist.state.objects[oid]? = some (.pageTable pt) →
-      (installRootServer config ist).state.objects[oid]? = some (.pageTable pt) := by
-    intro oid pt hp
-    rw [hObj oid, rootServerObjects_other]
-    · exact hp
-    · intro i hi e; rw [e, (hFresh i hi).2.2] at hp; cases hp
-    · intro e; rw [e, hV] at hp; cases hp
-    · intro e; rw [e, hCn] at hp; cases hp
-    · intro e; rw [e, hT] at hp; cases hp
-  intro k R s hr hs
-  rw [hObj k] at hr
-  unfold rootServerObjects at hr
-  split at hr
-  · cases hr
-  split at hr
-  · cases hr
-  split at hr
-  · cases hr
-  split at hr
-  · cases hr
-  split at hr
-  · next hk =>
-    cases hr
-    subst hk
-    simp only [rootServerVSpace, rootServerTableLinks, hNoSlot, List.nil_append, List.mem_cons, List.not_mem_nil,
-      or_false] at hs
-    have hTab : ∀ l, 1 ≤ l → l ≤ 3 →
-        ∃ pt, (installRootServer config ist).state.objects[(rootServerTableSlot r l).table]? =
-          some (.pageTable pt) ∧ pt.installedIn = some ⟨t.vspaceRoot, (rootServerTableSlot r l).level,
-            (rootServerTableSlot r l).index⟩ := fun l h1 h3 =>
-      ⟨_, by rw [hObj]; exact rootServerObjects_table _ h1 h3, rootServerTable_installedIn r _ l⟩
-    rcases hs with rfl | rfl | rfl
-    · exact hTab 1 (by decide) (by decide)
-    · exact hTab 2 (by decide) (by decide)
-    · exact hTab 3 (by decide) (by decide)
-  split at hr
-  · cases hr
-  split at hr
-  · cases hr
-  · obtain ⟨pt, hpt, hi⟩ := hR k R s hr hs
-    exact ⟨pt, hOld _ pt hpt, hi⟩
+  · exact rootServerObjects_tableRefsRecorded hT hCn hV hI hObj hR
 
 end SeLe4n.Platform.Boot

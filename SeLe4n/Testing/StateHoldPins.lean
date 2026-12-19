@@ -60,7 +60,7 @@ def pinnedHolds : Array PinnedHold := #[
       callee := "SeLe4n.Kernel.RobinHood.backshiftLoopImpl._redArg", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.RobinHood.RHTable.insertAbsentCell._at_.SeLe4n.Kernel.RobinHood.RHTable.insertNoResizeImpl._at_.SeLe4n.Kernel.RobinHood.RHTable.insert._at_.SeLe4n.Model.VSpaceRoot.mapPage.spec_0.spec_0.spec_1._redArg",
       callee := "SeLe4n.Kernel.RobinHood.insertCellLoop._at_.SeLe4n.Kernel.RobinHood.RHTable.insertAbsentCell._at_.SeLe4n.Kernel.RobinHood.RHTable.insertNoResizeImpl._at_.SeLe4n.Kernel.RobinHood.RHTable.insert._at_.SeLe4n.Model.VSpaceRoot.mapPage.spec_0.spec_0.spec_1.spec_3._redArg", count := 2 }
-  , { kind := "alias", caller := "SeLe4n.Kernel.RobinHood.RHTable.insertNoResizeCell._at_.SeLe4n.Kernel.RobinHood.RHTable.insertCell._at_.SeLe4n.Kernel.vspaceMapPerformAt.spec_2.spec_4._redArg",
+  , { kind := "alias", caller := "SeLe4n.Kernel.RobinHood.RHTable.insertNoResizeCell._at_.SeLe4n.Kernel.RobinHood.RHTable.insertCell._at_.SeLe4n.Kernel.vspaceMapPerformAt.spec_4.spec_8._redArg",
       callee := "Array.set", count := 1 }
   , { kind := "alias", caller := "SeLe4n.Kernel.RobinHood.RHTable.insertNoResizeImpl._at_.SeLe4n.Kernel.RobinHood.RHTable.insert._at_.SeLe4n.Model.VSpaceRoot.mapPage.spec_0.spec_0._redArg",
       callee := "Array.set", count := 1 }

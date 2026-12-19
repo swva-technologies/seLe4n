@@ -61,7 +61,7 @@ Two cases seL4 names are decided by the model:
 * **The slot held the last capability to its object.**  seL4's `cteDelete`
   finalises it, and so does this one (WS-ZA ZA5.4 part 22): the object the old capability
   takes with it and its recorder are read before the delete
-  (`slotRetireTarget`, `recorderFor`), and the object is retired
+  (`threadSlotRetireTarget`, `recorderFor`), and the object is retired
   (`retireFinalObject`) once the slot is set (`threadSlotSet`) — a VSpace
   root with its ASID's acknowledged round, a CNode while it is quiescent and
   unreferenced.  The retire runs after the insert and not between the delete
@@ -349,11 +349,13 @@ its source (`threadSlotCopied`), then the object its old capability was the
 last capability to retired (`retireFinalObject`), its target and recorder read
 before the delete, as the finalising delete reads them
 (`cspaceDeleteSlotFinalising`).  Nothing is retired when the old capability was
-not final or named nothing retirable. -/
+not final or named no object of the kind the slot holds
+(`threadSlotRetireTarget`): the set runs no finalisation, so it retires only
+what needs none. -/
 @[inline] def threadSlotSet (executingCore : Concurrency.CoreId) (st : SystemState)
     (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (rights : AccessRightSet) (data : UInt64) : SystemState :=
-  let target := slotRetireTarget st tid.toObjId slot
+  let target := threadSlotRetireTarget st tid.toObjId slot
   retireFinalObject executingCore target (recorderFor st target tid.toObjId slot)
     (threadSlotCopied st tid slot srcCNode srcSlot rights data)
 
@@ -923,8 +925,8 @@ theorem copyThreadSpaces_ok_tcb {ec : Concurrency.CoreId} {st st' : SystemState}
   dsimp only
   generalize hS1 : threadSlotCopied st vtid.val TCB.cspaceRootSlot cnSrc.cnode cnSrc.slot
     TCB.cspaceRootRights cnData = s1 at hT1 hI1 ⊢
-  generalize hR1 : retireFinalObject ec (slotRetireTarget st vtid.val.toObjId TCB.cspaceRootSlot)
-    (recorderFor st (slotRetireTarget st vtid.val.toObjId TCB.cspaceRootSlot) vtid.val.toObjId
+  generalize hR1 : retireFinalObject ec (threadSlotRetireTarget st vtid.val.toObjId TCB.cspaceRootSlot)
+    (recorderFor st (threadSlotRetireTarget st vtid.val.toObjId TCB.cspaceRootSlot) vtid.val.toObjId
       TCB.cspaceRootSlot) s1 = r1
   have hIr1 : r1.objects.invExt := hR1 ▸ (retireFinalObject_frame ec _ _ s1 hI1).1
   have hS1c : (t1.spaceSlotCap TCB.cspaceRootSlot).isSome = true := by
@@ -967,8 +969,8 @@ theorem copyThreadSpaces_ok_tcb {ec : Concurrency.CoreId} {st st' : SystemState}
     rw [hSC, TCB.spaceSlotCap_insertSpaceCap _ (by decide), if_pos rfl]; rfl
   generalize hS2 : threadSlotCopied r1 vtid.val TCB.vspaceRootSlot vrSrc.cnode vrSrc.slot
     TCB.vspaceRootRights 0 = s2 at hT2 hI2 ⊢
-  generalize hR2 : retireFinalObject ec (slotRetireTarget r1 vtid.val.toObjId TCB.vspaceRootSlot)
-    (recorderFor r1 (slotRetireTarget r1 vtid.val.toObjId TCB.vspaceRootSlot) vtid.val.toObjId
+  generalize hR2 : retireFinalObject ec (threadSlotRetireTarget r1 vtid.val.toObjId TCB.vspaceRootSlot)
+    (recorderFor r1 (threadSlotRetireTarget r1 vtid.val.toObjId TCB.vspaceRootSlot) vtid.val.toObjId
       TCB.vspaceRootSlot) s2 = r2
   have hIr2 : r2.objects.invExt := hR2 ▸ (retireFinalObject_frame ec _ _ s2 hI2).1
   have hTr2 : r2.getTcb? vtid.val = some t2 := by

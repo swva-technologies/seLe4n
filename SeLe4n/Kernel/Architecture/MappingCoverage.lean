@@ -92,13 +92,14 @@ theorem walkComplete_withoutTablesBeneath {root : VSpaceRoot} {inst : PageTableI
     rcases hl with rfl | rfl | rfl <;> decide
   refine ⟨s, ?_, h1, h2⟩
   simp only [VSpaceRoot.withoutTablesBeneath, List.mem_filter, hs, true_and, Bool.and_eq_true,
-    Bool.not_eq_true', beq_eq_false_iff_ne]
+    Bool.not_eq_true']
   unfold addressBeneath at hv
-  refine ⟨fun hEq => ?_, ?_⟩
-  · subst hEq
-    simp only [PageTableInstall.slotFor] at h1 h2
-    rw [h1, ← h2] at hv
-    simp at hv
+  refine ⟨?_, ?_⟩
+  · cases hk : (s.level == inst.level && s.index == inst.index)
+    · rfl
+    · simp only [Bool.and_eq_true, beq_iff_eq] at hk
+      rw [← hk.1, h1, ← hk.2, ← h2] at hv
+      simp at hv
   · unfold PageTableInstall.coversSlot
     cases hc : (decide (inst.level < s.level) && s.index >>> (9 * (s.level - inst.level)) == inst.index)
     · rfl
@@ -171,7 +172,7 @@ theorem withoutSubtree_mappingsCovered {root : VSpaceRoot} {inst : PageTableInst
   intro hBase v e hv
   have hOld := withoutSubtree_mappings_sub hK hv
   cases hb : addressBeneath inst.level inst.index v
-  · exact walkComplete_withoutTablesBeneath hb (h hBase v e hOld)
+  · exact walkComplete_withoutTablesBeneath (table := table) hb (h hBase v e hOld)
   · rw [withoutSubtree_mappings_beneath hK hb] at hv
     cases hv
 

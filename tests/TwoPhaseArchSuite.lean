@@ -658,7 +658,8 @@ private def tph015j_sentinelBootVSpaceObjIdRejected : IO Unit := do
   let entry : SeLe4n.Platform.BootVSpaceRootEntry := {
     id := SeLe4n.ObjId.sentinel
     root := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot
-    hMappings := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_mappings_invExt }
+    hMappings := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_mappings_invExt
+    hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant }
   let cfg : PlatformConfig :=
     { initialObjects := [],
       machineConfig := SeLe4n.defaultMachineConfig
@@ -681,7 +682,8 @@ private def tph015k_unsafeBootVSpaceRejected : IO Unit := do
   let entry : SeLe4n.Platform.BootVSpaceRootEntry := {
     id := SeLe4n.ObjId.ofNat 1
     root := unsafeRoot
-    hMappings := SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega) }
+    hMappings := SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega)
+    hEpochs := VSpaceRoot.mappingEpochs_vacant_of_ghost rfl }
   let cfg : PlatformConfig :=
     { initialObjects := [],
       machineConfig := SeLe4n.defaultMachineConfig
@@ -716,7 +718,8 @@ private def tph015l_nonCanonicalVAddrRejected : IO Unit := do
     root := nonCanonicalRoot
     hMappings :=
       SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _
-        (SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega)) }
+        (SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega))
+    hEpochs := VSpaceRoot.mappingEpochs_vacant_of_ghost rfl }
   let cfg : PlatformConfig :=
     { initialObjects := [],
       machineConfig := SeLe4n.defaultMachineConfig
@@ -785,17 +788,20 @@ private def tph015s_kernelRootTableRefused : IO Unit := do
   let hM : base.mappings.invExt :=
     SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _
       (SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega))
-  let cfgOf : (root : VSpaceRoot) → root.mappings = base.mappings → PlatformConfig :=
-    fun root hEq =>
+  let cfgOf : (root : VSpaceRoot) → root.mappings = base.mappings →
+      root.mappingEpochsGhost = SeLe4n.Erased.mk {} → PlatformConfig :=
+    fun root hEq hG =>
       { initialObjects := [],
-        machineConfig := SeLe4n.defaultMachineConfig
-        bootVSpaceRoot := some { id := SeLe4n.ObjId.ofNat 1, root := root, hMappings := hEq ▸ hM } }
+        machineConfig := SeLe4n.defaultMachineConfig,
+        bootVSpaceRoot := some
+          { id := SeLe4n.ObjId.ofNat 1, root := root, hMappings := hEq ▸ hM,
+            hEpochs := VSpaceRoot.mappingEpochs_vacant_of_ghost hG } }
   expect "TPH-015s the boot refuses a kernel root with an installed table, by the boot-safety gate"
-    (match bootFromPlatformChecked (cfgOf tabled rfl) with
+    (match bootFromPlatformChecked (cfgOf tabled rfl rfl) with
       | .error e => e == bootVSpaceRootUnsafeBootError
       | .ok _ => false)
   expect "TPH-015s CONTROL: the boot installs the same root with no table"
-    (match bootFromPlatformChecked (cfgOf base rfl) with
+    (match bootFromPlatformChecked (cfgOf base rfl rfl) with
       | .error _ => false
       | .ok _ => true)
 
@@ -841,6 +847,11 @@ private def tph015n_userVSpaceAdmittedAndRegistered : IO Unit := do
         (ist.state.globalVSpaceRoot == some SeLe4n.Platform.RPi5.rpi5BootVSpaceRootObjId &&
           (ist.state.asidLookup (SeLe4n.ASID.ofNat 0)).isNone)
 
+/-- Re-addressing a root to another ASID keeps its (ghost) epoch view, so a
+vacant view stays vacant. -/
+private theorem rootWithAsid_epochsVacant {r : VSpaceRoot} (a : SeLe4n.ASID)
+    (h : r.mappingEpochs.vacant) : ({ r with asid := a }).mappingEpochs.vacant := h
+
 /-- TPH-015o (WS-BP BP3.2): two VSpace roots on one ASID are refused —
     between two configured roots, and between a configured root and the
     binding's.  A registration is an insert, so a collision would re-point
@@ -853,9 +864,13 @@ private def tph015o_asidCollisionRefused : IO Unit := do
   expect "TPH-015o configured root on the binding root's ASID refused"
     (!bootVSpaceAsidsDistinct
       { withRpi5Root [userRootEntry 9 1] with
-        bootVSpaceRoot := some { SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry with
-          root := { SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot with
-            asid := SeLe4n.ASID.ofNat 1 } } })
+        bootVSpaceRoot := some
+          { id := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootObjId,
+            root := { SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot with
+              asid := SeLe4n.ASID.ofNat 1 },
+            hMappings := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_mappings_invExt,
+            hEpochs := rootWithAsid_epochsVacant (SeLe4n.ASID.ofNat 1)
+              SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant } })
 
 /-- TPH-015p (WS-BP BP3.2): a configured root on the kernel's ASID, or one
     carrying a mapping, is refused by the user-root check — the mapping because

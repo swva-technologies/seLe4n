@@ -52,16 +52,13 @@ namespace AccessRight
 /-- WS-F5/D2a: All access rights in canonical order (bit 0..4). -/
 def all : List AccessRight := [.read, .write, .grant, .grantReply, .retype]
 
-/-- The right's bit as a byte, `1 <<< r.toBit` (`bitWord_toNat`). -/
+/-- The right's bit as a byte, `1 <<< r.toBit`. -/
 @[inline] def bitWord : AccessRight → UInt8
   | .read       => 1
   | .write      => 2
   | .grant      => 4
   | .grantReply => 8
   | .retype     => 16
-
-theorem bitWord_toNat (r : AccessRight) : r.bitWord.toNat = 1 <<< r.toBit := by
-  cases r <;> rfl
 
 end AccessRight
 
@@ -292,13 +289,6 @@ theorem subset_sound (a b : AccessRightSet) (r : AccessRight)
     are never tested, even for invalid sets. -/
 theorem mem_bit_bounded (r : AccessRight) : r.toBit < 5 := by
   cases r <;> decide
-
-/-- U2-K/U-L03: Every `AccessRightSet` value constructed through `ofNat`, `ofList`,
-    `singleton`, `empty`, or `mk_checked` satisfies the 5-bit invariant.
-    Note: values constructed via raw `.mk` may violate this — callers building
-    `AccessRightSet` directly should use `ofNat` (masked) or
-    `mk_checked` (proof-carrying) instead. -/
-theorem isWord5_of_valid (ars : AccessRightSet) (h : ars.valid) : ars.bits < 2 ^ 5 := h
 
 /-- WS-F5/D2a: Convert rights set to a list (canonical order). -/
 def toList (s : AccessRightSet) : List AccessRight :=
@@ -580,15 +570,15 @@ structure FrameMapping where
   asid : SeLe4n.ASID
   vaddr : SeLe4n.VAddr
   /-- **PR #904 review (`v0.36.41`): which mapping of the frame this is.**  The
-      frame's `mapEpoch` at the moment this capability mapped it; the address
-      space's entry at `vaddr` carries the same number
-      (`VSpaceRoot.mappingEpochs`).  A record is the capability's own mapping
+      frame's counter once this capability's map advanced it (`mapEpoch + 1`,
+      so `0` names no mapping); the page's leaf entry carries the same number
+      in its second word (`Architecture.leafEntryLive`).  A record is the capability's own mapping
       only while the two agree, so a record gone stale — the address space
       unmapped the address, or was destroyed and its ASID reused — cannot claim
       a later mapping of the same frame at the same address.  The number is
       unique for the frame's lifetime, and a frame outlives every record that
       names it (a reset refuses while any capability to it survives). -/
-  epoch : Nat := 0
+  epoch : UInt64 := 0
   deriving Repr, DecidableEq
 
 /-- **WS-BP BP7.1 (`v0.36.7`): one page as an address space maps it** — the
@@ -602,11 +592,16 @@ structure MappedPage where
   asid : SeLe4n.ASID
   vaddr : SeLe4n.VAddr
   paddr : SeLe4n.PAddr
-  /-- **PR #904 review (`v0.36.41`)**: the mapping epoch a capability's record
-      names (`FrameMapping.epoch`), or `none` for a page read off an address
-      space itself (the pages beneath a page table being finalised,
-      `pageTableMappingsBeneath`), which removes whatever maps the page. -/
-  epoch : Option Nat := none
+  /-- **PR #904 review (`v0.36.41`)**: whether the page is checked against a
+      mapping epoch: `true` for a page a capability's record names, `false`
+      for a page read off an address space itself (the pages beneath a page
+      table being finalised, `pageTableMappingsBeneath`), which removes
+      whatever maps the page.  A flag beside a plain word rather than an
+      `Option`, which would box the word. -/
+  byEpoch : Bool := false
+  /-- The mapping epoch the capability's record names (`FrameMapping.epoch`),
+      read only when `byEpoch`. -/
+  epoch : UInt64 := 0
   deriving Repr, DecidableEq
 
 /-- WS-F5/D2b: Capability with order-independent rights set.
@@ -635,7 +630,7 @@ structure Capability where
   /-- The recorded mapping's virtual address. -/
   mapVaddr : SeLe4n.VAddr := default
   /-- The recorded mapping's epoch (`FrameMapping.epoch`). -/
-  mapEpoch : Nat := 0
+  mapEpoch : UInt64 := 0
   /-- Whether the capability records a mapping (`mapAsid`, `mapVaddr` and
       `mapEpoch` hold it). -/
   mapped : Bool := false
@@ -714,11 +709,11 @@ zero words for `none`. -/
 /-- The capability with mapping record `(asid, vaddr, epoch)`, written over its
 own record. -/
 @[inline] def setMapped (c : Capability) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (epoch : Nat) : Capability :=
+    (epoch : UInt64) : Capability :=
   { c with mapAsid := asid, mapVaddr := vaddr, mapEpoch := epoch, mapped := true }
 
 theorem setMapped_eq (c : Capability) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (epoch : Nat) : c.setMapped asid vaddr epoch = c.withMapping (some ⟨asid, vaddr, epoch⟩) := rfl
+    (epoch : UInt64) : c.setMapped asid vaddr epoch = c.withMapping (some ⟨asid, vaddr, epoch⟩) := rfl
 
 @[simp] theorem withMapping_mapping (cap : Capability) (m : Option FrameMapping) :
     (cap.withMapping m).mapping = m := by
@@ -1769,7 +1764,7 @@ cell written; its target is written over `r`'s own (`CapTarget.copyOver`).
 Equal to the capability of those fields (`overwrite_eq`). -/
 @[noinline] def Capability.overwrite (r : Capability) (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : Nat) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
+    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
     Capability :=
   match r with
   | ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ =>
@@ -1895,14 +1890,14 @@ fresh too (`CapTarget.fresh`), so the new record owns its target cell and holds
 none of the caller's. -/
 @[noinline] def Capability.ofFields (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : Nat) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
+    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
     Capability :=
   ⟨target.fresh, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
     cnodeGuard, cnodeGuardSize⟩
 
 theorem Capability.ofFields_eq (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : Nat) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
+    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
     Capability.ofFields target rights badgeWord badged mapAsid mapVaddr mapEpoch mapped freeIndex
         cnodeGuard cnodeGuardSize =
       ⟨target, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
@@ -1911,7 +1906,7 @@ theorem Capability.ofFields_eq (target : CapTarget) (rights : AccessRightSet)
 
 theorem Capability.overwrite_eq (r : Capability) (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : Nat) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
+    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
     r.overwrite target rights badgeWord badged mapAsid mapVaddr mapEpoch mapped freeIndex
         cnodeGuard cnodeGuardSize =
       ⟨target, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
@@ -4190,7 +4185,7 @@ structure EndpointService where
   capBadged       : Bool := false
   capMapAsid      : SeLe4n.ASID := default
   capMapVaddr     : SeLe4n.VAddr := default
-  capMapEpoch     : Nat := 0
+  capMapEpoch     : UInt64 := 0
   capMapped       : Bool := false
   capFreeIndex    : Nat := 0
   deriving Repr, DecidableEq
@@ -4254,7 +4249,7 @@ structure Endpoint where
   /-- The kept capability's mapping address. -/
   serviceCapMapVaddr : SeLe4n.VAddr := default
   /-- The kept capability's mapping epoch. -/
-  serviceCapMapEpoch : Nat := 0
+  serviceCapMapEpoch : UInt64 := 0
   /-- Whether the kept capability records a mapping. -/
   serviceCapMapped : Bool := false
   /-- The kept capability's free index. -/

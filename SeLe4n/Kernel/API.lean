@@ -4826,7 +4826,7 @@ theorem vspaceMapFromFrameCap_ok (tid : SeLe4n.ThreadId) (executingCore : Concur
       Architecture.vspaceMapPageCheckedWithShootdownFromStatePerCore
         executingCore args.asid args.vaddr frame.base args.perms st
         = .ok ((), st1) ∧
-      ∃ (epoch : Nat) (st2 : SystemState),
+      ∃ (epoch : UInt64) (st2 : SystemState),
         tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
         cspaceRecordFrameMapping frameSlot
           { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
@@ -4958,7 +4958,7 @@ entry now carries, which is what makes the record this mapping's alone. -/
 theorem vspaceMapFromFrameCap_ok_records (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (args : VSpaceMapArgs)
     (st st' : SystemState) (hObjInv : st.objects.invExt)
     (h : vspaceMapFromFrameCap tid executingCore args st = .ok ((), st')) :
-    ∃ (frameSlot : CSpaceAddr) (frameCap : Capability) (epoch : Nat),
+    ∃ (frameSlot : CSpaceAddr) (frameCap : Capability) (epoch : UInt64),
       SystemState.lookupSlotCap st frameSlot = some frameCap ∧
       SystemState.lookupSlotCap st' frameSlot =
         some (frameCap.withMapping (some { asid := args.asid, vaddr := args.vaddr, epoch := epoch })) := by
@@ -10883,7 +10883,7 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
       Architecture.vspaceMapPageCheckedWithShootdownFromStatePerCore
         executingCore args.asid args.vaddr frame.base args.perms st0
         = .ok ((), st1) ∧
-      ∃ (epoch : Nat) (st2 : SystemState),
+      ∃ (epoch : UInt64) (st2 : SystemState),
         tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
         cspaceRecordFrameMapping frameSlot
           { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by
@@ -10895,7 +10895,7 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
         resolveVSpaceMapFrame tid args s = .ok (frameSlot, frameCap, frame) ∧
         Architecture.vspaceMapPageCheckedWithShootdownFromStatePerCore
           executingCore args.asid args.vaddr frame.base args.perms s = .ok ((), st1) ∧
-        ∃ (epoch : Nat) (st2 : SystemState),
+        ∃ (epoch : UInt64) (st2 : SystemState),
           tagFrameMapping args.asid args.vaddr (frameCapObjId frameCap) args.perms st1 = .ok (epoch, st2) ∧
           cspaceRecordFrameMapping frameSlot
             { asid := args.asid, vaddr := args.vaddr, epoch := epoch } st2 = .ok ((), st') := by

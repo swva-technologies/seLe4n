@@ -238,8 +238,12 @@ theorem withoutSubtree_tables_of_empty {root : VSpaceRoot} {inst : PageTableInst
     (root.withoutSubtree inst t).tables = root.tables := by
   simp only [VSpaceRoot.withoutSubtree, VSpaceRoot.withoutTablesBeneath]
   refine List.filter_eq_self.2 fun s hs => ?_
-  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne, ne_eq]
-  exact ⟨fun e => hE s hs ⟨by rw [e]; rfl, by rw [e]; rfl⟩, hC s hs⟩
+  refine Bool.and_eq_true_iff.2 ⟨?_, by rw [hC s hs]; rfl⟩
+  cases hl : (s.level == inst.level && s.index == inst.index)
+  · rfl
+  · exfalso
+    simp only [Bool.and_eq_true, beq_iff_eq] at hl
+    exact hE s hs hl
 
 /-- **The detach's root store keeps the link agreement but at the entry naming the
 orphan's position**: the root, its orphan's slot and every slot beneath it
@@ -268,7 +272,7 @@ theorem detachStore_entriesAgree {c c' : SystemState} {rid : SeLe4n.ObjId} {R R'
     by_cases hx : x = rid
     · rw [hx, hS, hR]; exact ⟨fun h => (by cases h), fun h => (by cases h)⟩
     · rw [hO x hx]
-  have hMem : ∀ s ∈ R'.tables, s ∈ R.tables := fun s hs => (mem_withoutSubtree.1 (hTabs' ▸ hs)).1
+  have hMem : ∀ s ∈ R'.tables, s ∈ R.tables := fun s hs => (mem_withoutSubtree_ne (hTabs' ▸ hs)).1
   refine ⟨fun r Q hr hr1 => ?_, fun x tb ht hI j => hA.2 x tb ((hTabObj x tb).1 ht) hI j, ?_, ?_⟩
   · rw [hO r hr1] at hr
     exact entriesAgree_of_objects (hA.1 r Q hr) hB (fun s _ tb ht => (hTabObj _ tb).1 ht)
@@ -285,7 +289,7 @@ theorem detachStore_entriesAgree {c c' : SystemState} {rid : SeLe4n.ObjId} {R R'
         exfalso
         obtain ⟨hym, hyl, hyi⟩ := slotAt?_some hy
         rw [hTabs'] at hym
-        obtain ⟨hy0, hyn, -⟩ := mem_withoutSubtree.1 hym
+        obtain ⟨hy0, hyn, -⟩ := mem_withoutSubtree_ne hym
         rcases hHeld with hLive | hEmpty
         · exact hyn (hTree.1 y hy0 _ hLive hyl hyi)
         · exact hEmpty y hy0 ⟨hyl, hyi⟩
@@ -372,7 +376,7 @@ theorem detachStep_preserves_leafEntriesAgree {c : SystemState}
     {o : SeLe4n.ObjId × PageTableInstall} {R : VSpaceRoot} (ws : List PhysicalWrite)
     (hInv : c.objects.invExt) (hRefs : tableRefsRecorded c) (hLink : tableLinkEntriesAgree c)
     (hLeaf : leafEntriesAgree c) (hR : c.objects[o.2.root]? = some (.vspaceRoot R))
-    (hK : R.mappings.invExtK ∧ R.mappingEpochs.invExtK) (hPos : orphanPositionHeld c o) :
+    (hK : R.mappings.invExtK) (hPos : orphanPositionHeld c o) :
     leafEntriesAgree (writeSlotEntryState o.2.root o.2.level o.2.index 0 0
       (storeObjectState o.2.root (.vspaceRoot (detachedRoot c o.2.root R o.2 o.1))
         (recordPhysicalWrites c ws))) := by
@@ -394,7 +398,7 @@ theorem detachStep_preserves_leafEntriesAgree {c : SystemState}
     obtain ⟨pt, hpt, -⟩ := hRefs x X s hx hs
     rw [e, hR] at hpt; cases hpt
   have hDet : ∀ s ∈ (detachedRoot c o.2.root R o.2 o.1).tables, s ∈ R.tables := fun s hs => by
-    rw [detachedRoot_tables_eq] at hs; exact (mem_withoutSubtree.1 hs).1
+    rw [detachedRoot_tables_eq] at hs; exact (mem_withoutSubtree_ne hs).1
   -- what the write leaves: the detached root, every other root as it was, and
   -- every table no parent slot of the orphan names as it was
   obtain ⟨R2, hR2, hR2t, hR2b, hR2m, hR2e, hBack, hOth⟩ : ∃ R2,
@@ -457,7 +461,7 @@ theorem detachStep_preserves_tableEntriesAgree {c : SystemState}
     {o : SeLe4n.ObjId × PageTableInstall} {R : VSpaceRoot} (ws : List PhysicalWrite)
     (hInv : c.objects.invExt) (hRefs : tableRefsRecorded c) (hA : tableEntriesAgree c)
     (hR : c.objects[o.2.root]? = some (.vspaceRoot R))
-    (hK : R.mappings.invExtK ∧ R.mappingEpochs.invExtK)
+    (hK : R.mappings.invExtK)
     (hPos : orphanPositionHeld c o) :
     let c2 := writeSlotEntryState o.2.root o.2.level o.2.index 0 0
       (storeObjectState o.2.root (.vspaceRoot (detachedRoot c o.2.root R o.2 o.1))
@@ -492,7 +496,7 @@ theorem detachStep_preserves_tableEntriesAgree {c : SystemState}
   · rw [hx, hS1] at hr1; cases hr1
     refine ⟨R, by rw [hx]; exact hR, hb.trans (detachedRoot_tableBase _ _ _ _ _), fun s hs => ?_⟩
     rw [hT, detachedRoot_tables_eq] at hs
-    exact (mem_withoutSubtree.1 hs).1
+    exact (mem_withoutSubtree_ne hs).1
   · rw [hO1 x hx] at hr1
     exact ⟨r1, hr1, hb, fun s hs => hT ▸ hs⟩
 

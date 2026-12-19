@@ -317,12 +317,14 @@ private def stillMapped (st : SystemState) (asid : SeLe4n.ASID)
   | some (_, root) => (VSpaceRoot.lookup root vaddr).isSome
   | none           => false
 
-/-- Does the address space bound to `asid` still hold a mapping-epoch entry for
-`vaddr`?  An entry lives exactly as long as the translation it stamps. -/
+/-- Does the address space bound to `asid` still hold a mapping epoch for
+`vaddr` in its leaf entry's second word (`Architecture.leafEpochAt`)?  The
+word lives exactly as long as the translation it stamps: the tag writes it,
+the unmap writes the entry invalid. -/
 private def holdsEpoch (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Bool :=
   match resolveAsidRoot st asid with
-  | some (_, root) => root.mappingEpochs[vaddr]?.isSome
+  | some (rid, _) => SeLe4n.Kernel.Architecture.leafEpochAt st rid vaddr != 0
   | none           => false
 
 private def isIllegalAuthority (r : Except KernelError (Unit × SystemState)) : Bool :=
@@ -485,7 +487,7 @@ private def runMapBindingChecks : IO Unit := do
 
 /-- WS-SX SX53.3 part 3.1 (D101): `st` with frame A's mapping counter set to
 `n`, as `2^64` maps of it would leave it. -/
-private def withFrameAEpoch (st : SystemState) (n : Nat) : SystemState :=
+private def withFrameAEpoch (st : SystemState) (n : UInt64) : SystemState :=
   match st.getFrame? frameA with
   | some f => { st with objects := st.objects.insert frameA (.frame { f with mapEpoch := n }) }
   | none => st
@@ -500,7 +502,7 @@ private def runEpochBoundChecks : IO Unit := do
   match scenario ownRootCap with
   | none => assertBool "the epoch-bound scenario builds" false
   | some st => do
-    let top := 18446744073709551615
+    let top : UInt64 := 18446744073709551615
     let exhausted := withFrameAEpoch st top
     let r := mapAs (decodeMap 0x50000 slotFrameRO) exhausted
     assertBool "a map whose frame's counter would reach 2^64 is refused (resourceExhausted)"
@@ -1402,7 +1404,7 @@ private def retiredRecordLive (st : SystemState) (slot : Nat) : Bool :=
   match SystemState.lookupSlotCap st { cnode := carveCn, slot := SeLe4n.Slot.ofNat slot } with
   | some cap =>
     match capabilityMappedPage st cap with
-    | some p => mappedPageLive st { p with epoch := none }
+    | some p => mappedPageLive st { p with byEpoch := false }
     | none => false
   | none => false
 
@@ -1515,7 +1517,8 @@ private def runFrameFinaliseChecks : IO Unit := do
   | .error e => assertBool s!"the carve-map-copy setup succeeds (got {repr e})" false
   | .ok st => do
     assertBool "the map records the mapping on the capability that made it"
-      (recordAt st slotCarved == some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x60000 })
+      (recordAt st slotCarved ==
+        some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x60000, epoch := 1 })
     assertBool "a copy carries no mapping record (seL4's `deriveCap`)"
       (recordAt st 12 == none &&
        (SystemState.lookupSlotCap st { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 }).isSome)
@@ -1573,7 +1576,8 @@ private def runFrameFinaliseChecks : IO Unit := do
     assertBool "setup: 0x60000 now maps the second frame, and slot 8's record is stale"
       (mappedPaddr st4 carveAsid (SeLe4n.Testing.fixtureUserVAddr 0x60000)
           == some (carveUtBase + SeLe4n.pageBytes) &&
-       recordAt st4 slotCarved == some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x60000 })
+       recordAt st4 slotCarved ==
+         some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x60000, epoch := 1 })
     -- seL4's `performPageInvocationUnmap` on the stale capability: `unmapPage`
     -- finds the entry holds another frame and leaves it; the record is cleared.
     match dispatchSyscallAsCurrent (decodeOwnUnmap slotCarved) carveOwner Concurrency.bootCoreId st4 with
@@ -1594,10 +1598,10 @@ private def runFrameFinaliseChecks : IO Unit := do
     match ownerStaged (decodeOwnMap 0x62000 slotCarved permsRWUC) slotOwnVsp st4 with
     | .error e => assertBool s!"a capability with a stale record maps again (got {repr e})" false
     | .ok ((), st6) =>
-      assertBool "and the new mapping replaces the stale record (the frame's second: epoch 1)"
+      assertBool "and the new mapping replaces the stale record (the frame's second: epoch 2)"
         (recordAt st6 slotCarved
           == some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x62000,
-                    epoch := 1 })
+                    epoch := 2 })
   -- PR #904 review (`v0.36.41`): the SAME frame remapped at the SAME address,
   -- through another capability to it, after the first mapping's entry went
   -- without its capability.  A record naming only the ASID, the address and the page
@@ -1614,9 +1618,9 @@ private def runFrameFinaliseChecks : IO Unit := do
   | .error e => assertBool s!"the same-frame remap setup succeeds (got {repr e})" false
   | .ok st7 => do
     let va := SeLe4n.Testing.fixtureUserVAddr 0x60000
-    assertBool "setup: the copy records epoch 0, slot 8 epoch 1, and one translation"
-      (recordAt st7 15 == some { asid := carveAsid, vaddr := va, epoch := 0 } &&
-       recordAt st7 slotCarved == some { asid := carveAsid, vaddr := va, epoch := 1 } &&
+    assertBool "setup: the copy records epoch 1, slot 8 epoch 2, and one translation"
+      (recordAt st7 15 == some { asid := carveAsid, vaddr := va, epoch := 1 } &&
+       recordAt st7 slotCarved == some { asid := carveAsid, vaddr := va, epoch := 2 } &&
        mappedPaddr st7 carveAsid va == some carveUtBase)
     assertBool "RETIRED: an ASID/address/page record takes the copy's stale record for live"
       (retiredRecordLive st7 15)

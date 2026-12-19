@@ -144,7 +144,9 @@ open SeLe4n.Model
     Carries the ObjId at which the boot VSpace will be installed, the
     VSpaceRoot itself, and the `mappings.invExt` proof obligation that
     `installBootVSpaceRoot` (defined in `Platform.Boot`) consumes when
-    threading the root through the builder.
+    threading the root through the builder; and that its proof-only epoch
+    view is vacant (`hEpochs`), since no capability made its mappings and no
+    check can read a ghost.
 
     Distinct from `Platform.Boot.ObjectEntry` because the boot VSpaceRoot
     has special ASID-pool registration semantics — handled by
@@ -156,6 +158,7 @@ structure BootVSpaceRootEntry where
   id : SeLe4n.ObjId
   root : VSpaceRoot
   hMappings : root.mappings.invExt
+  hEpochs : root.mappingEpochs.vacant
 
 /-- A complete platform binding bundles all architecture-boundary contracts
     together with the platform's machine configuration.

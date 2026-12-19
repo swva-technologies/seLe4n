@@ -2735,22 +2735,25 @@ private def chain28SyscallVSpaceOps : IO Unit := do
   -- no message word follows (`performPageInvocationUnmap` reads the address
   -- space and the address off the capability's own record).
   let unmapFrameId : SeLe4n.ObjId := ⟨703⟩
-  let unmapVa : SeLe4n.VAddr := SeLe4n.VAddr.ofNat 0x4000
-  let vsWithMapping : SeLe4n.Model.VSpaceRoot := {
-    asid := chainAsid
-    mappings := SeLe4n.Kernel.RobinHood.RHTable.ofList [
-      (unmapVa, ((SeLe4n.PAddr.ofNat 0x5000), SeLe4n.Model.PagePermissions.readOnly))
-    ]
-    mappingEpochs := SeLe4n.Kernel.RobinHood.RHTable.ofList [(unmapVa, 0)]
-  }
+  -- WS-SX words row: the translation is live in its leaf entry, which holds the
+  -- page's descriptor and the record's epoch (a tag hands out epochs from 1).
+  let unmapVa : SeLe4n.VAddr := fixtureUserVAddr 0x4000
+  let vsWithMapping : SeLe4n.Model.VSpaceRoot :=
+    { fixtureMappableRoot chainAsid with
+      mappings := SeLe4n.Kernel.RobinHood.RHTable.ofList [
+        (unmapVa, ((SeLe4n.PAddr.ofNat 0x5000), SeLe4n.Model.PagePermissions.readOnly))] }
   let unmapState (invoked : Capability) (withRecord : Bool) (args : List (Nat × Nat)) :
       SystemState :=
     let st := buildSyscallState .vspaceUnmap 0 unmapFrameId
       (AccessRightSet.ofList [.read])
-      [(unmapFrameId, .frame { base := SeLe4n.PAddr.ofNat 0x5000 }), (vsId, .vspaceRoot vsWithMapping)]
+      ((unmapFrameId, .frame { base := SeLe4n.PAddr.ofNat 0x5000 }) :: (vsId, .vspaceRoot vsWithMapping) ::
+        (fixtureMappableRootObjects vsId chainAsid).tail)
       args
       [(vsId, .vspaceRoot), (unmapFrameId, .frame)]
       (invokedCap := some invoked)
+    let st := withLeafEntry st vsId unmapVa
+      (SeLe4n.Kernel.Architecture.userPageDescriptorValueDirect (SeLe4n.PAddr.ofNat 0x5000)
+        SeLe4n.Model.PagePermissions.readOnly) 1
     -- The record `Page_Map` through this capability would have left (the boot
     -- admits no configured record, so it is written after the build).
     let cnId : SeLe4n.ObjId := ⟨501⟩
@@ -2758,7 +2761,7 @@ private def chain28SyscallVSpaceOps : IO Unit := do
     match st.objects[cnId]? with
     | some (.cnode cn) =>
       match storeObject cnId (.cnode (cn.insert (SeLe4n.Slot.ofNat 0)
-          (invoked.withMapping (some { asid := chainAsid, vaddr := unmapVa, epoch := 0 })))) st with
+          (invoked.withMapping (some { asid := chainAsid, vaddr := unmapVa, epoch := 1 })))) st with
       | .ok ((), s) => s
       | .error _ => st
     | _ => st

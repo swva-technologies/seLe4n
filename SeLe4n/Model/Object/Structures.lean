@@ -169,12 +169,6 @@ abbrev MappingSpare :=
   Squash (Array (Option
     (SeLe4n.Kernel.RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions))))
 
-/-- WS-ZA ZA5.4, ZA6.35: the cells a root keeps for its mappings' epochs (each a
-`some` and its entry), given and handed back as `MappingSpare`'s are.
-Logically one value (`VSpaceRoot.with_epochSpare`). -/
-abbrev EpochSpare :=
-  Squash (Array (Option (SeLe4n.Kernel.RobinHood.RHEntry SeLe4n.VAddr Nat)))
-
 /-- WS-ZA ZA5.4: the cell a page table's slot takes in the address space that
 holds it — the list cell of `VSpaceRoot.tables` and its slot record — kept by
 the table while it is installed nowhere (`PageTableObject.slotCell`), so an
@@ -218,14 +212,15 @@ structure VSpaceRoot where
       address: `mappedPageLive` asks the two to agree.  An entry lives exactly
       as long as its translation: `.vspaceMap` writes both, and every unmap
       (`unmapPage`) erases both, so the table never holds more entries than
-      the root has mappings. -/
-  mappingEpochs : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr Nat := {}
+      the root has mappings.  Proof-only (WS-SX words row): the kernel reads a
+      mapping's epoch in its leaf entry's second word
+      (`Architecture.leafEpochAt`), and this view is what the invariants
+      relate it to (`VSpaceRoot.leavesAgree`). -/
+  mappingEpochsGhost : SeLe4n.Erased (SeLe4n.GhostMap SeLe4n.VAddr UInt64) :=
+    SeLe4n.Erased.mk {}
   /-- WS-ZA ZA5.4, ZA6.35: the cells the root's maps write their translations
       over (`MappingSpare`). -/
   mappingSpare : MappingSpare := Squash.mk #[]
-  /-- WS-ZA ZA5.4, ZA6.35: the cells the root's maps write their epochs over
-      (`EpochSpare`). -/
-  epochSpare : EpochSpare := Squash.mk #[]
   /-- WS-SX SX53.3 part 3.1 (D101): **the address space's top-level entries**,
       the 512 the walk reads first (`TableEntries`), built with the root. -/
   topEntries : TableEntries := TableEntries.fresh ()
@@ -235,16 +230,44 @@ structure VSpaceRoot where
 
 namespace VSpaceRoot
 
+/-- **The mapping epoch of each address**, proof-only
+(`VSpaceRoot.mappingEpochsGhost`). -/
+@[reducible] noncomputable def mappingEpochs (r : VSpaceRoot) : SeLe4n.GhostMap SeLe4n.VAddr UInt64 :=
+  r.mappingEpochsGhost.out
+
+/-- The root with its epoch view rewritten by `f`; computes nothing. -/
+@[inline] def withEpochs (r : VSpaceRoot)
+    (f : SeLe4n.GhostMap SeLe4n.VAddr UInt64 → SeLe4n.GhostMap SeLe4n.VAddr UInt64) : VSpaceRoot :=
+  { r with mappingEpochsGhost := r.mappingEpochsGhost.map f }
+
+@[simp] theorem mappingEpochs_withEpochs (r : VSpaceRoot) (f) :
+    (r.withEpochs f).mappingEpochs = f r.mappingEpochs := by
+  simp [withEpochs, mappingEpochs]
+
+@[simp] theorem asid_withEpochs (r : VSpaceRoot) (f) : (r.withEpochs f).asid = r.asid := rfl
+@[simp] theorem mappings_withEpochs (r : VSpaceRoot) (f) :
+    (r.withEpochs f).mappings = r.mappings := rfl
+@[simp] theorem tables_withEpochs (r : VSpaceRoot) (f) : (r.withEpochs f).tables = r.tables := rfl
+@[simp] theorem tableBase_withEpochs (r : VSpaceRoot) (f) :
+    (r.withEpochs f).tableBase = r.tableBase := rfl
+@[simp] theorem topEntries_withEpochs (r : VSpaceRoot) (f) :
+    (r.withEpochs f).topEntries = r.topEntries := rfl
+
+/-- The epoch view of a root built with its fields. -/
+@[simp] theorem mappingEpochs_mk (a m b t g s e c) :
+    (VSpaceRoot.mk a m b t g s e c).mappingEpochs = g.out := rfl
+
+/-- **A root built with the default epoch view holds no epoch**: what a
+configured root's entry proves (`BootVSpaceRootEntry.hEpochs`), by `rfl` on its
+field. -/
+theorem mappingEpochs_vacant_of_ghost {r : VSpaceRoot}
+    (h : r.mappingEpochsGhost = SeLe4n.Erased.mk {}) : r.mappingEpochs.vacant := fun v => by
+  simp [mappingEpochs, h]
+
+
 /-- WS-ZA ZA5.4: the spare cell is no part of what a root is. -/
 @[simp] theorem with_mappingSpare (r : VSpaceRoot) (v : MappingSpare) :
     { r with mappingSpare := v } = r := by
-  cases r
-  simp only [VSpaceRoot.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
-
-/-- WS-ZA ZA5.4: the spare epoch cell is no part of what a root is. -/
-@[simp] theorem with_epochSpare (r : VSpaceRoot) (v : EpochSpare) :
-    { r with epochSpare := v } = r := by
   cases r
   simp only [VSpaceRoot.mk.injEq, and_true, true_and]
   exact Subsingleton.elim _ _
@@ -465,7 +488,10 @@ WS-H11: Accepts permissions alongside the physical address.
 AK3-B (A-H01): Additionally rejects W+X permission combinations as a
 defense-in-depth layer — if upstream callers forget to check W^X before
 calling `mapPage`, this layer still prevents installation of a writable +
-executable page into the VSpace root. -/
+executable page into the VSpace root.
+WS-SX words row: the new translation carries no epoch until the tag gives it
+one (its leaf entry's second word is written `0`), so the proof-only epoch
+view forgets any epoch it held at the address; this computes nothing. -/
 def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Option VSpaceRoot :=
   if !perms.wxCompliant then none
@@ -476,7 +502,8 @@ def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
   else if paddr.toNat % SeLe4n.pageBytes != 0 || vaddr.toNat % SeLe4n.pageBytes != 0 then none
   else match root.mappings[vaddr]? with
   | some _ => none
-  | none => some { root with mappings := root.mappings.insert vaddr (paddr, perms) }
+  | none => some ({ root with mappings := root.mappings.insert vaddr (paddr, perms) }.withEpochs
+      (·.erase vaddr))
 
 /-- **PR #845 review (P2)**: every physical address installed by `mapPage` is
 page-aligned.  The structural counterpart to `VSpaceRoot_mapPage_wxCompliant` — stated
@@ -517,8 +544,8 @@ Returns `none` if no mapping exists for `vaddr`. -/
 def unmapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option VSpaceRoot :=
   match root.mappings[vaddr]? with
   | none => none
-  | some _ => some { root with mappings := root.mappings.erase vaddr,
-                               mappingEpochs := root.mappingEpochs.erase vaddr }
+  | some _ => some ({ root with mappings := root.mappings.erase vaddr }.withEpochs
+      (·.erase vaddr))
 
 /-- WS-G6: No-virtual-overlap property. With HashMap-backed mappings, this is
 trivially true by key uniqueness: each VAddr maps to at most one entry.
@@ -812,7 +839,7 @@ structure FrameObject where
       by a capability.**  `.vspaceMap` hands the current value to the mapping it
       makes (`FrameMapping.epoch`, `VSpaceRoot.mappingEpochs`) and advances it,
       so no two mappings of one frame share an epoch while the frame exists. -/
-  mapEpoch : Nat := 0
+  mapEpoch : UInt64 := 0
   /-- **WS-SX SX43 (D72): the frame's sticky write-or-execute mode**, as two
       flags: unset (neither), write (`writeMode`) or execute (`executeMode`).
       The first mapping that grants write or execute sets its flag
@@ -1728,7 +1755,7 @@ def recordMapping (node : CNode) (slot : SeLe4n.Slot) (m : FrameMapping) : CNode
   | none => node
 
 /-- The slot entry with its capability recording `(asid, vaddr, epoch)`. -/
-@[inline] def cellWithMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (epoch : Nat) :
+@[inline] def cellWithMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (epoch : UInt64) :
     Option Capability → Option Capability
   | some c => some (c.setMapped asid vaddr epoch)
   | none => none
@@ -1737,7 +1764,7 @@ def recordMapping (node : CNode) (slot : SeLe4n.Slot) (m : FrameMapping) : CNode
 where it stands (`Array.modify`), so a capability the CNode alone holds takes
 the record's words in its own cell and nothing is built. -/
 def recordMappingCells (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
-    (vaddr : SeLe4n.VAddr) (epoch : Nat) : CNode :=
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) : CNode :=
   { node with
     cells := node.cells.modify slot.toNat (cellWithMapping asid vaddr epoch)
     cells_size := by rw [Array.size_modify]; exact node.cells_size
@@ -1746,7 +1773,7 @@ def recordMappingCells (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
       exact ⟨L, hL.congr (occupied_modify _ _ _ (fun o => by cases o <;> rfl))⟩ }
 
 theorem recordMappingCells_eq (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
-    (vaddr : SeLe4n.VAddr) (epoch : Nat) :
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) :
     node.recordMappingCells slot asid vaddr epoch = node.recordMapping slot ⟨asid, vaddr, epoch⟩ := by
   unfold recordMapping
   have hA := node.slots_agree slot

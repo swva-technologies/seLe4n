@@ -229,6 +229,94 @@ theorem clearAll_entryIs (t : TableEntries) (j : Nat) : t.clearAll.entryIs j 0 0
     hr _ (show entryOffset j + 8 + 7 < 8192 by omega)]
   exact ⟨rfl, rfl⟩
 
+/-! ## Entry words read with machine-word offsets
+
+The kernel reads a leaf entry's words on every map, unmap and capability
+check.  `le64At` takes its offset as a `Nat`, and each of its eight byte
+offsets is a `Nat` sum the compiler cannot prove small; `descriptorWord` and
+`secondWord` compile instead to `wordAtU`, which computes the entry's offset
+in a `USize` and reads its bytes in bounds (`descriptorWord_eq_impl`,
+`secondWord_eq_impl`). -/
+
+theorem usize_entryBase (j : Nat) : (USize.ofNat j % 512 * 16).toNat = 16 * (j % 512) := by
+  rcases System.Platform.numBits_eq with h | h <;>
+    simp only [USize.toNat_mul, USize.toNat_mod, USize.toNat_ofNat', USize.toNat_ofNat, h,
+      Nat.reducePow, Nat.reduceMod] <;> omega
+
+theorem usize_add_toNat {b : USize} (k : Nat) (hb : b.toNat ≤ 8184) (hk : k < 16) :
+    (b + (OfNat.ofNat k : USize)).toNat = b.toNat + k := by
+  rcases System.Platform.numBits_eq with h | h <;>
+    simp only [USize.toNat_add, USize.toNat_ofNat, h, Nat.reducePow] <;> omega
+
+theorem usize_toNat_le_of_lt {b : USize} (h : b < 8185) : b.toNat ≤ 8184 := by
+  have h' := USize.lt_iff_toNat_lt.mp h
+  have h8 : (8185 : USize).toNat = 8185 := by
+    rcases System.Platform.numBits_eq with h | h <;> simp only [USize.toNat_ofNat, h, Nat.reducePow]
+  omega
+
+theorem uget_eq_get! (b : ByteArray) (i : USize) (h : i.toNat < b.size) :
+    b.uget i h = b.get! i.toNat := by
+  cases b with
+  | mk d =>
+  simp only [ByteArray.uget, ByteArray.get!]
+  rw [getElem!_pos d i.toNat h]; rfl
+
+/-- The little-endian word at byte `base` of the table, the offset a machine
+word: the eight bytes are read in bounds (`ByteArray.uget`), so no offset is a
+`Nat`.  `base` past the last word reads 0, which no entry offset is. -/
+@[inline] def wordAtU (t : TableEntries) (base : USize) : UInt64 :=
+  if hb' : base < 8185 then
+    have hs := t.size_eq
+    have hb : base.toNat ≤ 8184 := usize_toNat_le_of_lt hb'
+    (t.bytes.uget base (by omega)).toUInt64 |||
+    ((t.bytes.uget (base + 1) (by rw [usize_add_toNat 1 hb (by omega)]; omega)).toUInt64 <<< 8) |||
+    ((t.bytes.uget (base + 2) (by rw [usize_add_toNat 2 hb (by omega)]; omega)).toUInt64 <<< 16) |||
+    ((t.bytes.uget (base + 3) (by rw [usize_add_toNat 3 hb (by omega)]; omega)).toUInt64 <<< 24) |||
+    ((t.bytes.uget (base + 4) (by rw [usize_add_toNat 4 hb (by omega)]; omega)).toUInt64 <<< 32) |||
+    ((t.bytes.uget (base + 5) (by rw [usize_add_toNat 5 hb (by omega)]; omega)).toUInt64 <<< 40) |||
+    ((t.bytes.uget (base + 6) (by rw [usize_add_toNat 6 hb (by omega)]; omega)).toUInt64 <<< 48) |||
+    ((t.bytes.uget (base + 7) (by rw [usize_add_toNat 7 hb (by omega)]; omega)).toUInt64 <<< 56)
+  else 0
+
+theorem wordAtU_eq (t : TableEntries) (base : USize) (hb : base.toNat ≤ 8184) :
+    t.wordAtU base = le64At t.bytes base.toNat := by
+  have hb' : base < 8185 := by
+    rw [USize.lt_iff_toNat_lt]
+    rcases System.Platform.numBits_eq with h | h <;>
+      simp only [USize.toNat_ofNat, h, Nat.reducePow] <;> omega
+  unfold wordAtU le64At
+  rw [dif_pos hb']
+  simp only [uget_eq_get!, usize_add_toNat _ hb (by omega : (1:Nat) < 16),
+    usize_add_toNat _ hb (by omega : (2:Nat) < 16), usize_add_toNat _ hb (by omega : (3:Nat) < 16),
+    usize_add_toNat _ hb (by omega : (4:Nat) < 16), usize_add_toNat _ hb (by omega : (5:Nat) < 16),
+    usize_add_toNat _ hb (by omega : (6:Nat) < 16), usize_add_toNat _ hb (by omega : (7:Nat) < 16)]
+
+/-- **Entry `j`'s descriptor word**, its first little-endian word. -/
+noncomputable def descriptorWord (t : TableEntries) (j : Nat) : UInt64 := le64At t.bytes (entryOffset j)
+
+/-- **Entry `j`'s second word**, the mapping epoch of a leaf entry. -/
+noncomputable def secondWord (t : TableEntries) (j : Nat) : UInt64 := le64At t.bytes (entryOffset j + 8)
+
+/-- `descriptorWord` with the entry's offset computed in a machine word. -/
+@[inline] def descriptorWordImpl (t : TableEntries) (j : Nat) : UInt64 :=
+  t.wordAtU (USize.ofNat j % 512 * 16)
+
+/-- `secondWord` with the entry's offset computed in a machine word. -/
+@[inline] def secondWordImpl (t : TableEntries) (j : Nat) : UInt64 :=
+  t.wordAtU (USize.ofNat j % 512 * 16 + 8)
+
+@[csimp] theorem descriptorWord_eq_impl : @descriptorWord = @descriptorWordImpl := by
+  funext t j
+  have h := usize_entryBase j
+  rw [descriptorWord, descriptorWordImpl, wordAtU_eq _ _ (by omega), h]; rfl
+
+@[csimp] theorem secondWord_eq_impl : @secondWord = @secondWordImpl := by
+  funext t j
+  have h := usize_entryBase j
+  have h8 : (USize.ofNat j % 512 * 16 + 8).toNat = 16 * (j % 512) + 8 := by
+    rw [usize_add_toNat 8 (by omega) (by omega), h]
+  rw [secondWord, secondWordImpl, wordAtU_eq _ _ (by omega), h8]; rfl
+
 end TableEntries
 
 end SeLe4n.Model

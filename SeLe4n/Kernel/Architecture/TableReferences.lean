@@ -60,6 +60,25 @@ theorem tableRefsRecorded.unique {st : SystemState} (h : tableRefsRecorded st)
   simp only at hl hx hT
   rw [hl, hx, hT]
 
+/-- **A step that keeps every root's slots, or drops some, and every table's
+install record keeps the fact**: each root after was a root before holding
+every slot it holds, and
+each table before is a table after with the same record. -/
+theorem tableRefsRecorded_of_views {st st' : SystemState} (h : tableRefsRecorded st)
+    (hR : ∀ (id : SeLe4n.ObjId) (r' : VSpaceRoot),
+      st'.objects[id]? = some (KernelObject.vspaceRoot r') →
+      ∃ r, st.objects[id]? = some (KernelObject.vspaceRoot r) ∧ ∀ s ∈ r'.tables, s ∈ r.tables)
+    (hP : ∀ (id : SeLe4n.ObjId) (pt : PageTableObject),
+      st.objects[id]? = some (KernelObject.pageTable pt) →
+      ∃ pt', st'.objects[id]? = some (KernelObject.pageTable pt') ∧
+        pt'.installedIn = pt.installedIn) :
+    tableRefsRecorded st' := by
+  intro rootId root' s hr hs
+  obtain ⟨root, hr0, hT⟩ := hR rootId root' hr
+  obtain ⟨pt, hpt, hi⟩ := h rootId root s hr0 (hT s hs)
+  obtain ⟨pt', hpt', hi'⟩ := hP _ pt hpt
+  exact ⟨pt', hpt', hi'.trans hi⟩
+
 /-- **A step that keeps every address space and every page table keeps the
 fact.** -/
 theorem tableRefsRecorded_of_frame {st st' : SystemState} (h : tableRefsRecorded st)
@@ -282,11 +301,7 @@ theorem pageTableUnmap_preserves_tableRefsRecorded {tableId : SeLe4n.ObjId}
     · subst hEq
       rw [hAtR] at hr
       cases hr
-      have hMem : s ∈ root.tables := by
-        have := hs
-        simp only [VSpaceRoot.withoutSubtree, VSpaceRoot.withoutTablesBeneath,
-          List.mem_filter] at this
-        exact this.1
+      have hMem : s ∈ root.tables := withoutSubtree_tables_sub hs
       exact hKeep _ _ s hR' hMem (fun _ => (withoutSubtree_tables_beneath hs).1)
     · have hNT : r ≠ tableId := by intro e; rw [e, hAtT] at hr; cases hr
       rw [hAt r hNT hEq] at hr

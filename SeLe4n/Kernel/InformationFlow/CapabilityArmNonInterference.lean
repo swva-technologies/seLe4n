@@ -126,7 +126,9 @@ theorem pageTableMap_preserves_tableLabelsFollowRoots {st st' : SystemState}
         cases hx
       · rw [storeObject_objects_ne st st1 _ _ _ hX hObjInv hS1] at hx
         exact hL _ _ s hx hs
-  exact hL2.of_vspaceRootsShrink (writeSlotEntry_vspaceRootsShrink hInv2 hW)
+  intro x r s hx hs
+  obtain ⟨r0, hR0, hEq⟩ := Architecture.writeSlotEntry_root_back hInv2 hW hx
+  exact hL2 x r0 s hR0 (by rw [← hEq]; exact hs)
 
 /-- **`.pageTableMap` is invisible** when the table and the address space it is
 installed in are hidden: the install stores the table's record, then the root

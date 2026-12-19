@@ -89,6 +89,7 @@ def qemuVirtBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   id := qemuVirtBootVSpaceRootObjId
   root := qemuVirtBootVSpaceRoot
   hMappings := qemuVirtBootVSpaceRoot_mappings_invExt
+  hEpochs := emptyBootRoot_epochsVacant
 
 /-- The index the untrusted domain begins at — the deployment's labeling
     boundary. -/

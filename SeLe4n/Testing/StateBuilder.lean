@@ -1339,6 +1339,19 @@ def TCB.withGuardedCSpaceRoot (t : TCB) (c : SeLe4n.ObjId) (guardSize : UInt8) :
   let cells := t.spaceCells.set 0 cell
   { t with spaceCells := cells }
 
+/-- **A page's leaf entry as a map and its epoch tag leave it**: the
+descriptor and epoch words of `vaddr`'s leaf entry in the address space at
+`rootId`, written through the kernel's own entry write
+(`Architecture.writeSlotEntry`), for a fixture that states a live translation
+and its capability's record without driving the map.  A record is live while
+this entry holds its epoch (`Architecture.leafEntryLive`). -/
+def withLeafEntry (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
+    (desc epoch : UInt64) : SystemState :=
+  match SeLe4n.Kernel.Architecture.writeSlotEntry rootId 4
+      (SeLe4n.Kernel.Architecture.leafEntryIndex vaddr) desc epoch st with
+  | .ok ((), st') => st'
+  | .error _ => st
+
 end SeLe4n.Testing
 
 /-- Test fixtures: a slot an edge names holds a capability (`cdtCompleteness`),

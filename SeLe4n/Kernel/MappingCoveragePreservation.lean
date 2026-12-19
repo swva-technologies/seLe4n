@@ -27,7 +27,7 @@ open SeLe4n.Kernel.Architecture
 /-- **The epoch tag keeps the fact**: it writes the root's epoch table, which
 the fact does not read, a leaf entry and the frame. -/
 theorem tagFrameMapping_preserves_mappingsCovered {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : Nat}
+    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
     (hObjInv : st.objects.invExt) (hInv : mappingsCovered st)
     (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) : mappingsCovered st' := by
   obtain ⟨f, rootId, root, st1, stW, -, hObj, -, -, -, h1, hW, h2, hI1, hIW, -⟩ :=
@@ -78,7 +78,7 @@ def rootsKeepSlotsExcept (os : List (SeLe4n.ObjId × PageTableInstall)) (st st' 
   ∀ (id : SeLe4n.ObjId) (R' : VSpaceRoot), st'.objects[id]? = some (.vspaceRoot R') →
     ∃ R : VSpaceRoot, st.objects[id]? = some (.vspaceRoot R) ∧ R'.tableBase = R.tableBase ∧
       ∀ s ∈ R.tables, s ∉ R'.tables →
-        ∃ o ∈ os, o.2.root = id ∧ (s = o.2.slotFor o.1 ∨ o.2.coversSlot s = true)
+        ∃ o ∈ os, o.2.root = id ∧ ((s.level = o.2.level ∧ s.index = o.2.index) ∨ o.2.coversSlot s = true)
 
 theorem rootsKeepSlotsExcept.trans {os₁ os₂ : List (SeLe4n.ObjId × PageTableInstall)}
     {s1 s2 s3 : SystemState} (h₁ : rootsKeepSlotsExcept os₁ s1 s2)
@@ -100,7 +100,7 @@ theorem rootsKeepSlotsExcept_store {os : List (SeLe4n.ObjId × PageTableInstall)
     (hInv : st0.objects.invExt) (h0 : st0.objects = st.objects)
     (hObj : ∀ R1, obj = .vspaceRoot R1 → ∃ R, st.objects[id]? = some (.vspaceRoot R) ∧
       R1.tableBase = R.tableBase ∧ ∀ s ∈ R.tables, s ∉ R1.tables →
-        ∃ o ∈ os, o.2.root = id ∧ (s = o.2.slotFor o.1 ∨ o.2.coversSlot s = true)) :
+        ∃ o ∈ os, o.2.root = id ∧ ((s.level = o.2.level ∧ s.index = o.2.index) ∨ o.2.coversSlot s = true)) :
     rootsKeepSlotsExcept os st (storeObjectState id obj st0) := by
   intro r R' hr
   have hS := storeObject_eq_storeObjectState id obj st0
@@ -153,11 +153,12 @@ theorem detachPageTablesState_keepsSlots :
         rw [detachedRoot_tables] at hn
         simp only [VSpaceRoot.withoutTablesBeneath, List.mem_filter, hs, true_and,
           Bool.and_eq_true, Bool.not_eq_true'] at hn
-        cases h1 : (s == o.2.slotFor o.1)
+        cases h1 : (s.level == o.2.level && s.index == o.2.index)
         · cases h2 : o.2.coversSlot s
           · exact absurd ⟨h1, h2⟩ hn
           · exact Or.inr rfl
-        · exact Or.inl (beq_iff_eq.mp h1)
+        · simp only [Bool.and_eq_true, beq_iff_eq] at h1
+          exact Or.inl h1
       have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInv0
         (storeObject_eq_storeObjectState o.2.root
           (.vspaceRoot (detachedRoot st o.2.root root o.2 o.1)) _)
@@ -256,9 +257,8 @@ theorem finaliseDestroyedCapabilities_preserves_mappingsCovered (ec : Concurrenc
     simp only [VSpaceRoot.translationLevels, List.mem_cons, List.not_mem_nil, or_false] at hl
     rcases hl with rfl | rfl | rfl <;> decide
   rcases hc with hc | hc
-  · subst hc
-    simp only [PageTableInstall.slotFor] at h1 h2
-    rw [h1, ← h2] at hNB
+  · obtain ⟨hcl, hci⟩ := hc
+    rw [← hcl, ← hci, h1, h2] at hNB
     simp at hNB
   · unfold PageTableInstall.coversSlot at hc
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hc

@@ -1418,10 +1418,8 @@
   "SeLe4n.Kernel.queueNeighbourPatch_sameTaintWords._auto_1",
   "SeLe4n.Kernel.receiveRendezvousHandoffWriteSet",
   "SeLe4n.Kernel.recordCoreView",
-  "SeLe4n.Kernel.recordCoreViewOf",
   "SeLe4n.Kernel.recordNtfnViewOf",
   "SeLe4n.Kernel.recordRootView?",
-  "SeLe4n.Kernel.recordViewOf",
   "SeLe4n.Kernel.refillWakeOnCore",
   "SeLe4n.Kernel.refillWindowRuns",
   "SeLe4n.Kernel.refillsTokens",
@@ -1443,7 +1441,6 @@
   "SeLe4n.Kernel.retireFinalObject_back._auto_1",
   "SeLe4n.Kernel.retiredRootPoolHidden.of_root_back._auto_1",
   "SeLe4n.Kernel.rewriteObject_modifiedFields",
-  "SeLe4n.Kernel.rootViewOf",
   "SeLe4n.Kernel.schedBindingLinksOf",
   "SeLe4n.Kernel.schedContextStackHead?",
   "SeLe4n.Kernel.schedContextTimeoutThreads",
@@ -2178,7 +2175,6 @@
   "SeLe4n.Model.instReprLinkField",
   "SeLe4n.Model.instReprLinkField.repr",
   "SeLe4n.Model.instReprMappedPage",
-  "SeLe4n.Model.instReprMappedPage.repr",
   "SeLe4n.Model.instReprMessageInfo",
   "SeLe4n.Model.instReprMessageInfo.repr",
   "SeLe4n.Model.instReprPageTableInstall",
@@ -6949,6 +6945,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Model.PageTableInstall.slotFor",
+   "reason": "the page-table unmap specification's and the frozen install test's slot lookup; the kernel's detach matches a slot by its walk position"
+  },
+  {
    "constant": "SeLe4n.Model.PageTableObject.instDecidableWellFormed",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7265,6 +7265,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Model.instDecidableEqPageTableSlot.decEq",
+   "reason": "the page-table unmap specification's and the frozen install test's slot lookup; the kernel's detach matches a slot by its walk position"
+  },
+  {
    "constant": "SeLe4n.Model.instDecidableEqQueuePPrev",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7387,6 +7391,10 @@
   {
    "constant": "SeLe4n.Model.instReprLookupFault.repr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Model.instReprMappedPage.repr",
+   "reason": "Repr of a model record that only a suite reaches; image slimming removes it"
   },
   {
    "constant": "SeLe4n.Model.instReprNotification.repr",

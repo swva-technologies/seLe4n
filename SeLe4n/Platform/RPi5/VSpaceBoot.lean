@@ -173,6 +173,10 @@ def emptyBootRoot : VSpaceRoot :=
   { asid := ASID.ofNat 0
     mappings := RHTable.empty 16 }
 
+/-- The empty boot root carries no epoch. -/
+theorem emptyBootRoot_epochsVacant : emptyBootRoot.mappingEpochs.vacant := fun v => by
+  simp [emptyBootRoot, VSpaceRoot.mappingEpochs]
+
 /-- **AN7-D.2.1**: the canonical Raspberry Pi 5 boot VSpaceRoot.  Mirrors the
     identity-mapped L1 table constructed by the Rust HAL's
     `mmu.rs::BOOT_L1_TABLE` and populates ASID 0 (kernel).  Contains six
@@ -246,18 +250,18 @@ def VSpaceRootPaddrBounded (root : VSpaceRoot) : Prop :=
     The fold form is closed under `decide` on a fixed-shape boot root. -/
 def VSpaceRootVaddrCanonical (root : VSpaceRoot) : Prop :=
   root.mappings.fold true
-    (fun acc vaddr _ => acc && VAddr.isCanonical vaddr) = true
+    (fun acc vaddr _ => acc && (VAddr.isCanonical vaddr && decide (vaddr.toNat % pageBytes = 0))) = true
 
 /-- WS-ZA ZA5.3: **the mapping table has room**: fewer entries than slots, and
 at least the four slots the table's insert keeps its load-factor bound with
 (`RHTable.invExtK`).  With the table invariant every object entry carries,
 what makes a boot root's table a well-formed one (`vspaceMappingsWellFormed`),
-so the first insert into it keeps it so.  WS-ZA ZA5.4: and the mapping-epoch
-table is vacant (`RHTable.vacant`): no capability records a mapping at boot,
-and a vacant table is a well-formed one. -/
+so the first insert into it keeps it so.  The root's mapping epochs are a
+proof-only view (`VSpaceRoot.mappingEpochs`), which no check can read: the
+binding's entry carries their vacancy as a proof
+(`BootVSpaceRootEntry.hEpochs`). -/
 def VSpaceRootTableRoom (root : VSpaceRoot) : Prop :=
-  root.mappings.size < root.mappings.capacity ∧ 4 ≤ root.mappings.capacity ∧
-    root.mappingEpochs.vacant = true
+  root.mappings.size < root.mappings.capacity ∧ 4 ≤ root.mappings.capacity
 
 /-- **WS-SX SX53.2 part 3: the kernel's root installs no intermediate table.**
 The boot root is the kernel's global address space (`globalVSpaceRoot`, seL4's
@@ -353,9 +357,9 @@ theorem rpi5BootVSpaceRoot_wellFormed :
   · -- mappings.size > 0 — six inserts were performed
     show rpi5BootVSpaceRoot.mappings.size > 0
     decide
-  · -- six entries in sixteen slots, and no epoch recorded
+  · -- six entries in sixteen slots
     unfold VSpaceRootTableRoom
-    exact ⟨by decide, by decide, RHTable.empty_vacant _ (by decide)⟩
+    exact ⟨by decide, by decide⟩
   · -- `insertIdentity` writes the mappings alone
     exact ⟨rfl, rfl⟩
 
@@ -437,9 +441,8 @@ def bootSafeVSpaceRootCheck (root : VSpaceRoot) : Bool :=
   (root.mappings.fold true (fun acc _ entry => acc && entry.2.wxCompliant)) &&
   decide (root.mappings.size > 0) &&
   (root.mappings.fold true (fun acc _ entry => acc && decide (entry.1.toNat < bootRootPaddrBound))) &&
-  (root.mappings.fold true (fun acc vaddr _ => acc && VAddr.isCanonical vaddr)) &&
+  (root.mappings.fold true (fun acc vaddr _ => acc && (VAddr.isCanonical vaddr && decide (vaddr.toNat % pageBytes = 0)))) &&
   decide (root.mappings.size < root.mappings.capacity) && decide (4 ≤ root.mappings.capacity) &&
-  root.mappingEpochs.vacant &&
   root.tables.isEmpty &&
   root.tableBase.isNone
 
@@ -503,7 +506,7 @@ theorem rpi5BootVSpaceRoot_bootSafeCheck :
     no mapping, the root then meets every table fact the boot establishes. -/
 def bootSafeUserVSpaceRoot (root : VSpaceRoot) : Prop :=
   0 < root.asid.val ∧ root.asid.val ≤ asidPoolCount * asidPoolSize ∧ root.mappings.size = 0 ∧
-    root.tables = [] ∧ 4 ≤ root.mappings.capacity ∧ root.mappingEpochs.vacant = true ∧
+    root.tables = [] ∧ 4 ≤ root.mappings.capacity ∧
     ∀ j, root.topEntries.entryIs j 0 0
 
 /-- **WS-BP BP3.2**: the Bool form the boot's object sweep evaluates.
@@ -523,7 +526,7 @@ def bootSafeUserVSpaceRoot (root : VSpaceRoot) : Prop :=
 def bootSafeUserVSpaceRootCheck (root : VSpaceRoot) : Bool :=
   decide (0 < root.asid.val) && decide (root.asid.val ≤ asidPoolCount * asidPoolSize) &&
     decide (root.mappings.size = 0) && root.tables.isEmpty &&
-    decide (4 ≤ root.mappings.capacity) && root.mappingEpochs.vacant &&
+    decide (4 ≤ root.mappings.capacity) &&
     root.topEntries.allInvalid
 
 /-- **WS-BP BP3.2**: the Bool check decides the predicate. -/
@@ -542,7 +545,7 @@ theorem bootSafeUserVSpaceRootCheck_of_freshTop {root : VSpaceRoot}
     bootSafeUserVSpaceRootCheck root =
       (decide (0 < root.asid.val) && decide (root.asid.val ≤ asidPoolCount * asidPoolSize) &&
         decide (root.mappings.size = 0) && root.tables.isEmpty &&
-        decide (4 ≤ root.mappings.capacity) && root.mappingEpochs.vacant) := by
+        decide (4 ≤ root.mappings.capacity)) := by
   unfold bootSafeUserVSpaceRootCheck
   rw [h, TableEntries.fresh_allInvalid, Bool.and_true]
 
@@ -558,6 +561,10 @@ theorem rpi5BootVSpaceRoot_not_bootSafeUser :
 -- ============================================================================
 -- WS-RC R3 — RHTable.invExt witness for the boot root's mappings
 -- ============================================================================
+
+/-- The RPi5 boot root carries no epoch: no capability made its mappings. -/
+theorem rpi5BootVSpaceRoot_epochsVacant : rpi5BootVSpaceRoot.mappingEpochs.vacant :=
+  emptyBootRoot_epochsVacant
 
 /-- **WS-RC R3**: The canonical RPi5 boot root's `mappings` table satisfies
     `invExt` (Robin Hood load-factor + key uniqueness invariants).  Six
@@ -594,24 +601,18 @@ theorem rpi5BootVSpaceRoot_mappings_invExt :
     per-mapping conjuncts are one argument over the boot state, not one per
     kind of root.
 
-    **WS-SX SX5.3**: the tables' half asks the mapping table to have room and
-    the mapping-epoch table to be well formed (`RHTable.invExtK`), not vacant:
-    the root task's root, once the boot has built its IPC buffer, maps the
-    buffer under epoch 0 (`Boot.rootServerVSpace`).  A configured root's vacant
-    epoch table is a well-formed one (`VSpaceRootTableRoom.tablesWellFormed`). -/
+    **WS-SX SX5.3**: the tables' half asks the mapping table to have room. -/
 def bootVSpaceRootMappingsSafe (root : VSpaceRoot) : Prop :=
   (∀ (v : VAddr) (p : PAddr) (perms : PagePermissions),
     root.mappings[v]? = some (p, perms) →
-      perms.wxCompliant = true ∧ p.toNat < 2^52 ∧ v.isCanonical = true) ∧
-  root.mappings.size < root.mappings.capacity ∧ 4 ≤ root.mappings.capacity ∧
-    root.mappingEpochs.invExtK
+      perms.wxCompliant = true ∧ p.toNat < 2^52 ∧ v.isCanonical = true ∧
+        v.toNat % pageBytes = 0) ∧
+  root.mappings.size < root.mappings.capacity ∧ 4 ≤ root.mappings.capacity
 
-/-- A root whose tables have room and whose epoch table is vacant has the tables'
-    half of `bootVSpaceRootMappingsSafe`. -/
+/-- A root whose table has room has the tables' half of
+    `bootVSpaceRootMappingsSafe`. -/
 theorem VSpaceRootTableRoom.tablesWellFormed {root : VSpaceRoot} (h : VSpaceRootTableRoom root) :
-    root.mappings.size < root.mappings.capacity ∧ 4 ≤ root.mappings.capacity ∧
-      root.mappingEpochs.invExtK :=
-  ⟨h.1, h.2.1, SeLe4n.Kernel.RobinHood.RHTable.vacant_invExtK _ h.2.2⟩
+    root.mappings.size < root.mappings.capacity ∧ 4 ≤ root.mappings.capacity := h
 
 /-- **WS-BP BP3.5**: the binding's boot root satisfies the per-mapping facts —
     each of its three mapping checks is a fold, read back per lookup by
@@ -628,8 +629,10 @@ theorem bootSafeVSpaceRoot_mappingsSafe {root : VSpaceRoot}
   have hPa' := RHTable.fold_and_true_of_get? root.mappings
     (fun _ (entry : PAddr × PagePermissions) => decide (entry.1.toNat < bootRootPaddrBound)) hPa hMap
   have hVa' := RHTable.fold_and_true_of_get? root.mappings
-    (fun (vaddr : VAddr) (_ : PAddr × PagePermissions) => VAddr.isCanonical vaddr) hVa hMap
+    (fun (vaddr : VAddr) (_ : PAddr × PagePermissions) =>
+      VAddr.isCanonical vaddr && decide (vaddr.toNat % pageBytes = 0)) hVa hMap
   simp only [decide_eq_true_eq, bootRootPaddrBound] at hPa'
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hVa'
   exact ⟨hWx', by omega, hVa'⟩
 
 /-- **WS-BP BP3.5**: a thread's boot root satisfies the per-mapping facts
@@ -638,8 +641,7 @@ theorem bootSafeVSpaceRoot_mappingsSafe {root : VSpaceRoot}
 theorem bootSafeUserVSpaceRoot_mappingsSafe {root : VSpaceRoot}
     (h : bootSafeUserVSpaceRoot root) (hExt : root.mappings.invExt) :
     bootVSpaceRootMappingsSafe root := by
-  refine ⟨?_, by rw [h.2.2.1]; exact root.mappings.hCapPos, h.2.2.2.2.1,
-    SeLe4n.Kernel.RobinHood.RHTable.vacant_invExtK _ h.2.2.2.2.2.1⟩
+  refine ⟨?_, by rw [h.2.2.1]; exact root.mappings.hCapPos, h.2.2.2.2.1⟩
   intro v p perms hMap
   rw [RHTable_getElem?_eq_get?,
     RHTable.get?_none_of_size_zero root.mappings hExt h.2.2.1 v] at hMap

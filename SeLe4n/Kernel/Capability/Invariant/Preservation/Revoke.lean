@@ -460,6 +460,28 @@ theorem slotRetireTarget_spec {st : SystemState} {cnode : SeLe4n.ObjId} {slot : 
   obtain ⟨c, hc, hn, hf⟩ := slotRetireTarget_names hT
   exact ⟨c, hc, hn, (capIsFinal_iff_capFinalSpec h ⟨cnode, slot⟩).mp hf⟩
 
+/-- **What a thread slot's nonzero retire word names**, as `slotRetireTarget_names`:
+it is the slot's retire word (`threadSlotRetireTarget_eq`). -/
+theorem threadSlotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId}
+    {slot : SeLe4n.Slot} (hT : threadSlotRetireTarget st cnode slot ≠ 0) :
+    ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
+      c.namedObject = some (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st cnode slot - 1)) ∧
+      st.capIsFinal cnode slot = true := by
+  rcases threadSlotRetireTarget_eq st cnode slot with h0 | he
+  · exact absurd h0 hT
+  · rw [he] at hT ⊢; exact slotRetireTarget_names hT
+
+/-- `slotRetireTarget_spec` for a thread slot's retire word. -/
+theorem threadSlotRetireTarget_spec {st : SystemState} {cnode : SeLe4n.ObjId}
+    {slot : SeLe4n.Slot} (h : capabilityInvariantBundle st)
+    (hT : threadSlotRetireTarget st cnode slot ≠ 0) :
+    ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
+      c.namedObject = some (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st cnode slot - 1)) ∧
+      st.capFinalSpec ⟨cnode, slot⟩ := by
+  rcases threadSlotRetireTarget_eq st cnode slot with h0 | he
+  · exact absurd h0 hT
+  · rw [he] at hT ⊢; exact slotRetireTarget_spec h hT
+
 /-- **The delete empties its slot and keeps every other slot and every untyped
 record.** -/
 theorem cspaceDeleteSlot_slots {addr : CSpaceAddr} {st st' : SystemState}

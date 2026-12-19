@@ -40,27 +40,63 @@ open SeLe4n.Model
     (data : UInt64) :
     (TCB.spaceCopyOf cap rights data).mapping = none := rfl
 
-/-- **The retire keeps the mappings recorded when no slot names its target**:
-it keeps every slot's capability and every root it does not erase, and it
-erases only its target among the frames, which a frame witnessing a live
-mapping is not, its witness naming it. -/
+/-- **The retire keeps every page table but its target**: it erases only its
+target among the objects that are neither untyped nor ASID pools. -/
+theorem retireFinalObject_keeps_pageTable (ec : Concurrency.CoreId) (target recorder : Nat)
+    (st : SystemState) (hInv : st.objects.invExt) {x : SeLe4n.ObjId} {pt : PageTableObject}
+    (hp : st.objects[x]? = some (.pageTable pt)) :
+    (retireFinalObject ec target recorder st).objects[x]? = some (.pageTable pt) ∨
+      (target ≠ 0 ∧ x = SeLe4n.ObjId.ofNat (target - 1)) := by
+  by_cases h0 : target = 0
+  · subst h0; rw [retireFinalObject_zero]; exact .inl hp
+  rcases (retireFinalObject_frame ec target recorder st hInv).2.2.2.2 x with
+    e | ⟨hx, -, -⟩ | ⟨U, U', -, hU, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
+  · rw [e]; exact .inl hp
+  · exact .inr ⟨h0, hx⟩
+  · rw [hp] at hU; cases hU
+  · rw [hp] at hP; cases hP
+
+/-- **The retire keeps the mappings recorded when no slot names its target and
+its target is no page table**: it keeps every slot's capability, every root it
+does not erase and every page table, so every root's leaf words and every
+table's slot; and it erases only its target among the frames, which a frame
+witnessing a live mapping is not, its witness naming it.  A thread slot's set
+retires no page table (`threadSlotRetireTarget_not_pageTable`): a page table's
+retire needs its detach first, which only the finalising delete runs. -/
 theorem retireFinalObject_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
     (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
     (hNamed : target ≠ 0 →
       ∀ r, ¬ SystemState.namesAt st.slotCapAt r (SeLe4n.ObjId.ofNat (target - 1)))
+    (hPT : target ≠ 0 → ∀ pt : PageTableObject,
+      st.objects[SeLe4n.ObjId.ofNat (target - 1)]? ≠ some (.pageTable pt))
     (hL : st.liveMappingsRecorded) :
     (retireFinalObject ec target recorder st).liveMappingsRecorded := by
+  have hRoot : ∀ (oid : SeLe4n.ObjId) (R : VSpaceRoot),
+      (retireFinalObject ec target recorder st).objects[oid]? = some (.vspaceRoot R) →
+      st.objects[oid]? = some (.vspaceRoot R) := fun oid R h =>
+    retireFinalObject_back ec target recorder st hInv h (fun _ e => KernelObject.noConfusion e)
+  have hPtB : ∀ (oid : SeLe4n.ObjId) (pt : PageTableObject),
+      (retireFinalObject ec target recorder st).objects[oid]? = some (.pageTable pt) →
+      st.objects[oid]? = some (.pageTable pt) := fun oid pt h =>
+    retireFinalObject_back ec target recorder st hInv h (fun _ e => KernelObject.noConfusion e)
+  have hPtF : ∀ (oid : SeLe4n.ObjId) (pt : PageTableObject),
+      st.objects[oid]? = some (.pageTable pt) →
+      (retireFinalObject ec target recorder st).objects[oid]? = some (.pageTable pt) := by
+    intro oid pt hp
+    rcases retireFinalObject_keeps_pageTable ec target recorder st hInv hp with h | ⟨h0, hx⟩
+    · exact h
+    · subst hx; exact absurd hp (hPT h0 pt)
+  have hFall : SeLe4n.Kernel.Architecture.objectsFall st (retireFinalObject ec target recorder st) :=
+    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.tablesFall.refl r'⟩,
+      fun id t' h => ⟨t', hPtB id t' h, SeLe4n.Kernel.Architecture.entriesFall.refl _⟩⟩
   refine ⟨fun rid r' v p perms e hR hB hM hE => ?_,
-    hL.2.of_drawnFrom (retireFinalObject_threadSlotsDrawnFrom ec target recorder st hInv)⟩
-  have hR0 : st.objects[rid]? = some (.vspaceRoot r') := by
-    rcases retireFinalObject_key ec target recorder st hInv rid with
-      e | ⟨-, -, hn | ⟨U, hU⟩ | ⟨P, hP⟩⟩
-    · rw [← e]; exact hR
-    · rw [hR] at hn; cases hn
-    · rw [hR] at hU; cases hU
-    · rw [hR] at hP; cases hP
-  obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r' v p perms e hR0
-    (retireFinalObject_asidLookup_sub ec target recorder st hInv _ _ hB) hM hE
+    hL.2.1.of_drawnFrom (retireFinalObject_threadSlotsDrawnFrom ec target recorder st hInv),
+    SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hL.2.2.1 hRoot hPtF,
+    SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hL.2.2.2 hPtB⟩
+  obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r' v p perms e (hRoot rid r' hR)
+    (retireFinalObject_asidLookup_sub ec target recorder st hInv _ _ hB) hM
+    (SeLe4n.Kernel.Architecture.leafEntryLive_of_fall
+      (SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid) hE)
   refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, hq, hmap⟩
   · rw [retireFinalObject_slotCapAt ec target recorder st hInv]; exact hc
   · rcases retireFinalObject_keeps_frame ec target recorder st hInv hf with hk | ⟨hT, hx⟩
@@ -104,11 +140,46 @@ theorem threadSlotCopied_asidBindingsSub {st : SystemState} {tid : SeLe4n.Thread
     (SystemState.asidPoolView_congr (threadSlotCopied_asidPools st tid slot srcCNode srcSlot rights data)
       (threadSlotCopied_asidPoolAt? hObjInv hT slot srcCNode srcSlot rights data))
 
+/-- **An object a slot copy leaves that is neither a CNode nor a thread is the
+object the pre-state held there**: the copy writes the thread and derivation
+links alone. -/
+theorem threadSlotCopied_objects_back {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
+    (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64)
+    {k : SeLe4n.ObjId} {o : KernelObject}
+    (hk : (threadSlotCopied st tid slot srcCNode srcSlot rights data).objects[k]? = some o)
+    (hCn : ∀ cn, o ≠ .cnode cn) (hTcb : ∀ t0, o ≠ .tcb t0) : st.objects[k]? = some o := by
+  obtain ⟨hFar, t', hT', -⟩ := threadSlotCopied_frame hObjInv hT slot srcCNode srcSlot rights data
+  have hne : k ≠ tid.toObjId := by
+    intro e; subst e
+    rw [(SystemState.getTcb?_eq_some_iff _ tid t').mp hT'] at hk
+    cases hk; exact hTcb t' rfl
+  rcases hFar k hne with e | ⟨cn, cn', h1, h2, hw⟩ | ⟨t0, t0', h1, h2, hw⟩
+  · rw [← e]; exact hk
+  · rw [hk] at h2; cases h2; exact absurd rfl (hCn cn')
+  · rw [hk] at h2; cases h2; exact absurd rfl (hTcb t0')
+
+/-- **A slot copy keeps every page table**: a page table's key is no thread's,
+and the copy writes nothing else there. -/
+theorem threadSlotCopied_objects_pageTable {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
+    (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
+    (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64)
+    {k : SeLe4n.ObjId} {pt : PageTableObject} (hk : st.objects[k]? = some (.pageTable pt)) :
+    (threadSlotCopied st tid slot srcCNode srcSlot rights data).objects[k]? =
+      some (.pageTable pt) := by
+  obtain ⟨hFar, -⟩ := threadSlotCopied_frame hObjInv hT slot srcCNode srcSlot rights data
+  have hPre := (SystemState.getTcb?_eq_some_iff st tid t).mp hT
+  have hne : k ≠ tid.toObjId := by intro e; rw [e, hPre] at hk; cases hk
+  rcases hFar k hne with e | ⟨cn, cn', h1, h2, hw⟩ | ⟨t0, t0', h1, h2, hw⟩
+  · rw [e]; exact hk
+  · rw [hk] at h1; cases h1
+  · rw [hk] at h1; cases h1
+
 /-- **A slot copy keeps the mappings recorded.**  It writes the thread's slot
-and derivation links alone: every root and every frame keeps its key, and every
-other slot its capability.  The capability the slot held before records no
-mapping (`threadSlotsRecordNoMapping`), so the record it loses witnessed
-nothing, and the copy it writes records none. -/
+and derivation links alone: every root, every page table and every frame keeps
+its key, and every other slot its capability.  The capability the slot held
+before records no mapping (`threadSlotsRecordNoMapping`), so the record it loses
+witnessed nothing, and the copy it writes records none. -/
 theorem threadSlotCopied_preserves_liveMappingsRecorded {st : SystemState}
     {tid : SeLe4n.ThreadId} {t : TCB} (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t)
     {slot : SeLe4n.Slot} (hs : slot.toNat < 4) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
@@ -116,31 +187,34 @@ theorem threadSlotCopied_preserves_liveMappingsRecorded {st : SystemState}
     (threadSlotCopied st tid slot srcCNode srcSlot rights data).liveMappingsRecorded := by
   obtain ⟨hFar, -⟩ := threadSlotCopied_frame hObjInv hT slot srcCNode srcSlot rights data
   have hPre := (SystemState.getTcb?_eq_some_iff st tid t).mp hT
-  -- A key holding a root or a frame after the copy is no thread's: it agrees.
-  have hNotTcb : ∀ (k : SeLe4n.ObjId) (o : KernelObject),
-      (threadSlotCopied st tid slot srcCNode srcSlot rights data).objects[k]? = some o →
-      (∀ cn, o ≠ .cnode cn) → (∀ t0, o ≠ .tcb t0) → st.objects[k]? = some o := by
-    intro k o hk hCn hTcb
-    have hne : k ≠ tid.toObjId := by
-      intro e; subst e
-      obtain ⟨-, t', hT', -⟩ := threadSlotCopied_frame hObjInv hT slot srcCNode srcSlot rights data
-      rw [(SystemState.getTcb?_eq_some_iff _ tid t').mp hT'] at hk
-      cases hk; exact hTcb t' rfl
-    rcases hFar k hne with e | ⟨cn, cn', h1, h2, hw⟩ | ⟨t0, t0', h1, h2, hw⟩
-    · rw [← e]; exact hk
-    · rw [hk] at h2; cases h2; exact absurd rfl (hCn cn')
-    · rw [hk] at h2; cases h2; exact absurd rfl (hTcb t0')
+  have hBack := fun {k : SeLe4n.ObjId} {o : KernelObject} hk hCn hTcb =>
+    threadSlotCopied_objects_back (k := k) (o := o) hObjInv hT slot srcCNode srcSlot rights data
+      hk hCn hTcb
+  have hRoot : ∀ (rid : SeLe4n.ObjId) (r' : VSpaceRoot),
+      (threadSlotCopied st tid slot srcCNode srcSlot rights data).objects[rid]? =
+        some (.vspaceRoot r') → st.objects[rid]? = some (.vspaceRoot r') :=
+    fun _ _ hR => hBack hR (fun _ h => by cases h) (fun _ h => by cases h)
+  have hFall : SeLe4n.Kernel.Architecture.objectsFall st
+      (threadSlotCopied st tid slot srcCNode srcSlot rights data) :=
+    ⟨fun id r' h => ⟨r', hRoot id r' h, SeLe4n.Kernel.Architecture.tablesFall.refl r'⟩,
+      fun id t' h => ⟨t', hBack h (fun _ h => by cases h) (fun _ h => by cases h),
+        SeLe4n.Kernel.Architecture.entriesFall.refl _⟩⟩
   refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hR => ?_)
     (SystemState.mappingRecordsKept.of_fwd (fun r cap hc hm => ?_) (fun fid f hf => ?_))
     (threadSlotCopied_threadSlotsDrawnFrom hObjInv hT slot srcCNode srcSlot rights data)
-    (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data) hL
-  · exact ⟨r', hNotTcb rid _ hR (fun _ h => by cases h) (fun _ h => by cases h), rfl,
-      fun _ _ h => h, fun _ _ h => h⟩
+    (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data)
+    (fun hTR => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hTR hRoot
+      (fun _ _ hp => threadSlotCopied_objects_pageTable hObjInv hT slot srcCNode srcSlot rights
+        data hp))
+    (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC
+      (fun _ _ hp => hBack hp (fun _ h => by cases h) (fun _ h => by cases h))) hL
+  · exact ⟨r', hRoot rid r' hR, rfl, fun _ _ h => h,
+      SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
   · refine ⟨r, cap, ?_, rfl, rfl⟩
     rw [threadSlotCopied_slotCapAt hObjInv hT hs, if_neg]
     · exact hc
     · rintro ⟨hk, hsl⟩
-      have hNone := hL.2 r.cnode t r.slot cap (hk ▸ hPre) (by
+      have hNone := hL.2.1 r.cnode t r.slot cap (hk ▸ hPre) (by
         rw [SystemState.slotCapAt_eq_bind, hk, hPre] at hc; exact hc)
       unfold Capability.mapping at hNone
       rw [if_pos hm] at hNone; cases hNone
@@ -166,6 +240,9 @@ theorem threadSlotSet_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
   exact retireFinalObject_preserves_liveMappingsRecorded ec _ _ _
     (threadSlotCopied_tcb hObjInv hT slot srcCNode srcSlot rights data).2
     (threadSlotCopied_retireTargetUnnamed hInv hT hs srcCNode srcSlot rights data)
+    (fun h0 pt hp => threadSlotRetireTarget_not_pageTable h0 pt
+      (threadSlotCopied_objects_back hObjInv hT slot srcCNode srcSlot rights data hp
+        (fun _ h => by cases h) (fun _ h => by cases h)))
     (threadSlotCopied_preserves_liveMappingsRecorded hObjInv hT hs srcCNode srcSlot rights data hL)
 
 /-- **Setting a thread's space keeps the mappings recorded**: each of its three
@@ -200,6 +277,7 @@ keep them with the capability bundle and the teardown's well-formedness
 deletes the old roots by `cteDelete`, the zombie loop, before it inserts the new
 ones. -/
 theorem copyThreadSpacesZombie_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
+    (hK : DeleteKeepsTableRefs ec)
     {st st' : SystemState} {vtid : SeLe4n.ValidThreadId} {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64}
     (hInv : capabilityInvariantBundle st) (hW : teardownWellFormed st)
     (hL : st.liveMappingsRecorded) {fhSrc : CSpaceAddr}
@@ -208,10 +286,10 @@ theorem copyThreadSpacesZombie_preserves_liveMappingsRecorded (ec : Concurrency.
   rcases copyThreadSpacesZombie_cases hStep with h1 | ⟨s, hR, rfl | h2⟩
   · exact copyThreadSpaces_preserves_liveMappingsRecorded ec hInv hL h1
   · exact (hR.closed mappingRecordsCarried
-      (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec)
+      (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec hK)
       finaliseFinalObject_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩).2.2
   · have hC := hR.closed mappingRecordsCarried
-      (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec)
+      (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec hK)
       finaliseFinalObject_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩
     exact copyThreadSpaces_preserves_liveMappingsRecorded ec hC.1 hC.2.2 h2
 

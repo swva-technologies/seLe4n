@@ -211,13 +211,6 @@ theorem objId_injective (r : RootServerReservation) {i j : Nat}
 def withoutMemory (r : RootServerReservation) : RootServerReservation :=
   { r with base := SeLe4n.PAddr.ofNat 0, ramExtensions := [] }
 
-/-- The reservation's four root CNode slots are distinct. -/
-theorem cnodeSlot_injective (r : RootServerReservation) {i j : Nat}
-    (h : r.cnodeSlot i = r.cnodeSlot j) : i = j := by
-  have : (r.cnodeSlot i).toNat = (r.cnodeSlot j).toNat := congrArg SeLe4n.Slot.toNat h
-  change r.frameSlot.toNat + i = r.frameSlot.toNat + j at this
-  omega
-
 end RootServerReservation
 
 /-- **The reservation a deployment cuts from the extensions its boot maps**:

@@ -37,10 +37,11 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Architecture.SyscallArgDecode
 
-/-- WS-ZA ZA5.4: the root a frame mapping leaves (`VSpaceRoot.mapPage`'s insert). -/
+/-- WS-ZA ZA5.4: the root a frame mapping leaves (`VSpaceRoot.mapPage`'s insert;
+its proof-only epoch view forgets the address, which computes nothing). -/
 @[inline] def rootWithMapping (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions) (r : VSpaceRoot) : VSpaceRoot :=
-  { r with mappings := r.mappings.insert vaddr (paddr, perms) }
+  { r with mappings := r.mappings.insert vaddr (paddr, perms) }.withEpochs (·.erase vaddr)
 
 /-- WS-ZA ZA5.4: a fresh mapping cell, built out of line so that no caller's
 equal literal is hoisted out of the branch that reuses a spare. -/
@@ -141,12 +142,14 @@ entry. -/
     (perms : PagePermissions) (r : VSpaceRoot) : VSpaceRoot :=
   let sp := r.mappingSpare
   let r0 := { r with mappingSpare := Squash.mk #[] }
-  Quot.lift (rootMappingFromSpares r0 vaddr paddr perms)
-    (fun a b _ => by rw [rootMappingFromSpares_eq, rootMappingFromSpares_eq]) sp
+  (Quot.lift (rootMappingFromSpares r0 vaddr paddr perms)
+    (fun a b _ => by rw [rootMappingFromSpares_eq, rootMappingFromSpares_eq]) sp).withEpochs
+    (·.erase vaddr)
 
 @[csimp] theorem rootWithMapping_eq_cells : @rootWithMapping = @rootWithMappingCells := by
   funext vaddr paddr perms r
   unfold rootWithMapping rootWithMappingCells
+  congr 1
   induction r.mappingSpare using Squash.ind with
   | h a =>
     show _ = rootMappingFromSpares _ vaddr paddr perms a
@@ -155,89 +158,12 @@ entry. -/
     simp only [VSpaceRoot.mk.injEq, true_and, and_true]
     exact Subsingleton.elim _ _
 
-/-- WS-ZA ZA5.4: the root a mapping's epoch tag leaves (`tagFrameMapping`). -/
-@[inline] def rootWithEpoch (vaddr : SeLe4n.VAddr) (epoch : Nat) (r : VSpaceRoot) :
+/-- WS-ZA ZA5.4: the root a mapping's epoch tag leaves (`tagFrameMapping`):
+the epoch is recorded in the root's ghost view only (`VSpaceRoot.withEpochs`);
+the runtime copy is the page's leaf entry, which the tag writes beside it. -/
+@[inline] def rootWithEpoch (vaddr : SeLe4n.VAddr) (epoch : UInt64) (r : VSpaceRoot) :
     VSpaceRoot :=
-  { r with mappingEpochs := r.mappingEpochs.insert vaddr epoch }
-
-/-- WS-ZA ZA5.4: a fresh epoch cell, built out of line (as `mappingCellFresh`)
-so that its literal is not merged with the arm that reuses a spare. -/
-@[noinline] def epochCellFresh (vaddr : SeLe4n.VAddr) (epoch : Nat) :
-    Option (RobinHood.RHEntry SeLe4n.VAddr Nat) :=
-  some ⟨vaddr, epoch, 0⟩
-
-/-- WS-ZA ZA5.4: the table entry of `vaddr ↦ epoch` written over a spare entry
-`e`, out of line with its distance read back through `e` (as
-`mappingEntryOver`).  Equal to the entry (`epochEntryOver_eq`). -/
-@[noinline] def epochEntryOver (e : RobinHood.RHEntry SeLe4n.VAddr Nat)
-    (vaddr : SeLe4n.VAddr) (epoch : Nat) : RobinHood.RHEntry SeLe4n.VAddr Nat :=
-  ⟨vaddr, epoch, if e.dist = 0 then e.dist else 0⟩
-
-theorem epochEntryOver_eq (e : RobinHood.RHEntry SeLe4n.VAddr Nat)
-    (vaddr : SeLe4n.VAddr) (epoch : Nat) : epochEntryOver e vaddr epoch = ⟨vaddr, epoch, 0⟩ := by
-  unfold epochEntryOver
-  split <;> simp_all
-
-/-- WS-ZA ZA5.4: the epoch cell of `vaddr ↦ epoch`, written over the root's
-spare epoch cell `o` (its `some` and its entry) when it has one, out of line so
-those are the cells the compiler writes into; with no spare it is built
-(`epochCellFresh`).  Equal to the fresh cell (`epochCellOver_eq`). -/
-@[noinline] def epochCellOver (o : Option (RobinHood.RHEntry SeLe4n.VAddr Nat))
-    (vaddr : SeLe4n.VAddr) (epoch : Nat) : Option (RobinHood.RHEntry SeLe4n.VAddr Nat) :=
-  match o with
-  | some e => some (epochEntryOver e vaddr epoch)
-  | none => epochCellFresh vaddr epoch
-
-theorem epochCellOver_eq (o : Option (RobinHood.RHEntry SeLe4n.VAddr Nat))
-    (vaddr : SeLe4n.VAddr) (epoch : Nat) : epochCellOver o vaddr epoch = some ⟨vaddr, epoch, 0⟩ := by
-  unfold epochCellOver
-  split
-  · rw [epochEntryOver_eq]
-  · rfl
-
-/-- WS-ZA ZA6.35: a root's epoch table with the epoch written over its last
-spare epoch cell (as `rootMappingFromSpares`). -/
-@[inline] def rootEpochFromSpares (r0 : VSpaceRoot) (vaddr : SeLe4n.VAddr) (epoch : Nat)
-    (a : Array (Option (RobinHood.RHEntry SeLe4n.VAddr Nat))) : VSpaceRoot :=
-  if h : 0 < a.size then
-    let o := a[a.size - 1]
-    let a' := a.pop
-    { r0 with mappingEpochs := r0.mappingEpochs.insertCell (epochCellOver o vaddr epoch),
-              epochSpare := Squash.mk a' }
-  else { r0 with mappingEpochs := r0.mappingEpochs.insertCell (epochCellOver none vaddr epoch) }
-
-theorem rootEpochFromSpares_eq (r0 : VSpaceRoot) (vaddr : SeLe4n.VAddr) (epoch : Nat)
-    (a : Array (Option (RobinHood.RHEntry SeLe4n.VAddr Nat))) :
-    rootEpochFromSpares r0 vaddr epoch a =
-      { r0 with mappingEpochs := r0.mappingEpochs.insert vaddr epoch } := by
-  unfold rootEpochFromSpares
-  split <;>
-  · cases r0
-    simp only [epochCellOver_eq, RobinHood.RHTable.insertCell_eq, VSpaceRoot.mk.injEq,
-      true_and, and_true]
-    try exact Subsingleton.elim _ _
-
-/-- WS-ZA ZA5.4: `rootWithEpoch` as compiled: the root's spare epoch cells taken
-out of their field and the last written over (`rootEpochFromSpares`) as the
-cell the table places, so a map onto a root holding a spare builds no epoch
-entry, whatever address it maps. -/
-@[inline] def rootWithEpochCells (vaddr : SeLe4n.VAddr) (epoch : Nat) (r : VSpaceRoot) :
-    VSpaceRoot :=
-  let sp := r.epochSpare
-  let r0 := { r with epochSpare := Squash.mk #[] }
-  Quot.lift (rootEpochFromSpares r0 vaddr epoch)
-    (fun a b _ => by rw [rootEpochFromSpares_eq, rootEpochFromSpares_eq]) sp
-
-@[csimp] theorem rootWithEpoch_eq_cells : @rootWithEpoch = @rootWithEpochCells := by
-  funext vaddr epoch r
-  unfold rootWithEpoch rootWithEpochCells
-  induction r.epochSpare using Squash.ind with
-  | h a =>
-    show _ = rootEpochFromSpares _ vaddr epoch a
-    rw [rootEpochFromSpares_eq]
-    cases r
-    simp only [VSpaceRoot.mk.injEq, true_and, and_true]
-    exact Subsingleton.elim _ _
+  r.withEpochs (·.insert vaddr epoch)
 
 /-- WS-ZA ZA5.4: the frame a mapping's epoch tag leaves: its counter advanced.
 WS-SX SX43 (D72): and its sticky mode set from the mapping's rights. -/
@@ -245,7 +171,7 @@ WS-SX SX43 (D72): and its sticky mode set from the mapping's rights. -/
   { f with mapEpoch := f.mapEpoch + 1, writeMode := f.writeMode || perms.write, executeMode := f.executeMode || perms.execute }
 
 /-- WS-ZA ZA5.4: the frame's map epoch, read as a word. -/
-@[inline] def frameMapEpochOf (st : SystemState) (frameId : SeLe4n.ObjId) : Nat :=
+@[inline] def frameMapEpochOf (st : SystemState) (frameId : SeLe4n.ObjId) : UInt64 :=
   match st.getFrame? frameId with
   | some f => f.mapEpoch
   | none => 0
@@ -296,11 +222,11 @@ def vspaceMapPerformAt (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
     (rootId frameId cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (st : SystemState) :
     SystemState :=
   let st3 := vspaceMapStepAt ec asid vaddr paddr perms rootId st
-  let epoch := frameMapEpochOf st3 frameId
+  let epoch := frameMapEpochOf st3 frameId + 1
   let d := rootDescriptorWordOf st3 rootId vaddr
   let st4 := st3.storeVSpaceRootWith rootId (rootWithEpoch vaddr epoch)
   let st4 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr)
-    d epoch.toUInt64 st4
+    d epoch st4
   let st5 := st4.storeFrameWith frameId (frameWithNextEpoch perms)
   recordFrameMappingAt st5 cnode slot { asid := asid, vaddr := vaddr, epoch := epoch }
 
@@ -421,24 +347,24 @@ theorem tagFrameMapping_eq_inSlot (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (hRoom : mapEpochRoomFor fr.mapEpoch = true)
     (hD : Architecture.mappingDescriptorWord root vaddr = d) :
     tagFrameMapping asid vaddr frameId perms st =
-      .ok (fr.mapEpoch, (Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr)
-        d fr.mapEpoch.toUInt64
-        (st.storeVSpaceRootWith rootId (rootWithEpoch vaddr fr.mapEpoch))).storeFrameWith
+      .ok (fr.mapEpoch + 1, (Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr)
+        d (fr.mapEpoch + 1)
+        (st.storeVSpaceRootWith rootId (rootWithEpoch vaddr (fr.mapEpoch + 1)))).storeFrameWith
         frameId (frameWithNextEpoch perms)) := by
   have hIn : st.objects.findsKey rootId = true :=
     ObjectStore.findsKey_of_getElem? hR
   have hRes := resolveAsidRoot_of_holds hVa hH hR hAs
   have hG : st.getFrame? frameId = some fr := by simp only [SystemState.getFrame?, hFr]
   have hS1 := SystemState.storeObject_vspaceRoot_eq_storeVSpaceRootWith hR
-    (rootWithEpoch vaddr fr.mapEpoch)
-  have hO4 := SystemState.storeVSpaceRootWith_objects hR (rootWithEpoch vaddr fr.mapEpoch)
-  have hFr4 : (st.storeVSpaceRootWith rootId (rootWithEpoch vaddr fr.mapEpoch)).objects[frameId]?
+    (rootWithEpoch vaddr (fr.mapEpoch + 1))
+  have hO4 := SystemState.storeVSpaceRootWith_objects hR (rootWithEpoch vaddr (fr.mapEpoch + 1))
+  have hFr4 : (st.storeVSpaceRootWith rootId (rootWithEpoch vaddr (fr.mapEpoch + 1))).objects[frameId]?
       = some (.frame fr) := by
     rw [hO4, ObjectStore.getElem?_insert_ne_of_findsKey _ _ hIn hNe]
     exact hFr
   have hFrW : (Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr)
-      d fr.mapEpoch.toUInt64
-      (st.storeVSpaceRootWith rootId (rootWithEpoch vaddr fr.mapEpoch))).objects[frameId]?
+      d (fr.mapEpoch + 1)
+      (st.storeVSpaceRootWith rootId (rootWithEpoch vaddr (fr.mapEpoch + 1)))).objects[frameId]?
       = some (.frame fr) := by
     rw [Architecture.writeSlotEntryState_get?_of_not_table (by decide)
       (fun t h => by rw [hFr4] at h; cases h)]
@@ -447,8 +373,8 @@ theorem tagFrameMapping_eq_inSlot (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
   unfold tagFrameMapping
   rw [hG, hRes]
   simp only [hRoom, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-  rw [show (KernelObject.vspaceRoot { root with mappingEpochs := root.mappingEpochs.insert vaddr fr.mapEpoch })
-      = .vspaceRoot (rootWithEpoch vaddr fr.mapEpoch root) from rfl, hD,
+  rw [show (KernelObject.vspaceRoot (root.withEpochs (·.insert vaddr (fr.mapEpoch + 1))))
+      = .vspaceRoot (rootWithEpoch vaddr (fr.mapEpoch + 1) root) from rfl, hD,
     Architecture.storeThenWriteEntry_of_store hS1]
   dsimp only
   rw [show (KernelObject.frame { fr with mapEpoch := fr.mapEpoch + 1, writeMode := fr.writeMode || perms.write, executeMode := fr.executeMode || perms.execute })
@@ -584,12 +510,12 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
   have hEpoch : frameMapEpochOf st3 frameObjId = frame.mapEpoch := by
     unfold frameMapEpochOf; simp only [SystemState.getFrame?, hFr3]
   -- the record
-  let st4r := st3.storeVSpaceRootWith rootId (rootWithEpoch args.vaddr frame.mapEpoch)
+  let st4r := st3.storeVSpaceRootWith rootId (rootWithEpoch args.vaddr (frame.mapEpoch + 1))
   let st4 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex args.vaddr)
-    (rootDescriptorWordOf st3 rootId args.vaddr) frame.mapEpoch.toUInt64 st4r
+    (rootDescriptorWordOf st3 rootId args.vaddr) (frame.mapEpoch + 1) st4r
   let st5 := st4.storeFrameWith frameObjId (frameWithNextEpoch args.perms)
   have hO4r : st4r.objects = st3.objects.insert rootId
-      (.vspaceRoot (rootWithEpoch args.vaddr frame.mapEpoch (f root))) :=
+      (.vspaceRoot (rootWithEpoch args.vaddr (frame.mapEpoch + 1) (f root))) :=
     SystemState.storeVSpaceRootWith_objects hR3 _
   have hK3 : st3.objects.findsKey rootId = true :=
     ObjectStore.findsKey_of_getElem? hR3
@@ -632,7 +558,7 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
       hKeep4 _ (fun t h => by rw [hCn4r] at h; cases h)]
     exact hCn4r
   have hRec := cspaceRecordFrameMapping_eq_recordAt st5 frameSlot
-    { asid := args.asid, vaddr := args.vaddr, epoch := frame.mapEpoch } cn frameCap hCn5 hLk
+    { asid := args.asid, vaddr := args.vaddr, epoch := frame.mapEpoch + 1 } cn frameCap hCn5 hLk
   -- the arm
   unfold vspaceMapFromFrameCap
   rw [hRes]
@@ -1269,46 +1195,20 @@ theorem rootEraseTranslationsBeneath_eq (level index : Nat) :
       · next he => rw [he]
     · rfl
 
-/-- WS-SX SX42.1: **every epoch beneath the table at `(level, index)` erased
-from a root as compiled**, each erased cell handed back to the root's spare
-epoch cells (`rootWithoutEpochCells`).  Equal to the erase
-(`rootEraseEpochsBeneath_eq`). -/
-def rootEraseEpochsBeneath (level index : Nat) : Nat → VSpaceRoot → VSpaceRoot
-  | 0, r => r
-  | n + 1, r =>
-    if h : Architecture.slotBeneathFrom r.mappingEpochs.slots level index 0 <
-        r.mappingEpochs.slots.size then
-      match r.mappingEpochs.slots[Architecture.slotBeneathFrom r.mappingEpochs.slots level index 0] with
-      | some e => rootEraseEpochsBeneath level index n (rootWithoutEpochCells e.key r)
-      | none => r
-    else r
-
-theorem rootEraseEpochsBeneath_eq (level index : Nat) :
-    ∀ (n : Nat) (r : VSpaceRoot), rootEraseEpochsBeneath level index n r =
-      { r with mappingEpochs := Architecture.eraseBeneath level index n r.mappingEpochs }
-  | 0, r => rfl
-  | n + 1, r => by
-    unfold rootEraseEpochsBeneath Architecture.eraseBeneath
-    split
-    · split
-      · next e he =>
-        rw [rootEraseEpochsBeneath_eq level index n, rootWithoutEpochCells_eq, he]
-      · next he => rw [he]
-    · rfl
-
 /-- WS-SX SX42.1: **the root an unmap leaves, written in place**: its slot list
 split, the removed slots' cells kept in transit (`rootWithoutTablesBeneathCell`),
-and the translations and epochs beneath the table erased in their tables, each
-erased cell handed back to the root's spares (`rootEraseTranslationsBeneath`,
-`rootEraseEpochsBeneath`), so a later map of any of them builds nothing.  Out of
+and the translations beneath the table erased in their table, each erased cell
+handed back to the root's spares (`rootEraseTranslationsBeneath`), so a later
+map of any of them builds nothing; the proof-only epoch view drops the same
+addresses.  Out of
 line, so the root arrives exclusive.  Equal to the specification
 (`rootWithoutSubtreeCell_eq`). -/
 @[noinline] def rootWithoutSubtreeCell (level index : Nat) (table : SeLe4n.ObjId)
     (r : VSpaceRoot) : VSpaceRoot :=
   let r1 := rootWithoutTablesBeneathCell level index table r
   let nm := r1.mappings.size
-  let ne := r1.mappingEpochs.size
-  rootEraseEpochsBeneath level index ne (rootEraseTranslationsBeneath level index nm r1)
+  (rootEraseTranslationsBeneath level index nm r1).withEpochs
+    (·.filter fun v _ => !Architecture.addressBeneath level index v)
 
 theorem rootWithoutSubtreeCell_eq (rootId : SeLe4n.ObjId) (level index : Nat)
     (table : SeLe4n.ObjId) :
@@ -1316,7 +1216,8 @@ theorem rootWithoutSubtreeCell_eq (rootId : SeLe4n.ObjId) (level index : Nat)
       (·.withoutSubtree ⟨rootId, level, index⟩ table) := by
   funext r
   unfold rootWithoutSubtreeCell
-  rw [rootEraseEpochsBeneath_eq, rootEraseTranslationsBeneath_eq,
+  dsimp only
+  rw [rootEraseTranslationsBeneath_eq,
     show rootWithoutTablesBeneathCell level index table = _ from
     rootWithoutTablesBeneathCell_eq ⟨rootId, level, index⟩ table]
   rfl
@@ -1468,7 +1369,7 @@ theorem pageTableUnmap_ok_recordsDead {tableId : SeLe4n.ObjId} {st st' : SystemS
           exact (Option.some.inj hL').symm
         subst hrid
         rw [hRoot'] at hObj; cases hObj
-        simp [VSpaceRoot.lookup, hMap, Architecture.withoutSubtree_mappings_beneath hKK.1 hB]
+        simp [VSpaceRoot.lookup, hMap, Architecture.withoutSubtree_mappings_beneath hKK hB]
   | _ => rfl
 
 end SeLe4n.Kernel

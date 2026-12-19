@@ -499,8 +499,7 @@ theorem bootSafeObjectCheck_vspaceEntry (tablePage : Nat → SeLe4n.PAddr) (id :
         decide ((initialVSpace tablePage asid page).asid.val ≤ asidPoolCount * asidPoolSize) &&
         decide ((initialVSpace tablePage asid page).mappings.size = 0) &&
         (initialVSpace tablePage asid page).tables.isEmpty &&
-        decide (4 ≤ (initialVSpace tablePage asid page).mappings.capacity) &&
-        (initialVSpace tablePage asid page).mappingEpochs.vacant) :=
+        decide (4 ≤ (initialVSpace tablePage asid page).mappings.capacity)) :=
   bootSafeObjectCheck_vspaceRoot_of_freshTop rfl
 
 /-- WS-SX SX53.3 part 3.4: a configured address space names no idle slot — it

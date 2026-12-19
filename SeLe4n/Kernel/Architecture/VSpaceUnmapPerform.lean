@@ -85,26 +85,11 @@ theorem storeVSpaceRootWith_recordPhysicalWrites (st : SystemState) (ws : List A
 -- The frame unmap
 -- ============================================================================
 
-/-- WS-ZA ZA5.4: the root an unmap leaves (`VSpaceRoot.unmapPage`'s erase). -/
+/-- WS-ZA ZA5.4: the root an unmap leaves (`VSpaceRoot.unmapPage`'s erase).
+The epoch view is proof-only (`VSpaceRoot.mappingEpochsGhost`): its erase
+compiles to nothing. -/
 @[inline] def rootWithoutMapping (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) : VSpaceRoot :=
-  { r with mappings := r.mappings.erase vaddr, mappingEpochs := r.mappingEpochs.erase vaddr }
-
-open SeLe4n.Kernel.RobinHood in
-/-- WS-ZA ZA5.4: the epoch entry of `vaddr` erased from a root as compiled:
-its slot found as a bare index, and the cell erased from it is handed back to
-the root's spare epoch cells (`VSpaceRoot.epochSpare`), which the next map's
-epoch writes over (`rootWithEpochCells`). -/
-@[inline] def rootWithoutEpochCells (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) : VSpaceRoot :=
-  let t := r.mappingEpochs
-  let i := findIdxLoop t.capacity (idealIndex vaddr t.capacity t.hCapPos) vaddr 0 t.slots
-    t.capacity t.hSlotsLen t.hCapPos
-  if h : i < t.capacity then
-    let old := t.slots[i]'(by rw [t.hSlotsLen]; exact h)
-    let sp := r.epochSpare
-    let r0 := { r with mappingEpochs := t.eraseAt i h, epochSpare := Squash.mk #[] }
-    Quot.lift (fun a => { r0 with epochSpare := Squash.mk (a.push old) })
-      (fun _ _ _ => by simp only [VSpaceRoot.with_epochSpare]) sp
-  else r
+  { r with mappings := r.mappings.erase vaddr }.withEpochs (·.erase vaddr)
 
 open SeLe4n.Kernel.RobinHood in
 /-- WS-ZA ZA5.4, WS-SX SX42.1: the translation of `vaddr` erased from a root as
@@ -112,9 +97,7 @@ compiled: its slot is found as a bare index, and the cell erased from it (its
 `some`, its entry and its value pair) is handed back to the root's spares
 (`VSpaceRoot.mappingSpare`), which the next map writes over, so no slot
 `Option` is built and the cell is not freed.  The epochs are left as they are
-(`rootWithoutTranslationCell_eq`).  Out of line: inlined before the epoch
-erase, its two branches join with the root and its fields passed apart, and
-the epoch erase then builds the root afresh. -/
+(`rootWithoutTranslationCell_eq`). -/
 @[noinline] def rootWithoutTranslationCell (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) : VSpaceRoot :=
   let t := r.mappings
   let i := findIdxLoop t.capacity (idealIndex vaddr t.capacity t.hCapPos) vaddr 0 t.slots
@@ -135,44 +118,26 @@ theorem rootWithoutTranslationCell_eq (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) :
   dsimp only
   split
   · cases r with
-    | mk asid mappings tableBase tables mappingEpochs sp esp te tsp =>
+    | mk asid mappings tableBase tables eg sp te tsp =>
       induction sp using Squash.ind with
       | h a =>
-        show VSpaceRoot.mk _ _ _ _ _ _ _ _ _ = _
+        show VSpaceRoot.mk _ _ _ _ _ _ _ _ = _
         simp only [VSpaceRoot.mk.injEq, and_true, true_and]
         exact Subsingleton.elim _ _
   · rfl
 
 /-- WS-ZA ZA5.4: `rootWithoutMapping` as compiled: the translation's cell handed
-back to the root's spares (`rootWithoutTranslationCell`), and the epoch entry's
-the same way (`rootWithoutEpochCells`).  Out of line: inlined into the object
-update, the root would be checked for sole ownership while its object still
-held it, and so be rebuilt. -/
+back to the root's spares (`rootWithoutTranslationCell`); the epoch erase is
+proof-only.  Out of line: inlined into the object update, the root would be
+checked for sole ownership while its object still held it, and so be rebuilt. -/
 @[noinline] def rootWithoutMappingCells (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) : VSpaceRoot :=
-  rootWithoutEpochCells vaddr (rootWithoutTranslationCell vaddr r)
+  (rootWithoutTranslationCell vaddr r).withEpochs (·.erase vaddr)
 
-open SeLe4n.Kernel.RobinHood in
-theorem rootWithoutEpochCells_eq (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) :
-    rootWithoutEpochCells vaddr r = { r with mappingEpochs := r.mappingEpochs.erase vaddr } := by
-  unfold rootWithoutEpochCells
-  rw [RHTable.erase_eq_eraseAt]
-  dsimp only
-  split
-  · cases r with
-    | mk asid mappings tableBase tables mappingEpochs sp esp te tsp =>
-      induction esp using Squash.ind with
-      | h a =>
-        show VSpaceRoot.mk _ _ _ _ _ _ _ _ _ = _
-        simp only [VSpaceRoot.mk.injEq, and_true, true_and]
-        exact Subsingleton.elim _ _
-  · rfl
-
-open SeLe4n.Kernel.RobinHood in
 @[csimp] theorem rootWithoutMapping_eq_cells :
     @rootWithoutMapping = @rootWithoutMappingCells := by
   funext vaddr r
   unfold rootWithoutMapping rootWithoutMappingCells
-  rw [rootWithoutTranslationCell_eq, rootWithoutEpochCells_eq]
+  rw [rootWithoutTranslationCell_eq]
 
 /-- WS-ZA ZA5.4: **an admitted unmap's writes**: the mapping erased in the
 root's slot, its invalid descriptor on the ledger, the page's leaf entry written

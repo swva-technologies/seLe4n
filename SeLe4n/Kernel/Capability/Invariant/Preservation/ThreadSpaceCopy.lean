@@ -333,21 +333,21 @@ theorem slotCapAt_of_lookupSlotCap {st : SystemState} {r : SlotRef} {cap : Capab
 
 /-- **After a slot copy no slot names what the old capability was final to**:
 every other slot holds what it held, which the old capability's finality says
-does not name that object (`slotRetireTarget_spec`), and the copy names what its
+does not name that object (`threadSlotRetireTarget_spec`), and the copy names what its
 source names, a CNode slot, not the thread's.  What the retire of
 `threadSlotSet` reads. -/
 theorem threadSlotCopied_retireTargetUnnamed {st : SystemState} {tid : SeLe4n.ThreadId}
     {t : TCB} {slot : SeLe4n.Slot} (hInv : capabilityInvariantBundle st)
     (hT : st.getTcb? tid = some t) (hs : slot.toNat < 4) (srcCNode : SeLe4n.ObjId)
     (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
-    slotRetireTarget st tid.toObjId slot ≠ 0 → ∀ r, ¬ SystemState.namesAt
+    threadSlotRetireTarget st tid.toObjId slot ≠ 0 → ∀ r, ¬ SystemState.namesAt
       (threadSlotCopied st tid slot srcCNode srcSlot rights data).slotCapAt r
-      (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) := by
+      (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) := by
   have hObjInv := objects_invExt_of_capabilityInvariantBundle st hInv
   intro hT0 r hr
-  obtain ⟨c, hc, hn, hFin⟩ := slotRetireTarget_spec hInv hT0
+  obtain ⟨c, hc, hn, hFin⟩ := threadSlotRetireTarget_spec hInv hT0
   have hAddr : SystemState.namesAt st.slotCapAt ⟨tid.toObjId, slot⟩
-      (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) := ⟨c, hc, hn⟩
+      (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) := ⟨c, hc, hn⟩
   obtain ⟨c', hc', hn'⟩ := hr
   rw [threadSlotCopied_slotCapAt hObjInv hT hs] at hc'
   split at hc'
@@ -397,7 +397,7 @@ theorem threadSlotSet_preserves_capabilityInvariantBundle (ec : Concurrency.Core
     (threadSlotCopied_retireTargetUnnamed hInv hT hs srcCNode srcSlot rights data) (fun hT0 => ?_)
   have hU := threadSlotCopied_getUntyped? hObjInv hT slot srcCNode srcSlot rights data
   obtain ⟨hS1, hS0⟩ := recorderWord_spec st
-    (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) tid.toObjId slot
+    (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) tid.toObjId slot
     hInv.2.2.2.2.1
   unfold recorderFor
   rw [if_neg hT0]
@@ -490,12 +490,12 @@ theorem rootSets_getTcb? (ec : Concurrency.CoreId) {st : SystemState}
   obtain ⟨t1, hT1', hF1⟩ := threadSlotCopied_slotFilled hObjInv hT (slot := TCB.cspaceRootSlot)
     (by decide) TCB.cspaceRootRights cnData (srcCNode := cnSrc.cnode) (srcSlot := cnSrc.slot) hCL
   have hTr1 := retireFinalObject_getTcb?_of_slotCap ec
-    (slotRetireTarget st tid.toObjId TCB.cspaceRootSlot)
-    (recorderFor st (slotRetireTarget st tid.toObjId TCB.cspaceRootSlot) tid.toObjId
+    (threadSlotRetireTarget st tid.toObjId TCB.cspaceRootSlot)
+    (recorderFor st (threadSlotRetireTarget st tid.toObjId TCB.cspaceRootSlot) tid.toObjId
       TCB.cspaceRootSlot) _ hI1 hT1' hF1
   have hIr1 := (retireFinalObject_frame ec
-    (slotRetireTarget st tid.toObjId TCB.cspaceRootSlot)
-    (recorderFor st (slotRetireTarget st tid.toObjId TCB.cspaceRootSlot) tid.toObjId
+    (threadSlotRetireTarget st tid.toObjId TCB.cspaceRootSlot)
+    (recorderFor st (threadSlotRetireTarget st tid.toObjId TCB.cspaceRootSlot) tid.toObjId
       TCB.cspaceRootSlot) _ hI1).1
   unfold threadSlotSet
   dsimp only

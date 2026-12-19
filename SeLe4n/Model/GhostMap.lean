@@ -97,6 +97,9 @@ noncomputable instance : GetElem? (GhostMap α β) α β (fun m a => (m a).isSom
 
 @[simp] theorem getElem?_eq_get? (m : GhostMap α β) (a : α) : m[a]? = m.get? a := rfl
 
+/-- The map holds no key. -/
+def vacant (m : GhostMap α β) : Prop := ∀ a, m.get? a = none
+
 @[simp] theorem get?_empty (a : α) : (empty : GhostMap α β).get? a = none := rfl
 
 @[simp] theorem get?_emptyCollection (a : α) : ({} : GhostMap α β).get? a = none := rfl

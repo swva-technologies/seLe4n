@@ -81,7 +81,7 @@ theorem teardownWellFormed_storeFreshRoot {st st' : SystemState} {k : SeLe4n.Obj
     (hEmpty : ∀ v : SeLe4n.VAddr, r.mappings[v]? = none)
     (hEpochs : ∀ v : SeLe4n.VAddr, r.mappingEpochs[v]? = none)
     (hTables : r.tables = [])
-    (hWF : r.mappings.invExtK ∧ r.mappingEpochs.invExtK)
+    (hWF : r.mappings.invExtK)
     (hS : storeObject k (.vspaceRoot r) st = .ok ((), st')) : teardownWellFormed st' := by
   obtain ⟨hI, hB⟩ := hT
   have hEq : st'.objects[k]? = some (.vspaceRoot r) := storeObject_objects_eq st st' _ _ hI hS
@@ -169,7 +169,7 @@ theorem storeFresh {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
     (hTcb : ∀ t, o = .tcb t → t.replyView = ReplyView.idle ∧ t.pendingFault = none)
     (hRoot : ∀ r, o = .vspaceRoot r → r.asid = SeLe4n.ASID.invalid ∧
       (∀ v : SeLe4n.VAddr, r.mappings[v]? = none) ∧ (∀ v : SeLe4n.VAddr, r.mappingEpochs[v]? = none) ∧
-      r.tables = [] ∧ r.mappings.invExtK ∧ r.mappingEpochs.invExtK)
+      r.tables = [] ∧ r.mappings.invExtK)
     (hPool : ∀ p, o = .asidPool p → ∀ a, p.entries.root? a = none)
     (hS : storeObject k o st = .ok ((), st')) : RecordsStage st st' := by
   intro hK
@@ -180,8 +180,8 @@ theorem storeFresh {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
   have hT' : teardownWellFormed st' := by
     by_cases hR : ∃ r, o = .vspaceRoot r
     · obtain ⟨r, rfl⟩ := hR
-      obtain ⟨hV, hM, hE, hTb, hW1, hW2⟩ := hRoot r rfl
-      exact teardownWellFormed_storeFreshRoot hK.1 hNone hV hM hE hTb ⟨hW1, hW2⟩ hS
+      obtain ⟨hV, hM, hE, hTb, hW1⟩ := hRoot r rfl
+      exact teardownWellFormed_storeFreshRoot hK.1 hNone hV hM hE hTb hW1 hS
     · have hNR : ∀ r, o ≠ .vspaceRoot r := fun r e => hR ⟨r, e⟩
       refine teardownWellFormed_of_roots_eq (storeObject_preserves_objects_invExt _ _ _ _ hI hS)
         ?_ (fun oid r => ?_) hK.1
@@ -255,10 +255,11 @@ theorem untypedRetypeObject {src dst : CSpaceAddr} {childId : SeLe4n.ObjId}
       cases req <;> simp only [CarveRequest.object, KernelObject.vspaceRoot.injEq,
         reduceCtorEq] at hr
       subst hr
-      refine ⟨rfl, fun v => ?_, fun v => ?_, rfl, RobinHood.RHTable.empty_invExtK 16 (by omega),
-        RobinHood.RHTable.empty_invExtK 16 (by omega)⟩ <;>
-      simp only [untypedNextVSpaceRoot, RHTable_getElem?_eq_get?] <;>
-      exact RobinHood.RHTable.getElem?_empty _ _ v)
+      refine ⟨rfl, fun v => ?_, fun v => ?_, rfl, RobinHood.RHTable.empty_invExtK 16 (by omega)⟩
+      · simp only [untypedNextVSpaceRoot, RHTable_getElem?_eq_get?]
+        exact RobinHood.RHTable.getElem?_empty _ _ v
+      · rw [GhostMap.getElem?_eq_get?]
+        exact VSpaceRoot.mappingEpochs_vacant_of_ghost rfl v)
     (fun p hp a => by
       cases req <;> simp only [CarveRequest.object, KernelObject.asidPool.injEq,
         reduceCtorEq] at hp

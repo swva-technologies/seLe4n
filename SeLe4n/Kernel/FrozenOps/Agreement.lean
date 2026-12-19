@@ -65,15 +65,12 @@ def frozenCNodeSlotsAgree (f : FrozenCNode) (l : CNode) : Bool :=
     && f.slots.toList.all (fun kv => l.lookup kv.1 == some kv.2)
 
 /-- Mapping-level agreement for the other re-represented variant, in both
-directions for the same reason. -/
+directions for the same reason.  The mapping epochs are proof-only on both
+surfaces, and the freeze forwards them (`freezeVSpaceRoot`). -/
 def frozenVSpaceMappingsAgree (f : FrozenVSpaceRoot) (l : VSpaceRoot) : Bool :=
   l.mappings.toList.all (fun kv => f.mappings.get? kv.1 == some kv.2)
     && f.mappings.keys.toList.all (fun va =>
          f.mappings.get? va == l.mappings.get? va)
-    -- PR #904 review (`v0.36.41`): the mapping epochs, both directions.
-    && l.mappingEpochs.toList.all (fun kv => f.mappingEpochs.get? kv.1 == some kv.2)
-    && f.mappingEpochs.keys.toList.all (fun va =>
-         f.mappingEpochs.get? va == l.mappingEpochs.get? va)
 
 /-- Object-level agreement.  Equality on the six verbatim variants; lookup
 agreement on the two re-represented ones; a kind mismatch is a disagreement. -/
@@ -116,9 +113,9 @@ def frozenObjectAgrees (f : FrozenKernelObject) (l : KernelObject) : Bool :=
       frw == lrw
         && frozenCNodeSlotsAgree fc lc && flinks == llinks
   -- The spare mapping cells are not compared: they are no mapping
-  -- (`MappingSpare`, `EpochSpare`, `TableSlotCell`: each logically one value).
+  -- (`MappingSpare`, `TableSlotCell`: each logically one value).
   | .vspaceRoot (fv@⟨fasid, _fm, fbase, ftables, _fepochs⟩),
-    .vspaceRoot (lv@⟨lasid, _lm, lbase, ltables, _lepochs, _lspare, _lespare, _lentries,
+    .vspaceRoot (lv@⟨lasid, _lm, lbase, ltables, _lepochs, _lspare, _lentries,
       _ltspare⟩) =>
       fasid == lasid && fbase == lbase && ftables == ltables
         && frozenVSpaceMappingsAgree fv lv

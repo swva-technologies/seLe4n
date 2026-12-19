@@ -1479,8 +1479,8 @@ theorem threadSlotSet_savedRegs {e ec : CoreId} {st : SystemState} {tid : SeLe4n
   have hI := (threadSlotCopied_tcb hInv hT slot srcCNode srcSlot rights data).2
   have k := threadSlotCopied_savedRegsKeptExcept (W := fun _ => False) hInv hT slot srcCNode srcSlot
     rights data u id
-  rcases retireFinalObject_savedRegs e ec (slotRetireTarget st tid.toObjId slot)
-      (recorderFor st (slotRetireTarget st tid.toObjId slot) tid.toObjId slot) _ hI u with r | r
+  rcases retireFinalObject_savedRegs e ec (threadSlotRetireTarget st tid.toObjId slot)
+      (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot) _ hI u with r | r
   · exact .inl (r.trans k)
   · refine .inr fun d hd => ?_
     have := r d hd
@@ -1492,8 +1492,8 @@ theorem threadSlotSet_scheduler_machine (ec : CoreId) (st : SystemState) (tid : 
     (threadSlotSet ec st tid slot srcCNode srcSlot rights data).scheduler = st.scheduler ∧
       (threadSlotSet ec st tid slot srcCNode srcSlot rights data).machine = st.machine := by
   unfold threadSlotSet
-  obtain ⟨-, hs, hm⟩ := retireFinalObject_fields ec (slotRetireTarget st tid.toObjId slot)
-    (recorderFor st (slotRetireTarget st tid.toObjId slot) tid.toObjId slot)
+  obtain ⟨-, hs, hm⟩ := retireFinalObject_fields ec (threadSlotRetireTarget st tid.toObjId slot)
+    (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot)
     (threadSlotCopied st tid slot srcCNode srcSlot rights data)
   exact ⟨hs.trans (threadSlotCopied_scheduler _ _ _ _ _ _ _),
     hm.trans (threadSlotCopied_machine _ _ _ _ _ _ _)⟩
@@ -1528,8 +1528,8 @@ theorem setIPCBufferOp_savedRegsKeptOffCore {e ec : CoreId} {st st' : SystemStat
     (Architecture.IpcBufferValidation.ipcBufferSourceCNode vtid.val c addr)
     (Architecture.IpcBufferValidation.ipcBufferSourceSlot s addr)
     Architecture.IpcBufferValidation.ipcBufferSlotRights 0).2
-  have hI2 := (retireFinalObject_frame ec (slotRetireTarget st vtid.val.toObjId TCB.ipcBufferSlot)
-    (recorderFor st (slotRetireTarget st vtid.val.toObjId TCB.ipcBufferSlot) vtid.val.toObjId
+  have hI2 := (retireFinalObject_frame ec (threadSlotRetireTarget st vtid.val.toObjId TCB.ipcBufferSlot)
+    (recorderFor st (threadSlotRetireTarget st vtid.val.toObjId TCB.ipcBufferSlot) vtid.val.toObjId
       TCB.ipcBufferSlot) _ hI1).1
   unfold Architecture.IpcBufferValidation.setIPCBufferPerform at hu ⊢
   rw [SystemState.updateTcb_scheduler, SystemState.updateTcb_machine, hs, hm] at hu

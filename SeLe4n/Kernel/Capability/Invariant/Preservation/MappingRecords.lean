@@ -139,12 +139,18 @@ frame and every slot's capability (`FinaliseFrameAny`). -/
 theorem FinaliseFrameAny.liveMappingsRecorded {st st' : SystemState} (h : FinaliseFrameAny st st')
     (hL : st.liveMappingsRecorded) : st'.liveMappingsRecorded :=
   SystemState.liveMappingsRecorded.of_shrink
-    (fun rid r' hR => ⟨r', (h.write.roots_iff rid r').1 hR, rfl, fun _ _ hm => hm, fun _ _ he => he⟩)
+    (fun rid r' hR => ⟨r', (h.write.roots_iff rid r').1 hR, rfl, fun _ _ hm => hm,
+      Architecture.leafWordsFall_of_objectsFall h.write.objectsFall rid⟩)
     (SystemState.mappingRecordsKept.of_fwd
       (fun r cap hc _ => ⟨r, cap, (h.slotCapAt r).trans hc, rfl, rfl⟩)
       (fun _ f hf => ⟨f, h.write.keeps hf (not_finaliseWritableAny_frame f), rfl,
         FrameObject.modeLe_refl _⟩))
-    h.threadSlotsDrawnFrom (.of_pools_eq h.asidPools h.asidPoolView) hL
+    h.threadSlotsDrawnFrom (.of_pools_eq h.asidPools h.asidPoolView)
+    (fun hT => Architecture.tableRefsRecorded_of_frame hT
+      (fun oid R hr => (h.write.roots_iff oid R).1 hr)
+      (fun _ _ hp => h.write.keeps hp (fun hw => finaliseWritableAny.not_pageTable hw rfl)))
+    (fun hC => Architecture.clearTablesInvalid_of_tablesKept hC
+      (fun _ _ hp => h.write.keeps' hp (fun hw => finaliseWritableAny.not_pageTable hw rfl))) hL
 
 theorem finaliseFinalObject_preserves_liveMappingsRecorded (target : Nat) (st : SystemState)
     (hInv : st.objects.invExt) (hL : st.liveMappingsRecorded) :
@@ -193,6 +199,18 @@ theorem retireFinalObject_keeps_frame (ec : Concurrency.CoreId) (target recorder
   · rw [hf] at hU; cases hU
   · rw [hf] at hP; cases hP
 
+/-- **The finalising delete keeps every table named by one slot**, as a
+premise: `cspaceDeleteSlotFinalising_preserves_coverage` proves it
+(`deleteKeepsTableRefs`), downstream of this module, so the delete's record
+proofs take it as an argument.  It also keeps every table installed nowhere
+clear: the one table finalisation detaches is cleared as it is detached
+(`PageTableObject.uninstalled`). -/
+def DeleteKeepsTableRefs (ec : Concurrency.CoreId) : Prop :=
+  ∀ (addr : CSpaceAddr) (st st' : SystemState), teardownWellFormed st →
+    Architecture.tableRefsRecorded st → Architecture.clearTablesInvalid st →
+    cspaceDeleteSlotFinalising ec addr st = .ok ((), st') →
+    Architecture.tableRefsRecorded st' ∧ Architecture.clearTablesInvalid st'
+
 /-- **The finalising delete keeps every live mapping recorded.**  A mapping
 live after the delete was live before it (the delete only shrinks roots), so a
 slot recorded it.  That slot is not the one deleted: the delete unmapped the
@@ -205,6 +223,7 @@ the deleted capability was final to, which no other slot names
 theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
     (addr : CSpaceAddr) (st st' : SystemState) (hInv : capabilityInvariantBundle st)
     (hW : teardownWellFormed st) (hL : st.liveMappingsRecorded)
+    (hK : DeleteKeepsTableRefs ec)
     (h : cspaceDeleteSlotFinalising ec addr st = .ok ((), st')) :
     st'.liveMappingsRecorded := by
   have hW' := cspaceDeleteSlotFinalising_preserves_teardownWellFormed ec hW h
@@ -217,14 +236,15 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
     finaliseDestroyedCapabilities_slots ec _ _ st1 st2 hInv1.2.2.2.2.1 hF
   have hFr := finaliseReleased_frame (slotRetireTarget st addr.cnode addr.slot) st2 hI2
   refine ⟨fun rid r' v p perms e hR hB hM hE => ?_,
-    hL.2.of_drawnFrom (cspaceDeleteSlotFinalising_threadSlotsDrawnFrom ec hW.1 h)⟩
+    hL.2.1.of_drawnFrom (cspaceDeleteSlotFinalising_threadSlotsDrawnFrom ec hW.1 h),
+    hK addr st st' hW hL.2.2.1 hL.2.2.2 h⟩
   obtain ⟨r, hr, ha, hm, he, -, hBk⟩ := hS rid r' hR
   obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ :=
-    hL.1 rid r v p perms e hr (hBk hB) (hm v _ hM) (he v e hE)
+    hL.1 rid r v p perms e hr (hBk hB) (hm v _ hM) (Architecture.leafEntryLive_of_fall he hE)
   by_cases hs : s = addr
   · subst hs
     exfalso
-    have hP : capabilityMappedPage st cap = some ⟨r.asid, v, p, some e⟩ := by
+    have hP : capabilityMappedPage st cap = some ⟨r.asid, v, p, true, e⟩ := by
       have hG : st.getFrame? fid = some f := (SystemState.getFrame?_eq_some_iff st fid f).2 hf
       simp [capabilityMappedPage, hmap, ht, hG, hb]
     have hNot := hUnmapped cap hc _ hP
@@ -266,10 +286,10 @@ slot write's object half. -/
 theorem storeObject_slotWriteObjects {st st' : SystemState} {k : SeLe4n.ObjId}
     {pre post : KernelObject} (hInv : st.objects.invExt)
     (hS : storeObject k post st = .ok ((), st')) (hPre : st.objects[k]? = some pre)
-    (hp : pre.mappingView = (none, none)) (hq : post.mappingView = (none, none)) :
+    (hp : pre.mappingView = (none, none, none)) (hq : post.mappingView = (none, none, none)) :
     ∀ j : SeLe4n.ObjId, st'.objects[j]? = st.objects[j]? ∨
       ∃ pre post : KernelObject, st.objects[j]? = some pre ∧ st'.objects[j]? = some post ∧
-        pre.mappingView = (none, none) ∧ post.mappingView = (none, none) := fun j => by
+        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none) := fun j => by
   by_cases hj : j = k
   · subst hj; exact .inr ⟨pre, post, hPre, storeObject_objects_eq _ _ _ _ hInv hS, hp, hq⟩
   · exact .inl (storeObject_objects_ne _ _ _ _ _ hj hInv hS)
@@ -316,17 +336,25 @@ theorem cspaceClearFrameMapping_preserves_liveMappingsRecorded {addr : CSpaceAdd
   have hO := (SystemState.getCNode?_eq_some_iff _ _ _).1 hCn
   have hObj := storeObject_slotWriteObjects hInv hStore hO rfl rfl
   refine ⟨fun rid r v p perms e hR hB hM hE => ?_,
-    hL.2.of_drawnFrom (storeObject_threadSlotsDrawnFrom hInv hStore fun _ h => by cases h)⟩
+    hL.2.1.of_drawnFrom (storeObject_threadSlotsDrawnFrom hInv hStore fun _ h => by cases h),
+    SystemState.tableRefsRecorded_of_slotWriteObjects hObj hL.2.2.1,
+    Architecture.clearTablesInvalid_of_tablesKept hL.2.2.2 fun id t' ht' => by
+      rcases hObj id with e | ⟨pre, post, -, hq, -, hv⟩
+      · rw [← e]; exact ht'
+      · rw [ht'] at hq; cases hq; simp [KernelObject.mappingView] at hv⟩
+  have hE0 := Architecture.leafEntryLive_of_fall
+    (Architecture.leafWordsFall_of_objectsFall (SystemState.objectsFall_of_slotWriteObjects hObj)
+      rid) hE
   have hR0 : st.objects[rid]? = some (.vspaceRoot r) := by
     rcases hObj rid with e | ⟨pre, post, -, hq, -, hv⟩
     · rw [← e]; exact hR
     · rw [hR] at hq; cases hq; cases hv
   have hB0 : st.asidLookup r.asid = some rid := by
     rw [storeObject_asidLookup hStore hInv (SystemState.asidPoolAt?_of_kind hO)] at hB; exact hB
-  obtain ⟨w, c, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r v p perms e hR0 hB0 hM hE
+  obtain ⟨w, c, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r v p perms e hR0 hB0 hM hE0
   by_cases hw : w = addr
   · subst hw; subst hb
-    exact absurd hmap (hS c fid f rid r v perms e hc ht hf hR0 hB0 hM hE)
+    exact absurd hmap (hS c fid f rid r v perms e hc ht hf hR0 hB0 hM hE0)
   · refine ⟨w, c, fid, f, ?_, ht, ?_, hb, hq, hmap⟩
     · exact (SystemState.slotCapAt_storeObject_ne hInv hO hStore
         (fun s' hs => CNode.lookup_insert_ne cn addr.slot s' _ (Ne.symm hs)
@@ -334,6 +362,64 @@ theorem cspaceClearFrameMapping_preserves_liveMappingsRecorded {addr : CSpaceAdd
     · rcases hObj fid with e | ⟨pre, post, hp, -, hv, -⟩
       · exact e.trans hf
       · rw [hf] at hp; cases hp; cases hv
+
+/-- **A teardown whose roots only shrink keeps every table named by one
+slot**: a slot a root holds after, it held before, and the table it names is
+still a table with the same install record (the teardown rewrites a table's
+entries alone). -/
+theorem tableRefsRecorded_of_rootsShrink {st st' : SystemState} (hS : vspaceRootsShrink st st')
+    (hV : vspaceObjectOnlyWrite st st') (h : Architecture.tableRefsRecorded st) :
+    Architecture.tableRefsRecorded st' := by
+  refine Architecture.tableRefsRecorded_of_views h (fun id r' hr => ?_) (fun id pt hp => ?_)
+  · obtain ⟨r, hr0, -, -, -, hT, -⟩ := hS id r' hr
+    exact ⟨r, hr0, hT⟩
+  · rcases hV id with e | ⟨⟨r, hr⟩, -⟩ | ⟨t, t', ht, ht', hq⟩
+    · exact ⟨pt, e.trans hp, rfl⟩
+    · rw [hp] at hr; cases hr
+    · rw [hp] at ht; cases ht
+      exact ⟨t', ht', by rw [← hq]; rfl⟩
+
+/-- **One page's unmap keeps every table installed nowhere cleared**: it stores
+the root and writes the leaf entry invalid. -/
+theorem unmapPageState_clearTablesInvalid (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) {st : SystemState} (hInv : st.objects.invExt)
+    (h : Architecture.clearTablesInvalid st) :
+    Architecture.clearTablesInvalid (unmapPageState ec asid vaddr st) := by
+  cases hR : Architecture.resolveAsidRoot st asid with
+  | none => unfold unmapPageState; rw [hR]; exact h
+  | some p =>
+  obtain ⟨rid, r⟩ := p
+  cases hU : r.unmapPage vaddr with
+  | none => unfold unmapPageState; rw [hR]; simp only [hU]; exact h
+  | some r' =>
+  obtain ⟨hO, -⟩ := unmapPageState_tables (ec := ec) hR hU
+  refine Architecture.clearTablesInvalid_of_objects_eq hO ?_
+  have hInv0 : (Architecture.recordPhysicalWrites st
+      (Architecture.mappingStore? st r' vaddr).toList).objects.invExt := by
+    rw [Architecture.recordPhysicalWrites_objects]; exact hInv
+  have hS := storeObject_eq_storeObjectState rid (.vspaceRoot r')
+    (Architecture.recordPhysicalWrites st (Architecture.mappingStore? st r' vaddr).toList)
+  exact Architecture.clearTablesInvalid_writeSlotEntry_zero
+    (storeObject_preserves_objects_invExt _ _ _ _ hInv0 hS)
+    (Architecture.clearTablesInvalid_storeRoot hInv0 hS
+      (Architecture.clearTablesInvalid_of_objects_eq (Architecture.recordPhysicalWrites_objects _ _) h))
+    (Architecture.writeSlotEntry_eq_state _ _ _ _ _ _)
+
+/-- **The live pages' unmap keeps every table installed nowhere cleared.** -/
+theorem unmapLivePagesState_clearTablesInvalid (ec : Concurrency.CoreId) :
+    ∀ (ps : List MappedPage) (st : SystemState), teardownWellFormed st →
+      Architecture.clearTablesInvalid st →
+      Architecture.clearTablesInvalid (unmapLivePagesState ec ps st)
+  | [], _, _, h => h
+  | p :: rest, st, hW, h => by
+    unfold unmapLivePagesState
+    split
+    · next hL =>
+      obtain ⟨rid, r, r', hR, hU⟩ := mappedPageLive_unmapPage hL
+      obtain ⟨hW1, -, -⟩ := unmapPageState_wellFormed (ec := ec) hW hR hU
+      exact unmapLivePagesState_clearTablesInvalid ec rest _ hW1
+        (unmapPageState_clearTablesInvalid ec p.asid p.vaddr hW.1 h)
+    · exact unmapLivePagesState_clearTablesInvalid ec rest st hW h
 
 /-- **`Page_Unmap` keeps every live mapping recorded.**  The teardown only
 shrinks roots and keeps every slot and frame; the page the capability records
@@ -363,7 +449,8 @@ theorem vspaceUnmapFrameCap_preserves_liveMappingsRecorded (ec : Concurrency.Cor
       (fun r cap hc _ => ⟨r, cap, (hV.slotCapAt r).trans hc, rfl, rfl⟩)
       (fun _ f hf => ⟨f, hV.keeps_frame hf, rfl, FrameObject.modeLe_refl _⟩))
     hV.threadSlotsDrawnFrom
-    (.of_pools_eq hT1 hV1) hL
+    (.of_pools_eq hT1 hV1) (tableRefsRecorded_of_rootsShrink hSh hV)
+    (fun hC => by rw [hEq]; exact unmapLivePagesState_clearTablesInvalid ec _ st hW hC) hL
   refine cspaceClearFrameMapping_preserves_liveMappingsRecorded hW1.1 ?_ hL1 hC
   intro cap fid f rid root v perms e hc ht hf hr hB hm he hmap
   have hc0 : st.slotCapAt addr = some cap := (hV.slotCapAt addr).symm.trans hc
@@ -371,9 +458,9 @@ theorem vspaceUnmapFrameCap_preserves_liveMappingsRecorded (ec : Concurrency.Cor
     rw [← hV.eq_of_not_translation' (fun r h => by rw [hf] at h; cases h)
       (fun t h => by rw [hf] at h; cases h)]; exact hf
   have hG : st.getFrame? fid = some f := (SystemState.getFrame?_eq_some_iff st fid f).2 hf0
-  have hP : capabilityMappedPage st cap = some ⟨root.asid, v, f.base, some e⟩ := by
+  have hP : capabilityMappedPage st cap = some ⟨root.asid, v, f.base, true, e⟩ := by
     simp [capabilityMappedPage, hmap, ht, hG]
-  have hNot := hClr ⟨root.asid, v, f.base, some e⟩ (by simp [slotMappedPages, hc0, hP])
+  have hNot := hClr ⟨root.asid, v, f.base, true, e⟩ (by simp [slotMappedPages, hc0, hP])
   have hRes := resolveAsidRoot_of_root hW1 hr hB
   unfold mappedPageLive at hNot
   simp only [hRes, VSpaceRoot.lookup, hm, he] at hNot
@@ -451,9 +538,9 @@ theorem cspaceDeleteSlotCore_preserves_liveMappingsRecorded {addr : CSpaceAddr}
       ∃ r, r ≠ addr ∧ st.slotCapAt r = some cap)
     (hL : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
   obtain ⟨o, hO, hH, hS⟩ := cspaceDeleteSlotCore_ok h
-  have hp : o.mappingView = (none, none) := by
+  have hp : o.mappingView = (none, none, none) := by
     cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.mappingView]
-  have hq : (o.removeSlotCap addr.slot).mappingView = (none, none) := by
+  have hq : (o.removeSlotCap addr.slot).mappingView = (none, none, none) := by
     cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.mappingView,
       KernelObject.removeSlotCap]
   obtain ⟨-, hOther⟩ := cspaceDeleteSlotCore_slotCapAt hInv h
@@ -616,11 +703,12 @@ def mappingRecordsCarried (st : SystemState) : Prop :=
   capabilityInvariantBundle st ∧ teardownWellFormed st ∧ st.liveMappingsRecorded
 
 theorem cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried (ec : Concurrency.CoreId)
+    (hK : DeleteKeepsTableRefs ec)
     (addr : CSpaceAddr) (st st' : SystemState) (h : mappingRecordsCarried st)
     (hD : cspaceDeleteSlotFinalising ec addr st = .ok ((), st')) : mappingRecordsCarried st' :=
   ⟨cspaceDeleteSlotFinalising_preserves_capabilityInvariantBundle ec addr st st' h.1 hD,
     cspaceDeleteSlotFinalising_preserves_teardownWellFormed ec h.2.1 hD,
-    cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded ec addr st st' h.1 h.2.1 h.2.2 hD⟩
+    cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded ec addr st st' h.1 h.2.1 h.2.2 hK hD⟩
 
 theorem finaliseFinalObject_preserves_mappingRecordsCarried (target : Nat) (st : SystemState)
     (h : mappingRecordsCarried st) : mappingRecordsCarried (finaliseFinalObject target st) :=
@@ -632,22 +720,22 @@ theorem finaliseFinalObject_preserves_mappingRecordsCarried (target : Nat) (st :
 finalising deletes (`cspaceRevokeCdtFinalising_closed`). -/
 theorem cspaceRevokeCdtFinalising_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
     (addr : CSpaceAddr) (st st' : SystemState) (hInv : capabilityInvariantBundle st)
-    (hW : teardownWellFormed st) (hL : st.liveMappingsRecorded)
+    (hW : teardownWellFormed st) (hL : st.liveMappingsRecorded) (hK : DeleteKeepsTableRefs ec)
     (h : cspaceRevokeCdtFinalising ec addr st = .ok ((), st')) :
     st'.liveMappingsRecorded :=
   (cspaceRevokeCdtFinalising_closed mappingRecordsCarried
-    (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec)
+    (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec hK)
     finaliseFinalObject_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩ h).2.2
 
 /-- **The zombie delete keeps every live mapping recorded**: a chain of
 finalising deletes and finalisations (`cspaceDeleteSlotZombie_closed`). -/
 theorem cspaceDeleteSlotZombie_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
     (addr : CSpaceAddr) (st st' : SystemState) (hInv : capabilityInvariantBundle st)
-    (hW : teardownWellFormed st) (hL : st.liveMappingsRecorded)
+    (hW : teardownWellFormed st) (hL : st.liveMappingsRecorded) (hK : DeleteKeepsTableRefs ec)
     (h : cspaceDeleteSlotZombie ec addr st = .ok ((), st')) :
     st'.liveMappingsRecorded :=
   (cspaceDeleteSlotZombie_closed mappingRecordsCarried
-    (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec)
+    (cspaceDeleteSlotFinalising_preserves_mappingRecordsCarried ec hK)
     finaliseFinalObject_preserves_mappingRecordsCarried ⟨hInv, hW, hL⟩ h).2.2
 
 end SeLe4n.Kernel

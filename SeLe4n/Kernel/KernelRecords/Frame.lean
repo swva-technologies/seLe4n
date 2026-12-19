@@ -74,10 +74,10 @@ translations, its mapping epochs and its installed table slots (the root's half
 of `KernelObject.mappingView`). -/
 abbrev RootView :=
   SeLe4n.ASID × RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) ×
-    RobinHood.RHTable SeLe4n.VAddr Nat × List PageTableSlot
+    SeLe4n.GhostMap SeLe4n.VAddr UInt64 × List PageTableSlot
 
 /-- A slot's address-space view: a root's `RootView`, nothing of any other object. -/
-def rootViewOf (o : Option KernelObject) : Option RootView :=
+noncomputable def rootViewOf (o : Option KernelObject) : Option RootView :=
   o.bind fun x => x.mappingView.1
 
 /-- What the carried records read of one notification: its bound thread, its
@@ -105,7 +105,7 @@ abbrev RecordView := TcbRecordView ⊕ RootView ⊕ NtfnRecordView ⊕ EndpointR
 VSpace root's ASID, translations, epochs and table slots, a notification's record view, an
 endpoint's, or an ASID pool object whole (WS-SX SX53.2 part 8: the lookup reads the pool's
 entries); nothing of any other object. -/
-def recordViewOf : Option KernelObject → Option RecordView
+noncomputable def recordViewOf : Option KernelObject → Option RecordView
   | some (.tcb t) => some (.inl t.recordView)
   | some (.vspaceRoot r) => some (.inr (.inl (r.asid, r.mappings, r.mappingEpochs, r.tables)))
   | some (.notification n) => some (.inr (.inr (.inl n.recordView)))
@@ -243,8 +243,8 @@ theorem teardownWellFormed_of_rootViews_lookup {st st' : SystemState}
     obtain ⟨x, hx, -, hmx, -⟩ := B h
     exact c7 o x v p q hx (hmx ▸ hm)
   · intro o r h
-    obtain ⟨x, hx, -, hm, he⟩ := B h
-    rw [← hm, ← he]; exact c8 o x hx
+    obtain ⟨x, hx, -, hm, -⟩ := B h
+    rw [← hm]; exact c8 o x hx
 
 /-- **A step that keeps the ASID table, every pool object and every root's
 address-space view keeps the state well formed**
@@ -452,7 +452,7 @@ def recordCoreView : RecordView → RecordView
 /-- **What kernel records read of one slot**: its record view without the
 queues (the TCB's four links, the notification's bound thread and queue ends,
 the endpoint's queue ends), which only the queue label facts read. -/
-def recordCoreViewOf (o : Option KernelObject) : Option RecordView :=
+noncomputable def recordCoreViewOf (o : Option KernelObject) : Option RecordView :=
   (recordViewOf o).map recordCoreView
 
 @[simp] theorem recordCoreViewOf_tcb (t : TCB) :

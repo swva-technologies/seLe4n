@@ -1752,6 +1752,8 @@ private def runCompletionCutChecks : IO Unit := do
 --         (CSpace resolution + authority gate + shootdown posting)
 -- ----------------------------------------------------------------------------
 
+/-- The scenario's address, in the fixture root's mapped window. -/
+private def udVaddr : SeLe4n.VAddr := fixtureUserVAddr 0x1000
 private def udVsp : SeLe4n.ObjId := ⟨881⟩
 private def udCn : SeLe4n.ObjId := ⟨880⟩
 private def udCaller : SeLe4n.ThreadId := ⟨882⟩
@@ -1773,7 +1775,7 @@ private def udDecoded : SyscallDecodeResult :=
 private def udState (slots : List (SeLe4n.Slot × Capability)) :
     SeLe4n.Model.SystemState :=
   (BootstrapBuilder.empty
-    |>.withObject udVsp (.vspaceRoot { asid := asid5, mappings := {} })
+    |>.withMappableRoot udVsp asid5
     |>.withObject udFrame (.frame { base := SeLe4n.PAddr.ofNat 0x2000 })
     |>.withObject udCn (.cnode
         (CNode.ofList 4 slots))
@@ -1784,30 +1786,26 @@ private def udState (slots : List (SeLe4n.Slot × Capability)) :
     |>.withRunnable [udCaller]
     |>.build)
 
-/-- The frame's page mapped at the scenario address, stamped with mapping
-epoch 0, and every capability to the frame in `slots` recording that mapping
+/-- The frame's page mapped at the scenario address, its leaf entry holding
+mapping epoch 1, and every capability to the frame in `slots` recording that mapping
 (the state `Page_Map` through that capability leaves). -/
 private def udMapped (slots : List (SeLe4n.Slot × Capability)) :
     Except KernelError SeLe4n.Model.SystemState :=
-  match vspaceMapPageWithFlush asid5 vaddrPage (SeLe4n.PAddr.ofNat 0x2000)
+  match vspaceMapPageWithFlush asid5 udVaddr (SeLe4n.PAddr.ofNat 0x2000)
       .readOnly (udState slots) with
   | .error e => .error e
   | .ok ((), stMapped) =>
-    match stMapped.objects[udVsp]? with
-    | some (.vspaceRoot root) =>
-      let stamped : VSpaceRoot :=
-        { root with mappingEpochs := root.mappingEpochs.insert vaddrPage 0 }
-      let recorded := slots.map fun (sl, c) =>
-        (sl, if c.target == .object udFrame then
-               c.withMapping (some { asid := asid5, vaddr := vaddrPage, epoch := 0 })
-             else c)
-      match storeObject udVsp (.vspaceRoot stamped) stMapped with
-      | .error e => .error e
-      | .ok ((), st1) =>
-        match storeObject udCn (.cnode (CNode.ofList 4 recorded)) st1 with
-        | .error e => .error e
-        | .ok ((), st2) => .ok st2
-    | _ => .error .objectNotFound
+    -- The tag's leaf entry: the page's descriptor and the record's epoch.
+    let st1 := withLeafEntry stMapped udVsp udVaddr
+      (SeLe4n.Kernel.Architecture.userPageDescriptorValueDirect (SeLe4n.PAddr.ofNat 0x2000)
+        .readOnly) 1
+    let recorded := slots.map fun (sl, c) =>
+      (sl, if c.target == .object udFrame then
+             c.withMapping (some { asid := asid5, vaddr := udVaddr, epoch := 1 })
+           else c)
+    match storeObject udCn (.cnode (CNode.ofList 4 recorded)) st1 with
+    | .error e => .error e
+    | .ok ((), st2) => .ok st2
 
 /-- Map and record the scenario page, then dispatch the caller's
 `Page_Unmap` through the full public entry. -/
@@ -1829,14 +1827,15 @@ private def runLiveDispatchChecks : IO Unit := do
   | .error e => assertBool s!"live Page_Unmap on the mapping's frame capability succeeds (got {repr e})" false
   | .ok ((), st') => do
     assertBool "the live unmap removes the translation"
-      (match vspaceLookup asid5 vaddrPage st' with
+      (match vspaceLookup asid5 udVaddr st' with
         | .error _ => true
         | .ok _ => false)
     assertBool "the live unmap clears the frame capability's mapping record"
       (udRecord st' == none)
     assertBool "the live unmap posts the page operand to every other core"
       ([core1, core2, core3].all fun c =>
-        queueHasOp (st'.tlbShootdown.pendingOnCore c) opUnmapTarget core0)
+        queueHasOp (st'.tlbShootdown.pendingOnCore c)
+          (encodePageInvalidation asid5 udVaddr) core0)
     assertBool "the live unmap keeps the initiator's queue empty"
       (st'.tlbShootdown.pendingOnCore core0 == [])
     assertBool "the live unmap preserves the capacity conjunct"
@@ -1849,12 +1848,12 @@ private def runLiveDispatchChecks : IO Unit := do
         (match storeObject udCn (.cnode (CNode.ofList 4
             [(SeLe4n.Slot.ofNat 0, udFrameCap [.read]),
              (SeLe4n.Slot.ofNat 1, (udFrameCap [.read]).withMapping
-               (some { asid := asid5, vaddr := vaddrPage, epoch := 0 }))])) st with
+               (some { asid := asid5, vaddr := udVaddr, epoch := 1 }))])) st with
          | .ok ((), s) => s | .error _ => st) with
     | .error e => assertBool s!"Page_Unmap on a capability with no record succeeds (got {repr e})" false
     | .ok ((), st') =>
       assertBool "a capability with no record unmaps nothing and posts no round"
-        ((match vspaceLookup asid5 vaddrPage st' with | .ok _ => true | .error _ => false) &&
+        ((match vspaceLookup asid5 udVaddr st' with | .ok _ => true | .error _ => false) &&
          [core1, core2, core3].all fun c => st'.tlbShootdown.pendingOnCore c == [])
   -- NO CAP: empty slot 0 → the CSpace lookup fails closed.
   assertBool "a live .vspaceUnmap with no cap fails with invalidCapability"

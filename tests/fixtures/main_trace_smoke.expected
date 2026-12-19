@@ -1,6 +1,6 @@
 [ENT-000] scheduled thread: some 1
-[ENT-001] source cap rights before mint: { bits := 7 }
-[ENT-002] source path lookup rights: { bits := 7 }
+[ENT-001] source cap rights before mint: { word := 7 }
+[ENT-002] source path lookup rights: { word := 7 }
 [ENT-003] source path alias branch error: SeLe4n.Model.KernelError.failedLookup false (SeLe4n.Model.LookupFault.depthMismatch 1 0)
 [CAT-002] adapter timer success path value: 2
 [CAT-003] adapter timer invalid-context branch: SeLe4n.Model.KernelError.illegalState
@@ -26,7 +26,7 @@
 [SRG-006] revoke non-existent: SeLe4n.Model.KernelError.objectNotFound
 [SRG-009] chain success: iface=true svc=true
 [SST-021] deep cnode radix fixture: some 12
-[SST-023] deep cnode path lookup rights: { bits := 3 }
+[SST-023] deep cnode path lookup rights: { word := 3 }
 [SST-024] deep cnode path bad-depth branch: SeLe4n.Model.KernelError.failedLookup false (SeLe4n.Model.LookupFault.depthMismatch 13 14)
 [SST-026] deep cnode path guard-mismatch branch: SeLe4n.Model.KernelError.failedLookup false (SeLe4n.Model.LookupFault.guardMismatch 14 3 2)
 [SST-028] large runnable queue length: 2
@@ -41,7 +41,7 @@
 [LEP-028] endpoint receive #1 sender: 1
 [LEP-030] notification wait #1 result: none
 [LEP-034] notification wait #2 result: some { word := 123 }
-[LEP-036] minted cap rights: { bits := 1 }
+[LEP-036] minted cap rights: { word := 1 }
 [CIC-001] H-02 occupied slot guard: SeLe4n.Model.KernelError.targetSlotOccupied
 [CIC-005] cspaceCopy target matches: true
 [CIC-007] dual-queue sender blocked on sendQ non-empty: true

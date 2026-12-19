@@ -148,6 +148,7 @@ def simBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   id := simBootVSpaceRootObjId
   root := simBootVSpaceRoot
   hMappings := simBootVSpaceRoot_mappings_invExt
+  hEpochs := fun v => by simp [simBootVSpaceRoot, VSpaceRoot.mappingEpochs]
 
 /-- Marker type for the simulation platform. -/
 structure SimPlatform where

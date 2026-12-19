@@ -91,7 +91,8 @@ theorem mappings_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
 
 /-- The top-level entry write keeps the root's epochs. -/
 theorem mappingEpochs_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
-    (r.withTopEntry j d e).mappingEpochs = r.mappingEpochs := by cases r; rfl
+    (r.withTopEntry j d e).mappingEpochs = r.mappingEpochs := by
+  unfold VSpaceRoot.withTopEntry; simp only [VSpaceRoot.mappingEpochs]
 
 /-- `writeSlotEntry`'s state, each write in its object's slot
 (`storeVSpaceRootWith`, `storePageTableWith`), so on an exclusively owned state
@@ -326,28 +327,20 @@ theorem writeSlotEntry_objects_shape {rootId : SeLe4n.ObjId} {level index : Nat}
     · subst hE; exact .inr (.inr ⟨t, hT, storeObject_objects_eq _ _ _ _ hInv hS⟩)
     · exact .inl (storeObject_objects_ne _ _ _ _ _ hE hInv hS)
 
-/-- **The entry write is a kind-preserving write**: a root over a root with
-its slots, translations and epochs kept, or a table over a table. -/
-theorem writeSlotEntry_kindPreservingWrite {rootId : SeLe4n.ObjId} {level index : Nat}
-    {d e : UInt64} {st st' : SystemState} (hInv : st.objects.invExt)
+/-- **The entry write moves no bookkeeping ghost**: it stores a root over a
+root or a table over a table, at a key that already held one. -/
+theorem writeSlotEntry_ghostsKept {rootId : SeLe4n.ObjId} {level index : Nat}
+    {d e : UInt64} {st st' : SystemState}
     (h : writeSlotEntry rootId level index d e st = .ok ((), st')) :
-    kindPreservingWrite st st' := by
+    SystemState.ghostsKept st' st := by
   rcases writeSlotEntry_cases h with rfl | ⟨r, -, hR, hS⟩ | ⟨t, -, -, hT, hS⟩
-  · exact kindPreservingWrite.refl _
-  · exact storeObject_kindPreservingWrite (obj := .vspaceRoot (r.withTopEntry index d e))
-      (pre := .vspaceRoot r) hInv hS hR (by simp only [KernelObject.objectType])
-      (by simp only [KernelObject.objectType]; decide) (by simp only [KernelObject.tcbSlots])
-      (by simp only [KernelObject.untyped?]) (by simp only [KernelObject.bindingCodes])
-      (by simp only [KernelObject.tableBackLinks])
-      (by simp only [KernelObject.mappingView, VSpaceRoot.withTopEntry])
-      (by simp only [KernelObject.objectType]; decide)
-  · exact storeObject_kindPreservingWrite (obj := .pageTable (t.withEntry index d e))
-      (pre := .pageTable t) hInv hS hT (by simp only [KernelObject.objectType])
-      (by simp only [KernelObject.objectType]; decide) (by simp only [KernelObject.tcbSlots])
-      (by simp only [KernelObject.untyped?]) (by simp only [KernelObject.bindingCodes])
-      (by simp only [KernelObject.tableBackLinks])
-      (by simp only [KernelObject.mappingView])
-      (by simp only [KernelObject.objectType]; decide)
+  · exact .refl _
+  · exact SystemState.ghostsKept.storeObject_sameKind
+      (obj := .vspaceRoot (r.withTopEntry index d e)) (old := .vspaceRoot r) hS hR
+      (by simp only [KernelObject.objectType]) (by simp only [KernelObject.objectType]; decide)
+  · exact SystemState.ghostsKept.storeObject_sameKind
+      (obj := .pageTable (t.withEntry index d e)) (old := .pageTable t) hS hT
+      (by simp only [KernelObject.objectType]) (by simp only [KernelObject.objectType]; decide)
 
 /-- **A root the entry write leaves was a root before, with its top level alone
 changed; a table it leaves was a table before, with its entries alone

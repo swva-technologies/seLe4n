@@ -648,6 +648,92 @@ theorem slotRetireTarget_pageTable {st : SystemState} {cnode : SeLe4n.ObjId} {sl
   · exact h
   all_goals first | (rw [hN] at h; cases h) | cases h
 
+/-- **The kind of object each thread space slot holds**, as seL4's
+`tcb_cap_valid` types each TCB slot: the CSpace root slot a CNode, the VSpace
+root slot an address-space root, the IPC buffer slot a frame and the
+fault-handler slot an endpoint.  Each set's source check admits only that kind
+(`cspaceRootSourceAdmitted`, `vspaceRootSourceAdmitted`,
+`faultHandlerSourceAdmitted`, the buffer's frame check). -/
+@[inline] def threadSlotKind (slot : SeLe4n.Slot) : KernelObjectType :=
+  match slot.toNat with
+  | 0 => .cnode
+  | 1 => .vspaceRoot
+  | 2 => .frame
+  | _ => .endpoint
+
+/-- No thread slot holds a page table. -/
+theorem threadSlotKind_ne_pageTable (slot : SeLe4n.Slot) : threadSlotKind slot ≠ .pageTable := by
+  unfold threadSlotKind; split <;> simp
+
+/-- **The retire word of a thread space slot's old capability**: as
+`slotRetireTarget`, for a final `.object` capability to an object of the kind
+the slot holds (`threadSlotKind`), and nothing otherwise.  The space and buffer
+sets retire through it, without the finalisation a delete runs, so it retires
+only the kinds those sets finalise: never a page table, whose retire needs its
+detach first (seL4's `finaliseCap` dispatching on the capability's type). -/
+@[inline] def threadSlotRetireTarget (st : SystemState) (tcb : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
+    Nat :=
+  match st.slotCapAt ⟨tcb, slot⟩ with
+  | some c =>
+    match c.target with
+    | .object x =>
+      if retirableAs st x (threadSlotKind slot) && st.capIsFinal tcb slot then x.val + 1 else 0
+    | _ => 0
+  | none => 0
+
+/-- A thread slot's retire word is nothing or the slot's retire word. -/
+theorem threadSlotRetireTarget_eq (st : SystemState) (tcb : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
+    threadSlotRetireTarget st tcb slot = 0 ∨
+      threadSlotRetireTarget st tcb slot = slotRetireTarget st tcb slot := by
+  unfold threadSlotRetireTarget slotRetireTarget
+  cases st.slotCapAt ⟨tcb, slot⟩ with
+  | none => exact .inl rfl
+  | some c =>
+    dsimp only
+    cases c.target with
+    | object x =>
+      dsimp only
+      by_cases h : (retirableAs st x (threadSlotKind slot) && st.capIsFinal tcb slot) = true
+      · right
+        rw [if_pos h]
+        simp only [Bool.and_eq_true, retirableAs_eq_true] at h
+        rw [if_pos (by simp [h.1.1, h.2])]
+      · left; rw [if_neg h]
+    | _ => exact .inl rfl
+
+/-- A thread slot retires only an object of the slot's kind. -/
+theorem threadSlotRetireTarget_kind {st : SystemState} {tcb : SeLe4n.ObjId} {slot : SeLe4n.Slot}
+    (hT : threadSlotRetireTarget st tcb slot ≠ 0) :
+    st.getObjectType? (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tcb slot - 1)) =
+      some (threadSlotKind slot) := by
+  have hId : ∀ x : SeLe4n.ObjId, SeLe4n.ObjId.ofNat (x.val + 1 - 1) = x := fun x => by
+    simp [SeLe4n.ObjId.ofNat]
+  unfold threadSlotRetireTarget at hT ⊢
+  cases hL : st.slotCapAt ⟨tcb, slot⟩ with
+  | none => rw [hL] at hT; exact absurd rfl hT
+  | some c =>
+    rw [hL] at hT
+    dsimp only at hT ⊢
+    cases hTg : c.target with
+    | object x =>
+      rw [hTg] at hT; dsimp only at hT ⊢
+      split at hT
+      · next hc =>
+        rw [if_pos hc, hId]; simp only [Bool.and_eq_true, retirableAs_eq_true] at hc
+        exact hc.1.2
+      · exact absurd rfl hT
+    | _ => rw [hTg] at hT; exact absurd rfl hT
+
+/-- **A thread slot's set retires no page table.** -/
+theorem threadSlotRetireTarget_not_pageTable {st : SystemState} {tcb : SeLe4n.ObjId}
+    {slot : SeLe4n.Slot} (hT : threadSlotRetireTarget st tcb slot ≠ 0) (pt : PageTableObject) :
+    st.objects[SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tcb slot - 1)]? ≠
+      some (.pageTable pt) := by
+  intro h
+  have hK := threadSlotRetireTarget_kind hT
+  simp only [SystemState.getObjectType?, h, Option.map_some, Option.some.injEq] at hK
+  exact threadSlotKind_ne_pageTable slot (by rw [← hK]; rfl)
+
 -- ============================================================================
 -- §3a  The passive kernel kinds
 -- ============================================================================
@@ -2954,8 +3040,15 @@ theorem retireCarvedObject_preserves_teardownWellFormed (st : SystemState) (x : 
   have hLk : ∀ a o, (retireCarvedObject st x).asidLookup a = some o → st.asidLookup a = some o :=
     fun a o h => SystemState.asidLookup_of_poolsBindWithin (retireCarvedObject_asidPools st x)
       (retireCarvedObject_poolsBindWithin st x hI hSz) h
+  have hF := Architecture.leafWordsFall_of_objectsFall (st := st) (st' := retireCarvedObject st x)
+    (Architecture.objectsFall_of_each fun o => by
+      rcases (retireCarvedObject_frame st x hI hSz).2.2.2.1 o with e | ⟨-, hn⟩ |
+          ⟨_, _, _, -, -, -, -, h5, -⟩
+      · exact .inl e
+      · exact .inr ⟨fun _ h => (by rw [hn] at h; cases h), fun _ h => (by rw [hn] at h; cases h)⟩
+      · exact .inr ⟨fun _ h => (by rw [h5] at h; cases h), fun _ h => (by rw [h5] at h; cases h)⟩)
   have hShrink : vspaceRootsShrink st (retireCarvedObject st x) :=
-    fun oid r' h' => ⟨r', hBack oid r' h', rfl, fun _ _ hm => hm, fun _ _ he => he, fun _ hs => hs,
+    fun oid r' h' => ⟨r', hBack oid r' h', rfl, fun _ _ hm => hm, hF oid, fun _ hs => hs,
       hLk _ _⟩
   refine ⟨?_, hShrink⟩
   have hLkE := retireCarvedObject_asidLookup st x hI hSz
@@ -3028,8 +3121,12 @@ theorem retireRecordedObject_preserves_teardownWellFormed (ec : Concurrency.Core
       · rw [e]
       · rw [hU, hU']; simp
     have hL := retireUnrecord_asidLookup recorder x st hW.1 hSz
+    have hF := Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_of_each fun o => by
+      rcases hK o with e | ⟨_, _, -, hU', -⟩
+      · exact .inl e
+      · exact .inr ⟨fun _ h => (by rw [hU'] at h; cases h), fun _ h => (by rw [hU'] at h; cases h)⟩)
     exact ⟨teardownWellFormed_of_roots_eq hI hL hR hW,
-      fun oid r' h' => ⟨r', (hR oid r').1 h', rfl, fun _ _ hm => hm, fun _ _ he => he,
+      fun oid r' h' => ⟨r', (hR oid r').1 h', rfl, fun _ _ hm => hm, hF oid,
         fun _ hs => hs, fun hb => by rwa [hL] at hb⟩, hZ⟩
   generalize retireUnrecord recorder x st = st1 at h1
   obtain ⟨hW1, hS1', hRoom1⟩ := h1
@@ -3061,8 +3158,12 @@ theorem eraseRetiredObject_preserves_teardownWellFormed (st : SystemState) (x : 
       · intro h; cases h
       · intro h; rw [h] at hp; exact hp.elim
   have hL := eraseRetiredObject_asidLookup st x hW.1 hSz
+  have hF := Architecture.leafWordsFall_of_objectsFall (Architecture.objectsFall_of_each fun o => by
+    rcases eraseRetiredObject_write st x hW.1 hSz o with e | ⟨-, -, hn⟩
+    · exact .inl e
+    · exact .inr ⟨fun _ h => (by rw [hn] at h; cases h), fun _ h => (by rw [hn] at h; cases h)⟩)
   exact ⟨teardownWellFormed_of_roots_eq hI hL hR hW,
-    fun oid r' h' => ⟨r', (hR oid r').1 h', rfl, fun _ _ hm => hm, fun _ _ he => he,
+    fun oid r' h' => ⟨r', (hR oid r').1 h', rfl, fun _ _ hm => hm, hF oid,
       fun _ hs => hs, fun hb => by rwa [hL] at hb⟩⟩
 
 /-- **The retire keeps the teardown's state well formed and only shrinks

@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Model.SlotTreeShape
+import SeLe4n.Kernel.Architecture.LeafEntryRead
 
 /-! # Every live mapping is recorded on a capability to its frame
 
@@ -62,7 +63,7 @@ that targets a frame whose base is `paddr`, whose write-or-execute mode admits
 the rights (WS-SX SX43, D72: `FrameObject.modeAdmits`), and whose record names the
 ASID, the address and the epoch. -/
 def mappingRecordedAt (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (paddr : SeLe4n.PAddr) (perms : PagePermissions) (epoch : Nat) : Prop :=
+    (paddr : SeLe4n.PAddr) (perms : PagePermissions) (epoch : UInt64) : Prop :=
   ∃ (r : SlotRef) (cap : Capability) (fid : SeLe4n.ObjId) (f : FrameObject),
     st.slotCapAt r = some cap ∧ cap.target = .object fid ∧
     st.objects[fid]? = some (.frame f) ∧ f.base = paddr ∧ f.modeAdmits perms ∧
@@ -85,11 +86,11 @@ another root) and its mappings are no address space's: no thread runs in the
 root and no TLB entry reads it (`staleRootUnreachable`). -/
 def liveMappingsWitnessed (st : SystemState) : Prop :=
   ∀ (rid : SeLe4n.ObjId) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
-    (perms : PagePermissions) (epoch : Nat),
+    (perms : PagePermissions) (epoch : UInt64),
     st.objects[rid]? = some (.vspaceRoot root) →
     st.asidLookup root.asid = some rid →
     root.mappings[vaddr]? = some (paddr, perms) →
-    root.mappingEpochs[vaddr]? = some epoch →
+    SeLe4n.Kernel.Architecture.leafEntryLive st rid vaddr epoch = true →
     st.mappingRecordedAt root.asid vaddr paddr perms epoch
 
 /-- **No thread's space slot records a mapping**: every capability a thread's
@@ -112,9 +113,18 @@ under a mapping epoch is witnessed by a slot's capability
 (`threadSlotsRecordNoMapping`): the second is what keeps the first through the
 space set, which overwrites a thread's slot.  The final delete of a frame's last
 capability removes the mapping that capability records, so on a state this
-holds in, no mapping a capability made outlives the frame's retire. -/
+holds in, no mapping a capability made outlives the frame's retire.
+
+WS-SX words row: the record's epoch is read off the page's leaf entry
+(`Architecture.leafEntryLive`), so two facts about the page tables come with it:
+every slot names a table recorded as installed there
+(`Architecture.tableRefsRecorded`), so one leaf write reaches one root's entry,
+and every table installed nowhere is clear (`Architecture.clearTablesInvalid`,
+seL4's unmapped tables are empty), so installing one makes no entry live. -/
 def liveMappingsRecorded (st : SystemState) : Prop :=
-  st.liveMappingsWitnessed ∧ st.threadSlotsRecordNoMapping
+  st.liveMappingsWitnessed ∧ st.threadSlotsRecordNoMapping ∧
+    SeLe4n.Kernel.Architecture.tableRefsRecorded st ∧
+    SeLe4n.Kernel.Architecture.clearTablesInvalid st
 
 /-- **Every capability a thread's space slot holds after a step was that slot's
 before it, or records no mapping.**  What a step that keeps no thread slot's
@@ -188,25 +198,24 @@ theorem threadSlotsDrawnFrom.of_agreeOffLinks {st st' : SystemState}
       exact ⟨t, h1, by rw [← TCB.spaceSlotCap_withoutLinks, ← hw, TCB.spaceSlotCap_withoutLinks]; exact hC⟩
 
 /-- **Every root after a step was a root before it with no more mappings**: the
-same ASID, and no address mapped to a new entry or given a new epoch.  The
+same ASID, no address mapped to a new entry, and every leaf entry still valid
+holding the words it held (`Architecture.leafWordsFall`).  The
 mapping half of `vspaceRootsShrink`. -/
 def mappingRootsShrink (st st' : SystemState) : Prop :=
   ∀ (rid : SeLe4n.ObjId) (r' : VSpaceRoot), st'.objects[rid]? = some (.vspaceRoot r') →
     ∃ r : VSpaceRoot, st.objects[rid]? = some (.vspaceRoot r) ∧ r'.asid = r.asid ∧
       (∀ (v : SeLe4n.VAddr) (e : SeLe4n.PAddr × PagePermissions),
         r'.mappings[v]? = some e → r.mappings[v]? = some e) ∧
-      (∀ (v : SeLe4n.VAddr) (n : Nat), r'.mappingEpochs[v]? = some n →
-        r.mappingEpochs[v]? = some n)
+      SeLe4n.Kernel.Architecture.leafWordsFall st st' rid
 
 theorem mappingRootsShrink.refl (st : SystemState) : mappingRootsShrink st st :=
-  fun _ r' h => ⟨r', h, rfl, fun _ _ hm => hm, fun _ _ he => he⟩
+  fun rid r' h => ⟨r', h, rfl, fun _ _ hm => hm, .refl st rid⟩
 
 theorem mappingRootsShrink.trans {s1 s2 s3 : SystemState} (hFirst : mappingRootsShrink s1 s2)
     (hSecond : mappingRootsShrink s2 s3) : mappingRootsShrink s1 s3 := fun rid r3 h3 => by
   obtain ⟨r2, h2, ha2, hm2, he2⟩ := hSecond rid r3 h3
   obtain ⟨r1, h1, ha1, hm1, he1⟩ := hFirst rid r2 h2
-  exact ⟨r1, h1, ha2.trans ha1, fun v e hv => hm1 v e (hm2 v e hv),
-    fun v n hv => he1 v n (he2 v n hv)⟩
+  exact ⟨r1, h1, ha2.trans ha1, fun v e hv => hm1 v e (hm2 v e hv), he1.trans he2⟩
 
 /-- **A step that binds no ASID its pre-state did not bind** (seL4's ASID
 table written only by `ASIDPool_Assign` and cleared by `deleteASID` and
@@ -254,7 +263,7 @@ records after it, to a frame with the same base whose mode admits the same
 rights. -/
 def mappingRecordsKept (st st' : SystemState) : Prop :=
   ∀ (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions)
-    (epoch : Nat),
+    (epoch : UInt64),
     st.mappingRecordedAt asid vaddr paddr perms epoch →
       st'.mappingRecordedAt asid vaddr paddr perms epoch
 
@@ -273,15 +282,21 @@ theorem liveMappingsWitnessed.of_shrink {st st' : SystemState} (hS : mappingRoot
   intro rid r' v p perms e hR hB hM hE
   obtain ⟨r, hr, ha, hm, he⟩ := hS rid r' hR
   rw [ha] at hB ⊢
-  exact hK _ _ _ _ _ (h rid r v p perms e hr (hL _ _ hB).1 (hm v _ hM) (he v e hE))
+  exact hK _ _ _ _ _ (h rid r v p perms e hr (hL _ _ hB).1 (hm v _ hM)
+    (SeLe4n.Kernel.Architecture.leafEntryLive_of_fall he hE))
 
-/-- **A step whose roots only shrink, which keeps every record and draws every
-thread slot from the pre-state, keeps the mappings recorded.** -/
+/-- **A step whose roots only shrink, which keeps every record, draws every
+thread slot from the pre-state and keeps every table named by one slot, keeps
+the mappings recorded.** -/
 theorem liveMappingsRecorded.of_shrink {st st' : SystemState} (hS : mappingRootsShrink st st')
     (hK : mappingRecordsKept st st') (hT : threadSlotsDrawnFrom st st')
     (hL : asidBindingsSub st st')
+    (hR : SeLe4n.Kernel.Architecture.tableRefsRecorded st →
+      SeLe4n.Kernel.Architecture.tableRefsRecorded st')
+    (hC : SeLe4n.Kernel.Architecture.clearTablesInvalid st →
+      SeLe4n.Kernel.Architecture.clearTablesInvalid st')
     (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded :=
-  ⟨h.1.of_shrink hS hK hL, h.2.of_drawnFrom hT⟩
+  ⟨h.1.of_shrink hS hK hL, h.2.1.of_drawnFrom hT, hR h.2.2.1, hC h.2.2.2⟩
 
 /-- **A slot read and a frame read kept forward keep every record**: a step under
 which every slot's capability that records a mapping is still held by some slot,
@@ -311,37 +326,82 @@ theorem liveMappingsRecorded.of_objects_eq {st st' : SystemState} (hO : st'.obje
     (hL : asidBindingsSub st st') (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
   have hC : ∀ r, st'.slotCapAt r = st.slotCapAt r := fun r => by
     rw [slotCapAt_eq_bind, slotCapAt_eq_bind, hO]
-  refine ⟨fun rid root v p perms e hR hB hM hE => ?_, fun tid t s cap hT hc => ?_⟩
-  · rw [hO] at hR
-    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root v p perms e hR (hL _ _ hB).1 hM hE
+  have hF := SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall
+    (SeLe4n.Kernel.Architecture.objectsFall_of_objects (st := st) (st' := st')
+      fun id o ho => by rw [← hO]; exact ho)
+  refine ⟨fun rid root v p perms e hR hB hM hE => ?_, fun tid t s cap hT hc => ?_,
+    fun rootId root s hr hs => ?_, fun id t ht hn => ?_⟩
+  · have hE0 := SeLe4n.Kernel.Architecture.leafEntryLive_of_fall (hF rid) hE
+    rw [hO] at hR
+    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root v p perms e hR (hL _ _ hB).1 hM hE0
     exact ⟨r, cap, fid, f, (hC r).trans hc, ht, hO ▸ hf, hb, hq, hm⟩
-  · rw [hO] at hT; exact h.2 tid t s cap hT hc
+  · rw [hO] at hT; exact h.2.1 tid t s cap hT hc
+  · rw [hO] at hr ⊢; exact h.2.2.1 rootId root s hr hs
+  · rw [hO] at ht; exact h.2.2.2 id t ht hn
+
+/-- **A write of slot holders alone only falls**: every key holds what it held,
+or an object holding no mapping facts before and after, so no root and no page
+table moves. -/
+theorem objectsFall_of_slotWriteObjects {st st' : SystemState}
+    (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
+      ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
+        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none)) :
+    SeLe4n.Kernel.Architecture.objectsFall st st' := by
+  refine SeLe4n.Kernel.Architecture.objectsFall_of_each fun k => ?_
+  rcases hObj k with e | ⟨pre, post, -, hq, -, hv⟩
+  · exact .inl e
+  · refine .inr ⟨fun r hr => ?_, fun t ht => ?_⟩
+    · rw [hr] at hq; cases hq; simp [KernelObject.mappingView] at hv
+    · rw [ht] at hq; cases hq; simp [KernelObject.mappingView] at hv
+
+/-- **A write of slot holders alone keeps every table named by one slot.** -/
+theorem tableRefsRecorded_of_slotWriteObjects {st st' : SystemState}
+    (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
+      ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
+        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none))
+    (h : SeLe4n.Kernel.Architecture.tableRefsRecorded st) :
+    SeLe4n.Kernel.Architecture.tableRefsRecorded st' := by
+  refine SeLe4n.Kernel.Architecture.tableRefsRecorded_of_views h (fun id r' hr => ?_)
+    (fun id pt hp => ?_)
+  · rcases hObj id with e | ⟨pre, post, -, hq, -, hv⟩
+    · exact ⟨r', e ▸ hr, fun _ hs => hs⟩
+    · rw [hr] at hq; cases hq; simp [KernelObject.mappingView] at hv
+  · rcases hObj id with e | ⟨pre, post, hp', -, hv, -⟩
+    · exact ⟨pt, e.trans hp, rfl⟩
+    · rw [hp] at hp'; cases hp'; simp [KernelObject.mappingView] at hv
 
 /-- **A write of slot holders alone, keeping every record**: every key holds
 what it held, or an object holding no mapping facts before and after (no root,
-no frame: `KernelObject.mappingView` empty), and every capability recording a
-mapping is still held by some slot with its target and record, and every thread
-slot's capability was that slot's before, or records nothing.  What a
-capability write is: the CNode or thread it writes holds slots, not mappings. -/
+no frame, no page table: `KernelObject.mappingView` empty), and every capability
+recording a mapping is still held by some slot with its target and record, and
+every thread slot's capability was that slot's before, or records nothing.
+What a capability write is: the CNode or thread it writes holds slots, not
+mappings. -/
 theorem liveMappingsRecorded.of_slotWrite {st st' : SystemState}
     (hObj : ∀ k : SeLe4n.ObjId, st'.objects[k]? = st.objects[k]? ∨
       ∃ pre post : KernelObject, st.objects[k]? = some pre ∧ st'.objects[k]? = some post ∧
-        pre.mappingView = (none, none) ∧ post.mappingView = (none, none))
+        pre.mappingView = (none, none, none) ∧ post.mappingView = (none, none, none))
     (hSlot : ∀ (r : SlotRef) (cap : Capability), st.slotCapAt r = some cap → cap.mapped = true →
       ∃ (r' : SlotRef) (cap' : Capability), st'.slotCapAt r' = some cap' ∧
         cap'.target = cap.target ∧ cap'.mapping = cap.mapping)
     (hThreads : threadSlotsDrawnFrom st st') (hL : asidBindingsSub st st')
-    (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded :=
-  liveMappingsRecorded.of_shrink
+    (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
+  have hFall := SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall
+    (objectsFall_of_slotWriteObjects hObj)
+  refine liveMappingsRecorded.of_shrink
     (fun rid r' hR => by
       rcases hObj rid with e | ⟨pre, post, -, hq, -, hv⟩
-      · exact ⟨r', e ▸ hR, rfl, fun _ _ h => h, fun _ _ h => h⟩
-      · rw [hR] at hq; cases hq; cases hv)
+      · exact ⟨r', e ▸ hR, rfl, fun _ _ h => h, hFall rid⟩
+      · rw [hR] at hq; cases hq; simp [KernelObject.mappingView] at hv)
     (mappingRecordsKept.of_fwd hSlot fun fid f hf => by
       rcases hObj fid with e | ⟨pre, post, hp, -, hv, -⟩
       · exact ⟨f, e.trans hf, rfl, FrameObject.modeLe_refl _⟩
-      · rw [hf] at hp; cases hp; cases hv)
-    hThreads hL h
+      · rw [hf] at hp; cases hp; simp [KernelObject.mappingView] at hv)
+    hThreads hL (tableRefsRecorded_of_slotWriteObjects hObj)
+    (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC fun id t' ht' => by
+      rcases hObj id with e | ⟨pre, post, -, hq, -, hv⟩
+      · rw [← e]; exact ht'
+      · rw [ht'] at hq; cases hq; simp [KernelObject.mappingView] at hv) h
 
 /-- **A write of derivation links alone keeps the mappings recorded**: it
 rewrites CNodes and threads in their link words only, so every slot reads as
@@ -364,11 +424,11 @@ capability targets.  What a step that overwrites or destroys the slot's record
 reads: the record it loses witnessed nothing. -/
 def slotWitnessesNoMapping (st : SystemState) (s : SlotRef) : Prop :=
   ∀ (cap : Capability) (fid : SeLe4n.ObjId) (f : FrameObject) (rid : SeLe4n.ObjId)
-    (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (perms : PagePermissions) (epoch : Nat),
+    (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (perms : PagePermissions) (epoch : UInt64),
     st.slotCapAt s = some cap → cap.target = .object fid → st.objects[fid]? = some (.frame f) →
     st.objects[rid]? = some (.vspaceRoot root) → st.asidLookup root.asid = some rid →
     root.mappings[vaddr]? = some (f.base, perms) →
-    root.mappingEpochs[vaddr]? = some epoch →
+    SeLe4n.Kernel.Architecture.leafEntryLive st rid vaddr epoch = true →
     cap.mapping ≠ some { asid := root.asid, vaddr := vaddr, epoch := epoch }
 
 /-- **A write of derivation links alone draws every thread slot from the
@@ -396,14 +456,16 @@ held before the step witnessed no live mapping, and every thread slot's
 capability was that slot's before, or records nothing. -/
 theorem liveMappingsRecorded.of_step {st st' : SystemState} (s : SlotRef)
     (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
-    (newPerms : PagePermissions) (epoch : Nat)
+    (newPerms : PagePermissions) (epoch : UInt64)
     (hRoots : ∀ (rid : SeLe4n.ObjId) (r' : VSpaceRoot) (v : SeLe4n.VAddr) (p : SeLe4n.PAddr)
-      (perms : PagePermissions) (e : Nat), st'.objects[rid]? = some (.vspaceRoot r') →
+      (perms : PagePermissions) (e : UInt64), st'.objects[rid]? = some (.vspaceRoot r') →
       st'.asidLookup r'.asid = some rid →
-      r'.mappings[v]? = some (p, perms) → r'.mappingEpochs[v]? = some e →
+      r'.mappings[v]? = some (p, perms) →
+      SeLe4n.Kernel.Architecture.leafEntryLive st' rid v e = true →
       (r'.asid = asid ∧ v = vaddr ∧ p = paddr ∧ perms = newPerms ∧ e = epoch) ∨
       ∃ r : VSpaceRoot, st.objects[rid]? = some (.vspaceRoot r) ∧ r.asid = r'.asid ∧
-        r.mappings[v]? = some (p, perms) ∧ r.mappingEpochs[v]? = some e)
+        r.mappings[v]? = some (p, perms) ∧
+        SeLe4n.Kernel.Architecture.leafEntryLive st rid v e = true)
     (hNew : st'.mappingRecordedAt asid vaddr paddr newPerms epoch)
     (hSlots : ∀ (r : SlotRef) (cap : Capability), r ≠ s → st.slotCapAt r = some cap →
       st'.slotCapAt r = some cap)
@@ -412,8 +474,13 @@ theorem liveMappingsRecorded.of_step {st st' : SystemState} (s : SlotRef)
         f.modeLe f')
     (hS : st.slotWitnessesNoMapping s) (hThreads : threadSlotsDrawnFrom st st')
     (hL : asidBindingsSub st st')
+    (hTR : SeLe4n.Kernel.Architecture.tableRefsRecorded st →
+      SeLe4n.Kernel.Architecture.tableRefsRecorded st')
+    (hC : SeLe4n.Kernel.Architecture.clearTablesInvalid st →
+      SeLe4n.Kernel.Architecture.clearTablesInvalid st')
     (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
-  refine ⟨fun rid r' v p perms e hR hB hM hE => ?_, h.2.of_drawnFrom hThreads⟩
+  refine ⟨fun rid r' v p perms e hR hB hM hE => ?_, h.2.1.of_drawnFrom hThreads, hTR h.2.2.1,
+    hC h.2.2.2⟩
   rcases hRoots rid r' v p perms e hR hB hM hE with ⟨ha, hv, hp, hq, he⟩ | ⟨r, hr, ha, hm, hep⟩
   · subst ha hv hp hq he; exact hNew
   · have hB0 : st.asidLookup r.asid = some rid := by rw [ha]; exact (hL _ _ hB).1
@@ -447,9 +514,27 @@ private theorem root_of_kind_view {pre : KernelObject} {r' : VSpaceRoot}
     (hT : (KernelObject.vspaceRoot r').objectType = pre.objectType)
     (hV : (KernelObject.vspaceRoot r').mappingView = pre.mappingView) :
     ∃ r, pre = .vspaceRoot r ∧ r'.asid = r.asid ∧ r'.mappings = r.mappings ∧
-      r'.mappingEpochs = r.mappingEpochs := by
+      r'.mappingEpochs = r.mappingEpochs ∧ r'.tables = r.tables := by
   cases pre <;> simp [KernelObject.objectType, KernelObject.mappingView] at hT hV ⊢
-  exact ⟨hV.1, hV.2.1, hV.2.2.1⟩
+  exact ⟨hV.1, hV.2.1, hV.2.2.1, hV.2.2.2⟩
+
+/-- A post-state object of a table's kind, holding a table's mapping facts, is a
+table with that install record and those entries. -/
+private theorem table_of_kind_view {pre : KernelObject} {t' : PageTableObject}
+    (hT : (KernelObject.pageTable t').objectType = pre.objectType)
+    (hV : (KernelObject.pageTable t').mappingView = pre.mappingView) :
+    ∃ t, pre = .pageTable t ∧ t'.installedIn = t.installedIn ∧ t'.entries = t.entries := by
+  cases pre <;> simp [KernelObject.objectType, KernelObject.mappingView] at hT hV ⊢
+  exact hV
+
+/-- A post-state object holding a table's kind and mapping facts is a table
+with its install record and entries. -/
+private theorem table_of_kind_view_fwd {post : KernelObject} {t : PageTableObject}
+    (hT : post.objectType = (KernelObject.pageTable t).objectType)
+    (hV : post.mappingView = (KernelObject.pageTable t).mappingView) :
+    ∃ t', post = .pageTable t' ∧ t'.installedIn = t.installedIn ∧ t'.entries = t.entries := by
+  cases post <;> simp [KernelObject.objectType, KernelObject.mappingView] at hT hV ⊢
+  exact hV
 
 /-- **A write that keeps every object's mapping facts**: at every key the store
 is unchanged, or holds an object of the same kind, not a CNode, with the same
@@ -532,14 +617,32 @@ root's ASID, translations and epochs and every frame's base. -/
 theorem SystemState.liveMappingsRecorded.of_mappingFactsKept {st st' : SystemState}
     (hK : st.mappingFactsKept st') (hL : st.asidBindingsSub st') (h : st.liveMappingsRecorded) :
     st'.liveMappingsRecorded := by
+  have hFall : SeLe4n.Kernel.Architecture.objectsFall st st' := by
+    refine ⟨fun rid r' hR => ?_, fun id t' hT => ?_⟩
+    · rcases hK rid with e | ⟨pre, post, hp, hq, ht, -, -, hm⟩
+      · exact ⟨r', e ▸ hR, SeLe4n.Kernel.Architecture.tablesFall.refl r'⟩
+      · rw [hR] at hq; cases hq
+        obtain ⟨r, rfl, -, -, -, hT⟩ := root_of_kind_view ht hm
+        exact ⟨r, hp, SeLe4n.Kernel.Architecture.tablesFall_of_eq hT⟩
+    · rcases hK id with e | ⟨pre, post, hp, hq, ht, -, -, hm⟩
+      · exact ⟨t', e ▸ hT, SeLe4n.Kernel.Architecture.entriesFall.refl _⟩
+      · rw [hT] at hq; cases hq
+        obtain ⟨t, rfl, -, hE⟩ := table_of_kind_view ht hm
+        exact ⟨t, hp, hE ▸ SeLe4n.Kernel.Architecture.entriesFall.refl _⟩
   refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hR => ?_)
     (SystemState.mappingRecordsKept.of_fwd (fun r cap hc _ => ?_) (fun fid f hf => ?_))
-    (SystemState.threadSlotsDrawnFrom.of_tcbSlots fun k => ?_) hL h
+    (SystemState.threadSlotsDrawnFrom.of_tcbSlots fun k => ?_) hL
+    (fun hT => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_views hT
+      (fun id r' hr => ?_) (fun id pt hp => ?_))
+    (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_detachedKept hC
+      fun id t' ht' hn => ?_) h
   · rcases hK rid with e | ⟨pre, post, hp, hq, ht, -, -, hm⟩
-    · exact ⟨r', e ▸ hR, rfl, fun _ _ h => h, fun _ _ h => h⟩
+    · exact ⟨r', e ▸ hR, rfl, fun _ _ h => h,
+        SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
     · rw [hR] at hq; cases hq
-      obtain ⟨r, rfl, ha, hmp, hep⟩ := root_of_kind_view ht hm
-      exact ⟨r, hp, ha, fun v e h => hmp ▸ h, fun v n h => hep ▸ h⟩
+      obtain ⟨r, rfl, ha, hmp, -, -⟩ := root_of_kind_view ht hm
+      exact ⟨r, hp, ha, fun v e h => hmp ▸ h,
+        SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
   · rw [SystemState.slotCapAt_eq_bind] at hc
     cases ho : st.objects[r.cnode]? with
     | none => rw [ho] at hc; cases hc
@@ -563,6 +666,21 @@ theorem SystemState.liveMappingsRecorded.of_mappingFactsKept {st st' : SystemSta
   · rcases hK k with e | ⟨pre, post, hp, hq, -, -, hs, -⟩
     · rw [e]
     · rw [hp, hq]; exact hs
+  · rcases hK id with e | ⟨pre, post, hp, hq, ht, -, -, hm⟩
+    · exact ⟨r', e ▸ hr, fun _ hs => hs⟩
+    · rw [hr] at hq; cases hq
+      obtain ⟨r, rfl, -, -, -, hT⟩ := root_of_kind_view ht hm
+      exact ⟨r, hp, fun _ hs => hT ▸ hs⟩
+  · rcases hK id with e | ⟨pre, post, hp', hq, ht, -, -, hm⟩
+    · exact ⟨pt, e.trans hp, rfl⟩
+    · rw [hp] at hp'; cases hp'
+      obtain ⟨t', rfl, hI, -⟩ := table_of_kind_view_fwd ht hm
+      exact ⟨t', hq, hI⟩
+  · rcases hK id with e | ⟨pre, post, hp, hq, ht, -, -, hm⟩
+    · exact ⟨t', e ▸ ht', hn, rfl⟩
+    · rw [ht'] at hq; cases hq
+      obtain ⟨t, rfl, hI, hE⟩ := table_of_kind_view ht hm
+      exact ⟨t, hp, hI ▸ hn, hE.symm⟩
 
 /-- **A kind-preserving write keeps the mappings recorded**
 (`kindPreservingWrite.mappingFactsKept`).  Every IPC and scheduler step is one. -/
@@ -573,29 +691,57 @@ theorem SystemState.liveMappingsRecorded.of_kindPreservingWrite {st st' : System
     (.of_pools_eq hK.ghosts.asidPools (hK.ghosts.asidPoolView hI)) h
 
 /-- **An object stored at a key no object held keeps the mappings recorded**,
-when it is no address space holding a mapping epoch and no thread whose space
+when it is no address space holding a table slot and no thread whose space
 slot records a mapping: every other key keeps its object, so every slot that
 recorded a mapping keeps its capability and every frame it names stays (neither
-is at the fresh key), and the new object adds no live mapping and no thread
-slot's record.  What a carve's store of its child is. -/
+is at the fresh key), every table a root's slot names was an object before
+(`Architecture.tableRefsRecorded`) and so is not the new one, and the new
+object adds no live mapping, no slot and no thread slot's record.  What a
+carve's store of its child is. -/
 theorem SystemState.liveMappingsRecorded.of_freshObject {st st' : SystemState} {k : SeLe4n.ObjId}
     {obj : KernelObject} (hFresh : st.objects[k]? = none) (hK : st'.objects[k]? = some obj)
     (hNe : ∀ j, j ≠ k → st'.objects[j]? = st.objects[j]?)
-    (hNoEpoch : ∀ root, obj = .vspaceRoot root → ∀ (v : SeLe4n.VAddr) (e : Nat),
-      root.mappingEpochs[v]? = some e → False)
+    (hNoSlot : ∀ root, obj = .vspaceRoot root → root.tables = [])
     (hNoRecord : ∀ t, obj = .tcb t → ∀ (s : SeLe4n.Slot) (cap : Capability),
       t.spaceSlotCap s = some cap → cap.mapping = none)
+    (hClear : ∀ t, obj = .pageTable t → t.installedIn = none → ∀ j, t.entries.entryIs j 0 0)
     (hL : st.asidBindingsSub st')
     (h : st.liveMappingsRecorded) : st'.liveMappingsRecorded := by
-  refine ⟨fun rid root v p perms e hR hB hM hE => ?_, fun tid t s cap hT hc => ?_⟩
+  have hTR := h.2.2.1
+  have hNeK : ∀ (rid : SeLe4n.ObjId) (r : VSpaceRoot) (s : PageTableSlot),
+      st.objects[rid]? = some (.vspaceRoot r) → s ∈ r.tables → s.table ≠ k :=
+    fun rid r s hr hs hx => by
+      obtain ⟨pt, hpt, -⟩ := hTR rid r s hr hs
+      rw [hx, hFresh] at hpt; cases hpt
+  refine ⟨fun rid root v p perms e hR hB hM hE => ?_, fun tid t s cap hT hc => ?_,
+    fun rootId root s hr hs => ?_, fun id t ht hn => ?_⟩
   rotate_left
   · by_cases hr : tid = k
     · subst hr; rw [hK] at hT; cases hT; exact hNoRecord t rfl s cap hc
-    · rw [hNe tid hr] at hT; exact h.2 tid t s cap hT hc
+    · rw [hNe tid hr] at hT; exact h.2.1 tid t s cap hT hc
+  · by_cases hr0 : rootId = k
+    · subst hr0; rw [hK] at hr; cases hr; rw [hNoSlot root rfl] at hs; cases hs
+    · rw [hNe rootId hr0] at hr
+      obtain ⟨pt, hpt, hi⟩ := hTR rootId root s hr hs
+      exact ⟨pt, by rw [hNe _ (hNeK rootId root s hr hs)]; exact hpt, hi⟩
+  · by_cases hr0 : id = k
+    · subst hr0; rw [hK] at ht; cases ht; exact hClear t rfl hn
+    · rw [hNe id hr0] at ht; exact h.2.2.2 id t ht hn
   by_cases hr : rid = k
-  · subst hr; rw [hK] at hR; cases hR; exact absurd hE (fun hE => hNoEpoch root rfl v e hE)
-  · rw [hNe rid hr] at hR
-    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root v p perms e hR (hL _ _ hB).1 hM hE
+  · subst hr; rw [hK] at hR; cases hR
+    rw [SeLe4n.Kernel.Architecture.leafEntryLive_of_no_tables hK (hNoSlot root rfl)] at hE
+    cases hE
+  · have hF : SeLe4n.Kernel.Architecture.leafWordsFall st st' rid :=
+      SeLe4n.Kernel.Architecture.leafWordsFall_of_slotTables
+        (fun r' hr' => ⟨r', by rw [← hNe rid hr]; exact hr',
+          SeLe4n.Kernel.Architecture.tablesFall.refl r'⟩)
+        (fun r' s t' hr' hs _ ht' => ⟨t', by
+          rw [hNe rid hr] at hr'
+          rw [← hNe _ (hNeK rid r' s hr' hs)]; exact ht',
+          SeLe4n.Kernel.Architecture.entriesFall.refl _⟩)
+    rw [hNe rid hr] at hR
+    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root v p perms e hR (hL _ _ hB).1 hM
+      (SeLe4n.Kernel.Architecture.leafEntryLive_of_fall hF hE)
     have hcK : r.cnode ≠ k := by
       intro hx; rw [SystemState.slotCapAt_eq_bind, hx, hFresh] at hc; cases hc
     have hfK : fid ≠ k := by intro hx; rw [hx, hFresh] at hf; cases hf
@@ -603,35 +749,44 @@ theorem SystemState.liveMappingsRecorded.of_freshObject {st st' : SystemState} {
     rw [SystemState.slotCapAt_eq_bind, hNe r.cnode hcK, ← SystemState.slotCapAt_eq_bind]
     exact hc
 
-/-- **A state in which no root holds a mapping epoch, and no thread slot a
-record, records every mapping**, the first vacuously: no mapping was made by a
-capability.  What the boot leaves, every root's epoch table vacant
-(`RHTable.vacant`) and every thread slot's capability passing
+/-- **A state in which no root has a live leaf entry or every root maps
+nothing, no thread slot holds a record, and every table is named by one slot,
+records every mapping**, the first vacuously: no mapping was made by a
+capability.  What the boot leaves: the boot's own leaves carry epoch `0`
+(`Architecture.leafEntryLive` reads no record there), a configured root maps
+nothing (`bootSafeUserVSpaceRoot`), and every thread slot's capability passes
 `bootSafeCapCheck`. -/
-theorem SystemState.liveMappingsRecorded_of_epochsVacant {st : SystemState}
+theorem SystemState.liveMappingsRecorded_of_noLiveLeaves {st : SystemState}
     (h : ∀ (rid : SeLe4n.ObjId) (root : VSpaceRoot), st.objects[rid]? = some (.vspaceRoot root) →
-      root.mappingEpochs.vacant = true)
-    (hThreads : st.threadSlotsRecordNoMapping) :
+      (∀ (v : SeLe4n.VAddr) (e : UInt64),
+        SeLe4n.Kernel.Architecture.leafEntryLive st rid v e = false) ∨
+        ∀ v : SeLe4n.VAddr, root.mappings[v]? = none)
+    (hThreads : st.threadSlotsRecordNoMapping)
+    (hTR : SeLe4n.Kernel.Architecture.tableRefsRecorded st)
+    (hC : SeLe4n.Kernel.Architecture.clearTablesInvalid st) :
     st.liveMappingsRecorded := by
-  refine ⟨fun rid root v p perms e hR _ _ hE => ?_, hThreads⟩
-  have hV := h rid root hR
-  have hK := RHTable.vacant_invExtK _ hV
-  have hSize : root.mappingEpochs.size = 0 := by
-    unfold RHTable.vacant at hV
-    simp only [Bool.and_eq_true, beq_iff_eq] at hV
-    exact hV.1.2
-  rw [RHTable_getElem?_eq_get?, RHTable.get?_none_of_size_zero _ hK.1 hSize] at hE
-  cases hE
+  refine ⟨fun rid root v p perms e hR _ hM hE => ?_, hThreads, hTR, hC⟩
+  rcases h rid root hR with hV | hN
+  · rw [hV v e] at hE
+    cases hE
+  · rw [hN v] at hM
+    cases hM
 
 /-- The empty state records every mapping: it holds no root and no thread. -/
 theorem SystemState.default_liveMappingsRecorded : (default : SystemState).liveMappingsRecorded :=
-  SystemState.liveMappingsRecorded_of_epochsVacant
+  SystemState.liveMappingsRecorded_of_noLiveLeaves
     (fun rid root h => by
       rw [SystemState.default_objects_getElem? rid] at h
       cases h)
-    fun tid t s cap h => by
+    (fun tid t s cap h => by
       rw [SystemState.default_objects_getElem? tid] at h
-      cases h
+      cases h)
+    (fun rid root s h => by
+      rw [SystemState.default_objects_getElem? rid] at h
+      cases h)
+    (fun id t h => by
+      rw [SystemState.default_objects_getElem? id] at h
+      cases h)
 
 /-- **WS-SX SX43 (D72): distinct frames own distinct pages** — no two frame
 objects have the same base.  The premise the page form of per-frame W^X reads
@@ -650,9 +805,10 @@ an epoch is recorded on a capability to a frame owning the page, whose mode
 admits the mapping's rights. -/
 theorem SystemState.liveMappingsRecorded.frameAdmits {st : SystemState}
     (h : st.liveMappingsRecorded) {rid : SeLe4n.ObjId} {root : VSpaceRoot} {v : SeLe4n.VAddr}
-    {p : SeLe4n.PAddr} {q : PagePermissions} {e : Nat}
+    {p : SeLe4n.PAddr} {q : PagePermissions} {e : UInt64}
     (hR : st.objects[rid]? = some (.vspaceRoot root)) (hB : st.asidLookup root.asid = some rid)
-    (hM : root.mappings[v]? = some (p, q)) (hE : root.mappingEpochs[v]? = some e) :
+    (hM : root.mappings[v]? = some (p, q))
+    (hE : SeLe4n.Kernel.Architecture.leafEntryLive st rid v e = true) :
     ∃ (fid : SeLe4n.ObjId) (f : FrameObject),
       st.objects[fid]? = some (.frame f) ∧ f.base = p ∧ f.modeAdmits q := by
   obtain ⟨-, -, fid, f, -, -, hf, hb, hq, -⟩ := h.1 rid root v p q e hR hB hM hE
@@ -665,11 +821,13 @@ capabilities to two different frames owning that page.  The mode admitting the
 writable one admits no executable one (`FrameObject.modeAdmits_not_execute_of_write`). -/
 theorem SystemState.liveMappingsRecorded.writable_executable_distinctFrames {st : SystemState}
     (h : st.liveMappingsRecorded) {rid₁ rid₂ : SeLe4n.ObjId} {r₁ r₂ : VSpaceRoot}
-    {v₁ v₂ : SeLe4n.VAddr} {p : SeLe4n.PAddr} {q₁ q₂ : PagePermissions} {e₁ e₂ : Nat}
+    {v₁ v₂ : SeLe4n.VAddr} {p : SeLe4n.PAddr} {q₁ q₂ : PagePermissions} {e₁ e₂ : UInt64}
     (hR₁ : st.objects[rid₁]? = some (.vspaceRoot r₁)) (hB₁ : st.asidLookup r₁.asid = some rid₁)
-    (hM₁ : r₁.mappings[v₁]? = some (p, q₁)) (hE₁ : r₁.mappingEpochs[v₁]? = some e₁)
+    (hM₁ : r₁.mappings[v₁]? = some (p, q₁)) 
+    (hE₁ : SeLe4n.Kernel.Architecture.leafEntryLive st rid₁ v₁ e₁ = true)
     (hR₂ : st.objects[rid₂]? = some (.vspaceRoot r₂)) (hB₂ : st.asidLookup r₂.asid = some rid₂)
-    (hM₂ : r₂.mappings[v₂]? = some (p, q₂)) (hE₂ : r₂.mappingEpochs[v₂]? = some e₂)
+    (hM₂ : r₂.mappings[v₂]? = some (p, q₂)) 
+    (hE₂ : SeLe4n.Kernel.Architecture.leafEntryLive st rid₂ v₂ e₂ = true)
     (hW : q₁.write = true) (hX : q₂.execute = true) :
     ∃ (fid₁ fid₂ : SeLe4n.ObjId) (f₁ f₂ : FrameObject),
       st.objects[fid₁]? = some (.frame f₁) ∧ st.objects[fid₂]? = some (.frame f₂) ∧
@@ -690,11 +848,13 @@ under an epoch, in one address space or across two. -/
 theorem SystemState.liveMappingsRecorded.pageWxExclusive {st : SystemState}
     (h : st.liveMappingsRecorded) (hD : st.framesOwnDistinctPages)
     {rid₁ rid₂ : SeLe4n.ObjId} {r₁ r₂ : VSpaceRoot}
-    {v₁ v₂ : SeLe4n.VAddr} {p : SeLe4n.PAddr} {q₁ q₂ : PagePermissions} {e₁ e₂ : Nat}
+    {v₁ v₂ : SeLe4n.VAddr} {p : SeLe4n.PAddr} {q₁ q₂ : PagePermissions} {e₁ e₂ : UInt64}
     (hR₁ : st.objects[rid₁]? = some (.vspaceRoot r₁)) (hB₁ : st.asidLookup r₁.asid = some rid₁)
-    (hM₁ : r₁.mappings[v₁]? = some (p, q₁)) (hE₁ : r₁.mappingEpochs[v₁]? = some e₁)
+    (hM₁ : r₁.mappings[v₁]? = some (p, q₁)) 
+    (hE₁ : SeLe4n.Kernel.Architecture.leafEntryLive st rid₁ v₁ e₁ = true)
     (hR₂ : st.objects[rid₂]? = some (.vspaceRoot r₂)) (hB₂ : st.asidLookup r₂.asid = some rid₂)
-    (hM₂ : r₂.mappings[v₂]? = some (p, q₂)) (hE₂ : r₂.mappingEpochs[v₂]? = some e₂) (hW : q₁.write = true) :
+    (hM₂ : r₂.mappings[v₂]? = some (p, q₂)) 
+    (hE₂ : SeLe4n.Kernel.Architecture.leafEntryLive st rid₂ v₂ e₂ = true) (hW : q₁.write = true) :
     q₂.execute = false := by
   cases hX : q₂.execute
   · rfl

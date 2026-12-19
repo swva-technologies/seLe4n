@@ -5578,17 +5578,17 @@ theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : I
   have hRec : ∀ w o, untypedRecordsChild (threadSlotCopied st tid slot srcCNode srcSlot rights data) w o =
       untypedRecordsChild st w o := by
     intro w o; unfold untypedRecordsChild; rw [hUt]
-  have hNamed : slotRetireTarget st tid.toObjId slot ≠ 0 →
+  have hNamed : threadSlotRetireTarget st tid.toObjId slot ≠ 0 →
       objectObservable ctx observer
-          (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) = false ∧
+          (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) = false ∧
         (∀ w, untypedRecordsChild st w
-            (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) = true →
+            (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) = true →
           objectObservable ctx observer w = false) ∧
         ∀ y, untypedRecordsChild st
-            (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) y = true →
+            (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) y = true →
           objectObservable ctx observer y = false := by
     intro h0
-    obtain ⟨c, hc, hn, -⟩ := slotRetireTarget_names h0
+    obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0
     exact hHid c _ hc hn
   unfold threadSlotSet
   dsimp only
@@ -5598,7 +5598,7 @@ theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : I
     (fun h0 y hy => (hNamed h0).2.2 y (by rw [← hRec]; exact hy))
     (idPoolsLabelled_of_idPools_eq hLabelled (threadSlotCopied_idPools _ _ _ _ _ _ _))
     (fun h0 => by
-      obtain ⟨c, hc, hn, -⟩ := slotRetireTarget_names h0
+      obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0
       exact (hRoot c _ hc hn).of_root_back
         (fun r hr => threadSlotCopied_vspaceRoot_back hObjInv hT slot srcCNode srcSlot rights data hr)
         (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data))]
@@ -5679,18 +5679,18 @@ theorem threadSlotSet_keepsHidden (ctx : LabelingContext) (observer : IfObserver
       (threadSlotCopied st tid slot srcCNode srcSlot rights data) a b = untypedRecordsChild st a b := by
     intro a b; unfold untypedRecordsChild; rw [hUt]
   have hSplice : ∀ a b, untypedRecordsChild (retireFinalObject ec
-      (slotRetireTarget st tid.toObjId slot)
-      (recorderFor st (slotRetireTarget st tid.toObjId slot) tid.toObjId slot)
+      (threadSlotRetireTarget st tid.toObjId slot)
+      (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot)
       (threadSlotCopied st tid slot srcCNode srcSlot rights data)) a b = true →
       untypedRecordsChild st a b = true ∨
         (objectObservable ctx observer a = false ∧ objectObservable ctx observer b = false) := by
     intro a b hr
-    by_cases h0 : slotRetireTarget st tid.toObjId slot = 0
+    by_cases h0 : threadSlotRetireTarget st tid.toObjId slot = 0
     · rw [h0, retireFinalObject_zero, hRec] at hr; exact .inl hr
     rcases retireFinalObject_untypedRecordsChild _ _ _ _ hI1 hr with hr' | ⟨ha, hb⟩
     · rw [hRec] at hr'; exact .inl hr'
     · rw [hRec] at ha hb
-      obtain ⟨c1, hc1, hn1, -⟩ := slotRetireTarget_names h0
+      obtain ⟨c1, hc1, hn1, -⟩ := threadSlotRetireTarget_names h0
       obtain ⟨-, hw1, hy1⟩ := hHidA c1 _ hc1 hn1
       exact .inr ⟨hw1 a ha, hy1 b hb⟩
   refine ⟨hob, fun w hr => ?_, fun y hr => ?_⟩

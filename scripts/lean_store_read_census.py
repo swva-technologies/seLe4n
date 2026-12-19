@@ -165,7 +165,6 @@ _TABLE_OPS = {
     "grow": "other",
     "invExt": "other",
     "invExtK": "other",
-    "vacant": "other",
     "wellFormed": "other",
     "size": "other",
     # `RHTable`'s remaining structure fields.  Projections, so they yield no

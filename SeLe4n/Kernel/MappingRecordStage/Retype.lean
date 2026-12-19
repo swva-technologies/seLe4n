@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.MappingRecordStage.Basic
 import SeLe4n.Kernel.Capability.Invariant.Preservation.Bookkeeping
+import SeLe4n.Kernel.TableEntryDetach
 
 /-! # The carve keeps the mappings recorded
 
@@ -28,17 +29,13 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Model.SystemState (MappingStage)
 
-/-- **A carved object holds no mapping epoch**: only a carved address space is
-a root, and it is carved with an empty epoch table. -/
-theorem CarveRequest.object_noMappingEpoch (untypedId childId : SeLe4n.ObjId)
+/-- **A carved address space holds no table slot**: only a carved address
+space is a root, and it is carved with no table installed beneath it. -/
+theorem CarveRequest.object_rootNoTables (untypedId childId : SeLe4n.ObjId)
     (ut : UntypedObject) (idx : Nat) (req : CarveRequest) :
-    ∀ root, req.object untypedId childId ut idx = .vspaceRoot root →
-      ∀ (v : SeLe4n.VAddr) (e : Nat), root.mappingEpochs[v]? = some e → False := by
-  intro root hR v e hE
-  cases req <;> simp only [CarveRequest.object] at hR <;> try cases hR
-  rw [show (untypedNextVSpaceRoot ut idx).mappingEpochs[v]? = none from
-    SeLe4n.Kernel.RobinHood.RHTable.getElem?_empty _ _ v] at hE
-  cases hE
+    ∀ root, req.object untypedId childId ut idx = .vspaceRoot root → root.tables = [] := by
+  intro root hR
+  cases req <;> simp only [CarveRequest.object] at hR <;> (try cases hR) <;> rfl
 
 /-- **A carved thread's space slots are empty** (`carvedTcb`: seL4's
 `createObject` makes a thread whose `tcbCTable` and `tcbVTable` hold null
@@ -159,8 +156,9 @@ theorem untypedRetypeObject_carveStage {src dst : CSpaceAddr} {childId : SeLe4n.
     ⟨hInvCh, fun hL =>
       hL.of_freshObject hChildNone (storeObject_objects_eq _ _ _ _ hInvUt hStCh)
         (fun j hj => storeObject_objects_ne _ _ _ _ _ hj hInvUt hStCh)
-        (CarveRequest.object_noMappingEpoch _ _ _ _ req)
+        (CarveRequest.object_rootNoTables _ _ _ _ req)
         (CarveRequest.object_threadSlotsEmpty _ _ _ _ req)
+        (fun _ ht _ => (CarveRequest.object_pageTable_clear ht).2)
         (asidBindingsSub_of_freshStore (storeObject_asidPools hStCh)
           (storeObject_objects_eq _ _ _ _ hInvUt hStCh)
           (fun j hj => storeObject_objects_ne _ _ _ _ _ hj hInvUt hStCh)

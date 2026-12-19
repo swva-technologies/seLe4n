@@ -497,9 +497,10 @@ structure FrozenVSpaceRoot where
       forwarded verbatim by `freezeVSpaceRoot`. -/
   tables : List PageTableSlot := []
   /-- PR #904 review (`v0.36.41`): the runtime root's per-address mapping
-      epochs (`VSpaceRoot.mappingEpochs`), frozen by `freezeVSpaceRoot`. -/
-  mappingEpochs : FrozenMap SeLe4n.VAddr Nat :=
-    ⟨SeLe4n.VAddr.val, fun _ _ => SeLe4n.VAddr.ext, #[], #[], rfl, .nil⟩
+      epochs (`VSpaceRoot.mappingEpochsGhost`), forwarded by `freezeVSpaceRoot`;
+      proof-only, as the runtime root's are. -/
+  mappingEpochsGhost : SeLe4n.Erased (SeLe4n.GhostMap SeLe4n.VAddr UInt64) :=
+    SeLe4n.Erased.mk {}
 
 /-- WS-SM SM3.A audit-pass-5: manual `Repr FrozenVSpaceRoot` instance
 that elides the `mappings` field (which has no `Repr` instance via
@@ -786,9 +787,8 @@ def freezeVSpaceRoot (vs : VSpaceRoot) : FrozenVSpaceRoot :=
     tableBase := vs.tableBase
     -- WS-BP BP7.1 (`v0.36.12`): forward the intermediate tables.
     tables := vs.tables
-    -- PR #904 review (`v0.36.41`): freeze the mapping epochs.
-    mappingEpochs := freezeMap SeLe4n.VAddr.val (fun _ _ => SeLe4n.VAddr.ext)
-      vs.mappingEpochs }
+    -- PR #904 review (`v0.36.41`): forward the mapping epochs (proof-only).
+    mappingEpochsGhost := vs.mappingEpochsGhost }
 
 /-- Q5-C: Freeze an individual kernel object. CNode and VSpaceRoot get their
 embedded maps frozen; other object types pass through unchanged. -/

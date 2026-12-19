@@ -415,7 +415,7 @@ frame: the root's epoch table, the page's leaf entry, written with the epoch in
 its second word in a leaf table that carries the root's label
 (`tableLabelsFollowRoots`), and the frame's counter. -/
 theorem tagFrameMapping_preserves_projection {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : Nat}
+    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
     (hRootHigh : ∀ rootId root, Architecture.resolveAsidRoot st asid = some (rootId, root) →
       objectObservable ctx observer rootId = false)
     (hFrameHigh : objectObservable ctx observer frameId = false)
@@ -426,13 +426,13 @@ theorem tagFrameMapping_preserves_projection {asid : SeLe4n.ASID} {vaddr : SeLe4
   obtain ⟨f, rootId, root, st1, stW, hR, hRo, -, -, -, h1, hW, h2, -, hIW, -⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hObjInv h
   have hSW : Architecture.storeThenWriteEntry rootId
-      (.vspaceRoot { root with mappingEpochs := root.mappingEpochs.insert vaddr f.mapEpoch })
+      (.vspaceRoot (root.withEpochs (·.insert vaddr (f.mapEpoch + 1))))
       rootId 4 (Architecture.leafEntryIndex vaddr) (Architecture.mappingDescriptorWord root vaddr)
-      f.mapEpoch.toUInt64 st = .ok ((), stW) := by
+      (f.mapEpoch + 1) st = .ok ((), stW) := by
     unfold Architecture.storeThenWriteEntry; rw [h1]; exact hW
   exact (storeObject_preserves_projection ctx observer stW st' frameId _ hFrameHigh hIW h2).trans
     (storeThenWriteEntry_root_preserves_projection
-      (root' := { root with mappingEpochs := root.mappingEpochs.insert vaddr f.mapEpoch })
+      (root' := root.withEpochs (·.insert vaddr (f.mapEpoch + 1)))
       hObjInv hRo rfl (hRootHigh rootId root hR) hLabels hSW)
 
 /-- WS-SX SX53.3 part 3.5.4: **the `.vspaceMap` arm's map keeps every table

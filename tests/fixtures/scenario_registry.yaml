@@ -12,12 +12,12 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runMainTrace/runMainTraceFrom
     subsystem: Entry
-    description: "source cap rights before mint: { bits := 7 }"
+    description: "source cap rights before mint: { word := 7 }"
   ENT-002:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runMainTrace/runMainTraceFrom
     subsystem: Entry
-    description: "source path lookup rights: { bits := 7 }"
+    description: "source path lookup rights: { word := 7 }"
   ENT-003:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runMainTrace/runMainTraceFrom
@@ -147,7 +147,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runServiceAndStressTrace
     subsystem: Service
-    description: "deep cnode path lookup rights: { bits := 3 }"
+    description: "deep cnode path lookup rights: { word := 3 }"
   SST-024:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runServiceAndStressTrace
@@ -222,7 +222,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runLifecycleAndEndpointTrace
     subsystem: Lifecycle
-    description: "minted cap rights: { bits := 1 }"
+    description: "minted cap rights: { word := 1 }"
   CIC-001:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runCapabilityIpcTrace
