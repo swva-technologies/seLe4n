@@ -1,3 +1,52 @@
+## v0.37.171 — Machine memory is proof-only; the decode reads captured words (WS-SX SX53.3)
+
+The compiled kernel no longer reads the model's memory function. The
+no-allocation census's closure pin falls from 2 to 0 and its indirect-call pin
+from 12 to 1 (the CNode carve's `spareCellsFor`, the one row left); bignum
+5812 to 5802. The state-hold pin falls from 787 holds in 442 entries to 426 in
+292, mostly because the decode no longer threads the memory function through
+its word readers.
+
+- **Ghost memory.** `MachineState.memory` is a `GhostMemory`
+  (`GhostFn PAddr UInt8`: a total, functional relation, read through
+  `Classical.choose`). Its fields are propositions, so the compiler erases
+  them; `GhostFn.ofFn` still builds one in compiled code. `readMem`,
+  `readMemChecked`, `readUInt64`, the MMIO reads and `adapterReadMemory` are
+  `noncomputable`. Suites check refusals through the new deciders
+  `mmioReadRefusal?`, `mmioReadByteRefusal?` and `adapterReadMemoryAdmits`
+  (each proved to agree with its read), and the main trace's admitted
+  MMIO/adapter reads now print `admitted` rather than the byte read
+  (CAT-010, SST-041, SST-043, RCF-007).
+- **No miss path.** The IPC-buffer decode reads only the address/word pairs
+  the HAL captured at entry, at addresses the kernel computed. A word no pair
+  names reads as 0; nothing loads memory on demand. `ipcBufferReadMr_captured`
+  proves every decoded word is the ghost-memory word at the slot's address,
+  given the HAL contract `PairsHoldMemory` (each captured word is memory's
+  word at its address), an 8-byte-aligned IPC buffer and capture covering the
+  overflow runs. The contract is a theorem hypothesis, not an axiom.
+- **Capture sized by count.** `captureSenderCapAddrs` captures as many
+  extra-cap words as the message's count field names (it copied all three).
+- **Scrubs are ghost-only.** A carve's scrub updates ghost memory
+  (`GhostMemory.zeroRange`); RAM is zeroed through the `PhysicalWrite.zeroPage`
+  ledger as before. `zeroMemoryRangeImpl` and `rangeReadsZero` are deleted.
+  `VSpaceCapabilityBindingSuite` checks the ledger rather than reading memory.
+- **Page-table walk model.** `readDescriptor`, `pageTableWalk[Perms|Depth]`
+  and the `ARMv8VSpace` model that runs on them read only model memory and no
+  kernel path reaches them: they are `noncomputable` (reach gate unreached pin
+  2566 to 2562).
+- **Host harness RAM.** The suites put a message's words past the fourth,
+  extra-capability addresses and receive paths into model memory and relied on
+  the decode's old miss path to read them. `StateBuilder.writeUserWords` now
+  writes them as entry-word pairs, the form the HAL hands the kernel (and into
+  ghost memory, so the HAL contract holds in the suites too); the pure entry
+  steps leave the pairs in place, so they stand for RAM across steps.
+- **QEMU check.** The heap exerciser compares every captured IPC-buffer word
+  with the word the test wrote and fails on a mismatch or if it checked none
+  (`EntryWordBuffers::first_word_at`).
+- **Later.** Verifying the HAL's capture routine itself (Kani or Verus) is
+  recorded in the ghost-memory plan; until then the contract is the
+  hypothesis above.
+
 ## v0.37.170 — The compiled kernel builds and calls almost no closures (WS-SX SX53.3)
 
 The no-allocation census's closure pin falls from 18 to 2 and its indirect-call

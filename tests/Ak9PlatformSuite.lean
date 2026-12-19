@@ -65,6 +65,13 @@ private def expect (label : String) (cond : Bool) : IO Unit :=
 -- AK9-A: mmioRead32 / mmioRead64 alignment and range rejection
 -- ============================================================================
 
+-- The reads are proof-only (machine memory is ghost); each test runs the
+-- read's refusal decision, which these theorems prove is the read's own.
+#check @SeLe4n.Platform.RPi5.mmioReadByte_refusal
+#check @SeLe4n.Platform.RPi5.mmioRead32_refusal
+#check @SeLe4n.Platform.RPi5.mmioRead64_refusal
+#check @SeLe4n.Kernel.Architecture.adapterReadMemory_admits
+
 /-- AK9-A: `mmioRead32` rejects a misaligned address with `.mmioUnaligned`. -/
 def ak9a_01_mmioRead32_rejects_unaligned : IO Unit := do
   -- GIC distributor base + 2 is misaligned for a 32-bit read.

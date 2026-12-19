@@ -57,6 +57,15 @@ Security goals:
 3. **Boundary C: Repository policy ↔ CI execution environment**
    - Risk: drift between documented policy and workflow behavior.
    - Control: CI policy documentation + Tier 3 anchor checks against workflow names/semantics.
+4. **Boundary D: Lean kernel ↔ Rust HAL (user memory words)**
+   - Risk: the HAL hands the decode a word other than the one in RAM at the
+     address the kernel computed, so a proof about the decoded message holds
+     of a different message.
+   - Control: the kernel computes every address and reads only the captured
+     (address, word) pairs; `ipcBufferReadMr_captured` states the HAL's
+     duty as the hypothesis `PairsHoldMemory` (no axiom); the QEMU heap
+     exerciser checks each captured word against the word the test wrote.
+     Verifying the capture routine itself (Kani or Verus) is later work.
 
 ## 5) Implemented WS-B9 controls
 

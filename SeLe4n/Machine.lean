@@ -251,12 +251,6 @@ theorem ext {m₁ m₂ : GhostFn α β} (h : ∀ a, m₁.read a = m₂.read a) :
   rw [← ofFn_read m₁, ← ofFn_read m₂]
   exact congrArg ofFn (funext h)
 
-theorem ext_iff {m₁ m₂ : GhostFn α β} : m₁ = m₂ ↔ ∀ a, m₁.read a = m₂.read a :=
-  ⟨fun h _ => h ▸ rfl, ext⟩
-
-@[simp] theorem ofFn_inj {f g : α → β} : ofFn f = ofFn g ↔ f = g :=
-  ⟨fun h => funext fun a => by rw [← read_ofFn f a, ← read_ofFn g a, h], fun h => h ▸ rfl⟩
-
 noncomputable instance : CoeFun (GhostFn α β) (fun _ => α → β) := ⟨read⟩
 
 noncomputable instance : Coe (α → β) (GhostFn α β) := ⟨ofFn⟩

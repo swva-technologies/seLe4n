@@ -46,14 +46,6 @@ private def tag : String := "abi-rt"
 private def expect (label : String) (cond : Bool) : IO Unit :=
   expectCond tag label cond
 
-/-- Encode a `UInt64` value into eight little-endian bytes, matching the byte
-    layout of `rust/sele4n-abi/src/ipc_buffer.rs` (`#[repr(C)]` + `u64`). -/
-private def encodeLittleEndian (v : UInt64) : Array UInt8 :=
-  Id.run do
-    let mut out : Array UInt8 := #[]
-    for i in [:8] do
-      out := out.push (((v >>> (i.toUInt64 * 8)) &&& 0xFF).toUInt8)
-    pure out
 
 /-- Build a SystemState whose current thread has its msg registers (x2..x5)
     populated from the inline Rust encoding and whose IPC buffer is mapped
@@ -70,15 +62,10 @@ private def buildAbiState
     let ipcBufferVA : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat (0x20_000))
     let ipcBufferPA : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (0x40_000))
     -- Encode each overflow u64 into bytes at the correct physical offset
-    let mut mem : SeLe4n.Memory := fun _ => 0
-    for i in [:overflowRegs.size] do
-      let val := overflowRegs[i]!
-      let bytes := encodeLittleEndian val
-      for j in [:8] do
-        let addr := SeLe4n.PAddr.ofNat (ipcBufferPA.toNat +
-          (SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowBaseWord + i) * 8 + j)
-        let b := bytes[j]!
-        mem := fun a => if a == addr then b else mem a
+    let words : List (SeLe4n.PAddr × UInt64) := (List.range overflowRegs.size).map fun i =>
+      (SeLe4n.PAddr.ofNat (ipcBufferPA.toNat +
+        (SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowBaseWord + i) * 8),
+       overflowRegs[i]!)
     -- Register file populated per ARM64 layout: x2..x5 = inline regs.
     let regFile : SeLe4n.RegName → SeLe4n.RegValue := fun r =>
       if r.val == 0 then ⟨0⟩                       -- capPtr
@@ -109,7 +96,7 @@ private def buildAbiState
       |>.withRunnable []
       |>.withCurrent (some tid)
     let st := builder.build
-    pure { st with machine := { st.machine with memory := mem } }
+    pure (SeLe4n.Testing.writeUserWords st words)
 
 /-- Helper: extract the current thread's register file from a built state. -/
 private def regsOf (st : SeLe4n.Model.SystemState) (tid : SeLe4n.ThreadId)

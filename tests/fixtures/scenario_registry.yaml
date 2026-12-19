@@ -47,7 +47,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runCapabilityAndArchitectureTrace
     subsystem: Architecture
-    description: "adapter read success path byte: 0"
+    description: "adapter read success path admitted"
   CAT-013:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runCapabilityAndArchitectureTrace
@@ -182,12 +182,12 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runServiceAndStressTrace
     subsystem: Service
-    description: "boundary memory low-address byte: 0"
+    description: "boundary memory low-address admitted"
   SST-043:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runServiceAndStressTrace
     subsystem: Service
-    description: "boundary memory high-address byte: 0"
+    description: "boundary memory high-address admitted"
   LEP-011:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runLifecycleAndEndpointTrace
@@ -497,7 +497,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runRuntimeContractFixtureTrace
     subsystem: Platform
-    description: "F7 readOnlyMemory memory success: 0"
+    description: "F7 readOnlyMemory memory admitted"
   RCF-009:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runRuntimeContractFixtureTrace

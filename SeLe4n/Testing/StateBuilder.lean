@@ -51,6 +51,24 @@ def ledgerWrites (l : Kernel.Architecture.PhysicalWriteLedger) : List Kernel.Arc
 def pendingWrites (st : SystemState) : List Kernel.Architecture.PhysicalWrite :=
   ledgerWrites st.drainedPhysicalWrites
 
+/-- **Words a user wrote into RAM**, as the host harness models them.  Machine
+memory is proof-only, so ghost memory takes each word for the proofs' sake
+(`writeUInt64`) and the entry-word buffer (`MachineState.entryWordBytes`)
+gains the pair `(pa, w)` the HAL would capture there.  The pairs go in front:
+the decode reads the first pair naming an address, so the newest write wins.
+On hardware the HAL captures these pairs from RAM at each entry
+(`ffi_capture_user_words`); the host suites have no RAM, and the pure entry
+steps leave the buffer as they find it, so the pairs stand for that RAM
+across steps. -/
+def writeUserWords (st : SystemState) (ws : List (SeLe4n.PAddr × UInt64)) : SystemState :=
+  if ws.isEmpty then st else
+  { st with machine := { st.machine with
+      memory := ws.foldl (fun mem (pa, w) => Kernel.Architecture.writeUInt64 mem pa w)
+        st.machine.memory,
+      entryWordBytes :=
+        Kernel.Architecture.IpcBufferRead.encodeWordPairs ws.reverse ++ st.machine.entryWordBytes,
+      entryWordCount := ws.length + st.machine.entryWordCount } }
+
 /-- A read-write capability to frame `frameId`, the content of a thread's
 buffer slot whose IPC buffer is in that frame (`withIpcBufferFrame`,
 `withReceivePath`). -/
@@ -546,12 +564,10 @@ def withDecodedRegisters (st : SystemState) (tid : SeLe4n.ThreadId)
   match st1.getTcb? tid with
   | none => st1
   | some tcb =>
-    let mem := (List.range (decoded.msgRegs.size - 4)).foldl (fun mem i =>
-      match SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferSlotPAddr? st1 tcb i false with
-      | some pa => SeLe4n.Kernel.Architecture.writeUInt64 mem pa (w (4 + i))
-      | none => mem) st1.machine.memory
-    if decoded.msgRegs.size ≤ 4 then st1
-    else { st1 with machine := { st1.machine with memory := mem } }
+    let ws := (List.range (decoded.msgRegs.size - 4)).filterMap fun i =>
+      (SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferSlotPAddr? st1 tcb i false).map
+        fun pa => (pa, w (4 + i))
+    if decoded.msgRegs.size ≤ 4 then st1 else writeUserWords st1 ws
 
 /-- The kernel issuing `decoded` from `tid` on `core` under `ctx`: the caller
 made current on `core` (`withCurrentOnCore`), its registers set as a user sets
@@ -1204,18 +1220,15 @@ def withReceivePath (st : SystemState) (tid : SeLe4n.ThreadId) (frameId : SeLe4n
       spaceCells := tcb.spaceCells.set 2 (some (bufferFrameCap frameId)) }
     let word (i : Nat) : SeLe4n.PAddr := SeLe4n.PAddr.ofNat
       (pa.toNat + 8 * (SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowBaseWord + i))
-    let mem := SeLe4n.Kernel.Architecture.writeUInt64
-      (SeLe4n.Kernel.Architecture.writeUInt64
-        (SeLe4n.Kernel.Architecture.writeUInt64 st.machine.memory
-          (word SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReceiveCNodeWord)
-          cnodeCPtr.toUInt64)
-        (word SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReceiveIndexWord) index.toUInt64)
-      (word SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReceiveDepthWord) depth.toUInt64
+    let ws : List (SeLe4n.PAddr × UInt64) :=
+      [(word SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReceiveCNodeWord, cnodeCPtr.toUInt64),
+       (word SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReceiveIndexWord, index.toUInt64),
+       (word SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReceiveDepthWord, depth.toUInt64)]
     let region : MemoryRegion :=
       { base := SeLe4n.PAddr.ofNat (pa.toNat - pa.toNat % 4096), size := 4096, kind := .ram }
     let map := if st.machine.addrInRange pa then st.machine.memoryMap
       else region :: st.machine.memoryMap
-    let st0 := { st with machine := { st.machine with memory := mem, memoryMap := map } }
+    let st0 := writeUserWords { st with machine := { st.machine with memoryMap := map } } ws
     match storeObject frameId (.frame frame) st0 with
     | .error _ => st
     | .ok ((), st1) =>
@@ -1258,14 +1271,13 @@ def withSenderCapAddrs (st : SystemState) (tid : SeLe4n.ThreadId)
     match st1.getTcb? tid with
     | none => st1
     | some tcb1 =>
-      let mem := (List.range addrs.size).foldl (fun mem i =>
+      writeUserWords st1 <| (List.range addrs.size).filterMap fun i =>
         match SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
             (SeLe4n.Kernel.Architecture.IpcBufferRead.lookupIPCBuffer false st1 tcb1)
             (SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord i),
             addrs[i]? with
-        | some pa, some a => SeLe4n.Kernel.Architecture.writeUInt64 mem pa a.toNat.toUInt64
-        | _, _ => mem) st1.machine.memory
-      { st1 with machine := { st1.machine with memory := mem } }
+        | some pa, some a => some (pa, a.toNat.toUInt64)
+        | _, _ => none
 
 /-- `tcbWithSenderFrame` on the thread `tid` of a live state, its extra
 capability addresses `capAddrs` in its IPC buffer (`withSenderCapAddrs`). -/
