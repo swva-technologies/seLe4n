@@ -5,7 +5,9 @@ no-allocation census's closure pin falls from 2 to 0 and its indirect-call pin
 from 12 to 1 (the CNode carve's `spareCellsFor`, the one row left); bignum
 5812 to 5802. The state-hold pin falls from 787 holds in 442 entries to 426 in
 292, mostly because the decode no longer threads the memory function through
-its word readers.
+its word readers. Image survivors fall from 2087 to 2082 on each platform (the reads that
+left the image); the two MMIO refusal deciders the suites run are compiled
+without extracted closed constants, so they stay out of it.
 
 - **Ghost memory.** `MachineState.memory` is a `GhostMemory`
   (`GhostFn PAddr UInt8`: a total, functional relation, read through

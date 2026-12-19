@@ -540,6 +540,7 @@ noncomputable def mmioRead64 (addr : PAddr) : Kernel UInt64 :=
     else
       .error .policyDenied
 
+set_option compiler.extract_closed false in
 /-- **The refusal an MMIO read of `width` bytes at `addr` answers**, `none`
 where it reads: an unaligned address first, then a range that leaves its
 device region.  The model's reads are proof-only (they read
@@ -549,6 +550,7 @@ def mmioReadRefusal? (addr : PAddr) (width : Nat) : Option KernelError :=
   else if isDeviceRangeWithinRegion addr width then none
   else some .policyDenied
 
+set_option compiler.extract_closed false in
 /-- The refusal a byte MMIO read at `addr` answers (`mmioReadByte`). -/
 def mmioReadByteRefusal? (addr : PAddr) : Option KernelError :=
   if isDeviceAddress addr then none else some .policyDenied
