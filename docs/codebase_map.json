@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "claude/project-thread-9u4ak6-sentinel21",
-      "commit_sha": "bf8fb8ef512789ae097001a0f16070dbc59ae313",
-      "tree_sha": "291f89a0ee75ea49d58e8b82f311a6170cc45753",
-      "committed_at_utc": "2026-12-19T00:13:45+00:00"
+      "branch": "main",
+      "commit_sha": "7a79d3a9e1b96a529cdb7c6e02d7a37aad28b893",
+      "tree_sha": "26709eb61135a2f7f132fe6188c36cef7d42ca91",
+      "committed_at_utc": "2026-12-18T20:49:45-05:00"
     }
   },
   "source_sync": {
@@ -17,7 +17,7 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "42dfdc5246ec981c6bad1f96bed0d87cce57c55f3177cdc04207d6fe412067f2"
+    "source_digest": "15561dcff97a895dad992ce2b6403e6e94dcd31f2e95fc73d6fe90bbad4a6176"
   },
   "summary": {
     "module_count": 875,
@@ -27,7 +27,7 @@
     "version": "0.37.170",
     "lean_toolchain": "v4.28.0",
     "production_files": 801,
-    "production_loc": 766481,
+    "production_loc": 766480,
     "test_files": 74,
     "test_loc": 96657,
     "proved_theorem_lemma_decls": 28711,
@@ -618164,7 +618164,7 @@
           "kind": "instance",
           "name": "instDecidableEqThreadId",
           "full_name": "SeLe4n.instDecidableEqThreadId",
-          "line": 158,
+          "line": 157,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ext"
@@ -618174,7 +618174,7 @@
           "kind": "instance",
           "name": "instDecidableEqOptionThreadId",
           "full_name": "SeLe4n.instDecidableEqOptionThreadId",
-          "line": 166,
+          "line": 165,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ext"
@@ -618184,7 +618184,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.ThreadId.ofNat",
-          "line": 179,
+          "line": 178,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618193,7 +618193,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.ThreadId.toNat",
-          "line": 182,
+          "line": 181,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618202,7 +618202,7 @@
           "kind": "def",
           "name": "optCode",
           "full_name": "SeLe4n.ThreadId.optCode",
-          "line": 191,
+          "line": 190,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618211,7 +618211,7 @@
           "kind": "def",
           "name": "ofOptCode",
           "full_name": "SeLe4n.ThreadId.ofOptCode",
-          "line": 196,
+          "line": 195,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618220,7 +618220,7 @@
           "kind": "theorem",
           "name": "ofOptCode_optCode",
           "full_name": "SeLe4n.ThreadId.ofOptCode_optCode",
-          "line": 200,
+          "line": 199,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofOptCode",
@@ -618231,7 +618231,7 @@
           "kind": "theorem",
           "name": "optCode_ofOptCode",
           "full_name": "SeLe4n.ThreadId.optCode_ofOptCode",
-          "line": 203,
+          "line": 202,
           "called": [
             "SeLe4n.ThreadId.ofOptCode",
             "SeLe4n.ThreadId.optCode"
@@ -618241,7 +618241,7 @@
           "kind": "theorem",
           "name": "ofOptCode_zero",
           "full_name": "SeLe4n.ThreadId.ofOptCode_zero",
-          "line": 206,
+          "line": 205,
           "called": [
             "SeLe4n.ThreadId.ofOptCode"
           ]
@@ -618250,7 +618250,7 @@
           "kind": "theorem",
           "name": "optCode_none",
           "full_name": "SeLe4n.ThreadId.optCode_none",
-          "line": 208,
+          "line": 207,
           "called": [
             "SeLe4n.ThreadId.optCode"
           ]
@@ -618259,7 +618259,7 @@
           "kind": "theorem",
           "name": "ofOptCode_eq_some_iff",
           "full_name": "SeLe4n.ThreadId.ofOptCode_eq_some_iff",
-          "line": 210,
+          "line": 209,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofOptCode"
@@ -618269,7 +618269,7 @@
           "kind": "def",
           "name": "linkCode",
           "full_name": "SeLe4n.ThreadId.linkCode",
-          "line": 221,
+          "line": 220,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618278,7 +618278,7 @@
           "kind": "def",
           "name": "ofLinkCode",
           "full_name": "SeLe4n.ThreadId.ofLinkCode",
-          "line": 226,
+          "line": 225,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618287,7 +618287,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_linkCode",
           "full_name": "SeLe4n.ThreadId.ofLinkCode_linkCode",
-          "line": 229,
+          "line": 228,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
@@ -618298,7 +618298,7 @@
           "kind": "theorem",
           "name": "linkCode_ofLinkCode",
           "full_name": "SeLe4n.ThreadId.linkCode_ofLinkCode",
-          "line": 236,
+          "line": 235,
           "called": [
             "SeLe4n.ThreadId.linkCode",
             "SeLe4n.ThreadId.ofLinkCode"
@@ -618308,7 +618308,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_zero",
           "full_name": "SeLe4n.ThreadId.ofLinkCode_zero",
-          "line": 239,
+          "line": 238,
           "called": [
             "SeLe4n.ThreadId.ofLinkCode"
           ]
@@ -618317,7 +618317,7 @@
           "kind": "theorem",
           "name": "linkCode_none",
           "full_name": "SeLe4n.ThreadId.linkCode_none",
-          "line": 241,
+          "line": 240,
           "called": [
             "SeLe4n.ThreadId.linkCode"
           ]
@@ -618326,7 +618326,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_eq_none_iff",
           "full_name": "SeLe4n.ThreadId.ofLinkCode_eq_none_iff",
-          "line": 243,
+          "line": 242,
           "called": [
             "SeLe4n.ThreadId.ofLinkCode"
           ]
@@ -618335,7 +618335,7 @@
           "kind": "def",
           "name": "linkNorm",
           "full_name": "SeLe4n.ThreadId.linkNorm",
-          "line": 247,
+          "line": 246,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
@@ -618346,7 +618346,7 @@
           "kind": "theorem",
           "name": "linkNorm_eq_some_iff",
           "full_name": "SeLe4n.ThreadId.linkNorm_eq_some_iff",
-          "line": 249,
+          "line": 248,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkCode",
@@ -618358,7 +618358,7 @@
           "kind": "theorem",
           "name": "linkNorm_none",
           "full_name": "SeLe4n.ThreadId.linkNorm_none",
-          "line": 253,
+          "line": 252,
           "called": [
             "SeLe4n.ThreadId.linkNorm"
           ]
@@ -618367,7 +618367,7 @@
           "kind": "theorem",
           "name": "of_linkNorm_eq_some",
           "full_name": "SeLe4n.ThreadId.of_linkNorm_eq_some",
-          "line": 255,
+          "line": 254,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkNorm",
@@ -618378,7 +618378,7 @@
           "kind": "theorem",
           "name": "linkNorm_of_ne",
           "full_name": "SeLe4n.ThreadId.linkNorm_of_ne",
-          "line": 258,
+          "line": 257,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkNorm",
@@ -618389,7 +618389,7 @@
           "kind": "theorem",
           "name": "linkNorm_some",
           "full_name": "SeLe4n.ThreadId.linkNorm_some",
-          "line": 261,
+          "line": 260,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkNorm",
@@ -618400,7 +618400,7 @@
           "kind": "theorem",
           "name": "linkNorm_ofLinkCode",
           "full_name": "SeLe4n.ThreadId.linkNorm_ofLinkCode",
-          "line": 264,
+          "line": 263,
           "called": [
             "SeLe4n.ThreadId.linkNorm",
             "SeLe4n.ThreadId.ofLinkCode"
@@ -618410,7 +618410,7 @@
           "kind": "theorem",
           "name": "linkNorm_some_cases",
           "full_name": "SeLe4n.ThreadId.linkNorm_some_cases",
-          "line": 268,
+          "line": 267,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkNorm"
@@ -618420,7 +618420,7 @@
           "kind": "theorem",
           "name": "linkNorm_ite",
           "full_name": "SeLe4n.ThreadId.linkNorm_ite",
-          "line": 273,
+          "line": 272,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkNorm"
@@ -618430,7 +618430,7 @@
           "kind": "def",
           "name": "linkIs",
           "full_name": "SeLe4n.ThreadId.linkIs",
-          "line": 279,
+          "line": 278,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618439,7 +618439,7 @@
           "kind": "theorem",
           "name": "linkIs_succ",
           "full_name": "SeLe4n.ThreadId.linkIs_succ",
-          "line": 282,
+          "line": 281,
           "called": [
             "SeLe4n.ThreadId.linkIs"
           ]
@@ -618448,7 +618448,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_eq_some_iff",
           "full_name": "SeLe4n.ThreadId.ofLinkCode_eq_some_iff",
-          "line": 285,
+          "line": 284,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkIs",
@@ -618459,7 +618459,7 @@
           "kind": "theorem",
           "name": "eq_of_linkIs_val",
           "full_name": "SeLe4n.ThreadId.eq_of_linkIs_val",
-          "line": 297,
+          "line": 296,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.linkIs"
@@ -618469,7 +618469,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_ne_reserved",
           "full_name": "SeLe4n.ThreadId.ofLinkCode_ne_reserved",
-          "line": 302,
+          "line": 301,
           "called": [
             "SeLe4n.ThreadId.ofLinkCode"
           ]
@@ -618478,7 +618478,7 @@
           "kind": "def",
           "name": "toObjId",
           "full_name": "SeLe4n.ThreadId.toObjId",
-          "line": 333,
+          "line": 332,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
@@ -618489,7 +618489,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.ThreadId.instToString",
-          "line": 347,
+          "line": 346,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.toNat"
@@ -618499,7 +618499,7 @@
           "kind": "def",
           "name": "isReserved",
           "full_name": "SeLe4n.ThreadId.isReserved",
-          "line": 351,
+          "line": 350,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618508,7 +618508,7 @@
           "kind": "def",
           "name": "sentinel",
           "full_name": "SeLe4n.ThreadId.sentinel",
-          "line": 354,
+          "line": 353,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -618517,7 +618517,7 @@
           "kind": "def",
           "name": "ofObjId",
           "full_name": "SeLe4n.ThreadId.ofObjId",
-          "line": 361,
+          "line": 360,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId"
@@ -618527,7 +618527,7 @@
           "kind": "theorem",
           "name": "toObjId_ofObjId",
           "full_name": "SeLe4n.ThreadId.toObjId_ofObjId",
-          "line": 365,
+          "line": 364,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId.ofObjId",
@@ -618538,7 +618538,7 @@
           "kind": "def",
           "name": "toObjIdChecked",
           "full_name": "SeLe4n.ThreadId.toObjIdChecked",
-          "line": 369,
+          "line": 368,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId",
@@ -618549,7 +618549,7 @@
           "kind": "theorem",
           "name": "toObjIdChecked_eq_some_of_not_reserved",
           "full_name": "SeLe4n.ThreadId.toObjIdChecked_eq_some_of_not_reserved",
-          "line": 373,
+          "line": 372,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.isReserved",
@@ -618561,7 +618561,7 @@
           "kind": "def",
           "name": "toObjIdVerified",
           "full_name": "SeLe4n.ThreadId.toObjIdVerified",
-          "line": 403,
+          "line": 402,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId",
@@ -618572,7 +618572,7 @@
           "kind": "theorem",
           "name": "toObjIdVerified_eq_checked_when_isTcb",
           "full_name": "SeLe4n.ThreadId.toObjIdVerified_eq_checked_when_isTcb",
-          "line": 412,
+          "line": 411,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ThreadId",
@@ -618585,7 +618585,7 @@
           "kind": "theorem",
           "name": "ThreadId.toObjId_injective",
           "full_name": "SeLe4n.ThreadId.toObjId_injective",
-          "line": 425,
+          "line": 424,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.ThreadId",
@@ -618597,14 +618597,14 @@
           "kind": "structure",
           "name": "DomainId",
           "full_name": "SeLe4n.DomainId",
-          "line": 432,
+          "line": 431,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashableDomainId",
           "full_name": "SeLe4n.instHashableDomainId",
-          "line": 438,
+          "line": 437,
           "called": [
             "SeLe4n.DomainId"
           ]
@@ -618613,7 +618613,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.DomainId.ofNat",
-          "line": 444,
+          "line": 443,
           "called": [
             "SeLe4n.DomainId"
           ]
@@ -618622,7 +618622,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.DomainId.toNat",
-          "line": 447,
+          "line": 446,
           "called": [
             "SeLe4n.DomainId"
           ]
@@ -618631,7 +618631,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.DomainId.instToString",
-          "line": 449,
+          "line": 448,
           "called": [
             "SeLe4n.DomainId",
             "SeLe4n.DomainId.toNat"
@@ -618641,14 +618641,14 @@
           "kind": "structure",
           "name": "Priority",
           "full_name": "SeLe4n.Priority",
-          "line": 455,
+          "line": 454,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashablePriority",
           "full_name": "SeLe4n.instHashablePriority",
-          "line": 461,
+          "line": 460,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -618657,7 +618657,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.Priority.ofNat",
-          "line": 467,
+          "line": 466,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -618666,7 +618666,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.Priority.toNat",
-          "line": 470,
+          "line": 469,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -618675,7 +618675,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.Priority.instToString",
-          "line": 472,
+          "line": 471,
           "called": [
             "SeLe4n.Priority",
             "SeLe4n.Priority.toNat"
@@ -618685,7 +618685,7 @@
           "kind": "def",
           "name": "raisedBy",
           "full_name": "SeLe4n.Priority.raisedBy",
-          "line": 493,
+          "line": 492,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -618694,7 +618694,7 @@
           "kind": "theorem",
           "name": "raisedBy_none",
           "full_name": "SeLe4n.Priority.raisedBy_none",
-          "line": 499,
+          "line": 498,
           "called": [
             "SeLe4n.Priority",
             "SeLe4n.Priority.raisedBy"
@@ -618704,7 +618704,7 @@
           "kind": "theorem",
           "name": "raisedBy_some",
           "full_name": "SeLe4n.Priority.raisedBy_some",
-          "line": 501,
+          "line": 500,
           "called": [
             "SeLe4n.Priority",
             "SeLe4n.Priority.raisedBy"
@@ -618714,7 +618714,7 @@
           "kind": "def",
           "name": "optCode",
           "full_name": "SeLe4n.Priority.optCode",
-          "line": 507,
+          "line": 506,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -618723,7 +618723,7 @@
           "kind": "def",
           "name": "ofOptCode",
           "full_name": "SeLe4n.Priority.ofOptCode",
-          "line": 512,
+          "line": 511,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -618732,7 +618732,7 @@
           "kind": "theorem",
           "name": "ofOptCode_optCode",
           "full_name": "SeLe4n.Priority.ofOptCode_optCode",
-          "line": 516,
+          "line": 515,
           "called": [
             "SeLe4n.Priority",
             "SeLe4n.Priority.ofOptCode",
@@ -618743,7 +618743,7 @@
           "kind": "theorem",
           "name": "optCode_ofOptCode",
           "full_name": "SeLe4n.Priority.optCode_ofOptCode",
-          "line": 519,
+          "line": 518,
           "called": [
             "SeLe4n.Priority.ofOptCode",
             "SeLe4n.Priority.optCode"
@@ -618753,7 +618753,7 @@
           "kind": "theorem",
           "name": "ofOptCode_zero",
           "full_name": "SeLe4n.Priority.ofOptCode_zero",
-          "line": 522,
+          "line": 521,
           "called": [
             "SeLe4n.Priority.ofOptCode"
           ]
@@ -618762,7 +618762,7 @@
           "kind": "theorem",
           "name": "optCode_none",
           "full_name": "SeLe4n.Priority.optCode_none",
-          "line": 524,
+          "line": 523,
           "called": [
             "SeLe4n.Priority.optCode"
           ]
@@ -618771,14 +618771,14 @@
           "kind": "structure",
           "name": "Deadline",
           "full_name": "SeLe4n.Deadline",
-          "line": 534,
+          "line": 533,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashableDeadline",
           "full_name": "SeLe4n.instHashableDeadline",
-          "line": 540,
+          "line": 539,
           "called": [
             "SeLe4n.Deadline"
           ]
@@ -618787,7 +618787,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.Deadline.ofNat",
-          "line": 545,
+          "line": 544,
           "called": [
             "SeLe4n.Deadline"
           ]
@@ -618796,7 +618796,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.Deadline.toNat",
-          "line": 546,
+          "line": 545,
           "called": [
             "SeLe4n.Deadline"
           ]
@@ -618805,7 +618805,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.Deadline.instToString",
-          "line": 548,
+          "line": 547,
           "called": [
             "SeLe4n.Deadline",
             "SeLe4n.Deadline.toNat"
@@ -618815,14 +618815,14 @@
           "kind": "structure",
           "name": "Irq",
           "full_name": "SeLe4n.Irq",
-          "line": 554,
+          "line": 553,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashableIrq",
           "full_name": "SeLe4n.instHashableIrq",
-          "line": 560,
+          "line": 559,
           "called": [
             "SeLe4n.Irq"
           ]
@@ -618831,7 +618831,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.Irq.ofNat",
-          "line": 566,
+          "line": 565,
           "called": [
             "SeLe4n.Irq"
           ]
@@ -618840,7 +618840,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.Irq.toNat",
-          "line": 569,
+          "line": 568,
           "called": [
             "SeLe4n.Irq"
           ]
@@ -618849,7 +618849,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.Irq.instToString",
-          "line": 571,
+          "line": 570,
           "called": [
             "SeLe4n.Irq",
             "SeLe4n.Irq.toNat"
@@ -618859,14 +618859,14 @@
           "kind": "structure",
           "name": "ServiceId",
           "full_name": "SeLe4n.ServiceId",
-          "line": 577,
+          "line": 576,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashableServiceId",
           "full_name": "SeLe4n.instHashableServiceId",
-          "line": 583,
+          "line": 582,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -618875,7 +618875,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.ServiceId.ofNat",
-          "line": 589,
+          "line": 588,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -618884,7 +618884,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.ServiceId.toNat",
-          "line": 592,
+          "line": 591,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -618893,7 +618893,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.ServiceId.instToString",
-          "line": 594,
+          "line": 593,
           "called": [
             "SeLe4n.ServiceId",
             "SeLe4n.ServiceId.toNat"
@@ -618903,7 +618903,7 @@
           "kind": "def",
           "name": "isReserved",
           "full_name": "SeLe4n.ServiceId.isReserved",
-          "line": 598,
+          "line": 597,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -618912,7 +618912,7 @@
           "kind": "def",
           "name": "sentinel",
           "full_name": "SeLe4n.ServiceId.sentinel",
-          "line": 601,
+          "line": 600,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -618921,14 +618921,14 @@
           "kind": "structure",
           "name": "InterfaceId",
           "full_name": "SeLe4n.InterfaceId",
-          "line": 606,
+          "line": 605,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashableInterfaceId",
           "full_name": "SeLe4n.instHashableInterfaceId",
-          "line": 610,
+          "line": 609,
           "called": [
             "SeLe4n.InterfaceId"
           ]
@@ -618937,7 +618937,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.InterfaceId.ofNat",
-          "line": 615,
+          "line": 614,
           "called": [
             "SeLe4n.InterfaceId"
           ]
@@ -618946,7 +618946,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.InterfaceId.toNat",
-          "line": 616,
+          "line": 615,
           "called": [
             "SeLe4n.InterfaceId"
           ]
@@ -618955,7 +618955,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.InterfaceId.instToString",
-          "line": 618,
+          "line": 617,
           "called": [
             "SeLe4n.InterfaceId",
             "SeLe4n.InterfaceId.toNat"
@@ -618965,7 +618965,7 @@
           "kind": "def",
           "name": "isReserved",
           "full_name": "SeLe4n.InterfaceId.isReserved",
-          "line": 621,
+          "line": 620,
           "called": [
             "SeLe4n.InterfaceId"
           ]
@@ -618974,7 +618974,7 @@
           "kind": "def",
           "name": "sentinel",
           "full_name": "SeLe4n.InterfaceId.sentinel",
-          "line": 622,
+          "line": 621,
           "called": [
             "SeLe4n.InterfaceId"
           ]
@@ -618983,7 +618983,7 @@
           "kind": "theorem",
           "name": "toNat_ofNat",
           "full_name": "SeLe4n.InterfaceId.toNat_ofNat",
-          "line": 625,
+          "line": 624,
           "called": [
             "SeLe4n.InterfaceId.ofNat",
             "SeLe4n.InterfaceId.toNat"
@@ -618993,7 +618993,7 @@
           "kind": "theorem",
           "name": "ofNat_toNat",
           "full_name": "SeLe4n.InterfaceId.ofNat_toNat",
-          "line": 628,
+          "line": 627,
           "called": [
             "SeLe4n.InterfaceId",
             "SeLe4n.InterfaceId.ofNat",
@@ -619004,14 +619004,14 @@
           "kind": "structure",
           "name": "SchedContextId",
           "full_name": "SeLe4n.SchedContextId",
-          "line": 636,
+          "line": 635,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashableSchedContextId",
           "full_name": "SeLe4n.instHashableSchedContextId",
-          "line": 640,
+          "line": 639,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -619020,7 +619020,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.SchedContextId.ofNat",
-          "line": 645,
+          "line": 644,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -619029,7 +619029,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.SchedContextId.toNat",
-          "line": 646,
+          "line": 645,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -619038,7 +619038,7 @@
           "kind": "def",
           "name": "toObjId",
           "full_name": "SeLe4n.SchedContextId.toObjId",
-          "line": 655,
+          "line": 654,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
@@ -619049,7 +619049,7 @@
           "kind": "def",
           "name": "ofObjId",
           "full_name": "SeLe4n.SchedContextId.ofObjId",
-          "line": 658,
+          "line": 657,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.SchedContextId"
@@ -619059,7 +619059,7 @@
           "kind": "theorem",
           "name": "toObjId_ofObjId",
           "full_name": "SeLe4n.SchedContextId.toObjId_ofObjId",
-          "line": 663,
+          "line": 662,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.SchedContextId.ofObjId",
@@ -619070,7 +619070,7 @@
           "kind": "def",
           "name": "ofObjIdChecked",
           "full_name": "SeLe4n.SchedContextId.ofObjIdChecked",
-          "line": 670,
+          "line": 669,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.SchedContextId"
@@ -619080,7 +619080,7 @@
           "kind": "theorem",
           "name": "ofObjIdChecked_eq_some_of_nonzero",
           "full_name": "SeLe4n.SchedContextId.ofObjIdChecked_eq_some_of_nonzero",
-          "line": 674,
+          "line": 673,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.SchedContextId.ofObjId",
@@ -619091,7 +619091,7 @@
           "kind": "theorem",
           "name": "ofObjIdChecked_sentinel",
           "full_name": "SeLe4n.SchedContextId.ofObjIdChecked_sentinel",
-          "line": 680,
+          "line": 679,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.ObjId.toNat",
@@ -619102,7 +619102,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.SchedContextId.instToString",
-          "line": 684,
+          "line": 683,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.toNat"
@@ -619112,7 +619112,7 @@
           "kind": "def",
           "name": "sentinel",
           "full_name": "SeLe4n.SchedContextId.sentinel",
-          "line": 687,
+          "line": 686,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -619121,7 +619121,7 @@
           "kind": "theorem",
           "name": "toNat_ofNat",
           "full_name": "SeLe4n.SchedContextId.toNat_ofNat",
-          "line": 690,
+          "line": 689,
           "called": [
             "SeLe4n.SchedContextId.ofNat",
             "SeLe4n.SchedContextId.toNat"
@@ -619131,7 +619131,7 @@
           "kind": "theorem",
           "name": "ofNat_toNat",
           "full_name": "SeLe4n.SchedContextId.ofNat_toNat",
-          "line": 693,
+          "line": 692,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofNat",
@@ -619142,7 +619142,7 @@
           "kind": "theorem",
           "name": "toObjId_injective",
           "full_name": "SeLe4n.SchedContextId.toObjId_injective",
-          "line": 697,
+          "line": 696,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.SchedContextId",
@@ -619154,7 +619154,7 @@
           "kind": "def",
           "name": "optCode",
           "full_name": "SeLe4n.SchedContextId.optCode",
-          "line": 706,
+          "line": 705,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -619163,7 +619163,7 @@
           "kind": "def",
           "name": "linkCode",
           "full_name": "SeLe4n.SchedContextId.linkCode",
-          "line": 713,
+          "line": 712,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -619172,7 +619172,7 @@
           "kind": "def",
           "name": "ofLinkCode",
           "full_name": "SeLe4n.SchedContextId.ofLinkCode",
-          "line": 719,
+          "line": 718,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -619181,7 +619181,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_zero",
           "full_name": "SeLe4n.SchedContextId.ofLinkCode_zero",
-          "line": 722,
+          "line": 721,
           "called": [
             "SeLe4n.SchedContextId.ofLinkCode"
           ]
@@ -619190,7 +619190,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_eq_some_iff",
           "full_name": "SeLe4n.SchedContextId.ofLinkCode_eq_some_iff",
-          "line": 724,
+          "line": 723,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofLinkCode"
@@ -619200,7 +619200,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_val",
           "full_name": "SeLe4n.SchedContextId.ofLinkCode_val",
-          "line": 734,
+          "line": 733,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.ofLinkCode",
@@ -619211,7 +619211,7 @@
           "kind": "def",
           "name": "linkIs",
           "full_name": "SeLe4n.SchedContextId.linkIs",
-          "line": 741,
+          "line": 740,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -619220,7 +619220,7 @@
           "kind": "theorem",
           "name": "linkIs_iff",
           "full_name": "SeLe4n.SchedContextId.linkIs_iff",
-          "line": 743,
+          "line": 742,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.linkIs"
@@ -619230,7 +619230,7 @@
           "kind": "theorem",
           "name": "linkIs_eq_succ",
           "full_name": "SeLe4n.SchedContextId.linkIs_eq_succ",
-          "line": 749,
+          "line": 748,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.linkIs",
@@ -619241,7 +619241,7 @@
           "kind": "theorem",
           "name": "linkIs_of_eq_succ",
           "full_name": "SeLe4n.SchedContextId.linkIs_of_eq_succ",
-          "line": 754,
+          "line": 753,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.linkIs",
@@ -619252,7 +619252,7 @@
           "kind": "theorem",
           "name": "eq_of_linkIs_val",
           "full_name": "SeLe4n.SchedContextId.eq_of_linkIs_val",
-          "line": 760,
+          "line": 759,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.linkIs"
@@ -619262,7 +619262,7 @@
           "kind": "theorem",
           "name": "optCode_ofLinkCode_eq_succ_iff",
           "full_name": "SeLe4n.SchedContextId.optCode_ofLinkCode_eq_succ_iff",
-          "line": 766,
+          "line": 765,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.linkIs",
@@ -619274,14 +619274,14 @@
           "kind": "structure",
           "name": "ReplyId",
           "full_name": "SeLe4n.ReplyId",
-          "line": 780,
+          "line": 779,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashableReplyId",
           "full_name": "SeLe4n.instHashableReplyId",
-          "line": 784,
+          "line": 783,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619290,7 +619290,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.ReplyId.ofNat",
-          "line": 789,
+          "line": 788,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619299,7 +619299,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.ReplyId.toNat",
-          "line": 790,
+          "line": 789,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619308,7 +619308,7 @@
           "kind": "def",
           "name": "toObjId",
           "full_name": "SeLe4n.ReplyId.toObjId",
-          "line": 797,
+          "line": 796,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
@@ -619319,7 +619319,7 @@
           "kind": "def",
           "name": "ofObjId",
           "full_name": "SeLe4n.ReplyId.ofObjId",
-          "line": 800,
+          "line": 799,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId"
@@ -619329,7 +619329,7 @@
           "kind": "def",
           "name": "linkCode",
           "full_name": "SeLe4n.ReplyId.linkCode",
-          "line": 805,
+          "line": 804,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619338,7 +619338,7 @@
           "kind": "def",
           "name": "ofLinkCode",
           "full_name": "SeLe4n.ReplyId.ofLinkCode",
-          "line": 811,
+          "line": 810,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619347,7 +619347,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_linkCode",
           "full_name": "SeLe4n.ReplyId.ofLinkCode_linkCode",
-          "line": 814,
+          "line": 813,
           "called": [
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.linkCode",
@@ -619358,7 +619358,7 @@
           "kind": "theorem",
           "name": "linkCode_ofLinkCode",
           "full_name": "SeLe4n.ReplyId.linkCode_ofLinkCode",
-          "line": 821,
+          "line": 820,
           "called": [
             "SeLe4n.ReplyId.linkCode",
             "SeLe4n.ReplyId.ofLinkCode"
@@ -619368,7 +619368,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_zero",
           "full_name": "SeLe4n.ReplyId.ofLinkCode_zero",
-          "line": 824,
+          "line": 823,
           "called": [
             "SeLe4n.ReplyId.ofLinkCode"
           ]
@@ -619377,7 +619377,7 @@
           "kind": "theorem",
           "name": "linkCode_none",
           "full_name": "SeLe4n.ReplyId.linkCode_none",
-          "line": 826,
+          "line": 825,
           "called": [
             "SeLe4n.ReplyId.linkCode"
           ]
@@ -619386,7 +619386,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_eq_none_iff",
           "full_name": "SeLe4n.ReplyId.ofLinkCode_eq_none_iff",
-          "line": 828,
+          "line": 827,
           "called": [
             "SeLe4n.ReplyId.ofLinkCode"
           ]
@@ -619395,7 +619395,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_eq_some_iff",
           "full_name": "SeLe4n.ReplyId.ofLinkCode_eq_some_iff",
-          "line": 831,
+          "line": 830,
           "called": [
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.ofLinkCode"
@@ -619405,7 +619405,7 @@
           "kind": "def",
           "name": "linkIs",
           "full_name": "SeLe4n.ReplyId.linkIs",
-          "line": 841,
+          "line": 840,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619414,7 +619414,7 @@
           "kind": "theorem",
           "name": "linkIs_iff",
           "full_name": "SeLe4n.ReplyId.linkIs_iff",
-          "line": 843,
+          "line": 842,
           "called": [
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.linkIs",
@@ -619426,7 +619426,7 @@
           "kind": "theorem",
           "name": "linkIs_eq_beq",
           "full_name": "SeLe4n.ReplyId.linkIs_eq_beq",
-          "line": 846,
+          "line": 845,
           "called": [
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.linkIs",
@@ -619438,7 +619438,7 @@
           "kind": "theorem",
           "name": "ofLinkCode_ne_reserved",
           "full_name": "SeLe4n.ReplyId.ofLinkCode_ne_reserved",
-          "line": 850,
+          "line": 849,
           "called": [
             "SeLe4n.ReplyId.ofLinkCode"
           ]
@@ -619447,7 +619447,7 @@
           "kind": "theorem",
           "name": "toObjId_ofObjId",
           "full_name": "SeLe4n.ReplyId.toObjId_ofObjId",
-          "line": 858,
+          "line": 857,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId.ofObjId",
@@ -619458,7 +619458,7 @@
           "kind": "def",
           "name": "ofObjIdChecked",
           "full_name": "SeLe4n.ReplyId.ofObjIdChecked",
-          "line": 865,
+          "line": 864,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId"
@@ -619468,7 +619468,7 @@
           "kind": "theorem",
           "name": "ofObjIdChecked_eq_some_of_nonzero",
           "full_name": "SeLe4n.ReplyId.ofObjIdChecked_eq_some_of_nonzero",
-          "line": 869,
+          "line": 868,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ReplyId.ofObjId",
@@ -619479,7 +619479,7 @@
           "kind": "theorem",
           "name": "ofObjIdChecked_sentinel",
           "full_name": "SeLe4n.ReplyId.ofObjIdChecked_sentinel",
-          "line": 875,
+          "line": 874,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.ObjId.toNat",
@@ -619490,7 +619490,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.ReplyId.instToString",
-          "line": 879,
+          "line": 878,
           "called": [
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.toNat"
@@ -619500,7 +619500,7 @@
           "kind": "def",
           "name": "isReserved",
           "full_name": "SeLe4n.ReplyId.isReserved",
-          "line": 884,
+          "line": 883,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619509,7 +619509,7 @@
           "kind": "theorem",
           "name": "val_ne_zero",
           "full_name": "SeLe4n.ReplyId.val_ne_zero",
-          "line": 887,
+          "line": 886,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619518,7 +619518,7 @@
           "kind": "def",
           "name": "linkReserved",
           "full_name": "SeLe4n.ReplyId.linkReserved",
-          "line": 892,
+          "line": 891,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619527,7 +619527,7 @@
           "kind": "theorem",
           "name": "ne_reserved_of_linkable",
           "full_name": "SeLe4n.ReplyId.ne_reserved_of_linkable",
-          "line": 897,
+          "line": 896,
           "called": [
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.isReserved"
@@ -619537,7 +619537,7 @@
           "kind": "def",
           "name": "sentinel",
           "full_name": "SeLe4n.ReplyId.sentinel",
-          "line": 901,
+          "line": 900,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -619546,7 +619546,7 @@
           "kind": "theorem",
           "name": "toNat_ofNat",
           "full_name": "SeLe4n.ReplyId.toNat_ofNat",
-          "line": 904,
+          "line": 903,
           "called": [
             "SeLe4n.ReplyId.ofNat",
             "SeLe4n.ReplyId.toNat"
@@ -619556,7 +619556,7 @@
           "kind": "theorem",
           "name": "ofNat_toNat",
           "full_name": "SeLe4n.ReplyId.ofNat_toNat",
-          "line": 907,
+          "line": 906,
           "called": [
             "SeLe4n.ReplyId",
             "SeLe4n.ReplyId.ofNat",
@@ -619567,7 +619567,7 @@
           "kind": "theorem",
           "name": "toObjId_injective",
           "full_name": "SeLe4n.ReplyId.toObjId_injective",
-          "line": 911,
+          "line": 910,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.ReplyId",
@@ -619579,14 +619579,14 @@
           "kind": "def",
           "name": "machineWordBits",
           "full_name": "SeLe4n.machineWordBits",
-          "line": 926,
+          "line": 925,
           "called": []
         },
         {
           "kind": "def",
           "name": "machineWordMax",
           "full_name": "SeLe4n.machineWordMax",
-          "line": 929,
+          "line": 928,
           "called": [
             "SeLe4n.machineWordBits"
           ]
@@ -619595,7 +619595,7 @@
           "kind": "def",
           "name": "isWord64",
           "full_name": "SeLe4n.isWord64",
-          "line": 936,
+          "line": 935,
           "called": [
             "SeLe4n.machineWordMax"
           ]
@@ -619604,7 +619604,7 @@
           "kind": "def",
           "name": "isWord64Dec",
           "full_name": "SeLe4n.isWord64Dec",
-          "line": 939,
+          "line": 938,
           "called": [
             "SeLe4n.machineWordMax"
           ]
@@ -619613,7 +619613,7 @@
           "kind": "theorem",
           "name": "isWord64Dec_iff",
           "full_name": "SeLe4n.isWord64Dec_iff",
-          "line": 942,
+          "line": 941,
           "called": [
             "SeLe4n.isWord64",
             "SeLe4n.isWord64Dec"
@@ -619623,14 +619623,14 @@
           "kind": "def",
           "name": "wordLtNat",
           "full_name": "SeLe4n.wordLtNat",
-          "line": 953,
+          "line": 952,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "wordLtNat_iff",
           "full_name": "SeLe4n.wordLtNat_iff",
-          "line": 956,
+          "line": 955,
           "called": [
             "SeLe4n.wordLtNat"
           ]
@@ -619639,7 +619639,7 @@
           "kind": "theorem",
           "name": "wordLtNat_eq_decide",
           "full_name": "SeLe4n.wordLtNat_eq_decide",
-          "line": 965,
+          "line": 964,
           "called": [
             "SeLe4n.wordLtNat",
             "SeLe4n.wordLtNat_iff"
@@ -619649,7 +619649,7 @@
           "kind": "def",
           "name": "natLeWord",
           "full_name": "SeLe4n.natLeWord",
-          "line": 974,
+          "line": 973,
           "called": [
             "SeLe4n.wordLtNat"
           ]
@@ -619658,7 +619658,7 @@
           "kind": "theorem",
           "name": "natLeWord_eq_decide",
           "full_name": "SeLe4n.natLeWord_eq_decide",
-          "line": 976,
+          "line": 975,
           "called": [
             "SeLe4n.natLeWord",
             "SeLe4n.wordLtNat_eq_decide"
@@ -619668,14 +619668,14 @@
           "kind": "structure",
           "name": "CPtr",
           "full_name": "SeLe4n.CPtr",
-          "line": 989,
+          "line": 988,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instInhabitedCPtr",
           "full_name": "SeLe4n.instInhabitedCPtr",
-          "line": 998,
+          "line": 997,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -619684,7 +619684,7 @@
           "kind": "instance",
           "name": "instHashableCPtr",
           "full_name": "SeLe4n.instHashableCPtr",
-          "line": 1003,
+          "line": 1002,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -619693,7 +619693,7 @@
           "kind": "def",
           "name": "val",
           "full_name": "SeLe4n.CPtr.val",
-          "line": 1009,
+          "line": 1008,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat"
@@ -619703,7 +619703,7 @@
           "kind": "def",
           "name": "ofWord",
           "full_name": "SeLe4n.CPtr.ofWord",
-          "line": 1012,
+          "line": 1011,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -619712,7 +619712,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.CPtr.ofNat",
-          "line": 1016,
+          "line": 1015,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -619721,7 +619721,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.CPtr.toNat",
-          "line": 1019,
+          "line": 1018,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.val"
@@ -619731,7 +619731,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.CPtr.instToString",
-          "line": 1021,
+          "line": 1020,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat"
@@ -619741,7 +619741,7 @@
           "kind": "def",
           "name": "isReserved",
           "full_name": "SeLe4n.CPtr.isReserved",
-          "line": 1026,
+          "line": 1025,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -619750,7 +619750,7 @@
           "kind": "def",
           "name": "sentinel",
           "full_name": "SeLe4n.CPtr.sentinel",
-          "line": 1029,
+          "line": 1028,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -619759,7 +619759,7 @@
           "kind": "theorem",
           "name": "default_eq_sentinel",
           "full_name": "SeLe4n.CPtr.default_eq_sentinel",
-          "line": 1031,
+          "line": 1030,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.sentinel"
@@ -619769,7 +619769,7 @@
           "kind": "theorem",
           "name": "sentinel_isReserved",
           "full_name": "SeLe4n.CPtr.sentinel_isReserved",
-          "line": 1033,
+          "line": 1032,
           "called": [
             "SeLe4n.CPtr.isReserved",
             "SeLe4n.CPtr.sentinel"
@@ -619779,7 +619779,7 @@
           "kind": "def",
           "name": "isWord64Bounded",
           "full_name": "SeLe4n.CPtr.isWord64Bounded",
-          "line": 1041,
+          "line": 1040,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.val",
@@ -619790,14 +619790,14 @@
           "kind": "structure",
           "name": "Slot",
           "full_name": "SeLe4n.Slot",
-          "line": 1049,
+          "line": 1048,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instInhabitedSlot",
           "full_name": "SeLe4n.instInhabitedSlot",
-          "line": 1055,
+          "line": 1054,
           "called": [
             "SeLe4n.Slot"
           ]
@@ -619806,7 +619806,7 @@
           "kind": "instance",
           "name": "instHashableSlot",
           "full_name": "SeLe4n.instHashableSlot",
-          "line": 1059,
+          "line": 1058,
           "called": [
             "SeLe4n.Slot"
           ]
@@ -619815,7 +619815,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.Slot.ofNat",
-          "line": 1066,
+          "line": 1065,
           "called": [
             "SeLe4n.Slot"
           ]
@@ -619824,7 +619824,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.Slot.toNat",
-          "line": 1069,
+          "line": 1068,
           "called": [
             "SeLe4n.Slot"
           ]
@@ -619833,7 +619833,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.Slot.instToString",
-          "line": 1071,
+          "line": 1070,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.toNat"
@@ -619843,7 +619843,7 @@
           "kind": "def",
           "name": "isWord64Bounded",
           "full_name": "SeLe4n.Slot.isWord64Bounded",
-          "line": 1079,
+          "line": 1078,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.isWord64Dec"
@@ -619853,14 +619853,14 @@
           "kind": "def",
           "name": "triNum",
           "full_name": "SeLe4n.triNum",
-          "line": 1094,
+          "line": 1093,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "triNum_succ",
           "full_name": "SeLe4n.triNum_succ",
-          "line": 1098,
+          "line": 1097,
           "called": [
             "SeLe4n.triNum"
           ]
@@ -619869,7 +619869,7 @@
           "kind": "theorem",
           "name": "le_triNum_succ",
           "full_name": "SeLe4n.le_triNum_succ",
-          "line": 1100,
+          "line": 1099,
           "called": [
             "SeLe4n.triNum",
             "SeLe4n.triNum_succ"
@@ -619879,7 +619879,7 @@
           "kind": "theorem",
           "name": "triNum_mono",
           "full_name": "SeLe4n.triNum_mono",
-          "line": 1103,
+          "line": 1102,
           "called": [
             "SeLe4n.triNum",
             "SeLe4n.triNum_succ"
@@ -619889,7 +619889,7 @@
           "kind": "theorem",
           "name": "two_mul_triNum",
           "full_name": "SeLe4n.two_mul_triNum",
-          "line": 1113,
+          "line": 1112,
           "called": [
             "SeLe4n.triNum",
             "SeLe4n.triNum_succ"
@@ -619899,14 +619899,14 @@
           "kind": "def",
           "name": "triNumImpl",
           "full_name": "SeLe4n.triNumImpl",
-          "line": 1123,
+          "line": 1122,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "triNum_eq_impl",
           "full_name": "SeLe4n.triNum_eq_impl",
-          "line": 1125,
+          "line": 1124,
           "called": [
             "SeLe4n.triNum",
             "SeLe4n.triNumImpl",
@@ -619917,7 +619917,7 @@
           "kind": "def",
           "name": "pairWords",
           "full_name": "SeLe4n.pairWords",
-          "line": 1129,
+          "line": 1128,
           "called": [
             "SeLe4n.triNum"
           ]
@@ -619926,7 +619926,7 @@
           "kind": "def",
           "name": "triRootFrom",
           "full_name": "SeLe4n.triRootFrom",
-          "line": 1132,
+          "line": 1131,
           "called": [
             "SeLe4n.triNum"
           ]
@@ -619935,7 +619935,7 @@
           "kind": "def",
           "name": "triRoot",
           "full_name": "SeLe4n.triRoot",
-          "line": 1137,
+          "line": 1136,
           "called": [
             "SeLe4n.triRootFrom"
           ]
@@ -619944,7 +619944,7 @@
           "kind": "def",
           "name": "unpairWord",
           "full_name": "SeLe4n.unpairWord",
-          "line": 1140,
+          "line": 1139,
           "called": [
             "SeLe4n.triNum",
             "SeLe4n.triRoot"
@@ -619954,7 +619954,7 @@
           "kind": "theorem",
           "name": "triRootFrom_spec",
           "full_name": "SeLe4n.triRootFrom_spec",
-          "line": 1144,
+          "line": 1143,
           "called": [
             "SeLe4n.le_triNum_succ",
             "SeLe4n.triNum",
@@ -619965,7 +619965,7 @@
           "kind": "theorem",
           "name": "triRoot_spec",
           "full_name": "SeLe4n.triRoot_spec",
-          "line": 1159,
+          "line": 1158,
           "called": [
             "SeLe4n.triNum",
             "SeLe4n.triRoot",
@@ -619976,7 +619976,7 @@
           "kind": "theorem",
           "name": "triRoot_unique",
           "full_name": "SeLe4n.triRoot_unique",
-          "line": 1162,
+          "line": 1161,
           "called": [
             "SeLe4n.triNum",
             "SeLe4n.triNum_mono",
@@ -619988,7 +619988,7 @@
           "kind": "theorem",
           "name": "unpairWord_pairWords",
           "full_name": "SeLe4n.unpairWord_pairWords",
-          "line": 1170,
+          "line": 1169,
           "called": [
             "SeLe4n.pairWords",
             "SeLe4n.triNum_succ",
@@ -620001,7 +620001,7 @@
           "kind": "theorem",
           "name": "pairWords_unpairWord",
           "full_name": "SeLe4n.pairWords_unpairWord",
-          "line": 1178,
+          "line": 1177,
           "called": [
             "SeLe4n.pairWords",
             "SeLe4n.triNum",
@@ -620015,7 +620015,7 @@
           "kind": "theorem",
           "name": "pairWords_inj",
           "full_name": "SeLe4n.pairWords_inj",
-          "line": 1186,
+          "line": 1185,
           "called": [
             "SeLe4n.pairWords",
             "SeLe4n.unpairWord",
@@ -620026,7 +620026,7 @@
           "kind": "theorem",
           "name": "CPtr.isWord64Bounded_eq_isWord64Dec",
           "full_name": "SeLe4n.CPtr.isWord64Bounded_eq_isWord64Dec",
-          "line": 1196,
+          "line": 1195,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.isWord64Bounded",
@@ -620038,7 +620038,7 @@
           "kind": "theorem",
           "name": "Slot.isWord64Bounded_eq_isWord64Dec",
           "full_name": "SeLe4n.Slot.isWord64Bounded_eq_isWord64Dec",
-          "line": 1201,
+          "line": 1200,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.isWord64Bounded",
@@ -620049,14 +620049,14 @@
           "kind": "structure",
           "name": "Badge",
           "full_name": "SeLe4n.Badge",
-          "line": 1224,
+          "line": 1223,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instInhabitedBadge",
           "full_name": "SeLe4n.instInhabitedBadge",
-          "line": 1234,
+          "line": 1233,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620065,7 +620065,7 @@
           "kind": "instance",
           "name": "instHashableBadge",
           "full_name": "SeLe4n.instHashableBadge",
-          "line": 1239,
+          "line": 1238,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620074,7 +620074,7 @@
           "kind": "def",
           "name": "opt",
           "full_name": "SeLe4n.Badge.opt",
-          "line": 1248,
+          "line": 1247,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620083,7 +620083,7 @@
           "kind": "def",
           "name": "val",
           "full_name": "SeLe4n.Badge.val",
-          "line": 1251,
+          "line": 1250,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.toNat"
@@ -620093,7 +620093,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.Badge.toNat",
-          "line": 1254,
+          "line": 1253,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.val"
@@ -620103,7 +620103,7 @@
           "kind": "def",
           "name": "valid",
           "full_name": "SeLe4n.Badge.valid",
-          "line": 1257,
+          "line": 1256,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.val",
@@ -620114,7 +620114,7 @@
           "kind": "def",
           "name": "isValid",
           "full_name": "SeLe4n.Badge.isValid",
-          "line": 1260,
+          "line": 1259,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.val",
@@ -620125,7 +620125,7 @@
           "kind": "theorem",
           "name": "valid_of_word",
           "full_name": "SeLe4n.Badge.valid_of_word",
-          "line": 1263,
+          "line": 1262,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.val",
@@ -620138,7 +620138,7 @@
           "kind": "def",
           "name": "zero",
           "full_name": "SeLe4n.Badge.zero",
-          "line": 1268,
+          "line": 1267,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620147,7 +620147,7 @@
           "kind": "def",
           "name": "ofOption",
           "full_name": "SeLe4n.Badge.ofOption",
-          "line": 1272,
+          "line": 1271,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.zero"
@@ -620157,7 +620157,7 @@
           "kind": "theorem",
           "name": "eq_zero_of_val_eq_zero",
           "full_name": "SeLe4n.Badge.eq_zero_of_val_eq_zero",
-          "line": 1277,
+          "line": 1276,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.val",
@@ -620168,7 +620168,7 @@
           "kind": "theorem",
           "name": "zero_valid",
           "full_name": "SeLe4n.Badge.zero_valid",
-          "line": 1285,
+          "line": 1284,
           "called": [
             "SeLe4n.Badge.valid",
             "SeLe4n.Badge.valid_of_word",
@@ -620179,7 +620179,7 @@
           "kind": "theorem",
           "name": "zero_toNat",
           "full_name": "SeLe4n.Badge.zero_toNat",
-          "line": 1289,
+          "line": 1288,
           "called": [
             "SeLe4n.Badge.toNat",
             "SeLe4n.Badge.zero"
@@ -620189,7 +620189,7 @@
           "kind": "def",
           "name": "ofWord",
           "full_name": "SeLe4n.Badge.ofWord",
-          "line": 1292,
+          "line": 1291,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620198,7 +620198,7 @@
           "kind": "theorem",
           "name": "ofWord_val",
           "full_name": "SeLe4n.Badge.ofWord_val",
-          "line": 1294,
+          "line": 1293,
           "called": [
             "SeLe4n.Badge.ofWord",
             "SeLe4n.Badge.toNat",
@@ -620209,7 +620209,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.Badge.ofNat",
-          "line": 1300,
+          "line": 1299,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620218,7 +620218,7 @@
           "kind": "theorem",
           "name": "ofNat_toNat",
           "full_name": "SeLe4n.Badge.ofNat_toNat",
-          "line": 1305,
+          "line": 1304,
           "called": [
             "SeLe4n.Badge.ofNat",
             "SeLe4n.Badge.toNat",
@@ -620231,7 +620231,7 @@
           "kind": "theorem",
           "name": "ofNat_valid",
           "full_name": "SeLe4n.Badge.ofNat_valid",
-          "line": 1313,
+          "line": 1312,
           "called": [
             "SeLe4n.Badge.ofNat",
             "SeLe4n.Badge.valid",
@@ -620243,7 +620243,7 @@
           "kind": "def",
           "name": "ofNatMasked",
           "full_name": "SeLe4n.Badge.ofNatMasked",
-          "line": 1318,
+          "line": 1317,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620252,7 +620252,7 @@
           "kind": "theorem",
           "name": "ofNatMasked_val",
           "full_name": "SeLe4n.Badge.ofNatMasked_val",
-          "line": 1321,
+          "line": 1320,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Badge.val",
@@ -620264,7 +620264,7 @@
           "kind": "theorem",
           "name": "ofWord_eq_ofNatMasked",
           "full_name": "SeLe4n.Badge.ofWord_eq_ofNatMasked",
-          "line": 1326,
+          "line": 1325,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Badge.ofWord",
@@ -620275,7 +620275,7 @@
           "kind": "def",
           "name": "bor",
           "full_name": "SeLe4n.Badge.bor",
-          "line": 1334,
+          "line": 1333,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620284,7 +620284,7 @@
           "kind": "theorem",
           "name": "bor_eq_ofNatMasked",
           "full_name": "SeLe4n.Badge.bor_eq_ofNatMasked",
-          "line": 1337,
+          "line": 1336,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.bor",
@@ -620296,7 +620296,7 @@
           "kind": "theorem",
           "name": "ofNatMasked_valid",
           "full_name": "SeLe4n.Badge.ofNatMasked_valid",
-          "line": 1342,
+          "line": 1341,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Badge.valid",
@@ -620307,7 +620307,7 @@
           "kind": "theorem",
           "name": "bor_valid",
           "full_name": "SeLe4n.Badge.bor_valid",
-          "line": 1346,
+          "line": 1345,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.bor",
@@ -620319,7 +620319,7 @@
           "kind": "theorem",
           "name": "bor_comm",
           "full_name": "SeLe4n.Badge.bor_comm",
-          "line": 1349,
+          "line": 1348,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.bor"
@@ -620329,7 +620329,7 @@
           "kind": "theorem",
           "name": "bor_idempotent",
           "full_name": "SeLe4n.Badge.bor_idempotent",
-          "line": 1354,
+          "line": 1353,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.bor",
@@ -620341,7 +620341,7 @@
           "kind": "theorem",
           "name": "ofNatMasked_lt_eq",
           "full_name": "SeLe4n.Badge.ofNatMasked_lt_eq",
-          "line": 1360,
+          "line": 1359,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Badge.ofNatMasked_val",
@@ -620353,7 +620353,7 @@
           "kind": "def",
           "name": "ofUInt64Pair",
           "full_name": "SeLe4n.Badge.ofUInt64Pair",
-          "line": 1367,
+          "line": 1366,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620362,7 +620362,7 @@
           "kind": "theorem",
           "name": "ofUInt64Pair_valid",
           "full_name": "SeLe4n.Badge.ofUInt64Pair_valid",
-          "line": 1372,
+          "line": 1371,
           "called": [
             "SeLe4n.Badge.ofUInt64Pair",
             "SeLe4n.Badge.valid",
@@ -620373,7 +620373,7 @@
           "kind": "theorem",
           "name": "ofUInt64Pair_comm",
           "full_name": "SeLe4n.Badge.ofUInt64Pair_comm",
-          "line": 1375,
+          "line": 1374,
           "called": [
             "SeLe4n.Badge.ofUInt64Pair"
           ]
@@ -620382,7 +620382,7 @@
           "kind": "theorem",
           "name": "ofUInt64Pair_zero_right",
           "full_name": "SeLe4n.Badge.ofUInt64Pair_zero_right",
-          "line": 1382,
+          "line": 1381,
           "called": [
             "SeLe4n.Badge.ofUInt64Pair",
             "SeLe4n.Badge.toNat",
@@ -620393,7 +620393,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.Badge.instToString",
-          "line": 1387,
+          "line": 1386,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.toNat"
@@ -620403,14 +620403,14 @@
           "kind": "structure",
           "name": "ASID",
           "full_name": "SeLe4n.ASID",
-          "line": 1393,
+          "line": 1392,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instHashableASID",
           "full_name": "SeLe4n.instHashableASID",
-          "line": 1399,
+          "line": 1398,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -620419,7 +620419,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.ASID.ofNat",
-          "line": 1405,
+          "line": 1404,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -620428,7 +620428,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.ASID.toNat",
-          "line": 1408,
+          "line": 1407,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -620437,7 +620437,7 @@
           "kind": "def",
           "name": "isValidForConfig",
           "full_name": "SeLe4n.ASID.isValidForConfig",
-          "line": 1412,
+          "line": 1411,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -620446,7 +620446,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.ASID.instToString",
-          "line": 1414,
+          "line": 1413,
           "called": [
             "SeLe4n.ASID",
             "SeLe4n.ASID.toNat"
@@ -620456,7 +620456,7 @@
           "kind": "def",
           "name": "invalid",
           "full_name": "SeLe4n.ASID.invalid",
-          "line": 1420,
+          "line": 1419,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -620465,21 +620465,21 @@
           "kind": "def",
           "name": "asidLowBits",
           "full_name": "SeLe4n.asidLowBits",
-          "line": 1426,
+          "line": 1425,
           "called": []
         },
         {
           "kind": "def",
           "name": "asidHighBits",
           "full_name": "SeLe4n.asidHighBits",
-          "line": 1431,
+          "line": 1430,
           "called": []
         },
         {
           "kind": "def",
           "name": "asidPoolSize",
           "full_name": "SeLe4n.asidPoolSize",
-          "line": 1434,
+          "line": 1433,
           "called": [
             "SeLe4n.asidLowBits"
           ]
@@ -620488,7 +620488,7 @@
           "kind": "def",
           "name": "asidPoolCount",
           "full_name": "SeLe4n.asidPoolCount",
-          "line": 1437,
+          "line": 1436,
           "called": [
             "SeLe4n.asidHighBits"
           ]
@@ -620497,14 +620497,14 @@
           "kind": "def",
           "name": "asidPoolBits",
           "full_name": "SeLe4n.asidPoolBits",
-          "line": 1443,
+          "line": 1442,
           "called": []
         },
         {
           "kind": "def",
           "name": "asidPoolBytes",
           "full_name": "SeLe4n.asidPoolBytes",
-          "line": 1447,
+          "line": 1446,
           "called": [
             "SeLe4n.asidPoolBits"
           ]
@@ -620513,7 +620513,7 @@
           "kind": "theorem",
           "name": "asidPoolCount_mul_asidPoolSize",
           "full_name": "SeLe4n.asidPoolCount_mul_asidPoolSize",
-          "line": 1451,
+          "line": 1450,
           "called": [
             "SeLe4n.asidPoolCount",
             "SeLe4n.asidPoolSize"
@@ -620523,7 +620523,7 @@
           "kind": "def",
           "name": "ASID.poolSlot",
           "full_name": "SeLe4n.ASID.poolSlot",
-          "line": 1455,
+          "line": 1454,
           "called": [
             "SeLe4n.ASID",
             "SeLe4n.asidPoolSize"
@@ -620533,14 +620533,14 @@
           "kind": "structure",
           "name": "VAddr",
           "full_name": "SeLe4n.VAddr",
-          "line": 1463,
+          "line": 1462,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instInhabitedVAddr",
           "full_name": "SeLe4n.instInhabitedVAddr",
-          "line": 1469,
+          "line": 1468,
           "called": [
             "SeLe4n.VAddr"
           ]
@@ -620549,7 +620549,7 @@
           "kind": "instance",
           "name": "instHashableVAddr",
           "full_name": "SeLe4n.instHashableVAddr",
-          "line": 1473,
+          "line": 1472,
           "called": [
             "SeLe4n.VAddr"
           ]
@@ -620558,7 +620558,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.VAddr.ofNat",
-          "line": 1480,
+          "line": 1479,
           "called": [
             "SeLe4n.VAddr"
           ]
@@ -620567,7 +620567,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.VAddr.toNat",
-          "line": 1483,
+          "line": 1482,
           "called": [
             "SeLe4n.VAddr"
           ]
@@ -620576,14 +620576,14 @@
           "kind": "def",
           "name": "canonicalBound",
           "full_name": "SeLe4n.VAddr.canonicalBound",
-          "line": 1487,
+          "line": 1486,
           "called": []
         },
         {
           "kind": "def",
           "name": "isCanonical",
           "full_name": "SeLe4n.VAddr.isCanonical",
-          "line": 1491,
+          "line": 1490,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.canonicalBound"
@@ -620593,14 +620593,14 @@
           "kind": "def",
           "name": "userWindowBase",
           "full_name": "SeLe4n.VAddr.userWindowBase",
-          "line": 1498,
+          "line": 1497,
           "called": []
         },
         {
           "kind": "def",
           "name": "inUserWindow",
           "full_name": "SeLe4n.VAddr.inUserWindow",
-          "line": 1503,
+          "line": 1502,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.canonicalBound",
@@ -620611,7 +620611,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.VAddr.instToString",
-          "line": 1506,
+          "line": 1505,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.toNat"
@@ -620621,21 +620621,21 @@
           "kind": "def",
           "name": "ipcBufferAlignment",
           "full_name": "SeLe4n.ipcBufferAlignment",
-          "line": 1518,
+          "line": 1517,
           "called": []
         },
         {
           "kind": "def",
           "name": "pageBytes",
           "full_name": "SeLe4n.pageBytes",
-          "line": 1537,
+          "line": 1536,
           "called": []
         },
         {
           "kind": "def",
           "name": "VAddr.pageBase",
           "full_name": "SeLe4n.VAddr.pageBase",
-          "line": 1552,
+          "line": 1551,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.ofNat",
@@ -620647,7 +620647,7 @@
           "kind": "def",
           "name": "VAddr.pageOffset",
           "full_name": "SeLe4n.VAddr.pageOffset",
-          "line": 1557,
+          "line": 1556,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.toNat",
@@ -620658,7 +620658,7 @@
           "kind": "theorem",
           "name": "VAddr.pageBase_aligned",
           "full_name": "SeLe4n.VAddr.pageBase_aligned",
-          "line": 1564,
+          "line": 1563,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.ofNat",
@@ -620671,7 +620671,7 @@
           "kind": "theorem",
           "name": "VAddr.pageBase_add_pageOffset",
           "full_name": "SeLe4n.VAddr.pageBase_add_pageOffset",
-          "line": 1570,
+          "line": 1569,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.ofNat",
@@ -620685,7 +620685,7 @@
           "kind": "theorem",
           "name": "VAddr.pageBase_of_aligned",
           "full_name": "SeLe4n.VAddr.pageBase_of_aligned",
-          "line": 1579,
+          "line": 1578,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.ofNat",
@@ -620698,14 +620698,14 @@
           "kind": "structure",
           "name": "PAddr",
           "full_name": "SeLe4n.PAddr",
-          "line": 1594,
+          "line": 1593,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instInhabitedPAddr",
           "full_name": "SeLe4n.instInhabitedPAddr",
-          "line": 1600,
+          "line": 1599,
           "called": [
             "SeLe4n.PAddr"
           ]
@@ -620714,7 +620714,7 @@
           "kind": "instance",
           "name": "instHashablePAddr",
           "full_name": "SeLe4n.instHashablePAddr",
-          "line": 1604,
+          "line": 1603,
           "called": [
             "SeLe4n.PAddr"
           ]
@@ -620723,7 +620723,7 @@
           "kind": "def",
           "name": "ofNat",
           "full_name": "SeLe4n.PAddr.ofNat",
-          "line": 1611,
+          "line": 1610,
           "called": [
             "SeLe4n.PAddr"
           ]
@@ -620732,7 +620732,7 @@
           "kind": "def",
           "name": "toNat",
           "full_name": "SeLe4n.PAddr.toNat",
-          "line": 1614,
+          "line": 1613,
           "called": [
             "SeLe4n.PAddr"
           ]
@@ -620741,7 +620741,7 @@
           "kind": "instance",
           "name": "instToString",
           "full_name": "SeLe4n.PAddr.instToString",
-          "line": 1616,
+          "line": 1615,
           "called": [
             "SeLe4n.PAddr",
             "SeLe4n.PAddr.toNat"
@@ -620751,14 +620751,14 @@
           "kind": "abbrev",
           "name": "KernelM",
           "full_name": "SeLe4n.KernelM",
-          "line": 1622,
+          "line": 1621,
           "called": []
         },
         {
           "kind": "def",
           "name": "pure",
           "full_name": "SeLe4n.KernelM.pure",
-          "line": 1626,
+          "line": 1625,
           "called": [
             "SeLe4n.KernelM"
           ]
@@ -620767,7 +620767,7 @@
           "kind": "def",
           "name": "bind",
           "full_name": "SeLe4n.KernelM.bind",
-          "line": 1629,
+          "line": 1628,
           "called": [
             "SeLe4n.KernelM"
           ]
@@ -620776,14 +620776,14 @@
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 1635,
+          "line": 1634,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "bind_pure_law",
           "full_name": "SeLe4n.KernelM.bind_pure_law",
-          "line": 1650,
+          "line": 1649,
           "called": [
             "SeLe4n.KernelM",
             "SeLe4n.KernelM.bind",
@@ -620794,7 +620794,7 @@
           "kind": "theorem",
           "name": "bind_assoc_law",
           "full_name": "SeLe4n.KernelM.bind_assoc_law",
-          "line": 1659,
+          "line": 1658,
           "called": [
             "SeLe4n.KernelM",
             "SeLe4n.KernelM.bind"
@@ -620804,7 +620804,7 @@
           "kind": "instance",
           "name": "instLawfulMonad",
           "full_name": "SeLe4n.KernelM.instLawfulMonad",
-          "line": 1668,
+          "line": 1667,
           "called": [
             "SeLe4n.KernelM",
             "SeLe4n.KernelM.bind",
@@ -620817,21 +620817,21 @@
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 1703,
+          "line": 1702,
           "called": []
         },
         {
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 1711,
+          "line": 1710,
           "called": []
         },
         {
           "kind": "instance",
           "name": "instLawfulHashableObjId",
           "full_name": "SeLe4n.instLawfulHashableObjId",
-          "line": 1722,
+          "line": 1721,
           "called": [
             "SeLe4n.ObjId"
           ]
@@ -620840,7 +620840,7 @@
           "kind": "instance",
           "name": "instLawfulHashableThreadId",
           "full_name": "SeLe4n.instLawfulHashableThreadId",
-          "line": 1725,
+          "line": 1724,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -620849,7 +620849,7 @@
           "kind": "instance",
           "name": "instLawfulHashableDomainId",
           "full_name": "SeLe4n.instLawfulHashableDomainId",
-          "line": 1728,
+          "line": 1727,
           "called": [
             "SeLe4n.DomainId"
           ]
@@ -620858,7 +620858,7 @@
           "kind": "instance",
           "name": "instLawfulHashablePriority",
           "full_name": "SeLe4n.instLawfulHashablePriority",
-          "line": 1731,
+          "line": 1730,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -620867,7 +620867,7 @@
           "kind": "instance",
           "name": "instLawfulHashableDeadline",
           "full_name": "SeLe4n.instLawfulHashableDeadline",
-          "line": 1734,
+          "line": 1733,
           "called": [
             "SeLe4n.Deadline"
           ]
@@ -620876,7 +620876,7 @@
           "kind": "instance",
           "name": "instLawfulHashableIrq",
           "full_name": "SeLe4n.instLawfulHashableIrq",
-          "line": 1737,
+          "line": 1736,
           "called": [
             "SeLe4n.Irq"
           ]
@@ -620885,7 +620885,7 @@
           "kind": "instance",
           "name": "instLawfulHashableServiceId",
           "full_name": "SeLe4n.instLawfulHashableServiceId",
-          "line": 1740,
+          "line": 1739,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -620894,7 +620894,7 @@
           "kind": "instance",
           "name": "instLawfulHashableCPtr",
           "full_name": "SeLe4n.instLawfulHashableCPtr",
-          "line": 1743,
+          "line": 1742,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -620903,7 +620903,7 @@
           "kind": "instance",
           "name": "instLawfulHashableSlot",
           "full_name": "SeLe4n.instLawfulHashableSlot",
-          "line": 1746,
+          "line": 1745,
           "called": [
             "SeLe4n.Slot"
           ]
@@ -620912,7 +620912,7 @@
           "kind": "instance",
           "name": "instLawfulHashableBadge",
           "full_name": "SeLe4n.instLawfulHashableBadge",
-          "line": 1749,
+          "line": 1748,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -620921,7 +620921,7 @@
           "kind": "instance",
           "name": "instLawfulHashableASID",
           "full_name": "SeLe4n.instLawfulHashableASID",
-          "line": 1752,
+          "line": 1751,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -620930,7 +620930,7 @@
           "kind": "instance",
           "name": "instLawfulHashableVAddr",
           "full_name": "SeLe4n.instLawfulHashableVAddr",
-          "line": 1755,
+          "line": 1754,
           "called": [
             "SeLe4n.VAddr"
           ]
@@ -620939,7 +620939,7 @@
           "kind": "instance",
           "name": "instLawfulHashablePAddr",
           "full_name": "SeLe4n.instLawfulHashablePAddr",
-          "line": 1758,
+          "line": 1757,
           "called": [
             "SeLe4n.PAddr"
           ]
@@ -620948,7 +620948,7 @@
           "kind": "instance",
           "name": "instLawfulHashableSchedContextId",
           "full_name": "SeLe4n.instLawfulHashableSchedContextId",
-          "line": 1761,
+          "line": 1760,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -620957,7 +620957,7 @@
           "kind": "instance",
           "name": "instLawfulHashableReplyId",
           "full_name": "SeLe4n.instLawfulHashableReplyId",
-          "line": 1764,
+          "line": 1763,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -620966,7 +620966,7 @@
           "kind": "instance",
           "name": "instEquivBEqObjId",
           "full_name": "SeLe4n.instEquivBEqObjId",
-          "line": 1771,
+          "line": 1770,
           "called": [
             "SeLe4n.ObjId"
           ]
@@ -620975,7 +620975,7 @@
           "kind": "instance",
           "name": "instEquivBEqThreadId",
           "full_name": "SeLe4n.instEquivBEqThreadId",
-          "line": 1772,
+          "line": 1771,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -620984,7 +620984,7 @@
           "kind": "instance",
           "name": "instEquivBEqDomainId",
           "full_name": "SeLe4n.instEquivBEqDomainId",
-          "line": 1773,
+          "line": 1772,
           "called": [
             "SeLe4n.DomainId"
           ]
@@ -620993,7 +620993,7 @@
           "kind": "instance",
           "name": "instEquivBEqPriority",
           "full_name": "SeLe4n.instEquivBEqPriority",
-          "line": 1774,
+          "line": 1773,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -621002,7 +621002,7 @@
           "kind": "instance",
           "name": "instEquivBEqDeadline",
           "full_name": "SeLe4n.instEquivBEqDeadline",
-          "line": 1775,
+          "line": 1774,
           "called": [
             "SeLe4n.Deadline"
           ]
@@ -621011,7 +621011,7 @@
           "kind": "instance",
           "name": "instEquivBEqIrq",
           "full_name": "SeLe4n.instEquivBEqIrq",
-          "line": 1776,
+          "line": 1775,
           "called": [
             "SeLe4n.Irq"
           ]
@@ -621020,7 +621020,7 @@
           "kind": "instance",
           "name": "instEquivBEqServiceId",
           "full_name": "SeLe4n.instEquivBEqServiceId",
-          "line": 1777,
+          "line": 1776,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -621029,7 +621029,7 @@
           "kind": "instance",
           "name": "instEquivBEqCPtr",
           "full_name": "SeLe4n.instEquivBEqCPtr",
-          "line": 1778,
+          "line": 1777,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -621038,7 +621038,7 @@
           "kind": "instance",
           "name": "instEquivBEqSlot",
           "full_name": "SeLe4n.instEquivBEqSlot",
-          "line": 1779,
+          "line": 1778,
           "called": [
             "SeLe4n.Slot"
           ]
@@ -621047,7 +621047,7 @@
           "kind": "instance",
           "name": "instEquivBEqBadge",
           "full_name": "SeLe4n.instEquivBEqBadge",
-          "line": 1780,
+          "line": 1779,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -621056,7 +621056,7 @@
           "kind": "instance",
           "name": "instEquivBEqASID",
           "full_name": "SeLe4n.instEquivBEqASID",
-          "line": 1781,
+          "line": 1780,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -621065,7 +621065,7 @@
           "kind": "instance",
           "name": "instEquivBEqVAddr",
           "full_name": "SeLe4n.instEquivBEqVAddr",
-          "line": 1782,
+          "line": 1781,
           "called": [
             "SeLe4n.VAddr"
           ]
@@ -621074,7 +621074,7 @@
           "kind": "instance",
           "name": "instEquivBEqPAddr",
           "full_name": "SeLe4n.instEquivBEqPAddr",
-          "line": 1783,
+          "line": 1782,
           "called": [
             "SeLe4n.PAddr"
           ]
@@ -621083,7 +621083,7 @@
           "kind": "instance",
           "name": "instEquivBEqSchedContextId",
           "full_name": "SeLe4n.instEquivBEqSchedContextId",
-          "line": 1784,
+          "line": 1783,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -621092,7 +621092,7 @@
           "kind": "instance",
           "name": "instEquivBEqReplyId",
           "full_name": "SeLe4n.instEquivBEqReplyId",
-          "line": 1785,
+          "line": 1784,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -621101,7 +621101,7 @@
           "kind": "instance",
           "name": "instLawfulBEqObjId",
           "full_name": "SeLe4n.instLawfulBEqObjId",
-          "line": 1787,
+          "line": 1786,
           "called": [
             "SeLe4n.ObjId"
           ]
@@ -621110,7 +621110,7 @@
           "kind": "instance",
           "name": "instLawfulBEqThreadId",
           "full_name": "SeLe4n.instLawfulBEqThreadId",
-          "line": 1790,
+          "line": 1789,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -621119,7 +621119,7 @@
           "kind": "instance",
           "name": "instLawfulBEqDomainId",
           "full_name": "SeLe4n.instLawfulBEqDomainId",
-          "line": 1793,
+          "line": 1792,
           "called": [
             "SeLe4n.DomainId"
           ]
@@ -621128,7 +621128,7 @@
           "kind": "instance",
           "name": "instLawfulBEqPriority",
           "full_name": "SeLe4n.instLawfulBEqPriority",
-          "line": 1796,
+          "line": 1795,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -621137,7 +621137,7 @@
           "kind": "instance",
           "name": "instLawfulBEqDeadline",
           "full_name": "SeLe4n.instLawfulBEqDeadline",
-          "line": 1799,
+          "line": 1798,
           "called": [
             "SeLe4n.Deadline"
           ]
@@ -621146,7 +621146,7 @@
           "kind": "instance",
           "name": "instLawfulBEqIrq",
           "full_name": "SeLe4n.instLawfulBEqIrq",
-          "line": 1802,
+          "line": 1801,
           "called": [
             "SeLe4n.Irq"
           ]
@@ -621155,7 +621155,7 @@
           "kind": "instance",
           "name": "instLawfulBEqServiceId",
           "full_name": "SeLe4n.instLawfulBEqServiceId",
-          "line": 1805,
+          "line": 1804,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -621164,7 +621164,7 @@
           "kind": "instance",
           "name": "instLawfulBEqCPtr",
           "full_name": "SeLe4n.instLawfulBEqCPtr",
-          "line": 1808,
+          "line": 1807,
           "called": [
             "SeLe4n.CPtr"
           ]
@@ -621173,7 +621173,7 @@
           "kind": "instance",
           "name": "instLawfulBEqSlot",
           "full_name": "SeLe4n.instLawfulBEqSlot",
-          "line": 1811,
+          "line": 1810,
           "called": [
             "SeLe4n.Slot"
           ]
@@ -621182,7 +621182,7 @@
           "kind": "instance",
           "name": "instLawfulBEqBadge",
           "full_name": "SeLe4n.instLawfulBEqBadge",
-          "line": 1814,
+          "line": 1813,
           "called": [
             "SeLe4n.Badge"
           ]
@@ -621191,7 +621191,7 @@
           "kind": "instance",
           "name": "instLawfulBEqASID",
           "full_name": "SeLe4n.instLawfulBEqASID",
-          "line": 1817,
+          "line": 1816,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -621200,7 +621200,7 @@
           "kind": "instance",
           "name": "instLawfulBEqVAddr",
           "full_name": "SeLe4n.instLawfulBEqVAddr",
-          "line": 1820,
+          "line": 1819,
           "called": [
             "SeLe4n.VAddr"
           ]
@@ -621209,7 +621209,7 @@
           "kind": "instance",
           "name": "instLawfulBEqPAddr",
           "full_name": "SeLe4n.instLawfulBEqPAddr",
-          "line": 1823,
+          "line": 1822,
           "called": [
             "SeLe4n.PAddr"
           ]
@@ -621218,7 +621218,7 @@
           "kind": "instance",
           "name": "instLawfulBEqSchedContextId",
           "full_name": "SeLe4n.instLawfulBEqSchedContextId",
-          "line": 1826,
+          "line": 1825,
           "called": [
             "SeLe4n.SchedContextId"
           ]
@@ -621227,7 +621227,7 @@
           "kind": "instance",
           "name": "instLawfulBEqReplyId",
           "full_name": "SeLe4n.instLawfulBEqReplyId",
-          "line": 1829,
+          "line": 1828,
           "called": [
             "SeLe4n.ReplyId"
           ]
@@ -621236,21 +621236,21 @@
           "kind": "theorem",
           "name": "HashSet_contains_insert_iff",
           "full_name": "SeLe4n.HashSet_contains_insert_iff",
-          "line": 1835,
+          "line": 1834,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "HashSet_contains_insert_self",
           "full_name": "SeLe4n.HashSet_contains_insert_self",
-          "line": 1850,
+          "line": 1849,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "RHTable_getElem?_insert",
           "full_name": "SeLe4n.RHTable_getElem?_insert",
-          "line": 1864,
+          "line": 1863,
           "called": [
             "SeLe4n.Kernel.RobinHood.RHTable",
             "SeLe4n.Kernel.RobinHood.RHTable.get?",
@@ -621264,7 +621264,7 @@
           "kind": "theorem",
           "name": "RHTable_contains_iff_get_some",
           "full_name": "SeLe4n.RHTable_contains_iff_get_some",
-          "line": 1876,
+          "line": 1875,
           "called": [
             "SeLe4n.Kernel.RobinHood.RHTable",
             "SeLe4n.Kernel.RobinHood.RHTable.contains",
@@ -621275,7 +621275,7 @@
           "kind": "theorem",
           "name": "RHTable_not_contains_iff_get_none",
           "full_name": "SeLe4n.RHTable_not_contains_iff_get_none",
-          "line": 1883,
+          "line": 1882,
           "called": [
             "SeLe4n.Kernel.RobinHood.RHTable",
             "SeLe4n.Kernel.RobinHood.RHTable.contains",
@@ -621286,7 +621286,7 @@
           "kind": "theorem",
           "name": "RHTable_getElem?_eq_get?",
           "full_name": "SeLe4n.RHTable_getElem?_eq_get?",
-          "line": 1892,
+          "line": 1891,
           "called": [
             "SeLe4n.Kernel.RobinHood.RHTable",
             "SeLe4n.Kernel.RobinHood.RHTable.get?"
@@ -621296,7 +621296,7 @@
           "kind": "theorem",
           "name": "RHTable_contains_insert_self",
           "full_name": "SeLe4n.RHTable_contains_insert_self",
-          "line": 1913,
+          "line": 1912,
           "called": [
             "SeLe4n.Kernel.RobinHood.RHTable",
             "SeLe4n.Kernel.RobinHood.RHTable.contains",
@@ -621309,7 +621309,7 @@
           "kind": "theorem",
           "name": "RHTable_contains_erase_self",
           "full_name": "SeLe4n.RHTable_contains_erase_self",
-          "line": 1920,
+          "line": 1919,
           "called": [
             "SeLe4n.Kernel.RobinHood.RHTable",
             "SeLe4n.Kernel.RobinHood.RHTable.contains",
@@ -621322,7 +621322,7 @@
           "kind": "theorem",
           "name": "RHTable_getElem?_erase_K",
           "full_name": "SeLe4n.RHTable_getElem?_erase_K",
-          "line": 1931,
+          "line": 1930,
           "called": [
             "SeLe4n.Kernel.RobinHood.RHTable",
             "SeLe4n.Kernel.RobinHood.RHTable.erase",
@@ -621336,7 +621336,7 @@
           "kind": "theorem",
           "name": "RHTable_fold_preserves",
           "full_name": "SeLe4n.RHTable_fold_preserves",
-          "line": 1943,
+          "line": 1942,
           "called": [
             "SeLe4n.Kernel.RobinHood.RHTable",
             "SeLe4n.Kernel.RobinHood.RHTable.fold",
@@ -621347,7 +621347,7 @@
           "kind": "theorem",
           "name": "ObjId.default_eq_sentinel",
           "full_name": "SeLe4n.ObjId.default_eq_sentinel",
-          "line": 1955,
+          "line": 1954,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.sentinel"
@@ -621357,7 +621357,7 @@
           "kind": "theorem",
           "name": "ThreadId.default_eq_sentinel",
           "full_name": "SeLe4n.ThreadId.default_eq_sentinel",
-          "line": 1958,
+          "line": 1957,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.sentinel"
@@ -621367,7 +621367,7 @@
           "kind": "theorem",
           "name": "ObjId.sentinel_isReserved",
           "full_name": "SeLe4n.ObjId.sentinel_isReserved",
-          "line": 1961,
+          "line": 1960,
           "called": [
             "SeLe4n.ObjId.isReserved",
             "SeLe4n.ObjId.sentinel"
@@ -621377,7 +621377,7 @@
           "kind": "theorem",
           "name": "ThreadId.sentinel_isReserved",
           "full_name": "SeLe4n.ThreadId.sentinel_isReserved",
-          "line": 1964,
+          "line": 1963,
           "called": [
             "SeLe4n.ThreadId.isReserved",
             "SeLe4n.ThreadId.sentinel"
@@ -621387,7 +621387,7 @@
           "kind": "theorem",
           "name": "ObjId.valid_iff_not_reserved",
           "full_name": "SeLe4n.ObjId.valid_iff_not_reserved",
-          "line": 1967,
+          "line": 1966,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.isReserved",
@@ -621398,7 +621398,7 @@
           "kind": "theorem",
           "name": "ServiceId.default_eq_sentinel",
           "full_name": "SeLe4n.ServiceId.default_eq_sentinel",
-          "line": 1972,
+          "line": 1971,
           "called": [
             "SeLe4n.ServiceId",
             "SeLe4n.ServiceId.sentinel"
@@ -621408,7 +621408,7 @@
           "kind": "theorem",
           "name": "ServiceId.sentinel_isReserved",
           "full_name": "SeLe4n.ServiceId.sentinel_isReserved",
-          "line": 1975,
+          "line": 1974,
           "called": [
             "SeLe4n.ServiceId.isReserved",
             "SeLe4n.ServiceId.sentinel"
@@ -621418,7 +621418,7 @@
           "kind": "theorem",
           "name": "ObjId.toNat_ofNat",
           "full_name": "SeLe4n.ObjId.toNat_ofNat",
-          "line": 1982,
+          "line": 1981,
           "called": [
             "SeLe4n.ObjId.ofNat",
             "SeLe4n.ObjId.toNat"
@@ -621428,7 +621428,7 @@
           "kind": "theorem",
           "name": "ObjId.ofNat_toNat",
           "full_name": "SeLe4n.ObjId.ofNat_toNat",
-          "line": 1984,
+          "line": 1983,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.ofNat",
@@ -621439,7 +621439,7 @@
           "kind": "theorem",
           "name": "ObjId.ofNat_injective",
           "full_name": "SeLe4n.ObjId.ofNat_injective",
-          "line": 1986,
+          "line": 1985,
           "called": [
             "SeLe4n.ObjId.ofNat"
           ]
@@ -621448,7 +621448,7 @@
           "kind": "theorem",
           "name": "ObjId.ext",
           "full_name": "SeLe4n.ObjId.ext",
-          "line": 1989,
+          "line": 1988,
           "called": [
             "SeLe4n.ObjId"
           ]
@@ -621457,7 +621457,7 @@
           "kind": "theorem",
           "name": "ThreadId.toNat_ofNat",
           "full_name": "SeLe4n.ThreadId.toNat_ofNat",
-          "line": 1993,
+          "line": 1992,
           "called": [
             "SeLe4n.ThreadId.ofNat",
             "SeLe4n.ThreadId.toNat"
@@ -621467,7 +621467,7 @@
           "kind": "theorem",
           "name": "ThreadId.ofNat_toNat",
           "full_name": "SeLe4n.ThreadId.ofNat_toNat",
-          "line": 1996,
+          "line": 1995,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ofNat",
@@ -621478,7 +621478,7 @@
           "kind": "theorem",
           "name": "ThreadId.ofNat_injective",
           "full_name": "SeLe4n.ThreadId.ofNat_injective",
-          "line": 1998,
+          "line": 1997,
           "called": [
             "SeLe4n.ThreadId.ofNat"
           ]
@@ -621487,7 +621487,7 @@
           "kind": "theorem",
           "name": "DomainId.toNat_ofNat",
           "full_name": "SeLe4n.DomainId.toNat_ofNat",
-          "line": 2002,
+          "line": 2001,
           "called": [
             "SeLe4n.DomainId.ofNat",
             "SeLe4n.DomainId.toNat"
@@ -621497,7 +621497,7 @@
           "kind": "theorem",
           "name": "DomainId.ofNat_toNat",
           "full_name": "SeLe4n.DomainId.ofNat_toNat",
-          "line": 2005,
+          "line": 2004,
           "called": [
             "SeLe4n.DomainId",
             "SeLe4n.DomainId.ofNat",
@@ -621508,7 +621508,7 @@
           "kind": "theorem",
           "name": "DomainId.ofNat_injective",
           "full_name": "SeLe4n.DomainId.ofNat_injective",
-          "line": 2008,
+          "line": 2007,
           "called": [
             "SeLe4n.DomainId.ofNat"
           ]
@@ -621517,7 +621517,7 @@
           "kind": "theorem",
           "name": "DomainId.ext",
           "full_name": "SeLe4n.DomainId.ext",
-          "line": 2012,
+          "line": 2011,
           "called": [
             "SeLe4n.DomainId"
           ]
@@ -621526,7 +621526,7 @@
           "kind": "theorem",
           "name": "Priority.toNat_ofNat",
           "full_name": "SeLe4n.Priority.toNat_ofNat",
-          "line": 2016,
+          "line": 2015,
           "called": [
             "SeLe4n.Priority.ofNat",
             "SeLe4n.Priority.toNat"
@@ -621536,7 +621536,7 @@
           "kind": "theorem",
           "name": "Priority.ofNat_toNat",
           "full_name": "SeLe4n.Priority.ofNat_toNat",
-          "line": 2019,
+          "line": 2018,
           "called": [
             "SeLe4n.Priority",
             "SeLe4n.Priority.ofNat",
@@ -621547,7 +621547,7 @@
           "kind": "theorem",
           "name": "Priority.ofNat_injective",
           "full_name": "SeLe4n.Priority.ofNat_injective",
-          "line": 2022,
+          "line": 2021,
           "called": [
             "SeLe4n.Priority.ofNat"
           ]
@@ -621556,7 +621556,7 @@
           "kind": "theorem",
           "name": "Priority.ext",
           "full_name": "SeLe4n.Priority.ext",
-          "line": 2026,
+          "line": 2025,
           "called": [
             "SeLe4n.Priority"
           ]
@@ -621565,7 +621565,7 @@
           "kind": "theorem",
           "name": "Deadline.ofNat_injective",
           "full_name": "SeLe4n.Deadline.ofNat_injective",
-          "line": 2030,
+          "line": 2029,
           "called": [
             "SeLe4n.Deadline.ofNat"
           ]
@@ -621574,7 +621574,7 @@
           "kind": "theorem",
           "name": "Deadline.ext",
           "full_name": "SeLe4n.Deadline.ext",
-          "line": 2034,
+          "line": 2033,
           "called": [
             "SeLe4n.Deadline"
           ]
@@ -621583,7 +621583,7 @@
           "kind": "theorem",
           "name": "Deadline.toNat_ofNat",
           "full_name": "SeLe4n.Deadline.toNat_ofNat",
-          "line": 2038,
+          "line": 2037,
           "called": [
             "SeLe4n.Deadline.ofNat",
             "SeLe4n.Deadline.toNat"
@@ -621593,7 +621593,7 @@
           "kind": "theorem",
           "name": "Deadline.ofNat_toNat",
           "full_name": "SeLe4n.Deadline.ofNat_toNat",
-          "line": 2041,
+          "line": 2040,
           "called": [
             "SeLe4n.Deadline",
             "SeLe4n.Deadline.ofNat",
@@ -621604,7 +621604,7 @@
           "kind": "theorem",
           "name": "Irq.toNat_ofNat",
           "full_name": "SeLe4n.Irq.toNat_ofNat",
-          "line": 2044,
+          "line": 2043,
           "called": [
             "SeLe4n.Irq.ofNat",
             "SeLe4n.Irq.toNat"
@@ -621614,7 +621614,7 @@
           "kind": "theorem",
           "name": "Irq.ofNat_toNat",
           "full_name": "SeLe4n.Irq.ofNat_toNat",
-          "line": 2047,
+          "line": 2046,
           "called": [
             "SeLe4n.Irq",
             "SeLe4n.Irq.ofNat",
@@ -621625,7 +621625,7 @@
           "kind": "theorem",
           "name": "Irq.ofNat_injective",
           "full_name": "SeLe4n.Irq.ofNat_injective",
-          "line": 2050,
+          "line": 2049,
           "called": [
             "SeLe4n.Irq.ofNat"
           ]
@@ -621634,7 +621634,7 @@
           "kind": "theorem",
           "name": "Irq.ext",
           "full_name": "SeLe4n.Irq.ext",
-          "line": 2054,
+          "line": 2053,
           "called": [
             "SeLe4n.Irq"
           ]
@@ -621643,7 +621643,7 @@
           "kind": "theorem",
           "name": "ServiceId.toNat_ofNat",
           "full_name": "SeLe4n.ServiceId.toNat_ofNat",
-          "line": 2058,
+          "line": 2057,
           "called": [
             "SeLe4n.ServiceId.ofNat",
             "SeLe4n.ServiceId.toNat"
@@ -621653,7 +621653,7 @@
           "kind": "theorem",
           "name": "ServiceId.ofNat_injective",
           "full_name": "SeLe4n.ServiceId.ofNat_injective",
-          "line": 2061,
+          "line": 2060,
           "called": [
             "SeLe4n.ServiceId.ofNat"
           ]
@@ -621662,7 +621662,7 @@
           "kind": "theorem",
           "name": "ServiceId.ext",
           "full_name": "SeLe4n.ServiceId.ext",
-          "line": 2065,
+          "line": 2064,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -621671,7 +621671,7 @@
           "kind": "theorem",
           "name": "ServiceId.ofNat_toNat",
           "full_name": "SeLe4n.ServiceId.ofNat_toNat",
-          "line": 2069,
+          "line": 2068,
           "called": [
             "SeLe4n.ServiceId",
             "SeLe4n.ServiceId.ofNat",
@@ -621682,7 +621682,7 @@
           "kind": "theorem",
           "name": "CPtr.toNat_ofNat",
           "full_name": "SeLe4n.CPtr.toNat_ofNat",
-          "line": 2073,
+          "line": 2072,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.CPtr.toNat",
@@ -621695,7 +621695,7 @@
           "kind": "theorem",
           "name": "CPtr.toNat_lt",
           "full_name": "SeLe4n.CPtr.toNat_lt",
-          "line": 2079,
+          "line": 2078,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat",
@@ -621708,7 +621708,7 @@
           "kind": "theorem",
           "name": "CPtr.toNat_ofNat_mod",
           "full_name": "SeLe4n.CPtr.toNat_ofNat_mod",
-          "line": 2085,
+          "line": 2084,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.CPtr.toNat",
@@ -621721,7 +621721,7 @@
           "kind": "theorem",
           "name": "CPtr.ofNat_toNat",
           "full_name": "SeLe4n.CPtr.ofNat_toNat",
-          "line": 2089,
+          "line": 2088,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.ofNat",
@@ -621733,7 +621733,7 @@
           "kind": "theorem",
           "name": "CPtr.ofNat_word_toNat",
           "full_name": "SeLe4n.CPtr.ofNat_word_toNat",
-          "line": 2094,
+          "line": 2093,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.ofNat",
@@ -621745,7 +621745,7 @@
           "kind": "theorem",
           "name": "CPtr.ofWord_eq_ofNat",
           "full_name": "SeLe4n.CPtr.ofWord_eq_ofNat",
-          "line": 2097,
+          "line": 2096,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.CPtr.ofWord",
@@ -621756,7 +621756,7 @@
           "kind": "theorem",
           "name": "CPtr.ofWord_toNat",
           "full_name": "SeLe4n.CPtr.ofWord_toNat",
-          "line": 2100,
+          "line": 2099,
           "called": [
             "SeLe4n.CPtr.ofWord",
             "SeLe4n.CPtr.toNat"
@@ -621766,7 +621766,7 @@
           "kind": "theorem",
           "name": "CPtr.ofNat_injective",
           "full_name": "SeLe4n.CPtr.ofNat_injective",
-          "line": 2103,
+          "line": 2102,
           "called": [
             "SeLe4n.CPtr.ofNat",
             "SeLe4n.CPtr.toNat_ofNat",
@@ -621777,7 +621777,7 @@
           "kind": "theorem",
           "name": "CPtr.ext",
           "full_name": "SeLe4n.CPtr.ext",
-          "line": 2107,
+          "line": 2106,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.val"
@@ -621787,21 +621787,21 @@
           "kind": "def",
           "name": "shiftWord",
           "full_name": "SeLe4n.shiftWord",
-          "line": 2120,
+          "line": 2119,
           "called": []
         },
         {
           "kind": "def",
           "name": "lowWord",
           "full_name": "SeLe4n.lowWord",
-          "line": 2123,
+          "line": 2122,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "toNat_shiftWord",
           "full_name": "SeLe4n.toNat_shiftWord",
-          "line": 2126,
+          "line": 2125,
           "called": [
             "SeLe4n.shiftWord"
           ]
@@ -621810,7 +621810,7 @@
           "kind": "theorem",
           "name": "toNat_lowWord",
           "full_name": "SeLe4n.toNat_lowWord",
-          "line": 2139,
+          "line": 2138,
           "called": [
             "SeLe4n.lowWord"
           ]
@@ -621819,7 +621819,7 @@
           "kind": "theorem",
           "name": "CPtr.toNat_mod_machineWordMax",
           "full_name": "SeLe4n.CPtr.toNat_mod_machineWordMax",
-          "line": 2160,
+          "line": 2159,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat",
@@ -621831,7 +621831,7 @@
           "kind": "def",
           "name": "CPtr.slotBits",
           "full_name": "SeLe4n.CPtr.slotBits",
-          "line": 2166,
+          "line": 2165,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat",
@@ -621842,7 +621842,7 @@
           "kind": "def",
           "name": "CPtr.guardBits",
           "full_name": "SeLe4n.CPtr.guardBits",
-          "line": 2171,
+          "line": 2170,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat",
@@ -621853,7 +621853,7 @@
           "kind": "theorem",
           "name": "CPtr.slotBits_lt",
           "full_name": "SeLe4n.CPtr.slotBits_lt",
-          "line": 2174,
+          "line": 2173,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.slotBits"
@@ -621863,7 +621863,7 @@
           "kind": "theorem",
           "name": "CPtr.guardBits_lt",
           "full_name": "SeLe4n.CPtr.guardBits_lt",
-          "line": 2177,
+          "line": 2176,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.guardBits"
@@ -621873,7 +621873,7 @@
           "kind": "def",
           "name": "CPtr.slotBitsImpl",
           "full_name": "SeLe4n.CPtr.slotBitsImpl",
-          "line": 2182,
+          "line": 2181,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat",
@@ -621885,7 +621885,7 @@
           "kind": "def",
           "name": "CPtr.guardBitsImpl",
           "full_name": "SeLe4n.CPtr.guardBitsImpl",
-          "line": 2186,
+          "line": 2185,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.toNat",
@@ -621897,7 +621897,7 @@
           "kind": "theorem",
           "name": "CPtr.slotBits_eq_impl",
           "full_name": "SeLe4n.CPtr.slotBits_eq_impl",
-          "line": 2189,
+          "line": 2188,
           "called": [
             "SeLe4n.CPtr.slotBits",
             "SeLe4n.CPtr.slotBitsImpl",
@@ -621910,7 +621910,7 @@
           "kind": "theorem",
           "name": "CPtr.guardBits_eq_impl",
           "full_name": "SeLe4n.CPtr.guardBits_eq_impl",
-          "line": 2194,
+          "line": 2193,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.guardBits",
@@ -621925,7 +621925,7 @@
           "kind": "def",
           "name": "CPtr.guardWord",
           "full_name": "SeLe4n.CPtr.guardWord",
-          "line": 2203,
+          "line": 2202,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.lowWord",
@@ -621936,7 +621936,7 @@
           "kind": "theorem",
           "name": "CPtr.toNat_guardWord",
           "full_name": "SeLe4n.CPtr.toNat_guardWord",
-          "line": 2207,
+          "line": 2206,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.guardBits",
@@ -621950,7 +621950,7 @@
           "kind": "theorem",
           "name": "Slot.toNat_ofNat",
           "full_name": "SeLe4n.Slot.toNat_ofNat",
-          "line": 2214,
+          "line": 2213,
           "called": [
             "SeLe4n.Slot.ofNat",
             "SeLe4n.Slot.toNat"
@@ -621960,7 +621960,7 @@
           "kind": "theorem",
           "name": "Slot.ofNat_toNat",
           "full_name": "SeLe4n.Slot.ofNat_toNat",
-          "line": 2216,
+          "line": 2215,
           "called": [
             "SeLe4n.Slot",
             "SeLe4n.Slot.ofNat",
@@ -621971,7 +621971,7 @@
           "kind": "theorem",
           "name": "Slot.ofNat_injective",
           "full_name": "SeLe4n.Slot.ofNat_injective",
-          "line": 2218,
+          "line": 2217,
           "called": [
             "SeLe4n.Slot.ofNat"
           ]
@@ -621980,7 +621980,7 @@
           "kind": "theorem",
           "name": "Slot.ext",
           "full_name": "SeLe4n.Slot.ext",
-          "line": 2221,
+          "line": 2220,
           "called": [
             "SeLe4n.Slot"
           ]
@@ -621989,7 +621989,7 @@
           "kind": "theorem",
           "name": "Badge.toNat_ofNatMasked",
           "full_name": "SeLe4n.Badge.toNat_ofNatMasked",
-          "line": 2225,
+          "line": 2224,
           "called": [
             "SeLe4n.Badge.ofNatMasked",
             "SeLe4n.Badge.ofNatMasked_val",
@@ -622001,7 +622001,7 @@
           "kind": "theorem",
           "name": "Badge.ofNatMasked_toNat",
           "full_name": "SeLe4n.Badge.ofNatMasked_toNat",
-          "line": 2228,
+          "line": 2227,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.ofNatMasked",
@@ -622015,7 +622015,7 @@
           "kind": "theorem",
           "name": "Badge.val_injective",
           "full_name": "SeLe4n.Badge.val_injective",
-          "line": 2232,
+          "line": 2231,
           "called": [
             "SeLe4n.Badge",
             "SeLe4n.Badge.val"
@@ -622025,7 +622025,7 @@
           "kind": "theorem",
           "name": "ASID.ofNat_toNat",
           "full_name": "SeLe4n.ASID.ofNat_toNat",
-          "line": 2236,
+          "line": 2235,
           "called": [
             "SeLe4n.ASID",
             "SeLe4n.ASID.ofNat",
@@ -622036,7 +622036,7 @@
           "kind": "theorem",
           "name": "ASID.ofNat_injective",
           "full_name": "SeLe4n.ASID.ofNat_injective",
-          "line": 2239,
+          "line": 2238,
           "called": [
             "SeLe4n.ASID.ofNat"
           ]
@@ -622045,7 +622045,7 @@
           "kind": "theorem",
           "name": "ASID.ext",
           "full_name": "SeLe4n.ASID.ext",
-          "line": 2242,
+          "line": 2241,
           "called": [
             "SeLe4n.ASID"
           ]
@@ -622054,7 +622054,7 @@
           "kind": "theorem",
           "name": "VAddr.toNat_ofNat",
           "full_name": "SeLe4n.VAddr.toNat_ofNat",
-          "line": 2246,
+          "line": 2245,
           "called": [
             "SeLe4n.VAddr.ofNat",
             "SeLe4n.VAddr.toNat"
@@ -622064,7 +622064,7 @@
           "kind": "theorem",
           "name": "VAddr.ofNat_toNat",
           "full_name": "SeLe4n.VAddr.ofNat_toNat",
-          "line": 2249,
+          "line": 2248,
           "called": [
             "SeLe4n.VAddr",
             "SeLe4n.VAddr.ofNat",
@@ -622075,7 +622075,7 @@
           "kind": "theorem",
           "name": "VAddr.ofNat_injective",
           "full_name": "SeLe4n.VAddr.ofNat_injective",
-          "line": 2252,
+          "line": 2251,
           "called": [
             "SeLe4n.VAddr.ofNat"
           ]
@@ -622084,7 +622084,7 @@
           "kind": "theorem",
           "name": "VAddr.ext",
           "full_name": "SeLe4n.VAddr.ext",
-          "line": 2256,
+          "line": 2255,
           "called": [
             "SeLe4n.VAddr"
           ]
@@ -622093,7 +622093,7 @@
           "kind": "theorem",
           "name": "PAddr.toNat_ofNat",
           "full_name": "SeLe4n.PAddr.toNat_ofNat",
-          "line": 2260,
+          "line": 2259,
           "called": [
             "SeLe4n.PAddr.ofNat",
             "SeLe4n.PAddr.toNat"
@@ -622103,7 +622103,7 @@
           "kind": "theorem",
           "name": "PAddr.ofNat_toNat",
           "full_name": "SeLe4n.PAddr.ofNat_toNat",
-          "line": 2263,
+          "line": 2262,
           "called": [
             "SeLe4n.PAddr",
             "SeLe4n.PAddr.ofNat",
@@ -622114,7 +622114,7 @@
           "kind": "theorem",
           "name": "PAddr.ofNat_injective",
           "full_name": "SeLe4n.PAddr.ofNat_injective",
-          "line": 2266,
+          "line": 2265,
           "called": [
             "SeLe4n.PAddr.ofNat"
           ]
@@ -622123,7 +622123,7 @@
           "kind": "theorem",
           "name": "PAddr.ext",
           "full_name": "SeLe4n.PAddr.ext",
-          "line": 2269,
+          "line": 2268,
           "called": [
             "SeLe4n.PAddr"
           ]
@@ -622132,7 +622132,7 @@
           "kind": "def",
           "name": "ThreadId.valid",
           "full_name": "SeLe4n.ThreadId.valid",
-          "line": 2277,
+          "line": 2276,
           "called": [
             "SeLe4n.ThreadId"
           ]
@@ -622141,7 +622141,7 @@
           "kind": "theorem",
           "name": "ThreadId.valid_iff_not_reserved",
           "full_name": "SeLe4n.ThreadId.valid_iff_not_reserved",
-          "line": 2280,
+          "line": 2279,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.isReserved",
@@ -622152,7 +622152,7 @@
           "kind": "theorem",
           "name": "ThreadId.sentinel_not_valid",
           "full_name": "SeLe4n.ThreadId.sentinel_not_valid",
-          "line": 2285,
+          "line": 2284,
           "called": [
             "SeLe4n.ThreadId.sentinel",
             "SeLe4n.ThreadId.valid"
@@ -622162,7 +622162,7 @@
           "kind": "def",
           "name": "ServiceId.valid",
           "full_name": "SeLe4n.ServiceId.valid",
-          "line": 2289,
+          "line": 2288,
           "called": [
             "SeLe4n.ServiceId"
           ]
@@ -622171,7 +622171,7 @@
           "kind": "theorem",
           "name": "ServiceId.valid_iff_not_reserved",
           "full_name": "SeLe4n.ServiceId.valid_iff_not_reserved",
-          "line": 2292,
+          "line": 2291,
           "called": [
             "SeLe4n.ServiceId",
             "SeLe4n.ServiceId.isReserved",
@@ -622182,7 +622182,7 @@
           "kind": "theorem",
           "name": "ServiceId.sentinel_not_valid",
           "full_name": "SeLe4n.ServiceId.sentinel_not_valid",
-          "line": 2297,
+          "line": 2296,
           "called": [
             "SeLe4n.ServiceId.sentinel",
             "SeLe4n.ServiceId.valid"
@@ -622192,7 +622192,7 @@
           "kind": "def",
           "name": "CPtr.valid",
           "full_name": "SeLe4n.CPtr.valid",
-          "line": 2301,
+          "line": 2300,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.val"
@@ -622202,7 +622202,7 @@
           "kind": "theorem",
           "name": "CPtr.val_eq_zero_iff",
           "full_name": "SeLe4n.CPtr.val_eq_zero_iff",
-          "line": 2304,
+          "line": 2303,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.val"
@@ -622212,7 +622212,7 @@
           "kind": "theorem",
           "name": "CPtr.valid_iff_not_reserved",
           "full_name": "SeLe4n.CPtr.valid_iff_not_reserved",
-          "line": 2309,
+          "line": 2308,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.isReserved",
@@ -622224,7 +622224,7 @@
           "kind": "theorem",
           "name": "CPtr.sentinel_not_valid",
           "full_name": "SeLe4n.CPtr.sentinel_not_valid",
-          "line": 2314,
+          "line": 2313,
           "called": [
             "SeLe4n.CPtr.sentinel",
             "SeLe4n.CPtr.val_eq_zero_iff",
@@ -622235,7 +622235,7 @@
           "kind": "theorem",
           "name": "ObjId.sentinel_not_valid",
           "full_name": "SeLe4n.ObjId.sentinel_not_valid",
-          "line": 2318,
+          "line": 2317,
           "called": [
             "SeLe4n.ObjId.sentinel",
             "SeLe4n.ObjId.valid"
@@ -622245,7 +622245,7 @@
           "kind": "abbrev",
           "name": "ValidObjId",
           "full_name": "SeLe4n.ValidObjId",
-          "line": 2348,
+          "line": 2347,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.sentinel"
@@ -622255,7 +622255,7 @@
           "kind": "abbrev",
           "name": "ValidThreadId",
           "full_name": "SeLe4n.ValidThreadId",
-          "line": 2351,
+          "line": 2350,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.sentinel"
@@ -622265,7 +622265,7 @@
           "kind": "abbrev",
           "name": "ValidSchedContextId",
           "full_name": "SeLe4n.ValidSchedContextId",
-          "line": 2354,
+          "line": 2353,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.sentinel"
@@ -622275,7 +622275,7 @@
           "kind": "abbrev",
           "name": "ValidCPtr",
           "full_name": "SeLe4n.ValidCPtr",
-          "line": 2357,
+          "line": 2356,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.sentinel"
@@ -622285,7 +622285,7 @@
           "kind": "def",
           "name": "toValid?",
           "full_name": "SeLe4n.ObjId.toValid?",
-          "line": 2363,
+          "line": 2362,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.sentinel",
@@ -622296,7 +622296,7 @@
           "kind": "theorem",
           "name": "valid_of_ne_sentinel",
           "full_name": "SeLe4n.ObjId.valid_of_ne_sentinel",
-          "line": 2372,
+          "line": 2371,
           "called": [
             "SeLe4n.ObjId",
             "SeLe4n.ObjId.sentinel",
@@ -622307,7 +622307,7 @@
           "kind": "def",
           "name": "toValid",
           "full_name": "SeLe4n.ThreadId.toValid",
-          "line": 2382,
+          "line": 2381,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.sentinel",
@@ -622318,7 +622318,7 @@
           "kind": "def",
           "name": "ofValid",
           "full_name": "SeLe4n.ThreadId.ofValid",
-          "line": 2385,
+          "line": 2384,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ValidThreadId"
@@ -622328,7 +622328,7 @@
           "kind": "def",
           "name": "toValid?",
           "full_name": "SeLe4n.ThreadId.toValid?",
-          "line": 2388,
+          "line": 2387,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.sentinel",
@@ -622339,7 +622339,7 @@
           "kind": "theorem",
           "name": "toValid?_some_val_eq",
           "full_name": "SeLe4n.ThreadId.toValid?_some_val_eq",
-          "line": 2394,
+          "line": 2393,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.toValid?",
@@ -622350,7 +622350,7 @@
           "kind": "theorem",
           "name": "toValid?_isSome_iff",
           "full_name": "SeLe4n.ThreadId.toValid?_isSome_iff",
-          "line": 2403,
+          "line": 2402,
           "called": [
             "SeLe4n.ThreadId",
             "SeLe4n.ThreadId.ext",
@@ -622362,7 +622362,7 @@
           "kind": "def",
           "name": "toValid?",
           "full_name": "SeLe4n.SchedContextId.toValid?",
-          "line": 2418,
+          "line": 2417,
           "called": [
             "SeLe4n.SchedContextId",
             "SeLe4n.SchedContextId.sentinel",
@@ -622373,7 +622373,7 @@
           "kind": "def",
           "name": "toValid?",
           "full_name": "SeLe4n.CPtr.toValid?",
-          "line": 2426,
+          "line": 2425,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.CPtr.sentinel",
@@ -622384,14 +622384,14 @@
           "kind": "inductive",
           "name": "ObjectKind",
           "full_name": "SeLe4n.ObjectKind",
-          "line": 2465,
+          "line": 2464,
           "called": []
         },
         {
           "kind": "structure",
           "name": "KindedObjId",
           "full_name": "SeLe4n.KindedObjId",
-          "line": 2482,
+          "line": 2481,
           "called": [
             "SeLe4n.ObjectKind"
           ]
@@ -622400,7 +622400,7 @@
           "kind": "def",
           "name": "ofNatUnknown",
           "full_name": "SeLe4n.KindedObjId.ofNatUnknown",
-          "line": 2490,
+          "line": 2489,
           "called": [
             "SeLe4n.KindedObjId"
           ]
@@ -622409,7 +622409,7 @@
           "kind": "def",
           "name": "toKinded",
           "full_name": "SeLe4n.ThreadId.toKinded",
-          "line": 2500,
+          "line": 2499,
           "called": [
             "SeLe4n.KindedObjId",
             "SeLe4n.ThreadId"
@@ -622419,7 +622419,7 @@
           "kind": "def",
           "name": "toKinded",
           "full_name": "SeLe4n.SchedContextId.toKinded",
-          "line": 2509,
+          "line": 2508,
           "called": [
             "SeLe4n.KindedObjId",
             "SeLe4n.SchedContextId"
@@ -622429,7 +622429,7 @@
           "kind": "theorem",
           "name": "KindedObjId.ne_of_kind_ne",
           "full_name": "SeLe4n.KindedObjId.ne_of_kind_ne",
-          "line": 2534,
+          "line": 2533,
           "called": [
             "SeLe4n.KindedObjId"
           ]
@@ -622438,7 +622438,7 @@
           "kind": "theorem",
           "name": "ThreadId.toKinded_ne_schedContext_toKinded",
           "full_name": "SeLe4n.ThreadId.toKinded_ne_schedContext_toKinded",
-          "line": 2541,
+          "line": 2540,
           "called": [
             "SeLe4n.KindedObjId.ne_of_kind_ne",
             "SeLe4n.SchedContextId",
@@ -622451,14 +622451,14 @@
           "kind": "theorem",
           "name": "get_eq_getElem",
           "full_name": "SeLe4n.PerCoreVector.get_eq_getElem",
-          "line": 2613,
+          "line": 2612,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "get_eq_toArray_getElem",
           "full_name": "SeLe4n.PerCoreVector.get_eq_toArray_getElem",
-          "line": 2625,
+          "line": 2624,
           "called": [
             "SeLe4n.PerCoreVector.get_eq_getElem"
           ]
@@ -622467,7 +622467,7 @@
           "kind": "theorem",
           "name": "get_set_eq",
           "full_name": "SeLe4n.PerCoreVector.get_set_eq",
-          "line": 2635,
+          "line": 2634,
           "called": [
             "SeLe4n.PerCoreVector.get_eq_getElem"
           ]
@@ -622476,7 +622476,7 @@
           "kind": "theorem",
           "name": "get_set_ne",
           "full_name": "SeLe4n.PerCoreVector.get_set_ne",
-          "line": 2645,
+          "line": 2644,
           "called": [
             "SeLe4n.PerCoreVector.get_eq_getElem"
           ]
@@ -622485,14 +622485,14 @@
           "kind": "theorem",
           "name": "toList_length",
           "full_name": "SeLe4n.PerCoreVector.toList_length",
-          "line": 2661,
+          "line": 2660,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "replicate_get",
           "full_name": "SeLe4n.PerCoreVector.replicate_get",
-          "line": 2670,
+          "line": 2669,
           "called": [
             "SeLe4n.PerCoreVector.get_eq_getElem"
           ]
@@ -622501,7 +622501,7 @@
           "kind": "theorem",
           "name": "ext",
           "full_name": "SeLe4n.PerCoreVector.ext",
-          "line": 2681,
+          "line": 2680,
           "called": [
             "SeLe4n.PerCoreVector.get_eq_getElem"
           ]
@@ -622510,14 +622510,14 @@
           "kind": "theorem",
           "name": "nodup_of_finRange",
           "full_name": "SeLe4n.PerCoreVector.nodup_of_finRange",
-          "line": 2697,
+          "line": 2696,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "SeLe4n.nodup_length_le",
           "full_name": "SeLe4n.nodup_length_le",
-          "line": 2713,
+          "line": 2712,
           "called": []
         }
       ]
