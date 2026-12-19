@@ -132,7 +132,7 @@ the barrier exists to stop.  `fatalHaltAll` broadcasts the SM0.H
 and documented since SM0.H with **no handler registered**, so this is
 also where that declaration finally becomes functional. -/
 partial def haltFailClosed (msg : String) : BaseIO Unit := do
-  panic! msg
+  Platform.FFI.ffiUartPuts msg
   Concurrency.fatalHaltAll
   haltFailClosed msg
 

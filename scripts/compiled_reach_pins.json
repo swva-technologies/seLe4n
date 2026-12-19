@@ -4621,6 +4621,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.LinkedQueue.walk",
+   "reason": "the specification of a queue walk over a caller's link reader (`RunQueue.toList`, which suites print); the kernel walks its run queues by the closure-free `SystemState.runLinksWalk` (`runLinksWalk_eq_walk`)"
+  },
+  {
    "constant": "SeLe4n.Kernel.Liveness.rpi5CanonicalConfig",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7733,6 +7737,10 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.instDecidableEqThreadId",
+   "reason": "thread equality as a decision procedure, reached only from suites and the harness (the derived `BEq` instances of kernel records hand it on); kernel code compares the id words in line"
+  },
+  {
    "constant": "SeLe4n.instInhabitedRegValue.default",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7807,6 +7815,10 @@
   {
    "constant": "SeLe4n.instReprVAddr.repr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.lowerBoundIndex",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
    "constant": "SeLe4n.pairWords",

@@ -427,7 +427,7 @@ operand already *covered* by an entry the ledger holds — the only reduction
 that provably discharges the dropped obligation.  A transition that records
 maintenance therefore always leaves the ledger owing at least that operand
 (`recordIcacheMaintenanceList_covered`), whatever it already held. -/
-def recordIcacheMaintenanceList (ops : List ICacheInvalidation)
+noncomputable def recordIcacheMaintenanceList (ops : List ICacheInvalidation)
     (op : ICacheInvalidation) : List ICacheInvalidation :=
   if ops.any (fun a => a.covers op) then ops else ops ++ [op]
 
@@ -484,5 +484,26 @@ theorem recordIcacheMaintenanceList_length_le (ops : List ICacheInvalidation)
   split
   · omega
   · simp
+
+/-- Whether some entry of `ops` covers `op`: `ops.any (·.covers op)` as a
+first-order loop, so the test passes no closure. -/
+def anyCovers (op : ICacheInvalidation) : List ICacheInvalidation → Bool
+  | [] => false
+  | a :: rest => a.covers op || anyCovers op rest
+
+theorem anyCovers_eq_any (op : ICacheInvalidation) :
+    ∀ ops : List ICacheInvalidation, anyCovers op ops = ops.any (fun a => a.covers op)
+  | [] => rfl
+  | a :: rest => by simp [anyCovers, anyCovers_eq_any op rest]
+
+/-- `recordIcacheMaintenanceList` with its coverage test as `anyCovers`. -/
+def recordIcacheMaintenanceListImpl (ops : List ICacheInvalidation)
+    (op : ICacheInvalidation) : List ICacheInvalidation :=
+  if anyCovers op ops then ops else ops ++ [op]
+
+@[csimp] theorem recordIcacheMaintenanceList_eq_impl :
+    @recordIcacheMaintenanceList = @recordIcacheMaintenanceListImpl := by
+  funext ops op
+  simp only [recordIcacheMaintenanceList, recordIcacheMaintenanceListImpl, anyCovers_eq_any]
 
 end SeLe4n.Kernel.Architecture

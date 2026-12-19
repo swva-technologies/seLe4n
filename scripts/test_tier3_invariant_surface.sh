@@ -7104,7 +7104,7 @@ run_check "INVARIANT" rg -n '^theorem shootdownPostedTargets_coalescing_of_quies
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapPageWithShootdown_remote_retire_removes($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^def vspaceHasTranslation($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^theorem vspaceMapPageCheckedWithFlushFromState_ok_fresh($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
-run_check "INVARIANT" rg -n '^def collapseShootdownOps($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def collapseShootdownOps($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^theorem collapseShootdownOps_effect_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownProtocol.lean
 run_check "INVARIANT" rg -n '^theorem waitAllAckedBounded_least($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownWait.lean
 run_check "INVARIANT" rg -n '^theorem roundLockTryAcquire_mutex($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdownWait.lean
@@ -7334,7 +7334,7 @@ run_check "INVARIANT" rg -n 'theorem recordIcacheMaintenance_covered($|[ ({:\[\]
 run_check "INVARIANT" rg -n '^def ICacheInvalidation.covers($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.iallu_not_covers_unifyPage($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem ICacheInvalidation.covers_trans($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
-run_check "INVARIANT" rg -n '^def recordIcacheMaintenanceList($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def recordIcacheMaintenanceList($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem recordIcacheMaintenanceList_covered($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" rg -n '^theorem recordIcacheMaintenanceList_mem_of_mem($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheInvalidation.lean
 run_check "INVARIANT" bash -c "! rg -q 'ICacheInvalidation.join' SeLe4n/Kernel/Architecture/CacheInvalidation.lean"
@@ -21321,7 +21321,6 @@ run_check "INVARIANT" rg -n '^          if !info\.escaping\.contains x then retu
 run_negative_check "INVARIANT" rg -n 'info\.sets\.any' SeLe4n/Testing/StateHoldAnalysis.lean
 # The kernel's `BaseIO` panics resolve to core's direct `ST` default, so no
 # `Monad` record of `ST` is compiled into the kernel.
-run_check "INVARIANT" rg -U -n '^instance instInhabitedBaseIO \{α : Type\} \[Inhabited α\] : Inhabited \(BaseIO α\) :=\n  inferInstanceAs \(Inhabited \(ST IO\.RealWorld α\)\)$' SeLe4n/Kernel/Concurrency/Types.lean
 # WS-SX SX46: the theorem-liveness gate's anchor witness.  This anchor is the
 # only thing that names `anchoredWitness`, so the gate's witness run must root
 # it through the anchor's own matched line; the gate's wiring is pinned too.

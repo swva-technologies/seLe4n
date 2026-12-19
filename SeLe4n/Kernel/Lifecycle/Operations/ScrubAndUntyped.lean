@@ -730,8 +730,35 @@ def carvedTcb (childId : SeLe4n.ObjId) (domain : SeLe4n.DomainId)
 slots, no guard, resolving exactly its radix bits: the CNode seL4's
 `createObject` makes for `seL4_CapTableObject`, whose capability carries guard
 size 0. -/
-def carvedCNode (radixBits : Nat) : CNode :=
+noncomputable def carvedCNode (radixBits : Nat) : CNode :=
   CNode.ofSlots radixBits []
+
+/-- No slot list gives every slot nothing. -/
+theorem slotArrayOf_nil (rw : Nat) : slotArrayOf rw [] = Array.replicate (2 ^ rw) none := by
+  apply Array.ext <;> simp [slotArrayOf]
+
+/-- The compiled carve: the empty slots written as one replicated array, so no
+per-slot function is built or called (`carvedCNode_eq_impl`). -/
+def carvedCNodeImpl (radixBits : Nat) : CNode where
+  radixWidth := radixBits
+  cells := Array.replicate (2 ^ radixBits) none
+  cells_size := Array.size_replicate
+  links := Array.replicate (slotLinkWords * 2 ^ radixBits) 0
+  links_size := Array.size_replicate
+  occ := SlotOccupancy.buildWords (Array.replicate (2 ^ radixBits) none)
+    (Array.replicate (2 ^ radixBits) (none : Option Capability)).size
+    (Array.replicate (2 * 2 ^ radixBits) 0) 0
+  occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
+  occHead := SlotOccupancy.buildHead (Array.replicate (2 ^ radixBits) none)
+    (Array.replicate (2 ^ radixBits) (none : Option Capability)).size 0
+  occ_agree := SlotOccupancy.build_encodes _ _
+    (by rw [Array.size_replicate, Array.size_replicate])
+  spare := Squash.mk (spareCellsFor radixBits)
+
+@[csimp] theorem carvedCNode_eq_impl : @carvedCNode = @carvedCNodeImpl := by
+  funext rw
+  unfold carvedCNode CNode.ofSlots carvedCNodeImpl
+  simp only [slotArrayOf_nil]
 
 /-- **WS-BP BP7.1 slice 4 (`v0.36.8`), every kind since WS-ZA ZA5.4 part 14:
 what a carve can make.**

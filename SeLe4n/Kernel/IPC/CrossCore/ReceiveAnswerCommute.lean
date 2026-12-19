@@ -485,6 +485,7 @@ theorem markKeyChangeFrom_answer (pre post : SystemState) (tid : SeLe4n.ThreadId
     unfold markKeyChangeFrom
     rw [hT, hT']
     dsimp only
+    rw [markQueuedOrCurrent_allCores, markQueuedOrCurrent_allCores]
     simp only [queuedOn_answer, SystemState.mapTcbInPlace_scheduler]
     exact markReschedulePendingWhere_answer r ρ μ κ post _ _
   | some t =>

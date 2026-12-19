@@ -105,9 +105,10 @@ def currentCoreId : BaseIO CoreId := do
     -- On hardware this is unreachable under the post-boot invariants
     -- enforced by `check_per_cpu_invariants` in
     -- `rust/sele4n-hal/src/per_cpu.rs`.  On host the FFI stub returns
-    -- 0 which trivially satisfies the bound.  The panic arm is a
-    -- totality witness against a corrupt `TPIDR_EL1`.
-    panic! s!"ffi_current_core_id returned {raw.toNat} ≥ numCores = {numCores}"
+    -- 0 which trivially satisfies the bound.  This arm is a totality
+    -- witness against a corrupt `TPIDR_EL1`: it halts every core, fail
+    -- closed, rather than run on as some other core.
+    do Platform.FFI.ffiFatalHaltAll; pure ⟨0, by decide⟩
 
 /-- **WS-SM SM1.B.5**: the typed core-id is always in range
 `[0, numCores)`.  Trivial from the `Fin numCores` representation —

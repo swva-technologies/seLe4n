@@ -74,10 +74,36 @@ The specification; the compiled lookup is the binary search (`search`,
 
 /-- **Where `k` is or would be**: the shared binary search (`lowerBoundIndex`)
 over the entries' ids, the first index whose id is at least `k`.  One compiled
-function, so the lookup and the presence check inlined at their callers each
-call it rather than each building the id projection it passes. -/
-def searchIndex (r : InterfaceRegistry) (k : SeLe4n.InterfaceId) : Nat :=
+function (`searchIndexImpl`, the search with the id read written in), so the
+lookup and the presence check inlined at their callers each call it, and no
+id projection is built or called through. -/
+noncomputable def searchIndex (r : InterfaceRegistry) (k : SeLe4n.InterfaceId) : Nat :=
   SeLe4n.lowerBoundIndex r.entries (fun e => e.ifaceId.val) k.val 0 r.entries.size
+
+/-- The shared search with the id read written in: no projection is passed
+and no call goes through one (`searchFrom_eq`). -/
+def searchFrom (a : Array InterfaceSpec) (k : Nat) (lo hi : Nat) : Nat :=
+  if lo < hi then
+    let mid := (lo + hi) / 2
+    if hm : mid < a.size then
+      if a[mid].ifaceId.val < k then searchFrom a k (mid + 1) hi
+      else searchFrom a k lo mid
+    else hi
+  else lo
+  termination_by hi - lo
+  decreasing_by all_goals omega
+
+theorem searchFrom_eq (a : Array InterfaceSpec) (k lo hi : Nat) :
+    searchFrom a k lo hi = SeLe4n.lowerBoundIndex a (fun e => e.ifaceId.val) k lo hi := by
+  fun_induction searchFrom a k lo hi <;> rw [SeLe4n.lowerBoundIndex] <;>
+    simp_all (config := { zetaDelta := true }) <;> intros <;> omega
+
+/-- The compiled search: `searchFrom` over the whole array. -/
+def searchIndexImpl (r : InterfaceRegistry) (k : SeLe4n.InterfaceId) : Nat :=
+  searchFrom r.entries k.val 0 r.entries.size
+
+@[csimp] theorem searchIndex_eq_impl : @searchIndex = @searchIndexImpl := by
+  funext r k; exact (searchFrom_eq _ _ _ _).symm
 
 /-- The compiled lookup: the search lands on the first entry whose id is at
 least `k`, and the entry is `k`'s when its id is `k`. -/

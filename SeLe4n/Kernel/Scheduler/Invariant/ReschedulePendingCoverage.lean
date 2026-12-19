@@ -1091,7 +1091,7 @@ theorem markKeyChangeFrom_reschedulePendingOnCore_mono (pre post : SystemState)
   split
   · exact markKeyChangeFor_reschedulePendingOnCore_mono _ _ _ _
       (markCandidacyGainFor_reschedulePendingOnCore_mono _ _ _ _ h)
-  · simp [markReschedulePendingWhere_reschedulePendingOnCore, h]
+  · simp [markQueuedOrCurrent_allCores, markReschedulePendingWhere_reschedulePendingOnCore, h]
 
 /-- **The hook flags what it is called for**: every core the key change on
 `tid` stales, read against `pre`. -/
@@ -1128,7 +1128,7 @@ theorem markKeyChangeFrom_flagged (pre mid : SystemState) (tid : SeLe4n.ThreadId
     have hEq : markKeyChangeFrom pre mid tid = markReschedulePendingWhere mid
         (fun c => mid.queuedOn c tid ||
           mid.scheduler.currentOnCore c == some tid) allCores := by
-      unfold markKeyChangeFrom; rw [hT]
+      unfold markKeyChangeFrom; rw [hT]; exact markQueuedOrCurrent_allCores tid mid
     rw [hEq, markReschedulePendingWhere_reschedulePendingOnCore]
     rcases hc with ⟨hm, -⟩ | ⟨hcur, -⟩
     · simp [hm]

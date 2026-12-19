@@ -1134,7 +1134,7 @@ def storeTcbNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId)
     ntfnPrevCode := SeLe4n.ThreadId.linkCode prev, ntfnNextCode := SeLe4n.ThreadId.linkCode next })
 
 /-- WS-ZA ZA4.4: `modifyTcb` at an optional thread; no thread, no write. -/
-def modifyTcbOpt (st : SystemState) (target? : Option SeLe4n.ThreadId) (f : TCB → TCB) :
+@[specialize] def modifyTcbOpt (st : SystemState) (target? : Option SeLe4n.ThreadId) (f : TCB → TCB) :
     Except KernelError SystemState :=
   match target? with
   | none => .ok st

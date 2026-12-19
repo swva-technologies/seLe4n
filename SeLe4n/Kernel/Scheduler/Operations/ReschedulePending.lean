@@ -54,7 +54,7 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind allCores numCores)
 /-- Mark every core of `cs` on which `p` holds — the key-change hook's write,
 which flags each core whose queue or current slot holds the re-keyed thread
 without assuming the thread sits on one core only. -/
-def markReschedulePendingWhere (st : SystemState) (p : CoreId → Bool) :
+noncomputable def markReschedulePendingWhere (st : SystemState) (p : CoreId → Bool) :
     List CoreId → SystemState
   | [] => st
   | c :: cs => markReschedulePendingWhere
@@ -338,6 +338,67 @@ theorem markCandidacyGainFor_eq_with_scheduler (st : SystemState) (tid : SeLe4n.
     (markCandidacyGainFor st tid e).queuedOn c t = st.queuedOn c t :=
   (SystemState.RunCoresAgree.of_objects (markCandidacyGainFor_objects st tid e)).queuedOn c t
 
+/-- Whether a current slot holds `tid`, compared by id word (no `Option`
+equality instance is called). -/
+@[inline] def currentSlotIs (o : Option SeLe4n.ThreadId) (tid : SeLe4n.ThreadId) : Bool :=
+  match o with
+  | some t => t.val == tid.val
+  | none => false
+
+theorem currentSlotIs_eq (o : Option SeLe4n.ThreadId) (tid : SeLe4n.ThreadId) :
+    currentSlotIs o tid = (o == some tid) := by
+  cases o with
+  | none => rfl
+  | some t =>
+    by_cases h : t.val = tid.val
+    · have : t = tid := SeLe4n.ThreadId.ext h
+      subst this; simp [currentSlotIs]
+    · have : t ≠ tid := fun e => h (by rw [e])
+      simp only [currentSlotIs, Option.some_beq_some]
+      rw [beq_false_of_ne h, beq_false_of_ne this]
+
+/-- Whether core `c` holds `tid` in its queue or its current slot. -/
+@[inline] def queuedOrCurrentOn (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId) : Bool :=
+  st.queuedOn c tid || currentSlotIs (st.scheduler.currentOnCore c) tid
+
+/-- A flag write moves neither a queue nor a current slot. -/
+theorem queuedOrCurrentOn_markReschedulePendingOnCore (st : SystemState)
+    (tid : SeLe4n.ThreadId) (c c' : CoreId) :
+    queuedOrCurrentOn (st.markReschedulePendingOnCore c') tid c = queuedOrCurrentOn st tid c := by
+  simp [queuedOrCurrentOn, SystemState.queuedOn, SchedulerState.markReschedulePendingOnCore,
+    SchedulerState.setReschedulePendingOnCore, SchedulerState.currentOnCore]
+
+/-- Flag each core of `cs` that holds `tid` queued or current, the test read on
+the state being written: the flag writes move neither, so the test reads there
+what it read before them, and no earlier state is kept alive and no closure is
+built (`markQueuedOrCurrent_eq`). -/
+def markQueuedOrCurrent (tid : SeLe4n.ThreadId) : SystemState → List CoreId → SystemState
+  | st, [] => st
+  | st, c :: cs => markQueuedOrCurrent tid
+      (if queuedOrCurrentOn st tid c then st.markReschedulePendingOnCore c else st) cs
+
+theorem markQueuedOrCurrent_eq (tid : SeLe4n.ThreadId) (post : SystemState) :
+    ∀ (st : SystemState) (cs : List CoreId),
+      (∀ c, queuedOrCurrentOn st tid c = queuedOrCurrentOn post tid c) →
+      markQueuedOrCurrent tid st cs =
+        markReschedulePendingWhere st (fun c => queuedOrCurrentOn post tid c) cs
+  | _, [], _ => rfl
+  | st, c :: cs, h => by
+    simp only [markQueuedOrCurrent, markReschedulePendingWhere, h c]
+    apply markQueuedOrCurrent_eq tid post
+    intro c'
+    split <;> simp only [queuedOrCurrentOn_markReschedulePendingOnCore, h c']
+
+/-- `markQueuedOrCurrent` over every core is the flag write at the cores
+holding `tid` queued or current. -/
+theorem markQueuedOrCurrent_allCores (tid : SeLe4n.ThreadId) (post : SystemState) :
+    markQueuedOrCurrent tid post allCores =
+      markReschedulePendingWhere post
+        (fun c => post.queuedOn c tid || post.scheduler.currentOnCore c == some tid) allCores :=
+  by
+    rw [markQueuedOrCurrent_eq tid post post allCores (fun _ => rfl)]
+    simp only [queuedOrCurrentOn, currentSlotIs_eq]
+
 /-- The key hook for a writer that hands in its **pre-state** rather than a key
 it already read: `tid`'s key is read on `pre`, the flags are raised on `post`.
 A thread with no TCB in `pre` had no key, so every core still holding it in a
@@ -351,9 +412,7 @@ def markKeyChangeFrom (pre post : SystemState) (tid : SeLe4n.ThreadId) : SystemS
   match pre.getTcb? tid with
   | some tcb => markKeyChangeFor (markCandidacyGainFor post tid (hasSufficientBudget pre tcb)) tid
       (effectiveSchedParams pre tcb)
-  | none => markReschedulePendingWhere post
-      (fun c => post.queuedOn c tid ||
-        post.scheduler.currentOnCore c == some tid) allCores
+  | none => markQueuedOrCurrent tid post allCores
 
 theorem markKeyChangeFrom_extract_frame {F : Type} (extract : SystemState → F)
     (pre post : SystemState) (tid : SeLe4n.ThreadId)
@@ -363,7 +422,8 @@ theorem markKeyChangeFrom_extract_frame {F : Type} (extract : SystemState → F)
   split
   · exact (markKeyChangeFor_extract_frame extract _ tid _ h).trans
       (markCandidacyGainFor_extract_frame extract post tid _ h)
-  · exact markReschedulePendingWhere_extract_frame extract h post _ allCores
+  · rw [markQueuedOrCurrent_allCores]
+    exact markReschedulePendingWhere_extract_frame extract h post _ allCores
 
 /-- WS-UC UC2: the hook moves no bookkeeping ghost. -/
 theorem markKeyChangeFrom_ghostsKept (pre post : SystemState) (tid : SeLe4n.ThreadId) :

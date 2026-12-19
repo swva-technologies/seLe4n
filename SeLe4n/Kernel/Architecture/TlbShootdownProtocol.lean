@@ -266,7 +266,7 @@ theorem applyTlbInvalidations_of_mem_vmalle1 {ops : List TlbInvalidation}
 list containing a full flush executes as the single full flush (the
 runtime's step-3 TLBI loop need not issue operands a `vmalle1` already
 covers). -/
-def collapseShootdownOps (ops : List TlbInvalidation) : List TlbInvalidation :=
+noncomputable def collapseShootdownOps (ops : List TlbInvalidation) : List TlbInvalidation :=
   if ops.any (fun op => match op with
       | TlbInvalidation.vmalle1 => true
       | _ => false) then
@@ -290,6 +290,30 @@ theorem collapseShootdownOps_effect_eq (ops : List TlbInvalidation)
       rw [applyTlbInvalidations_of_mem_vmalle1 hvm t,
           applyTlbInvalidations_of_mem_vmalle1 (List.mem_singleton.mpr rfl) t]
   · rfl
+
+/-- Whether `ops` holds a full flush: the collapse's test as a first-order
+loop, with no closure. -/
+def holdsFullFlush : List TlbInvalidation → Bool
+  | [] => false
+  | TlbInvalidation.vmalle1 :: _ => true
+  | _ :: rest => holdsFullFlush rest
+
+theorem holdsFullFlush_eq_any : ∀ ops : List TlbInvalidation,
+    holdsFullFlush ops = ops.any (fun op => match op with
+      | TlbInvalidation.vmalle1 => true
+      | _ => false)
+  | [] => rfl
+  | op :: rest => by
+    cases op <;> simp [holdsFullFlush, holdsFullFlush_eq_any rest]
+
+/-- `collapseShootdownOps` with its test as `holdsFullFlush`. -/
+def collapseShootdownOpsImpl (ops : List TlbInvalidation) : List TlbInvalidation :=
+  if holdsFullFlush ops then [TlbInvalidation.vmalle1] else ops
+
+@[csimp] theorem collapseShootdownOps_eq_impl :
+    @collapseShootdownOps = @collapseShootdownOpsImpl := by
+  funext ops
+  simp only [collapseShootdownOps, collapseShootdownOpsImpl, holdsFullFlush_eq_any]
 
 /-- **WS-SM SM7.B**: a collapse-free list is returned unchanged. -/
 theorem collapseShootdownOps_no_vmalle1 {ops : List TlbInvalidation}
@@ -2420,11 +2444,47 @@ theorem coresWindowOpsAllEq_eq_true (post : SystemState) (x : TlbInvalidation) (
 
 /-- WS-ZA ZA5.4: the posted operands of a commit, given its posted targets
 `changed` and the pre-state's generation `lo` — the specification's list. -/
-def shootdownPostedOpsOf (changed : List CoreId) (lo : Nat) (post : SystemState) :
+noncomputable def shootdownPostedOpsOf (changed : List CoreId) (lo : Nat) (post : SystemState) :
     List TlbInvalidation :=
   (changed.flatMap (fun c =>
     ((post.tlbShootdown.pendingOnCore c).filter (fun d =>
         inRoundWindow lo post.tlbShootdown.roundGeneration d.generation)).map (·.op))).eraseDups
+
+/-- Whether `op` is among `bs`: `eraseDups`'s membership test as a first-order
+loop, comparing operands directly rather than through an equality closure. -/
+def opListed (op : TlbInvalidation) : List TlbInvalidation → Bool
+  | [] => false
+  | b :: bs => (op == b) || opListed op bs
+
+theorem opListed_eq_any (op : TlbInvalidation) :
+    ∀ bs : List TlbInvalidation, opListed op bs = bs.any (fun b => op == b)
+  | [] => rfl
+  | b :: bs => by simp [opListed, opListed_eq_any op bs]
+
+/-- `List.eraseDupsBy.loop (· == ·)` over operands, first-order. -/
+def eraseDupOpsLoop : List TlbInvalidation → List TlbInvalidation → List TlbInvalidation
+  | [], bs => bs.reverse
+  | a :: as, bs => if opListed a bs then eraseDupOpsLoop as bs else eraseDupOpsLoop as (a :: bs)
+
+theorem eraseDupOpsLoop_eq : ∀ as bs : List TlbInvalidation,
+    eraseDupOpsLoop as bs = List.eraseDupsBy.loop (· == ·) as bs
+  | [], _ => rfl
+  | a :: as, bs => by
+    unfold eraseDupOpsLoop List.eraseDupsBy.loop
+    rw [opListed_eq_any]
+    cases h : bs.any (fun b => a == b) <;> simp [eraseDupOpsLoop_eq as]
+
+/-- `shootdownPostedOpsOf` with its duplicate erasure as `eraseDupOpsLoop`. -/
+def shootdownPostedOpsOfImpl (changed : List CoreId) (lo : Nat) (post : SystemState) :
+    List TlbInvalidation :=
+  eraseDupOpsLoop (changed.flatMap (fun c =>
+    ((post.tlbShootdown.pendingOnCore c).filter (fun d =>
+        inRoundWindow lo post.tlbShootdown.roundGeneration d.generation)).map (·.op))) []
+
+@[csimp] theorem shootdownPostedOpsOf_eq_impl : @shootdownPostedOpsOf = @shootdownPostedOpsOfImpl := by
+  funext changed lo post
+  unfold shootdownPostedOpsOf shootdownPostedOpsOfImpl List.eraseDups List.eraseDupsBy
+  rw [eraseDupOpsLoop_eq]
 
 /-- WS-UC UC1: the state with its ASID-round operand spare taken out, out of
 line so the state the seam settled is a cell of its own that this writes in

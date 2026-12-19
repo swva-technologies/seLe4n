@@ -85,6 +85,7 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Platform.FFI.ffiEntryWordBuffer | `SeLe4n.Platform.FFI.ffiTrapContext
   | `SeLe4n.Platform.FFI.ffiApplyPhysicalWrite | `SeLe4n.Platform.FFI.ffiCaptureUserWords
   | `SeLe4n.Platform.FFI.ffiCurrentCoreId | `SeLe4n.Platform.FFI.ffiFatalHaltAll
+  | `SeLe4n.Platform.FFI.ffiUartPuts
   | `SeLe4n.Platform.FFI.ffiFpLoadCommit | `SeLe4n.Platform.FFI.ffiFpStageContext
   | `SeLe4n.Platform.FFI.ffiIcMaintenance | `SeLe4n.Platform.FFI.ffiKernelHeapFreeBytes
   | `SeLe4n.Platform.FFI.ffiPerCoreIrqCount | `SeLe4n.Platform.FFI.ffiPerCoreSgiCount

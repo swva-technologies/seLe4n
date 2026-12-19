@@ -1938,6 +1938,22 @@ noncomputable def beginShootdownRoundFor (st : TlbShootdownState) (initiator : C
           roundGeneration := st.roundGeneration + 1 }).setAckedGenOnCore
     initiator (st.roundGeneration + 1)
 
+/-- Whether `c` is in `cs`, compared on core indices: the membership test as a
+first-order loop, with no equality closure. -/
+def coreListed : List CoreId → CoreId → Bool
+  | [], _ => false
+  | d :: ds, c => d.val == c.val || coreListed ds c
+
+theorem coreListed_eq_decide : ∀ (cs : List CoreId) (c : CoreId),
+    coreListed cs c = decide (c ∈ cs)
+  | [], _ => rfl
+  | d :: ds, c => by
+    simp only [coreListed, coreListed_eq_decide ds c, List.mem_cons]
+    by_cases h : c = d
+    · subst h; simp
+    · have : ¬ d.val = c.val := fun e => h (Fin.ext e).symm
+      simp [h, this]
+
 /-- WS-ZA ZA5.4: the masked round open as it runs — the new generation read
 once, before the state is updated, so nothing holds the pre-state and both
 generation vectors are written in place; the non-targets are marked by one
@@ -1947,7 +1963,7 @@ def beginShootdownRoundForOnce (st : TlbShootdownState) (initiator : CoreId)
     (targets : List CoreId) : TlbShootdownState :=
   let g := st.roundGeneration + 1
   (allCores.foldl
-      (fun (s : TlbShootdownState) c => if c ∈ targets then s else s.setAckedGenOnCore c g)
+      (fun (s : TlbShootdownState) c => if coreListed targets c then s else s.setAckedGenOnCore c g)
       { st with roundGeneration := g }).setAckedGenOnCore initiator g
 
 @[csimp] theorem beginShootdownRoundFor_eq_once :
@@ -1958,7 +1974,7 @@ def beginShootdownRoundForOnce (st : TlbShootdownState) (initiator : CoreId)
   congr 1
   congr 1
   funext s c
-  by_cases h : c ∈ targets <;> simp [h]
+  by_cases h : c ∈ targets <;> simp [h, coreListed_eq_decide]
 
 /-- **WS-SM SM7.F.3**: the generation a masked round leaves in each
 core's slot — the new generation for the initiator and every

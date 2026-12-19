@@ -66,7 +66,9 @@ theorem markKeyChangeFrom_eq_of (pre post : SystemState) (tid : SeLe4n.ThreadId)
     markKeyChangeFrom pre post tid =
       markKeyChangeOf (pre.getTcb? tid) (keyChangeBudget pre (pre.getTcb? tid)) post tid := by
   unfold markKeyChangeFrom markKeyChangeOf keyChangeBudget
-  cases pre.getTcb? tid <;> rfl
+  cases pre.getTcb? tid
+  · exact markQueuedOrCurrent_allCores tid post
+  · rfl
 
 end KeyReads
 

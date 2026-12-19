@@ -577,7 +577,7 @@ private def runQueueThreadPriorityConsistentB (st : SystemState) : Bool :=
   (st.runQueueWalk bootCoreId).all fun tid =>
     match st.queuedPriorityOn bootCoreId tid with
     | some p =>
-        (SeLe4n.Kernel.LinkedQueue.walk (fun t => (st.runLinkOn bootCoreId t).bucketNext) e.size
+        (st.runLinksWalk bootCoreId true e.size
           (SeLe4n.Kernel.RunQueue.endsOf e.buckets p).head).contains tid
     | none => false
 
