@@ -1,3 +1,42 @@
+## v0.37.170 — The compiled kernel builds and calls almost no closures (WS-SX SX53.3)
+
+The no-allocation census's closure pin falls from 18 to 2 and its indirect-call
+pin from 35 to 12. Every row left reads or scrubs the model's memory function,
+which the ghost-memory PR removes, except one: the CNode carve's spare-cell
+builder (`spareCellsFor`, `Array.ofFn`).
+
+- **Run queues.** The chooser walks a core's run queue and its top bucket with
+  `SystemState.runLinksWalk`, a flag-selected walk over the TCB links, proved
+  equal to `LinkedQueue.walk` (`runLinksWalk_eq_walk`). The generic walk took
+  the link reader as a function; it is now reached only from suites that print
+  `RunQueue.toList`, so it joins the reach gate's test-only list.
+- **Reschedule hook.** `markKeyChangeFrom`, for a thread with no TCB, flags
+  cores with `markQueuedOrCurrent`, which reads the queued-or-current test on
+  the state being written (the flag writes move neither), so no predicate
+  closure is built and no earlier state is held
+  (`markQueuedOrCurrent_allCores`). The current slot is compared by id word
+  (`currentSlotIs`), not through `Option`'s equality instance.
+  `markReschedulePendingWhere` is now proof-only.
+- **Equality.** `ThreadId` and `Option ThreadId` compare id words.
+- **Shootdown and cache lists.** Membership and de-duplication in
+  `collapseShootdownOps`, `shootdownPostedOpsOf`, `beginShootdownRoundForOnce`,
+  `recordIcacheMaintenanceList` and `pageTablesOrphaned` are first-order loops
+  joined to their specifications by `@[csimp]`.
+- **Interface registry.** The lookup searches with the id read written in
+  (`searchFrom`, `searchFrom_eq`); `searchIndex` is proof-only.
+  `lowerBoundIndex` is now called only by the frozen maps.
+- **CNode carve.** A carved CNode's empty slots are one replicated array
+  (`carvedCNodeImpl`, `slotArrayOf_nil`); `carvedCNode` is proof-only.
+- **Halt path.** `haltFailClosed` prints its message through a new UART string
+  FFI (`ffiUartPuts`, Rust `ffi_uart_puts`) instead of `panic!`, and
+  `currentCoreId`'s out-of-range arm halts through `ffiFatalHaltAll`.
+
+Pins: census fresh 535 → 522, closure 18 → 2, indirect 35 → 12,
+arrayGrowth 36 → 33, bignum 5813 → 5812. State holds 813 in 453 entries →
+787 in 442; one row is renamed (`markKeyChangeFrom → markQueuedOrCurrent` 1,
+was `→ markReschedulePendingWhere` 2). Reach gate: `LinkedQueue.walk` and
+`lowerBoundIndex` move to the test-only list.
+
 ## v0.37.169 — The suites drive the compiled kernel; the IPC specifications are proof-only (WS-SX SX53.3)
 
 No test reaches the kernel through a specification function any more. Every

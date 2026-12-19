@@ -385,8 +385,12 @@ pub extern "C" fn ffi_uart_putc(c: u8) -> crate::lean_runtime::Obj {
 ///
 /// The fail-closed halt's message.  The string is borrowed (`@& String`): it
 /// is read, never released.
-/// Lean binding: `SeLe4n.Platform.FFI.ffiUartPuts`
+/// Lean binding: `SeLe4n.Platform.FFI.ffiUartPuts`.  It takes an object
+/// pointer but is not an `unsafe fn`, because the C ABI cannot express one and
+/// compiled Lean is its only caller; the contract is the binding's `@&` type,
+/// a live string borrowed for the call.
 #[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn ffi_uart_puts(s: crate::lean_runtime::Obj) -> crate::lean_runtime::Obj {
     // SAFETY: the Lean caller passes a live string object it keeps alive for
     // the whole call (a borrowed `@& String` parameter).
@@ -1753,9 +1757,9 @@ pub unsafe fn ffi_restore_stage_context_in(
 /// refused stage, is a kernel defect, so it **halts every PE** rather than
 /// resuming a context that was not staged.
 ///
-/// Lean binding: `SeLe4n.Platform.FFI.ffiRestoreStageContext`.  This and
-/// `ffi_fp_stage_context` are the two Lean-called entries in this file that
-/// take an object pointer.  It is not an `unsafe fn` because the C ABI cannot
+/// Lean binding: `SeLe4n.Platform.FFI.ffiRestoreStageContext`.  This,
+/// `ffi_fp_stage_context` and `ffi_uart_puts` are the three Lean-called
+/// entries in this file that take an object pointer.  It is not an `unsafe fn` because the C ABI cannot
 /// express one and compiled Lean is its only caller; the contract is the
 /// binding's `@&` type — a live `RegisterFile`, borrowed for the call — and the
 /// dereference is gated by the heap's liveness record in
