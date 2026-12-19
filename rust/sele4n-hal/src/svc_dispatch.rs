@@ -459,6 +459,10 @@ pub fn dispatch_svc(syscall_word: u64) -> Result<SvcOutcome, DispatchError> {
         // WS-RA: the mailbox read happens INSIDE the critical section, so the
         // frame this call returns is the frame this call's commit published.
         crate::kernel_entry::with_kernel_entry(core, || {
+            // SAFETY: this core's own entry, inside its critical section, so
+            // nothing else touches its entry-word buffer.  The entry's
+            // captures then count from pair 0.
+            unsafe { crate::user_translation::entry_word_buffers().begin_entry(core) };
             // SAFETY: `lean_syscall_dispatch_cross_core` is a Lean-emitted
             // extern "C" symbol resolved at link time.  It takes no argument:
             // the Lean side reads the syscall number (`x7`) and every argument

@@ -2655,8 +2655,10 @@ code may assume:
   fault entry refuse one); a kernel entry's proof discharges
   `RunQueueEntryStage`, which carries `currentDequeuedUnique`.  No kernel entry
   writes model memory as a cache: a caller's overflow words are read through
-  `userWordAt` from the per-core capture buffer.  A live path writes no non-zero
-  byte into model memory (a zeroing over zero memory is free only because of that).  A scheduling context names its
+  `userWordAt` from the per-core capture buffer.  Machine memory is proof-only
+  (`GhostMemory`, `v0.37.171`): no compiled code reads it, a decode reads only
+  captured words, and a carve's scrub reaches RAM only through the
+  `PhysicalWrite` ledger.  A scheduling context names its
   one bound thread (`SchedContext.boundThread`); there is no per-context thread
   index.
 - **Kernel entry is serialised by one global ticket lock** (SM5.I, v0.32.142,

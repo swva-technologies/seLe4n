@@ -203,7 +203,7 @@ run_check "INVARIANT" rg -n '^inductive AdapterErrorKind($|[ ({:\[\]])' SeLe4n/K
 run_check "INVARIANT" rg -n '^def mapAdapterError($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Adapter.lean
 run_check "INVARIANT" rg -n '^def adapterAdvanceTimer($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Adapter.lean
 run_check "INVARIANT" rg -n '^def adapterWriteRegister($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Adapter.lean
-run_check "INVARIANT" rg -n '^def adapterReadMemory($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Adapter.lean
+run_check "INVARIANT" rg -n '^noncomputable def adapterReadMemory($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Adapter.lean
 run_check "INVARIANT" rg -n '^def proofLayerInvariantBundle($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Invariant.lean
 run_check "INVARIANT" rg -n '^structure AdapterProofHooks($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Invariant.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Architecture\.Invariant$' SeLe4n/Kernel/API.lean
@@ -475,13 +475,13 @@ run_check "TRACE" rg -n 'adapter timer success path value' SeLe4n/Testing/MainTr
 run_check "TRACE" rg -n 'adapter timer invalid-context branch' SeLe4n/Testing/MainTraceHarness.lean
 run_check "TRACE" rg -n 'adapter timer unsupported branch' SeLe4n/Testing/MainTraceHarness.lean
 run_check "TRACE" rg -n 'adapter read denied branch' SeLe4n/Testing/MainTraceHarness.lean
-run_check "TRACE" rg -n 'adapter read success path byte' SeLe4n/Testing/MainTraceHarness.lean
+run_check "TRACE" rg -n 'adapter read success path admitted' SeLe4n/Testing/MainTraceHarness.lean
 run_check "TRACE" rg -n 'adapter register write success path value' SeLe4n/Testing/MainTraceHarness.lean
 run_check "TRACE" rg -n 'adapter register write unsupported branch' SeLe4n/Testing/MainTraceHarness.lean
 run_check "TRACE" rg -n 'adapter timer invalid-context branch: SeLe4n.Model.KernelError.illegalState' tests/fixtures/main_trace_smoke.expected
 run_check "TRACE" rg -n 'adapter timer unsupported branch: SeLe4n.Model.KernelError.notImplemented' tests/fixtures/main_trace_smoke.expected
 run_check "TRACE" rg -n 'adapter read denied branch: SeLe4n.Model.KernelError.notImplemented' tests/fixtures/main_trace_smoke.expected
-run_check "TRACE" rg -n 'adapter read success path byte: 0' tests/fixtures/main_trace_smoke.expected
+run_check "TRACE" rg -n 'adapter read success path admitted' tests/fixtures/main_trace_smoke.expected
 run_check "TRACE" rg -n 'adapter register write success path value: 99' tests/fixtures/main_trace_smoke.expected
 run_check "TRACE" rg -n 'adapter register write unsupported branch: SeLe4n.Model.KernelError.notImplemented' tests/fixtures/main_trace_smoke.expected
 # WS-G7: migrated from endpointAwaitReceive to endpointReceiveDual; the harness
@@ -4114,7 +4114,7 @@ run_check "INVARIANT" rg -n -U 'def carvedObjectLock[^\n]*\n  match childKind wi
 run_negative_check "INVARIANT" rg -n '\bchildIsUntyped\b' SeLe4n
 run_check "INVARIANT" rg -n 'the revocation retires the child untyped and the grandchild frame' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n 'an untyped recording a child is retired with its capability, its parent adopting the child' tests/VSpaceCapabilityBindingSuite.lean
-run_check "INVARIANT" rg -n 'the carved RAM page is zeroed before any capability to it exists' tests/VSpaceCapabilityBindingSuite.lean
+run_check "INVARIANT" rg -n 'the carved RAM page is scrubbed before any capability to it exists' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n 'and .\.vspaceMap. maps the CARVED page, writable' tests/VSpaceCapabilityBindingSuite.lean
 # WS-SX SX7.1: seL4 has no reset invocation; it resets inside Untyped_Retype,
 # as the carve does (`retypeFreeIndex`), so the model's `.untypedReset` and its
@@ -20793,11 +20793,12 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def configuredSchedContex
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem preemptCurrentOnCore_eq_impl :' SeLe4n/Kernel/Scheduler/Operations/Selection.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem remove_eq_impl : @remove = @removeImpl' SeLe4n/Kernel/SchedContext/ReplenishQueue.lean
 
-# WS-ZA ZA5.4 part 1: the compiled zeroing leaves memory as it was over a range
-# that already reads zero, so a carve/reset loop cannot grow the heap.
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem zeroMemoryRange_eq_impl : @zeroMemoryRange = @zeroMemoryRangeImpl' SeLe4n/Machine.lean
-run_check "INVARIANT" rg -n '^  if rangeReadsZero ms\.memory base\.toNat size then ms else zeroMemoryRange ms base size$' SeLe4n/Machine.lean
-run_check "INVARIANT" rg -n '^theorem zeroMemoryRange_of_rangeReadsZero ' SeLe4n/Machine.lean
+# Memory is proof-only: the machine's memory is a ghost function, a scrub
+# updates only its erased graph, and the decode reads only captured words.
+run_check "INVARIANT" rg -n '^  memory : GhostMemory$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  \{ ms with memory := ms\.memory\.zeroRange base\.toNat size \}$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  \| _, 0 => 0$' SeLe4n/Kernel/Architecture/IpcBufferRead.lean
+run_check "INVARIANT" rg -n '^theorem ipcBufferReadMr_captured ' SeLe4n/Kernel/Architecture/IpcBufferRead.lean
 # A retype refuses a child identifier whose largest extent ends past the physical address width.
 run_check "INVARIANT" rg -n '^  objectIdInAddressSpace st\.machine childId &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^          else if !objectIdInAddressSpace st\.machine childId then \.addressOutOfBounds$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean

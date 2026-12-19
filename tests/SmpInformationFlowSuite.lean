@@ -3885,6 +3885,8 @@ private def runCNodeRedactionChecks : IO Unit := do
       capTargetObservable_monotone probeLabeling lowLabel_flowsTo_highLabel _ (by simp only [capTargetObservable, objectObservable, probeLabeling_objectLabelOf]; decide)
      true)
 
+#check @SeLe4n.Kernel.projectMemory_read
+
 /-- §3.9  Memory projection under a configured ownership model.
 
 `LabelingContext.memoryOwnership` defaults to `none`, and under that default
@@ -3911,17 +3913,9 @@ private def runMemoryProjectionChecks : IO Unit := do
       memoryAddressObservable_monotone probeLabelingWithMemory lowLabel_flowsTo_highLabel
         lowPage (by simp [memoryAddressObservable, probeLabelingWithMemory, MemoryDomainOwnership.regionOwner, MemoryDomainOwnership.domainLabelOf, SeLe4n.Kernel.LabelMap.apply_ofFn] <;> decide)
      true)
-  -- Through the observable state: the projected byte is the real memory content.
-  assertBool "the projected memory byte is the machine's actual byte where observable"
-    (allCores.all (fun c =>
-      decide ((ObservableState.onCoreByLinks probeLabelingWithMemory c lowLabel probeState).memory lowPage
-        = some (probeState.machine.memory lowPage))))
-  assertBool "…and none where not observable (high page, unowned page)"
-    (allCores.all (fun c =>
-      decide ((ObservableState.onCoreByLinks probeLabelingWithMemory c lowLabel probeState).memory
-          highPage = none ∧
-        (ObservableState.onCoreByLinks probeLabelingWithMemory c lowLabel probeState).memory
-          unownedPage = none)))
+  -- Through the observable state the projected byte is the machine's byte
+  -- where observable and none elsewhere: memory is proof-only, so that is a
+  -- theorem (`projectMemory_read`) over the gate computed above.
   assertBool "onCore_label_monotone applies under the memory-owning context"
     (allCores.all (fun c =>
       have _h : (ObservableState.onCore probeLabelingWithMemory c lowLabel probeState).visibilityLe

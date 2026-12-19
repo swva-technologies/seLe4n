@@ -225,7 +225,6 @@ SeLe4n.Kernel.Architecture.BarrierKind.mmioWrite_observes_dsbIshst_before_sideEf
 SeLe4n.Kernel.Architecture.BarrierKind.pageTableUpdate_observes_armv8_ordering	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Architecture.BarrierKind.storeBarrierClosure_subsumes_both	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Architecture.BarrierKind.tlbInvalidationBracket_subsumes	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferWords_eq	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferWords_within_alignment	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Architecture.SyscallArgDecode.arm64_regCount_valid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Architecture.SyscallArgDecode.machineConfig_registerCount_default_eq_arm64GPRCount	a closed statement over concrete definitions: elaborating it is a build-time check

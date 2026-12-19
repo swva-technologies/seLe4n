@@ -91,8 +91,10 @@ theorem zeroMemoryRange_preserves_projection {s : SystemState} {base : SeLe4n.PA
       projectState ctx observer s := by
   simp only [projectState]
   congr 1
+  simp only [projectMemory]
+  congr 1
   funext a
-  simp only [projectMemory, SeLe4n.zeroMemoryRange]
+  simp only [SeLe4n.zeroMemoryRange]
   by_cases h : memoryAddressObservable ctx observer a = true
   · have hNot : ¬ (base.toNat ≤ a.toNat ∧ a.toNat < base.toNat + n) := fun ⟨h1, h2⟩ => by
       rw [hMem a h1 h2] at h; cases h

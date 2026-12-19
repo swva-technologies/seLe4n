@@ -254,7 +254,7 @@ structure SharedObservableFragment where
   irqSignalLines : SeLe4n.Irq → Bool
   objectIndex : List SeLe4n.ObjId
   domainSchedule : List DomainScheduleEntry
-  memory : SeLe4n.PAddr → Option UInt8
+  memory : SeLe4n.GhostFn SeLe4n.PAddr (Option UInt8)
   freeIds : Nat → Option (Nat × Nat × List SeLe4n.ObjId)
   asidPools : Nat → Option SeLe4n.ObjId
 
@@ -641,14 +641,14 @@ theorem perCoreSlice_erases_register_content :
             objectIndex := [], domainTimeRemaining := 0, domainSchedule := [],
             domainScheduleIndex := 0,
             machineRegs := some { pc := 0, sp := 0 },
-            memory := fun _ => none, freeIds := fun _ => none,
+            memory := SeLe4n.GhostFn.ofFn fun _ => none, freeIds := fun _ => none,
             asidPools := fun _ => none },
           { objects := fun _ => none, runnable := [], current := none,
             activeDomain := ⟨0⟩, irqSignalLines := fun _ => false,
             objectIndex := [], domainTimeRemaining := 0, domainSchedule := [],
             domainScheduleIndex := 0,
             machineRegs := some { pc := 1, sp := 0 },
-            memory := fun _ => none, freeIds := fun _ => none,
+            memory := SeLe4n.GhostFn.ofFn fun _ => none, freeIds := fun _ => none,
             asidPools := fun _ => none },
           rfl, ?_⟩
   intro h
@@ -668,13 +668,13 @@ theorem perCoreSlice_erases_shared_content :
             activeDomain := ⟨0⟩, irqSignalLines := fun _ => false,
             objectIndex := [], domainTimeRemaining := 0, domainSchedule := [],
             domainScheduleIndex := 0, machineRegs := none,
-            memory := fun _ => none, freeIds := fun _ => none,
+            memory := SeLe4n.GhostFn.ofFn fun _ => none, freeIds := fun _ => none,
             asidPools := fun _ => none },
           { objects := fun _ => none, runnable := [], current := none,
             activeDomain := ⟨0⟩, irqSignalLines := fun _ => false,
             objectIndex := [SeLe4n.ObjId.ofNat 0], domainTimeRemaining := 0,
             domainSchedule := [], domainScheduleIndex := 0, machineRegs := none,
-            memory := fun _ => none, freeIds := fun _ => none,
+            memory := SeLe4n.GhostFn.ofFn fun _ => none, freeIds := fun _ => none,
             asidPools := fun _ => none },
           rfl, ?_⟩
   intro h
@@ -1556,7 +1556,7 @@ theorem ObservableState.eq_of_visibilityLe_antisymm {v₁ v₂ : ObservableState
     funext fun irq => Bool.eq_iff_iff.mpr ⟨h₁.irqSignalLines irq, h₂.irqSignalLines irq⟩
   have hRegs : v₁.machineRegs = v₂.machineRegs := eq_of_option_imp h₁.machineRegs h₂.machineRegs
   have hMemory : v₁.memory = v₂.memory :=
-    funext fun pa => eq_of_option_imp (h₁.memory pa) (h₂.memory pa)
+    SeLe4n.GhostFn.ext fun pa => eq_of_option_imp (h₁.memory pa) (h₂.memory pa)
   have hFreeIds : v₁.freeIds = v₂.freeIds :=
     funext fun k => eq_of_option_imp (h₁.freeIds k) (h₂.freeIds k)
   have hAsidPools : v₁.asidPools = v₂.asidPools :=

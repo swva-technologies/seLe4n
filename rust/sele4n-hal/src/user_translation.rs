@@ -530,6 +530,10 @@ const _: () = assert!(ENTRY_WORD_OBJECT_BYTES == 24 + ENTRY_WORD_BYTES);
 /// returns, and entries on one core never nest.
 pub struct EntryWordBuffers {
     cells: [core::cell::UnsafeCell<EntryWordCell>; crate::svc_dispatch::RETURN_FRAME_CORES],
+    /// How many pairs of each core's buffer its current entry wrote: the
+    /// end of the furthest run captured since [`Self::begin_entry`].  Pairs
+    /// past it are an earlier entry's, which the decode never reads.
+    pairs: [core::cell::UnsafeCell<usize>; crate::svc_dispatch::RETURN_FRAME_CORES],
 }
 
 // SAFETY: core `c`'s cell is written and read only by core `c`, inside its own
@@ -556,6 +560,22 @@ impl EntryWordBuffers {
                     data: [0; ENTRY_WORD_BYTES],
                 })
             }; crate::svc_dispatch::RETURN_FRAME_CORES],
+            pairs: [const { core::cell::UnsafeCell::new(0) };
+                crate::svc_dispatch::RETURN_FRAME_CORES],
+        }
+    }
+
+    /// Start core `core`'s entry: none of its buffer's pairs are this
+    /// entry's yet.  Does nothing past the last core.
+    ///
+    /// # Safety
+    ///
+    /// As [`Self::capture`]: the caller is core `core` itself, and nothing
+    /// reads or writes core `core`'s buffer for the duration of the call.
+    pub unsafe fn begin_entry(&self, core: usize) {
+        if let Some(pairs) = self.pairs.get(core) {
+            // SAFETY: core `core` is the only user of its count (contract).
+            unsafe { *pairs.get() = 0 };
         }
     }
 
@@ -592,7 +612,40 @@ impl EntryWordBuffers {
         // SAFETY: the caller is the only user of core `core`'s cell for the
         // call (this function's contract).
         let data = unsafe { &mut (*cell).data };
-        read_user_word_pairs(base, count, covered, &mut data[16 * index..16 * end])
+        read_user_word_pairs(base, count, covered, &mut data[16 * index..16 * end])?;
+        let pairs = self.pairs.get(core)?.get();
+        // SAFETY: as for the cell, core `core` is the only user of its count.
+        unsafe { *pairs = (*pairs).max(end) };
+        Some(())
+    }
+    /// **The word core `core`'s decode reads at `addr`**: the word of the
+    /// first of the core's pairs naming `addr`, as the kernel's read scans
+    /// them (`IpcBufferRead.syncedWordFrom`), or `None` when no pair names
+    /// it.  Only the current entry's pairs are scanned (those written since
+    /// [`Self::begin_entry`]), as the decode scans only the pairs its entry
+    /// counted, so a word an earlier entry left behind is never answered.
+    ///
+    /// # Safety
+    ///
+    /// The caller is core `core` itself, between kernel entries (a test that
+    /// checks the entry it just made), so nothing writes the buffer during
+    /// the call.
+    #[must_use]
+    pub unsafe fn first_word_at(&self, core: usize, addr: u64) -> Option<u64> {
+        let cell = self.cells.get(core)?.get();
+        // SAFETY: no entry runs on core `core` for the call (this function's
+        // contract), so the read races no capture.
+        let data = unsafe { &(*cell).data };
+        // SAFETY: as for the cell.
+        let pairs = unsafe { *self.pairs.get(core)?.get() };
+        data.get(..16 * pairs)?.chunks_exact(16).find_map(|pair| {
+            let a = u64::from_le_bytes(<[u8; 8]>::try_from(&pair[..8]).ok()?);
+            if a == addr {
+                Some(u64::from_le_bytes(<[u8; 8]>::try_from(&pair[8..]).ok()?))
+            } else {
+                None
+            }
+        })
     }
 }
 
@@ -1104,6 +1157,47 @@ mod tests {
         }
         // The refused captures wrote nothing: pair 0 is still zero.
         assert!(data[..16].iter().all(|b| *b == 0));
+    }
+
+    /// The word the decode reads at an address is the first captured pair's
+    /// naming it; an address no pair names reads `None`.
+    #[test]
+    fn the_first_pair_naming_an_address_is_read() {
+        let buffers = EntryWordBuffers::new();
+        // SAFETY: this test is the only user of `buffers`.
+        unsafe {
+            assert_eq!(buffers.capture(0, 0, RAM_PAGE + 16, 3, covered), Some(()));
+            let data = &mut (*buffers.cells[0].get()).data;
+            data[8..16].copy_from_slice(&0x1111u64.to_le_bytes());
+            data[24..32].copy_from_slice(&0x2222u64.to_le_bytes());
+            // A later pair naming the first address again is not read.
+            data[32..40].copy_from_slice(&(RAM_PAGE + 16).to_le_bytes());
+            data[40..48].copy_from_slice(&0x3333u64.to_le_bytes());
+            assert_eq!(buffers.first_word_at(0, RAM_PAGE + 16), Some(0x1111));
+            assert_eq!(buffers.first_word_at(0, RAM_PAGE + 24), Some(0x2222));
+            assert_eq!(buffers.first_word_at(0, RAM_PAGE + 4096), None);
+            assert_eq!(
+                buffers.first_word_at(crate::svc_dispatch::RETURN_FRAME_CORES, RAM_PAGE + 16),
+                None
+            );
+        }
+    }
+
+    /// Pairs an earlier entry left past the current entry's captures are
+    /// not read: the decode counts only its own entry's pairs.
+    #[test]
+    fn an_earlier_entrys_pairs_are_not_read() {
+        let buffers = EntryWordBuffers::new();
+        // SAFETY: this test is the only user of `buffers`.
+        unsafe {
+            assert_eq!(buffers.capture(0, 0, RAM_PAGE + 16, 2, covered), Some(()));
+            assert!(buffers.first_word_at(0, RAM_PAGE + 24).is_some());
+            buffers.begin_entry(0);
+            assert_eq!(buffers.first_word_at(0, RAM_PAGE + 16), None);
+            assert_eq!(buffers.capture(0, 0, RAM_PAGE + 512, 1, covered), Some(()));
+            assert!(buffers.first_word_at(0, RAM_PAGE + 512).is_some());
+            assert_eq!(buffers.first_word_at(0, RAM_PAGE + 24), None);
+        }
     }
 
     #[test]

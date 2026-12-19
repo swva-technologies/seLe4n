@@ -2517,18 +2517,6 @@ private def buildSyscallState (op : SyscallId) (capAddr : Nat)
         (fun m (idx, _) => max m (idx - 1)) 0
     else 4 + overflowWords.length
   let bufferPA : Nat := 0x40000
-  let bufferWord (i : Nat) : Option Nat :=
-    let ob := SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowBaseWord
-    let cb := ob + SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord 0
-    if ob ≤ i ∧ i - ob < overflowWords.length then overflowWords[i - ob]?
-    else if cb ≤ i ∧ i - cb < extraCapWords.length then extraCapWords[i - cb]?
-    else none
-  let overflowAt (a : SeLe4n.PAddr) : Option UInt8 :=
-    if a.toNat < bufferPA then none else
-      let off := a.toNat - bufferPA
-      match bufferWord (off / 8) with
-      | some w => some (UInt8.ofNat ((w >>> (8 * (off % 8))) % 256))
-      | none => none
   let labelled (info : Nat) : Nat :=
     match msgLabel with
     | some l => (info % 4096) + l * 4096
@@ -2577,9 +2565,13 @@ private def buildSyscallState (op : SyscallId) (capAddr : Nat)
     builder := builder.withLifecycleObjectType oid ty
   let st := builder.buildChecked
   if !mapsBuffer then return st
-  let machine := { st.machine with
-    memory := fun a => (overflowAt a).getD (st.machine.memory a) }
-  return { st with machine := machine }
+  let ob := SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowBaseWord
+  let cb := ob + SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord 0
+  let wordAt (i : Nat) (w : Nat) : SeLe4n.PAddr × UInt64 :=
+    (SeLe4n.PAddr.ofNat (bufferPA + 8 * i), w.toUInt64)
+  return SeLe4n.Testing.writeUserWords st
+    ((extraCapWords.zipIdx.map fun (w, i) => wordAt (cb + i) w) ++
+      (overflowWords.zipIdx.map fun (w, i) => wordAt (ob + i) w))
 
 /-- T7-C: CSpace syscall dispatch — cspaceMint, cspaceCopy, cspaceMove, cspaceDelete
 via full syscallEntryChecked path. -/

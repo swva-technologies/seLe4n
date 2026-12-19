@@ -836,21 +836,22 @@ private def ownerStaged (d : SyscallDecodeResult) (rootSlot : Nat) (st : SystemS
   | .ok ((), st') =>
     .ok ((), SeLe4n.Testing.withSenderCapAddrs st' carveOwner #[SeLe4n.CPtr.ofNat slotOwnCnGrant])
 
-/-- The address of a machine state's memory value.  The same address before and
-after a transition means the transition left the model's memory as it was:
-`zeroMemoryRange` over a range that already reads zero builds nothing. -/
-private unsafe def memoryAddrUnsafe (ms : SeLe4n.MachineState) : USize := ptrAddrUnsafe ms.memory
+/-- How many of the writes a state owes zero the page at `base`: the kernel
+scrubs a carved RAM page by recording `PhysicalWrite.zeroPage` for the HAL;
+the model's memory is proof-only (`MachineState.memory`), so the ledger is what
+a test of the live kernel reads. -/
+private def scrubCount (st : SystemState) (base : Nat) : Nat :=
+  (SeLe4n.Testing.pendingWrites st).countP (· == .zeroPage (SeLe4n.PAddr.ofNat base))
 
-@[implemented_by memoryAddrUnsafe]
-private opaque memoryAddr (ms : SeLe4n.MachineState) : USize
+/-- Whether the steps from `before` to `after` scrubbed the page at `base`. -/
+private def scrubbed (before after : SystemState) (base : Nat) : Bool :=
+  scrubCount before base < scrubCount after base
 
 private def runCarveChecks : IO Unit := do
   IO.println "-- §5d `.untypedRetype` carves a frame, and `.vspaceMap` maps it (WS-BP BP7.1)"
   let st := carveScenario
   let isErr (e : KernelError) (r : Except KernelError (Unit × SystemState)) : Bool :=
     match r with | .error e' => e' == e | .ok _ => false
-  assertBool "the RAM page holds a non-zero byte before the carve"
-    (SeLe4n.readMem st.machine (SeLe4n.PAddr.ofNat carveUtBase) == 0xAB)
   match dispatchSyscallAsCurrent (decodeCarve slotUtRetype frameTag 950 slotCarved)
       carveOwner Concurrency.bootCoreId st with
   | .error e => assertBool s!"the carve succeeds (got {repr e})" false
@@ -860,13 +861,8 @@ private def runCarveChecks : IO Unit := do
     assertBool "the free index advances by exactly one page, in the invoked capability"
       (freeIndexAt st slotUtRetype == some 0 &&
        freeIndexAt st1 slotUtRetype == some SeLe4n.pageBytes)
-    assertBool "the carved RAM page is zeroed before any capability to it exists"
-      (SeLe4n.readMem st1.machine (SeLe4n.PAddr.ofNat carveUtBase) == 0)
-    -- WS-ZA: the scrub of a page holding a non-zero byte writes the model's
-    -- memory; the scrub of a page that already reads zero leaves it as it was,
-    -- so carving and resetting the same page cannot grow the kernel heap.
-    assertBool "the scrub of a page holding a non-zero byte writes the model's memory"
-      (memoryAddr st1.machine != memoryAddr st.machine)
+    assertBool "the carved RAM page is scrubbed before any capability to it exists"
+      (scrubbed st st1 carveUtBase)
     -- Staged first (the caller's registers and IPC buffer words, as a user
     -- writes them), so the comparison is the kernel's own writes alone.
     let carve := decodeCarve slotUtRetype frameTag 951 9
@@ -878,9 +874,8 @@ private def runCarveChecks : IO Unit := do
         Concurrency.bootCoreId st1s with
     | .error e => assertBool s!"a second carve succeeds (got {repr e})" false
     | .ok ((), st2) =>
-      assertBool "the scrub of a page that already reads zero leaves the model's memory as it was"
-        (memoryAddr st2.machine == memoryAddr st1s.machine &&
-         SeLe4n.readMem st2.machine (SeLe4n.PAddr.ofNat (carveUtBase + SeLe4n.pageBytes)) == 0)
+      assertBool "the compiled entry's carve scrubs the next page"
+        (scrubbed st1s st2 (carveUtBase + SeLe4n.pageBytes))
     assertBool "the destination slot holds a read/write/grant capability to the frame"
       (SystemState.lookupSlotCap st1 { cnode := carveCn, slot := SeLe4n.Slot.ofNat slotCarved }
         == some (frameCapability (SeLe4n.ObjId.ofNat 950)))
@@ -911,7 +906,7 @@ private def runCarveChecks : IO Unit := do
     assertBool "a device untyped yields a device frame at its base"
       (frameAt stD 952 == some { base := SeLe4n.PAddr.ofNat carveDevBase, isDevice := true })
     assertBool "and a device page is NOT scrubbed (a store to MMIO is a command, not a scrub)"
-      (SeLe4n.readMem stD.machine (SeLe4n.PAddr.ofNat carveDevBase) == 0xCD)
+      (!scrubbed st stD carveDevBase)
   -- Every refusal leaves the untyped and the store untouched.
   let refused (r : Except KernelError (Unit × SystemState)) : Bool :=
     match r with | .error _ => true | .ok _ => false
@@ -1190,8 +1185,8 @@ private def runRevokeThenCarveChecks : IO Unit := do
       | .ok ((), stAgain) => do
         assertBool "the next carve reuses the region's first page and the retired child id"
           (frameAt stAgain 950 == some { base := SeLe4n.PAddr.ofNat carveUtBase })
-        assertBool "and the page is zeroed again — the previous owner's write is gone"
-          (SeLe4n.readMem stAgain.machine (SeLe4n.PAddr.ofNat carveUtBase) == 0)
+        assertBool "and the page is scrubbed again — the previous owner's write is gone"
+          (scrubbed stDirty stAgain carveUtBase)
         assertBool "the device frame, carved from ANOTHER untyped, is untouched"
           -- mapped once, writable, at 0x70000, so its mapping epoch has advanced
           -- to 1 and its mode is write (WS-SX SX43)
@@ -1303,8 +1298,8 @@ private def runChildUntypedChecks : IO Unit := do
        freeIndexAt st1 12 == some 0)
     assertBool "the parent capability's free index advances by the child's size"
       (freeIndexAt st1 slotUtRetype == some SeLe4n.pageBytes)
-    assertBool "carving an untyped writes none of its memory (the frame carve zeroes a page)"
-      (SeLe4n.readMem st1.machine (SeLe4n.PAddr.ofNat carveUtBase) == 0xAB)
+    assertBool "carving an untyped scrubs none of its memory (the frame carve zeroes a page)"
+      (!scrubbed st st1 carveUtBase)
     assertBool "the destination holds a read/write/retype capability to the child"
       (SystemState.lookupSlotCap st1 { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 }
         == some (untypedCapability (SeLe4n.ObjId.ofNat 970)))
@@ -1318,8 +1313,8 @@ private def runChildUntypedChecks : IO Unit := do
     | .ok st2 => do
       assertBool "the grandchild frame is the child's first page (mapped once, writable: epoch 1, mode write)"
         (frameAt st2 971 == some { base := SeLe4n.PAddr.ofNat carveUtBase, mapEpoch := 1, writeMode := true })
-      assertBool "and the frame carve zeroed it"
-        (SeLe4n.readMem st2.machine (SeLe4n.PAddr.ofNat carveUtBase) == 0)
+      assertBool "and the frame carve scrubbed it"
+        (scrubbed st1 st2 carveUtBase)
       assertBool "and it maps"
         (mappedPaddr st2 carveAsid (SeLe4n.Testing.fixtureUserVAddr 0x60000) == some carveUtBase)
       assertBool "the child is exhausted after one page (untypedRegionExhausted)"
@@ -1366,7 +1361,7 @@ private def runChildUntypedChecks : IO Unit := do
       ((stD.getUntyped? (SeLe4n.ObjId.ofNat 975)).map (·.isDevice) == some true)
     assertBool "and its frame is a device frame, left unscrubbed"
       (frameAt stD 976 == some { base := SeLe4n.PAddr.ofNat carveDevBase, isDevice := true } &&
-       SeLe4n.readMem stD.machine (SeLe4n.PAddr.ofNat carveDevBase) == 0xCD)
+       !scrubbed st stD carveDevBase)
 
 -- ============================================================================
 -- §5f  WS-BP BP7.1 (`v0.36.7`) — a frame capability owns the mapping it made
@@ -1474,8 +1469,8 @@ private def runCarvedRootChecks : IO Unit := do
       (st1.asidLookup carveAsid == some carveVsp)
     assertBool "the first root's table base is the untyped's first page"
       ((rootAt st1 980).bind (·.tableBase) == some (SeLe4n.PAddr.ofNat carveUtBase))
-    assertBool "and the carve zeroed that page (it held 0xAB)"
-      (SeLe4n.readMem st1.machine (SeLe4n.PAddr.ofNat carveUtBase) == 0)
+    assertBool "and the carve scrubbed that page"
+      (scrubbed st st1 carveUtBase)
     assertBool "the destination holds a read/write capability to the root"
       (SystemState.lookupSlotCap st1 { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 }
         == some (vspaceRootCapability (SeLe4n.ObjId.ofNat 980)))
@@ -1997,10 +1992,10 @@ private def runPageTableChecks : IO Unit := do
        decodeCarve slotUtRetype pageTableTag 986 18] with
   | .error e => assertBool s!"carving a root, a frame and four tables succeeds (got {repr e})" false
   | .ok st1 => do
-    assertBool "a carved table is installed nowhere, and its page is zeroed"
+    assertBool "a carved table is installed nowhere, and its page is scrubbed"
       (installOf st1 983 == none &&
        ((st1.getPageTable? (SeLe4n.ObjId.ofNat 983)).map (·.base)).any
-         (fun b => SeLe4n.readMem st1.machine b == 0))
+         (fun b => scrubbed st st1 b.toNat))
     assertBool "the table capability is read/write"
       (SystemState.lookupSlotCap st1 { cnode := carveCn, slot := SeLe4n.Slot.ofNat 15 }
         == some (pageTableCapability (SeLe4n.ObjId.ofNat 983)))

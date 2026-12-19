@@ -71,7 +71,7 @@
         "safety"
       ],
       "replay_tier": "smoke",
-      "expected_trace_fragment": "boundary memory high-address byte: 0"
+      "expected_trace_fragment": "boundary memory high-address admitted"
     },
     {
       "id": "SCN-SEQ-SEED-7",

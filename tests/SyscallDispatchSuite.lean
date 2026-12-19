@@ -631,16 +631,15 @@ private def sd037_entryWordPairs : IO Unit := do
     (pairAddr bytes 0 == 0x1000 && pairWord bytes 0 == 0x0807060504030201 &&
       pairAddr bytes 1 == 0x1008 && pairWord bytes 1 == 0x80000000000000FF)
     "a pair must decode to the address and word it was laid out from"
-  let mem : SeLe4n.Memory := fun _ => 0x11
   expect "sd037d_the_first_pair_wins"
-    (syncedWordAt mem bytes 3 (pa 0x1000) == 0x0807060504030201)
+    (syncedWordAt bytes 3 (pa 0x1000) == 0x0807060504030201)
     "the read must answer the first pair naming the address"
-  expect "sd037e_an_address_no_pair_names_reads_memory"
-    (syncedWordAt mem bytes 3 (pa 0x2000) == 0x1111111111111111)
-    "an address outside the pairs must read the model's memory"
+  expect "sd037e_an_address_no_pair_names_reads_zero"
+    (syncedWordAt bytes 3 (pa 0x2000) == 0)
+    "an address outside the pairs reads nothing: the kernel reads no memory of its own"
   expect "sd037f_only_the_counted_pairs_are_read"
-    (syncedWordAt mem bytes 1 (pa 0x1008) == 0x1111111111111111 &&
-      syncedWordAt mem bytes 0 (pa 0x1000) == 0x1111111111111111)
+    (syncedWordAt bytes 1 (pa 0x1008) == 0 &&
+      syncedWordAt bytes 0 (pa 0x1000) == 0)
     "pairs past the entry's count must not be read"
   expect "sd037g_a_high_bit_message_info_asks_its_overflow"
     (overflowStop 7 == 3 && overflowStop 4 == 0 &&

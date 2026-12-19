@@ -77,7 +77,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.Architecture.opsOverFrom", 3),
   ("bignum", "SeLe4n.Kernel.Architecture.overflowDeliveryWrites", 16),
   ("bignum", "SeLe4n.Kernel.Architecture.pageMappingAligned", 2),
-  ("bignum", "SeLe4n.Kernel.Architecture.readUInt64", 7),
   ("bignum", "SeLe4n.Kernel.Architecture.recordErrorOverflowWord", 5),
   ("bignum", "SeLe4n.Kernel.Architecture.regMessageInfoWord", 8),
   ("bignum", "SeLe4n.Kernel.Architecture.restoreAsidOnCore", 3),
@@ -497,13 +496,11 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.VAddr.pageOffset", 1),
   ("bignum", "SeLe4n.irqMaskWordAt", 2),
   ("bignum", "SeLe4n.irqMaskWordPast", 2),
-  ("bignum", "SeLe4n.rangeReadsZero", 2),
   ("bignum", "SeLe4n.tick", 2),
   ("bignum", "SeLe4n.triNumImpl", 3),
   ("bignum", "SeLe4n.triRoot", 1),
   ("bignum", "SeLe4n.triRootFrom", 2),
   ("bignum", "SeLe4n.unpairWord", 2),
-  ("bignum", "SeLe4n.zeroMemoryRange._lam_0", 1),
   ("bignum", "_private.Init.Data.Fin.Fold.0.Fin.foldl.loop._at_.SeLe4n.Kernel.SchedContextOps.admissionUtilizationFrom.spec_0", 6),
   ("bignum", "_private.Init.Data.Fin.Fold.0.Fin.foldl.loop._at_.SeLe4n.Kernel.recorderInStore.spec_0", 2),
   ("bignum", "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.orphanedTableMappings.spec_0", 3),
@@ -535,7 +532,6 @@ def pins : Array (String × String × Nat) := #[
   ("boxedWord", "SeLe4n.Kernel.writeReceiverMessageFrame", 1),
   ("boxedWord", "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.Architecture.RegisterDecode.clampedFrameDecode.spec_0", 1),
   ("boxedWord", "_private.Init.Data.Array.Basic.0.Array.mapMUnsafe.map._at_.SeLe4n.Kernel.blockedSenderDecode.spec_0", 1),
-  ("closure", "SeLe4n.zeroMemoryRange", 2),
   ("fresh", "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.applyICacheInvalidation.spec_0", 1),
   ("fresh", "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.applyTlbInvalidationSharing.spec_0", 1),
   ("fresh", "List.filterTR.loop._at_.SeLe4n.Kernel.Architecture.completeShootdownOnCoreInWindow.spec_0", 1),
@@ -744,10 +740,7 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "_private.Init.Data.Array.Basic.0.Array.foldlMUnsafe.fold._at_.SeLe4n.Kernel.Architecture.pageTableMappingsBeneath.spec_0", 1),
   ("fresh", "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1", 1),
   ("fresh", "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.orphanedTableMappings.spec_0", 1),
-  ("indirect", "SeLe4n.Kernel.Architecture.readUInt64", 8),
-  ("indirect", "SeLe4n.Model.spareCellsFor", 1),
-  ("indirect", "SeLe4n.rangeReadsZero", 1),
-  ("indirect", "SeLe4n.zeroMemoryRange._lam_0", 2)
+  ("indirect", "SeLe4n.Model.spareCellsFor", 1)
 ]
 
 end SeLe4n.Testing.NoAllocationPins
