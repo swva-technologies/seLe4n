@@ -746,7 +746,7 @@ theorem irqHandlerSetNotificationInPlace_or_overFinal {st : SystemState} {line :
     | object n =>
       rw [hTg] at hA
       simp only [Bool.and_eq_true] at hA
-      have hB : cap.rights.bits ≠ 0 := by
+      have hB : cap.rights.word ≠ 0 := by
         intro h0
         have h1 := hA.1
         simp [Capability.hasRight, AccessRightSet.mem, h0] at h1

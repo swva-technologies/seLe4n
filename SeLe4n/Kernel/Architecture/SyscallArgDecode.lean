@@ -206,7 +206,7 @@ theorem cnodeDepthOfWord_range (w : UInt64) :
 /-- A copy's or a mint's rights from the rights word: its rights bits, the
 others ignored, as seL4's `rightsFromWord` reads them. -/
 @[inline] def cnodeRightsOfWord (w : UInt64) : AccessRightSet :=
-  AccessRightSet.ofNat (w &&& 31).toNat
+  AccessRightSet.ofWord w
 
 /-- **The two slots of a CNode Copy, Mint or Move**, as seL4 names them: the
 destination by an index and a depth in the invoked CNode, the source by an
@@ -673,13 +673,13 @@ theorem validateVSpaceMapPermsForMemoryKind_ok_eq
     Inverse of `decodeCSpaceMintArgs` for depths up to 64 and a valid mask. -/
 @[inline] def encodeCSpaceMintArgs (args : CSpaceMintArgs) : Array RegValue :=
   #[⟨args.destIndex.word⟩, RegValue.ofNat args.destDepth, ⟨args.srcIndex.word⟩,
-    RegValue.ofNat args.srcDepth, RegValue.ofNat args.rights.bits, ⟨args.badge.word⟩]
+    RegValue.ofNat args.srcDepth, ⟨args.rights.word.toUInt64⟩, ⟨args.badge.word⟩]
 
 /-- Encode CSpace copy arguments into message registers.
     Inverse of `decodeCSpaceCopyArgs` for depths up to 64 and a valid mask. -/
 @[inline] def encodeCSpaceCopyArgs (args : CSpaceCopyArgs) : Array RegValue :=
   #[⟨args.destIndex.word⟩, RegValue.ofNat args.destDepth, ⟨args.srcIndex.word⟩,
-    RegValue.ofNat args.srcDepth, RegValue.ofNat args.rights.bits]
+    RegValue.ofNat args.srcDepth, ⟨args.rights.word.toUInt64⟩]
 
 /-- Encode CSpace move arguments into message registers.
     Inverse of `decodeCSpaceMoveArgs` for depths up to 64. -/
@@ -896,14 +896,9 @@ private theorem cnodeDepthOfWord_ofNat {d : Nat} (h : d ≤ 64) :
 
 /-- A valid rights mask, encoded as its word, reads back. -/
 private theorem cnodeRightsOfWord_ofNat (r : AccessRightSet) (h : r.valid) :
-    cnodeRightsOfWord (RegValue.ofNat r.bits).word = r := by
-  have hLt : r.bits < 32 := AccessRightSet.isWord5_of_valid r h
-  have hv : (RegValue.ofNat r.bits).word.toNat = r.bits := by
-    simpa [RegValue.val] using RegValue.val_ofNat_of_lt (show r.bits < 2 ^ 64 by omega)
+    cnodeRightsOfWord (⟨r.word.toUInt64⟩ : RegValue).word = r := by
   unfold cnodeRightsOfWord
-  rw [show ((RegValue.ofNat r.bits).word &&& 31).toNat = r.bits by
-    rw [UInt64.toNat_and, hv]
-    exact Nat.and_two_pow_sub_one_of_lt_two_pow (n := 5) (by omega)]
+  rw [AccessRightSet.ofWord_eq, UInt8.toNat_toUInt64]
   exact AccessRightSet.ofNat_idempotent r h
 
 /-- Round-trip: encoding then decoding CSpaceCopyArgs recovers the original
@@ -918,7 +913,7 @@ theorem decodeCSpaceCopyArgs_roundtrip (args : CSpaceCopyArgs)
       .ok (CSpaceCopyArgs.mk (cnodeOpArgsOfWords a.word b.word c.word d.word)
         (cnodeRightsOfWord e.word)) := fun _ _ _ _ _ => rfl
   rw [show encodeCSpaceCopyArgs ⟨⟨di, dd, si, sd⟩, r⟩ = #[⟨di.word⟩, RegValue.ofNat dd,
-    ⟨si.word⟩, RegValue.ofNat sd, RegValue.ofNat r.bits] from rfl, hStep]
+    ⟨si.word⟩, RegValue.ofNat sd, ⟨r.word.toUInt64⟩] from rfl, hStep]
   simp only [cnodeOpArgsOfWords, cnodeDepthOfWord_ofNat hDest, cnodeDepthOfWord_ofNat hSrc,
     cnodeRightsOfWord_ofNat r hRights]
   rfl
@@ -936,7 +931,7 @@ theorem decodeCSpaceMintArgs_roundtrip (args : CSpaceMintArgs)
       .ok (CSpaceMintArgs.mk (CSpaceCopyArgs.mk (cnodeOpArgsOfWords a.word c.word d.word e.word)
         (cnodeRightsOfWord f.word)) (Badge.ofWord g.word)) := fun _ _ _ _ _ _ => rfl
   rw [show encodeCSpaceMintArgs ⟨⟨⟨di, dd, si, sd⟩, r⟩, b⟩ = #[⟨di.word⟩, RegValue.ofNat dd,
-    ⟨si.word⟩, RegValue.ofNat sd, RegValue.ofNat r.bits, ⟨b.word⟩] from rfl, hStep]
+    ⟨si.word⟩, RegValue.ofNat sd, ⟨r.word.toUInt64⟩, ⟨b.word⟩] from rfl, hStep]
   simp only [cnodeOpArgsOfWords, cnodeDepthOfWord_ofNat hDest, cnodeDepthOfWord_ofNat hSrc,
     cnodeRightsOfWord_ofNat r hRights]
   rfl
