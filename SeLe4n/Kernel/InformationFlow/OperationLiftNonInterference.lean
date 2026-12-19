@@ -379,26 +379,25 @@ theorem unmapPageState_preserves_projection (ec : CoreId) (asid : SeLe4n.ASID)
   | none => unfold unmapPageState; rw [hR]
   | some p =>
     obtain ⟨rootId, root⟩ := p
-    cases hU : root.unmapPage vaddr with
-    | none => unfold unmapPageState; rw [hR]; simp only [hU]
-    | some root' =>
+    cases hU : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rootId vaddr == 0) with
+    | true => unfold unmapPageState; rw [hR]; simp only [hU, ↓reduceIte]
+    | false =>
       obtain ⟨-, hObj, -⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hR
       have hInv0 : (Architecture.recordPhysicalWrites st
-          (Architecture.mappingStore? st root' vaddr).toList).objects.invExt := by
+          (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList).objects.invExt := by
         simpa using hObjInv
-      have hSt := storeObject_eq_storeObjectState rootId (.vspaceRoot root')
-        (Architecture.recordPhysicalWrites st (Architecture.mappingStore? st root' vaddr).toList)
+      have hSt := storeObject_eq_storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
+        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)
       have hS := storeObject_preserves_projection ctx observer _ _
-        rootId (.vspaceRoot root') (hRootHigh rootId root hR) hInv0 hSt
+        rootId (.vspaceRoot (root.unmapPage vaddr)) (hRootHigh rootId root hR) hInv0 hSt
       have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInv0 hSt
-      have hTabs : ∀ r, (storeObjectState rootId (.vspaceRoot root')
+      have hTabs : ∀ r, (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
           (Architecture.recordPhysicalWrites st
-            (Architecture.mappingStore? st root' vaddr).toList)).objects[rootId]?
+            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)).objects[rootId]?
             = some (.vspaceRoot r) → ∀ s ∈ r.tables, objectObservable ctx observer s.table = false := by
         intro r hr s hs
         rw [storeObject_objects_eq _ _ _ _ hInv0 hSt] at hr
         cases hr
-        rw [VSpaceRoot.unmapPage_tables_eq _ _ _ hU] at hs
         exact tableLabelsFollowRoots.hidden hLabels hObj (hRootHigh rootId root hR) hs
       have hW := writeSlotEntry_preserves_projection (ctx := ctx) (observer := observer) hInv1
         (hRootHigh rootId root hR) hTabs
@@ -406,10 +405,10 @@ theorem unmapPageState_preserves_projection (ec : CoreId) (asid : SeLe4n.ASID)
       refine Eq.trans ?_ (hW.trans (hS.trans rfl))
       unfold unmapPageState
       rw [hR]
-      simp only [hU]
+      simp only [hU, Bool.false_eq_true, ↓reduceIte]
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0
-        (storeObjectState rootId (.vspaceRoot root') (Architecture.recordPhysicalWrites st
-          (Architecture.mappingStore? st root' vaddr).toList)) = X
+        (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr)) (Architecture.recordPhysicalWrites st
+          (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)) = X
       cases Architecture.unmapIcacheOperand st asid vaddr <;> rfl
 
 /-- **The live `.vspaceUnmap` arm (`vspaceUnmapFrameCap`) preserves the

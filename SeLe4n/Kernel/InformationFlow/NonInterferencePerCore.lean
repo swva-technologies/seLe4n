@@ -1569,7 +1569,8 @@ theorem vspaceMapPage_confinedToCore (st st' : SystemState) (asid : SeLe4n.ASID)
     · simp at hStep
     · split at hStep
       · simp at hStep
-      · cases hMap : root.mapPage vaddr paddr perms with
+      · cases hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr
+            paddr perms with
         | none => simp [hMap] at hStep
         | some root' =>
           simp only [hMap] at hStep
@@ -1593,11 +1594,9 @@ theorem vspaceUnmapPage_confinedToCore (st st' : SystemState) (asid : SeLe4n.ASI
   | some pair =>
     obtain ⟨rootId, root⟩ := pair
     simp only [hRoot] at hStep
-    cases hUnmap : root.unmapPage vaddr with
-    | none => simp [hUnmap] at hStep
-    | some root' =>
-      simp only [hUnmap] at hStep
-      obtain ⟨s1, hS1, hF1⟩ := Architecture.storeThenWriteEntry_field SystemState.scheduler
+    split at hStep
+    · simp at hStep
+    · obtain ⟨s1, hS1, hF1⟩ := Architecture.storeThenWriteEntry_field SystemState.scheduler
         (fun _ _ => rfl) hStep
       obtain ⟨s2, hS2, hF2⟩ := Architecture.storeThenWriteEntry_field SystemState.machine
         (fun _ _ => rfl) hStep

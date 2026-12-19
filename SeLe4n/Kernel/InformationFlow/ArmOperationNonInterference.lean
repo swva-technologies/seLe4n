@@ -154,7 +154,7 @@ theorem vspaceMapPage_roots_offRoot {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     · cases h
     · split at h
       · cases h
-      · cases hMp : root.mapPage vaddr paddr perms with
+      · cases hMp : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
         | none => rw [hMp] at h; cases h
         | some root' =>
           rw [hMp] at h
@@ -182,12 +182,9 @@ theorem vspaceUnmapPage_roots_offRoot {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr
     obtain ⟨rootId, root⟩ := pr
     rw [hRes] at h
     simp only at h
-    cases hUn : root.unmapPage vaddr with
-    | none => rw [hUn] at h; cases h
-    | some root' =>
-      rw [hUn] at h
-      simp only at h
-      obtain ⟨stS, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
+    split at h
+    · cases h
+    · obtain ⟨stS, hS, hW⟩ := Architecture.storeThenWriteEntry_ok h
       have hInvS := storeObject_preserves_objects_invExt (Architecture.recordPhysicalWrites st _)
         _ _ _ hObjInv hS
       refine ⟨rootId, root, rfl, fun oid r hK hO => ?_⟩
@@ -427,7 +424,7 @@ theorem tagFrameMapping_preserves_projection {asid : SeLe4n.ASID} {vaddr : SeLe4
     tagFrameMapping_ok_objects asid vaddr frameId hObjInv h
   have hSW : Architecture.storeThenWriteEntry rootId
       (.vspaceRoot (root.withEpochs (·.insert vaddr (f.mapEpoch + 1))))
-      rootId 4 (Architecture.leafEntryIndex vaddr) (Architecture.mappingDescriptorWord root vaddr)
+      rootId 4 (Architecture.leafEntryIndex vaddr) (Architecture.leafDescriptorAt st rootId vaddr)
       (f.mapEpoch + 1) st = .ok ((), stW) := by
     unfold Architecture.storeThenWriteEntry; rw [h1]; exact hW
   exact (storeObject_preserves_projection ctx observer stW st' frameId _ hFrameHigh hIW h2).trans

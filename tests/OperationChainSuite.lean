@@ -116,11 +116,11 @@ private def chain2SendSendReceiveFifo : IO Unit := do
 
 private def chain3MapLookupUnmapLookup : IO Unit := do
   let asid : SeLe4n.ASID := ⟨2⟩
-  let vaddr : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat 4096)
+  let vaddr : SeLe4n.VAddr := (fixtureUserVAddr 4096)
   let paddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat 12288)
   let st0 :=
     (BootstrapBuilder.empty
-      |>.withObject ⟨220⟩ (.vspaceRoot { asid := asid, mappings := {} })
+      |>.withMappableRoot ⟨220⟩ asid
       |>.buildChecked)
   let (_, st1) ← expectOkSt "chain3: map page"
     (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid vaddr paddr default st0)
@@ -276,15 +276,15 @@ private def chain6NotificationBadgeAccumulation : IO Unit := do
 private def chain7VSpaceMultiAsidSharedPage : IO Unit := do
   let asid1 : SeLe4n.ASID := ⟨31⟩
   let asid2 : SeLe4n.ASID := ⟨32⟩
-  let vaddr1 : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat 0x2000)
-  let vaddr2 : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat 0x3000)
+  let vaddr1 : SeLe4n.VAddr := (fixtureUserVAddr 0x2000)
+  let vaddr2 : SeLe4n.VAddr := (fixtureUserVAddr 0x3000)
   let paddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat 0x1000)
   let roPerms : PagePermissions := { read := true, write := false, execute := false }
   let rwPerms : PagePermissions := { read := true, write := true, execute := false }
   let st0 :=
     (BootstrapBuilder.empty
-      |>.withObject ⟨2700⟩ (.vspaceRoot { asid := asid1, mappings := {} })
-      |>.withObject ⟨2701⟩ (.vspaceRoot { asid := asid2, mappings := {} })
+      |>.withMappableRoot ⟨2700⟩ asid1
+      |>.withMappableRoot ⟨2701⟩ asid2 (SeLe4n.PAddr.ofNat 0x7E000)
       |>.buildChecked)
 
   let (_, st1) ← expectOkSt "chain7: map shared page into asid1"
@@ -456,7 +456,7 @@ private def buildParameterizedTopology
   let vspaceRoots : List (SeLe4n.ObjId × KernelObject) :=
     (List.range asidCount).map fun i =>
       let oid : SeLe4n.ObjId := ⟨3000 + i⟩
-      (oid, .vspaceRoot { asid := ⟨i + 1⟩, mappings := {} })
+      (oid, .vspaceRoot { asid := ⟨i + 1⟩ })
   let allObjects := threads ++ [(⟨2000⟩, cnodeObj)] ++ vspaceRoots
   let runnableThreads : List SeLe4n.ThreadId :=
     (List.range threadCount).map fun i => ⟨1000 + i⟩
@@ -485,7 +485,7 @@ private def schedulerStressChecks : IO Unit := do
   let samePrioState :=
     (BootstrapBuilder.empty
       |>.withObject ⟨260⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 1 []))
-      |>.withObject ⟨3000⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨3000⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withObject ⟨2600⟩ (.tcb { tid := ⟨2600⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096) })
       |>.withObject ⟨2601⟩ (.tcb { tid := ⟨2601⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192) })
       |>.withObject ⟨2602⟩ (.tcb { tid := ⟨2602⟩, priority := ⟨100⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨260⟩ ⟨3000⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 12288) })
@@ -521,10 +521,10 @@ private def schedulerStressChecks : IO Unit := do
   let domainStateBaseBuilder :=
     (BootstrapBuilder.empty
       |>.withObject ⟨4000⟩ (.cnode (SeLe4n.Model.CNode.ofSlots 1 []))
-      |>.withObject ⟨4100⟩ (.vspaceRoot { asid := ⟨4⟩, mappings := {} })
-      |>.withObject ⟨4101⟩ (.vspaceRoot { asid := ⟨5⟩, mappings := {} })
-      |>.withObject ⟨4102⟩ (.vspaceRoot { asid := ⟨6⟩, mappings := {} })
-      |>.withObject ⟨4103⟩ (.vspaceRoot { asid := ⟨7⟩, mappings := {} })
+      |>.withObject ⟨4100⟩ (.vspaceRoot { asid := ⟨4⟩ })
+      |>.withObject ⟨4101⟩ (.vspaceRoot { asid := ⟨5⟩ })
+      |>.withObject ⟨4102⟩ (.vspaceRoot { asid := ⟨6⟩ })
+      |>.withObject ⟨4103⟩ (.vspaceRoot { asid := ⟨7⟩ })
       |>.withRunnable runnableDomainThreads)
   let domainStateBase :=
     (domainThreads.foldl (fun b (oid, obj) => b.withObject oid obj) domainStateBaseBuilder).buildChecked
@@ -598,7 +598,7 @@ private def chain10RegisterDecodeMultiSyscall : IO Unit := do
           ((SeLe4n.Slot.ofNat 0), { target := .object epId, rights := AccessRightSet.ofList [.read, .write] }),
           ((SeLe4n.Slot.ofNat 1), { target := .object epId, rights := AccessRightSet.ofList [.read] })
         ])))
-      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType senderId .tcb
       |>.withLifecycleObjectType receiverId .tcb
       |>.withLifecycleObjectType epId .endpoint
@@ -665,7 +665,7 @@ private def chain11RegisterDecodeIpcTransfer : IO Unit := do
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
           (SeLe4n.Slot.ofNat 0, ({ target := .object epId, rights := AccessRightSet.ofList [.read, .write], badgeWord := badgeVal, badged := true } : Capability))
         ])))
-      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType senderId .tcb
       |>.withLifecycleObjectType epId .endpoint
       |>.withLifecycleObjectType cnodeId .cnode
@@ -2357,7 +2357,7 @@ private def chain24HandleYieldEmptyQueue : IO Unit := do
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 4096)
         })
       |>.withObject ⟨10⟩ (.cnode CNode.empty)
-      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withRunnable [tid]
       |>.withLifecycleObjectType tid.toObjId .tcb
       |>.withLifecycleObjectType ⟨10⟩ .cnode
@@ -2374,7 +2374,7 @@ private def chain24HandleYieldEmptyQueue : IO Unit := do
   let stEmpty :=
     (BootstrapBuilder.empty
       |>.withObject ⟨10⟩ (.cnode CNode.empty)
-      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType ⟨10⟩ .cnode
       |>.withLifecycleObjectType ⟨20⟩ .vspaceRoot
       |>.buildChecked)
@@ -2447,18 +2447,17 @@ private def chain26BootSequence : IO Unit := do
   let ist ← match SeLe4n.Platform.Boot.bootFromPlatformChecked config with
     | .ok ist => pure ist
     | .error e => throw (IO.userError s!"chain26: checked boot rejected the config: {e}")
-  -- Verify all 4 invariant witnesses are bundled in IntermediateState.
+  -- Verify all 3 invariant witnesses are bundled in IntermediateState.
   -- Access each proof field explicitly — if any were `sorry`, this would fail
   -- at compile time (Lean's kernel rejects `sorry` in executable code).
   let _ := ist.hAllTables           -- allTablesInvExt
   let _ := ist.hPerObjectSlots      -- perObjectSlotsInvariant
-  let _ := ist.hPerObjectMappings   -- perObjectMappingsInvariant
   let _ := ist.hLifecycleConsistent -- objectTypeMetadataConsistent
   -- The master validity theorem `bootFromPlatform_valid` produces a Prop-valued
   -- conjunction.  Its type-correctness is verified at compile time (Lean's kernel
   -- rejects `sorry`).  We reference it here so the compiler elaborates it.
   let _ := @SeLe4n.Platform.Boot.bootFromPlatform_valid config
-  IO.println "operation-chain check passed [chain26: all 4 IntermediateState invariants verified]"
+  IO.println "operation-chain check passed [chain26: all 3 IntermediateState invariants verified]"
   -- Verify booted state contains our objects
   expect "chain26: notification in booted state" (ist.state.objects[ntfnId]?.isSome)
   expect "chain26: endpoint in booted state" (ist.state.objects[epId]?.isSome)
@@ -2529,11 +2528,6 @@ private def buildSyscallState (op : SyscallId) (capAddr : Nat)
                   | none => if r.val == 1 then labelled (msgLen + extraCapWords.length * 128) else 0
     SeLe4n.RegValue.ofNat v
   let mapsBuffer := !overflowWords.isEmpty || !extraCapWords.isEmpty
-  let bufferMappings : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr
-      (SeLe4n.PAddr × SeLe4n.Model.PagePermissions) :=
-    if !mapsBuffer then SeLe4n.Kernel.RobinHood.RHTable.ofList []
-    else SeLe4n.Kernel.RobinHood.RHTable.ofList [(SeLe4n.VAddr.ofNat 4096,
-      (SeLe4n.PAddr.ofNat bufferPA, { read := true, write := true }))]
   let mut builder := BootstrapBuilder.empty
     |>.withObject tid.toObjId (.tcb {
         tid := tid, priority := ⟨50⟩, domain := ⟨0⟩,
@@ -2546,7 +2540,7 @@ private def buildSyscallState (op : SyscallId) (capAddr : Nat)
           (SeLe4n.Slot.ofNat capAddr,
             invokedCap.getD ({ target := .object targetId, rights := capRights } : Capability))
           :: extraSlots.map (fun (n, c) => (SeLe4n.Slot.ofNat n, c)))))
-    |>.withObject vsId (.vspaceRoot { asid := ⟨1⟩, mappings := bufferMappings })
+    |>.withObject vsId (.vspaceRoot { asid := ⟨1⟩ })
     |>.withLifecycleObjectType tid.toObjId .tcb
     |>.withLifecycleObjectType cnodeId .cnode
     |>.withLifecycleObjectType vsId .vspaceRoot
@@ -2739,9 +2733,7 @@ private def chain28SyscallVSpaceOps : IO Unit := do
   -- page's descriptor and the record's epoch (a tag hands out epochs from 1).
   let unmapVa : SeLe4n.VAddr := fixtureUserVAddr 0x4000
   let vsWithMapping : SeLe4n.Model.VSpaceRoot :=
-    { fixtureMappableRoot chainAsid with
-      mappings := SeLe4n.Kernel.RobinHood.RHTable.ofList [
-        (unmapVa, ((SeLe4n.PAddr.ofNat 0x5000), SeLe4n.Model.PagePermissions.readOnly))] }
+    fixtureMappableRoot chainAsid
   let unmapState (invoked : Capability) (withRecord : Bool) (args : List (Nat × Nat)) :
       SystemState :=
     let st := buildSyscallState .vspaceUnmap 0 unmapFrameId
@@ -2944,7 +2936,7 @@ private def chain31SyscallReply : IO Unit := do
             -- Slot 0: reply cap referencing the Reply object (ReplyId 505)
             ((SeLe4n.Slot.ofNat 0), { target := .replyCap (SeLe4n.ReplyId.ofNat 505), rights := AccessRightSet.ofList [.read, .write] })
           ])))
-      |>.withObject vsId (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject vsId (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType tid.toObjId .tcb
       |>.withLifecycleObjectType senderId .tcb
       |>.withLifecycleObjectType ((SeLe4n.ReplyId.ofNat 505).toObjId) .reply

@@ -9,7 +9,6 @@
 
 import SeLe4n.Model.State
 import SeLe4n.Kernel.Architecture.HardwareTables
-import SeLe4n.Kernel.Architecture.TableSubtreeErase
 import SeLe4n.Kernel.Architecture.PerCoreTlbModel
 
 /-!
@@ -91,45 +90,19 @@ def _root_.SeLe4n.Model.PageTableInstall.coversSlot (inst : PageTableInstall)
     (s : PageTableSlot) : Bool :=
   inst.level < s.level && s.index >>> (9 * (s.level - inst.level)) == inst.index
 
-/-- **The table an install record names is still in use**: the root maps an
-address whose walk passes through it, or holds a deeper table beneath it. -/
+/-- **An address the table installed at `(level, index)` translates**: its
+level-`level` index is `index`. -/
+@[inline] def addressBeneath (level index : Nat) (vaddr : SeLe4n.VAddr) : Bool :=
+  PageTableSlot.indexOf level vaddr == index
+
+/-- **The table an install record names is still in use**: the root's
+proof-only translations hold an address whose walk passes through it, or the
+root holds a deeper table beneath it.  A statement about the ghost view, never
+evaluated: the kernel reads the walk's own entries. -/
 noncomputable def pageTableInUse (root : VSpaceRoot) (inst : PageTableInstall) : Bool :=
-  root.mappings.fold (init := false)
-      (fun acc vaddr _ => acc || PageTableSlot.indexOf inst.level vaddr == inst.index) ||
+  open Classical in
+  decide (∃ v, (root.mappings.get? v).isSome ∧ addressBeneath inst.level inst.index v = true) ||
     root.tables.any inst.coversSlot
-
-/-- WS-ZA ZA5.4: whether a mapping in `slots`, from slot `i` on, has its
-level-`level` index equal to `index`, read slot by slot so no predicate closure
-is built. -/
-def mappingsIndexedFrom {β : Type} (slots : Array (Option (RobinHood.RHEntry SeLe4n.VAddr β)))
-    (level index i : Nat) : Bool :=
-  if h : i < slots.size then
-    match slots[i] with
-    | some e => if PageTableSlot.indexOf level e.key == index then true
-      else mappingsIndexedFrom slots level index (i + 1)
-    | none => mappingsIndexedFrom slots level index (i + 1)
-  else false
-  termination_by slots.size - i
-
-theorem mappingsIndexedFrom_eq {β : Type} (slots : Array (Option (RobinHood.RHEntry SeLe4n.VAddr β)))
-    (level index i : Nat) :
-    mappingsIndexedFrom slots level index i =
-      (slots.toList.drop i).any (fun s => s.any (fun e => PageTableSlot.indexOf level e.key == index)) := by
-  unfold mappingsIndexedFrom
-  split
-  · rename_i h
-    rw [List.drop_eq_getElem_cons (by simpa using h), List.any_cons, Array.getElem_toList,
-      ← mappingsIndexedFrom_eq slots level index (i + 1)]
-    split
-    · rename_i e heq
-      simp only [heq, Option.any_some]
-      cases PageTableSlot.indexOf level e.key == index <;> rfl
-    · rename_i heq
-      simp only [heq, Option.any_none, Bool.false_or]
-  · rename_i h
-    rw [List.drop_eq_nil_of_le (by simpa using Nat.le_of_not_lt h)]
-    rfl
-  termination_by slots.size - i
 
 /-- The root's slot an install record names, for the table `tableId`. -/
 def _root_.SeLe4n.Model.PageTableInstall.slotFor (inst : PageTableInstall)
@@ -192,95 +165,6 @@ refuses one holding a frame capability's mapping record.  Delete those
 capabilities first. -/
 def cnodeHoldsInstalledPageTableCap (st : SystemState) (cn : CNode) : Bool :=
   !(cn.allSlots fun _ cap => !capabilityNamesInstalledPageTable st cap)
-
-/-- **The pages beneath the table at `(level, index)`, read off `t` one at a
-time**, one per turn of the fuel: the first slot holding an address beneath
-the table (`slotBeneathFrom`) gives the page, and the next is read off `t` with
-that address erased, as `eraseBeneath` erases them.  This is the order an
-unmap pass over a live address space meets them in: each unmap erases the
-address it unmapped, so the next search, run on the root itself, finds the
-next page here (`unmapBeneathLoop_eq`), and no list or copy of the table is
-built. -/
-def mappingsBeneathFrom (asid : SeLe4n.ASID) (level index : Nat) :
-    Nat → RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) → List MappedPage
-  | 0, _ => []
-  | n + 1, t =>
-    if h : slotBeneathFrom t.slots level index 0 < t.slots.size then
-      match t.slots[slotBeneathFrom t.slots level index 0] with
-      | some e => { asid := asid, vaddr := e.key, paddr := e.value.1 } ::
-          mappingsBeneathFrom asid level index n (t.erase e.key)
-      | none => []
-    else []
-
-/-- The mappings of `root` whose walk passes through the table installed at
-`inst` — the pages that stop translating when that table leaves the walk.  Read
-off the root's translations one at a time (`mappingsBeneathFrom`), its size
-the fuel, while a slot is free, as every well-formed table keeps one
-(`RHTable.invExtK`); a table with no free slot gives them in slot order. -/
-def pageTableMappingsBeneath (root : VSpaceRoot) (inst : PageTableInstall) :
-    List MappedPage :=
-  if root.mappings.size < root.mappings.capacity then
-    mappingsBeneathFrom root.asid inst.level inst.index root.mappings.size root.mappings
-  else
-    root.mappings.fold (init := []) (fun acc vaddr e =>
-      if PageTableSlot.indexOf inst.level vaddr == inst.index then
-        { asid := root.asid, vaddr := vaddr, paddr := e.1 } :: acc
-      else acc)
-
-/-- Every page read off a table is a page of the ASID it was read for. -/
-theorem asid_of_mem_mappingsBeneathFrom {asid : SeLe4n.ASID} {level index : Nat} :
-    ∀ (n : Nat) (t : RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions))
-      {p : MappedPage}, p ∈ mappingsBeneathFrom asid level index n t → p.asid = asid
-  | 0, _, _, h => by cases h
-  | n + 1, t, p, h => by
-    unfold mappingsBeneathFrom at h
-    split at h
-    · split at h
-      · rcases List.mem_cons.mp h with rfl | h
-        · rfl
-        · exact asid_of_mem_mappingsBeneathFrom n _ h
-      · cases h
-    · cases h
-
-/-- **Every translation beneath the table is read off the table**, given the
-table's size as fuel, on a well-formed table with a free slot. -/
-theorem mem_mappingsBeneathFrom (asid : SeLe4n.ASID) (level index : Nat) {v : SeLe4n.VAddr}
-    {e : SeLe4n.PAddr × PagePermissions} (hk : addressBeneath level index v = true) :
-    ∀ (n : Nat) (t : RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)),
-      t.invExt → t.size < t.capacity → t.size ≤ n → t.get? v = some e →
-      ({ asid := asid, vaddr := v, paddr := e.1 } : MappedPage) ∈
-        mappingsBeneathFrom asid level index n t
-  | 0, t, hExt, _, hn, hG => by
-    have := size_pos_of_get? t hExt hG; omega
-  | n + 1, t, hExt, hCap, hn, hG => by
-    unfold mappingsBeneathFrom
-    split
-    · next hj =>
-      split
-      · next e' hs =>
-        obtain ⟨e'', hs', -⟩ := slotBeneathFrom_found t.slots level index 0 hj
-        rw [hs] at hs'; cases hs'
-        have hjc : slotBeneathFrom t.slots level index 0 < t.capacity := t.hSlotsLen ▸ hj
-        have hG' := t.slot_entry_implies_get _ hjc e' hs hExt
-        by_cases hq : (e'.key == v) = true
-        · have hkv := eq_of_beq hq
-          rw [hkv] at hG'
-          rw [hG] at hG'
-          cases hG'
-          rw [hkv]
-          exact List.mem_cons_self
-        · have hSz := erase_size_succ_of_get? t hExt hG'
-          refine List.mem_cons_of_mem _ (mem_mappingsBeneathFrom asid level index hk n _
-            (t.erase_preserves_invExt _ hExt hCap) (t.erase_size_lt_capacity _ hCap) (by omega) ?_)
-          rw [t.get_after_erase_ne e'.key v hq hExt hCap]; exact hG
-      · next hs =>
-        obtain ⟨e'', hs', -⟩ := slotBeneathFrom_found t.slots level index 0 hj
-        rw [hs] at hs'; cases hs'
-    · next hj =>
-      obtain ⟨p, hp, e', hs, hq, -⟩ := t.get_some_slot_entry v e hG
-      have hF := slotBeneathFrom_none t.slots level index 0 hj p (t.hSlotsLen ▸ hp) e'
-        (Nat.zero_le _) hs
-      rw [eq_of_beq hq, hk] at hF; cases hF
 
 /-- The root once the table `table` at `inst`, and every table installed beneath
 it, has left the walk.  The deeper tables' own records go stale rather than
@@ -359,21 +243,32 @@ theorem detachWrites_length_le (st : SystemState) (root : VSpaceRoot) (inst : Pa
 
 /-- **WS-SX SX42.1: the root once the table `table` at `inst` has been
 unmapped** — the table and every table beneath it out of the walk
-(`withoutTablesBeneath`), and every translation whose walk passed through it
-erased (`eraseBeneath`, fuelled by the table's own size); the proof-only epoch
-view drops the same addresses. -/
+(`withoutTablesBeneath`).  The proof-only translation and epoch views drop the
+addresses beneath it, which costs nothing at run time: the leaf entries those
+addresses were read from sit in tables no walk reaches any more, as seL4's
+`unmapPageTable` leaves them. -/
 def _root_.SeLe4n.Model.VSpaceRoot.withoutSubtree (root : VSpaceRoot)
     (inst : PageTableInstall) (table : SeLe4n.ObjId) : VSpaceRoot :=
-  { root.withoutTablesBeneath inst table with
-    mappings := eraseBeneath inst.level inst.index root.mappings.size root.mappings }.withEpochs
+  ((root.withoutTablesBeneath inst table).withMappings
+    (·.filter fun v _ => !addressBeneath inst.level inst.index v)).withEpochs
     (·.filter fun v _ => !addressBeneath inst.level inst.index v)
+
+theorem withoutSubtree_mappings (root : VSpaceRoot) (inst : PageTableInstall)
+    (table : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
+    (root.withoutSubtree inst table).mappings[v]? =
+      (root.mappings[v]?).filter (fun _ => !addressBeneath inst.level inst.index v) := by
+  simp only [VSpaceRoot.withoutSubtree, VSpaceRoot.mappings_withEpochs,
+    VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.getElem?_eq_get?,
+    SeLe4n.GhostMap.get?_filter]
+  rfl
 
 theorem withoutSubtree_mappingEpochs (root : VSpaceRoot) (inst : PageTableInstall)
     (table : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
     (root.withoutSubtree inst table).mappingEpochs[v]? =
       (root.mappingEpochs[v]?).filter (fun _ => !addressBeneath inst.level inst.index v) := by
   simp only [VSpaceRoot.withoutSubtree, VSpaceRoot.mappingEpochs_withEpochs,
-    SeLe4n.GhostMap.getElem?_eq_get?, SeLe4n.GhostMap.get?_filter]
+    VSpaceRoot.mappingEpochs_withMappings, SeLe4n.GhostMap.getElem?_eq_get?,
+    SeLe4n.GhostMap.get?_filter]
   rfl
 
 theorem withoutSubtree_asid (root : VSpaceRoot) (inst : PageTableInstall) (table : SeLe4n.ObjId) :
@@ -381,10 +276,12 @@ theorem withoutSubtree_asid (root : VSpaceRoot) (inst : PageTableInstall) (table
 
 /-- The unmap only removes translations. -/
 theorem withoutSubtree_mappings_sub {root : VSpaceRoot} {inst : PageTableInstall}
-    {table : SeLe4n.ObjId} (hK : root.mappings.invExtK) {v : SeLe4n.VAddr}
-    {e : SeLe4n.PAddr × PagePermissions}
-    (h : (root.withoutSubtree inst table).mappings[v]? = some e) : root.mappings[v]? = some e :=
-  eraseBeneath_get?_sub _ _ _ _ hK h
+    {table : SeLe4n.ObjId} {v : SeLe4n.VAddr} {e : SeLe4n.PAddr × PagePermissions}
+    (h : (root.withoutSubtree inst table).mappings[v]? = some e) : root.mappings[v]? = some e := by
+  rw [withoutSubtree_mappings] at h
+  cases hE : root.mappings[v]? with
+  | none => rw [hE] at h; cases h
+  | some m => rw [hE] at h; exact (Option.filter_eq_some_iff.mp h).1 ▸ rfl
 
 /-- The unmap only removes epochs. -/
 theorem withoutSubtree_mappingEpochs_sub {root : VSpaceRoot} {inst : PageTableInstall}
@@ -404,10 +301,11 @@ theorem withoutSubtree_tables_sub {root : VSpaceRoot} {inst : PageTableInstall}
 
 /-- **No translation beneath the unmapped table survives.** -/
 theorem withoutSubtree_mappings_beneath {root : VSpaceRoot} {inst : PageTableInstall}
-    {table : SeLe4n.ObjId} (hK : root.mappings.invExtK) {v : SeLe4n.VAddr}
+    {table : SeLe4n.ObjId} {v : SeLe4n.VAddr}
     (hv : addressBeneath inst.level inst.index v = true) :
-    (root.withoutSubtree inst table).mappings[v]? = none :=
-  eraseBeneath_get?_beneath _ _ hv _ _ hK (Nat.le_refl _)
+    (root.withoutSubtree inst table).mappings[v]? = none := by
+  rw [withoutSubtree_mappings]
+  cases root.mappings[v]? <;> simp [hv]
 
 /-- **No epoch beneath the unmapped table survives.** -/
 theorem withoutSubtree_mappingEpochs_beneath {root : VSpaceRoot} {inst : PageTableInstall}
@@ -419,10 +317,11 @@ theorem withoutSubtree_mappingEpochs_beneath {root : VSpaceRoot} {inst : PageTab
 
 /-- Every translation outside the unmapped table stays. -/
 theorem withoutSubtree_mappings_of_not {root : VSpaceRoot} {inst : PageTableInstall}
-    {table : SeLe4n.ObjId} (hK : root.mappings.invExtK) {v : SeLe4n.VAddr}
+    {table : SeLe4n.ObjId} {v : SeLe4n.VAddr}
     (hv : addressBeneath inst.level inst.index v = false) :
-    (root.withoutSubtree inst table).mappings[v]? = root.mappings[v]? :=
-  eraseBeneath_get?_of_not _ _ hv _ _ hK
+    (root.withoutSubtree inst table).mappings[v]? = root.mappings[v]? := by
+  rw [withoutSubtree_mappings]
+  cases root.mappings[v]? <;> simp [hv]
 
 /-- Every epoch outside the unmapped table stays. -/
 theorem withoutSubtree_mappingEpochs_of_not {root : VSpaceRoot} {inst : PageTableInstall}
@@ -450,12 +349,6 @@ theorem withoutSubtree_tables_beneath {root : VSpaceRoot} {inst : PageTableInsta
     {table : SeLe4n.ObjId} {s : PageTableSlot} (h : s ∈ (root.withoutSubtree inst table).tables) :
     s ≠ inst.slotFor table ∧ inst.coversSlot s = false :=
   withoutTablesBeneath_tables_beneath h
-
-/-- The unmap keeps the mapping table well formed. -/
-theorem withoutSubtree_invExtK {root : VSpaceRoot} {inst : PageTableInstall}
-    {table : SeLe4n.ObjId} (hK : root.mappings.invExtK) :
-    (root.withoutSubtree inst table).mappings.invExtK :=
-  eraseBeneath_invExtK _ _ _ _ hK
 
 /-- The table's record once installed at `(root, level, index)`. -/
 def _root_.SeLe4n.Model.PageTableObject.installedAt (table : PageTableObject) (root : SeLe4n.ObjId)

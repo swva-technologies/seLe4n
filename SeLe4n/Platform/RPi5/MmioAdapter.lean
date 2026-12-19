@@ -1040,8 +1040,8 @@ theorem dsb_guarantees_mmio_completion (st st' : SystemState)
   `docs/REGISTERED_DEBT.md` (Registered debt index, C.1).
 
 - **P-L3** `physicalAddressWidth` bounds: **RESOLVED** via AK9-F —
-  `applyMachineConfigChecked` enforces `physicalAddressWidth ≤ 52`
-  (ARMv8 LPA maximum). `config.wellFormed` additionally enforces
+  `applyMachineConfigChecked` enforces `physicalAddressWidth ≤ 48`
+  (the stage-1 descriptor's output address, bits 12..47). `config.wellFormed` additionally enforces
   `physicalAddressWidth > 0` (see Machine.lean §MachineConfig.wellFormed).
 
 - **P-L4** `extractPeripherals` 2-level: documented at `DeviceTree.lean`

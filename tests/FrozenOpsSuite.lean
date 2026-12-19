@@ -476,17 +476,22 @@ private def fo008_cspaceLookupMissing : IO Unit := do
 
 /-- FO-009: frozenVspaceLookup — resolve virtual address -/
 private def fo009_vspaceLookup : IO Unit := do
-  -- Create a frozen VSpaceRoot with one mapping
-  let mappingsRt := (RHTable.empty 16 : RHTable VAddr (PAddr × PagePermissions)).insert
-    (SeLe4n.VAddr.ofNat 0x1000) ((SeLe4n.PAddr.ofNat 0x2000), default)
+  -- Create a frozen VSpaceRoot with one mapping: WS-SX words row, the
+  -- translation is its leaf entry, in the level-3 table its slot names.
+  let leaf : PageTableObject :=
+    ({ base := SeLe4n.PAddr.ofNat 0x5000 } : PageTableObject).withEntry
+      (SeLe4n.Kernel.Architecture.leafEntryIndex (SeLe4n.VAddr.ofNat 0x1000))
+      (SeLe4n.Kernel.Architecture.userPageDescriptorValueDirect (SeLe4n.PAddr.ofNat 0x2000)
+        default) 0
   let vsr : FrozenVSpaceRoot :=
     { asid := ⟨1⟩
-      mappings := freezeMap SeLe4n.VAddr.val (fun _ _ => SeLe4n.VAddr.ext) mappingsRt }
+      tables := [⟨3, 0, ⟨22⟩⟩] }
   -- WS-SX SX53.2 part 8: ASID 1's binding lives in the pool object slot 0 names.
   let pool : AsidPool :=
     { slot := 0,
       entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize) ⟨1⟩ (asidEntryWord ⟨20⟩) }
-  let fst := { mkFrozenState [(⟨20⟩, .vspaceRoot vsr), (⟨21⟩, .asidPool pool)] with
+  let fst := { mkFrozenState [(⟨20⟩, .vspaceRoot vsr), (⟨21⟩, .asidPool pool),
+      (⟨22⟩, .pageTable leaf)] with
     asidPools := AsidPoolTable.withPools [(0, ⟨21⟩)] }
   match frozenVspaceLookup ⟨1⟩ (SeLe4n.VAddr.ofNat 0x1000) fst with
   | .ok ((paddr, _perms), _) =>
@@ -587,11 +592,8 @@ private def fo013c_cspaceDeleteRefusesInstalledTableCap : IO Unit := do
   let table : PageTableObject :=
     { base := SeLe4n.PAddr.ofNat 0x5000, installed := true, installRoot := inst.root,
       installLevel := inst.level, installIndex := inst.index }
-  let emptyMappings : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) :=
-    SeLe4n.Kernel.RobinHood.RHTable.empty 16
   let holding : FrozenVSpaceRoot :=
     { asid := ⟨1⟩
-      mappings := freezeMap SeLe4n.VAddr.val (fun _ _ => SeLe4n.VAddr.ext) emptyMappings
       tables := [inst.slotFor ⟨42⟩] }
   let fst := mkFrozenState
     [(⟨10⟩, .cnode cn), (⟨42⟩, .pageTable table), (⟨20⟩, .vspaceRoot holding)]
@@ -1077,8 +1079,6 @@ private def diffAddCSpace (ist : IntermediateState)
     (caps : List (SeLe4n.Slot × Capability)) : IntermediateState :=
   Builder.createObject ist diffCnId
     (.cnode (CNode.ofList 4 caps))
-    (fun _ h => by cases h; exact SeLe4n.Model.CNode.slotsUnique_holds _)
-    (fun _ h => nomatch h)
 
 /-- The capability naming `oid`, as an actor's CSpace would hold it. -/
 private def diffObjCap (oid : SeLe4n.ObjId) : Capability :=
@@ -1100,7 +1100,6 @@ cannot produce — and would hide exactly what these scenarios are for, since a
 wake's run-queue insert has nothing to insert into. -/
 private def diffAddTcb (ist : IntermediateState) (t : TCB) : IntermediateState :=
   let withObj := Builder.createObject ist t.tid.toObjId (.tcb t)
-    (fun _ h => nomatch h) (fun _ h => nomatch h)
   -- Only a `.ready` thread is in the run queue: a blocked one left it when it
   -- blocked, which is what makes the wake paths' re-insert observable.  Queuing
   -- blocked threads too would put the bucket in the state the wake wants to
@@ -1112,24 +1111,23 @@ private def diffAddTcb (ist : IntermediateState) (t : TCB) : IntermediateState :
 kernel holds the thread it dispatched (the harness's arm dequeues it first), so a
 send that does not block leaves it where both surfaces agree it is. -/
 private def diffAddRunningTcb (ist : IntermediateState) (t : TCB) : IntermediateState :=
-  Builder.createObject ist t.tid.toObjId (.tcb t) (fun _ h => nomatch h) (fun _ h => nomatch h)
+  Builder.createObject ist t.tid.toObjId (.tcb t)
 
 private def diffAddEndpoint (ist : IntermediateState) (id : SeLe4n.ObjId) (e : Endpoint) :
     IntermediateState :=
-  Builder.createObject ist id (.endpoint e) (fun _ h => nomatch h) (fun _ h => nomatch h)
+  Builder.createObject ist id (.endpoint e)
 
 private def diffAddNotification (ist : IntermediateState) (id : SeLe4n.ObjId)
     (n : Notification) : IntermediateState :=
-  Builder.createObject ist id (.notification n) (fun _ h => nomatch h) (fun _ h => nomatch h)
+  Builder.createObject ist id (.notification n)
 
 private def diffAddReply (ist : IntermediateState) (rid : SeLe4n.ReplyId)
     (r : SeLe4n.Kernel.Reply) : IntermediateState :=
-  Builder.createObject ist rid.toObjId (.reply r) (fun _ h => nomatch h) (fun _ h => nomatch h)
+  Builder.createObject ist rid.toObjId (.reply r)
 
 private def diffAddSchedContext (ist : IntermediateState) (scId : SeLe4n.SchedContextId)
     (sc : SeLe4n.Kernel.SchedContext) : IntermediateState :=
   Builder.createObject ist scId.toObjId (.schedContext sc)
-    (fun _ h => nomatch h) (fun _ h => nomatch h)
 
 /-! ### Driving the live SchedContext binding operations
 
@@ -2884,7 +2882,7 @@ private def differentialSchedContextBindPlacesParked : IO Unit := do
       boundThreadCode := 0, scReply := none, isActive := false }
   let istParked := diffAddSchedContext
     (Builder.createObject (diffAddTcb (mkEmptyIntermediateState ()) (diffTcb 63))
-      parkedTcb.tid.toObjId (.tcb parkedTcb) (fun _ h => nomatch h) (fun _ h => nomatch h))
+      parkedTcb.tid.toObjId (.tcb parkedTcb))
     diffScId scFree
   let stParked := istParked.state
   expect "FO-050 setup: the thread is `.ready`, unbound and on NO core"
@@ -2951,7 +2949,7 @@ private def differentialSchedContextBindPlacesParked : IO Unit := do
   let scSpent : SeLe4n.Kernel.SchedContext := { scFree with budgetRemaining := ⟨0⟩ }
   let istSpent := diffAddSchedContext
     (Builder.createObject (diffAddTcb (mkEmptyIntermediateState ()) (diffTcb 63))
-      parkedTcb.tid.toObjId (.tcb parkedTcb) (fun _ h => nomatch h) (fun _ h => nomatch h))
+      parkedTcb.tid.toObjId (.tcb parkedTcb))
     diffScId scSpent
   let stSpent := istSpent.state
   match stSpent.getTcb? diffA with
@@ -3153,8 +3151,7 @@ private def differentialSchedContextConfigureResumesBound : IO Unit := do
     | _, _ => false
   -- (1) PLACEMENT: the bound thread is `.ready`, `.Ready` and on NO run queue.
   let istParked := diffAddSchedContext
-    (Builder.createObject (mkEmptyIntermediateState ()) boundTcb.tid.toObjId (.tcb boundTcb)
-      (fun _ h => nomatch h) (fun _ h => nomatch h))
+    (Builder.createObject (mkEmptyIntermediateState ()) boundTcb.tid.toObjId (.tcb boundTcb))
     cfgScId readySc
   let fzParked := freeze istParked
   expect "FO-052 control: the bound thread is parked on no core and in no bucket"
@@ -3183,8 +3180,7 @@ private def differentialSchedContextConfigureResumesBound : IO Unit := do
   -- bound thread places nothing on either surface, and the two still agree.
   let suspendedTcb : TCB := { boundTcb with threadState := .Inactive }
   let istSuspended := diffAddSchedContext
-    (Builder.createObject (mkEmptyIntermediateState ()) suspendedTcb.tid.toObjId (.tcb suspendedTcb)
-      (fun _ h => nomatch h) (fun _ h => nomatch h))
+    (Builder.createObject (mkEmptyIntermediateState ()) suspendedTcb.tid.toObjId (.tcb suspendedTcb))
     cfgScId readySc
   expect "FO-052 NEGATIVE: a suspended bound thread is not placed, on either surface"
     ((liveSchedContextConfigureState istSuspended.state cfgScId 100 1000 0 0 0).map
@@ -3499,8 +3495,7 @@ private def cancelTwoWaiters : IntermediateState :=
     threadState := .BlockedNotif
     ntfnPrevCode := SeLe4n.ThreadId.linkCode (some diffA) } (.blockedOnNotification diffNotifId)
   diffAddTcb (diffAddTcb (diffAddTcb
-    (Builder.createObject (mkEmptyIntermediateState ()) diffNotifId (.notification ntfn)
-      (fun _ h => nomatch h) (fun _ h => nomatch h)) a) b)
+    (Builder.createObject (mkEmptyIntermediateState ()) diffNotifId (.notification ntfn)) a) b)
     { diffTcb 67 with threadState := .Ready }
 
 /-- FO-062 (WS-SX SX4): **a frozen resume of a notification waiter**, at the
@@ -3546,8 +3541,7 @@ private def cancelReplyBlockedCaller : IntermediateState :=
   let reply : SeLe4n.Kernel.Reply :=
     { replyId := cancelReplyId, callerCode := SeLe4n.ThreadId.linkCode (some diffA) }
   diffAddTcb (diffAddTcb
-    (Builder.createObject (mkEmptyIntermediateState ()) cancelReplyId.toObjId (.reply reply)
-      (fun _ h => nomatch h) (fun _ h => nomatch h)) caller) server
+    (Builder.createObject (mkEmptyIntermediateState ()) cancelReplyId.toObjId (.reply reply)) caller) server
 
 /-- FO-063 (WS-SX SX4): **a frozen suspend and a frozen resume of a
 reply-blocked caller**: each agrees with the live one, the reply names no caller,
@@ -3599,9 +3593,8 @@ private def cancelDonatingCaller : IntermediateState :=
       next := some (.head cancelDonatedScId) }
   diffAddTcb (diffAddTcb
     (Builder.createObject
-      (Builder.createObject (mkEmptyIntermediateState ()) cancelReplyId.toObjId (.reply reply)
-        (fun _ h => nomatch h) (fun _ h => nomatch h))
-      cancelDonatedScId.toObjId (.schedContext sc) (fun _ h => nomatch h) (fun _ h => nomatch h))
+      (Builder.createObject (mkEmptyIntermediateState ()) cancelReplyId.toObjId (.reply reply))
+      cancelDonatedScId.toObjId (.schedContext sc))
     caller) server
 
 /-- FO-064 (WS-SX SX4): **a frozen cancel of a caller whose frame heads a
@@ -3665,7 +3658,7 @@ private def frozenSuspendOfInactiveThreadAgrees : IO Unit := do
   -- Built without `diffAddTcb`, which queues every `.ready` IPC state: an
   -- `Inactive` thread is on no run queue.
   let inactive := Builder.createObject (mkEmptyIntermediateState ()) cancelReceiver.toObjId
-    (.tcb (diffTcb 67)) (fun _ h => nomatch h) (fun _ h => nomatch h)
+    (.tcb (diffTcb 67))
   expect "FO-065 control: the Inactive thread is on no run queue"
     (!SeLe4n.Kernel.runnableOnSomeCore inactive.state cancelReceiver)
   expect "FO-065: the frozen suspend of an Inactive thread agrees with the live one"

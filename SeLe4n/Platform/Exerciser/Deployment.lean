@@ -423,7 +423,7 @@ def untrustedCNode : CNode :=
     `page`-th page of the board's table-page pool. -/
 def initialVSpace (tablePage : Nat → SeLe4n.PAddr) (asid : SeLe4n.ASID) (page : Nat) :
     VSpaceRoot :=
-  { asid := asid, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16
+  { asid := asid
     tableBase := some (tablePage page) }
 
 /-- **WS-SX SX53.2 part 8: the bytes of `poolUntyped`**: four pages, the
@@ -486,7 +486,7 @@ private def vspaceEntry (tablePage : Nat → SeLe4n.PAddr) (id : SeLe4n.ObjId)
   { id := id, obj := .vspaceRoot (initialVSpace tablePage asid page)
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
-      cases h; exact SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega) }
+      cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }
 
 /-- WS-SX SX53.3 part 3.4: a configured address space passes the object check
     by its other conjuncts, its fresh top entries read through
@@ -497,9 +497,7 @@ theorem bootSafeObjectCheck_vspaceEntry (tablePage : Nat → SeLe4n.PAddr) (id :
     bootSafeObjectCheck (vspaceEntry tablePage id asid page).obj =
       (decide (0 < (initialVSpace tablePage asid page).asid.val) &&
         decide ((initialVSpace tablePage asid page).asid.val ≤ asidPoolCount * asidPoolSize) &&
-        decide ((initialVSpace tablePage asid page).mappings.size = 0) &&
-        (initialVSpace tablePage asid page).tables.isEmpty &&
-        decide (4 ≤ (initialVSpace tablePage asid page).mappings.capacity)) :=
+        (initialVSpace tablePage asid page).tables.isEmpty) :=
   bootSafeObjectCheck_vspaceRoot_of_freshTop rfl
 
 /-- WS-SX SX53.3 part 3.4: a configured address space names no idle slot — it

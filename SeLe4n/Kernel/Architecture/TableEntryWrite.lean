@@ -87,7 +87,8 @@ theorem tables_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
 
 /-- The top-level entry write keeps the root's translations. -/
 theorem mappings_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
-    (r.withTopEntry j d e).mappings = r.mappings := by cases r; rfl
+    (r.withTopEntry j d e).mappings = r.mappings := by
+  unfold VSpaceRoot.withTopEntry; simp only [VSpaceRoot.mappings]
 
 /-- The top-level entry write keeps the root's epochs. -/
 theorem mappingEpochs_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
@@ -385,6 +386,39 @@ word is 0, a page entry naming no table. -/
 slot, whose nine low bits select the entry in the leaf table, as the descriptor
 store `mappingStore?` reads it. -/
 @[inline] def leafEntryIndex (vaddr : SeLe4n.VAddr) : Nat := vaddr.toNat >>> 12
+
+/-- The page number read on the address's word: one shift of the word, then
+the number. -/
+def leafEntryIndexImpl (vaddr : SeLe4n.VAddr) : Nat := (vaddr.word >>> 12).toNat
+
+@[csimp] theorem leafEntryIndex_eq_impl : @leafEntryIndex = @leafEntryIndexImpl := by
+  funext vaddr
+  simp only [leafEntryIndex, leafEntryIndexImpl, UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat,
+    SeLe4n.VAddr.val]
+  rfl
+
+/-- **The descriptor word of `vaddr`'s leaf entry** in the address space at
+`rootId`: entry `leafEntryIndex vaddr` of the table the root's level-3 slot
+names, `0` where the root holds no such table.  Out of line: every map,
+unmap and lookup reads it, and one copy keeps the index arithmetic in one
+place. -/
+@[noinline] def leafDescriptorAt (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  if parentSlotPresent st rootId 4 (leafEntryIndex vaddr) then
+    match st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) with
+    | some t => t.entries.descriptorWord (leafEntryIndex vaddr)
+    | none => 0
+  else 0
+
+/-- **The epoch word of `vaddr`'s leaf entry**, the entry's second word, `0`
+where the root holds no leaf table for it. -/
+@[inline] def leafEpochAt (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  if parentSlotPresent st rootId 4 (leafEntryIndex vaddr) then
+    match st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) with
+    | some t => t.entries.secondWord (leafEntryIndex vaddr)
+    | none => 0
+  else 0
 
 /-- **A store, then an entry write**: what a frame map or unmap leaves, the
 root stored and then the page's leaf entry written.  The store never refuses,

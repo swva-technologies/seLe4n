@@ -938,14 +938,11 @@ theorem vspaceUnmapPage_preserves_tableLabelsFollowRoots {asid : SeLe4n.ASID}
     obtain ⟨rootId, root⟩ := pr
     rw [hRes] at h
     simp only at h
-    cases hUn : root.unmapPage vaddr with
-    | none => rw [hUn] at h; cases h
-    | some root' =>
-      rw [hUn] at h
-      simp only at h
-      exact tableLabelsFollowRoots_storeThenWriteEntry_root (pre := Architecture.recordPhysicalWrites st _)
+    split at h
+    · cases h
+    · exact tableLabelsFollowRoots_storeThenWriteEntry_root (pre := Architecture.recordPhysicalWrites st _)
         (by decide) hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
-        (VSpaceRoot.unmapPage_tables_eq root root' vaddr hUn) hL h
+        (VSpaceRoot.unmapPage_tables root vaddr) hL h
 
 
 /-- WS-SX SX53.3 part 3.5.4: **the map keeps every table labelled as its
@@ -967,7 +964,7 @@ theorem vspaceMapPage_preserves_tableLabelsFollowRoots {asid : SeLe4n.ASID}
     · cases h
     · split at h
       · cases h
-      · cases hM : root.mapPage vaddr paddr perms with
+      · cases hM : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
         | none => rw [hM] at h; cases h
         | some root' =>
           rw [hM] at h
@@ -975,7 +972,8 @@ theorem vspaceMapPage_preserves_tableLabelsFollowRoots {asid : SeLe4n.ASID}
           exact tableLabelsFollowRoots_storeThenWriteEntry_root
             (pre := Architecture.recordPhysicalWrites st _) (by decide) hObjInv
             (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
-            (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms hM) hL h
+            (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms
+              (Architecture.mapPage_of_mapPageFresh hM)) hL h
 
 end EntryWriteProjection
 
@@ -1000,20 +998,18 @@ theorem vspaceMapPage_preserves_projection
     simp only [hResolve] at hStep
     split at hStep
     · cases hStep
-    · cases hMap : root.mapPage vaddr paddr perms with
-      | none =>
-        rw [hMap] at hStep
-        split at hStep <;> simp at hStep
-      | some root' =>
-        -- PR #845 review (P2), WS-BP BP7.2: a successful `mapPage` witnesses that
-        -- both addresses are page-aligned, which discharges the guard the
-        -- transition checks before delegating.
-        simp only [hMap, Architecture.pageMappingAligned_of_mapPage hMap, Bool.not_true,
-          Bool.false_eq_true, ↓reduceIte] at hStep
-        have hHigh := hRootHigh rootId root hResolve
-        exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
-          hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
-          (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms hMap) hHigh hLabels hStep
+    · split at hStep
+      · cases hStep
+      · cases hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+        | none => rw [hMap] at hStep; cases hStep
+        | some root' =>
+          rw [hMap] at hStep
+          simp only at hStep
+          have hHigh := hRootHigh rootId root hResolve
+          exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
+            hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
+            (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms
+              (Architecture.mapPage_of_mapPageFresh hMap)) hHigh hLabels hStep
 
 /-- WS-H9: vspaceMapPage preserves low-equivalence. -/
 theorem vspaceMapPage_preserves_lowEquivalent
@@ -1054,14 +1050,12 @@ theorem vspaceUnmapPage_preserves_projection
   | some pair =>
     rcases pair with ⟨rootId, root⟩
     simp only [hResolve] at hStep
-    cases hUnmap : root.unmapPage vaddr with
-    | none => simp [hUnmap] at hStep
-    | some root' =>
-      simp only [hUnmap] at hStep
-      have hHigh := hRootHigh rootId root hResolve
+    split at hStep
+    · cases hStep
+    · have hHigh := hRootHigh rootId root hResolve
       exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
         hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
-        (VSpaceRoot.unmapPage_tables_eq root root' vaddr hUnmap) hHigh hLabels hStep
+        (VSpaceRoot.unmapPage_tables root vaddr) hHigh hLabels hStep
 
 /-- WS-H9: vspaceUnmapPage preserves low-equivalence. -/
 theorem vspaceUnmapPage_preserves_lowEquivalent
@@ -1095,9 +1089,9 @@ theorem vspaceLookup_preserves_state
   cases hResolve : Architecture.resolveAsidRoot st asid with
   | none => simp [hResolve] at hStep
   | some pair =>
-    rcases pair with ⟨_, root⟩
+    rcases pair with ⟨rootId, _⟩
     simp only [hResolve] at hStep
-    cases hLookup : root.lookupAddr vaddr with
+    cases hLookup : Architecture.leafTranslationAt? st rootId vaddr with
     | none => simp [hLookup] at hStep
     | some p =>
       simp only [hLookup, Except.ok.injEq, Prod.mk.injEq] at hStep

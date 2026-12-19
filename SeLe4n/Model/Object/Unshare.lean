@@ -20,8 +20,6 @@ on a syscall.
 
 namespace SeLe4n.Model
 
-open SeLe4n.Kernel.RobinHood
-
 /-- The identity, kept out of the compiler's sight so that a record rebuilt
 through it is a fresh cell when the record was shared (the compiler turns a
 record rebuilt from its own projections back into the record itself). -/
@@ -31,27 +29,6 @@ record rebuilt from its own projections back into the record itself). -/
 record rebuilt through `opaqueId` would box the word, one allocation, to pass
 it. -/
 @[noinline] def opaqueWord (w : UInt64) : UInt64 := w
-
-/-- The identity: a table whose slot array is copied when shared. -/
-noncomputable def _root_.SeLe4n.Kernel.RobinHood.RHTable.unshare {α β : Type} (t : RHTable α β) : RHTable α β := t
-
-/-- `RHTable.unshare` as compiled: the slot array rebuilt through `opaqueId`,
-which copies it when shared and writes it in place when not. -/
-def _root_.SeLe4n.Kernel.RobinHood.RHTable.unshareImpl {α β : Type} (t : RHTable α β) : RHTable α β :=
-  { t with
-    slots := t.slots.map opaqueId
-    hSlotsLen := by rw [Array.size_map]; exact t.hSlotsLen }
-
-theorem _root_.SeLe4n.Kernel.RobinHood.RHTable.unshareImpl_eq {α β : Type} (t : RHTable α β) :
-    t.unshareImpl = t := by
-  cases t
-  have h : (opaqueId : Option (RHEntry α β) → Option (RHEntry α β)) = id := rfl
-  simp [RHTable.unshareImpl, h]
-
-@[csimp] theorem _root_.SeLe4n.Kernel.RobinHood.RHTable.unshare_eq_impl :
-    @RHTable.unshare = @RHTable.unshareImpl := by
-  funext α β t
-  exact (RHTable.unshareImpl_eq t).symm
 
 /-- The identity: an object whose cells are rebuilt when shared. -/
 noncomputable def KernelObject.unshare (o : KernelObject) : KernelObject := o
@@ -115,30 +92,6 @@ theorem unshareSpaceCell_eq (o : Option Capability) : unshareSpaceCell o = o := 
   | none => rfl
   | some r => simp only [unshareSpaceCell, opaqueId, unshareTarget_eq]
 
-/-- A VSpace root's spare mapping cell, rebuilt when shared so the root owns
-its `some`, its entry and the entry's value pair (WS-ZA ZA5.4). -/
-@[inline] def unshareMappingCell
-    (o : Option (RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions))) :
-    Option (RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)) :=
-  match o with
-  | some e => some { e with value := (opaqueId e.value.1, e.value.2) }
-  | none => none
-
-/-- WS-ZA ZA6.35: one spare mapping cell, its own: built out of line, its address
-the cell's index, so no two cells are one constant. -/
-@[noinline] def mappingSpareCell (i : Nat) :
-    Option (RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)) :=
-  some ⟨SeLe4n.VAddr.ofNat i, (SeLe4n.PAddr.ofNat i, {}), 0⟩
-
-/-- WS-ZA ZA6.35: a root's spare mapping cells topped up to `k` more, so a root
-entering the store holds one cell for every slot of its mapping table that no
-mapping holds. -/
-def mappingSpareCells :
-    Nat → Array (Option (RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions))) →
-      Array (Option (RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)))
-  | 0, a => a
-  | k + 1, a => mappingSpareCells k (a.push (mappingSpareCell a.size))
-
 /-- A page table's slot cell, rebuilt when shared so the table owns its list
 cell and its slot record (WS-ZA ZA5.4). -/
 @[inline] def unshareTableSlot (s : PageTableSlot) : PageTableSlot :=
@@ -149,7 +102,7 @@ passed through `opaqueId`, so a shared record is copied and an exclusive one
 written in place; a thread's register file, its saved FP/SIMD context (so the
 first release of its registers captures into a context the thread owns,
 `ffi_fp_capture_into`) and spare space cells, a CNode's slot array and its slot
-records, a VSpace root's mapping and epoch tables and their spare cells, and a
+records, a VSpace root's top-level entries, and a
 page table's slot
 cell, are rebuilt the same way. -/
 def KernelObject.unshareImpl : KernelObject → KernelObject
@@ -178,11 +131,6 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
         (fun _ _ _ => Subsingleton.elim _ _) c.spare }
   | .vspaceRoot v => .vspaceRoot { v with
       asid := opaqueId v.asid
-      mappings := v.mappings.unshare
-      mappingSpare := Quot.lift
-        (fun a => Squash.mk (mappingSpareCells (v.mappings.capacity - v.mappings.size)
-          (a.map unshareMappingCell)))
-        (fun _ _ _ => Subsingleton.elim _ _) v.mappingSpare
       topEntries := v.topEntries.unshare }
   | .untyped u => .untyped { u with regionBase := opaqueId u.regionBase }
   | .schedContext sc => .schedContext { sc with scId := opaqueId sc.scId }
@@ -208,11 +156,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       KernelObject.cnode.injEq]
     exact CNode.ext_of_fields rfl rfl rfl rfl rfl
   case vspaceRoot v =>
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId, RHTable.unshare,
-      TableEntries.unshare, KernelObject.vspaceRoot.injEq]
-    cases v
-    simp only [VSpaceRoot.mk.injEq, true_and, and_true]
-    exact Subsingleton.elim _ _
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId,
+      TableEntries.unshare]
   case pageTable p =>
     simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId, TableEntries.unshare,
       PageTableObject.with_slotCell]

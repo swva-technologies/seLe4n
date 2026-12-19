@@ -370,7 +370,7 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
     SystemState.liveMappingsRecorded.of_shrink
       (fun rid r' hR => by
         rcases installIrqNodes_objects_cases hFresh rid with e | ⟨-, e⟩
-        · exact ⟨r', e.symm.trans hR, rfl, fun _ _ h => h,
+        · exact ⟨r', e.symm.trans hR, rfl,
             SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hOF rid⟩
         · rw [e] at hR; cases hR)
       (SystemState.mappingRecordsKept.of_fwd
@@ -494,6 +494,6 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_irqNode_none
         by_cases hEq : entry.id = irqNodeId l
         · rw [hE] at hRoot
           simp [Option.all, hEq, hN] at hRoot
-        · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hO; exact hCfg hO
+        · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hO; exact hCfg hO
 
 end SeLe4n.Platform.Boot

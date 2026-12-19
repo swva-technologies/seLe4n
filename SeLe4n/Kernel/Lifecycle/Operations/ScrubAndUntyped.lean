@@ -834,7 +834,7 @@ exactly one page its untyped owned.  seL4's VSpace object is that page.
 WS-SX SX53.2 part 4: the root is unassigned (`ASID.invalid`), as seL4 carves a
 VSpace object; `ARM_ASIDPool_Assign` gives it an ASID. -/
 def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
-  { asid := SeLe4n.ASID.invalid, mappings := {}, tableBase := some (untypedNextFrame ut idx).base }
+  { asid := SeLe4n.ASID.invalid, tableBase := some (untypedNextFrame ut idx).base }
 
 /-- **WS-BP BP7.1 slice 4b: the capability a carve hands back for a VSpace
 root.**  Read and write — the rights `.vspaceMap` and `.vspaceUnmap` ask of an

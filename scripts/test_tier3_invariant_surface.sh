@@ -3082,7 +3082,6 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def storeId
 # boot reads them rather than re-deriving them.
 run_check "INVARIANT" rg -n '^theorem storeIdleThreadOnCore_preserves_allTablesInvExtK\b' SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean
 run_check "INVARIANT" rg -n '^theorem storeIdleThreadOnCore_preserves_perObjectSlotsInvariant\b' SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean
-run_check "INVARIANT" rg -n '^theorem storeIdleThreadOnCore_preserves_perObjectMappingsInvariant\b' SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean
 run_check "INVARIANT" rg -n '^theorem storeIdleThreadOnCore_preserves_objectTypeMetadataConsistent\b' SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^def storeIdleThread \(ist : IntermediateState\)[^\n]*(\n([ \t][^\n]*)?)*hAllTables := storeIdleThreadOnCore_preserves_allTablesInvExtK ist\.state c ist\.hAllTables" SeLe4n/Platform/Boot.lean'
 # The store's index bound is hypothesis-free, and the boot's capacity theorem
@@ -3815,7 +3814,6 @@ run_check "INVARIANT" rg -n '^theorem rpi5DeploymentBootStateAt_invariantBridge(
 run_check "INVARIANT" rg -n '^  bootToRuntime_invariantBridge_installed _ PlatformBinding\.declaredCores_nodup _ _$' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -n '^theorem PlatformBinding\.declaredCores_nodup($|[ ({:\[\]])' SeLe4n/Platform/Contract.lean
 run_check "INVARIANT" rg -n '^theorem RHTable\.fold_and_true_of_get\?($|[ ({:\[\]])' SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean
-run_check "INVARIANT" rg -n '^theorem bootSafeVSpaceRoot_mappingsSafe($|[ ({:\[\]])' SeLe4n/Platform/RPi5/VSpaceBoot.lean
 # ...and the checked boot's CNode check decides slot contents: a reply
 # capability or an out-of-range badge is refused, and the soundness bridge
 # concludes every conjunct of `bootSafeObject` rather than the structural part.
@@ -3857,18 +3855,10 @@ run_check "INVARIANT" rg -n '^              \| \.ok \(_, args\) => vspaceMapOrRe
 # map half no longer leaves the unmap standing.
 run_check "INVARIANT" rg -n '^def vspaceMapOrRemapFromFrameCap \(tid' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U 'def vspaceRemapRefusal[^\n]*(\n([ \t][^\n]*)?)*  match Architecture\.resolveAsidRoot st args\.asid with\n  \| none => \.error \.asidNotBound\n  \| some \(_, root\) =>\n    if !Architecture\.pageMappingAligned args\.vaddr frame\.base then \.error \.alignmentError\n    else if frameCap\.mapAsid != args\.asid then \.error \(\.invalidCapability pageMapVSpaceCapNumber\)\n    else if frameCap\.mapVaddr != args\.vaddr then \.error \(\.invalidArgument 0\)\n    else if !root\.translationReady args\.vaddr then Architecture\.mapWalkRefused root args\.vaddr' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U 'def vspaceMapOrRemapFromFrameCap[^\n]*(\n([ \t][^\n]*)?)*      if capabilityMappingLive st frameCap then\n        match vspaceRemapRefusal st args frameCap frame with\n        \| \.error e => \.error e\n        \| \.ok \(\) =>\n          if !remapAddressHeldOnce st args then \.error \.illegalState else\n          match Architecture\.vspaceUnmapPageWithShootdownAndIcacheBroadcast executingCore\n              args\.asid args\.vaddr st with\n          \| \.error e => \.error e\n          \| \.ok \(\(\), st0\) => vspaceMapFromFrameCap tid executingCore args st0$' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n -U 'def vspaceMapOrRemapFromFrameCap[^\n]*(\n([ \t][^\n]*)?)*      if capabilityMappingLive st frameCap then\n        match vspaceRemapRefusal st args frameCap frame with\n        \| \.error e => \.error e\n        \| \.ok \(\) =>\n          match Architecture\.vspaceUnmapPageWithShootdownAndIcacheBroadcast executingCore\n              args\.asid args\.vaddr st with\n          \| \.error e => \.error e\n          \| \.ok \(\(\), st0\) => vspaceMapFromFrameCap tid executingCore args st0$' SeLe4n/Kernel/API.lean
 run_negative_check "INVARIANT" rg -n 'vspaceRemapChecks|vspaceRemapMapFallback|vspaceRemapAdmittedAt' SeLe4n tests
 run_check "INVARIANT" rg -n '^theorem vspaceMapOrRemapFromFrameCap_of_remapRefused($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^theorem vspaceMapAdmittedAt_of_remapInPlace($|[ ({:\[\]])' SeLe4n/Kernel/VSpaceRemapPerform.lean
-# WS-SX SX53.3 part 3.7.3: a remap whose root table holds the address twice is
-# refused before any write, in the specification and in the compiled arm alike;
-# every table with no duplicate key holds a present key once.
-run_check "INVARIANT" rg -n '^theorem vspaceMapOrRemapFromFrameCap_of_remapNotInPlace($|[ ({:\[\]])' SeLe4n/Kernel/VSpaceRemapPerform.lean
-run_check "INVARIANT" rg -n '^theorem RHTable\.keyOnlyAt_of_get\?($|[ ({:\[\]])' SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean
-run_check "INVARIANT" rg -n -U '^                  if vspaceRemapInPlaceAt st args rootId then\n(.*\n){3}                  else \.error \(\.illegalState, st\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_negative_check "INVARIANT" rg -n 'vspaceMapOrRemapFromFrameCapFields|RefusalCarrying\.ofChecked\b' SeLe4n tests
-run_check "INVARIANT" rg -n '^theorem RHTable\.get\?_erase_self_of_keyOnlyAt($|[ ({:\[\]])' SeLe4n/Kernel/RobinHood/Invariant/Lookup.lean
 run_check "INVARIANT" rg -n '^theorem vspaceMapOrRemapFromFrameCap_mappingStage($|[ ({:\[\]])' SeLe4n/Kernel/MappingRecordStage/Capability.lean
 run_check "INVARIANT" rg -n '^theorem vspaceMapOrRemapFromFrameCap_confinedToCores($|[ ({:\[\]])' SeLe4n/Kernel/SlotConfinement/MemoryArms.lean
 run_check "INVARIANT" rg -n '^theorem vspaceMapOrRemapFromFrameCap_of_remapAdmitted($|[ ({:\[\]])' SeLe4n/Kernel/VSpaceRemapPerform.lean
@@ -3921,7 +3911,7 @@ run_check "INVARIANT" rg -n -U '^def CarveRequest\.heapAdmitted \(st : SystemSta
 # words, building no frame or outcome.
 run_check "INVARIANT" rg -n -U '^            \(fun srcCnode srcSlot dstCnode dstSlot =>\n([ \t]*(--[^\n]*)?\n)*              match untypedRetypeWindowRefusalCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩\n                  k n args\.numObjects with\n              \| some e => \.error \(e, st\)\n              \| none =>\n                \.ok \(\(\), untypedRetypeWindowResultCode srcCnode srcSlot dstCnode dstSlot k n\n                  dom core args\.numObjects st\)\)\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_negative_check "INVARIANT" rg -n 'fun ke s => \(\(Architecture\.SyscallOutcome\.returns \(Architecture\.errorFrame ke\)\)\.words' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U 'def untypedNextVSpaceRoot[^\n]*\n  \{ asid := SeLe4n\.ASID\.invalid, mappings := \{\}, tableBase := some \(untypedNextFrame ut idx\)\.base \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U 'def untypedNextVSpaceRoot[^\n]*\n  \{ asid := SeLe4n\.ASID\.invalid, tableBase := some \(untypedNextFrame ut idx\)\.base \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeObject_ok_vspaceRoot($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedNextVSpaceRoot_of_retype_ok($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U 'structure VSpaceRoot where(\n([ \t][^\n]*)?)*  tableBase : Option SeLe4n\.PAddr := none' SeLe4n/Model/Object/Structures.lean
@@ -3984,7 +3974,7 @@ run_negative_check "INVARIANT" rg -n '^theorem untypedRetypeWindowWrites_chain($
 run_check "INVARIANT" rg -n -U '^def carveIdFresh \(st : SystemState\) \(authority : CSpaceAddr\) \(childId : SeLe4n\.ObjId\) : Prop :=\n  st\.objects\[childId\]\? = none ∧\n    isIrqNodeObjId InterruptLineSet\.capacity childId = false ∧\n' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '^def UntypedStage [^\n]*(\n([ \t][^\n]*)?)*      newObj\.objectType allocSize ut = true ∧\n    carveIdFresh st authority childId ∧\n    st. = untypedStageWrites authority' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '^  \| carve \{st st1 st. : SystemState\} \(src dst : CSpaceAddr\) \(childId : SeLe4n\.ObjId\)\n      \(req : CarveRequest\) \(hF : carveIdFresh st src childId\)\n      \(h : untypedRetypeObject src childId dst req st = \.ok \(\(\), st1\)\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
-run_check "INVARIANT" rg -n -U '^theorem of_kernelRecordsSound \(hB : Architecture\.proofLayerInvariantBundle st\)\n    \(hR : st\.kernelRecordsSound\) : MappingArmPremises st :=\n  ⟨hB\.2\.1, hR\.1, hB\.bookkeepingAgrees⟩$' SeLe4n/Kernel/MappingRecordStage/Capability.lean
+run_check "INVARIANT" rg -n -U '^theorem of_kernelRecordsSound \(hB : Architecture\.proofLayerInvariantBundle st\)\n    \(hR : st\.kernelRecordsSound\) : MappingArmPremises st :=\n  ⟨hB\.2\.1, hR\.1, hB\.bookkeepingAgrees, hR\.2\.2\.2⟩$' SeLe4n/Kernel/MappingRecordStage/Capability.lean
 run_check "INVARIANT" rg -n -U '^      exact untypedRetypeFromCap_mappingStage P\.retypeReady hStep$' SeLe4n/Kernel/MappingRecordStage/Dispatch.lean
 run_check "INVARIANT" rg -n -U '^      exact RecordsStage\.untypedRetypeFromCap P\.ready hStep$' SeLe4n/Kernel/KernelRecords/Dispatch.lean
 run_check "INVARIANT" rg -n -U '^  notIdle : isIdleThreadId tid = false\n  ready : st\.retypeReady$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Dispatch.lean
@@ -4023,15 +4013,14 @@ run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindow_admitsEveryCarve[^\
 run_check "INVARIANT" rg -n '^theorem windowObjId_admissible($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 # Every binding's labeling is constant on each of its id ranges.
 run_check "INVARIANT" rg -n '^  labelingConstant : labelingConstantOnRanges deploymentLabeling objIdRanges := by$' SeLe4n/Platform/Contract.lean
-# WS-SX SX6.3/SX6.6: a retype's object id, an interrupt line, a page table's
-# address and an IPC buffer's address are read on the word (`wordLtNat`), so a
-# word at or above 2^63 builds no heap number; each consumer refuses the read
-# as seL4 refuses the word.
+# WS-SX SX6.3/SX6.6: a retype's object id and an interrupt line are read on
+# the word (`wordLtNat`), so a word at or above 2^63 builds no heap number; each
+# consumer refuses the read as seL4 refuses the word.  A page table's address
+# and an IPC buffer's address are words (`VAddr`), read whole.
 run_check "INVARIANT" rg -n -U '@\[noinline\] def windowWordOf \(w : UInt64\) : Nat :=\n  if wordLtNat w windowWordBound then w\.toNat else windowWordBound$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
-run_check "INVARIANT" rg -n -U '@\[noinline\] def ipcBufferAddrOfWord \(w : UInt64\) : Nat :=\n  if wordLtNat w windowWordBound then w\.toNat else windowWordBound \+ \(w % 4096\)\.toNat$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_check "INVARIANT" rg -n '^  pure \{ line := windowWordOf r0\.word, dstIndex := CPtr\.ofWord r1\.word, dstDepth := cnodeDepthOfWord r2\.word \}$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
-run_check "INVARIANT" rg -n '^  pure \{ vaddr := SeLe4n\.VAddr\.ofNat \(windowWordOf r0\.word\), attr := r1\.word \}$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
-run_check "INVARIANT" rg -n '^  pure \{ bufferAddr := SeLe4n\.VAddr\.ofNat \(ipcBufferAddrOfWord r0\.word\) \}$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
+run_check "INVARIANT" rg -n '^  pure \{ vaddr := SeLe4n\.VAddr\.ofWord r0\.word, attr := r1\.word \}$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
+run_check "INVARIANT" rg -n '^  pure \{ bufferAddr := SeLe4n\.VAddr\.ofWord r0\.word \}$' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_negative_check "INVARIANT" rg -n 'line := r0\.val|vaddr := SeLe4n\.VAddr\.ofNat r0\.val|bufferAddr := SeLe4n\.VAddr\.ofNat r0\.val' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 # seL4's `Arch_checkIRQ`: a line past the board's last is RangeError(0, maxIRQ),
 # and `decodeARMPageTableInvocation`: an address past the user top is
@@ -5726,13 +5715,12 @@ run_negative_check "INVARIANT" rg -n 'cspaceRevokeThenFinalise|revokedPageTables
 run_negative_check "INVARIANT" rg -n -w 'cspaceRevokeCdt|cspaceRevokeCdtStrict|cspaceRevokeCdtStreaming|cspaceRevokeCdtTransactional|revokeCdtScaffold|revokeCdtFoldBody|revokeCdtMaterializedTraversal|processRevokeNode|streamingRevokeBFS|cdtRemove' SeLe4n tests
 # v0.36.110: the teardown decides nothing afterwards; its results are theorems
 # on a well-formed state, and the after-checks are gone.
-run_check "INVARIANT" rg -n '^    \| \.ok \(\(\), st1\) => unmapLivePages executingCore \(pages \+\+ orphanedTableMappings st orphans\) st1$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^    \| \.ok \(\(\), st1\) => unmapLivePages executingCore pages st1$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_negative_check "INVARIANT" rg -n 'livePagesCleared|finaliseFramePages|!pageTablesDetached' SeLe4n
 run_check "INVARIANT" rg -n '^theorem finaliseDestroyedCapabilities_eq_ok_state($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem unmapLivePagesState_clears($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTeardownClears.lean
 run_check "INVARIANT" rg -n '^theorem pageTablesDetached_of_teardown($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem FinalisingDeleteChain\.wellFormed($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n '^  vspaceMappingsWellFormed st$' SeLe4n/Kernel/Architecture/VSpaceInvariant.lean
 run_check "INVARIANT" rg -n '            match cspaceInsertSlot dst capNN\.val\.withoutMapping st. with' SeLe4n/Kernel/Capability/Operations.lean
 run_check "INVARIANT" rg -n '^        match cspaceInsertSlot dst cap\.withoutMapping st with$' SeLe4n/Kernel/Capability/Operations.lean
 run_check "INVARIANT" rg -n -U '    if cn\.holdsFrameMappingRecord \|\| Architecture\.cnodeHoldsInstalledPageTableCap st cn then\n      \.error \.revocationRequired\n    else\n      \.ok \(detachCNodeSlots st target cn\)' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
@@ -5885,17 +5873,7 @@ run_check "INVARIANT" rg -n -U 'def pageTableMap \(tableId rootId[^\n]*(\n([ \t]
 run_check "INVARIANT" rg -n -U 'def pageTableUnmap \(tableId[^\n]*(\n([ \t][^\n]*)?)*              match storeObject inst\.root \(\.vspaceRoot \(root\.withoutSubtree inst tableId\)\)(\n([ \t][^\n]*)?)*              \| \.ok \(\(\), st2\) =>(\n([ \t][^\n]*)?)*                writeSlotEntry inst\.root inst\.level inst\.index 0 0 st2' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n -U 'def performDetachWrites \(st : SystemState\)[^\n]*\n[^\n]*\n  if rootAsidLive st inst\.root root then\n    tlbInvalidateAsidBroadcast \(recordPhysicalWrites st \(detachWrites st root inst table\)\) root\.asid\n  else recordPhysicalWrites st \(detachWrites st root inst table\)$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n -U 'noncomputable def tlbInvalidateAsidBroadcast \(st : SystemState\)[^\n]*\n[^\n]*\n  tlbInvalidateOnCores \{ st with tlb := adapterFlushTlbByAsid st\.tlb asid \}\n    \(encodeAsidInvalidation asid\) allCores$' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-run_check "INVARIANT" rg -n -U '    let live := Architecture\.rootAsidLive st rootId root\n    let st1 := recordDetachSlotStore st root level index table\n    let st2 := recordTablePageZero table st1\n    let st4 := if live then\n        Architecture\.tlbInvalidateAsidBroadcast\n          \(st2\.recordPhysicalWrite \(\.invalidateAsid root\.asid\)\) root\.asid\n      else st2\n    handRootSpareCells \(st4\.storeVSpaceRootWith rootId' SeLe4n/Kernel/VSpacePerform.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem tlbInvalidateAsidBroadcast_eq_words($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
-# WS-SX SX42.1 (review): a populated table's unmap hands each translation
-# cell it erases back to the root's spare pools, so a later map of the
-# same addresses builds nothing.
-run_check "INVARIANT" rg -n -U '      \| some e => rootEraseTranslationsBeneath level index n \(rootWithoutTranslationCell e\.key r\)' SeLe4n/Kernel/VSpacePerform.lean
-run_check "INVARIANT" rg -n -U '  let r1 := rootWithoutTablesBeneathCell level index table r\n  let nm := r1\.mappings\.size\n  \(rootEraseTranslationsBeneath level index nm r1\)\.withEpochs$' SeLe4n/Kernel/VSpacePerform.lean
-run_check "INVARIANT" rg -n '^theorem rootEraseTranslationsBeneath_eq($|[ ({:\[\]])' SeLe4n/Kernel/VSpacePerform.lean
-run_check "INVARIANT" rg -n -U 'def rootWithoutMappingCells \(vaddr : SeLe4n\.VAddr\) \(r : VSpaceRoot\) : VSpaceRoot :=\n  \(rootWithoutTranslationCell vaddr r\)\.withEpochs \(·\.erase vaddr\)$' SeLe4n/Kernel/Architecture/VSpaceUnmapPerform.lean
-run_check "INVARIANT" rg -n '^theorem rootWithoutTranslationCell_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/VSpaceUnmapPerform.lean
-run_check "INVARIANT" rg -n '^theorem eraseBeneath_get\?_beneath($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TableSubtreeErase.lean
 run_check "INVARIANT" rg -n '^theorem pageTableMap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n '^theorem pageTableUnmap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n -U 'def vspaceMapFromFrameCap [^\n]*(\n([ \t][^\n]*)?)*        else if !Architecture\.asidTranslationReady st args\.asid args\.vaddr then\n          Architecture\.asidWalkRefused st args\.asid args\.vaddr' SeLe4n/Kernel/API.lean
@@ -5933,12 +5911,6 @@ run_check "INVARIANT" rg -n -U 'def cspaceDeleteTeardownAtTable [^\n]*(\n([ \t][
 # The compiled finalisation of one table is the specification's, proven equal;
 # any case it does not write in place takes the specification.
 run_check "INVARIANT" rg -n -U '^theorem finaliseInstalledTableCells_eq [^\n]*\n[^\n]*\n    finaliseInstalledTableCells ec tableId st = finaliseDestroyedCapabilitiesState ec \[tableId\] \[\] st :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
-# v0.37.127: with pages live beneath the table, the compiled finalisation
-# unmaps them in place after the detach, read off the root's own translations
-# one at a time, and the pass is the specification's, proven equal.
-run_check "INVARIANT" rg -n -U 'def finaliseInstalledTableCells [^\n]*(\n([ \t][^\n]*)?)*            unmapBeneathLoop executingCore root\.asid p\.installRoot p\.installLevel p\.installIndex\n              root\.mappings\.size \(detachTableAt p\.installRoot p\.installLevel p\.installIndex tableId st\)' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n -U 'def unmapBeneathLoop [^\n]*(\n([ \t][^\n]*)?)*          if vspaceUnmapAdmittedAt st asid e\.key rootId && rootMapsAt root e\.key e\.value\.1 then\n            unmapBeneathLoop executingCore asid rootId level index n\n              \(vspaceUnmapPerformAt executingCore asid \(translationAddressOf e\) rootId st\)' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n -U '^theorem unmapBeneathLoop_eq [^\n]*(\n[^\n]*){3}\n      unmapBeneathLoop ec asid rootId level index n st =\n        unmapLivePagesState ec \(Architecture\.mappingsBeneathFrom asid level index n root\.mappings\) st' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_negative_check "INVARIANT" rg -n 'carvedSubtreeUnreferenced|objectNamesListed|capNamesListed' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # v0.36.131 finality (seL4's isFinalCapability over mdb_chunked): the slots
 # naming one object are one contiguous preorder run, a conjunct of the tree
@@ -6016,7 +5988,7 @@ run_check "INVARIANT" rg -n '^theorem PlatformConfig\.wellFormed_untypedCapabili
 run_check "INVARIANT" rg -n 'runBootUntypedCapabilityChecks$' tests/SmpIdleSuite.lean
 run_check "INVARIANT" rg -n -U 'def bootRootTablesPlaced [^\n]*(\n([ \t][^\n]*)?)*  decide \(\(configuredRootTableBases config\)\.filterMap id\)\.Nodup &&' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootRootTablesPlaced_withoutExtents($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U '^    decide \(root\.mappings\.size = 0\) && root\.tables\.isEmpty &&\n    decide \(4 ≤ root\.mappings\.capacity\) &&\n    root\.topEntries\.allInvalid$' SeLe4n/Platform/RPi5/VSpaceBoot.lean
+run_check "INVARIANT" rg -n -U '^    root\.tables\.isEmpty && root\.topEntries\.allInvalid$' SeLe4n/Platform/RPi5/VSpaceBoot.lean
 # WS-SX SX53.3 part 3.4: the kernel's boot root carries no table page, the
 # idle-slot check reads a root's slots and entries, and the started boot meets
 # the three table facts.
@@ -6033,7 +6005,7 @@ run_check "INVARIANT" rg -n 'a root with no table page is refused, naming the po
 # mapping table is keyed by page-aligned addresses on both sides, and the
 # hardware tags address spaces with the 16-bit ASIDs the model allocates.
 run_check "INVARIANT" rg -n '^def userWindowBase : Nat := 2\^39$' SeLe4n/Prelude.lean
-run_check "INVARIANT" rg -n '^  userWindowBase ≤ addr\.val && addr\.val < canonicalBound$' SeLe4n/Prelude.lean
+run_check "INVARIANT" rg -n '^  0x8000000000 ≤ addr\.word && addr\.word < 0x1000000000000$' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n -U 'def pageTableAddressable [^\n]*\n  vaddr\.inUserWindow$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_negative_check "INVARIANT" rg -n 'vaddr\.toNat < 2 \^ 48' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n '^        if !args\.vaddr\.inUserWindow then \.error \.addressOutOfBounds$' SeLe4n/Kernel/API.lean
@@ -6059,7 +6031,7 @@ run_check "INVARIANT" rg -n '^theorem completePhysicalWrites_eq($|[ ({:\[\]])' S
 run_check "INVARIANT" rg -n '^  owed\.forM physicalWriteApply$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^  ffiApplyPhysicalWrite w\.tag w\.addr w\.value$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^theorem threadTranslationOperands_cases($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/HardwareTables.lean
-run_check "INVARIANT" rg -n '^  descriptorToUInt64 \(\.page paddr \(userPageAttributes perms\)\) \|\|\| notGlobalBit$' SeLe4n/Kernel/Architecture/HardwareTables.lean
+run_check "INVARIANT" rg -n '^  descriptorToUInt64 \(\.page paddr \(userPageAttributes perms\)\) \|\|\| notGlobalBit \|\|\|$' SeLe4n/Kernel/Architecture/HardwareTables.lean
 run_check "INVARIANT" rg -n '^    pxn        := true$' SeLe4n/Kernel/Architecture/HardwareTables.lean
 run_check "INVARIANT" rg -n -U '^    match crate::user_translation::decode_physical_write\([^\n]*(\n([ \t][^\n]*)?)*        Err\(_\) => crate::gic::halt_all\(\),$' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n -U '^pub extern "C" fn mmu_install_translation[^\n]*(\n([ \t][^\n]*)?)*        Err\(_\) => crate::gic::halt_all\(\),$' rust/sele4n-hal/src/ffi.rs
@@ -6121,7 +6093,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def faultEn
 # v0.36.40: the boot-root physical-address bound is the Cortex-A76's 40 bits,
 # tied to the configuration's width, and the retired 2^44 does not return to
 # the checks.
-run_check "INVARIANT" rg -n '^def bootRootPaddrBound : Nat := 2 \^ 40$' SeLe4n/Platform/RPi5/VSpaceBoot.lean
+run_check "INVARIANT" rg -n '^noncomputable def bootRootPaddrBound : Nat := 2 \^ 40$' SeLe4n/Platform/RPi5/VSpaceBoot.lean
 run_check "INVARIANT" rg -n '^theorem bootRootPaddrBound_eq_physicalAddressWidth($|[ ({:\[\]])' SeLe4n/Platform/RPi5/VSpaceBoot.lean
 run_negative_check "INVARIANT" rg -n '2 ?\^ ?44' SeLe4n/Platform/RPi5/VSpaceBoot.lean SeLe4n/Platform/Sim/Contract.lean
 run_check "INVARIANT" rg -n '^          \(Architecture\.saveCapturedTrapFrame st c frame\)$' SeLe4n/Kernel/PerCoreTimerEntry.lean
@@ -7213,7 +7185,7 @@ run_check "INVARIANT" rg -n '^private def runPerCoreTlbAccessFillChecks($|[ ({:\
 # does, through the frame capability in the thread's buffer slot: a device
 # frame is refused, a receiver needs `.write` and a sender `.read`, and no
 # buffer word is translated through the thread's address space.
-run_check "INVARIANT" rg -n '^def VAddr.pageBase($|[ ({:\[\]])' SeLe4n/Prelude.lean
+run_check "INVARIANT" rg -n '^noncomputable def VAddr.pageBase($|[ ({:\[\]])' SeLe4n/Prelude.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def lookupIPCBuffer[^\n]*(\n([ \t][^\n]*)?)*bufferFrameBase\? st isReceiver tcb\.spaceCells\[2\] tcb\.ipcBuffer" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def bufferFrameBase\?[^\n]*(\n([ \t][^\n]*)?)*if !f\.isDevice && cap\.rights\.mem \(if isReceiver then \.write else \.read\) then" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def ipcBufferReadMr[^\n]*(\n([ \t][^\n]*)?)*match lookupIPCBuffer false st tcb with" SeLe4n/Kernel/Architecture/IpcBufferRead.lean'
@@ -21355,7 +21327,7 @@ run_check "INVARIANT" rg -n '^theorem CarveRequest\.objectHeapBytes_pageTable($|
 # and before its first store; the fresh map's in-place admission and the
 # remap's refusals check the same bound last.
 run_check "INVARIANT" rg -n -U '^@\[inline\] def mapEpochRoomFor \(n : UInt64\) : Bool := n != UInt64\.ofNat \(2 \^ 64 - 1\)$' SeLe4n/Kernel/Architecture/PageTeardown.lean
-run_check "INVARIANT" rg -n -U '^def tagFrameMapping [^\n]*\n[^\n]*\n  fun st =>\n    match st\.getFrame\? frameId, Architecture\.resolveAsidRoot st asid with\n    \| some f, some \(rootId, root\) =>\n      if !mapEpochRoomFor f\.mapEpoch then \.error \.resourceExhausted\n      else\n      match Architecture\.storeThenWriteEntry rootId\n          \(\.vspaceRoot \(root\.withEpochs \(·\.insert vaddr \(f\.mapEpoch \+ 1\)\)\)\)\n          rootId 4 \(Architecture\.leafEntryIndex vaddr\)\n          \(Architecture\.mappingDescriptorWord root vaddr\) \(f\.mapEpoch \+ 1\) st with$' SeLe4n/Kernel/Architecture/PageTeardown.lean
+run_check "INVARIANT" rg -n -U '^def tagFrameMapping [^\n]*\n[^\n]*\n  fun st =>\n    match st\.getFrame\? frameId, Architecture\.resolveAsidRoot st asid with\n    \| some f, some \(rootId, root\) =>\n      if !mapEpochRoomFor f\.mapEpoch then \.error \.resourceExhausted\n      else\n      match Architecture\.storeThenWriteEntry rootId\n          \(\.vspaceRoot \(root\.withEpochs \(·\.insert vaddr \(f\.mapEpoch \+ 1\)\)\)\)\n          rootId 4 \(Architecture\.leafEntryIndex vaddr\)\n          \(Architecture\.leafDescriptorAt st rootId vaddr\) \(f\.mapEpoch \+ 1\) st with$' SeLe4n/Kernel/Architecture/PageTeardown.lean
 run_check "INVARIANT" rg -n '^theorem mapEpochRoomFor_iff($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTeardown.lean
 run_check "INVARIANT" rg -n '^theorem tagFrameMapping_epoch_lt($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTeardown.lean
 run_check "INVARIANT" rg -n '^theorem tagFrameMapping_word_fresh($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTeardown.lean

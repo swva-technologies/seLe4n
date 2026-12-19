@@ -230,8 +230,6 @@ theorem vspaceMapPageWithFlush_preserves_tlbConsistent
     (asid : ASID) (vaddr : VAddr) (paddr : PAddr) (perms : PagePermissions)
     (hConsist : tlbConsistent st st.tlb)
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
     (hStep : vspaceMapPageWithFlush asid vaddr paddr perms st = Except.ok ((), st')) :
     tlbConsistent st' st'.tlb := by
   unfold vspaceMapPageWithFlush at hStep
@@ -252,7 +250,7 @@ theorem vspaceMapPageWithFlush_preserves_tlbConsistent
         exact hMem.1
       -- Use the frame lemma: entry not matching (asid, vaddr) remains consistent
       exact vspaceMapPage_entry_consistent_frame st stMid asid vaddr paddr perms
-        hMap hObjK hMappingsWF entry hNotMatch
+        hMap hObjK entry hNotMatch
         (fun rid r hR => hConsist entry hMemOrig rid r hR) rootId root hResolve
 
 /-- R7-A.4/AJ4-B (M-06): The combined `vspaceUnmapPageWithFlush` preserves TLB consistency.
@@ -266,10 +264,6 @@ theorem vspaceUnmapPageWithFlush_preserves_tlbConsistent
     (asid : ASID) (vaddr : VAddr)
     (hConsist : tlbConsistent st st.tlb)
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
-    (hMappingsSize : ∀ (oid : ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.size < root.mappings.capacity)
     (hStep : vspaceUnmapPageWithFlush asid vaddr st = Except.ok ((), st')) :
     tlbConsistent st' st'.tlb := by
   unfold vspaceUnmapPageWithFlush at hStep
@@ -290,7 +284,7 @@ theorem vspaceUnmapPageWithFlush_preserves_tlbConsistent
         exact hMem.1
       -- Use the unmap frame lemma: entry not matching (asid, vaddr) remains consistent
       exact vspaceUnmapPage_entry_consistent_frame st stMid asid vaddr
-        hUnmap hObjK hMappingsWF hMappingsSize entry hNotMatch
+        hUnmap hObjK entry hNotMatch
         (fun rid r hR => hConsist entry hMemOrig rid r hR) rootId root hResolve
 
 -- ============================================================================

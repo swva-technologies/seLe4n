@@ -38,8 +38,8 @@ theorem not_finaliseWritableAny_frame (f : FrameObject) :
 /-- **The roots' mapping half of `vspaceRootsShrink`.** -/
 theorem vspaceRootsShrink.mappingRoots {st st' : SystemState} (h : vspaceRootsShrink st st') :
     SystemState.mappingRootsShrink st st' := fun rid r' hR => by
-  obtain ⟨r, hr, ha, hm, he, -⟩ := h rid r' hR
-  exact ⟨r, hr, ha, hm, he⟩
+  obtain ⟨r, hr, ha, -, he, -⟩ := h rid r' hR
+  exact ⟨r, hr, ha, he⟩
 
 -- ============================================================================
 -- Steps that put no record in a thread's space slot
@@ -139,7 +139,7 @@ frame and every slot's capability (`FinaliseFrameAny`). -/
 theorem FinaliseFrameAny.liveMappingsRecorded {st st' : SystemState} (h : FinaliseFrameAny st st')
     (hL : st.liveMappingsRecorded) : st'.liveMappingsRecorded :=
   SystemState.liveMappingsRecorded.of_shrink
-    (fun rid r' hR => ⟨r', (h.write.roots_iff rid r').1 hR, rfl, fun _ _ hm => hm,
+    (fun rid r' hR => ⟨r', (h.write.roots_iff rid r').1 hR, rfl,
       Architecture.leafWordsFall_of_objectsFall h.write.objectsFall rid⟩)
     (SystemState.mappingRecordsKept.of_fwd
       (fun r cap hc _ => ⟨r, cap, (h.slotCapAt r).trans hc, rfl, rfl⟩)
@@ -240,7 +240,8 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
     hK addr st st' hW hL.2.2.1 hL.2.2.2 h⟩
   obtain ⟨r, hr, ha, hm, he, -, hBk⟩ := hS rid r' hR
   obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ :=
-    hL.1 rid r v p perms e hr (hBk hB) (hm v _ hM) (Architecture.leafEntryLive_of_fall he hE)
+    hL.1 rid r v p perms e hr (hBk hB) (Architecture.leafTranslationAt?_of_fall he hM)
+      (Architecture.leafEntryLive_of_fall he hE)
   by_cases hs : s = addr
   · subst hs
     exfalso
@@ -251,7 +252,7 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
     have hRes := resolveAsidRoot_of_root hW' hR hB
     rw [ha] at hRes
     unfold mappedPageLive at hNot
-    simp only [hRes, VSpaceRoot.lookup, hM, hE] at hNot
+    simp only [hRes, Architecture.leafMapsTo_of_translation hM, hE] at hNot
     simp at hNot
   · refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, hq, ha ▸ hmap⟩
     · rw [hEq]
@@ -342,19 +343,20 @@ theorem cspaceClearFrameMapping_preserves_liveMappingsRecorded {addr : CSpaceAdd
       rcases hObj id with e | ⟨pre, post, -, hq, -, hv⟩
       · rw [← e]; exact ht'
       · rw [ht'] at hq; cases hq; simp [KernelObject.mappingView] at hv⟩
-  have hE0 := Architecture.leafEntryLive_of_fall
-    (Architecture.leafWordsFall_of_objectsFall (SystemState.objectsFall_of_slotWriteObjects hObj)
-      rid) hE
+  have hFall := Architecture.leafWordsFall_of_objectsFall
+    (SystemState.objectsFall_of_slotWriteObjects hObj) rid
+  have hE0 := Architecture.leafEntryLive_of_fall hFall hE
+  have hM0 := Architecture.leafTranslationAt?_of_fall hFall hM
   have hR0 : st.objects[rid]? = some (.vspaceRoot r) := by
     rcases hObj rid with e | ⟨pre, post, -, hq, -, hv⟩
     · rw [← e]; exact hR
     · rw [hR] at hq; cases hq; cases hv
   have hB0 : st.asidLookup r.asid = some rid := by
     rw [storeObject_asidLookup hStore hInv (SystemState.asidPoolAt?_of_kind hO)] at hB; exact hB
-  obtain ⟨w, c, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r v p perms e hR0 hB0 hM hE0
+  obtain ⟨w, c, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r v p perms e hR0 hB0 hM0 hE0
   by_cases hw : w = addr
   · subst hw; subst hb
-    exact absurd hmap (hS c fid f rid r v perms e hc ht hf hR0 hB0 hM hE0)
+    exact absurd hmap (hS c fid f rid r v perms e hc ht hf hR0 hB0 hM0 hE0)
   · refine ⟨w, c, fid, f, ?_, ht, ?_, hb, hq, hmap⟩
     · exact (SystemState.slotCapAt_storeObject_ne hInv hO hStore
         (fun s' hs => CNode.lookup_insert_ne cn addr.slot s' _ (Ne.symm hs)
@@ -389,16 +391,17 @@ theorem unmapPageState_clearTablesInvalid (ec : Concurrency.CoreId) (asid : SeLe
   | none => unfold unmapPageState; rw [hR]; exact h
   | some p =>
   obtain ⟨rid, r⟩ := p
-  cases hU : r.unmapPage vaddr with
-  | none => unfold unmapPageState; rw [hR]; simp only [hU]; exact h
-  | some r' =>
-  obtain ⟨hO, -⟩ := unmapPageState_tables (ec := ec) hR hU
+  cases hT : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rid vaddr == 0) with
+  | true => unfold unmapPageState; rw [hR]; simp only [hT, ↓reduceIte]; exact h
+  | false =>
+  obtain ⟨hO, -⟩ := unmapPageState_tables (ec := ec) hR hT
   refine Architecture.clearTablesInvalid_of_objects_eq hO ?_
   have hInv0 : (Architecture.recordPhysicalWrites st
-      (Architecture.mappingStore? st r' vaddr).toList).objects.invExt := by
+      (Architecture.descriptorStore? st (r.unmapPage vaddr) vaddr 0).toList).objects.invExt := by
     rw [Architecture.recordPhysicalWrites_objects]; exact hInv
-  have hS := storeObject_eq_storeObjectState rid (.vspaceRoot r')
-    (Architecture.recordPhysicalWrites st (Architecture.mappingStore? st r' vaddr).toList)
+  have hS := storeObject_eq_storeObjectState rid (.vspaceRoot (r.unmapPage vaddr))
+    (Architecture.recordPhysicalWrites st
+      (Architecture.descriptorStore? st (r.unmapPage vaddr) vaddr 0).toList)
   exact Architecture.clearTablesInvalid_writeSlotEntry_zero
     (storeObject_preserves_objects_invExt _ _ _ _ hInv0 hS)
     (Architecture.clearTablesInvalid_storeRoot hInv0 hS
@@ -415,8 +418,8 @@ theorem unmapLivePagesState_clearTablesInvalid (ec : Concurrency.CoreId) :
     unfold unmapLivePagesState
     split
     · next hL =>
-      obtain ⟨rid, r, r', hR, hU⟩ := mappedPageLive_unmapPage hL
-      obtain ⟨hW1, -, -⟩ := unmapPageState_wellFormed (ec := ec) hW hR hU
+      obtain ⟨rid, r, hR, hT⟩ := mappedPageLive_unmapPage hL
+      obtain ⟨hW1, -, -⟩ := unmapPageState_wellFormed (ec := ec) hW hR hT
       exact unmapLivePagesState_clearTablesInvalid ec rest _ hW1
         (unmapPageState_clearTablesInvalid ec p.asid p.vaddr hW.1 h)
     · exact unmapLivePagesState_clearTablesInvalid ec rest st hW h
@@ -463,7 +466,7 @@ theorem vspaceUnmapFrameCap_preserves_liveMappingsRecorded (ec : Concurrency.Cor
   have hNot := hClr ⟨root.asid, v, f.base, true, e⟩ (by simp [slotMappedPages, hc0, hP])
   have hRes := resolveAsidRoot_of_root hW1 hr hB
   unfold mappedPageLive at hNot
-  simp only [hRes, VSpaceRoot.lookup, hm, he] at hNot
+  simp only [hRes, Architecture.leafMapsTo_of_translation hm, he] at hNot
   simp at hNot
 
 /-- **A free-index write keeps the mappings recorded**: it rewrites one slot's

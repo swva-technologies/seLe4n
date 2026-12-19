@@ -104,7 +104,7 @@ def qemuVirtUntrustedThread : TCB :=
 /-- An empty user address space on `asid` whose top-level table is the
     `page`-th page of this board's table-page pool. -/
 def qemuVirtInitialVSpace (asid : SeLe4n.ASID) (page : Nat) : VSpaceRoot :=
-  { asid := asid, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16
+  { asid := asid
     tableBase := some (qemuVirtBootTablePage page) }
 
 /-- The untyped part of the one extension the boot maps — below the region
@@ -268,7 +268,7 @@ private def vspaceEntry (id : SeLe4n.ObjId) (asid : SeLe4n.ASID) (page : Nat) : 
   { id := id, obj := .vspaceRoot (qemuVirtInitialVSpace asid page)
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
-      cases h; exact SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega) }
+      cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }
 
 private def untypedEntry (id : SeLe4n.ObjId) (ut : UntypedObject) : ObjectEntry :=
   { id := id, obj := .untyped ut
@@ -412,7 +412,7 @@ theorem qemuVirtBoundPlatformConfig_affinities :
   decide
 
 theorem qemuVirtBoundPlatformConfig_physicalAddressWidth :
-    qemuVirtBoundPlatformConfig.machineConfig.physicalAddressWidth ≤ 52 := by
+    qemuVirtBoundPlatformConfig.machineConfig.physicalAddressWidth ≤ 48 := by
   decide
 
 /-- The checked boot takes its success arm on this deployment — none of its
@@ -421,8 +421,7 @@ theorem qemuVirtBoundPlatformConfig_checked :
     bootFromPlatformChecked qemuVirtBoundPlatformConfig =
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot (bootFromPlatform qemuVirtBoundPlatformConfig)
-          qemuVirtBootVSpaceRootEntry.id qemuVirtBootVSpaceRootEntry.root
-          qemuVirtBootVSpaceRootEntry.hMappings)) :=
+          qemuVirtBootVSpaceRootEntry.id qemuVirtBootVSpaceRootEntry.root)) :=
   bootFromPlatformChecked_admits_bootVSpace _ qemuVirtBoundPlatformConfig_wellFormed
     qemuVirtBoundPlatformConfig_bootSafe qemuVirtBoundPlatformConfig_asidsDistinct
     qemuVirtMachineConfig_wellFormed
@@ -445,8 +444,7 @@ noncomputable def qemuVirtDeploymentIdleState : IntermediateState :=
   (PlatformBinding.declaredCores (platform := QemuVirtPlatform)).foldl storeIdleThread
     (bootEnableInterruptsOp
       (installBootVSpaceRoot (bootFromPlatform qemuVirtBoundPlatformConfig)
-        qemuVirtBootVSpaceRootEntry.id qemuVirtBootVSpaceRootEntry.root
-        qemuVirtBootVSpaceRootEntry.hMappings))
+        qemuVirtBootVSpaceRootEntry.id qemuVirtBootVSpaceRootEntry.root))
 
 /-- The started stage: the idle stage with both initial threads started. -/
 noncomputable def qemuVirtDeploymentStartedState : IntermediateState :=
@@ -578,7 +576,7 @@ theorem qemuVirtDeploymentBootState_notificationLabelsCoherent (ctx : SeLe4n.Ker
     SeLe4n.Kernel.notificationLabelsCoherent qemuVirtDeploymentBootState.state ctx = true :=
   notificationLabelsCoherent_of_inertObjects
     qemuVirtDeploymentBootState.hAllTables.objects.1
-    (bootPipeline_notificationInertObjects _ _ _ _ _ _ _
+    (bootPipeline_notificationInertObjects _ _ _ _ _ _
       qemuVirtInitialObjects_notificationInert) ctx
 
 /-- On the installed state both initial threads are started. -/

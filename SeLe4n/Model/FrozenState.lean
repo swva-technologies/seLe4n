@@ -474,22 +474,17 @@ structure FrozenCNode where
   links      : Array Nat := #[]
   deriving Repr
 
-/-- Q5-B: Frozen VSpaceRoot — mappings backed by `FrozenMap` instead of
-`RHTable`. One hash at freeze time; runtime uses index + array access.
-
-**Note (audit-pass-4)**: `FrozenVSpaceRoot` deliberately does NOT
-`deriving Repr`.  Unlike `FrozenCNode` (whose `slots : CNodeRadix`
-carries a `Repr` instance via `Q4-D`), `FrozenVSpaceRoot.mappings :
-FrozenMap VAddr (PAddr × PagePermissions)` has no `Repr` instance.
-Adding `deriving Repr` here causes `failed to synthesize instance of
-type class Repr (FrozenMap ...)`.  If trace output of frozen VSpaces
-becomes necessary, a manual `Repr FrozenVSpaceRoot` instance that
-elides the `mappings` field (e.g., reporting only `asid` + mapping
-count) can be added; that path is post-1.0 ergonomics work
-outside SM3.A scope. -/
+/-- Q5-B: Frozen VSpaceRoot — the runtime root's fields forwarded.  WS-SX
+words row: the translations live in the leaf tables, frozen verbatim as page
+table objects; the root's flat translation view is proof-only on both
+surfaces (`VSpaceRoot.mappingsGhost`). -/
 structure FrozenVSpaceRoot where
   asid     : SeLe4n.ASID
-  mappings : FrozenMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)
+  /-- WS-SX words row: the runtime root's translation view, forwarded by
+      `freezeVSpaceRoot`; proof-only, as the runtime root's is. -/
+  mappingsGhost : SeLe4n.Erased
+      (SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)) :=
+    SeLe4n.Erased.mk {}
   /-- WS-BP BP7.1 slice 4b: the runtime root's table page, forwarded verbatim
       by `freezeVSpaceRoot`. -/
   tableBase : Option SeLe4n.PAddr := none
@@ -502,22 +497,16 @@ structure FrozenVSpaceRoot where
   mappingEpochsGhost : SeLe4n.Erased (SeLe4n.GhostMap SeLe4n.VAddr UInt64) :=
     SeLe4n.Erased.mk {}
 
-/-- WS-SM SM3.A audit-pass-5: manual `Repr FrozenVSpaceRoot` instance
-that elides the `mappings` field (which has no `Repr` instance via
-`FrozenMap`).
-
-Closes the audit-pass-4 deferred Repr work without requiring a
-`Repr (FrozenMap ...)` instance.  The output reports the `asid`
-field verbatim and shows the `mappings` field as
-`«mappings:opaque»` with a count placeholder.  This is sufficient
-for trace fixtures that need to identify which VSpaceRoot is being
-discussed without dumping its full mapping table.
-
-Pattern follows the standard Lean 4 manual `Repr` style: a
-single-line `Std.Format.text` constant. -/
+/-- `Repr FrozenVSpaceRoot`: the ASID, the table page and the intermediate
+tables (the ghost views have no runtime value to show). -/
 instance : Repr FrozenVSpaceRoot where
   reprPrec v _ :=
-    s!"⟨asid := {reprStr v.asid}, mappings := «opaque/FrozenMap»⟩"
+    s!"⟨asid := {reprStr v.asid}, tableBase := {reprStr v.tableBase}, tables := {reprStr v.tables}⟩"
+
+/-- The frozen root's translation view, proof-only. -/
+@[reducible] noncomputable def FrozenVSpaceRoot.mappings (v : FrozenVSpaceRoot) :
+    SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) :=
+  v.mappingsGhost.out
 
 /-- Q5-B: Frozen kernel object — mirrors `KernelObject` but with frozen
 representations for CNode and VSpaceRoot. TCB, Endpoint, Notification,
@@ -773,16 +762,11 @@ def freezeCNode (cn : CNode) : FrozenCNode :=
     slots := freezeCNodeSlots cn
     links := cn.links }
 
--- The key-word closures this builder passes (`fun k => k.val`) are not cached
--- as module constants: a cached closure is a closed term the module
--- initializer builds, which links the builder into the kernel image though no
--- kernel entry calls it.  Built here, each closure costs one allocation per
--- freeze, a boot-time step.
-set_option compiler.extract_closed false in
-/-- Q5-C: Freeze a VSpaceRoot's RHTable-backed mappings into a `FrozenMap`. -/
+/-- Q5-C: Freeze a VSpaceRoot: its fields forwarded. -/
 def freezeVSpaceRoot (vs : VSpaceRoot) : FrozenVSpaceRoot :=
   { asid := vs.asid
-    mappings := freezeMap SeLe4n.VAddr.val (fun _ _ => SeLe4n.VAddr.ext) vs.mappings
+    -- WS-SX words row: forward the translation view (proof-only).
+    mappingsGhost := vs.mappingsGhost
     -- WS-BP BP7.1 slice 4b: forward the table page.
     tableBase := vs.tableBase
     -- WS-BP BP7.1 (`v0.36.12`): forward the intermediate tables.
@@ -1274,6 +1258,13 @@ def FrozenSystemState.getVSpaceRoot? (st : FrozenSystemState) (id : SeLe4n.ObjId
   match st.objects.get? id with
   | some (.vspaceRoot v) => some v
   | _                    => none
+
+/-- Read a page table from the frozen object store. -/
+def FrozenSystemState.getPageTable? (st : FrozenSystemState) (id : SeLe4n.ObjId) :
+    Option PageTableObject :=
+  match st.objects.get? id with
+  | some (.pageTable t) => some t
+  | _                   => none
 
 /-- Read a SchedContext from the frozen object store. -/
 def FrozenSystemState.getSchedContext? (st : FrozenSystemState)

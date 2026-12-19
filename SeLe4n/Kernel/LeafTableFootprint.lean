@@ -255,30 +255,30 @@ theorem vspaceUnmapPage_footprint_covers {asid : SeLe4n.ASID} {vaddr : SeLe4n.VA
     rw [hL]
     exact lockSet_vspaceUnmap_leafTable_write_mem _ _ _ _ _ _
 
-/-- **On a state whose translations have their tables, an unmap that succeeds
-in an address space with a table page has its leaf table**: the translation it
-removes had its walk complete. -/
+/-- **An unmap that succeeds has its leaf table**: it unmaps only a valid leaf
+entry, which sits in the leaf table the root's level-3 slot names. -/
 theorem vspaceUnmapPage_leafTable {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState} (hCov : mappingsCovered st)
-    (h : vspaceUnmapPage asid vaddr st = .ok ((), st'))
+    {st st' : SystemState} (h : vspaceUnmapPage asid vaddr st = .ok ((), st'))
     {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
-    (hR : resolveAsidRoot st asid = some (rootId, root)) (hB : root.tableBase.isSome = true) :
+    (hR : resolveAsidRoot st asid = some (rootId, root)) :
     ∃ s, root.slotAt? 3 (PageTableSlot.indexOf 3 vaddr) = some s ∧
       leafTableAt? st asid vaddr = some s.table := by
   unfold vspaceUnmapPage at h
   rw [hR] at h
   dsimp only at h
-  cases hU : root.mappings[vaddr]? with
-  | none =>
-    have : root.unmapPage vaddr = none := by unfold VSpaceRoot.unmapPage; rw [hU]
-    rw [this] at h; cases h
-  | some e =>
-    obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hR
-    have hW := hCov rootId root hObj hB vaddr e hU
-    unfold VSpaceRoot.walkComplete VSpaceRoot.translationLevels at hW
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hW
-    obtain ⟨s, hs⟩ := Option.isSome_iff_exists.1 hW.2.2
-    refine ⟨s, hs, ?_⟩
-    rw [leafTableAt?_of_resolve hR, hs]; rfl
+  have hD : leafDescriptorAt st rootId vaddr ≠ 0 := fun hz => by simp [hz] at h
+  obtain ⟨hP, -⟩ := leafWalkReady_of_descriptor hD
+  obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hR
+  unfold parentSlotPresent at hP
+  rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hObj] at hP
+  dsimp only at hP
+  rw [show leafEntryIndex vaddr >>> 9 = PageTableSlot.indexOf 3 vaddr by
+    unfold leafEntryIndex PageTableSlot.indexOf PageTableSlot.shift
+    rw [← Nat.shiftRight_add], VSpaceRoot.slotPresentIn_eq] at hP
+  obtain ⟨s, hs⟩ := Option.isSome_iff_exists.1 hP
+  refine ⟨s, hs, ?_⟩
+  rw [leafTableAt?_of_resolve hR]
+  unfold VSpaceRoot.slotAt?
+  rw [hs]; rfl
 
 end SeLe4n.Kernel

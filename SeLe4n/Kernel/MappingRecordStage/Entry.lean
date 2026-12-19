@@ -267,7 +267,7 @@ theorem saveCapturedSyscallFrame_mappingArmPremises {st : SystemState} (c : Core
     · split
       next tid _ =>
         split
-        · exact (Q.updateTcb tid _).of_tables_eq rfl rfl rfl
+        · exact (Q.updateTcb tid _).of_tables_eq rfl rfl rfl rfl
         · exact Q
       · exact Q
     · exact Q
@@ -318,7 +318,7 @@ theorem syscallEntryChecked_mappingStage {ctx : LabelingContext}
   rename_i decoded hDec
   exact (MappingStage.of_objects_eq (st := st) (st' := st) rfl
     ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩).trans
-    (dispatchSyscallChecked_mappingStage ctx decoded tid e _ st' (P.of_tables_eq rfl rfl rfl) h)
+    (dispatchSyscallChecked_mappingStage ctx decoded tid e _ st' (P.of_tables_eq rfl rfl rfl rfl) h)
 
 /-- **A refused reply-receive keeps the mappings recorded** (WS-SX SX34): every
 leg it ran before it stopped does. -/
@@ -507,6 +507,7 @@ theorem syscallDispatchEntryState_mappingStage (ctx : LabelingContext) (e : Core
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n) :=
     (saveCapturedSyscallFrame_mappingArmPremises e frame P).of_tables_eq
       (Architecture.IpcBufferRead.syncUserWords_objects _ _ _)
+      (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
       (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
       (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
       (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> ghosts_kept)

@@ -180,7 +180,7 @@ private def trustedLabeling : LabelingContext :=
 
 private def witnessState : SystemState :=
   BootstrapBuilder.empty
-    |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7, mappings := {} })
+    |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7 })
     |>.withObject callerCn (.cnode
         (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat capPtrValue, ntfnCap)])))
     |>.withObject ntfnId (.notification
@@ -309,7 +309,7 @@ syscall unblocks it) — so both legs run through the live per-core
 dispatch with no scheduler surgery between them. -/
 private def twoThreadState : SystemState :=
   let base := BootstrapBuilder.empty
-    |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7, mappings := {} })
+    |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7 })
     |>.withObject callerCn (.cnode sharedCn)
     |>.withObject ntfnId (.notification
         { state := .idle, 
@@ -337,7 +337,7 @@ the capability for — the state from which `.reply` / `.replyRecv` deliver
 boundary). -/
 private def replyPendingStateOf (cn : SeLe4n.Model.CNode) : SystemState :=
   let base := BootstrapBuilder.empty
-    |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7, mappings := {} })
+    |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7 })
     |>.withObject callerCn (.cnode cn)
     |>.withObject ntfnId (.notification
         { state := .idle, 
@@ -924,7 +924,7 @@ private def auditTrailFixture : SeLe4n.Kernel.DeclassificationAuditLog :=
 capability alongside it, and a two-entry trail already recorded. -/
 private def auditWitnessState : SystemState :=
   { (BootstrapBuilder.empty
-      |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7, mappings := {} })
+      |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7 })
       |>.withObject callerCn (.cnode
           (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat capPtrValue, ntfnCap),
                (SeLe4n.Slot.ofNat auditCapPtr, auditCap),
@@ -1003,7 +1003,7 @@ private def outcomeLine (tag : String)
 /-- An address space with a table page and the level-1 and level-2 tables on
 the walk to address 0, but no leaf table there. -/
 private def noLeafTableRoot : VSpaceRoot :=
-  { asid := SeLe4n.ASID.ofNat 1, mappings := {}, tableBase := some (SeLe4n.PAddr.ofNat 0x1000),
+  { asid := SeLe4n.ASID.ofNat 1, tableBase := some (SeLe4n.PAddr.ofNat 0x1000),
     tables := [{ level := 1, index := 0, table := SeLe4n.ObjId.ofNat 1 },
                { level := 2, index := 0, table := SeLe4n.ObjId.ofNat 2 }] }
 
@@ -1852,15 +1852,12 @@ private def txOverflowPA : Nat :=
 /-- The three words the sender wrote past its four inline registers. -/
 private def overflowWords : List UInt64 := [0x55, 0x66, 0x77]
 
-/-- `twoThreadState` with both threads' IPC-buffer pages mapped to RAM, and that
-RAM declared.  `rxWrite` is the receiver mapping's write permission — the
+/-- `twoThreadState` with both threads' IPC buffers in frames of their own, and
+that RAM declared.  `rxWrite` is the receiver frame capability's write right — the
 control that a read-only buffer receives nothing. -/
 private def mappedBuffersState (rxWrite : Bool) : SystemState :=
   let root : SeLe4n.Model.VSpaceRoot :=
-    { asid := SeLe4n.ASID.ofNat 7,
-      mappings := SeLe4n.Kernel.RobinHood.RHTable.ofList
-        [(SeLe4n.VAddr.ofNat 4096, (SeLe4n.PAddr.ofNat rxBufferPA, { read := true, write := rxWrite })),
-         (SeLe4n.VAddr.ofNat 8192, (SeLe4n.PAddr.ofNat txBufferPA, { read := true, write := true }))] }
+    { asid := SeLe4n.ASID.ofNat 7 }
   let st := twoThreadState
   -- WS-SX SX6.6: each thread's buffer is in a frame of its own, found through
   -- the frame capability in its buffer slot (seL4's `lookupIPCBuffer`); the
@@ -2020,17 +2017,7 @@ private def runOverflowDeliveryWitnesses : IO Unit := do
           Kernel.Architecture.IpcBufferRead.callerOverflowAddrs st0 peerTid sevenRegisters)
       let tcbS := { tcb with ipcBuffer := SeLe4n.VAddr.ofNat (8192 + 4096 - 16 - 40) }
       let stS : SystemState :=
-        match st0.objects[callerVsp]? with
-        | some (.vspaceRoot root) =>
-            let perms : SeLe4n.Model.PagePermissions := { read := true, write := true }
-            let entry : SeLe4n.PAddr × SeLe4n.Model.PagePermissions :=
-              (SeLe4n.PAddr.ofNat (txBufferPA + 4096), perms)
-            let mappings' := root.mappings.insert (SeLe4n.VAddr.ofNat 12288) entry
-            let root' := { root with mappings := mappings' }
-            let objs := (st0.objects.insert callerVsp (.vspaceRoot root')).insert
-              peerTid.toObjId (.tcb tcbS)
-            { st0 with objects := objs }
-        | _ => st0
+        { st0 with objects := st0.objects.insert peerTid.toObjId (.tcb tcbS) }
       let runsS := Kernel.Architecture.IpcBufferRead.overflowRuns stS tcbS 3
       assertBool "12 RUNS: a buffer straddling a page boundary is two runs"
         (runsS == [(SeLe4n.PAddr.ofNat (txBufferPA + 4096 - 16), 2),

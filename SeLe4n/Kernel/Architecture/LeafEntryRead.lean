@@ -27,27 +27,6 @@ namespace SeLe4n.Kernel.Architecture
 
 open SeLe4n.Model
 
-/-- **The descriptor word of `vaddr`'s leaf entry** in the address space at
-`rootId`: entry `leafEntryIndex vaddr` of the table the root's level-3 slot
-names, `0` where the root holds no such table. -/
-@[inline] def leafDescriptorAt (st : SystemState) (rootId : SeLe4n.ObjId)
-    (vaddr : SeLe4n.VAddr) : UInt64 :=
-  if parentSlotPresent st rootId 4 (leafEntryIndex vaddr) then
-    match st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) with
-    | some t => t.entries.descriptorWord (leafEntryIndex vaddr)
-    | none => 0
-  else 0
-
-/-- **The epoch word of `vaddr`'s leaf entry**, the entry's second word, `0`
-where the root holds no leaf table for it. -/
-@[inline] def leafEpochAt (st : SystemState) (rootId : SeLe4n.ObjId)
-    (vaddr : SeLe4n.VAddr) : UInt64 :=
-  if parentSlotPresent st rootId 4 (leafEntryIndex vaddr) then
-    match st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) with
-    | some t => t.entries.secondWord (leafEntryIndex vaddr)
-    | none => 0
-  else 0
-
 /-! ## A record's page, read at its leaf
 
 A capability's record is live while its address space still maps the address
@@ -78,9 +57,10 @@ theorem leafEntryLive_eq (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeL
       (e != 0 && (leafDescriptorAt st rootId vaddr != 0 && leafEpochAt st rootId vaddr == e)) := by
   unfold leafEntryLive leafDescriptorAt leafEpochAt
   congr 1
-  split
-  · split <;> rfl
-  · rfl
+  by_cases hP : parentSlotPresent st rootId 4 (leafEntryIndex vaddr) = true
+  · simp only [if_pos hP]
+    cases st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) <;> rfl
+  · simp only [if_neg hP]; rfl
 
 /-- **The leaf words of the root at `rootId` only fall from `st` to `st'`**: an
 entry valid after holds the words it held before. -/
@@ -107,6 +87,15 @@ theorem leafEntryLive_of_fall {st st' : SystemState} {rootId : SeLe4n.ObjId}
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h ⊢
   obtain ⟨hD, hE⟩ := hF v h.2.1
   exact ⟨h.1, hD ▸ h.2.1, hE ▸ h.2.2⟩
+
+/-- **A leaf translation present after the words fell was there before.** -/
+theorem leafTranslationAt?_of_fall {st st' : SystemState} {rootId : SeLe4n.ObjId}
+    (hF : leafWordsFall st st' rootId) {v : SeLe4n.VAddr} {x : SeLe4n.PAddr × PagePermissions}
+    (h : leafTranslationAt? st' rootId v = some x) : leafTranslationAt? st rootId v = some x := by
+  unfold leafTranslationAt? at h ⊢
+  by_cases hD : leafDescriptorAt st' rootId v = 0
+  · simp [hD] at h
+  · rw [← (hF v hD).1]; exact h
 
 /-- A root's slots only fall: a slot it holds after, it held before, naming the
 same table. -/
@@ -545,6 +534,115 @@ seL4 keeps a page table no address space holds empty: the unmap clears it
 (`PageTableObject.uninstalled`) and the retype makes it clear.  So installing
 one makes no leaf entry live (`clearTablesInvalid`). -/
 
+/-- **A leaf entry's write is read back**: where the root holds the leaf table
+of `v`, writing `v`'s leaf entry makes `v`'s descriptor the word written. -/
+theorem leafDescriptorAt_writeSlotEntry_self {rootId : SeLe4n.ObjId} {v : SeLe4n.VAddr}
+    {d e : UInt64} {st st' : SystemState} (hInv : st.objects.invExt)
+    (hP : parentSlotPresent st rootId 4 (leafEntryIndex v) = true)
+    (hT : ∃ t, st.objects[parentSlotTable st rootId 4 (leafEntryIndex v)]? = some (.pageTable t))
+    (h : writeSlotEntry rootId 4 (leafEntryIndex v) d e st = .ok ((), st')) :
+    leafDescriptorAt st' rootId v = d := by
+  obtain ⟨t, ht⟩ := hT
+  unfold writeSlotEntry at h
+  rw [if_neg (by decide), if_pos hP, (SystemState.getPageTable?_eq_some_iff _ _ _).2 ht] at h
+  obtain ⟨r, s, hr, -, -, -, -⟩ := parentSlotTable_spec hP
+  have hne : rootId ≠ parentSlotTable st rootId 4 (leafEntryIndex v) := fun hx => by
+    rw [← hx, hr] at ht; cases ht
+  have hr' : st'.objects[rootId]? = some (.vspaceRoot r) := by
+    rw [storeObject_objects_ne _ _ _ _ _ hne hInv h]; exact hr
+  have hP' : parentSlotPresent st' rootId 4 (leafEntryIndex v) = true := by
+    unfold parentSlotPresent at hP ⊢
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr'] at ⊢
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr] at hP
+    exact hP
+  have hTbl : parentSlotTable st' rootId 4 (leafEntryIndex v) =
+      parentSlotTable st rootId 4 (leafEntryIndex v) := by
+    unfold parentSlotTable
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr',
+      (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr]
+  unfold leafDescriptorAt
+  rw [if_pos hP', hTbl, (SystemState.getPageTable?_eq_some_iff _ _ _).2
+    (storeObject_objects_eq _ _ _ _ hInv h)]
+  dsimp only
+  rw [entries_withEntry]
+  exact (TableEntries.writeEntry_entryIs_self t.entries _ d e).1
+
+/-- **A leaf entry's write leaves every other leaf entry as it was**: no other
+address of the root and no address of another root reads a new descriptor. -/
+theorem leafDescriptorAt_writeSlotEntry_ne {rootId : SeLe4n.ObjId} {k : Nat} {d e : UInt64}
+    {st st' : SystemState} (hInv : st.objects.invExt) (hTR : tableRefsRecorded st)
+    (h : writeSlotEntry rootId 4 k d e st = .ok ((), st')) {rid : SeLe4n.ObjId}
+    {v : SeLe4n.VAddr} (hNe : ¬ (rid = rootId ∧ leafEntryIndex v = k)) :
+    leafDescriptorAt st' rid v = leafDescriptorAt st rid v := by
+  unfold writeSlotEntry at h
+  rw [if_neg (by decide)] at h
+  by_cases hP : parentSlotPresent st rootId 4 k = true
+  · rw [if_pos hP] at h
+    cases hT0 : st.getPageTable? (parentSlotTable st rootId 4 k) with
+    | none => rw [hT0] at h; cases h; rfl
+    | some t =>
+      rw [hT0] at h
+      have hT := (SystemState.getPageTable?_eq_some_iff _ _ _).1 hT0
+      -- the root at `rid` reads the same in both states
+      have hG : st'.getVSpaceRoot? rid = st.getVSpaceRoot? rid := by
+        by_cases hx : rid = (parentSlotTable st rootId 4 k)
+        · have h1 : st.getVSpaceRoot? rid = none := by
+            cases hg : st.getVSpaceRoot? rid with
+            | none => rfl
+            | some r =>
+              have := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hg
+              rw [hx, hT] at this; cases this
+          have h2 : st'.getVSpaceRoot? rid = none := by
+            cases hg : st'.getVSpaceRoot? rid with
+            | none => rfl
+            | some r =>
+              have := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hg
+              rw [hx, storeObject_objects_eq _ _ _ _ hInv h] at this; cases this
+          rw [h1, h2]
+        · cases hg : st.getVSpaceRoot? rid with
+          | none =>
+            cases hg' : st'.getVSpaceRoot? rid with
+            | none => rfl
+            | some r =>
+              have := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hg'
+              rw [storeObject_objects_ne _ _ _ _ _ hx hInv h] at this
+              rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 this] at hg; cases hg
+          | some r =>
+            have := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hg
+            rw [← storeObject_objects_ne _ _ _ _ _ hx hInv h] at this
+            exact (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 this
+      have hPeq : parentSlotPresent st' rid 4 (leafEntryIndex v) =
+          parentSlotPresent st rid 4 (leafEntryIndex v) := by
+        unfold parentSlotPresent; rw [hG]
+      have hTeq : parentSlotTable st' rid 4 (leafEntryIndex v) =
+          parentSlotTable st rid 4 (leafEntryIndex v) := by
+        unfold parentSlotTable; rw [hG]
+      unfold leafDescriptorAt
+      rw [hPeq, hTeq]
+      by_cases hP0 : parentSlotPresent st rid 4 (leafEntryIndex v) = true
+      · rw [if_pos hP0, if_pos hP0]
+        by_cases hx : parentSlotTable st rid 4 (leafEntryIndex v) = (parentSlotTable st rootId 4 k)
+        · obtain ⟨r1, s1, hr1, hs1, -, hi1, ht1⟩ := parentSlotTable_spec hP0
+          obtain ⟨r2, s2, hr2, hs2, -, hi2, ht2⟩ := parentSlotTable_spec hP
+          obtain ⟨hrr, hss⟩ := hTR.unique hr1 hs1 hr2 hs2 (by rw [ht1, ht2, hx])
+          subst hrr hss
+          have hi : leafEntryIndex v >>> 9 = k >>> 9 := hi1.symm.trans hi2
+          have hm : leafEntryIndex v % 512 ≠ k % 512 := fun hm => hNe ⟨rfl, by
+            rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow] at hi; omega⟩
+          rw [hx, (SystemState.getPageTable?_eq_some_iff _ _ _).2
+            (storeObject_objects_eq _ _ _ _ hInv h), (SystemState.getPageTable?_eq_some_iff _ _ _).2 hT]
+          dsimp only
+          simp only [TableEntries.descriptorWord]
+          have hd : TableEntries.entryOffset (leafEntryIndex v) + 16 ≤ TableEntries.entryOffset k ∨
+              TableEntries.entryOffset k + 16 ≤ TableEntries.entryOffset (leafEntryIndex v) := by
+            unfold TableEntries.entryOffset; omega
+          rw [entries_withEntry, TableEntries.le64At_writeEntry_of_disjoint _ _ _ _ _ (by omega)]
+        · have hO := storeObject_objects_ne _ _ _ _ _ (Ne.symm (Ne.symm hx)) hInv h
+          unfold SystemState.getPageTable?
+          rw [hO]
+      · rw [if_neg hP0, if_neg hP0]
+  · rw [if_neg hP] at h; cases h; rfl
+
 /-- **A step that keeps every table installed nowhere, with its entries, keeps
 every such table cleared.** -/
 theorem clearTablesInvalid_of_detachedKept {st st' : SystemState} (h : clearTablesInvalid st)
@@ -721,5 +819,177 @@ theorem leafWordsFall_of_slotAdded {s s2 : SystemState} {rootId tableId : SeLe4n
         exact hD (hClear t' (hPT _ _ ((SystemState.getPageTable?_eq_some_iff _ _ _).1 hT')) _).1
   · simp only [hP, Bool.false_eq_true, if_false] at hD
     exact absurd rfl hD
+
+/-! ## The leaf entry is the translation
+
+With the leaf agreement (`leafEntriesAgree`), every translation's walk
+complete (`mappingsCovered`) and every slot's table recorded
+(`tableRefsRecorded`), the descriptor the walk reaches for a page-aligned
+address is the descriptor of the root's translation there, and zero where it
+has none: the leaf entry is the translation, and a read of it is a read of the
+root's translation. -/
+
+/-- **Where the root holds the page's leaf slot, the page's leaf descriptor is
+its translation's**: the leaf agreement alone, no walk completeness. -/
+theorem leafDescriptorAt_eq_mapping_of_slot {st : SystemState} {rootId : SeLe4n.ObjId}
+    {root : VSpaceRoot} {v : SeLe4n.VAddr}
+    (hR : st.objects[rootId]? = some (.vspaceRoot root)) (hB : root.tableBase.isSome = true)
+    (hLeaf : leafEntriesAgree st) (hRefs : tableRefsRecorded st)
+    (hAl : v.toNat % SeLe4n.pageBytes = 0)
+    (hS : ∃ p ∈ root.tables, p.level = 3 ∧ p.index = leafEntryIndex v >>> 9) :
+    leafDescriptorAt st rootId v = mappingDescriptorWord root v := by
+  obtain ⟨q, hq, hql, hqi⟩ := hS
+  have hP : parentSlotPresent st rootId 4 (leafEntryIndex v) = true := by
+    unfold parentSlotPresent
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff st rootId root).2 hR]
+    exact slotPresentIn_of_mem hq (by rw [hql]) hqi
+  unfold leafDescriptorAt
+  rw [if_pos hP]
+  obtain ⟨root', s, hR', hs, hl, hi, ht⟩ := parentSlotTable_spec hP
+  rw [hR] at hR'; cases hR'
+  rw [← ht]
+  obtain ⟨pt, hpt, -⟩ := hRefs rootId root s hR hs
+  rw [(SystemState.getPageTable?_eq_some_iff st _ _).2 hpt]
+  obtain ⟨-, hL⟩ := hLeaf rootId root hR hB
+  have hE := hL s hs (by rw [hl]) pt hpt (leafEntryIndex v % 512) (Nat.mod_lt _ (by decide))
+  rw [hi, shiftRight9_mul_add, leafPageVAddr_leafEntryIndex hAl] at hE
+  exact ((entryIs_mod _ _ _ _).1 hE).1
+
+
+/-- **A complete walk to a page reaches its leaf table**: the level-3 slot the
+walk passes through is present, and the table it names is a page table
+(`tableRefsRecorded`), so the leaf entry write lands. -/
+theorem leafWalkReady {st : SystemState} {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
+    {v : SeLe4n.VAddr} (hR : st.objects[rootId]? = some (.vspaceRoot root))
+    (hRefs : tableRefsRecorded st) (hW : root.walkComplete v = true)
+    (hAl : v.toNat % SeLe4n.pageBytes = 0) :
+    parentSlotPresent st rootId 4 (leafEntryIndex v) = true ∧
+      ∃ t, st.objects[parentSlotTable st rootId 4 (leafEntryIndex v)]? = some (.pageTable t) := by
+  have hP : parentSlotPresent st rootId 4 (leafEntryIndex v) = true := by
+    obtain ⟨s, hs, hsl, hsi⟩ := (walkComplete_iff root v).1 hW 3 (by decide)
+    unfold parentSlotPresent
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff st rootId root).2 hR]
+    refine slotPresentIn_of_mem hs (by rw [hsl]) ?_
+    rw [hsi, ← indexOf_three_leafPageVAddr _ (leafEntryIndex_lt v), leafPageVAddr_leafEntryIndex hAl]
+  refine ⟨hP, ?_⟩
+  obtain ⟨root', s, hR', hs, -, -, ht⟩ := parentSlotTable_spec hP
+  rw [hR] at hR'; cases hR'
+  obtain ⟨pt, hpt, -⟩ := hRefs rootId root s hR hs
+  exact ⟨pt, ht ▸ hpt⟩
+
+/-- **A root store that keeps the root's slots keeps every slot recorded.** -/
+theorem tableRefsRecorded_storeRoot_tables {st st0 st' : SystemState} {rootId : SeLe4n.ObjId}
+    {root root' : VSpaceRoot} (hInv : st.objects.invExt) (hRefs : tableRefsRecorded st)
+    (hR : st.objects[rootId]? = some (.vspaceRoot root)) (hTab : root'.tables = root.tables)
+    (h0 : st0.objects = st.objects)
+    (hS : storeObject rootId (.vspaceRoot root') st0 = .ok ((), st')) :
+    tableRefsRecorded st' := by
+  have hInv0 : st0.objects.invExt := h0 ▸ hInv
+  refine tableRefsRecorded_of_views hRefs (fun id r' hr => ?_) (fun id pt hpt => ?_)
+  · by_cases hEq : id = rootId
+    · subst hEq
+      rw [storeObject_objects_eq _ _ _ _ hInv0 hS] at hr; cases hr
+      exact ⟨root, hR, fun s hs => hTab ▸ hs⟩
+    · rw [storeObject_objects_ne _ _ _ _ _ hEq hInv0 hS, h0] at hr
+      exact ⟨r', hr, fun _ hs => hs⟩
+  · have hNe : id ≠ rootId := fun e => by rw [e, hR] at hpt; cases hpt
+    refine ⟨pt, ?_, rfl⟩
+    rw [storeObject_objects_ne _ _ _ _ _ hNe hInv0 hS, h0]; exact hpt
+
+
+/-- **A leaf read reads the roots' slots and the page tables alone.** -/
+theorem leafDescriptorAt_congr {st st' : SystemState}
+    (hR : ∀ x, (st'.getVSpaceRoot? x).map VSpaceRoot.tables = (st.getVSpaceRoot? x).map VSpaceRoot.tables)
+    (hP : ∀ x, st'.getPageTable? x = st.getPageTable? x) (rid : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
+    leafDescriptorAt st' rid v = leafDescriptorAt st rid v := by
+  have h1 : parentSlotPresent st' rid 4 (leafEntryIndex v) = parentSlotPresent st rid 4 (leafEntryIndex v) := by
+    have := hR rid; unfold parentSlotPresent
+    cases ha : st'.getVSpaceRoot? rid <;> cases hb : st.getVSpaceRoot? rid <;> simp_all
+  have h2 : parentSlotTable st' rid 4 (leafEntryIndex v) = parentSlotTable st rid 4 (leafEntryIndex v) := by
+    have := hR rid; unfold parentSlotTable
+    cases ha : st'.getVSpaceRoot? rid <;> cases hb : st.getVSpaceRoot? rid <;> simp_all
+  unfold leafDescriptorAt; rw [h1, h2, hP]
+
+/-- **A root store that keeps the root's slots keeps every leaf read.** -/
+theorem leafDescriptorAt_storeRoot_tables {st st0 st' : SystemState} {rootId : SeLe4n.ObjId}
+    {root root' : VSpaceRoot} (hInv : st.objects.invExt)
+    (hR : st.objects[rootId]? = some (.vspaceRoot root)) (hTab : root'.tables = root.tables)
+    (h0 : st0.objects = st.objects)
+    (hS : storeObject rootId (.vspaceRoot root') st0 = .ok ((), st')) (rid : SeLe4n.ObjId)
+    (v : SeLe4n.VAddr) : leafDescriptorAt st' rid v = leafDescriptorAt st rid v := by
+  have hInv0 : st0.objects.invExt := h0 ▸ hInv
+  have hO : ∀ x, x ≠ rootId → st'.objects[x]? = st.objects[x]? := fun x hx => by
+    rw [storeObject_objects_ne _ _ _ _ _ hx hInv0 hS, h0]
+  refine leafDescriptorAt_congr (fun x => ?_) (fun x => ?_) rid v
+  · by_cases hx : x = rootId
+    · subst hx
+      simp only [SystemState.getVSpaceRoot?, storeObject_objects_eq _ _ _ _ hInv0 hS, hR,
+        Option.map_some, hTab]
+    · simp only [SystemState.getVSpaceRoot?, hO x hx]
+  · by_cases hx : x = rootId
+    · subst hx
+      simp only [SystemState.getPageTable?, storeObject_objects_eq _ _ _ _ hInv0 hS, hR]
+    · simp only [SystemState.getPageTable?, hO x hx]
+
+/-- **A root rewritten in its slot with its tables kept keeps every leaf
+entry**, at any load of the object table (the key is present, so the store
+writes in place). -/
+theorem leafDescriptorAt_storeVSpaceRootWith {st : SystemState} {rootId : SeLe4n.ObjId}
+    {root : VSpaceRoot} (hR : st.objects[rootId]? = some (.vspaceRoot root))
+    {f : VSpaceRoot → VSpaceRoot} (hTab : (f root).tables = root.tables)
+    (rid : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
+    leafDescriptorAt (st.storeVSpaceRootWith rootId f) rid v = leafDescriptorAt st rid v := by
+  have hK := ObjectStore.findsKey_of_getElem? hR
+  have hO := SystemState.storeVSpaceRootWith_objects hR f
+  refine leafDescriptorAt_congr (fun x => ?_) (fun x => ?_) rid v
+  · by_cases hx : rootId = x
+    · subst hx
+      simp only [SystemState.getVSpaceRoot?, hO, ObjectStore.getElem?_insert_self_of_findsKey _ hK,
+        hR, Option.map_some, hTab]
+    · simp only [SystemState.getVSpaceRoot?, hO, ObjectStore.getElem?_insert_ne_of_findsKey _ _ hK hx]
+  · by_cases hx : rootId = x
+    · subst hx
+      simp only [SystemState.getPageTable?, hO, ObjectStore.getElem?_insert_self_of_findsKey _ hK, hR]
+    · simp only [SystemState.getPageTable?, hO, ObjectStore.getElem?_insert_ne_of_findsKey _ _ hK hx]
+
+/-- **A leaf entry's write is read back**, at any load of the object table:
+where the root holds the leaf table of `v`, writing `v`'s leaf entry makes
+`v`'s descriptor the word written. -/
+theorem leafDescriptorAt_writeSlotEntryState_self {rootId : SeLe4n.ObjId} {v : SeLe4n.VAddr}
+    {d e : UInt64} {st : SystemState}
+    (hP : parentSlotPresent st rootId 4 (leafEntryIndex v) = true)
+    (hT : ∃ t, st.objects[parentSlotTable st rootId 4 (leafEntryIndex v)]? = some (.pageTable t)) :
+    leafDescriptorAt (writeSlotEntryState rootId 4 (leafEntryIndex v) d e st) rootId v = d := by
+  obtain ⟨t, ht⟩ := hT
+  obtain ⟨r, -, hr, -, -, -, -⟩ := parentSlotTable_spec hP
+  have hK := ObjectStore.findsKey_of_getElem? ht
+  have hne : parentSlotTable st rootId 4 (leafEntryIndex v) ≠ rootId := fun hx => by
+    rw [hx, hr] at ht; cases ht
+  have hO : (writeSlotEntryState rootId 4 (leafEntryIndex v) d e st).objects =
+      st.objects.insert (parentSlotTable st rootId 4 (leafEntryIndex v))
+        (.pageTable (t.withEntry (leafEntryIndex v) d e)) := by
+    unfold writeSlotEntryState
+    rw [if_neg (by decide), if_pos hP]
+    exact SystemState.storePageTableWith_objects ht _
+  have hr' : (writeSlotEntryState rootId 4 (leafEntryIndex v) d e st).objects[rootId]? =
+      some (.vspaceRoot r) := by
+    rw [hO, ObjectStore.getElem?_insert_ne_of_findsKey _ _ hK hne]; exact hr
+  have hP' : parentSlotPresent (writeSlotEntryState rootId 4 (leafEntryIndex v) d e st) rootId 4
+      (leafEntryIndex v) = true := by
+    unfold parentSlotPresent at hP ⊢
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr']
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr] at hP
+    exact hP
+  have hTbl : parentSlotTable (writeSlotEntryState rootId 4 (leafEntryIndex v) d e st) rootId 4
+      (leafEntryIndex v) = parentSlotTable st rootId 4 (leafEntryIndex v) := by
+    unfold parentSlotTable
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr',
+      (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hr]
+  unfold leafDescriptorAt
+  rw [if_pos hP', hTbl, (SystemState.getPageTable?_eq_some_iff _ _ _).2
+    (by rw [hO, ObjectStore.getElem?_insert_self_of_findsKey _ hK])]
+  dsimp only
+  rw [entries_withEntry]
+  exact (TableEntries.writeEntry_entryIs_self t.entries _ d e).1
 
 end SeLe4n.Kernel.Architecture

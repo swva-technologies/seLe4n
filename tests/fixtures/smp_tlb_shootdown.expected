@@ -4,7 +4,7 @@
 [smp-tlb-shootdown] after map core 2: 0 entries, 0 pending, ack true
 [smp-tlb-shootdown] after map core 3: 0 entries, 0 pending, ack true
 [smp-tlb-shootdown] core 0 unmap: page tables resolve (asid 5, va 0x1000) = unmapped
-[smp-tlb-shootdown] posted operand (raw FFI encoding): op_tag 1 asid 5 vaddr 4096
+[smp-tlb-shootdown] posted operand (raw FFI encoding): op_tag 1 asid 5 vaddr 549755817984
 [smp-tlb-shootdown] round SGIs: 3 × tlbShootdownReq
 [smp-tlb-shootdown] after unmap core 0: 0 entries, 0 pending, ack true
 [smp-tlb-shootdown] after unmap core 1: 1 entries, 1 pending, ack false

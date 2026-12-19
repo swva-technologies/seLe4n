@@ -109,9 +109,7 @@ theorem untypedRetypeObject_preserves_coverage {src dst : CSpaceAddr} {childId :
       cases req <;> simp only [CarveRequest.object, KernelObject.vspaceRoot.injEq,
         reduceCtorEq] at hr
       subst hr
-      refine ⟨rfl, fun v => ?_⟩
-      simp only [untypedNextVSpaceRoot, RHTable_getElem?_eq_get?]
-      exact RobinHood.RHTable.getElem?_empty _ _ v) hStCh
+      exact ⟨rfl, fun v => VSpaceRoot.mappings_vacant_of_ghost rfl v⟩) hStCh
   have k3 := coverage_store hInvCh (fun pt e => by rw [hOCh] at e; cases e)
     (fun r hr => by cases hr) hStIdx
   have hZ := CarveRequest.scrub_objects st1 ut (req.carveIndex ut (retypeFreeIndex st src utCap)) req
@@ -231,8 +229,7 @@ theorem finaliseDestroyedCapabilities_unnames (ec : Concurrency.CoreId)
   intro r R' s hR' hs hEq
   unfold finaliseDestroyedCapabilitiesState at hR'
   obtain ⟨hW1, hS1, hD1⟩ := detachPageTablesState_wellFormed (pageTablesOrphaned named st) st hW
-  obtain ⟨-, hSF, -⟩ := unmapLivePagesState_clears ec
-    (pages ++ orphanedTableMappings st (pageTablesOrphaned named st)) _ hW1
+  obtain ⟨-, hSF, -⟩ := unmapLivePagesState_clears ec pages _ hW1
   obtain ⟨R1, hR1, -, -, -, hT1, -⟩ := hSF r R' hR'
   obtain ⟨R, hR, -, -, -, hT0, -⟩ := hS1 r R1 hR1
   have hs0 := hT0 s (hT1 s hs)
@@ -469,8 +466,7 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_mappingsCovered
       = .ok ((), st')) : mappingsCovered st' := by
   obtain ⟨stU, hU, hO⟩ := vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_objects ec asid vaddr
     st st' h
-  have hCU := vspaceUnmapPage_preserves_mappingsCovered hW.1 hC
-    (fun oid root hr => (hW.2.2.2.2.2.2.2.2 oid root hr)) hU
+  have hCU := vspaceUnmapPage_preserves_mappingsCovered hW.1 hC hU
   intro r R hr; exact hCU r R (hO ▸ hr)
 
 /-- **The live `.vspaceMap` arm, map or remap, keeps every mapping's tables**:
@@ -481,15 +477,11 @@ theorem vspaceMapOrRemapFromFrameCap_preserves_mappingsCovered {tid : SeLe4n.Thr
     {ec : Concurrency.CoreId} {args : Architecture.SyscallArgDecode.VSpaceMapArgs}
     {st st' : SystemState} (hW : teardownWellFormed st) (hC : mappingsCovered st)
     (h : vspaceMapOrRemapFromFrameCap tid ec args st = .ok ((), st')) : mappingsCovered st' := by
-  have hExt : ∀ (s : SystemState), teardownWellFormed s → ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      s.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt := fun s hWell oid root hr =>
-    RobinHood.RHTable.invExtK_invExt (hWell.2.2.2.2.2.2.2.2 oid root hr)
   rcases vspaceMapOrRemapFromFrameCap_cases h with hM | ⟨st0, hU, hM⟩
-  · exact vspaceMapFromFrameCap_preserves_mappingsCovered tid ec args hW.1 hC (hExt st hW) hM
+  · exact vspaceMapFromFrameCap_preserves_mappingsCovered tid ec args hW.1 hC hM
   · have hW0 := vspaceUnmap_preserves_teardownWellFormed hW hU
     exact vspaceMapFromFrameCap_preserves_mappingsCovered tid ec args hW0.1
-      (vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_mappingsCovered ec _ _ hW hC hU)
-      (hExt st0 hW0) hM
+      (vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_mappingsCovered ec _ _ hW hC hU) hM
 
 /-- **The live frame map keeps every slot recorded**: the map writes the page's
 leaf entry and no slot (WS-SX SX53.3 part 3.5.2), and the epoch tag (the root's
@@ -571,21 +563,19 @@ theorem detachPageTablesState_clearTablesInvalid :
     | none => exact detachPageTablesState_clearTablesInvalid rest st hInv h
     | some root =>
       simp only
-      have hInv0 : (Architecture.recordPhysicalWrites st
-          (Architecture.detachWrites st root o.2 o.1)).objects.invExt := by
-        rw [Architecture.recordPhysicalWrites_objects]; exact hInv
+      have hInv0 : (Architecture.performDetachWrites st root o.2 o.1).objects.invExt := by
+        rw [Architecture.performDetachWrites_objects]; exact hInv
       have hS := storeObject_eq_storeObjectState o.2.root
-        (.vspaceRoot (detachedRoot st o.2.root root o.2 o.1))
-        (Architecture.recordPhysicalWrites st (Architecture.detachWrites st root o.2 o.1))
+        (.vspaceRoot (root.withoutSubtree o.2 o.1)) (Architecture.performDetachWrites st root o.2 o.1)
       have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInv0 hS
       have hWE := Architecture.writeSlotEntry_eq_state o.2.root o.2.level o.2.index 0 0
-        (storeObjectState o.2.root (.vspaceRoot (detachedRoot st o.2.root root o.2 o.1))
-          (Architecture.recordPhysicalWrites st (Architecture.detachWrites st root o.2 o.1)))
+        (storeObjectState o.2.root (.vspaceRoot (root.withoutSubtree o.2 o.1))
+          (Architecture.performDetachWrites st root o.2 o.1))
       exact detachPageTablesState_clearTablesInvalid rest _
         (Architecture.writeSlotEntry_preserves_objects_invExt hInv1 hWE)
         (clearTablesInvalid_writeSlotEntry_zero hInv1
           (clearTablesInvalid_storeRoot hInv0 hS
-            (clearTablesInvalid_of_objects_eq (Architecture.recordPhysicalWrites_objects _ _) h))
+            (clearTablesInvalid_of_objects_eq (Architecture.performDetachWrites_objects _ _ _ _) h))
           hWE)
 
 /-- **The finalisation keeps every table installed nowhere cleared.** -/

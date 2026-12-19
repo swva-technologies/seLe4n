@@ -138,15 +138,28 @@ theorem confinedObjIdRanges_labelingConstant {d : SeLe4n.Kernel.DeploymentLabeli
 open SeLe4n.Kernel.Architecture
 open SeLe4n.Model
 
+/-- **What a boot root's translations are known to be**: it maps something (an
+empty table cannot serve the first instruction fetch after the MMU is
+enabled), and every translation is W^X-compliant, below the Cortex-A76's 40-bit
+physical address space (`RPi5.VSpaceBoot.bootRootPaddrBound`), at a canonical,
+page-aligned virtual address.  The translations are proof-only
+(`VSpaceRoot.mappings`): the hardware holds them in the HAL's boot table, which
+the kernel reads no word of, so no boot check can evaluate this and the entry
+carries it as a proof. -/
+def bootRootTranslationsSafe (root : VSpaceRoot) : Prop :=
+  (∃ v, (root.mappings.get? v).isSome) ∧
+  ∀ (v : SeLe4n.VAddr) (p : SeLe4n.PAddr) (perms : PagePermissions),
+    root.mappings.get? v = some (p, perms) →
+      perms.wxCompliant = true ∧ p.toNat < 2 ^ 40 ∧ v.isCanonical = true ∧
+        v.toNat % SeLe4n.pageBytes = 0
+
 /-- **WS-RC R3 (DEEP-BOOT-01)**: Boot VSpaceRoot entry threaded through
     `PlatformConfig.bootVSpaceRoot` and `PlatformBinding.bootVSpaceRoot`.
 
     Carries the ObjId at which the boot VSpace will be installed, the
-    VSpaceRoot itself, and the `mappings.invExt` proof obligation that
-    `installBootVSpaceRoot` (defined in `Platform.Boot`) consumes when
-    threading the root through the builder; and that its proof-only epoch
-    view is vacant (`hEpochs`), since no capability made its mappings and no
-    check can read a ghost.
+    VSpaceRoot itself, that its proof-only epoch view is vacant (`hEpochs`),
+    since no capability made its mappings, and what its proof-only
+    translations are (`hTranslations`): no check can read a ghost.
 
     Distinct from `Platform.Boot.ObjectEntry` because the boot VSpaceRoot
     has special ASID-pool registration semantics — handled by
@@ -157,8 +170,8 @@ open SeLe4n.Model
 structure BootVSpaceRootEntry where
   id : SeLe4n.ObjId
   root : VSpaceRoot
-  hMappings : root.mappings.invExt
   hEpochs : root.mappingEpochs.vacant
+  hTranslations : bootRootTranslationsSafe root
 
 /-- A complete platform binding bundles all architecture-boundary contracts
     together with the platform's machine configuration.

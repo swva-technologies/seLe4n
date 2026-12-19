@@ -74,12 +74,13 @@ open SeLe4n.Kernel
 
 /-- Q3-C: An initial object entry for platform boot: an ObjId and the kernel
 object to store, along with proof obligations that CNodes have valid slots
-and VSpaceRoots have valid mappings. -/
+and that a configured VSpaceRoot starts with no translations (its translation
+map is ghost, so the fact is carried as a proof, not checked at boot). -/
 structure ObjectEntry where
   id : SeLe4n.ObjId
   obj : KernelObject
   hSlots : ∀ cn, obj = KernelObject.cnode cn → cn.slotsUnique
-  hMappings : ∀ vs, obj = KernelObject.vspaceRoot vs → vs.mappings.invExt
+  hMappings : ∀ vs, obj = KernelObject.vspaceRoot vs → vs.mappings.vacant
 
 /-- **WS-RC R3 (DEEP-BOOT-01)**: Boot VSpaceRoot entry alias.
 
@@ -299,7 +300,7 @@ def createBootObject (ist : IntermediateState) (entry : ObjectEntry) : Intermedi
   -- WS-ZA: an initial object is a constant of the boot image, shared until
   -- something writes it; `unshare` (the identity) gives it its own cells here,
   -- so the first syscall that writes it in place does not copy it.
-  createObject ist entry.id entry.obj.unshare entry.hSlots entry.hMappings
+  createObject ist entry.id entry.obj.unshare
 
 /-- Q3-C: Fold initial objects into the builder state.
 
@@ -456,7 +457,6 @@ def applyMachineConfig (ist : IntermediateState) (config : MachineConfig) :
       interruptLineCount := config.interruptLineCount } }
   hAllTables := ist.hAllTables
   hPerObjectSlots := ist.hPerObjectSlots
-  hPerObjectMappings := ist.hPerObjectMappings
   hLifecycleConsistent := ist.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
       ist.hLifecycleConsistent.types
 
@@ -467,7 +467,7 @@ def applyMachineConfig (ist : IntermediateState) (config : MachineConfig) :
     1. `MachineConfig.wellFormed` (Machine.lean) — positive region sizes,
        pairwise non-overlap, page size a positive power of two, positive
        widths, regions fitting within the PA space.
-    2. `config.physicalAddressWidth ≤ 52` (ARMv8 LPA maximum).
+    2. `config.physicalAddressWidth ≤ 48` (the stage-1 descriptor's output address, bits 12..47).
     3. `config.pageSize` a positive power of two (subsumed by `wellFormed`
        but explicit gate makes the invariant readable at call sites).
 
@@ -477,8 +477,8 @@ def applyMachineConfigChecked (ist : IntermediateState) (config : MachineConfig)
     Except String IntermediateState :=
   if !config.wellFormed then
     .error "applyMachineConfig: MachineConfig fails well-formedness (AK9-F / P-M05)"
-  else if !(config.physicalAddressWidth ≤ 52) then
-    .error s!"applyMachineConfig: physicalAddressWidth {config.physicalAddressWidth} > 52 (ARMv8 LPA max) (AK9-F / P-M05)"
+  else if !(config.physicalAddressWidth ≤ 48) then
+    .error s!"applyMachineConfig: physicalAddressWidth {config.physicalAddressWidth} > 48 (stage-1 descriptor output address bits) (AK9-F / P-M05)"
   else
     .ok (applyMachineConfig ist config)
 
@@ -486,7 +486,7 @@ def applyMachineConfigChecked (ist : IntermediateState) (config : MachineConfig)
 theorem applyMachineConfigChecked_eq_applyMachineConfig
     (ist : IntermediateState) (config : MachineConfig)
     (hWf : config.wellFormed = true)
-    (hPa : config.physicalAddressWidth ≤ 52) :
+    (hPa : config.physicalAddressWidth ≤ 48) :
     applyMachineConfigChecked ist config = .ok (applyMachineConfig ist config) := by
   simp [applyMachineConfigChecked, hWf, hPa]
 
@@ -652,7 +652,6 @@ def bootEnableInterruptsOp (ist : IntermediateState) : IntermediateState where
     machine := enableInterrupts ist.state.machine }
   hAllTables := ist.hAllTables
   hPerObjectSlots := ist.hPerObjectSlots
-  hPerObjectMappings := ist.hPerObjectMappings
   hLifecycleConsistent := ist.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
       ist.hLifecycleConsistent.types
 
@@ -727,28 +726,22 @@ theorem bootEnableInterruptsOp_memoryMap_eq (ist : IntermediateState) :
     `createBootObject`.  The root is the kernel's own (`ASID.invalid`), bound
     in no pool: it is recorded as the kernel's global address space.
 
-    **Precondition** — `vsr.mappings.invExt` (Robin Hood load-factor +
-    key-uniqueness invariants on the page-mapping table).  This is
-    guaranteed by every well-formed boot root because boot roots are
-    constructed via sequential `RHTable.insert` operations starting
-    from `RHTable.empty`, which preserve `invExt` at every step.
+    The root's translation map is ghost (the leaf tables are the runtime
+    truth), so the root is installed with `createObject` directly: unlike a
+    configured `ObjectEntry`, the kernel's own root is not required to start
+    without translations.
 
     The four `IntermediateState` invariant witnesses carry over from
     `createBootObject`. -/
 def installBootVSpaceRoot (ist : IntermediateState)
     (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
-    (hMappings : vsr.mappings.invExt)
     : IntermediateState :=
-  let created := createBootObject ist
-    { id := id, obj := KernelObject.vspaceRoot vsr
-      hSlots := fun _ hEq => by cases hEq
-      hMappings := fun vs hEq => by cases hEq; exact hMappings }
+  let created := createObject ist id (KernelObject.vspaceRoot vsr).unshare
   -- WS-SX SX53.2 part 3: the kernel's own address space is a global of its
   -- own (seL4's `armKSGlobalUserVSpace`), not an ASID-table binding.
   { state := { created.state with globalVSpaceRoot := some id }
     hAllTables := created.hAllTables
     hPerObjectSlots := created.hPerObjectSlots
-    hPerObjectMappings := created.hPerObjectMappings
     hLifecycleConsistent := created.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
       created.hLifecycleConsistent.types }
 
@@ -757,9 +750,8 @@ def installBootVSpaceRoot (ist : IntermediateState)
     downstream lookup proofs (e.g., the `bootFromPlatformChecked`
     regression test in `TwoPhaseArchSuite`). -/
 theorem installBootVSpaceRoot_objects_lookup
-    (ist : IntermediateState) (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
-    (hMappings : vsr.mappings.invExt) :
-    (installBootVSpaceRoot ist id vsr hMappings).state.objects[id]? =
+    (ist : IntermediateState) (id : SeLe4n.ObjId) (vsr : VSpaceRoot) :
+    (installBootVSpaceRoot ist id vsr).state.objects[id]? =
       some (KernelObject.vspaceRoot vsr) := by
   -- After `createObject`, the object store has `id ↦ KernelObject.vspaceRoot vsr`.
   -- The pool entry is no part of `objects`, so the post-state
@@ -774,8 +766,8 @@ theorem installBootVSpaceRoot_objects_lookup
     that the idle-slot freshness and thread-state proofs walk through. -/
 theorem installBootVSpaceRoot_objects_ne
     (ist : IntermediateState) (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
-    (hMappings : vsr.mappings.invExt) (oid : SeLe4n.ObjId) (h : id ≠ oid) :
-    (installBootVSpaceRoot ist id vsr hMappings).state.objects[oid]? =
+    (oid : SeLe4n.ObjId) (h : id ≠ oid) :
+    (installBootVSpaceRoot ist id vsr).state.objects[oid]? =
       ist.state.objects[oid]? := by
   show (ist.state.objects.insert id (KernelObject.vspaceRoot vsr))[oid]? = _
   have hObjK : ist.state.objects.invExtK := ist.hAllTables.objects
@@ -788,7 +780,6 @@ def _root_.SeLe4n.Model.IntermediateState.withAsidPools (ist : IntermediateState
   { state := { ist.state with asidPools := t }
     hAllTables := ist.hAllTables
     hPerObjectSlots := ist.hPerObjectSlots
-    hPerObjectMappings := ist.hPerObjectMappings
     hLifecycleConsistent := ist.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
       ist.hLifecycleConsistent.types }
 
@@ -884,11 +875,6 @@ theorem bootFromPlatform_perObjectSlots (config : PlatformConfig) :
     perObjectSlotsInvariant (bootFromPlatform config).state :=
   (bootFromPlatform config).hPerObjectSlots
 
-/-- Q3-C: The booted state satisfies per-object VSpaceRoot mappings invariant. -/
-theorem bootFromPlatform_perObjectMappings (config : PlatformConfig) :
-    perObjectMappingsInvariant (bootFromPlatform config).state :=
-  (bootFromPlatform config).hPerObjectMappings
-
 /-- Q3-C: The booted state satisfies lifecycle metadata consistency. -/
 theorem bootFromPlatform_objectTypeMetadataConsistent (config : PlatformConfig) :
     SystemState.objectTypeMetadataConsistent (bootFromPlatform config).state :=
@@ -899,11 +885,9 @@ theorem bootFromPlatform_valid (config : PlatformConfig) :
     let ist := bootFromPlatform config
     ist.state.allTablesInvExtK ∧
     perObjectSlotsInvariant ist.state ∧
-    perObjectMappingsInvariant ist.state ∧
     SystemState.objectTypeMetadataConsistent ist.state :=
   ⟨bootFromPlatform_allTablesInvExtK config,
    bootFromPlatform_perObjectSlots config,
-   bootFromPlatform_perObjectMappings config,
    bootFromPlatform_objectTypeMetadataConsistent config⟩
 
 /-- U6-F: Empty object list has no duplicates. -/
@@ -1084,8 +1068,7 @@ theorem topEntriesNameIdleSlotBelow_of_allInvalid {t : TableEntries} (h : t.allI
 
 /-- PR #889 review round 8: a **VSpace root** — an ASID, a virtual-to-physical
     map, its table's physical base (WS-BP BP7.1 slice 4b), its mapping epochs
-    (PR #904 review), its spare mapping and epoch cells (`MappingSpare`,
-    `EpochSpare`) and its slot cell in transit (`TableSlotCell`, which holds
+    (PR #904 review) and its slot cell in transit (`TableSlotCell`, which holds
     nothing a proof reads) — holds no object, thread or scheduling-context id.
     WS-SX SX53.3 part 3.4: two fields do: each table slot names the page table
     it holds (`PageTableSlot.table`), and each top-level entry's second word
@@ -1094,8 +1077,7 @@ theorem topEntriesNameIdleSlotBelow_of_allInvalid {t : TableEntries} (h : t.allI
     fails when a field is added. -/
 def vspaceRootReferencesReservedIdleSlot (vsr : VSpaceRoot) : Bool :=
   match vsr with
-  | ⟨_asid, _mappings, _tableBase, tables, _mappingEpochsGhost, _mappingSpare,
-      topEntries, _tableSlotSpare⟩ =>
+  | ⟨_asid, _mappings, _tableBase, tables, _mappingEpochsGhost, topEntries, _tableSlotSpare⟩ =>
     tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) ||
       topEntriesNameIdleSlotBelow topEntries 512
 
@@ -1107,7 +1089,7 @@ theorem vspaceRootReferencesReservedIdleSlot_of_allInvalid {vsr : VSpaceRoot}
     (h : vsr.topEntries.allInvalid = true) :
     vspaceRootReferencesReservedIdleSlot vsr = vsr.tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) := by
   cases vsr with
-  | mk asid mappings tableBase tables mappingEpochsGhost mappingSpare topEntries tableSlotSpare =>
+  | mk asid mappings tableBase tables mappingEpochsGhost topEntries tableSlotSpare =>
     show (tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) ||
       topEntriesNameIdleSlotBelow topEntries 512) = _
     rw [topEntriesNameIdleSlotBelow_of_allInvalid (t := topEntries) h, Bool.or_false]
@@ -3026,8 +3008,7 @@ theorem bootSafeObjectCheck_vspaceRoot_of_freshTop {r : VSpaceRoot}
     (h : r.topEntries = TableEntries.fresh ()) :
     bootSafeObjectCheck (.vspaceRoot r) =
       (decide (0 < r.asid.val) && decide (r.asid.val ≤ asidPoolCount * asidPoolSize) &&
-        decide (r.mappings.size = 0) && r.tables.isEmpty &&
-        decide (4 ≤ r.mappings.capacity)) :=
+        r.tables.isEmpty) :=
   SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRootCheck_of_freshTop h
 
 /-- **WS-SX SX53.3 part 3.4: the idle-slot check on a root built with fresh top
@@ -3438,12 +3419,12 @@ def bootFromPlatformChecked (config : PlatformConfig) :
       -- replaced WS-RC R3's refusal of every configured VSpace root.
       if bootVSpaceAsidsDistinct config then
         -- AK9-F (P-M05): Validate MachineConfig well-formedness + PA width
-        -- bound (ARMv8 LPA max = 52). Prevents the production boot path
+        -- bound (48, a page descriptor's output address width). Prevents the production boot path
         -- from silently accepting a malformed MachineConfig that would leave
         -- the runtime in an inconsistent state (region overlap, non-power-of-
-        -- two page size, PA width > 52).
+        -- two page size, PA width > 48).
         if config.machineConfig.wellFormed then
-          if config.machineConfig.physicalAddressWidth ≤ 52 then
+          if config.machineConfig.physicalAddressWidth ≤ 48 then
             -- WS-RC R3 (DEEP-BOOT-01): Validate boot-VSpaceRoot
             -- entry (if present): the ObjId must not collide with
             -- any `initialObjects` entry, must not be the
@@ -3474,7 +3455,7 @@ def bootFromPlatformChecked (config : PlatformConfig) :
                     match config.bootVSpaceRoot with
                     | none => basePost
                     | some entry =>
-                        installBootVSpaceRoot basePost entry.id entry.root entry.hMappings
+                        installBootVSpaceRoot basePost entry.id entry.root
                   .ok (bootEnableInterruptsOp withBootVSpace)
                 else
                   .error bootVSpaceRootUnsafeBootError
@@ -3483,7 +3464,7 @@ def bootFromPlatformChecked (config : PlatformConfig) :
             else
               .error "boot: bootVSpaceRoot ObjId collides with an initialObjects entry (WS-RC R3 / DEEP-BOOT-01)"
           else
-            .error s!"boot: MachineConfig.physicalAddressWidth {config.machineConfig.physicalAddressWidth} > 52 (ARMv8 LPA max) (AK9-F / P-M05)"
+            .error s!"boot: MachineConfig.physicalAddressWidth {config.machineConfig.physicalAddressWidth} > 48 (stage-1 descriptor output address bits) (AK9-F / P-M05)"
         else
           .error "boot: MachineConfig fails well-formedness (AK9-F / P-M05)"
       else
@@ -3504,7 +3485,7 @@ def bootFromPlatformChecked (config : PlatformConfig) :
     Precondition chain: `config.wellFormed` (AJ3-C)
     ∧ all objects are boot-safe (AJ3-C)
     ∧ `config.machineConfig.wellFormed` (AK9-F / P-M05)
-    ∧ `config.machineConfig.physicalAddressWidth ≤ 52` (AK9-F / P-M05)
+    ∧ `config.machineConfig.physicalAddressWidth ≤ 48` (AK9-F / P-M05)
     ∧ `config.bootVSpaceRoot = none` (WS-RC R3 / DEEP-BOOT-01).
 
     The trailing precondition restricts the equality to the
@@ -3522,7 +3503,7 @@ theorem bootFromPlatformChecked_eq_bootFromPlatform (config : PlatformConfig)
     (hSafe : config.initialObjects.all (fun entry => bootSafeObjectCheck entry.obj) = true)
     (hAsids : bootVSpaceAsidsDistinct config = true)
     (hMc : config.machineConfig.wellFormed = true)
-    (hPa : config.machineConfig.physicalAddressWidth ≤ 52)
+    (hPa : config.machineConfig.physicalAddressWidth ≤ 48)
     (hNoBootVSpace : config.bootVSpaceRoot = none) :
     bootFromPlatformChecked config =
       .ok (bootEnableInterruptsOp (bootFromPlatform config)) := by
@@ -3549,7 +3530,7 @@ theorem bootFromPlatformChecked_admits_bootVSpace (config : PlatformConfig)
     (hSafe : config.initialObjects.all (fun entry => bootSafeObjectCheck entry.obj) = true)
     (hAsids : bootVSpaceAsidsDistinct config = true)
     (hMc : config.machineConfig.wellFormed = true)
-    (hPa : config.machineConfig.physicalAddressWidth ≤ 52)
+    (hPa : config.machineConfig.physicalAddressWidth ≤ 48)
     (hDistinct : bootVSpaceRootObjIdDistinct config = true)
     (hNonSentinel : bootVSpaceRootObjIdNonSentinel config = true)
     (hSafeBVR : bootVSpaceRootSafe config = true)
@@ -3558,7 +3539,7 @@ theorem bootFromPlatformChecked_admits_bootVSpace (config : PlatformConfig)
     bootFromPlatformChecked config =
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot (bootFromPlatform config)
-          entry.id entry.root entry.hMappings)) := by
+          entry.id entry.root)) := by
   simp [bootFromPlatformChecked, hWf, hSafe, hAsids, hMc, hPa,
         hDistinct, hNonSentinel, hSafeBVR, hEntry]
 
@@ -3586,14 +3567,14 @@ theorem bootFromPlatformChecked_ok_implies_machineConfigWellFormed
     · cases hOk
   · cases hOk
 
-/-- AK9-F (P-M05): Successful checked boot implies `physicalAddressWidth ≤ 52`.
+/-- AK9-F (P-M05): Successful checked boot implies `physicalAddressWidth ≤ 48`.
 
     WS-RC R3 audit fix: traverse the ASID gate (`bootVSpaceAsidsDistinct`, WS-BP BP3.2)
     gate that precedes `physicalAddressWidth`. -/
 theorem bootFromPlatformChecked_ok_implies_physicalAddressWidth_bound
     (config : PlatformConfig) (ist : IntermediateState)
     (hOk : bootFromPlatformChecked config = .ok ist) :
-    config.machineConfig.physicalAddressWidth ≤ 52 := by
+    config.machineConfig.physicalAddressWidth ≤ 48 := by
   unfold bootFromPlatformChecked at hOk
   split at hOk
   · split at hOk
@@ -3699,7 +3680,7 @@ The invariant bridge connects boot-time validity (`bootFromPlatform_valid`)
 to runtime invariants (`proofLayerInvariantBundle`) through the freeze
 transformation. Three intermediate composition lemmas:
 
-1. **Boot→Intermediate**: `bootFromPlatform_valid` establishes 4 structural
+1. **Boot→Intermediate**: `bootFromPlatform_valid` establishes 3 structural
    invariants. The empty-config case establishes the full runtime bundle:
    the boot's empty state is of linked boot shape
    (`emptyBoot_bootLinkedShape`, after `proofLayerInvariantBundle_of_bootLinkedShape`).
@@ -3712,7 +3693,7 @@ transformation. Three intermediate composition lemmas:
 
 The end-to-end bridge for the empty config is fully proved. For general
 configs, the gap is that the builder operation (`createObject`)
-only preserves 4 structural invariants, not the full 12-component
+only preserves 3 structural invariants, not the full 12-component
 `proofLayerInvariantBundle`. Extending to general configs requires proving
 that each builder operation preserves all 12 components — recorded as a
 post-1.0 hardening candidate; registered in `docs/REGISTERED_DEBT.md`
@@ -3827,20 +3808,20 @@ or satisfy the boot preconditions.
 -/
 
 -- Step 1: Per-field preservation for createObject
-@[simp] private theorem createObject_scheduler (ist : IntermediateState) id obj hS hM :
-    (createObject ist id obj hS hM).state.scheduler = ist.state.scheduler := rfl
-@[simp] private theorem createObject_cdt (ist : IntermediateState) id obj hS hM :
-    (createObject ist id obj hS hM).state.cdt = ist.state.cdt := rfl
-@[simp] private theorem createObject_interfaceRegistry (ist : IntermediateState) id obj hS hM :
-    (createObject ist id obj hS hM).state.interfaceRegistry = ist.state.interfaceRegistry := rfl
-@[simp] private theorem createObject_asidPools (ist : IntermediateState) id obj hS hM :
-    (createObject ist id obj hS hM).state.asidPools = ist.state.asidPools := rfl
-@[simp] private theorem createObject_tlb (ist : IntermediateState) id obj hS hM :
-    (createObject ist id obj hS hM).state.tlb = ist.state.tlb := rfl
-@[simp] private theorem createObject_machine (ist : IntermediateState) id obj hS hM :
-    (createObject ist id obj hS hM).state.machine = ist.state.machine := rfl
-@[simp] private theorem createObject_irqSignalLines (ist : IntermediateState) id obj hS hM :
-    (createObject ist id obj hS hM).state.irqSignalLines = ist.state.irqSignalLines := rfl
+@[simp] private theorem createObject_scheduler (ist : IntermediateState) id obj :
+    (createObject ist id obj).state.scheduler = ist.state.scheduler := rfl
+@[simp] private theorem createObject_cdt (ist : IntermediateState) id obj :
+    (createObject ist id obj).state.cdt = ist.state.cdt := rfl
+@[simp] private theorem createObject_interfaceRegistry (ist : IntermediateState) id obj :
+    (createObject ist id obj).state.interfaceRegistry = ist.state.interfaceRegistry := rfl
+@[simp] private theorem createObject_asidPools (ist : IntermediateState) id obj :
+    (createObject ist id obj).state.asidPools = ist.state.asidPools := rfl
+@[simp] private theorem createObject_tlb (ist : IntermediateState) id obj :
+    (createObject ist id obj).state.tlb = ist.state.tlb := rfl
+@[simp] private theorem createObject_machine (ist : IntermediateState) id obj :
+    (createObject ist id obj).state.machine = ist.state.machine := rfl
+@[simp] private theorem createObject_irqSignalLines (ist : IntermediateState) id obj :
+    (createObject ist id obj).state.irqSignalLines = ist.state.irqSignalLines := rfl
 
 -- Step 2b (WS-BP BP3.2): per-field preservation for `createBootObject` — every
 -- field is `createObject`'s.
@@ -4099,12 +4080,10 @@ def installIdleThread (ist : IntermediateState)
   let withTcb : IntermediateState :=
     Builder.createObject ist (idleThreadId c).toObjId
       (KernelObject.tcb (createIdleThread c))
-      (fun _ hEq => by cases hEq) (fun _ hEq => by cases hEq)
   { state := { withTcb.state with
       scheduler := withTcb.state.scheduler.setCurrentOnCore c (some (idleThreadId c)) }
     hAllTables := withTcb.hAllTables
     hPerObjectSlots := withTcb.hPerObjectSlots
-    hPerObjectMappings := withTcb.hPerObjectMappings
     hLifecycleConsistent := withTcb.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
       withTcb.hLifecycleConsistent.types }
 
@@ -4400,21 +4379,19 @@ theorem bootFromPlatformWithIdleThreads_schedulerInvariantBundle (config : Platf
     simp only [SeLe4n.Kernel.currentThreadValid, hCur.1]
     exact ⟨createIdleThread SeLe4n.Kernel.Concurrency.bootCoreId, hCur.2⟩
 
-/-- **WS-SM SM4.G**: the idle-thread boot path preserves the four structural
+/-- **WS-SM SM4.G**: the idle-thread boot path preserves the three structural
     boot invariants — the idle TCBs are added via `Builder.createObject`,
-    exactly as platform objects, so `allTablesInvExtK`, per-object CNode slots,
-    per-object VSpace mappings, and lifecycle metadata all carry forward
+    exactly as platform objects, so `allTablesInvExtK`, per-object CNode slots
+    and lifecycle metadata all carry forward
     (the `IntermediateState` witnesses thread through the scheduler update by
     defeq).  Mirrors `bootFromPlatform_valid`. -/
 theorem bootFromPlatformWithIdleThreads_valid (config : PlatformConfig) :
     let ist := bootFromPlatformWithIdleThreads config
     ist.state.allTablesInvExtK ∧
     perObjectSlotsInvariant ist.state ∧
-    perObjectMappingsInvariant ist.state ∧
     SystemState.objectTypeMetadataConsistent ist.state :=
   ⟨(bootFromPlatformWithIdleThreads config).hAllTables,
    (bootFromPlatformWithIdleThreads config).hPerObjectSlots,
-   (bootFromPlatformWithIdleThreads config).hPerObjectMappings,
    (bootFromPlatformWithIdleThreads config).hLifecycleConsistent.types⟩
 
 /-- **WS-SM SM4.G**: `installIdleThread` frames the machine state (it touches
@@ -4511,8 +4488,6 @@ def storeIdleThread (ist : IntermediateState)
   hAllTables := storeIdleThreadOnCore_preserves_allTablesInvExtK ist.state c ist.hAllTables
   hPerObjectSlots := storeIdleThreadOnCore_preserves_perObjectSlotsInvariant ist.state c
     ist.hAllTables.objects.1 ist.hPerObjectSlots
-  hPerObjectMappings := storeIdleThreadOnCore_preserves_perObjectMappingsInvariant ist.state c
-    ist.hAllTables.objects.1 ist.hPerObjectMappings
   hLifecycleConsistent := storeIdleThreadOnCore_preserves_bookkeepingAgreesUnbounded
     ist.state c ist.hAllTables ist.hLifecycleConsistent
 
@@ -5378,9 +5353,8 @@ def declaredWitnessesInstalled (st : SystemState) (ctx : LabelingContext) : Bool
     Definitional, and the missing step in
     `bootFromPlatformChecked_ok_scheduler_eq`'s boot-VSpace arm. -/
 theorem installBootVSpaceRoot_scheduler
-    (ist : IntermediateState) (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
-    (hMappings : vsr.mappings.invExt) :
-    (installBootVSpaceRoot ist id vsr hMappings).state.scheduler = ist.state.scheduler := rfl
+    (ist : IntermediateState) (id : SeLe4n.ObjId) (vsr : VSpaceRoot) :
+    (installBootVSpaceRoot ist id vsr).state.scheduler = ist.state.scheduler := rfl
 
 /-- **WS-RR RR5.13**: whatever a successful checked boot returns, its scheduler
     is the default one.
@@ -5439,7 +5413,7 @@ theorem bootFromPlatformChecked_ok_shape (config : PlatformConfig)
     ((config.bootVSpaceRoot = none ∧ ist = bootEnableInterruptsOp (bootFromPlatform config)) ∨
       ∃ entry, config.bootVSpaceRoot = some entry ∧
         ist = bootEnableInterruptsOp
-          (installBootVSpaceRoot (bootFromPlatform config) entry.id entry.root entry.hMappings)) := by
+          (installBootVSpaceRoot (bootFromPlatform config) entry.id entry.root)) := by
   unfold bootFromPlatformChecked at h
   split at h
   · rename_i hWf
@@ -5479,10 +5453,8 @@ conjunct) is what makes a successful boot bounded. -/
 /-- `createObject` prepends at most one entry: an id already present leaves the
     index alone. -/
 theorem createObject_objectIndex_length_le (ist : IntermediateState)
-    (id : SeLe4n.ObjId) (obj : KernelObject)
-    (hSlots : ∀ cn, obj = KernelObject.cnode cn → cn.slotsUnique)
-    (hMappings : ∀ vs, obj = KernelObject.vspaceRoot vs → vs.mappings.invExt) :
-    (Builder.createObject ist id obj hSlots hMappings).state.objectIndex.length ≤
+    (id : SeLe4n.ObjId) (obj : KernelObject) :
+    (Builder.createObject ist id obj).state.objectIndex.length ≤
       ist.state.objectIndex.length + 1 := by
   unfold Builder.createObject
   by_cases h : (ist.state.objects[id]?).isSome
@@ -5493,7 +5465,7 @@ theorem createObject_objectIndex_length_le (ist : IntermediateState)
     binding writes the ASID pools only. -/
 theorem createBootObject_objectIndex_length_le (ist : IntermediateState) (e : ObjectEntry) :
     (createBootObject ist e).state.objectIndex.length ≤ ist.state.objectIndex.length + 1 :=
-  createObject_objectIndex_length_le ist e.id e.obj e.hSlots e.hMappings
+  createObject_objectIndex_length_le ist e.id e.obj
 
 /-- Folding the config's objects adds at most one index entry each. -/
 theorem foldObjects_objectIndex_length_le (objs : List ObjectEntry)
@@ -5535,7 +5507,7 @@ theorem bootFromPlatformChecked_ok_objectIndex_length_le (config : PlatformConfi
   · subst hEq; simpa using Nat.le_trans hBase (Nat.le_succ _)
   · subst hEq
     simp only [bootEnableInterruptsOp_objectIndex, installBootVSpaceRoot]
-    exact Nat.le_trans (createBootObject_objectIndex_length_le _ _) (by omega)
+    exact Nat.le_trans (createObject_objectIndex_length_le _ entry.id (KernelObject.vspaceRoot entry.root).unshare) (by omega)
 
 /-- **PR #889 review round 20**: the unchecked boot installs the config's
     declared PE count.  `applyMachineConfig` is the only writer of `machine`
@@ -6345,11 +6317,10 @@ def bootObjectShape (obj : KernelObject) : Prop :=
   bootObjectShapeOffLinks obj ∧ bootObjectLinksClear obj
 
 /-- **WS-BP BP3.5**: a boot-safe configured object has the boot shape.  A
-    configured VSpace root is a thread's, which maps nothing; reading that per
-    lookup needs its mapping table's `invExt`, which every object entry
-    carries. -/
+    configured VSpace root is a thread's, which maps nothing: its translations
+    are proof-only, so every object entry carries their vacancy. -/
 theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject obj)
-    (hMappings : ∀ vs, obj = .vspaceRoot vs → vs.mappings.invExt) :
+    (hMappings : ∀ vs, obj = .vspaceRoot vs → vs.mappings.vacant) :
     bootObjectShape obj :=
   ⟨⟨h.1, h.2.1,
     fun cn hEq => let c := h.2.2.1 cn hEq; ⟨c.1, c.2.1, c.2.2.1, c.2.2.2.1⟩,
@@ -6360,21 +6331,20 @@ theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject 
        t.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.2.2.2.1,
        r.1, r.2.1, r.2.2.1, r.2.2.2.1, r.2.2.2.2.1, r.2.2.2.2.2.1.1, r.2.2.2.2.2.2⟩,
     fun vs hEq =>
-      SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot_mappingsSafe
-        (h.2.2.2.2.1 vs hEq) (hMappings vs hEq),
+      SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot_mappingsSafe (hMappings vs hEq),
     h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     fun f e => absurd e (h.2.2.2.2.2.2.2.2.1 f), fun p e => absurd e (h.2.2.2.2.2.2.2.2.2 p)⟩,
    fun cn hEq => (h.2.2.1 cn hEq).2.2.2.2,
    fun tcb hEq => (h.2.2.2.1 tcb hEq).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.2⟩
 
 /-- **WS-BP BP3.5**: the binding's boot root has the boot shape — every arm
-    but the VSpace one is vacuous, and that one is its checks read per
-    mapping. -/
+    but the VSpace one is vacuous, and that one is the per-mapping facts its
+    entry states of every translation (`BootVSpaceRootEntry.hTranslations`). -/
 theorem bootSafeVSpaceRoot_bootObjectShape {vs : VSpaceRoot}
-    (h : SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRoot vs) :
+    (hT : SeLe4n.Platform.bootRootTranslationsSafe vs) :
     bootObjectShape (.vspaceRoot vs) := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
-  exact SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRoot_mappingsSafe h
+  exact SeLe4n.Platform.RPi5.VSpaceBoot.bootRootTranslationsSafe_mappingsSafe hT
 
 /-- **WS-BP BP3.5**: the stored idle TCB has the boot shape — it is
     `createIdleThread`'s structure defaults with `threadState := .Ready`, and
@@ -6464,6 +6434,19 @@ private theorem foldObjects_objects_reachable
         cases hBase; exact Or.inl ⟨e, List.mem_cons_self .., rfl, rfl⟩
       · rw [ObjectStore.getElem?_insert_ne ist.state.objects e.obj (Ne.symm hEq) hInvExt] at hBase
         exact Or.inr hBase
+
+/-- **Every address space the unchecked boot installs maps nothing**: each is a
+configured object, whose entry carries its translations' vacancy
+(`ObjectEntry.hMappings`). -/
+theorem bootFromPlatform_vspaceRoot_vacant (config : PlatformConfig) {oid : SeLe4n.ObjId}
+    {vs : VSpaceRoot} (h : (bootFromPlatform config).state.objects[oid]? = some (.vspaceRoot vs)) :
+    vs.mappings.vacant := by
+  have hb := h
+  unfold bootFromPlatform at hb
+  rw [applyMachineConfig_objects_eq, foldInterfaces_objects] at hb
+  rcases foldObjects_objects_reachable config.initialObjects _ _ _ hb with ⟨e, -, -, hObj⟩ | hBase
+  · exact e.hMappings vs hObj
+  · rw [bootInitial_objects_getElem?] at hBase; cases hBase
 
 /-- **WS-SM SM4.G** (plan §3.7): canonical-platform discharge of
     `idleSlotsFreshAt`.  When every config object's `ObjId` lies below
@@ -6923,18 +6906,14 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
   have hVspaceBundle : Architecture.vspaceInvariantBundle
       ist.state := by
     refine ⟨Architecture.vspaceAsidRootsUnique_holds _, ?_, hAsidTable, ?_, ?_,
-      Architecture.vspaceCrossAsidIsolation_holds _, ?_, ?_⟩
+      Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
     · intro oid root _; exact VSpaceRoot.noVirtualOverlap_trivial root
     · intro oid root v p perms hObj hMap
-      exact ((hBS oid _ hObj).2.2.2.2.1 root rfl).1 v p perms hMap |>.1
+      exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.1
     · intro oid root v p perms hObj hMap
-      exact ((hBS oid _ hObj).2.2.2.2.1 root rfl).1 v p perms hMap |>.2.1
+      exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.2.1
     · intro oid root v p perms hObj hMap
-      exact ((hBS oid _ hObj).2.2.2.2.1 root rfl).1 v p perms hMap |>.2.2
-    · -- every boot root's table carries the table invariant and has room
-      intro oid root hObj
-      obtain ⟨hLt, hCap⟩ := ((hBS oid _ hObj).2.2.2.2.1 root rfl).2
-      exact ⟨ist.hPerObjectMappings oid root hObj, hLt, hCap⟩
+      exact ((hBS oid _ hObj).2.2.2.2.1 root rfl) v p perms hMap |>.2.2
   -- 8. crossSubsystemInvariant (Z9-D + AE5-C + AF1-B + AM4-A + AK8-A: 10 predicates)
   have hCrossBundle : crossSubsystemInvariant ist.state := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -7192,7 +7171,7 @@ theorem bootFromPlatformChecked_ok_idleSlotsFreshAt (config : PlatformConfig)
     exact hFresh c
   · rw [bootEnableInterruptsOp_objects_eq]
     have hVs := idleSlotsReserved_bootVSpaceRoot config hRes entry hSome
-    rw [installBootVSpaceRoot_objects_ne _ _ _ _ _
+    rw [installBootVSpaceRoot_objects_ne _ _ _ _
       (idleThreadId_toObjId_ne_of_not_isIdleObjId entry.id hVs c).symm]
     exact hFresh c
 
@@ -7539,7 +7518,7 @@ theorem bootFromPlatformChecked_ok_tcb_bootSafeFields (config : PlatformConfig)
       · subst hEq
         rw [installBootVSpaceRoot_objects_lookup] at hObj
         exact absurd hObj (by simp)
-      · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj
+      · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
   have hLook' : (foldObjects config.initialObjects
       (bootInitial config)).state.objects[oid]? =
         some (KernelObject.tcb tcb) := by
@@ -7632,7 +7611,7 @@ theorem bootFromPlatformChecked_ok_tcb_not_idle (config : PlatformConfig)
       · subst hEq
         rw [installBootVSpaceRoot_objects_lookup] at hObj
         exact absurd hObj (by simp)
-      · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj
+      · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
   have hLook' : (foldObjects config.initialObjects
       (bootInitial config)).state.objects[oid]? =
         some (KernelObject.tcb tcb) := by
@@ -8096,9 +8075,9 @@ theorem createBootObject_bootQuiescentFields (ist : IntermediateState) (e : Obje
 /-- **WS-SX SX53.2 part 3**: the boot root's install is a boot install plus
     the global-root field, which is none of the quiescent fields. -/
 theorem installBootVSpaceRoot_bootQuiescentFields (ist : IntermediateState)
-    (id : SeLe4n.ObjId) (vsr : VSpaceRoot) (hM : vsr.mappings.invExt)
+    (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
     (h : bootQuiescentFields ist.state) :
-    bootQuiescentFields (installBootVSpaceRoot ist id vsr hM).state :=
+    bootQuiescentFields (installBootVSpaceRoot ist id vsr).state :=
   h
 
 /-- **WS-BP BP3.5**: enabling interrupts writes the machine state only. -/
@@ -8151,7 +8130,7 @@ theorem bootFromPlatformChecked_ok_bootQuiescentFields (config : PlatformConfig)
   · exact bootEnableInterruptsOp_bootQuiescentFields _
       (bootFromPlatform_bootQuiescentFields config)
   · exact bootEnableInterruptsOp_bootQuiescentFields _
-      (installBootVSpaceRoot_bootQuiescentFields _ _ _ _
+      (installBootVSpaceRoot_bootQuiescentFields _ _ _
         (bootFromPlatform_bootQuiescentFields config))
 
 /-- **WS-BP BP3.5**: a successful checked boot passed its ASID gate and its
@@ -8181,13 +8160,12 @@ theorem bootFromPlatformChecked_ok_vspaceGates (config : PlatformConfig)
 
 /-- **WS-BP BP3.5**: every object a successful checked boot installs is
     boot-shaped — a configured object passed `bootSafeObjectCheck`, and the
-    binding's root passed `bootSafeVSpaceRootCheck`. -/
+    binding's root carries its translations' facts (`hTranslations`). -/
 theorem bootFromPlatformChecked_ok_bootObjectShape (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist) :
     ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
       ist.state.objects[oid]? = some obj → bootObjectShape obj := by
   obtain ⟨_, hSafeChk, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
-  obtain ⟨_, hRootSafe⟩ := bootFromPlatformChecked_ok_vspaceGates config ist h
   have hBase : ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
       (bootFromPlatform config).state.objects[oid]? = some obj → bootObjectShape obj := by
     intro oid obj hObj
@@ -8197,7 +8175,7 @@ theorem bootFromPlatformChecked_ok_bootObjectShape (config : PlatformConfig)
       exact bootSafeObjectCheck_sound _ (List.all_eq_true.mp hSafeChk e hMem)
     · intro vs hEq
       subst hEq
-      exact (bootFromPlatform config).hPerObjectMappings oid vs hObj
+      exact bootFromPlatform_vspaceRoot_vacant config hObj
   intro oid obj hObj
   rcases hShape with ⟨_, rfl⟩ | ⟨entry, hSome, rfl⟩
   · rw [bootEnableInterruptsOp_objects_eq] at hObj
@@ -8207,11 +8185,8 @@ theorem bootFromPlatformChecked_ok_bootObjectShape (config : PlatformConfig)
     · subst hEq
       rw [installBootVSpaceRoot_objects_lookup] at hObj
       cases hObj
-      unfold bootVSpaceRootSafe at hRootSafe
-      rw [hSome] at hRootSafe
-      exact bootSafeVSpaceRoot_bootObjectShape
-        ((SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_iff _).mp hRootSafe)
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj
+      exact bootSafeVSpaceRoot_bootObjectShape entry.hTranslations
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
       exact hBase oid obj hObj
 
 /-- **WS-SX SX5.3**: every address space the checked boot installs holds no
@@ -8232,7 +8207,7 @@ theorem bootFromPlatformChecked_ok_noTables (config : PlatformConfig)
     intro oid vs hObj
     have hSafe := bootFromPlatform_objects_bootSafe config (fun e hMem =>
       bootSafeObjectCheck_sound _ (List.all_eq_true.mp hSafeChk e hMem)) oid _ hObj
-    exact (hSafe.2.2.2.2.1 vs rfl).2.2.2.1
+    exact (hSafe.2.2.2.2.1 vs rfl).2.2.1
   intro oid vs hObj
   rcases hShape with ⟨_, rfl⟩ | ⟨entry, hSome, rfl⟩
   · rw [bootEnableInterruptsOp_objects_eq] at hObj
@@ -8245,7 +8220,7 @@ theorem bootFromPlatformChecked_ok_noTables (config : PlatformConfig)
       unfold bootVSpaceRootSafe at hRootSafe
       rw [hSome] at hRootSafe
       exact SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTables hRootSafe
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
       exact hBase oid vs hObj
 
 /-- **The checked boot builds no page table**: the boot-safety check refuses
@@ -8270,7 +8245,7 @@ theorem bootFromPlatformChecked_ok_noPageTables (config : PlatformConfig)
     · subst hEq
       rw [installBootVSpaceRoot_objects_lookup] at hObj
       cases hObj
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
       exact hBase oid p hObj
 
 /-- **WS-SX SX53.2 part 3, part 8**: the boot shape's ASID half — the table's
@@ -8318,7 +8293,7 @@ private theorem bootFromPlatformChecked_ok_cnode (config : PlatformConfig)
     · subst hEq
       rw [installBootVSpaceRoot_objects_lookup] at hObj
       cases hObj
-    · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj
+    · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
 
 /-- **WS-BP BP3.5**: an untyped a successful checked boot holds is one the
     plain boot installed — the binding's root is not an untyped. -/
@@ -8335,7 +8310,7 @@ private theorem bootFromPlatformChecked_ok_untyped (config : PlatformConfig)
     · subst hEq
       rw [installBootVSpaceRoot_objects_lookup] at hObj
       cases hObj
-    · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj
+    · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
 
 /-- **Every object the plain boot installs is a configured object at its id.** -/
 theorem bootFromPlatform_objects_of_config (config : PlatformConfig) (oid : SeLe4n.ObjId)
@@ -8565,13 +8540,13 @@ private theorem bootFromPlatform_asidBindingsConsistent (config : PlatformConfig
     nothing**: installed at a free id, it is no pool object and displaces none,
     so every lookup reads as before. -/
 theorem installBootVSpaceRoot_asidLookup (ist : IntermediateState) (id : SeLe4n.ObjId)
-    (vsr : VSpaceRoot) (hMappings : vsr.mappings.invExt) (hFree : ist.state.objects[id]? = none) :
-    (installBootVSpaceRoot ist id vsr hMappings).state.asidLookup = ist.state.asidLookup :=
+    (vsr : VSpaceRoot) (hFree : ist.state.objects[id]? = none) :
+    (installBootVSpaceRoot ist id vsr).state.asidLookup = ist.state.asidLookup :=
   SystemState.asidLookup_congr (SystemState.asidPoolView_congr rfl fun o => by
     unfold SystemState.asidPoolAt?
     by_cases h : id = o
     · subst h; rw [installBootVSpaceRoot_objects_lookup, hFree]
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ h])
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ h])
 
 /-- The binding's boot address space's id names no configured object. -/
 private theorem bootFromPlatform_bootRoot_fresh (config : PlatformConfig)
@@ -8603,7 +8578,7 @@ theorem bootFromPlatformChecked_ok_asidLookup (config : PlatformConfig)
       (bootEnableInterruptsOp_objects_eq _)
   · rw [SystemState.asidLookup_of_objects_eq (bootEnableInterruptsOp_asidPools_eq _)
       (bootEnableInterruptsOp_objects_eq _)]
-    exact installBootVSpaceRoot_asidLookup _ _ _ _ (bootFromPlatform_bootRoot_fresh config hSome hDist)
+    exact installBootVSpaceRoot_asidLookup _ _ _ (bootFromPlatform_bootRoot_fresh config hSome hDist)
 
 /-- **WS-BP BP3.5, WS-SX SX53.2 part 8**: a successful checked boot's ASID
     bindings are consistent with its roots — the configured roots and the
@@ -8632,7 +8607,7 @@ theorem bootFromPlatformChecked_ok_asidBindingsConsistent (config : PlatformConf
       have hNe : entry.id ≠ oid := by
         intro e; subst e; rw [hFresh] at hR; cases hR
       refine ⟨root, ?_, hRA⟩
-      rw [bootEnableInterruptsOp_objects_eq, installBootVSpaceRoot_objects_ne _ _ _ _ _ hNe]
+      rw [bootEnableInterruptsOp_objects_eq, installBootVSpaceRoot_objects_ne _ _ _ _ hNe]
       exact hR
     · rw [bootEnableInterruptsOp_objects_eq] at hr
       by_cases hEq : entry.id = oid
@@ -8646,7 +8621,7 @@ theorem bootFromPlatformChecked_ok_asidBindingsConsistent (config : PlatformConf
         refine ⟨fun v => ?_, SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTables hRootSafe⟩
         rw [SeLe4n.GhostMap.getElem?_eq_get?]
         exact entry.hEpochs v
-      · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hr
+      · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hr
         exact h3 oid r hr hV
 
 /-- WS-SX SX53.2 part 4, part 8: **every ASID a successful checked boot binds
@@ -8759,7 +8734,7 @@ theorem bootFromPlatformChecked_ok_capObject_of_config (config : PlatformConfig)
     · subst hEq
       rw [installBootVSpaceRoot_objects_lookup] at hObj
       cases hObj; exact absurd rfl hs
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj; exact hBase hObj
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj; exact hBase hObj
 
 /-- **WS-ZA ZA5.4 part 27**: **every object the checked boot holds that holds a
     notification-binding code is a configured object at its id** — the
@@ -8778,7 +8753,7 @@ theorem bootFromPlatformChecked_ok_boundObject_of_config (config : PlatformConfi
     · subst hEq
       rw [installBootVSpaceRoot_objects_lookup] at hObj
       cases hObj; exact absurd rfl hb
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj; exact hBase hObj
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj; exact hBase hObj
 
 /-- **WS-ZA ZA5.4 part 27**: **the checked boot's notification bindings are
     reciprocal.**  A slot holding a binding code holds a configured object
@@ -8890,7 +8865,7 @@ theorem bootFromPlatformChecked_ok_backLinkedObject_of_config (config : Platform
     · subst hEq
       rw [installBootVSpaceRoot_objects_lookup] at hObj
       cases hObj; exact absurd rfl hb
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hObj; exact hBase hObj
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj; exact hBase hObj
 
 /-- WS-SM SM9.D.5, WS-ZA ZA5.12: **the checked boot records no taint** — every
 object it installs carries clean words: a configured one passed
@@ -9711,7 +9686,7 @@ theorem emptyBoot_freeze_preserves :
 
     For general configs, the bridge requires extending builder operations
     to preserve all 12 components of `proofLayerInvariantBundle` (not just
-    the 4 structural invariants). V4-A extends this to general configs. -/
+    the 3 structural invariants). V4-A extends this to general configs. -/
 theorem bootToRuntime_invariantBridge_empty :
     let ist := bootFromPlatform { initialObjects := [] }
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle ist.state ∧

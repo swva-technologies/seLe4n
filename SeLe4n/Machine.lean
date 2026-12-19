@@ -1056,9 +1056,10 @@ structure MachineState where
   timer : Nat
   /-- X2-D: Physical address width carried in machine state so that kernel
       transitions can enforce platform-specific PA bounds without requiring
-      a separate `MachineConfig` parameter.  Default 52 (ARM64 LPA maximum);
-      real platforms override at boot (e.g., 44 for BCM2712). -/
-  physicalAddressWidth : Nat := 52
+      a separate `MachineConfig` parameter.  Default 48, the widest output
+      address a stage-1 page descriptor holds (bits 12..47); real platforms
+      override at boot (40 for the BCM2712). -/
+  physicalAddressWidth : Nat := 48
   /-- AG3-B: Register width in bits (e.g., 64 for ARM64). -/
   registerWidth : Nat := 64
   /-- AG3-B: Virtual address width in bits (e.g., 48 for ARMv8). -/
@@ -2647,7 +2648,7 @@ structure MachineConfig where
     explicit values via their `PlatformConfig.machineConfig` field.
 
     Matches existing `MachineState` defaults:
-    - `physicalAddressWidth := 52` (ARMv8 max PA width)
+    - `physicalAddressWidth := 48` (a page descriptor's output address width)
     - `registerWidth := 64` (ARM64 default)
     - `virtualAddressWidth := 48` (ARMv8 VA width)
     - `pageSize := 4096` (standard 4K pages)
@@ -2657,7 +2658,7 @@ structure MachineConfig where
 def defaultMachineConfig : MachineConfig where
   registerWidth        := 64
   virtualAddressWidth  := 48
-  physicalAddressWidth := 52
+  physicalAddressWidth := 48
   pageSize             := 4096
   maxASID              := 65536
   memoryMap            := []

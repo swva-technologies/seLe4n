@@ -274,7 +274,7 @@ def rpi5BootAsidPoolId : SeLe4n.ObjId := confinedBootAsidPoolId rpi5LowerWitness
     admits — whose top-level table is the `page`-th page of the binding's
     table-page pool (WS-BP BP7.1, `Platform.Boot.bootRootTablesPlaced`). -/
 def rpi5InitialVSpace (asid : SeLe4n.ASID) (page : Nat) : VSpaceRoot :=
-  { asid := asid, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16
+  { asid := asid
     tableBase := some (rpi5BootTablePage page) }
 
 /-- A normal-memory untyped over `[base, base + size)`, with nothing carved. -/
@@ -415,7 +415,7 @@ private def vspaceEntry (id : SeLe4n.ObjId) (asid : SeLe4n.ASID) (page : Nat) : 
   { id := id, obj := .vspaceRoot (rpi5InitialVSpace asid page)
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
-      cases h; exact SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega) }
+      cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }
 
 private def untypedEntry (id : SeLe4n.ObjId) (ut : UntypedObject) : ObjectEntry :=
   { id := id
@@ -1063,8 +1063,8 @@ theorem rpi5BoundPlatformConfigAt_machineConfig_wellFormed (v : BCM2712Config)
 /-- **WS-BP BP3.3**: the bound physical address width is the BCM2712's 40, on
     every configuration. -/
 theorem rpi5BoundPlatformConfigAt_physicalAddressWidth (v : BCM2712Config) :
-    (rpi5BoundPlatformConfigAt v).machineConfig.physicalAddressWidth ≤ 52 := by
-  show (rpi5MachineConfigForVariant v).physicalAddressWidth ≤ 52
+    (rpi5BoundPlatformConfigAt v).machineConfig.physicalAddressWidth ≤ 48 := by
+  show (rpi5MachineConfigForVariant v).physicalAddressWidth ≤ 48
   rw [rpi5MachineConfigForVariant_physicalAddressWidth]
   decide
 
@@ -1112,8 +1112,7 @@ theorem rpi5BoundPlatformConfigAt_checked (v : BCM2712Config) (hv : v.Admissible
     bootFromPlatformChecked (rpi5BoundPlatformConfigAt v) =
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot (bootFromPlatform (rpi5BoundPlatformConfigAt v))
-          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root
-          rpi5BootVSpaceRootEntry.hMappings)) :=
+          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root)) :=
   bootFromPlatformChecked_admits_bootVSpace _ (rpi5BoundPlatformConfigAt_wellFormed v hv)
     (rpi5BoundPlatformConfigAt_bootSafe v hv) (rpi5BoundPlatformConfigAt_asidsDistinct v hv)
     (rpi5BoundPlatformConfigAt_machineConfig_wellFormed v hv)
@@ -1135,8 +1134,7 @@ def rpi5DeploymentIdleStateAt (v : BCM2712Config) : IntermediateState :=
   (PlatformBinding.declaredCores (platform := RPi5Platform)).foldl storeIdleThread
     (bootEnableInterruptsOp
       (installBootVSpaceRoot (bootFromPlatform (rpi5BoundPlatformConfigAt v))
-        rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root
-        rpi5BootVSpaceRootEntry.hMappings))
+        rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root))
 
 /-- **WS-BP BP7.11**: the started stage on variant `v`: the idle stage with both
     initial threads started. -/
@@ -1317,7 +1315,7 @@ theorem rpi5DeploymentBootStateAt_notificationLabelsCoherent (v : BCM2712Config)
     SeLe4n.Kernel.notificationLabelsCoherent (rpi5DeploymentBootStateAt v).state ctx = true :=
   notificationLabelsCoherent_of_inertObjects
     (rpi5DeploymentBootStateAt v).hAllTables.objects.1
-    (bootPipeline_notificationInertObjects _ _ _ _ _ _ _
+    (bootPipeline_notificationInertObjects _ _ _ _ _ _
       (rpi5InitialObjectsFor_notificationInert v)) ctx
 
 /-- **WS-BP BP7.11 — the payoff**: on the state the hardware boot installs,

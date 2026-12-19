@@ -94,7 +94,9 @@ theorem retireFinalObject_preserves_liveMappingsRecorded (ec : Concurrency.CoreI
     SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hL.2.2.1 hRoot hPtF,
     SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hL.2.2.2 hPtB⟩
   obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r' v p perms e (hRoot rid r' hR)
-    (retireFinalObject_asidLookup_sub ec target recorder st hInv _ _ hB) hM
+    (retireFinalObject_asidLookup_sub ec target recorder st hInv _ _ hB)
+    (SeLe4n.Kernel.Architecture.leafTranslationAt?_of_fall
+      (SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid) hM)
     (SeLe4n.Kernel.Architecture.leafEntryLive_of_fall
       (SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid) hE)
   refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, hq, hmap⟩
@@ -208,7 +210,7 @@ theorem threadSlotCopied_preserves_liveMappingsRecorded {st : SystemState}
         data hp))
     (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC
       (fun _ _ hp => hBack hp (fun _ h => by cases h) (fun _ h => by cases h))) hL
-  · exact ⟨r', hRoot rid r' hR, rfl, fun _ _ h => h,
+  · exact ⟨r', hRoot rid r' hR, rfl,
       SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
   · refine ⟨r, cap, ?_, rfl, rfl⟩
     rw [threadSlotCopied_slotCapAt hObjInv hT hs, if_neg]

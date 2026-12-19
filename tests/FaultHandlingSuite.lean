@@ -330,7 +330,7 @@ private def stFault : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject cnRoot (.cnode rootCnode)
       |>.withObject epHandler (.endpoint {})
-      |>.withObject vsRoot (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject vsRoot (.vspaceRoot { asid := ⟨1⟩ })
       |>.withObject faulter.toObjId (.tcb (mkTcb 1121 40 none (some handlerCPtr)))
       |>.withObject handler.toObjId (.tcb (mkTcb 1122 50 (some c1) none))
       |>.withObject orphan.toObjId (.tcb (mkTcb 1123 40 (some c2) none))
@@ -1329,7 +1329,7 @@ private def setSpaceState (st : SystemState) (slot2 : Option Capability) (fh : N
     | none => base.remove (SeLe4n.Slot.ofNat 2)
   let objs := st.objects.insert cnRoot (.cnode cn)
   let objs := objs.insert orphanOldCn (.cnode (CNode.ofList 2 []))
-  let objs := objs.insert orphanOldVs (.vspaceRoot { asid := ⟨2⟩, mappings := {} })
+  let objs := objs.insert orphanOldVs (.vspaceRoot { asid := ⟨2⟩ })
   let objs := match st.getTcb? orphan with
     | some t => objs.insert orphan.toObjId
         (.tcb { t with spaceCells := (TCB.spaceCellsOf orphanOldCn orphanOldVs).set 3 none })
@@ -2660,7 +2660,7 @@ private def stBoundSignal : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject cnRoot (.cnode rootCnode)
       |>.withObject epHandler (.endpoint {})
-      |>.withObject vsRoot (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject vsRoot (.vspaceRoot { asid := ⟨1⟩ })
       |>.withObject ntfnBound (.notification
           { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNat 0x55,
             boundTCBCode := SeLe4n.ThreadId.linkCode (some faulter) })

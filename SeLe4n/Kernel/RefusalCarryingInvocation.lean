@@ -1093,19 +1093,14 @@ refusal is read where it is, never rebuilt. -/
               -- every refusal read before any write, in seL4's order
               -- (`vspaceMapOrRemapFromFrameCap_of_remapRefused`); admitted, the
               -- unmap in place, then the map in place on the state it leaves
-              -- (`vspaceMapOrRemapFromFrameCap_of_remapAdmitted`); a root
-              -- table holding the address in more than one slot is refused,
-              -- as the specification refuses it
-              -- (`vspaceMapOrRemapFromFrameCap_of_remapNotInPlace`).
+              -- (`vspaceMapOrRemapFromFrameCap_of_remapAdmitted`).
               if capabilityMappingLive st frameCap then
                 match vspaceRemapRefusal st args frameCap frame with
                 | .error e => .error (e, st)
                 | .ok () =>
-                  if vspaceRemapInPlaceAt st args rootId then
-                    .ok ((), vspaceMapPerformAt executingCore args.asid args.vaddr frame.base
-                      args.perms rootId (frameCapObjId frameCap) frameCnode frameSlot
-                      (vspaceUnmapPerformAt executingCore args.asid args.vaddr rootId st))
-                  else .error (.illegalState, st)
+                  .ok ((), vspaceMapPerformAt executingCore args.asid args.vaddr frame.base
+                    args.perms rootId (frameCapObjId frameCap) frameCnode frameSlot
+                    (vspaceUnmapPerformAt executingCore args.asid args.vaddr rootId st))
               else
                 -- A fresh mapping: the frame's own refusals first, read before
                 -- any write and answered on the state the call was made in
@@ -2049,17 +2044,11 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
               | ok u =>
                 cases u
                 dsimp only
-                split
-                · next hIn =>
-                  simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
-                    vspaceMapOrRemapFromFrameCap_of_remapAdmitted tid executingCore args st
-                      frameSlot frameCap frame rootId hRs hLive hRf hIn]
-                · next hIn =>
-                  obtain ⟨_, _, _, _, _, _, r, hRA⟩ := resolvePageMapOperands_ok hO
-                  simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
-                    vspaceMapOrRemapFromFrameCap_of_remapNotInPlace tid executingCore args st
-                      frameSlot frameCap frame rootId r hRs hLive hRf hRA
-                      (by simpa using hIn)]
+                obtain ⟨_, _, _, _, _, _, r, hRA⟩ := resolvePageMapOperands_ok hO
+                simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
+                  vspaceMapOrRemapFromFrameCap_of_remapAdmitted tid executingCore args st
+                    frameSlot frameCap frame rootId hRs hLive hRf
+                    (vspaceUnmapAdmittedAt_of_remap hRA hLive hRf)]
             · next hLive =>
               have hLive' : capabilityMappingLive st frameCap = false := by simpa using hLive
               cases hFA : frameMappingAdmissible frameCap frame args.perms with

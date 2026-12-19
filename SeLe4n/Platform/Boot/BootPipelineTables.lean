@@ -107,24 +107,22 @@ theorem bootFromPlatform_tablesAbsent (config : PlatformConfig)
   · obtain ⟨-, -, -, hc⟩ := hE id _ ht
     cases hc
   · obtain ⟨e, -, hO, hc⟩ := hE id _ hr
-    obtain ⟨-, -, hSize, hT, -, hTop⟩ :=
+    obtain ⟨-, -, hT, hTop⟩ :=
       (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRootCheck_iff r).1 hc
-    refine ⟨hT, fun _ => ⟨fun v => ?_, hTop⟩⟩
-    rw [RHTable_getElem?_eq_get?]
-    exact RHTable.get?_none_of_size_zero r.mappings (e.hMappings r hO) hSize v
+    exact ⟨hT, fun _ => ⟨fun v => e.hMappings r hO v, hTop⟩⟩
 
 /-- The kernel's root holds no slot and no table page, and the install stores
 it alone. -/
 theorem installBootVSpaceRoot_tablesAbsent (ist : IntermediateState) (id : SeLe4n.ObjId)
-    (vsr : VSpaceRoot) (hM : vsr.mappings.invExt) (hT : vsr.tables = []) (hB : vsr.tableBase = none)
-    (h : tablesAbsent ist.state) : tablesAbsent (installBootVSpaceRoot ist id vsr hM).state := by
+    (vsr : VSpaceRoot) (hT : vsr.tables = []) (hB : vsr.tableBase = none)
+    (h : tablesAbsent ist.state) : tablesAbsent (installBootVSpaceRoot ist id vsr).state := by
   refine tablesAbsent_of_objects h fun k o hk => ?_
   by_cases hEq : id = k
   · subst hEq
     rw [installBootVSpaceRoot_objects_lookup] at hk
     cases hk
     exact .inr ⟨fun _ e => (by cases e), fun r e => by cases e; exact ⟨hT, hB⟩⟩
-  · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hk
+  · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hk
     exact .inl hk
 
 /-- The idle threads are threads. -/
@@ -191,7 +189,7 @@ theorem bootFromPlatformChecked_tablesAbsent (config : PlatformConfig) (ist : In
       rw [bootEnableInterruptsOp_objects_eq] at hk; exact .inl hk
   · unfold bootVSpaceRootSafe at hRoot
     rw [hE] at hRoot
-    have hI := installBootVSpaceRoot_tablesAbsent _ entry.id entry.root entry.hMappings
+    have hI := installBootVSpaceRoot_tablesAbsent _ entry.id entry.root
       (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTables hRoot)
       (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_noTablePage hRoot) hB
     exact tablesAbsent_of_objects hI fun k o hk => by

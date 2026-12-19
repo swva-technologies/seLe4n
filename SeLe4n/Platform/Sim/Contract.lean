@@ -52,7 +52,6 @@ namespace SeLe4n.Platform.Sim
 
 open SeLe4n
 open SeLe4n.Kernel.Architecture
-open SeLe4n.Kernel.RobinHood
 open SeLe4n.Model
 
 -- ============================================================================
@@ -77,9 +76,9 @@ private def simBootPerms : PagePermissions :=
 
 /-- **WS-RC R3**: Simulation boot VSpaceRoot — a minimal VSpaceRoot at
     ASID 0 with a single read-only identity mapping at virtual /
-    physical address `0x1000`.  Satisfies the five
-    `bootSafeVSpaceRoot` conjuncts (asid bounded, W^X compliant,
-    non-empty mappings, paddr < 2^40, vaddr canonical < 2^48) but
+    physical address `0x1000`.  Satisfies `bootSafeVSpaceRoot` (asid
+    bounded, no table) and a boot root's translation facts (W^X
+    compliant, non-empty, paddr < 2^40, vaddr canonical) but
     does not exercise any hardware-specific MMIO regions because the
     simulation harness runs entirely in software.
 
@@ -89,44 +88,17 @@ private def simBootPerms : PagePermissions :=
     end-to-end parity for the trace harness without depending on
     BCM2712 device addresses. -/
 def simBootVSpaceRoot : VSpaceRoot :=
-  { asid := ASID.ofNat 0
-    mappings := (RHTable.empty 16 : RHTable VAddr (PAddr × PagePermissions)).insert
-      (VAddr.ofNat 0x1000) (PAddr.ofNat 0x1000, simBootPerms) }
+  SeLe4n.Platform.RPi5.VSpaceBoot.emptyBootRoot
+    |> (SeLe4n.Platform.RPi5.VSpaceBoot.insertIdentity · (PAddr.ofNat 0x1000) simBootPerms)
 
 /-- **WS-RC R3**: The simulation boot VSpaceRoot is in ASID 0. -/
 theorem simBootVSpaceRoot_asid : simBootVSpaceRoot.asid = ASID.ofNat 0 := rfl
 
-/-- **WS-RC R3 / third-audit hardening**: The simulation boot root
-    passes the boot-safety predicate.  Discharged by `decide` on the
-    five-element fold over the single-mapping table. -/
+/-- **WS-RC R3**: The simulation boot root passes the boot-safety predicate:
+    ASID 0, no table, no table page. -/
 theorem simBootVSpaceRoot_bootSafe :
-    SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRoot simBootVSpaceRoot := by
-  unfold SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRoot
-    SeLe4n.Platform.RPi5.VSpaceBoot.VSpaceRootWellFormed
-    SeLe4n.Platform.RPi5.VSpaceBoot.VSpaceRootWxCompliant
-    SeLe4n.Platform.RPi5.VSpaceBoot.VSpaceRootPaddrBounded
-    SeLe4n.Platform.RPi5.VSpaceBoot.VSpaceRootVaddrCanonical
-    SeLe4n.Platform.RPi5.VSpaceBoot.VSpaceRootTableRoom
-    SeLe4n.Platform.RPi5.VSpaceBoot.VSpaceRootNoTables
-    SeLe4n.Platform.RPi5.VSpaceBoot.VSpaceRootNoTablePage
-    simBootVSpaceRoot simBootPerms
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · -- asid = 0 ≤ asidPoolCount * asidPoolSize
-    exact Nat.zero_le _
-  · -- W^X compliance over the single mapping
-    decide
-  · -- non-empty mappings
-    decide
-  · -- paddr < 2^40 (`bootRootPaddrBound`)
-    decide
-  · -- vaddr canonical (0x1000 < 2^48)
-    decide
-  · -- one entry in sixteen slots
-    decide
-  · -- no intermediate table
-    rfl
-  · -- no table page
-    rfl
+    SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRoot simBootVSpaceRoot :=
+  ⟨Nat.zero_le _, rfl, rfl⟩
 
 /-- **WS-RC R3**: The simulation boot root passes the runtime-decidable
     boot-safety check (Bool form). -/
@@ -135,20 +107,30 @@ theorem simBootVSpaceRoot_bootSafeCheck :
   (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck_iff _).mpr
     simBootVSpaceRoot_bootSafe
 
-/-- **WS-RC R3**: The simulation boot root's `mappings` table satisfies
-    `invExt`.  Single insertion preserves `invExt` from the empty
-    base. -/
-theorem simBootVSpaceRoot_mappings_invExt :
-    simBootVSpaceRoot.mappings.invExt := by
-  unfold simBootVSpaceRoot
-  exact RHTable.insert_preserves_invExt _ _ _ (RHTable.empty_invExt 16 (by omega))
+/-- **WS-RC R3 / third-audit hardening**: the simulation boot root's one
+    translation is a boot root's (`Platform.bootRootTranslationsSafe`):
+    read-only and non-executable, at `0x1000` on both sides. -/
+theorem simBootVSpaceRoot_translationsSafe :
+    SeLe4n.Platform.bootRootTranslationsSafe simBootVSpaceRoot := by
+  refine ⟨⟨VAddr.ofNat 0x1000, ?_⟩, ?_⟩
+  · simp only [simBootVSpaceRoot, SeLe4n.Platform.RPi5.VSpaceBoot.insertIdentity,
+      VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert]
+    rw [if_pos (by decide)]; rfl
+  · intro v p perms h
+    simp only [simBootVSpaceRoot, SeLe4n.Platform.RPi5.VSpaceBoot.insertIdentity,
+      VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert,
+      SeLe4n.Platform.RPi5.VSpaceBoot.emptyBootRoot_mappingsVacant v] at h
+    repeat' split at h
+    all_goals first
+      | (rename_i hv; cases h; subst hv; exact ⟨by decide, by decide, by decide, by decide⟩)
+      | (cases h)
 
 /-- **WS-RC R3**: The simulation `BootVSpaceRootEntry`. -/
 def simBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   id := simBootVSpaceRootObjId
   root := simBootVSpaceRoot
-  hMappings := simBootVSpaceRoot_mappings_invExt
-  hEpochs := fun v => by simp [simBootVSpaceRoot, VSpaceRoot.mappingEpochs]
+  hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.emptyBootRoot_epochsVacant
+  hTranslations := simBootVSpaceRoot_translationsSafe
 
 /-- Marker type for the simulation platform. -/
 structure SimPlatform where
@@ -157,18 +139,19 @@ structure SimPlatform where
 /-- Simulation machine configuration: idealized 64-bit ARM64 parameters.
     U8-A/U-L16: Memory map uses the shared `simSubstantiveMemoryMap` definition
     from `RuntimeContract.lean` to eliminate duplication.
-    AJ-L11: `physicalAddressWidth := 52` intentionally diverges from RPi5's
+    AJ-L11: `physicalAddressWidth := 48` intentionally diverges from RPi5's
     40-bit PA width (`rpi5MachineConfig.physicalAddressWidth`, the Cortex-A76's
     `PARange`; 44 until the v0.36.2 audit). The simulation platform uses the
-    maximum ARMv8-A PA width to avoid false negatives in address validation
-    tests. RPi5-specific PA bounds checking reads the RPi5 binding's
+    widest physical address a 4 KiB-granule stage-1 page descriptor carries
+    (output address bits 12..47; the boot refuses a wider machine) to avoid
+    false negatives in address validation tests. RPi5-specific PA bounds checking reads the RPi5 binding's
     `rpi5MachineConfig.physicalAddressWidth` (40 bits) via the RPi5 platform
     contract. -/
 def simMachineConfig : SeLe4n.MachineConfig :=
   {
     registerWidth := 64
     virtualAddressWidth := 48
-    physicalAddressWidth := 52
+    physicalAddressWidth := 48
     pageSize := 4096
     maxASID := 65536
     memoryMap := simSubstantiveMemoryMap

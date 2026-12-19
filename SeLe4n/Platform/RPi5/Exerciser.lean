@@ -246,8 +246,7 @@ theorem rpi5ExerciserMeasured_checked :
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot
           (bootFromPlatform (rpi5ExerciserBoundPlatformConfigAt rpi5ExerciserMeasuredVariant))
-          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root
-          rpi5BootVSpaceRootEntry.hMappings)) :=
+          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root)) :=
   bootFromPlatformChecked_admits_bootVSpace _ rpi5ExerciserMeasured_wellFormed
     rpi5ExerciserMeasured_bootSafe rpi5ExerciserMeasured_asidsDistinct
     (rpi5MachineConfigForVariant_wellFormed _ rpi5ExerciserMeasuredVariant_admissible)

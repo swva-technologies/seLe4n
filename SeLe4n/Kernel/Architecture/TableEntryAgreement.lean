@@ -298,28 +298,69 @@ theorem tableLinkEntriesAgree_of_frame {st st' : SystemState} (h : tableLinkEntr
 
 /-! ## The leaf entries: what they read -/
 
-/-- The page number of the page at page number `k` is `k`. -/
-theorem leafEntryIndex_leafPageVAddr (k : Nat) : leafEntryIndex (leafPageVAddr k) = k :=
-  Nat.shiftLeft_shiftRight k 12
+/-- The page number of the page at a page number `k` an address holds is `k`. -/
+theorem leafEntryIndex_leafPageVAddr (k : Nat) (hk : k < 2 ^ 52) :
+    leafEntryIndex (leafPageVAddr k) = k := by
+  unfold leafEntryIndex leafPageVAddr
+  rw [SeLe4n.VAddr.toNat_ofNat _ (by rw [Nat.shiftLeft_eq]; omega)]
+  exact Nat.shiftLeft_shiftRight k 12
+
+/-- An address's page number is below `2 ^ 52`. -/
+theorem leafEntryIndex_lt (v : SeLe4n.VAddr) : leafEntryIndex v < 2 ^ 52 := by
+  have := v.val_lt
+  unfold leafEntryIndex
+  rw [Nat.shiftRight_eq_div_pow]
+  show v.val / 2 ^ 12 < 2 ^ 52
+  omega
+
+/-- An address's level-3 index is below `2 ^ 43`. -/
+theorem indexOf_three_lt (v : SeLe4n.VAddr) : PageTableSlot.indexOf 3 v < 2 ^ 43 := by
+  have := v.val_lt
+  unfold PageTableSlot.indexOf PageTableSlot.shift
+  rw [Nat.shiftRight_eq_div_pow]
+  show v.val / 2 ^ 21 < 2 ^ 43
+  omega
+
+/-- Every slot of a tree is below a level-3 index's bound: a level-1 index is
+one of 512, and each level below takes nine bits more. -/
+theorem slotsTree_index_lt {root : VSpaceRoot} (hT : root.slotsTree) {s : PageTableSlot}
+    (hs : s ∈ root.tables) : s.index < 2 ^ 27 := by
+  obtain ⟨h1, h3, hl1⟩ := hT.2.2 s hs
+  by_cases e1 : s.level = 1
+  · have := hl1 e1; omega
+  obtain ⟨p, hp, hpl, hpi⟩ := hT.2.1 s hs (by omega)
+  by_cases e2 : s.level = 2
+  · have := (hT.2.2 p hp).2.2 (by omega)
+    rw [hpi, Nat.shiftRight_eq_div_pow] at this
+    omega
+  obtain ⟨q, hq, hql, hqi⟩ := hT.2.1 p hp (by omega)
+  have := (hT.2.2 q hq).2.2 (by omega)
+  rw [hqi, hpi, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow] at this
+  omega
 
 /-- A page-aligned address is the page at its page number. -/
 theorem leafPageVAddr_leafEntryIndex {v : SeLe4n.VAddr} (h : v.toNat % SeLe4n.pageBytes = 0) :
     leafPageVAddr (leafEntryIndex v) = v := by
+  have hv := v.val_lt
+  have hlt : (v.toNat >>> 12) <<< 12 < 2 ^ 64 := by
+    rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+    have : v.toNat = v.val := rfl
+    omega
   apply SeLe4n.VAddr.ext
-  show (v.toNat >>> 12) <<< 12 = v.toNat
-  rw [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+  show (SeLe4n.VAddr.ofNat ((v.toNat >>> 12) <<< 12)).toNat = v.toNat
+  rw [SeLe4n.VAddr.toNat_ofNat _ hlt, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
   unfold SeLe4n.pageBytes at h
   omega
 
 /-- **The page at the leaf entry `j` of the slot at index `i` is a page-aligned
 address `v` exactly when `v`'s page number is `i` followed by `j`.** -/
 theorem leafPageVAddr_eq_iff {v : SeLe4n.VAddr} (hv : v.toNat % SeLe4n.pageBytes = 0)
-    {i j : Nat} (hj : j < 512) :
+    {i j : Nat} (hi : i < 2 ^ 43) (hj : j < 512) :
     leafPageVAddr (i * 512 + j) = v ↔ leafEntryIndex v >>> 9 = i ∧ leafEntryIndex v % 512 = j := by
   constructor
   · intro h
     have := congrArg leafEntryIndex h
-    rw [leafEntryIndex_leafPageVAddr] at this
+    rw [leafEntryIndex_leafPageVAddr _ (by omega)] at this
     rw [← this, mul_add_shiftRight9 _ _ hj]
     exact ⟨rfl, by omega⟩
   · rintro ⟨h1, h2⟩
@@ -637,7 +678,8 @@ theorem slotEntryWords_withTableSlot {st : SystemState} {root : VSpaceRoot} {l i
 /-- A level-1 index of a canonical address is a top-level entry's. -/
 theorem indexOf_one_lt {v : SeLe4n.VAddr} (h : v.isCanonical = true) :
     PageTableSlot.indexOf 1 v < 512 := by
-  simp only [SeLe4n.VAddr.isCanonical, SeLe4n.VAddr.canonicalBound, decide_eq_true_eq] at h
+  rw [SeLe4n.VAddr.isCanonical_eq] at h
+  simp only [SeLe4n.VAddr.canonicalBound, decide_eq_true_eq] at h
   unfold PageTableSlot.indexOf PageTableSlot.shift
   rw [Nat.shiftRight_eq_div_pow]
   show v.val / 2 ^ 39 < 512
@@ -855,8 +897,10 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
 /-! ## The table install: the leaves -/
 
 /-- The level-3 index of the page at page number `k` is `k`'s upper bits. -/
-theorem indexOf_three_leafPageVAddr (k : Nat) :
+theorem indexOf_three_leafPageVAddr (k : Nat) (hk : k < 2 ^ 52) :
     PageTableSlot.indexOf 3 (leafPageVAddr k) = k >>> 9 := by
+  unfold PageTableSlot.indexOf leafPageVAddr
+  rw [SeLe4n.VAddr.toNat_ofNat _ (by rw [Nat.shiftLeft_eq]; omega)]
   show (k <<< 12) >>> (12 + 9) = k >>> 9
   rw [Nat.shiftRight_add, Nat.shiftLeft_shiftRight]
 
@@ -882,6 +926,7 @@ theorem leafEntriesAgree_install {st st' : SystemState} {tableId rootId : SeLe4n
     (hCov : mappingsCovered st) (hLeaf : leafEntriesAgree st)
     (hR : st.objects[rootId]? = some (.vspaceRoot root))
     (hZero : ∀ j, table.entries.entryIs j 0 0) (hMiss : root.slotAt? l idx = none)
+    (hIdx : l = 3 → idx < 2 ^ 43)
     (hRt : st'.objects[rootId]? = some (.vspaceRoot R0))
     (hR0 : R0.tables = (root.withTableSlot l idx tableId).tables)
     (hRB : R0.tableBase = root.tableBase) (hRM : R0.mappings = root.mappings)
@@ -917,8 +962,9 @@ theorem leafEntriesAgree_install {st st' : SystemState} {tableId rootId : SeLe4n
           rw [hRM] at hm
           have hW := hCov rid root hR (hRB ▸ hB) _ e hm
           obtain ⟨s, hs, hsl, hsi⟩ := (walkComplete_iff root _).1 hW 3 (by decide)
-          rw [indexOf_three_leafPageVAddr, mul_add_shiftRight9 _ _ hj] at hsi
           have hl3 : l = 3 := hl
+          have := hIdx hl3
+          rw [indexOf_three_leafPageVAddr _ (by omega), mul_add_shiftRight9 _ _ hj] at hsi
           rw [hl3] at hMiss
           have := (slotAt?_isSome_iff root 3 idx).2 ⟨s, hs, hsl, hsi⟩
           rw [hMiss] at this; cases this
@@ -946,13 +992,15 @@ theorem pageTableMap_preserves_leafEntriesAgree {tableId rootId : SeLe4n.ObjId}
     exact ⟨hRefs.not_named hT hClear hx hs, fun e => by rw [e, hR] at hpt; cases hpt⟩
   have hTE : (table.installedAt rootId level (PageTableSlot.indexOf level vaddr)).entries =
       table.entries := rfl
+  have hIdx : level = 3 → PageTableSlot.indexOf level vaddr < 2 ^ 43 := by
+    intro h3; subst h3; exact indexOf_three_lt vaddr
   rcases hCase with ⟨-, hRt, hOther⟩ | ⟨-, p, hpm, hpl, -, -, -, -, P0, -, hP', hRt, hOther⟩
-  · refine leafEntriesAgree_install hCov hLeaf hR hZero hMiss hRt
+  · refine leafEntriesAgree_install hCov hLeaf hR hZero hMiss hIdx hRt
       (by rw [tables_withTopEntry]) (by cases root; rfl) (by cases root; rfl) (by cases root; rfl) hT' hTE (fun x X hx hX => ?_) (fun x X s hx hs _ => ?_)
     · have hxT : x ≠ tableId := fun e => by rw [e, hT'] at hX; cases hX
       rw [← hOther x hx hxT]; exact hX
     · exact hOther _ (hNamed x X s hx hs).2 (hNamed x X s hx hs).1
-  · refine leafEntriesAgree_install hCov hLeaf hR hZero hMiss hRt rfl rfl rfl rfl hT' hTE
+  · refine leafEntriesAgree_install hCov hLeaf hR hZero hMiss hIdx hRt rfl rfl rfl rfl hT' hTE
       (fun x X hx hX => ?_) (fun x X s hx hs hl => ?_)
     · have hxT : x ≠ tableId := fun e => by rw [e, hT'] at hX; cases hX
       have hxP : x ≠ p.table := fun e => by rw [e, hP'] at hX; cases hX
@@ -1538,7 +1586,8 @@ theorem addressBeneath_leaf_kept {root : VSpaceRoot} (hT : root.slotsTree)
     {j : Nat} (hj : j < 512) :
     addressBeneath inst.level inst.index (leafPageVAddr (s.index * 512 + j)) = false := by
   have h3 : PageTableSlot.indexOf 3 (leafPageVAddr (s.index * 512 + j)) = s.index := by
-    rw [indexOf_three_leafPageVAddr, mul_add_shiftRight9 _ _ hj]
+    have := slotsTree_index_lt hT hs
+    rw [indexOf_three_leafPageVAddr _ (by omega), mul_add_shiftRight9 _ _ hj]
   unfold addressBeneath
   cases hb : (PageTableSlot.indexOf inst.level (leafPageVAddr (s.index * 512 + j)) == inst.index)
   · rfl
@@ -1565,7 +1614,7 @@ all, keeps the root's leaves agreeing** where every table its kept leaf slots
 name is as it was. -/
 theorem leavesAgree_withoutSubtree {st st' : SystemState} {root R0 : VSpaceRoot}
     {inst : PageTableInstall} {t : SeLe4n.ObjId} (hA : root.entriesAgree st)
-    (hL : root.leavesAgree st) (hK : root.mappings.invExtK)
+    (hL : root.leavesAgree st)
     (hHeld : root.tableBase.isSome = true → (inst.slotFor t ∈ root.tables ∨
       ∀ s ∈ root.tables, ¬ (s.level = inst.level ∧ s.index = inst.index)) ∧
       1 ≤ inst.level ∧ inst.level ≤ 3)
@@ -1585,15 +1634,15 @@ theorem leavesAgree_withoutSubtree {st st' : SystemState} {root R0 : VSpaceRoot}
   · rcases hRM with ⟨hM, hE⟩ | ⟨hM, hE⟩ <;> rw [VSpaceRoot.keepsOrErasesAt, hM, hE]
     · exact .inl ⟨rfl, rfl⟩
     · cases hv : addressBeneath inst.level inst.index v
-      · exact .inl ⟨withoutSubtree_mappings_of_not hK hv, withoutSubtree_mappingEpochs_of_not hv⟩
-      · exact .inr ⟨withoutSubtree_mappings_beneath hK hv, withoutSubtree_mappingEpochs_beneath hv⟩
+      · exact .inl ⟨withoutSubtree_mappings_of_not hv, withoutSubtree_mappingEpochs_of_not hv⟩
+      · exact .inr ⟨withoutSubtree_mappings_beneath hv, withoutSubtree_mappingEpochs_beneath hv⟩
   · have hs' : s ∈ (root.withoutSubtree inst t).tables := hRtab ▸ hs
     obtain ⟨hs0, hsn, hsc⟩ := mem_withoutSubtree_ne hs'
     refine ⟨hs0, fun u hu => by rw [← hKeep hB0 s hs hl]; exact hu, fun j hj => ?_⟩
     rcases hRM with ⟨hM, hE⟩ | ⟨hM, hE⟩ <;> rw [hM, hE]
     · exact ⟨rfl, rfl⟩
     have hN := addressBeneath_leaf_kept hTree hPos ⟨hl1, hl3⟩ hs0 hsn hsc hl hj
-    exact ⟨withoutSubtree_mappings_of_not hK hN, withoutSubtree_mappingEpochs_of_not hN⟩
+    exact ⟨withoutSubtree_mappings_of_not hN, withoutSubtree_mappingEpochs_of_not hN⟩
 
 /-- **The table removal keeps the leaf agreement**: a live removal takes the
 table, the slots beneath it and every translation beneath it out of the root
@@ -1604,8 +1653,6 @@ address space names. -/
 theorem pageTableUnmap_preserves_leafEntriesAgree {tableId : SeLe4n.ObjId}
     {st st' : SystemState} (hObjInv : st.objects.invExt) (hRefs : tableRefsRecorded st)
     (hLink : tableLinkEntriesAgree st)
-    (hWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExtK)
     (hLeaf : leafEntriesAgree st) (h : pageTableUnmap tableId st = .ok ((), st')) :
     leafEntriesAgree st' := by
   cases hT : st.getPageTable? tableId with
@@ -1684,7 +1731,7 @@ theorem pageTableUnmap_preserves_leafEntriesAgree {tableId : SeLe4n.ObjId}
   by_cases hr1 : rid = inst.root
   · subst hr1
     rw [hRt] at hr; cases hr
-    refine leavesAgree_withoutSubtree (hLink.1 _ root hRo) (hLeaf _ root hRo) (hWF _ root hRo)
+    refine leavesAgree_withoutSubtree (hLink.1 _ root hRo) (hLeaf _ root hRo)
       (fun hB => ?_) hRtab hRB (.inr ⟨hRM, hRE⟩) (fun hB s hs hl => ?_)
     · have hTree := (hLink.1 _ root hRo hB).1
       obtain ⟨h1, h3, -⟩ := hTree.2.2 _ hInstMem
@@ -1710,12 +1757,10 @@ theorem pageTableUnmap_preserves_leafEntriesAgree {tableId : SeLe4n.ObjId}
 (`pageTableUnmap_preserves_leafEntriesAgree`). -/
 theorem pageTableUnmap_preserves_tableEntriesAgree {tableId : SeLe4n.ObjId}
     {st st' : SystemState} (hObjInv : st.objects.invExt) (hRefs : tableRefsRecorded st)
-    (hWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExtK)
     (hInv : tableEntriesAgree st) (h : pageTableUnmap tableId st = .ok ((), st')) :
     tableEntriesAgree st' :=
   ⟨pageTableUnmap_preserves_tableLinkEntriesAgree hObjInv hRefs hInv.1 h,
-    pageTableUnmap_preserves_leafEntriesAgree hObjInv hRefs hInv.1 hWF hInv.2 h⟩
+    pageTableUnmap_preserves_leafEntriesAgree hObjInv hRefs hInv.1 hInv.2 h⟩
 
 /-! ## A leaf entry's write -/
 
@@ -1804,7 +1849,9 @@ theorem leafEntriesAgree_storeRootThenLeaf {rootId : SeLe4n.ObjId} {r r' : VSpac
     (hT : r'.tables = r.tables) (hB : r'.tableBase = r.tableBase)
     (hOther : ∀ w, w ≠ v → r'.mappings[w]? = r.mappings[w]? ∧
       r'.mappingEpochs[w]? = r.mappingEpochs[w]?)
-    (hD : mappingDescriptorWord r' v = d)
+    (hD : r.tableBase.isSome = true →
+      (∃ p ∈ r.tables, p.level = 3 ∧ p.index = leafEntryIndex v >>> 9) →
+      mappingDescriptorWord r' v = d)
     (hAl : r.tableBase.isSome = true → v.toNat % SeLe4n.pageBytes = 0 ∧
       (∀ (w : SeLe4n.VAddr) (e : SeLe4n.PAddr × PagePermissions),
         r'.mappings[w]? = some e → w.toNat % SeLe4n.pageBytes = 0) ∧
@@ -1822,11 +1869,12 @@ theorem leafEntriesAgree_storeRootThenLeaf {rootId : SeLe4n.ObjId} {r r' : VSpac
     obtain ⟨pt, hpt, -⟩ := hRefs x X s hx hs
     rw [e, hR] at hpt; cases hpt
   -- a key of a leaf slot is `v` only at `v`'s own position
-  have hKey : r.tableBase.isSome = true → ∀ (s : PageTableSlot) (j : Nat), j < 512 →
+  have hKey : r.tableBase.isSome = true → ∀ s ∈ r.tables, ∀ (j : Nat), j < 512 →
       leafPageVAddr (s.index * 512 + j) = v →
       s.index = leafEntryIndex v >>> 9 ∧ j = leafEntryIndex v % 512 := by
-    intro hb s j hj e
-    obtain ⟨h1, h2⟩ := (leafPageVAddr_eq_iff (hAl hb).1 hj).1 e
+    intro hb s hs j hj e
+    have := slotsTree_index_lt (hLink.1 rootId r hR hb).1 hs
+    obtain ⟨h1, h2⟩ := (leafPageVAddr_eq_iff (hAl hb).1 (by omega) hj).1 e
     exact ⟨h1.symm, h2.symm⟩
   -- the final state's leaves, from the root's own and every other root's
   have hOwn : ∀ (sF : SystemState),
@@ -1883,16 +1931,17 @@ theorem leafEntriesAgree_storeRootThenLeaf {rootId : SeLe4n.ObjId} {r r' : VSpac
         rw [entries_withEntry]
         by_cases hj' : j = leafEntryIndex v % 512
         · have hk : leafPageVAddr (s.index * 512 + j) = v :=
-            (leafPageVAddr_eq_iff (hAl hb).1 hj).2 ⟨hpi.symm, hj'.symm⟩
-          rw [hk, hD, (hAl hb).2.2, hj']
+            (leafPageVAddr_eq_iff (hAl hb).1
+              (by have := slotsTree_index_lt hTree hs; omega) hj).2 ⟨hpi.symm, hj'.symm⟩
+          rw [hk, hD hb ⟨_, hpm0, by rw [hpl], hpi⟩, (hAl hb).2.2, hj']
           exact (entryIs_mod _ _ _ _).2 (TableEntries.writeEntry_entryIs_self _ _ _ _)
-        · have hne : leafPageVAddr (s.index * 512 + j) ≠ v := fun e => hj' (hKey hb s j hj e).2
+        · have hne : leafPageVAddr (s.index * 512 + j) ≠ v := fun e => hj' (hKey hb s hs j hj e).2
           rw [TableEntries.entryIs_writeEntry_ne _ _ _ _ _ (by rw [Nat.mod_eq_of_lt hj]; omega),
             mappingDescriptorWord_congr (hOther _ hne).1, mappingEpochWord_congr (hOther _ hne).1 (hOther _ hne).2]
           exact hL s hs hl pt hpt j hj
       · rw [hFo _ hsP, hN1 _ (hNotRoot rootId r s hR hs)] at ht
         have hne : leafPageVAddr (s.index * 512 + j) ≠ v := fun e => hsP (by
-          rw [hTree.1 s hs p hpm0 (by omega) (by rw [hpi]; exact (hKey hb s j hj e).1)])
+          rw [hTree.1 s hs p hpm0 (by omega) (by rw [hpi]; exact (hKey hb s hs j hj e).1)])
         rw [mappingDescriptorWord_congr (hOther _ hne).1, mappingEpochWord_congr (hOther _ hne).1 (hOther _ hne).2]
         exact hL s hs hl t ht j hj
   · -- no leaf slot at `v`'s position: nothing is written
@@ -1905,7 +1954,7 @@ theorem leafEntriesAgree_storeRootThenLeaf {rootId : SeLe4n.ObjId} {r r' : VSpac
     have hne : leafPageVAddr (s.index * 512 + j) ≠ v := fun e => hP (by
       unfold parentSlotPresent
       rw [hG1]
-      exact slotPresentIn_of_mem (hT ▸ hs) (by show s.level = 4 - 1; omega) (hKey hb s j hj e).1)
+      exact slotPresentIn_of_mem (hT ▸ hs) (by show s.level = 4 - 1; omega) (hKey hb s hs j hj e).1)
     rw [mappingDescriptorWord_congr (hOther _ hne).1, mappingEpochWord_congr (hOther _ hne).1 (hOther _ hne).2]
     exact hL s hs hl t ht j hj
 

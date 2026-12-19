@@ -672,7 +672,7 @@ write-or-execute mode, which every mapping it records must be admitted by.  A
 frame's own epoch counter is not read: the map advances it and no record names
 it. -/
 noncomputable def mappingView (o : KernelObject) :
-    Option (SeLe4n.ASID × SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) ×
+    Option (SeLe4n.ASID × SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) ×
       SeLe4n.GhostMap SeLe4n.VAddr UInt64 × List PageTableSlot) ×
       Option (SeLe4n.PAddr × Bool × Bool) × Option (Option PageTableInstall × TableEntries) :=
   match o with

@@ -62,17 +62,20 @@ def qemuVirtBootVSpaceRoot : SeLe4n.Model.VSpaceRoot :=
     |> (insertIdentity · qemuVirtGicDistributorBase permsMmioRW)
     |> (insertIdentity · qemuVirtGicCpuInterfaceBase permsMmioRW)
 
-/-- The boot root's mapping table satisfies `invExt` — six inserts into an
-    empty table. -/
-theorem qemuVirtBootVSpaceRoot_mappings_invExt : qemuVirtBootVSpaceRoot.mappings.invExt := by
-  unfold qemuVirtBootVSpaceRoot insertIdentity emptyBootRoot
-  exact SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _ <|
-        SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _ <|
-        SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _ <|
-        SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _ <|
-        SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _ <|
-        SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _ <|
-        SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega)
+/-- The boot root's translations are a boot root's
+    (`Platform.bootRootTranslationsSafe`): each of the six inserts maps a
+    base below `2^40` to itself with a W^X-compliant permission constant. -/
+theorem qemuVirtBootVSpaceRoot_translationsSafe :
+    SeLe4n.Platform.bootRootTranslationsSafe qemuVirtBootVSpaceRoot := by
+  refine ⟨⟨VAddr.ofNat qemuVirtGicCpuInterfaceBase.toNat, ?_⟩, ?_⟩
+  · simp [qemuVirtBootVSpaceRoot, insertIdentity]
+  · intro v p perms h
+    simp only [qemuVirtBootVSpaceRoot, insertIdentity, SeLe4n.Model.VSpaceRoot.mappings_withMappings,
+      SeLe4n.GhostMap.get?_insert, emptyBootRoot_mappingsVacant v] at h
+    repeat' split at h
+    all_goals first
+      | (rename_i hv; cases h; subst hv; exact ⟨by decide, by decide, by decide, by decide⟩)
+      | (cases h)
 
 /-- The boot root passes the kernel boot root's safety check. -/
 theorem qemuVirtBootVSpaceRoot_bootSafeCheck :
@@ -88,8 +91,8 @@ def qemuVirtBootVSpaceRootObjId : SeLe4n.ObjId := SeLe4n.ObjId.ofNat 1
 def qemuVirtBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   id := qemuVirtBootVSpaceRootObjId
   root := qemuVirtBootVSpaceRoot
-  hMappings := qemuVirtBootVSpaceRoot_mappings_invExt
   hEpochs := emptyBootRoot_epochsVacant
+  hTranslations := qemuVirtBootVSpaceRoot_translationsSafe
 
 /-- The index the untrusted domain begins at — the deployment's labeling
     boundary. -/

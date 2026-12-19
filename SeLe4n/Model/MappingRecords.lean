@@ -70,7 +70,9 @@ def mappingRecordedAt (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VA
     cap.mapping = some { asid := asid, vaddr := vaddr, epoch := epoch }
 
 /-- **Every live mapping is witnessed by a capability to its frame.**  Every
-address an address space maps under a mapping epoch is recorded on a capability
+address whose leaf entry in an address space maps a page (WS-SX words row: the
+leaf is the only record of a mapping, `Architecture.leafTranslationAt?`) under a
+mapping epoch is recorded on a capability
 held in some slot, to the frame whose base the address maps to and whose mode
 admits the mapping's rights, naming the address space's ASID, the address and
 the epoch (`mappingRecordedAt`).  The
@@ -89,7 +91,7 @@ def liveMappingsWitnessed (st : SystemState) : Prop :=
     (perms : PagePermissions) (epoch : UInt64),
     st.objects[rid]? = some (.vspaceRoot root) →
     st.asidLookup root.asid = some rid →
-    root.mappings[vaddr]? = some (paddr, perms) →
+    SeLe4n.Kernel.Architecture.leafTranslationAt? st rid vaddr = some (paddr, perms) →
     SeLe4n.Kernel.Architecture.leafEntryLive st rid vaddr epoch = true →
     st.mappingRecordedAt root.asid vaddr paddr perms epoch
 
@@ -204,18 +206,16 @@ mapping half of `vspaceRootsShrink`. -/
 def mappingRootsShrink (st st' : SystemState) : Prop :=
   ∀ (rid : SeLe4n.ObjId) (r' : VSpaceRoot), st'.objects[rid]? = some (.vspaceRoot r') →
     ∃ r : VSpaceRoot, st.objects[rid]? = some (.vspaceRoot r) ∧ r'.asid = r.asid ∧
-      (∀ (v : SeLe4n.VAddr) (e : SeLe4n.PAddr × PagePermissions),
-        r'.mappings[v]? = some e → r.mappings[v]? = some e) ∧
       SeLe4n.Kernel.Architecture.leafWordsFall st st' rid
 
 theorem mappingRootsShrink.refl (st : SystemState) : mappingRootsShrink st st :=
-  fun rid r' h => ⟨r', h, rfl, fun _ _ hm => hm, .refl st rid⟩
+  fun rid r' h => ⟨r', h, rfl, .refl st rid⟩
 
 theorem mappingRootsShrink.trans {s1 s2 s3 : SystemState} (hFirst : mappingRootsShrink s1 s2)
     (hSecond : mappingRootsShrink s2 s3) : mappingRootsShrink s1 s3 := fun rid r3 h3 => by
-  obtain ⟨r2, h2, ha2, hm2, he2⟩ := hSecond rid r3 h3
-  obtain ⟨r1, h1, ha1, hm1, he1⟩ := hFirst rid r2 h2
-  exact ⟨r1, h1, ha2.trans ha1, fun v e hv => hm1 v e (hm2 v e hv), he1.trans he2⟩
+  obtain ⟨r2, h2, ha2, he2⟩ := hSecond rid r3 h3
+  obtain ⟨r1, h1, ha1, he1⟩ := hFirst rid r2 h2
+  exact ⟨r1, h1, ha2.trans ha1, he1.trans he2⟩
 
 /-- **A step that binds no ASID its pre-state did not bind** (seL4's ASID
 table written only by `ASIDPool_Assign` and cleared by `deleteASID` and
@@ -280,9 +280,10 @@ theorem liveMappingsWitnessed.of_shrink {st st' : SystemState} (hS : mappingRoot
     (hK : mappingRecordsKept st st') (hL : asidBindingsSub st st')
     (h : st.liveMappingsWitnessed) : st'.liveMappingsWitnessed := by
   intro rid r' v p perms e hR hB hM hE
-  obtain ⟨r, hr, ha, hm, he⟩ := hS rid r' hR
+  obtain ⟨r, hr, ha, he⟩ := hS rid r' hR
   rw [ha] at hB ⊢
-  exact hK _ _ _ _ _ (h rid r v p perms e hr (hL _ _ hB).1 (hm v _ hM)
+  exact hK _ _ _ _ _ (h rid r v p perms e hr (hL _ _ hB).1
+    (SeLe4n.Kernel.Architecture.leafTranslationAt?_of_fall he hM)
     (SeLe4n.Kernel.Architecture.leafEntryLive_of_fall he hE))
 
 /-- **A step whose roots only shrink, which keeps every record, draws every
@@ -333,7 +334,8 @@ theorem liveMappingsRecorded.of_objects_eq {st st' : SystemState} (hO : st'.obje
     fun rootId root s hr hs => ?_, fun id t ht hn => ?_⟩
   · have hE0 := SeLe4n.Kernel.Architecture.leafEntryLive_of_fall (hF rid) hE
     rw [hO] at hR
-    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root v p perms e hR (hL _ _ hB).1 hM hE0
+    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root v p perms e hR (hL _ _ hB).1
+      (SeLe4n.Kernel.Architecture.leafTranslationAt?_of_fall (hF rid) hM) hE0
     exact ⟨r, cap, fid, f, (hC r).trans hc, ht, hO ▸ hf, hb, hq, hm⟩
   · rw [hO] at hT; exact h.2.1 tid t s cap hT hc
   · rw [hO] at hr ⊢; exact h.2.2.1 rootId root s hr hs
@@ -391,7 +393,7 @@ theorem liveMappingsRecorded.of_slotWrite {st st' : SystemState}
   refine liveMappingsRecorded.of_shrink
     (fun rid r' hR => by
       rcases hObj rid with e | ⟨pre, post, -, hq, -, hv⟩
-      · exact ⟨r', e ▸ hR, rfl, fun _ _ h => h, hFall rid⟩
+      · exact ⟨r', e ▸ hR, rfl, hFall rid⟩
       · rw [hR] at hq; cases hq; simp [KernelObject.mappingView] at hv)
     (mappingRecordsKept.of_fwd hSlot fun fid f hf => by
       rcases hObj fid with e | ⟨pre, post, hp, -, hv, -⟩
@@ -427,7 +429,7 @@ def slotWitnessesNoMapping (st : SystemState) (s : SlotRef) : Prop :=
     (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (perms : PagePermissions) (epoch : UInt64),
     st.slotCapAt s = some cap → cap.target = .object fid → st.objects[fid]? = some (.frame f) →
     st.objects[rid]? = some (.vspaceRoot root) → st.asidLookup root.asid = some rid →
-    root.mappings[vaddr]? = some (f.base, perms) →
+    SeLe4n.Kernel.Architecture.leafTranslationAt? st rid vaddr = some (f.base, perms) →
     SeLe4n.Kernel.Architecture.leafEntryLive st rid vaddr epoch = true →
     cap.mapping ≠ some { asid := root.asid, vaddr := vaddr, epoch := epoch }
 
@@ -460,11 +462,11 @@ theorem liveMappingsRecorded.of_step {st st' : SystemState} (s : SlotRef)
     (hRoots : ∀ (rid : SeLe4n.ObjId) (r' : VSpaceRoot) (v : SeLe4n.VAddr) (p : SeLe4n.PAddr)
       (perms : PagePermissions) (e : UInt64), st'.objects[rid]? = some (.vspaceRoot r') →
       st'.asidLookup r'.asid = some rid →
-      r'.mappings[v]? = some (p, perms) →
+      SeLe4n.Kernel.Architecture.leafTranslationAt? st' rid v = some (p, perms) →
       SeLe4n.Kernel.Architecture.leafEntryLive st' rid v e = true →
       (r'.asid = asid ∧ v = vaddr ∧ p = paddr ∧ perms = newPerms ∧ e = epoch) ∨
       ∃ r : VSpaceRoot, st.objects[rid]? = some (.vspaceRoot r) ∧ r.asid = r'.asid ∧
-        r.mappings[v]? = some (p, perms) ∧
+        SeLe4n.Kernel.Architecture.leafTranslationAt? st rid v = some (p, perms) ∧
         SeLe4n.Kernel.Architecture.leafEntryLive st rid v e = true)
     (hNew : st'.mappingRecordedAt asid vaddr paddr newPerms epoch)
     (hSlots : ∀ (r : SlotRef) (cap : Capability), r ≠ s → st.slotCapAt r = some cap →
@@ -637,12 +639,10 @@ theorem SystemState.liveMappingsRecorded.of_mappingFactsKept {st st' : SystemSta
     (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_detachedKept hC
       fun id t' ht' hn => ?_) h
   · rcases hK rid with e | ⟨pre, post, hp, hq, ht, -, -, hm⟩
-    · exact ⟨r', e ▸ hR, rfl, fun _ _ h => h,
-        SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
+    · exact ⟨r', e ▸ hR, rfl, SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
     · rw [hR] at hq; cases hq
-      obtain ⟨r, rfl, ha, hmp, -, -⟩ := root_of_kind_view ht hm
-      exact ⟨r, hp, ha, fun v e h => hmp ▸ h,
-        SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
+      obtain ⟨r, rfl, ha, -, -, -⟩ := root_of_kind_view ht hm
+      exact ⟨r, hp, ha, SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hFall rid⟩
   · rw [SystemState.slotCapAt_eq_bind] at hc
     cases ho : st.objects[r.cnode]? with
     | none => rw [ho] at hc; cases hc
@@ -740,7 +740,8 @@ theorem SystemState.liveMappingsRecorded.of_freshObject {st st' : SystemState} {
           rw [← hNe _ (hNeK rid r' s hr' hs)]; exact ht',
           SeLe4n.Kernel.Architecture.entriesFall.refl _⟩)
     rw [hNe rid hr] at hR
-    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root v p perms e hR (hL _ _ hB).1 hM
+    obtain ⟨r, cap, fid, f, hc, ht, hf, hb, hq, hm⟩ := h.1 rid root v p perms e hR (hL _ _ hB).1
+      (SeLe4n.Kernel.Architecture.leafTranslationAt?_of_fall hF hM)
       (SeLe4n.Kernel.Architecture.leafEntryLive_of_fall hF hE)
     have hcK : r.cnode ≠ k := by
       intro hx; rw [SystemState.slotCapAt_eq_bind, hx, hFresh] at hc; cases hc
@@ -760,7 +761,7 @@ theorem SystemState.liveMappingsRecorded_of_noLiveLeaves {st : SystemState}
     (h : ∀ (rid : SeLe4n.ObjId) (root : VSpaceRoot), st.objects[rid]? = some (.vspaceRoot root) →
       (∀ (v : SeLe4n.VAddr) (e : UInt64),
         SeLe4n.Kernel.Architecture.leafEntryLive st rid v e = false) ∨
-        ∀ v : SeLe4n.VAddr, root.mappings[v]? = none)
+        ∀ v : SeLe4n.VAddr, SeLe4n.Kernel.Architecture.leafTranslationAt? st rid v = none)
     (hThreads : st.threadSlotsRecordNoMapping)
     (hTR : SeLe4n.Kernel.Architecture.tableRefsRecorded st)
     (hC : SeLe4n.Kernel.Architecture.clearTablesInvalid st) :
@@ -807,7 +808,7 @@ theorem SystemState.liveMappingsRecorded.frameAdmits {st : SystemState}
     (h : st.liveMappingsRecorded) {rid : SeLe4n.ObjId} {root : VSpaceRoot} {v : SeLe4n.VAddr}
     {p : SeLe4n.PAddr} {q : PagePermissions} {e : UInt64}
     (hR : st.objects[rid]? = some (.vspaceRoot root)) (hB : st.asidLookup root.asid = some rid)
-    (hM : root.mappings[v]? = some (p, q))
+    (hM : SeLe4n.Kernel.Architecture.leafTranslationAt? st rid v = some (p, q))
     (hE : SeLe4n.Kernel.Architecture.leafEntryLive st rid v e = true) :
     ∃ (fid : SeLe4n.ObjId) (f : FrameObject),
       st.objects[fid]? = some (.frame f) ∧ f.base = p ∧ f.modeAdmits q := by
@@ -823,10 +824,10 @@ theorem SystemState.liveMappingsRecorded.writable_executable_distinctFrames {st 
     (h : st.liveMappingsRecorded) {rid₁ rid₂ : SeLe4n.ObjId} {r₁ r₂ : VSpaceRoot}
     {v₁ v₂ : SeLe4n.VAddr} {p : SeLe4n.PAddr} {q₁ q₂ : PagePermissions} {e₁ e₂ : UInt64}
     (hR₁ : st.objects[rid₁]? = some (.vspaceRoot r₁)) (hB₁ : st.asidLookup r₁.asid = some rid₁)
-    (hM₁ : r₁.mappings[v₁]? = some (p, q₁)) 
+    (hM₁ : SeLe4n.Kernel.Architecture.leafTranslationAt? st rid₁ v₁ = some (p, q₁)) 
     (hE₁ : SeLe4n.Kernel.Architecture.leafEntryLive st rid₁ v₁ e₁ = true)
     (hR₂ : st.objects[rid₂]? = some (.vspaceRoot r₂)) (hB₂ : st.asidLookup r₂.asid = some rid₂)
-    (hM₂ : r₂.mappings[v₂]? = some (p, q₂)) 
+    (hM₂ : SeLe4n.Kernel.Architecture.leafTranslationAt? st rid₂ v₂ = some (p, q₂)) 
     (hE₂ : SeLe4n.Kernel.Architecture.leafEntryLive st rid₂ v₂ e₂ = true)
     (hW : q₁.write = true) (hX : q₂.execute = true) :
     ∃ (fid₁ fid₂ : SeLe4n.ObjId) (f₁ f₂ : FrameObject),
@@ -850,10 +851,10 @@ theorem SystemState.liveMappingsRecorded.pageWxExclusive {st : SystemState}
     {rid₁ rid₂ : SeLe4n.ObjId} {r₁ r₂ : VSpaceRoot}
     {v₁ v₂ : SeLe4n.VAddr} {p : SeLe4n.PAddr} {q₁ q₂ : PagePermissions} {e₁ e₂ : UInt64}
     (hR₁ : st.objects[rid₁]? = some (.vspaceRoot r₁)) (hB₁ : st.asidLookup r₁.asid = some rid₁)
-    (hM₁ : r₁.mappings[v₁]? = some (p, q₁)) 
+    (hM₁ : SeLe4n.Kernel.Architecture.leafTranslationAt? st rid₁ v₁ = some (p, q₁)) 
     (hE₁ : SeLe4n.Kernel.Architecture.leafEntryLive st rid₁ v₁ e₁ = true)
     (hR₂ : st.objects[rid₂]? = some (.vspaceRoot r₂)) (hB₂ : st.asidLookup r₂.asid = some rid₂)
-    (hM₂ : r₂.mappings[v₂]? = some (p, q₂)) 
+    (hM₂ : SeLe4n.Kernel.Architecture.leafTranslationAt? st rid₂ v₂ = some (p, q₂)) 
     (hE₂ : SeLe4n.Kernel.Architecture.leafEntryLive st rid₂ v₂ e₂ = true) (hW : q₁.write = true) :
     q₂.execute = false := by
   cases hX : q₂.execute

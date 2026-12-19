@@ -70,8 +70,6 @@ def startInitialThread (ist : IntermediateState) (tid : SeLe4n.ThreadId) :
   hAllTables := startInitialThreadOnCore_preserves_allTablesInvExtK ist.state tid ist.hAllTables
   hPerObjectSlots := startInitialThreadOnCore_preserves_perObjectSlotsInvariant ist.state tid
     ist.hAllTables.objects.1 ist.hPerObjectSlots
-  hPerObjectMappings := startInitialThreadOnCore_preserves_perObjectMappingsInvariant ist.state tid
-    ist.hAllTables.objects.1 ist.hPerObjectMappings
   hLifecycleConsistent := startInitialThreadOnCore_preserves_bookkeepingAgreesUnbounded
     ist.state tid ist.hAllTables.objects.1 ist.hLifecycleConsistent
 
@@ -892,7 +890,7 @@ theorem bootFromPlatformChecked_ok_objId_cases (config : PlatformConfig)
   · rw [bootEnableInterruptsOp_objects_eq] at hx
     by_cases hEq : entry.id = x
     · exact .inr ⟨entry, hE, hEq⟩
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hx
+    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hx
       exact .inl (hBase hx)
 
 /-- A successful idle boot is the checked boot with the idle threads stored. -/
@@ -934,7 +932,7 @@ theorem bootFromPlatformCheckedStartedFor_objId_cases
     | some r =>
       simp only [installRootServer, hr] at hx
       rcases installRootServerAt_cases r (installIrqNodes (irqNodeLineCount config) started) with
-        e | ⟨t, cn, vs, hvs, hT, hC, hV, -, e⟩
+        e | ⟨t, cn, vs, hT, hC, hV, -, e⟩
       · rw [e] at hx; exact .inl hx
       · by_cases hk : ∃ i, i < rootServerPages ∧ r.objId i = x
         · obtain ⟨i, hi, rfl⟩ := hk

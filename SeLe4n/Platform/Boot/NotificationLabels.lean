@@ -142,15 +142,15 @@ theorem bootFromPlatform_notificationInertObjects (config : PlatformConfig)
 
 /-- The boot VSpace root is inert. -/
 theorem installBootVSpaceRoot_notificationInertObjects (ist : IntermediateState)
-    (id : SeLe4n.ObjId) (vsr : VSpaceRoot) (hM : vsr.mappings.invExt)
+    (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
     (h : NotificationInertObjects ist.state) :
-    NotificationInertObjects (installBootVSpaceRoot ist id vsr hM).state := by
+    NotificationInertObjects (installBootVSpaceRoot ist id vsr).state := by
   intro k o hk
   by_cases hEq : id = k
   · subst hEq
     rw [installBootVSpaceRoot_objects_lookup] at hk
     cases hk; rfl
-  · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hk
+  · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hk
     exact h k o hk
 
 /-- Enabling interrupts writes no object. -/
@@ -244,7 +244,7 @@ enable, the idle threads, the initial threads' start, the interrupt nodes, the
 root server and the capability links, in the order the deployments run them. -/
 theorem bootPipeline_notificationInertObjects (config : PlatformConfig)
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (threads : List SeLe4n.ThreadId)
-    (n : Nat) (id : SeLe4n.ObjId) (vsr : VSpaceRoot) (hM : vsr.mappings.invExt)
+    (n : Nat) (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
     (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.obj = true) :
     NotificationInertObjects
       (linkBootCapabilities config
@@ -253,14 +253,14 @@ theorem bootPipeline_notificationInertObjects (config : PlatformConfig)
             (threads.foldl startInitialThread
               (cores.foldl storeIdleThread
                 (bootEnableInterruptsOp
-                  (installBootVSpaceRoot (bootFromPlatform config) id vsr hM))))))).state :=
+                  (installBootVSpaceRoot (bootFromPlatform config) id vsr))))))).state :=
   linkBootCapabilities_notificationInertObjects _ _ <|
   installRootServer_notificationInertObjects _ _ <|
   installIrqNodes_notificationInertObjects _ _ <|
   foldl_startInitialThread_notificationInertObjects _ _ <|
   foldl_storeIdleThread_notificationInertObjects _ _ <|
   bootEnableInterruptsOp_notificationInertObjects _ <|
-  installBootVSpaceRoot_notificationInertObjects _ _ _ _ <|
+  installBootVSpaceRoot_notificationInertObjects _ _ _ <|
   bootFromPlatform_notificationInertObjects config hCfg
 
 end SeLe4n.Platform.Boot

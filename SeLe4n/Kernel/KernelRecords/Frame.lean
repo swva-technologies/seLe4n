@@ -25,7 +25,7 @@ objects they relate, and each reads a small view of the store:
 * the address-space records (`teardownWellFormed`: the object and ASID tables
   well formed and the VSpace bundle) read the ASID table, the ASID pool objects
   and the VSpace roots;
-* the physical-address width the machine reports stays within the 52-bit bound
+* the physical-address width the machine reports stays within the 48-bit bound
   the VSpace bundle's address check assumes
   (`SystemState.physicalAddressWidthWithinBound`), so a map checked against the
   machine's own width keeps the bundle.
@@ -73,7 +73,7 @@ def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
 translations, its mapping epochs and its installed table slots (the root's half
 of `KernelObject.mappingView`). -/
 abbrev RootView :=
-  SeLe4n.ASID × RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) ×
+  SeLe4n.ASID × SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) ×
     SeLe4n.GhostMap SeLe4n.VAddr UInt64 × List PageTableSlot
 
 /-- A slot's address-space view: a root's `RootView`, nothing of any other object. -/
@@ -208,15 +208,14 @@ theorem teardownWellFormed_of_rootViews_lookup {st st' : SystemState}
   unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
     Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
-    Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant
-    Architecture.vspaceMappingsWellFormed at h3 ⊢
-  obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c4, c5, -, c7, c8⟩ := h3
+    Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at h3 ⊢
+  obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c4, c5, -, c7⟩ := h3
   have B : ∀ {k : SeLe4n.ObjId} {r : VSpaceRoot}, st'.objects[k]? = some (KernelObject.vspaceRoot r) → ∃ q : VSpaceRoot,
       st.objects[k]? = some (KernelObject.vspaceRoot q) ∧ q.asid = r.asid ∧ q.mappings = r.mappings ∧
         q.mappingEpochs = r.mappingEpochs :=
     fun h => root_of_rootViews (fun k => (hV k).symm) h
   refine ⟨Architecture.vspaceAsidRootsUnique_holds _, ?_, ⟨?_, SystemState.asidLookup_invalid _, ?_⟩, ?_, ?_,
-    Architecture.vspaceCrossAsidIsolation_holds _, ?_, ?_⟩
+    Architecture.vspaceCrossAsidIsolation_holds _, ?_⟩
   · intro o r h
     obtain ⟨q, hq, -, hm, -⟩ := B h
     have := c2 o q hq
@@ -242,9 +241,6 @@ theorem teardownWellFormed_of_rootViews_lookup {st st' : SystemState}
   · intro o r v p q h hm
     obtain ⟨x, hx, -, hmx, -⟩ := B h
     exact c7 o x v p q hx (hmx ▸ hm)
-  · intro o r h
-    obtain ⟨x, hx, -, hm, -⟩ := B h
-    rw [← hm]; exact c8 o x hx
 
 /-- **A step that keeps the ASID table, every pool object and every root's
 address-space view keeps the state well formed**
@@ -257,11 +253,12 @@ theorem teardownWellFormed_of_rootViews {st st' : SystemState} (hInv : st'.objec
   teardownWellFormed_of_rootViews_lookup hInv
     (SystemState.asidLookup_congr (SystemState.asidPoolView_congr hA hP)) hV h
 
-/-- The machine's physical-address width is within the 52-bit bound the VSpace
-bundle's address check assumes (`Architecture.physicalAddressBound`).  The started boot
+/-- The machine's physical-address width is within the 48-bit bound the VSpace
+bundle's address check assumes, the widest output address a page descriptor
+holds (`Architecture.physicalAddressBound`).  The started boot
 establishes it (the checked boot refuses a wider configuration). -/
 def _root_.SeLe4n.Model.SystemState.physicalAddressWidthWithinBound (st : SystemState) : Prop :=
-  st.machine.physicalAddressWidth ≤ 52
+  st.machine.physicalAddressWidth ≤ 48
 
 /-- **The records every kernel entry carries.** -/
 def _root_.SeLe4n.Model.SystemState.kernelRecordsSound (st : SystemState) : Prop :=

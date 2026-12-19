@@ -35,7 +35,7 @@ open SeLe4n.Model
 
 /-- **The states the teardown's results hold over**: the object table well
 formed, and the VSpace bundle — every root resolved by its own
-ASID, every mapping table well formed (`vspaceMappingsWellFormed`).  Boot
+ASID, every translation inside the bounds it checks.  Boot
 establishes it and the VSpace operations and teardowns keep it; carrying it
 across every kernel transition is a row of `docs/REGISTERED_DEBT.md` table C
 ("The finalising delete's and revoke's payoffs take the teardown's
@@ -53,8 +53,7 @@ theorem teardownWellFormed_of_tables_eq {st st' : SystemState}
   unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
     Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
-    Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant
-    Architecture.vspaceMappingsWellFormed at h3 ⊢
+    Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at h3 ⊢
   rw [hO, SystemState.asidLookup_of_objects_eq hA hO]
   exact h3
 
@@ -71,17 +70,15 @@ theorem teardownWellFormed_of_roots_eq {st st' : SystemState} (hInv : st'.object
   unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
     Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
-    Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant
-    Architecture.vspaceMappingsWellFormed at h3 ⊢
-  obtain ⟨-, c2, ⟨c3a, c3c, c3d⟩, c4, c5, -, c7, c8⟩ := h3
+    Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at h3 ⊢
+  obtain ⟨-, c2, ⟨c3a, c3c, c3d⟩, c4, c5, -, c7⟩ := h3
   refine ⟨Architecture.vspaceAsidRootsUnique_holds _,
     fun o r h => c2 o r ((hR _ _).1 h), ⟨fun a o hT => ?_, by rw [hA]; exact c3c,
       fun o r h hv => c3d o r ((hR _ _).1 h) hv⟩,
     fun o r v p q h => c4 o r v p q ((hR _ _).1 h),
     fun o r v p q h => c5 o r v p q ((hR _ _).1 h),
     Architecture.vspaceCrossAsidIsolation_holds _,
-    fun o r v p q h => c7 o r v p q ((hR _ _).1 h),
-    fun o r h => c8 o r ((hR _ _).1 h)⟩
+    fun o r v p q h => c7 o r v p q ((hR _ _).1 h)⟩
   rw [hA] at hT
   obtain ⟨r, hr, ha⟩ := c3a a o hT
   exact ⟨r, (hR _ _).2 hr, ha⟩
@@ -200,6 +197,16 @@ theorem resolveAsidRoot_of_root {st : SystemState} (hW : teardownWellFormed st)
     Architecture.resolveAsidRoot st r.asid = some (oid, r) :=
   Architecture.resolveAsidRoot_of_asidLookup st r.asid oid r (hW.2.2.2.1.ne_invalid hB) hB h rfl
 
+/-- **A leaf entry still mapping a page after its words fell mapped it before.** -/
+theorem leafMapsTo_of_fall {st st' : SystemState} {rid : SeLe4n.ObjId}
+    (hF : Architecture.leafWordsFall st st' rid) {v : SeLe4n.VAddr} {pa : SeLe4n.PAddr}
+    (h : Architecture.leafMapsTo st' rid v pa = true) : Architecture.leafMapsTo st rid v pa = true := by
+  unfold Architecture.leafMapsTo at h ⊢
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h ⊢
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  rw [← (hF v h2).1]
+  exact ⟨⟨h1, h2⟩, h3⟩
+
 /-- **A page live after a shrinking step was live before it.** -/
 theorem mappedPageLive_of_shrink {st st' : SystemState} (hW : teardownWellFormed st)
     (hS : vspaceRootsShrink st st') {p : MappedPage} (h : mappedPageLive st' p = true) :
@@ -216,15 +223,9 @@ theorem mappedPageLive_of_shrink {st st' : SystemState} (hW : teardownWellFormed
     have hR0 := resolveAsidRoot_of_root hW hObj (hBk (by rw [hAsid']; exact hL'))
     rw [← hAsid, hAsid'] at hR0
     rw [hR0]
-    simp only [Bool.and_eq_true, beq_iff_eq] at h ⊢
+    simp only [Bool.and_eq_true] at h ⊢
     obtain ⟨hL, hE⟩ := h
-    refine ⟨?_, ?_⟩
-    · cases hm : r'.lookup p.vaddr with
-      | none => rw [hm] at hL; cases hL
-      | some e =>
-        rw [hm] at hL
-        have : r.lookup p.vaddr = some e := hSub p.vaddr e hm
-        rw [this]; exact hL
+    refine ⟨leafMapsTo_of_fall hEp hL, ?_⟩
     · cases hpe : p.byEpoch with
       | false => rfl
       | true =>
@@ -247,90 +248,100 @@ theorem mappedPageLive_false_of_shrink {st st' : SystemState} (hW : teardownWell
 instruction-cache broadcast — write neither the object table nor the ASID
 table: those are the store's and the leaf entry write's. -/
 theorem unmapPageState_tables {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
-    {vaddr : SeLe4n.VAddr} {st : SystemState} {rid : SeLe4n.ObjId} {r r' : VSpaceRoot}
+    {vaddr : SeLe4n.VAddr} {st : SystemState} {rid : SeLe4n.ObjId} {r : VSpaceRoot}
     (hR : Architecture.resolveAsidRoot st asid = some (rid, r))
-    (hU : r.unmapPage vaddr = some r') :
+    (hT : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rid vaddr == 0) = false) :
     let sS := Architecture.writeSlotEntryState rid 4 (Architecture.leafEntryIndex vaddr) 0 0
-      (storeObjectState rid (.vspaceRoot r')
-        (Architecture.recordPhysicalWrites st (Architecture.mappingStore? st r' vaddr).toList))
+      (storeObjectState rid (.vspaceRoot (r.unmapPage vaddr))
+        (Architecture.recordPhysicalWrites st
+          (Architecture.descriptorStore? st (r.unmapPage vaddr) vaddr 0).toList))
     (unmapPageState ec asid vaddr st).objects = sS.objects ∧
       (unmapPageState ec asid vaddr st).asidPools = sS.asidPools := by
   intro sS
   unfold unmapPageState
   rw [hR]
-  simp only [hU]
+  simp only [hT, Bool.false_eq_true, ↓reduceIte]
   generalize hX : Architecture.writeSlotEntryState rid 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X
   have hS : sS = X := hX
   rw [hS]
   cases Architecture.unmapIcacheOperand st asid vaddr <;> exact ⟨rfl, rfl⟩
 
-/-- **One page's unmap keeps the state well formed, shrinks its root, and the
-ASID then resolves to the root without the page.** -/
+/-- **One page's unmap keeps the state well formed, shrinks its root, the ASID
+then resolves to the root without the page, and the page's leaf entry is
+invalid.** -/
 theorem unmapPageState_wellFormed {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
-    {vaddr : SeLe4n.VAddr} {st : SystemState} {rid : SeLe4n.ObjId} {r r' : VSpaceRoot}
+    {vaddr : SeLe4n.VAddr} {st : SystemState} {rid : SeLe4n.ObjId} {r : VSpaceRoot}
     (hW : teardownWellFormed st)
     (hR : Architecture.resolveAsidRoot st asid = some (rid, r))
-    (hU : r.unmapPage vaddr = some r') :
+    (hT : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rid vaddr == 0) = false) :
     teardownWellFormed (unmapPageState ec asid vaddr st) ∧
       vspaceRootsShrink st (unmapPageState ec asid vaddr st) ∧
-      Architecture.resolveAsidRoot (unmapPageState ec asid vaddr st) asid = some (rid, r') := by
+      Architecture.resolveAsidRoot (unmapPageState ec asid vaddr st) asid =
+        some (rid, r.unmapPage vaddr) ∧
+      Architecture.leafDescriptorAt (unmapPageState ec asid vaddr st) rid vaddr = 0 := by
   obtain ⟨-, hObj, hAsidR⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid rid r hR
-  let sR := Architecture.recordPhysicalWrites st (Architecture.mappingStore? st r' vaddr).toList
-  let sS0 := storeObjectState rid (.vspaceRoot r') sR
+  let sR := Architecture.recordPhysicalWrites st
+    (Architecture.descriptorStore? st (r.unmapPage vaddr) vaddr 0).toList
+  let sS0 := storeObjectState rid (.vspaceRoot (r.unmapPage vaddr)) sR
   let sS := Architecture.writeSlotEntryState rid 4 (Architecture.leafEntryIndex vaddr) 0 0 sS0
   have hWE : Architecture.writeSlotEntry rid 4 (Architecture.leafEntryIndex vaddr) 0 0 sS0 = .ok ((), sS) :=
     Architecture.writeSlotEntry_eq_state _ _ _ _ _ _
   have hWR : teardownWellFormed sR := teardownWellFormed_of_tables_eq rfl rfl hW
   have hObjR : sR.objects[rid]? = some (.vspaceRoot r) := hObj
-  have hStore : storeObject rid (.vspaceRoot r') sR = .ok ((), sS0) :=
+  have hStore : storeObject rid (.vspaceRoot (r.unmapPage vaddr)) sR = .ok ((), sS0) :=
     storeObject_eq_storeObjectState _ _ _
-  have hK : r.mappings.invExtK := hW.2.2.2.2.2.2.2.2 rid r hObj
-  have hAsid : r'.asid = r.asid := VSpaceRoot.unmapPage_asid_eq r r' vaddr hU
-  have hSub := Architecture.VSpaceRoot.unmapPage_mappings_sub r r' vaddr hK hU
-  have hEpSub := Architecture.VSpaceRoot.unmapPage_mappingEpochs_sub r r' vaddr hU
-  have hRest : r'.tables = r.tables := by
-    unfold VSpaceRoot.unmapPage at hU
-    cases hm : r.mappings[vaddr]? with
-    | none => rw [hm] at hU; cases hU
-    | some _ => rw [hm] at hU; cases hU; rfl
+  have hAsid : (r.unmapPage vaddr).asid = r.asid := VSpaceRoot.unmapPage_asid r vaddr
+  have hSub := Architecture.VSpaceRoot.unmapPage_mappings_sub r _ vaddr rfl
+  have hEpSub := Architecture.VSpaceRoot.unmapPage_mappingEpochs_sub r _ vaddr rfl
+  have hRest : (r.unmapPage vaddr).tables = r.tables := VSpaceRoot.unmapPage_tables r vaddr
   have hB := Architecture.storeObject_shrunkRoot_preserves_vspaceInvariantBundle
-    sR sS0 rid r r' hWR.2 hWR.1 hObjR hAsid hSub
-    (Architecture.VSpaceRoot.unmapPage_mappings_invExtK r r' vaddr hK hU)
+    sR sS0 rid r (r.unmapPage vaddr) hWR.2 hWR.1 hObjR hAsid hSub
     (fun _ => ⟨hEpSub, fun s hs => hRest ▸ hs⟩) hStore
   have hWStored0 : teardownWellFormed sS0 :=
     ⟨storeObject_preserves_objects_invExt sR sS0 _ _ hWR.1 hStore, hB⟩
   have hWStored : teardownWellFormed sS :=
     teardownWellFormed_writeSlotEntry_deep (by decide) hWE hWStored0
-  obtain ⟨hO, hT⟩ := unmapPageState_tables (ec := ec) hR hU
+  obtain ⟨hO, hTP⟩ := unmapPageState_tables (ec := ec) hR hT
   have hW' : teardownWellFormed (unmapPageState ec asid vaddr st) :=
-    teardownWellFormed_of_tables_eq hO hT hWStored
+    teardownWellFormed_of_tables_eq hO hTP hWStored
   have hShrink : vspaceRootsShrink st sS :=
     ((vspaceRootsShrink_of_pools_eq (st := st) (st' := sR) rfl rfl).trans
       (vspaceRootsShrink_of_store hWR.1 hObjR hStore hAsid hSub
         (Architecture.tablesFall_of_eq hRest) (fun s hs => hRest ▸ hs))).trans
       (vspaceRootsShrink_writeSlotEntry_deep (by decide) hWStored0.1 hWE)
-  have hObj' : (unmapPageState ec asid vaddr st).objects[rid]? = some (.vspaceRoot r') := by
+  have hObj' : (unmapPageState ec asid vaddr st).objects[rid]? =
+      some (.vspaceRoot (r.unmapPage vaddr)) := by
     rw [hO]
-    exact (Architecture.writeSlotEntry_deep_root_iff (by decide) hWStored0.1 hWE rid r').2
+    exact (Architecture.writeSlotEntry_deep_root_iff (by decide) hWStored0.1 hWE rid _).2
       (storeObject_objects_eq sR sS0 rid _ hWR.1 hStore)
-  refine ⟨hW', hShrink.trans (vspaceRootsShrink_of_pools_eq hO hT), ?_⟩
+  have hLeaf : Architecture.leafDescriptorAt sS rid vaddr = 0 := by
+    have hD : Architecture.leafDescriptorAt st rid vaddr ≠ 0 := by
+      intro h0; simp [h0] at hT
+    have hKeep := Architecture.leafDescriptorAt_storeRoot_tables hW.1 hObj hRest
+      (Architecture.recordPhysicalWrites_objects st _) hStore
+    obtain ⟨hP, hTb⟩ := Architecture.leafWalkReady_of_descriptor (st := sS0)
+      (by rw [hKeep]; exact hD)
+    exact Architecture.leafDescriptorAt_writeSlotEntry_self hWStored0.1 hP hTb hWE
+  refine ⟨hW', hShrink.trans (vspaceRootsShrink_of_pools_eq hO hTP), ?_,
+    by rw [Architecture.leafDescriptorAt_of_objects_eq hO]; exact hLeaf⟩
   have := resolveAsidRoot_of_root hW' hObj'
     (by
-      rw [hAsid, hAsidR, SystemState.asidLookup_of_objects_eq hT hO,
+      rw [hAsid, hAsidR, SystemState.asidLookup_of_objects_eq hTP hO,
         Architecture.writeSlotEntry_deep_asidLookup (by decide) hWStored0.1 hWE,
         storeObject_asidLookup hStore hWR.1 (SystemState.asidPoolAt?_of_kind hObjR)]
       exact (Architecture.resolveAsidRoot_some_implies_obj _ _ _ _ hR).1)
   rwa [hAsid, hAsidR] at this
 
 /-- **The unmap the `.vspaceUnmap` arm runs succeeds only as `unmapPageState`**:
-the ASID resolves, its root maps the address, and the state it leaves is the
-teardown's one-page unmap. -/
+the ASID resolves, the address's leaf entry is valid, and the state it leaves is
+the teardown's one-page unmap. -/
 theorem vspaceUnmap_ok_unmapPageState {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {st st' : SystemState}
     (h : Architecture.vspaceUnmapPageWithShootdownAndIcacheBroadcast ec asid vaddr st
       = .ok ((), st')) :
-    ∃ rid r r', Architecture.resolveAsidRoot st asid = some (rid, r) ∧
-      r.unmapPage vaddr = some r' ∧ st' = unmapPageState ec asid vaddr st := by
+    ∃ rid r, Architecture.resolveAsidRoot st asid = some (rid, r) ∧
+      (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rid vaddr == 0) = false ∧
+      st' = unmapPageState ec asid vaddr st := by
   cases hR : Architecture.resolveAsidRoot st asid with
   | none =>
     exfalso
@@ -341,17 +352,18 @@ theorem vspaceUnmap_ok_unmapPageState {ec : Concurrency.CoreId} {asid : SeLe4n.A
     simp [hR] at h
   | some p =>
     obtain ⟨rid, r⟩ := p
-    cases hU : r.unmapPage vaddr with
-    | none =>
+    cases hT : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rid vaddr == 0) with
+    | true =>
       exfalso
       unfold Architecture.vspaceUnmapPageWithShootdownAndIcacheBroadcast
         Architecture.withIcacheBroadcast Architecture.vspaceUnmapPageWithShootdownPerCore
         Architecture.vspaceUnmapPageWithShootdown Architecture.vspaceUnmapPageWithFlush
         Architecture.vspaceUnmapPage at h
-      simp [hR, hU] at h
-    | some r' =>
-      rw [vspaceUnmap_eq_unmapPageState ec asid vaddr st rid r r' hR hU] at h
-      refine ⟨rid, r, r', rfl, hU, ?_⟩
+      simp only [hR, hT, ↓reduceIte] at h
+      simp at h
+    | false =>
+      rw [vspaceUnmap_eq_unmapPageState ec asid vaddr st rid r hR hT] at h
+      refine ⟨rid, r, rfl, hT, ?_⟩
       exact (Prod.mk.inj (Except.ok.inj h)).2.symm
 
 /-- **The unmap keeps the state well formed.** -/
@@ -360,22 +372,20 @@ theorem vspaceUnmap_preserves_teardownWellFormed {ec : Concurrency.CoreId}
     (hW : teardownWellFormed st)
     (h : Architecture.vspaceUnmapPageWithShootdownAndIcacheBroadcast ec asid vaddr st
       = .ok ((), st')) : teardownWellFormed st' := by
-  obtain ⟨_, _, _, hR, hU, rfl⟩ := vspaceUnmap_ok_unmapPageState h
-  exact (unmapPageState_wellFormed hW hR hU).1
+  obtain ⟨_, _, hR, hT, rfl⟩ := vspaceUnmap_ok_unmapPageState h
+  exact (unmapPageState_wellFormed hW hR hT).1
 
-/-- **The page an unmap names is not live after it.** -/
+/-- **The page an unmap names is not live after it**: its leaf entry is
+invalid. -/
 theorem unmapPageState_clears {ec : Concurrency.CoreId} {st : SystemState} {p : MappedPage}
-    {rid : SeLe4n.ObjId} {r r' : VSpaceRoot} (hW : teardownWellFormed st)
+    {rid : SeLe4n.ObjId} {r : VSpaceRoot} (hW : teardownWellFormed st)
     (hR : Architecture.resolveAsidRoot st p.asid = some (rid, r))
-    (hU : r.unmapPage p.vaddr = some r') :
+    (hT : (p.vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rid p.vaddr == 0) = false) :
     mappedPageLive (unmapPageState ec p.asid p.vaddr st) p = false := by
-  obtain ⟨-, hObj, -⟩ := Architecture.resolveAsidRoot_some_implies_obj st p.asid rid r hR
-  have hK : r.mappings.invExtK := hW.2.2.2.2.2.2.2.2 rid r hObj
-  obtain ⟨-, -, hR'⟩ := unmapPageState_wellFormed (ec := ec) hW hR hU
+  obtain ⟨-, -, hR', hL⟩ := unmapPageState_wellFormed (ec := ec) hW hR hT
   unfold mappedPageLive
   rw [hR']
-  simp only [VSpaceRoot.lookup_unmapPage_eq_none r r' p.vaddr hK.1 hU]
-  rfl
+  simp [Architecture.leafMapsTo, hL]
 
 -- ============================================================================
 -- §4  The unmap pass
@@ -394,9 +404,9 @@ theorem unmapLivePagesState_clears (ec : Concurrency.CoreId) :
     unfold unmapLivePagesState
     split
     · next hL =>
-      obtain ⟨rid, r, r', hR, hU⟩ := mappedPageLive_unmapPage hL
-      obtain ⟨hW1, hS1, -⟩ := unmapPageState_wellFormed (ec := ec) hW hR hU
-      have hC1 := unmapPageState_clears (ec := ec) hW hR hU
+      obtain ⟨rid, r, hR, hT⟩ := mappedPageLive_unmapPage hL
+      obtain ⟨hW1, hS1, -⟩ := unmapPageState_wellFormed (ec := ec) hW hR hT
+      have hC1 := unmapPageState_clears (ec := ec) hW hR hT
       obtain ⟨hW2, hS2, hC2⟩ := unmapLivePagesState_clears ec rest _ hW1
       refine ⟨hW2, hS1.trans hS2, fun q hq => ?_⟩
       rcases List.mem_cons.mp hq with rfl | hq

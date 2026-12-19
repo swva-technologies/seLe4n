@@ -114,10 +114,10 @@ def tlbEntryMatches (op : TlbInvalidation) (e : TlbEntry) : Bool :=
   match op with
   | .vmalle1 => true
   | .vae1 a v =>
-      a == UInt16.ofNat e.asid.toNat && v == UInt64.ofNat e.vaddr.toNat
+      a == UInt16.ofNat e.asid.toNat && v == e.vaddr.word
   | .aside1 a => a == UInt16.ofNat e.asid.toNat
   | .vale1 a v =>
-      a == UInt16.ofNat e.asid.toNat && v == UInt64.ofNat e.vaddr.toNat
+      a == UInt16.ofNat e.asid.toNat && v == e.vaddr.word
 
 /-- **WS-SM SM7.B**: the effect of retiring one TLB invalidation on a
 TLB view — every covered entry is removed, nothing is added.  This is
@@ -359,7 +359,7 @@ carrying the FFI-encoded fields.  Matching is performed on encodings
 (`encodePageInvalidation_matches`). -/
 def encodePageInvalidation (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     TlbInvalidation :=
-  .vae1 (UInt16.ofNat asid.toNat) (UInt64.ofNat vaddr.toNat)
+  .vae1 (UInt16.ofNat asid.toNat) vaddr.word
 
 /-- **WS-SM SM7.B.10**: the shootdown operand for an ASID retirement —
 a `.aside1` (full-ASID) invalidation. -/
@@ -1674,7 +1674,7 @@ the pool lasts.  `tlbShootdownBroadcastPage_eq` is the equality. -/
 @[inline] def tlbShootdownBroadcastPage (st : SystemState) (initiator : CoreId)
     (targets : List CoreId) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : SystemState :=
   let a := UInt16.ofNat asid.toNat
-  let v := UInt64.ofNat vaddr.toNat
+  let v := vaddr.word
   let gen := st.tlbShootdown.roundGeneration + 1
   let st1 := { st with tlbShootdown := beginShootdownRoundFor st.tlbShootdown initiator targets }
   targets.foldl (pageRoundTargetOver a v initiator gen) st1
@@ -2013,11 +2013,12 @@ def vspaceUnmapPageWithShootdown (executingCore : CoreId)
 *live* translation leaves a stale entry cached on remote cores.  A
 fresh map owes no round — ARM64 TLBs cache no negative entries, so a
 virtual address with no current translation cannot be cached anywhere
-(every earlier transition that removed one ran its own round). -/
+(every earlier transition that removed one ran its own round).  Read on the
+leaf entry (`leafTranslationAt?`), the only record of a translation. -/
 def vspaceHasTranslation (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Bool :=
   match resolveAsidRoot st asid with
-  | some (_, root) => (root.lookup vaddr).isSome
+  | some (rootId, _) => (leafTranslationAt? st rootId vaddr).isSome
   | none => false
 
 /-- **WS-SM SM7.B.9**: **production entry point** — state-aware
@@ -2075,37 +2076,21 @@ theorem vspaceMapPage_ok_fresh
     (hOk : vspaceMapPage asid vaddr paddr perms st = .ok ((), st')) :
     vspaceHasTranslation st asid vaddr = false := by
   unfold vspaceMapPage at hOk
-  revert hOk
+  unfold vspaceHasTranslation
   cases hRes : resolveAsidRoot st asid with
-  | none => intro hOk; cases hOk
+  | none => rfl
   | some pair =>
-      simp only []
-      split
-      · intro hOk; cases hOk
-      -- PR #845 review (P2): the page-alignment guard now sits between the W^X
-      -- check and the lookup, on both the transition and the constructor.
-      · split
-        · intro hOk; cases hOk
-        · cases hMap : pair.2.mapPage vaddr paddr perms with
-          | none => intro hOk; cases hOk
-          | some root' =>
-              intro _
-              show (match resolveAsidRoot st asid with
-                | some (_, root) => (root.lookup vaddr).isSome
-                | none => false) = false
-              rw [hRes]
-              show (pair.2.lookup vaddr).isSome = false
-              unfold VSpaceRoot.mapPage at hMap
-              revert hMap
-              split
-              · intro hMap; cases hMap
-              · split
-                · intro hMap; cases hMap
-                · cases hLook : pair.2.mappings[vaddr]? with
-                  | some _ => intro hMap; cases hMap
-                  | none =>
-                      intro _
-                      simp only [VSpaceRoot.lookup, hLook, Option.isSome_none]
+      obtain ⟨rootId, root⟩ := pair
+      simp only [hRes] at hOk
+      split at hOk
+      · cases hOk
+      split at hOk
+      · cases hOk
+      cases hMap : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+      | none => rw [hMap] at hOk; cases hOk
+      | some root' =>
+          have hD := (mapPageFresh_eq_some.mp hMap).1
+          simp [leafTranslationAt?, hD]
 
 /-- **WS-SM SM7.B.9**: the checked map's `ok`-implies-fresh fact lifted
 through the flush and bounds-check layers. -/

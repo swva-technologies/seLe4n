@@ -200,27 +200,28 @@ buffer's walk holds the buffer page's descriptor at the buffer's leaf entry and
 an invalid entry at every other, as the address space maps nothing else. -/
 theorem rootServerVSpace_leavesAgree {st : SystemState} {r : RootServerReservation}
     {vsId : SeLe4n.ObjId} {vs : VSpaceRoot} (hNoSlot : vs.tables = [])
-    (hvs : vs.mappings.invExt) (hNoMap : ∀ v : SeLe4n.VAddr, vs.mappings[v]? = none)
+    (hNoMap : ∀ v : SeLe4n.VAddr, vs.mappings[v]? = none)
     (hAl : r.bufferVAddr.toNat % SeLe4n.pageBytes = 0)
     (hTab3 : st.objects[r.objId 3]? = some (.pageTable (rootServerTable r vsId 3))) :
     (rootServerVSpace r vs).leavesAgree st := by
   intro _
   have hM : ∀ v : SeLe4n.VAddr, v ≠ r.bufferVAddr → (rootServerVSpace r vs).mappings[v]? = none :=
     fun v hv => by
-      show (vs.mappings.insert r.bufferVAddr (r.pageAddr 0, rootServerBufferPerms)).get? v = none
-      rw [SeLe4n.Kernel.RobinHood.RHTable.get_after_insert_ne _ _ _ _
-        (fun e => hv (eq_of_beq e).symm) hvs]
+      rw [rootServerVSpace_mappings, SeLe4n.GhostMap.getElem?_eq_get?,
+        SeLe4n.GhostMap.get?_insert_ne _ _ (Ne.symm hv)]
       exact hNoMap v
   have hD : mappingDescriptorWord (rootServerVSpace r vs) r.bufferVAddr =
       userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms := by
     unfold mappingDescriptorWord VSpaceRoot.lookup
     rw [show (rootServerVSpace r vs).mappings[r.bufferVAddr]? =
         some (r.pageAddr 0, rootServerBufferPerms) from
-      SeLe4n.Kernel.RobinHood.RHTable.get_after_insert_eq _ _ _ hvs]
+      by rw [rootServerVSpace_mappings, SeLe4n.GhostMap.getElem?_eq_get?,
+        SeLe4n.GhostMap.get?_insert_self]]
   have hEB : mappingEpochWord (rootServerVSpace r vs) r.bufferVAddr = 0 :=
     mappingEpochWord_of_some (n := 0)
       (show (rootServerVSpace r vs).mappings[r.bufferVAddr]? = some _ from
-        SeLe4n.Kernel.RobinHood.RHTable.get_after_insert_eq _ _ _ hvs)
+        by rw [rootServerVSpace_mappings, SeLe4n.GhostMap.getElem?_eq_get?,
+          SeLe4n.GhostMap.get?_insert_self])
       (by rw [rootServerVSpace_mappingEpochs, SeLe4n.GhostMap.getElem?_eq_get?,
         SeLe4n.GhostMap.get?_insert_self])
   refine ⟨fun v e hv => ?_, fun s hs hl t ht j hj => ?_⟩
@@ -239,17 +240,17 @@ theorem rootServerVSpace_leavesAgree {st : SystemState} {r : RootServerReservati
     rw [hTab3] at ht'; cases ht'
     rw [rootServerTable_entries_three]
     have hI3 : leafEntryIndex r.bufferVAddr >>> 9 = PageTableSlot.indexOf 3 r.bufferVAddr := by
-      rw [← indexOf_three_leafPageVAddr, leafPageVAddr_leafEntryIndex hAl]
+      rw [← indexOf_three_leafPageVAddr _ (leafEntryIndex_lt _), leafPageVAddr_leafEntryIndex hAl]
     show TableEntries.entryIs _ j (mappingDescriptorWord (rootServerVSpace r vs)
       (leafPageVAddr (PageTableSlot.indexOf 3 r.bufferVAddr * 512 + j)))
       (mappingEpochWord (rootServerVSpace r vs)
         (leafPageVAddr (PageTableSlot.indexOf 3 r.bufferVAddr * 512 + j)))
     by_cases hjx : j = leafEntryIndex r.bufferVAddr % 512
     · subst hjx
-      rw [(leafPageVAddr_eq_iff hAl hj).2 ⟨hI3, rfl⟩, hD, hEB]
+      rw [(leafPageVAddr_eq_iff hAl (indexOf_three_lt _) hj).2 ⟨hI3, rfl⟩, hD, hEB]
       exact (entryIs_mod _ _ _ _).2 (TableEntries.writeEntry_entryIs_self _ _ _ _)
     · have hne : leafPageVAddr (PageTableSlot.indexOf 3 r.bufferVAddr * 512 + j) ≠ r.bufferVAddr :=
-        fun e => hjx ((leafPageVAddr_eq_iff hAl hj).1 e).2.symm
+        fun e => hjx ((leafPageVAddr_eq_iff hAl (indexOf_three_lt _) hj).1 e).2.symm
       rw [mappingDescriptorWord_of_none (hM _ hne), mappingEpochWord_of_unmapped (hM _ hne)]
       refine (TableEntries.entryIs_writeEntry_ne _ _ _ _ _ ?_).2 (TableEntries.fresh_entryIs () j)
       rw [Nat.mod_eq_of_lt hj]; exact fun e => hjx e.symm
@@ -276,12 +277,12 @@ theorem installRootServerAt_preserves_tableEntriesAgree (r : RootServerReservati
     (ist : IntermediateState) (hR : tableRefsRecorded ist.state) (hCov : mappingsCovered ist.state)
     (hAl : r.bufferVAddr.toNat % SeLe4n.pageBytes = 0) (hA : tableEntriesAgree ist.state) :
     tableEntriesAgree (installRootServerAt r ist).state := by
-  rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hvs, hT, hCn, hV, hI, e⟩
+  rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hT, hCn, hV, hI, e⟩
   · rw [e]; exact hA
   have hObj : ∀ k, (installRootServerAt r ist).state.objects[k]? =
       rootServerObjects r t cn vs (fun k => ist.state.objects[k]?) k := fun k => by
-    rw [e, recordBootPhysicalWrites_objects, createEntries_rootServerEntries_objects hvs hT hCn hV hI]
-  obtain ⟨-, hFresh, hBase, hNoSlot, -, -, -, -, -, -, hCanon, -⟩ := rootServerInstallable_spec hI
+    rw [e, recordBootPhysicalWrites_objects, createEntries_rootServerEntries_objects hT hCn hV hI]
+  obtain ⟨-, hFresh, hBase, hNoSlot, -, -, -, -, -, hCanon, -⟩ := rootServerInstallable_spec hI
   have hOld : ∀ (oid : SeLe4n.ObjId) (pt : PageTableObject),
       ist.state.objects[oid]? = some (.pageTable pt) →
       (installRootServerAt r ist).state.objects[oid]? = some (.pageTable pt) := by
@@ -352,7 +353,7 @@ theorem installRootServerAt_preserves_tableEntriesAgree (r : RootServerReservati
     · cases hr
     split at hr
     · cases hr
-      exact rootServerVSpace_leavesAgree hNoSlot hvs hNoMap hAl
+      exact rootServerVSpace_leavesAgree hNoSlot hNoMap hAl
         (by rw [hObj]; exact rootServerObjects_table _ (by decide) (by decide))
     split at hr
     · cases hr

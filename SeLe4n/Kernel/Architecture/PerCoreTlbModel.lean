@@ -1019,7 +1019,7 @@ infinite), so a `Decidable` instance needs this computable witness: for
 each cached entry, if its ASID resolves to a root the cached mapping must
 match the root's lookup; an entry whose ASID resolves to nothing is
 vacuously consistent. -/
-def tlbConsistentCheck (st : SystemState) (tlb : TlbState) : Bool :=
+noncomputable def tlbConsistentCheck (st : SystemState) (tlb : TlbState) : Bool :=
   tlb.entries.all (fun e =>
     match resolveAsidRoot st e.asid with
     | some (_, root) => VSpaceRoot.lookup root e.vaddr == some (e.paddr, e.perms)
@@ -1044,26 +1044,29 @@ theorem tlbConsistentCheck_iff (st : SystemState) (tlb : TlbState) :
         simp only [beq_iff_eq]
         exact h e hMem rootId root hR
 
-instance (st : SystemState) (tlb : TlbState) : Decidable (tlbConsistent st tlb) :=
+noncomputable instance (st : SystemState) (tlb : TlbState) : Decidable (tlbConsistent st tlb) :=
   decidable_of_iff _ (tlbConsistentCheck_iff st tlb)
 
 /-- **WS-SM SM7.C.5**: an executable Boolean check of single-entry
-consistency (the per-entry kernel of `tlbConsistentCheck`). -/
+consistency (the per-entry kernel of `tlbConsistentCheck`), read on the leaf
+entry the hardware walk reads (`leafTranslationAt?`). -/
 def tlbEntryConsistentCheck (st : SystemState) (e : TlbEntry) : Bool :=
   match resolveAsidRoot st e.asid with
-  | some (_, root) => VSpaceRoot.lookup root e.vaddr == some (e.paddr, e.perms)
+  | some (rootId, _) => leafTranslationAt? st rootId e.vaddr == some (e.paddr, e.perms)
   | none => false
 
 /-- **WS-SM SM7.C.5**: the per-entry consistency check decides `tlbEntryConsistent`
-(SM7.F: an unresolvable ASID checks `false` — a stale use-after-retype entry). -/
-theorem tlbEntryConsistentCheck_iff (st : SystemState) (e : TlbEntry) :
-    tlbEntryConsistentCheck st e = true ↔ tlbEntryConsistent st e := by
+on a state whose leaf entries are its roots' translations (SM7.F: an
+unresolvable ASID checks `false` — a stale use-after-retype entry). -/
+theorem tlbEntryConsistentCheck_iff {st : SystemState} (hA : leafTranslationsAgree st)
+    (e : TlbEntry) : tlbEntryConsistentCheck st e = true ↔ tlbEntryConsistent st e := by
   unfold tlbEntryConsistentCheck tlbEntryConsistent
   cases hR : resolveAsidRoot st e.asid with
   | none => simp
   | some pair =>
       obtain ⟨rId, rt⟩ := pair
       simp only [beq_iff_eq]
+      rw [hA e.asid rId rt hR e.vaddr]
       constructor
       · intro h; exact ⟨rId, rt, rfl, h⟩
       · rintro ⟨rid, r, hres, hlk⟩
@@ -1078,10 +1081,10 @@ def tlbEntryOkCheck (st : SystemState) (c : CoreId) (e : TlbEntry) : Bool :=
     (st.tlbShootdown.pendingOnCore c).any (fun desc => tlbEntryMatches desc.op e)
 
 /-- **WS-SM SM7.C.5**: the per-entry admissibility check decides `tlbEntryOk`. -/
-theorem tlbEntryOkCheck_iff (st : SystemState) (c : CoreId) (e : TlbEntry) :
-    tlbEntryOkCheck st c e = true ↔ tlbEntryOk st c e := by
+theorem tlbEntryOkCheck_iff {st : SystemState} (hA : leafTranslationsAgree st) (c : CoreId)
+    (e : TlbEntry) : tlbEntryOkCheck st c e = true ↔ tlbEntryOk st c e := by
   unfold tlbEntryOkCheck tlbEntryOk
-  rw [Bool.or_eq_true, tlbEntryConsistentCheck_iff, List.any_eq_true]
+  rw [Bool.or_eq_true, tlbEntryConsistentCheck_iff hA, List.any_eq_true]
 
 /-- **WS-SM SM7.C.5** (SM7.F.2): an executable Boolean check of the pending-aware
 per-core invariant — every core's every entry is admissible.  This is what
@@ -1092,14 +1095,15 @@ def tlbInvalidationConsistentCheck_perCore (st : SystemState) : Bool :=
   allCores.all (fun c => (tlbOnCore st c).entries.all (fun e => tlbEntryOkCheck st c e))
 
 /-- **WS-SM SM7.C.5**: the per-core check decides the per-core invariant. -/
-theorem tlbInvalidationConsistentCheck_perCore_iff (st : SystemState) :
+theorem tlbInvalidationConsistentCheck_perCore_iff {st : SystemState}
+    (hA : leafTranslationsAgree st) :
     tlbInvalidationConsistentCheck_perCore st = true ↔
       tlbInvalidationConsistent_perCore st := by
   unfold tlbInvalidationConsistentCheck_perCore tlbInvalidationConsistent_perCore
   have hmem : ∀ c : CoreId, c ∈ allCores := by intro c; simp [allCores]
   constructor
   · intro h c e he
-    rw [← tlbEntryOkCheck_iff]
+    rw [← tlbEntryOkCheck_iff hA]
     rw [List.all_eq_true] at h
     have hc := h c (hmem c)
     rw [List.all_eq_true] at hc
@@ -1109,11 +1113,8 @@ theorem tlbInvalidationConsistentCheck_perCore_iff (st : SystemState) :
     intro c _
     rw [List.all_eq_true]
     intro e he
-    rw [tlbEntryOkCheck_iff]
+    rw [tlbEntryOkCheck_iff hA]
     exact h c e he
-
-instance (st : SystemState) : Decidable (tlbInvalidationConsistent_perCore st) :=
-  decidable_of_iff _ (tlbInvalidationConsistentCheck_perCore_iff st)
 
 -- ============================================================================
 -- SM7.C operational layer — the per-core drain the live seam runs
@@ -1636,7 +1637,7 @@ noncomputable def drainInitiatorPageOnCore (st : SystemState) (c : CoreId) (asid
 
 /-- Does the page operand of encoded ASID `a` and address `v` cover `e`? -/
 @[inline] def pageEntryMatches (a : UInt16) (v : UInt64) (e : TlbEntry) : Bool :=
-  a == UInt16.ofNat e.asid.toNat && v == UInt64.ofNat e.vaddr.toNat
+  a == UInt16.ofNat e.asid.toNat && v == e.vaddr.word
 
 /-- Does the page operand of `a` and `v` cover any entry of `es`?  A first-order loop. -/
 def anyPageEntryMatches (a : UInt16) (v : UInt64) : List TlbEntry → Bool
@@ -1713,7 +1714,7 @@ ASID when `page`, every page of it otherwise?  The page form is
 `pageEntryMatches`, the ASID form `asidEntryMatches`. -/
 @[inline] def operandEntryMatches (a : UInt16) (page : Bool) (v : UInt64) (e : TlbEntry) :
     Bool :=
-  a == UInt16.ofNat e.asid.toNat && (!page || v == UInt64.ofNat e.vaddr.toNat)
+  a == UInt16.ofNat e.asid.toNat && (!page || v == e.vaddr.word)
 
 /-- Does the ASID operand of encoded ASID `a` cover `e`? -/
 @[inline] def asidEntryMatches (a : UInt16) (e : TlbEntry) : Bool :=
@@ -1827,9 +1828,9 @@ entries' cells become the core's spares, so no operand, list, view or cell is
 built. -/
 @[inline] def drainInitiatorPageOnCoreWords (st : SystemState) (c : CoreId) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : SystemState :=
-  if anyPageEntryMatches (UInt16.ofNat asid.toNat) (UInt64.ofNat vaddr.toNat)
+  if anyPageEntryMatches (UInt16.ofNat asid.toNat) vaddr.word
       (tlbOnCore st c).entries then
-    tlbDrainOperand st c (UInt16.ofNat asid.toNat) true (UInt64.ofNat vaddr.toNat)
+    tlbDrainOperand st c (UInt16.ofNat asid.toNat) true vaddr.word
   else st
 
 @[csimp] theorem drainInitiatorPageOnCore_eq_words :
@@ -2808,36 +2809,37 @@ theorem shootdownCatchUpPerCore_preserves_pendingBounded
 -- ============================================================================
 
 /-- **WS-SM SM7.F.1**: the translation a page-table walk resolves for
-`(asid, vaddr)` against the current page tables — `some entry` iff the address
-is mapped (`resolveAsidRoot` → `VSpaceRoot.lookup` both succeed), and the
-resulting entry's `(paddr, perms)` are exactly the walked mapping (so it is
-consistent by construction). -/
+`(asid, vaddr)` against the current page tables — `some entry` iff the ASID
+names a root and the address's leaf entry is valid (`leafTranslationAt?`, the
+walk the hardware does), the entry's `(paddr, perms)` read off the leaf. -/
 def tlbWalkEntry (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     Option TlbEntry :=
   match resolveAsidRoot st asid with
   | none => none
   | some p =>
-    match p.2.lookup vaddr with
+    match leafTranslationAt? st p.1 vaddr with
     | none => none
     | some q => some { asid := asid, vaddr := vaddr, paddr := q.1, perms := q.2 }
 
 /-- **WS-SM SM7.F.1**: a walked entry satisfies the `tlbInsertOnCore` walker
 contract — for its own `(asid, vaddr)`, the current page tables resolve to
-exactly its `(paddr, perms)`.  This is what makes a fill consistency-safe. -/
+exactly its `(paddr, perms)`, where the leaf entries agree with the
+translations (`leafTranslationsAgree`).  This is what makes a fill
+consistency-safe. -/
 theorem tlbWalkEntry_matches (st : SystemState) (asid : SeLe4n.ASID)
-    (vaddr : SeLe4n.VAddr) {entry : TlbEntry}
+    (vaddr : SeLe4n.VAddr) {entry : TlbEntry} (hA : leafTranslationsAgree st)
     (h : tlbWalkEntry st asid vaddr = some entry) :
     tlbEntryConsistent st entry := by
   unfold tlbWalkEntry at h
   cases hres : resolveAsidRoot st asid with
   | none => simp [hres] at h
   | some p =>
-    cases hlk : p.2.lookup vaddr with
+    cases hlk : leafTranslationAt? st p.1 vaddr with
     | none => simp [hres, hlk] at h
     | some q =>
       simp only [hres, hlk, Option.some.injEq] at h
       subst h
-      exact ⟨p.1, p.2, hres, hlk⟩
+      exact ⟨p.1, p.2, hres, (hA asid p.1 p.2 hres vaddr).symm.trans hlk⟩
 
 /-- **WS-SM SM7.F.1** (the fill): the hardware page-table walker fills core
 `c`'s TLB with the translation it resolved for `(asid, vaddr)`.  On a mapped
@@ -2952,7 +2954,7 @@ ASID's root is read as its entry's word (`SystemState.asidEntryWordAt`), so no
     | none => st
     | some root =>
       if root.asid = asid then
-        match root.lookup vaddr with
+        match leafTranslationAt? st (SeLe4n.ObjId.ofNat (w - 1)) vaddr with
         | none => st
         | some q =>
           if tlbEntriesHoldWalked (tlbOnCore st c).entries asid vaddr q.1 q.2 then st
@@ -2977,7 +2979,7 @@ ASID's root is read as its entry's word (`SystemState.asidEntryWordAt`), so no
   dsimp only
   by_cases hEq : root.asid = asid
   · simp only [hEq, if_true]
-    cases hL : root.lookup vaddr with
+    cases hL : leafTranslationAt? st oid vaddr with
     | none => rfl
     | some q =>
       dsimp only
@@ -3019,6 +3021,7 @@ live path (SM7.F.4) will preserve consistency in the quiescent state — the
 honest pending-aware form is SM7.F.2. -/
 theorem tlbFillOnCore_preserves_tlbInvalidationConsistent_perCore
     (st : SystemState) (c : CoreId) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
+    (hA : leafTranslationsAgree st)
     (h : tlbInvalidationConsistent_perCore st) :
     tlbInvalidationConsistent_perCore (tlbFillOnCore st c asid vaddr) := by
   unfold tlbFillOnCore
@@ -3026,7 +3029,7 @@ theorem tlbFillOnCore_preserves_tlbInvalidationConsistent_perCore
   | none => exact h
   | some entry =>
     exact tlbInsertOnCore_preserves_tlbInvalidationConsistent_perCore st c entry h
-      (tlbWalkEntry_matches st asid vaddr hw)
+      (tlbWalkEntry_matches st asid vaddr hA hw)
 
 -- ============================================================================
 -- SM7.F (initiator-atomic seam) — the shootdown-aware unmap that retires the
@@ -3043,11 +3046,6 @@ of the scalar `vspaceUnmapPageWithFlush_preserves_tlbConsistent` (via the raw
 theorem vspaceUnmapPageWithFlush_tlbEntryConsistent_frame
     {st stF : SystemState} (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
-    (hMappingsSize : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) →
-        root.mappings.size < root.mappings.capacity)
     (hStep : vspaceUnmapPageWithFlush asid vaddr st = .ok ((), stF))
     {e : TlbEntry} (hNotMatch : ¬(e.asid = asid ∧ e.vaddr = vaddr))
     (hCon : tlbEntryConsistent st e) :
@@ -3072,7 +3070,7 @@ theorem vspaceUnmapPageWithFlush_tlbEntryConsistent_frame
       have hImplMid : ∀ rootId root, resolveAsidRoot pair.2 e.asid = some (rootId, root) →
           VSpaceRoot.lookup root e.vaddr = some (e.paddr, e.perms) :=
         vspaceUnmapPage_entry_consistent_frame st pair.2 asid vaddr hBase
-          hObjK hMappingsWF hMappingsSize e hNotMatch hImplPre
+          hObjK e hNotMatch hImplPre
       -- the unmap never unbinds an ASID: `e.asid` still resolves post-unmap
       have hIsSomeMid : (resolveAsidRoot pair.2 e.asid).isSome :=
         vspaceUnmapPage_resolveAsidRoot_isSome asid vaddr hBase hObjK 
@@ -3114,11 +3112,6 @@ theorem vspaceUnmapPageWithShootdownPerCore_preserves_of_flush
     (hq : shootdownQuiescent st.tlbShootdown)
     (hConsist : tlbInvalidationConsistent_perCore st)
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
-    (hMappingsSize : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) →
-        root.mappings.size < root.mappings.capacity)
     (hUF' : vspaceUnmapPageWithFlush asid vaddr st = .ok ((), stF)) :
     tlbInvalidationConsistent_perCore
       (drainInitiatorPerCoreView
@@ -3162,7 +3155,7 @@ theorem vspaceUnmapPageWithShootdownPerCore_preserves_of_flush
       cases hnm
     have hConF : tlbEntryConsistent stF e :=
       vspaceUnmapPageWithFlush_tlbEntryConsistent_frame asid vaddr hObjK 
-        hMappingsWF hMappingsSize hUF' hNotMatch (hAllCon executingCore e hmemB)
+        hUF' hNotMatch (hAllCon executingCore e hmemB)
     exact Or.inl (tlbEntryConsistent_of_frame hObjPost hAsidPost hConF)
   · -- remote core: view unchanged, but the round posted a covering descriptor
     rw [drainInitiatorPerCoreView_tlbOnCore_ne _
@@ -3195,7 +3188,7 @@ theorem vspaceUnmapPageWithShootdownPerCore_preserves_of_flush
         exact hb (encodePageInvalidation_matches asid vaddr hA hV)
       have hConF : tlbEntryConsistent stF e :=
         vspaceUnmapPageWithFlush_tlbEntryConsistent_frame asid vaddr hObjK 
-          hMappingsWF hMappingsSize hUF' hNotMatch (hAllCon c e he)
+          hUF' hNotMatch (hAllCon c e he)
       exact Or.inl (tlbEntryConsistent_of_frame hObjPost hAsidPost hConF)
 
 /-- **WS-SM SM7.F**: the initiator-atomic unmap **preserves the pending-aware
@@ -3225,11 +3218,6 @@ theorem vspaceUnmapPageWithShootdownPerCore_preserves_tlbInvalidationConsistent_
     (hq : shootdownQuiescent st.tlbShootdown)
     (hConsist : tlbInvalidationConsistent_perCore st)
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
-    (hMappingsSize : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) →
-        root.mappings.size < root.mappings.capacity)
     (hStep : vspaceUnmapPageWithShootdownPerCore executingCore asid vaddr st =
       .ok ((), st')) :
     tlbInvalidationConsistent_perCore st' := by
@@ -3245,7 +3233,7 @@ theorem vspaceUnmapPageWithShootdownPerCore_preserves_tlbInvalidationConsistent_
       simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
       subst hStep
       exact vspaceUnmapPageWithShootdownPerCore_preserves_of_flush hq hConsist hObjK
-        hMappingsWF hMappingsSize hUF'
+        hUF'
 
 -- ============================================================================
 -- SM7.F.4(a)+(b)(ii) (initiator-atomic map seam + live fill) — the shootdown-
@@ -3265,8 +3253,6 @@ theorem vspaceMapPageCheckedWithFlushFromState_tlbEntryConsistent_frame
     {st stF : SystemState} (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (paddr : SeLe4n.PAddr) (perms : PagePermissions)
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
     (hStep : vspaceMapPageCheckedWithFlushFromState asid vaddr paddr perms st
       = .ok ((), stF))
     {e : TlbEntry} (hNotMatch : ¬(e.asid = asid ∧ e.vaddr = vaddr))
@@ -3298,7 +3284,7 @@ theorem vspaceMapPageCheckedWithFlushFromState_tlbEntryConsistent_frame
             have hImplMid : ∀ rootId root, resolveAsidRoot pair.2 e.asid = some (rootId, root) →
                 VSpaceRoot.lookup root e.vaddr = some (e.paddr, e.perms) :=
               vspaceMapPage_entry_consistent_frame st pair.2 asid vaddr paddr perms hBase
-                hObjK hMappingsWF e hNotMatch hImplPre
+                hObjK e hNotMatch hImplPre
             have hIsSomeMid : (resolveAsidRoot pair.2 e.asid).isSome :=
               vspaceMapPage_resolveAsidRoot_isSome asid vaddr paddr perms hBase hObjK 
                 (Option.isSome_iff_exists.mpr ⟨(rid, r), hres_st⟩)
@@ -3363,8 +3349,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_preserves_tlbInvalidat
     (hq : shootdownQuiescent st.tlbShootdown)
     (hConsist : tlbInvalidationConsistent_perCore st)
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
+    (hAgree : leafTranslationsAgree st) (hAgree' : leafTranslationsAgree st')
     (hStep : vspaceMapPageCheckedWithShootdownFromStatePerCore executingCore asid
       vaddr paddr perms st = .ok ((), st')) :
     tlbInvalidationConsistent_perCore st' := by
@@ -3405,12 +3390,16 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_preserves_tlbInvalidat
           rintro ⟨hA, hV⟩
           obtain ⟨rid, r, hres, hlk⟩ := hConSt
           rw [hA] at hres; rw [hV] at hlk
-          simp [vspaceHasTranslation, hres, hlk] at hFresh
+          have hLeaf := (hAgree asid rid r hres vaddr).trans hlk
+          simp [vspaceHasTranslation, hres, hLeaf] at hFresh
         exact Or.inl (vspaceMapPageCheckedWithFlushFromState_tlbEntryConsistent_frame
-          asid vaddr paddr perms hObjK hMappingsWF hFlush hNotMatch hConSt)
+          asid vaddr paddr perms hObjK hFlush hNotMatch hConSt)
       -- (2) the drain preserves it, and (3) the fill adds a consistent-by-
       -- construction entry, so the committed post-state is per-core consistent
+      have hF := tlbFillOnCore_frame (drainInitiatorPerCoreView stFlush executingCore
+        [encodePageInvalidation asid vaddr]) executingCore asid vaddr
       exact tlbFillOnCore_preserves_tlbInvalidationConsistent_perCore _ _ _ _
+        (leafTranslationsAgree_of_objects_eq hF.2.1.symm hF.1.symm hAgree')
         (drainInitiatorPerCoreView_preserves_tlbInvalidationConsistent_perCore _ _ _
           hFlushConsist)
 

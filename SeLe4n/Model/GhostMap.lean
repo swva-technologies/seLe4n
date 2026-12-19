@@ -139,6 +139,11 @@ theorem get?_erase_ne (m : GhostMap α β) {a c : α} (h : a ≠ c) :
     (m.erase a).get? c = m.get? c := by
   simp [erase, get?, Ne.symm h]
 
+/-- A lookup after an insert, by cases on the key: the form a proof about a
+concrete chain of inserts unfolds. -/
+theorem get?_insert (m : GhostMap α β) (a c : α) (b : β) :
+    (m.insert a b).get? c = if c = a then some b else m.get? c := rfl
+
 end GhostMap
 
 end SeLe4n

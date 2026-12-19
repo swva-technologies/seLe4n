@@ -68,14 +68,16 @@ theorem unmapPageState_cdt (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
   · next rootId root _ =>
     split
     · rfl
-    · next root' _ =>
-      dsimp only
+    · dsimp only
       have hW : (Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0
-          (storeObjectState rootId (.vspaceRoot root') (Architecture.recordPhysicalWrites st
-            (Architecture.mappingStore? st root' vaddr).toList))).cdt = st.cdt := by
+          (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
+            (Architecture.recordPhysicalWrites st
+              (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList))).cdt =
+            st.cdt := by
         rw [writeSlotEntryState_eq_with]
-        exact storeObjectState_cdt rootId (.vspaceRoot root') (Architecture.recordPhysicalWrites st
-          (Architecture.mappingStore? st root' vaddr).toList)
+        exact storeObjectState_cdt rootId (.vspaceRoot (root.unmapPage vaddr))
+          (Architecture.recordPhysicalWrites st
+            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X at hW ⊢
       split <;> exact hW
 
@@ -98,7 +100,11 @@ theorem detachPageTablesState_cdt :
     · exact detachPageTablesState_cdt rest st
     · rw [detachPageTablesState_cdt rest, writeSlotEntryState_eq_with]
       dsimp only
-      rw [storeObjectState_cdt]; rfl
+      rw [storeObjectState_cdt]
+      unfold Architecture.performDetachWrites
+      split
+      · rw [Architecture.tlbInvalidateAsidBroadcast_eq_with]; rfl
+      · rfl
 
 /-- **The teardown writes no derivation edge.** -/
 theorem finaliseDestroyedCapabilitiesState_cdt (ec : Concurrency.CoreId)

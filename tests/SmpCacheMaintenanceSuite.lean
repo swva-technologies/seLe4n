@@ -362,8 +362,8 @@ private def core2 : CoreId := ⟨2, by decide⟩
 private def core3 : CoreId := ⟨3, by decide⟩
 
 private def asid5 : SeLe4n.ASID := ⟨5⟩
-private def vaddrPage : SeLe4n.VAddr := SeLe4n.VAddr.ofNat 0x1000
-private def vaddrOther : SeLe4n.VAddr := SeLe4n.VAddr.ofNat 0x9000
+private def vaddrPage : SeLe4n.VAddr := fixtureUserVAddr 0x1000
+private def vaddrOther : SeLe4n.VAddr := fixtureUserVAddr 0x9000
 private def paddrPage : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x2000
 private def paddrOther : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x8000
 
@@ -520,7 +520,7 @@ private def udCaller : SeLe4n.ThreadId := ⟨702⟩
 
 private def cacheState (slots : List (SeLe4n.Slot × Capability)) : SystemState :=
   (BootstrapBuilder.empty
-    |>.withObject udVsp (.vspaceRoot { asid := asid5, mappings := {} })
+    |>.withMappableRoot udVsp asid5
     |>.withObject udCn (.cnode
         (CNode.ofList 4 slots))
     |>.withObject udCaller.toObjId (.tcb
@@ -813,7 +813,7 @@ private def unifyDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0,
     msgInfo := { length := 2, extraCaps := 0, label := 0 },
     syscallId := .vspaceUnifyInstruction,
-    msgRegs := #[SeLe4n.RegValue.ofNat 5, SeLe4n.RegValue.ofNat 0x1000] }
+    msgRegs := #[SeLe4n.RegValue.ofNat 5, SeLe4n.RegValue.ofNat vaddrPage.toNat] }
 
 private def runUnifyInstructionChecks : IO Unit := do
   IO.println "-- §3.12 SM7.D `.vspaceUnifyInstruction` (code publication)"
@@ -938,7 +938,7 @@ private def runUnifyInstructionChecks : IO Unit := do
 
 private def runMappingAlignmentChecks : IO Unit := do
   IO.println "-- §3.14 PR #845 (P2) page alignment at the mapping boundary"
-  let emptyRoot : VSpaceRoot := { asid := asid5, mappings := default }
+  let emptyRoot : VSpaceRoot := { asid := asid5 }
   let alignedPa := SeLe4n.PAddr.ofNat 0x2000
   let unalignedPa := SeLe4n.PAddr.ofNat 0x2001
   -- The structural guard: the constructor itself refuses the unaligned PA.

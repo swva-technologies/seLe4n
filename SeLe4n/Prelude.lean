@@ -1461,25 +1461,57 @@ def ASID.poolSlot (asid : ASID) : Nat := asid.val / asidPoolSize
     points to the kernel. -/
 structure VAddr where
   private mk ::
-  val : Nat
+  /-- The address's machine word, as a register carries it (the words row,
+  like `CPtr`): an address of any value is a scalar, and the kernel decodes a
+  register into an address without a `Nat` conversion. -/
+  word : UInt64
 deriving DecidableEq, Repr
 
 /-- AN2-B.3: Manual `Inhabited`. -/
 instance : Inhabited VAddr := ⟨⟨0⟩⟩
 
-/-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
+/-- WS-G1: Hash instance for HashMap/HashSet keying: the word itself, which is
+    `hash` of the address's value (`Nat`'s hash is the value as a word).
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
 @[inline] instance : Hashable VAddr where
-  hash a := hash a.val
+  hash a := hash a.word
 
 namespace VAddr
 
-/-- Smart constructor — accepts any `Nat`. Pre-existing migration helper;
-    remains the default construction API for external callers. -/
-@[inline] def ofNat (n : Nat) : VAddr := ⟨n⟩
+/-- The address's value as a number. -/
+@[inline] def val (addr : VAddr) : Nat := addr.word.toNat
+
+/-- The address a register's word names. -/
+@[inline] def ofWord (w : UInt64) : VAddr := ⟨w⟩
+
+/-- Smart constructor: the number reduced to a word, as a 64-bit register
+    holds it (`toNat_ofNat_of_lt`: exact below `2^64`). -/
+@[inline] def ofNat (n : Nat) : VAddr := ⟨UInt64.ofNat n⟩
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (addr : VAddr) : Nat := addr.val
+
+theorem val_lt (addr : VAddr) : addr.val < 2 ^ 64 := addr.word.toNat_lt
+
+/-- WS-H14d: VAddr extensionality. -/
+theorem ext {a b : VAddr} (h : a.val = b.val) : a = b := by
+  cases a; cases b; simp only [VAddr.val] at h; congr; exact UInt64.toNat_inj.mp h
+
+/-- **Whether an address is zero, read on its word**: the test every
+`if addr.toNat = 0` compiles to, so the address is never widened to a
+number. -/
+instance (priority := high) decToNatEqZero (a : VAddr) : Decidable (a.toNat = 0) :=
+  decidable_of_iff (a.word = 0)
+    ⟨fun h => by simp [VAddr.toNat, VAddr.val, h], fun h => UInt64.toNat_inj.mp h⟩
+
+/-- The address of a word is that word. -/
+@[simp] theorem ofWord_word (addr : VAddr) : ofWord addr.word = addr := rfl
+
+/-- An address's word is the word it was made from. -/
+@[simp] theorem word_ofWord (w : UInt64) : (ofWord w).word = w := rfl
+
+/-- An address made from a word reads as that word. -/
+@[simp] theorem val_ofWord (w : UInt64) : (ofWord w).val = w.toNat := rfl
 
 /-- U2-A/U-H06: ARM64 canonical address bound — 48-bit virtual address space.
     ARMv8-A with 4-level page tables supports [0, 2^48) for user-space addresses. -/
@@ -1487,7 +1519,10 @@ def canonicalBound : Nat := 2^48
 
 /-- U2-A/U-H06: A virtual address is canonical if it lies within [0, 2^48).
     Non-canonical addresses would fault on ARM64 hardware. -/
-@[inline] def isCanonical (addr : VAddr) : Bool := addr.val < canonicalBound
+@[inline] def isCanonical (addr : VAddr) : Bool := addr.word < 0x1000000000000
+
+theorem isCanonical_eq (addr : VAddr) : addr.isCanonical = decide (addr.val < canonicalBound) := by
+  simp only [isCanonical, canonicalBound, val, UInt64.lt_iff_toNat_lt]; rfl
 
 /-- **WS-BP BP7.2**: the lowest virtual address a thread's address space may
     map.  A thread's translation root is installed in `TTBR0_EL1` beside the
@@ -1500,7 +1535,7 @@ def userWindowBase : Nat := 2^39
     — at or beyond `userWindowBase` and canonical, so its walk never enters the
     level-0 slot the kernel window holds. -/
 @[inline] def inUserWindow (addr : VAddr) : Bool :=
-  userWindowBase ≤ addr.val && addr.val < canonicalBound
+  0x8000000000 ≤ addr.word && addr.word < 0x1000000000000
 
 instance : ToString VAddr where
   toString addr := toString addr.toNat
@@ -1514,7 +1549,23 @@ end VAddr
     aligned to its size, which divides the 4 KiB page, so it lies in one frame
     and the kernel reads and writes its message registers without crossing a
     page boundary (`IpcBufferValidation.ipcBuffer_within_page`). -/
-def ipcBufferAlignment : Nat := 1024
+noncomputable def ipcBufferAlignment : Nat := 1024
+
+/-- **An IPC buffer address's offset in its buffer-sized block**: zero exactly
+when the address is aligned to the buffer's size (`ipcBufferAlignment`). -/
+noncomputable def VAddr.ipcBufferOffset (a : VAddr) : Nat := a.toNat % ipcBufferAlignment
+
+/-- The offset read on the word: below the buffer's size, so it narrows to 32
+bits and builds no heap number. -/
+@[inline] def VAddr.ipcBufferOffsetImpl (a : VAddr) : Nat := (a.word % 1024).toUInt32.toNat
+
+@[csimp] theorem VAddr.ipcBufferOffset_eq_impl :
+    @VAddr.ipcBufferOffset = @VAddr.ipcBufferOffsetImpl := by
+  funext a
+  simp only [VAddr.ipcBufferOffset, VAddr.ipcBufferOffsetImpl, UInt64.toNat_toUInt32,
+    UInt64.toNat_mod, VAddr.toNat, VAddr.val, ipcBufferAlignment]
+  have : (1024 : UInt64).toNat = 1024 := rfl
+  rw [this]; omega
 
 /-- ARMv8-A 4 KiB translation granule, in bytes — the unit every page mapping
     is expressed in.
@@ -1548,13 +1599,33 @@ def pageBytes : Nat := 4096
     Lives beside `pageBytes` so that the read side and the TLB-fill side share
     one definition: a fill must cache the page the read actually walked, and
     two copies of this arithmetic could drift apart. -/
-def VAddr.pageBase (va : VAddr) : VAddr :=
-  VAddr.ofNat (va.toNat / pageBytes * pageBytes)
+noncomputable def VAddr.pageBase (va : VAddr) : VAddr :=
+  VAddr.ofWord (va.word / 4096 * 4096)
+
+theorem VAddr.pageBase_toNat (va : VAddr) :
+    (VAddr.pageBase va).toNat = va.toNat / pageBytes * pageBytes := by
+  have hl := va.word.toNat_lt
+  simp only [VAddr.pageBase, VAddr.ofWord, VAddr.toNat, VAddr.val, UInt64.toNat_mul,
+    UInt64.toNat_div, pageBytes]
+  rw [Nat.mod_eq_of_lt (by simp; omega)]
+  simp
 
 /-- The byte offset of `va` within its containing page — the low bits that
     translation carries through unchanged from virtual to physical. -/
-def VAddr.pageOffset (va : VAddr) : Nat :=
+noncomputable def VAddr.pageOffset (va : VAddr) : Nat :=
   va.toNat % pageBytes
+
+/-- The page offset read on the word: below a page, so it narrows to 32 bits
+and builds no heap number. -/
+@[inline] def VAddr.pageOffsetImpl (va : VAddr) : Nat :=
+  (va.word % 4096).toUInt32.toNat
+
+@[csimp] theorem VAddr.pageOffset_eq_impl : @VAddr.pageOffset = @VAddr.pageOffsetImpl := by
+  funext va
+  simp only [VAddr.pageOffset, VAddr.pageOffsetImpl, UInt64.toNat_toUInt32, UInt64.toNat_mod,
+    VAddr.toNat, VAddr.val, pageBytes]
+  have : (4096 : UInt64).toNat = 4096 := rfl
+  rw [this]; omega
 
 /-- The page base is page-aligned — the property that makes it a legal
     `VSpaceRoot.mappings` key, and (since `tlbEntryMatches` compares virtual
@@ -1562,25 +1633,25 @@ def VAddr.pageOffset (va : VAddr) : Nat :=
     entry keyed at it reachable by a page invalidation for the same page. -/
 theorem VAddr.pageBase_aligned (va : VAddr) :
     (VAddr.pageBase va).toNat % pageBytes = 0 := by
-  simp [VAddr.pageBase, VAddr.ofNat, VAddr.toNat, pageBytes, Nat.mul_mod_left]
+  rw [VAddr.pageBase_toNat]; exact Nat.mul_mod_left _ _
 
 /-- Splitting an address and recombining the halves is the identity: the page
     base plus the intra-page offset is the original address. -/
 theorem VAddr.pageBase_add_pageOffset (va : VAddr) :
     (VAddr.pageBase va).toNat + VAddr.pageOffset va = va.toNat := by
-  unfold VAddr.pageBase VAddr.pageOffset
-  simp only [VAddr.ofNat, VAddr.toNat]
-  exact Nat.div_add_mod' va.val pageBytes
+  rw [VAddr.pageBase_toNat]; unfold VAddr.pageOffset
+  exact Nat.div_add_mod' va.toNat pageBytes
 
 /-- An already-aligned address is its own page base — so a page-aligned IPC
     buffer's slot 0 resolves exactly as it did before the split was
     introduced (the compatibility direction for existing callers). -/
 theorem VAddr.pageBase_of_aligned {va : VAddr}
     (h : va.toNat % pageBytes = 0) : VAddr.pageBase va = va := by
-  have harith : va.val / pageBytes * pageBytes = va.val :=
+  have harith : va.toNat / pageBytes * pageBytes = va.toNat :=
     Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero h)
-  unfold VAddr.pageBase VAddr.ofNat VAddr.toNat
-  rw [harith]
+  apply VAddr.ext
+  show (VAddr.pageBase va).toNat = va.toNat
+  rw [VAddr.pageBase_toNat, harith]
 
 /-- Physical-memory address in the abstract model.
 
@@ -1884,28 +1955,12 @@ theorem RHTable_not_contains_iff_get_none {α β : Type} [BEq α] [Hashable α] 
     t.contains k = false ↔ t.get? k = none := by
   simp [RHTable.contains]
 
-open SeLe4n.Kernel.RobinHood in
-/-- Q2-A: Bracket notation `t[k]?` is definitionally `t.get? k` for RHTable.
-    This simp lemma allows rewrite lemmas stated in terms of `.get?` to fire
-    on goals containing bracket notation. -/
-theorem RHTable_getElem?_eq_get? {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) : t[k]? = t.get? k := rfl
-
-/- W6-J (LOW-01): RHTable specification surface theorems (14 theorems).
-   The following 14 theorems (through `RHTable_fold_preserves`) characterize
-   RHTable behavior for external reasoning. They are not currently composed
-   into the kernel proof chain but serve as machine-checked documentation of
-   hash table properties:
+/- W6-J (LOW-01): RHTable specification surface theorems, kept for external
+   reasoning about the table (machine-checked documentation of its behaviour):
    - `RHTable_contains_insert_self` / `_erase_self`: containment after mutation
-   - `RHTable_insert_preserves_invExt`: insert preserves base invariant
-   - `RHTable_empty_invExt`: empty table satisfies base invariant
-   - `RHTable_erase_preserves_invExtK`: erase preserves kernel invariant
-   - `RHTable_get?_erase_ne_K` / `RHTable_getElem?_erase_K`: lookup after erase
-   - `RHTable_insert_preserves_invExtK`: insert preserves kernel invariant
-   - `RHTable_size_insert_bound` / `_erase_bound`: size bounds
    - `RHTable_fold_preserves`: fold induction principle
-   See `SeLe4n/Kernel/RobinHood/Invariant/` for the actively-used proof
-   infrastructure that these theorems document. -/
+   See `SeLe4n/Kernel/RobinHood/Invariant/` for the proof infrastructure they
+   rest on. -/
 
 open SeLe4n.Kernel.RobinHood in
 /-- Q2-A: Contains after insert self. -/
@@ -1920,22 +1975,6 @@ theorem RHTable_contains_erase_self {α β : Type} [BEq α] [Hashable α] [Lawfu
     (t : RHTable α β) (k : α) (hExt : t.invExt) :
     (t.erase k).contains k = false := by
   simp [RHTable.contains, Kernel.RobinHood.RHTable.get_after_erase_eq t k hExt]
-
--- ============================================================================
--- V3-B Phase 2: invExtK re-exports for kernel code
--- ============================================================================
-
-open SeLe4n.Kernel.RobinHood in
-/-- V3-B: Combined erase lookup characterization (invExtK API). -/
-theorem RHTable_getElem?_erase_K {α β : Type} [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (hK : t.invExtK) (a : α) :
-    (t.erase k).get? a = if k == a then none else t.get? a := by
-  by_cases h : (k == a) = true
-  · simp only [h, ite_true]
-    have hka : a = k := (eq_of_beq h).symm; subst hka
-    exact Kernel.RobinHood.RHTable.get_after_erase_eq t a hK.1
-  · simp only [show (k == a) = false from Bool.eq_false_iff.mpr h]
-    exact RHTable.getElem?_erase_ne_K t k a h hK
 
 open SeLe4n.Kernel.RobinHood in
 /-- Q2-A: Fold preserves a property through all entries. -/
@@ -2242,18 +2281,18 @@ theorem ASID.ext {a b : ASID} (h : a.val = b.val) : a = b := by
   cases a; cases b; simp_all
 
 /-- WS-H14d: VAddr roundtrip — construct then project. -/
-theorem VAddr.toNat_ofNat (n : Nat) : (VAddr.ofNat n).toNat = n := rfl
+theorem VAddr.toNat_ofNat (n : Nat) (h : n < 2 ^ 64) : (VAddr.ofNat n).toNat = n :=
+  UInt64.toNat_ofNat_of_lt' h
 
 /-- WS-H14d: VAddr roundtrip — project then reconstruct. -/
-theorem VAddr.ofNat_toNat (addr : VAddr) : VAddr.ofNat addr.toNat = addr := rfl
+theorem VAddr.ofNat_toNat (addr : VAddr) : VAddr.ofNat addr.toNat = addr := by
+  cases addr; simp [VAddr.ofNat, VAddr.toNat, VAddr.val]
 
 /-- WS-H14d: VAddr injectivity. -/
-theorem VAddr.ofNat_injective {n₁ n₂ : Nat} (h : VAddr.ofNat n₁ = VAddr.ofNat n₂) : n₁ = n₂ := by
-  cases h; rfl
+theorem VAddr.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n₂ < 2 ^ 64)
+    (h : VAddr.ofNat n₁ = VAddr.ofNat n₂) : n₁ = n₂ := by
+  rw [← VAddr.toNat_ofNat n₁ h₁, ← VAddr.toNat_ofNat n₂ h₂, h]
 
-/-- WS-H14d: VAddr extensionality. -/
-theorem VAddr.ext {a b : VAddr} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp_all
 
 /-- WS-H14d: PAddr roundtrip — construct then project. -/
 theorem PAddr.toNat_ofNat (n : Nat) : (PAddr.ofNat n).toNat = n := rfl

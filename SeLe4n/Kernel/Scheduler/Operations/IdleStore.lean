@@ -174,19 +174,6 @@ theorem storeIdleThreadOnCore_preserves_perObjectSlotsInvariant (st : SystemStat
     perObjectSlotsInvariant (storeIdleThreadOnCore st c) :=
   perObjectSlotsInvariant_holds _
 
-/-- The store preserves the per-object VSpace-mapping invariant, for the same
-reason. -/
-theorem storeIdleThreadOnCore_preserves_perObjectMappingsInvariant (st : SystemState)
-    (c : CoreId) (hInv : st.objects.invExt) (hMappings : perObjectMappingsInvariant st) :
-    perObjectMappingsInvariant (storeIdleThreadOnCore st c) := by
-  intro oid vs hObj
-  by_cases hEq : (idleThreadId c).toObjId = oid
-  · subst hEq
-    rw [storeIdleThreadOnCore_objects_self st c hInv] at hObj
-    cases hObj
-  · rw [storeIdleThreadOnCore_objects_ne st c oid hInv hEq] at hObj
-    exact hMappings oid vs hObj
-
 /-- The store preserves the lifecycle metadata's consistency with the object
 store — the store's own theorem. -/
 theorem storeIdleThreadOnCore_preserves_objectTypeMetadataConsistent (st : SystemState)

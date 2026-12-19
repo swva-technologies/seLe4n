@@ -306,10 +306,10 @@ it, which the consumer refuses as it refuses the word, so a full-width word
 builds no heap number (a `Nat` at or above `2 ^ 63` is a heap cell).  The
 window's destination offset and object count (no CNode has `2 ^ 52` slots),
 the retype's object id (`objectIdInAddressSpace` holds every id below
-`2 ^ 52 / 4096`), IRQControl_Get's line (`irqControlLineRefusal`, seL4's
-`Arch_checkIRQ` range check) and PageTable_Map's address (`pageTableMap`'s
-`VAddr.isCanonical` check, seL4's `vaddr > USER_TOP`) are read through it
-(WS-SX SX6.3). -/
+`2 ^ 52 / 4096`) and IRQControl_Get's line (`irqControlLineRefusal`, seL4's
+`Arch_checkIRQ` range check) are read through it (WS-SX SX6.3).  An address is
+a word itself (`VAddr`), so PageTable_Map's and the IPC buffer's are read
+whole. -/
 @[noinline] def windowWordOf (w : UInt64) : Nat :=
   if wordLtNat w windowWordBound then w.toNat else windowWordBound
 
@@ -418,7 +418,7 @@ noncomputable def pagePermissionsOfWords (rights attr : UInt64) : PagePermission
   else if !(pagePermissionsOfWords (maskedPageMapRights words.rights capRead capWrite)
       (maskedPageMapAttr words.attr capRead)).wxCompliant then .error .policyDenied
   else .ok { asid  := asid
-             vaddr := VAddr.ofNat words.vaddr.toNat
+             vaddr := VAddr.ofWord words.vaddr
              frame := frame
              perms := pagePermissionsOfWords (maskedPageMapRights words.rights capRead capWrite)
                (maskedPageMapAttr words.attr capRead) }
@@ -578,7 +578,7 @@ def decodeVSpaceUnifyInstructionArgs (decoded : SyscallDecodeResult) (maxASID : 
   -- AE4-B (U-26/ARCH-03): Validate VAddr canonical for consistency with
   -- decodeVSpaceMapArgs. Non-canonical addresses fault on ARM64 hardware;
   -- rejecting at decode provides defense-in-depth.
-  let vaddr := VAddr.ofNat r1.val
+  let vaddr := VAddr.ofWord r1.word
   if !vaddr.isCanonical then .error .addressOutOfBounds
   else
   pure { asid  := asid
@@ -713,7 +713,7 @@ theorem validateVSpaceMapPermsForMemoryKind_ok_eq
 /-- Encode `.vspaceUnifyInstruction` arguments into message registers.
     Inverse of `decodeVSpaceUnifyInstructionArgs`. -/
 @[inline] def encodeVSpaceUnifyInstructionArgs (args : VSpaceUnifyInstructionArgs) : Array RegValue :=
-  #[RegValue.ofNat (args.asid.toNat), RegValue.ofNat (args.vaddr.toNat)]
+  #[RegValue.ofNat (args.asid.toNat), ⟨args.vaddr.word⟩]
 
 -- ============================================================================
 -- Error-exclusivity theorems
@@ -812,7 +812,7 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
      (∃ (h : 1 < d.msgRegs.size), (ASID.ofNat (d.msgRegs[0]'(by omega)).val).isValidForConfig maxASID = false) ∨
      (∃ (h : 1 < d.msgRegs.size),
        (ASID.ofNat (d.msgRegs[0]'(by omega)).val).isValidForConfig maxASID = true ∧
-       (VAddr.ofNat (d.msgRegs[1]'(by omega)).val).isCanonical = false)) := by
+       (VAddr.ofWord (d.msgRegs[1]'(by omega)).word).isCanonical = false)) := by
   have hL := requireMessageLength_of_le hLen
   constructor
   · intro ⟨e, he⟩
@@ -829,16 +829,16 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
           rw [hAsid]; rfl
         simp only [hAsidBool, Bool.false_eq_true, ↓reduceIte] at he
         -- Branch on VAddr canonicity
-        by_cases hVAddr : (VAddr.ofNat d.msgRegs[1].val).isCanonical = true
+        by_cases hVAddr : (VAddr.ofWord d.msgRegs[1].word).isCanonical = true
         · -- VAddr canonical → pure succeeds → contradiction
-          have hVBool : (!(VAddr.ofNat d.msgRegs[1].val).isCanonical) = false := by
+          have hVBool : (!(VAddr.ofWord d.msgRegs[1].word).isCanonical) = false := by
             rw [hVAddr]; rfl
           simp only [hVBool, Bool.false_eq_true, ↓reduceIte] at he
           nomatch he
         · -- VAddr non-canonical
           right; right
           refine ⟨h1, hAsid, ?_⟩
-          cases hc : (VAddr.ofNat d.msgRegs[1].val).isCanonical
+          cases hc : (VAddr.ofWord d.msgRegs[1].word).isCanonical
           · rfl
           · exact absurd hc hVAddr
       · -- ASID invalid
@@ -871,7 +871,7 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
           dif_pos (show 1 < d.msgRegs.size by omega)]
         have hAsidTrue : (!(ASID.ofNat d.msgRegs[0].val).isValidForConfig maxASID) = false := by
           rw [hAsidOk]; rfl
-        have hVAddrFalse : (!(VAddr.ofNat d.msgRegs[1].val).isCanonical) = true := by
+        have hVAddrFalse : (!(VAddr.ofWord d.msgRegs[1].word).isCanonical) = true := by
           rw [hVAddr]; rfl
         simp [hAsidTrue, hVAddrFalse]⟩
 
@@ -1042,11 +1042,9 @@ theorem decodeVSpaceUnifyInstructionArgs_roundtrip (args : VSpaceUnifyInstructio
     (hVAddr : args.vaddr.isCanonical = true) (hAsidWord : args.asid.toNat < 2 ^ 64) :
     decodeVSpaceUnifyInstructionArgs (stubDecoded (encodeVSpaceUnifyInstructionArgs args)) maxASID = .ok args := by
   rcases args with ⟨a, v⟩
-  have hVW : v.toNat < 2 ^ 64 :=
-    Nat.lt_trans (show v.toNat < VAddr.canonicalBound from of_decide_eq_true hVAddr) (by decide)
   simp only at hAsidWord
-  simp [RegValue.val_ofNat_of_lt hAsidWord, RegValue.val_ofNat_of_lt hVW, requireMessageLength, truncationMinimum, decodeVSpaceUnifyInstructionArgs, encodeVSpaceUnifyInstructionArgs, stubDecoded,
-    bind, Except.bind, requireMsgReg, ASID.ofNat_toNat, VAddr.ofNat_toNat,
+  simp [RegValue.val_ofNat_of_lt hAsidWord, requireMessageLength, truncationMinimum, decodeVSpaceUnifyInstructionArgs, encodeVSpaceUnifyInstructionArgs, stubDecoded,
+    bind, Except.bind, requireMsgReg, ASID.ofNat_toNat,
     pure, Except.pure, hAsid, hVAddr]
 
 -- ============================================================================
@@ -1745,44 +1743,6 @@ theorem decodeSetMCPriorityArgs_roundtrip (args : SetMCPriorityArgs) (h : args.n
 -- D3-B: IPC buffer configuration decode
 -- ============================================================================
 
-/-- **A buffer address read from a word without a heap number** (WS-SX
-SX6.6): the word below `windowWordBound`, and at or past it `windowWordBound`
-plus the word's page offset.  The kernel reads a thread's buffer address only
-as seL4's `lookupIPCBuffer` reads it — whether it is zero, and its offset in
-the buffer's frame (`VAddr.pageOffset`, seL4's `bufferPtr & mask(pageBits)`),
-which also decides its alignment (`setIPCBufferFrom`, seL4's
-`checkValidIPCBuffer`) — and `windowWordBound` is a nonzero multiple of a
-page, so the value keeps all three of the word's, and a full-width word builds
-no heap number (a `Nat` at or above `2 ^ 63` is a heap cell). -/
-@[noinline] def ipcBufferAddrOfWord (w : UInt64) : Nat :=
-  if wordLtNat w windowWordBound then w.toNat else windowWordBound + (w % 4096).toNat
-
-/-- A buffer word below the bound is its word. -/
-theorem ipcBufferAddrOfWord_of_lt {w : UInt64} (h : w.toNat < windowWordBound) :
-    ipcBufferAddrOfWord w = w.toNat := by
-  unfold ipcBufferAddrOfWord
-  rw [if_pos ((wordLtNat_iff w windowWordBound).mpr h)]
-
-/-- The read keeps the word's page offset. -/
-theorem ipcBufferAddrOfWord_mod_page (w : UInt64) :
-    ipcBufferAddrOfWord w % 4096 = w.toNat % 4096 := by
-  unfold ipcBufferAddrOfWord
-  split
-  · rfl
-  · simp only [UInt64.toNat_mod, windowWordBound, show (4096 : UInt64).toNat = 4096 from rfl]
-    omega
-
-/-- The read is zero exactly when the word is. -/
-theorem ipcBufferAddrOfWord_eq_zero_iff (w : UInt64) :
-    ipcBufferAddrOfWord w = 0 ↔ w.toNat = 0 := by
-  unfold ipcBufferAddrOfWord
-  split
-  · exact Iff.rfl
-  · rename_i h
-    have : ¬ w.toNat < 2 ^ 52 := fun h' => h ((wordLtNat_iff w windowWordBound).mpr h')
-    simp only [windowWordBound]
-    constructor <;> intro hz <;> omega
-
 /-- D3-B: Per-syscall argument structure for `tcbSetIPCBuffer`.
     Register mapping: x2=bufferAddr. The target thread comes from the
     capability target. A nonzero buffer address must be aligned to
@@ -1801,11 +1761,11 @@ def decodeSetIPCBufferArgs (decoded : SyscallDecodeResult)
     : Except KernelError SetIPCBufferArgs := do
   requireMessageLength decoded (truncationMinimum .tcbSetIPCBuffer)
   let r0 ← requireMsgReg decoded.msgRegs 0
-  pure { bufferAddr := SeLe4n.VAddr.ofNat (ipcBufferAddrOfWord r0.word) }
+  pure { bufferAddr := SeLe4n.VAddr.ofWord r0.word }
 
 /-- D3-B: Encode setIPCBuffer arguments into message registers. -/
 @[inline] def encodeSetIPCBufferArgs (args : SetIPCBufferArgs) : Array RegValue :=
-  #[RegValue.ofNat (args.bufferAddr.toNat)]
+  #[⟨args.bufferAddr.word⟩]
 
 
 -- ============================================================================
@@ -1813,17 +1773,11 @@ def decodeSetIPCBufferArgs (decoded : SyscallDecodeResult)
 -- ============================================================================
 
 /-- D3-B: SetIPCBufferArgs decode round-trip. -/
-theorem decodeSetIPCBufferArgs_roundtrip (args : SetIPCBufferArgs)
-    (hWord : args.bufferAddr.toNat < windowWordBound) :
+theorem decodeSetIPCBufferArgs_roundtrip (args : SetIPCBufferArgs) :
     decodeSetIPCBufferArgs (stubDecoded (encodeSetIPCBufferArgs args)) = .ok args := by
-  rcases args with ⟨⟨v⟩⟩
-  have hv : v < 2 ^ 64 := Nat.lt_trans hWord (by decide)
-  have hw : (RegValue.ofNat v).word.toNat = v := by
-    simpa [RegValue.val] using RegValue.val_ofNat_of_lt hv
-  have hLt : (RegValue.ofNat v).word.toNat < windowWordBound := by rw [hw]; exact hWord
+  rcases args with ⟨v⟩
   simp [requireMessageLength, truncationMinimum, decodeSetIPCBufferArgs, encodeSetIPCBufferArgs,
-    stubDecoded, requireMsgReg, Bind.bind, Except.bind, Pure.pure, Except.pure,
-    SeLe4n.VAddr.toNat, ipcBufferAddrOfWord_of_lt hLt, hw, SeLe4n.VAddr.ofNat]
+    stubDecoded, requireMsgReg, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 -- ============================================================================
 -- WS-SM SM5.H.4: CPU-affinity configuration decode (`tcbSetAffinity`)
@@ -1986,24 +1940,18 @@ def decodePageTableMapArgs (decoded : SyscallDecodeResult)
   requireMessageLength decoded (truncationMinimum .pageTableMap)
   let r0 ← requireMsgReg decoded.msgRegs 0
   let r1 ← requireMsgReg decoded.msgRegs 1
-  pure { vaddr := SeLe4n.VAddr.ofNat (windowWordOf r0.word), attr := r1.word }
+  pure { vaddr := SeLe4n.VAddr.ofWord r0.word, attr := r1.word }
 
 /-- WS-BP BP7.1: encode `pageTableMap` arguments into message registers. -/
 @[inline] def encodePageTableMapArgs (args : PageTableMapArgs) : Array RegValue :=
-  #[RegValue.ofNat (args.vaddr.toNat), ⟨args.attr⟩]
+  #[⟨args.vaddr.word⟩, ⟨args.attr⟩]
 
 /-- WS-BP BP7.1: PageTableMapArgs decode round-trip. -/
-theorem decodePageTableMapArgs_roundtrip (args : PageTableMapArgs)
-    (hWord : args.vaddr.toNat < windowWordBound) :
+theorem decodePageTableMapArgs_roundtrip (args : PageTableMapArgs) :
     decodePageTableMapArgs (stubDecoded (encodePageTableMapArgs args)) = .ok args := by
-  rcases args with ⟨⟨v⟩, a⟩
-  have hv : v < 2 ^ 64 := Nat.lt_trans hWord (by decide)
-  have hw : (RegValue.ofNat v).word.toNat = v := by
-    simpa [RegValue.val] using RegValue.val_ofNat_of_lt hv
-  have hLt : (RegValue.ofNat v).word.toNat < windowWordBound := by rw [hw]; exact hWord
+  rcases args with ⟨v, a⟩
   simp [requireMessageLength, truncationMinimum, decodePageTableMapArgs, encodePageTableMapArgs,
-    stubDecoded, requireMsgReg, Bind.bind, Except.bind, Pure.pure, Except.pure,
-    SeLe4n.VAddr.toNat, windowWordOf_of_lt hLt, hw, SeLe4n.VAddr.ofNat]
+    stubDecoded, requireMsgReg, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 -- ============================================================================
 -- WS-ZA ZA5.1: the decoders over the caller's register file
@@ -2141,8 +2089,8 @@ theorem asid_isValidForConfig_ofWord (w : UInt64) (maxASID : Nat) :
   rw [wordLtNat_eq_decide]; rfl
 
 theorem vaddr_isCanonical_ofWord (w : UInt64) :
-    (VAddr.ofNat w.toNat).isCanonical = wordLtNat w VAddr.canonicalBound := by
-  rw [wordLtNat_eq_decide]; rfl
+    (VAddr.ofWord w).isCanonical = wordLtNat w VAddr.canonicalBound := by
+  rw [wordLtNat_eq_decide, VAddr.isCanonical_eq]; rfl
 
 @[inline] def decodePageMapArgsBy (get : MsgRegReader)
     : Except KernelError PageMapArgs := do
@@ -2174,7 +2122,7 @@ theorem decodePageMapArgs_eq_by (layout : SyscallRegisterLayout) (regs : Registe
   let asid := ASID.ofNat r0.toNat
   if !wordLtNat r1 VAddr.canonicalBound then .error .addressOutOfBounds
   else
-  let vaddr := VAddr.ofNat r1.toNat
+  let vaddr := VAddr.ofWord r1
   pure { asid  := asid
          vaddr := vaddr }
 
@@ -2530,7 +2478,7 @@ theorem decodeSetMCPriorityArgs_eq_by (layout : SyscallRegisterLayout) (regs : R
 @[inline] def decodeSetIPCBufferArgsBy (get : MsgRegReader)
     : Except KernelError SetIPCBufferArgs := do
   let r0 ← get 0
-  pure { bufferAddr := SeLe4n.VAddr.ofNat (ipcBufferAddrOfWord r0) }
+  pure { bufferAddr := SeLe4n.VAddr.ofWord r0 }
 
 theorem decodeSetIPCBufferArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (decoded : SyscallDecodeResult)
@@ -2590,7 +2538,7 @@ theorem decodeSetSpaceArgs_eq_by (layout : SyscallRegisterLayout) (regs : Regist
     : Except KernelError PageTableMapArgs := do
   let r0 ← get 0
   let r1 ← get 1
-  pure { vaddr := SeLe4n.VAddr.ofNat (windowWordOf r0), attr := r1 }
+  pure { vaddr := SeLe4n.VAddr.ofWord r0, attr := r1 }
 
 theorem decodePageTableMapArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (decoded : SyscallDecodeResult)

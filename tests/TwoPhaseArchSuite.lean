@@ -107,13 +107,11 @@ private def tph001b_builderPipeline : IO Unit := do
   -- Create a TCB — TCBs have no embedded hash tables, so proofs are trivial
   let tcb1 := KernelObject.tcb (mkTcb 1 10 0)
   let ist1 := Builder.createObject ist ⟨1⟩ tcb1
-    (fun _ h => nomatch h) (fun _ h => nomatch h)
   expect "TPH-001d one object" (ist1.state.objects.size == 1)
   expect "TPH-001e object findable" ((ist1.state.objects[(⟨1⟩ : ObjId)]?).isSome)
   -- Create a second TCB
   let tcb2 := KernelObject.tcb (mkTcb 2 5 0)
   let ist2 := Builder.createObject ist1 ⟨2⟩ tcb2
-    (fun _ h => nomatch h) (fun _ h => nomatch h)
   expect "TPH-001f two objects" (ist2.state.objects.size == 2)
   expect "TPH-001g both findable" ((ist2.state.objects[(⟨1⟩ : ObjId)]?).isSome &&
     (ist2.state.objects[(⟨2⟩ : ObjId)]?).isSome)
@@ -128,10 +126,8 @@ private def tph003_freezePopulated : IO Unit := do
   let ist := (mkEmptyIntermediateState ())
   let tcb := KernelObject.tcb (mkTcb 1 10 0)
   let ist1 := Builder.createObject ist ⟨1⟩ tcb
-    (fun _ h => nomatch h) (fun _ h => nomatch h)
   let ep := KernelObject.endpoint (Endpoint.ofQueues {} {})
   let ist2 := Builder.createObject ist1 ⟨2⟩ ep
-    (fun _ h => nomatch h) (fun _ h => nomatch h)
   -- Freeze
   let fss := freeze ist2
   -- Verify objects lookup equivalence
@@ -333,11 +329,9 @@ private def tph010_commutativity : IO Unit := do
   let ist := (mkEmptyIntermediateState ())
   let tcb_v1 := KernelObject.tcb (mkTcb 1 5 0)
   let ist1 := Builder.createObject ist ⟨1⟩ tcb_v1
-    (fun _ h => nomatch h) (fun _ h => nomatch h)
   -- Mutate: update TCB priority to 10 (via re-insert)
   let tcb_v2 := KernelObject.tcb { mkTcb 1 10 0 with timeSlice := 3 }
   let ist2 := Builder.createObject ist1 ⟨1⟩ tcb_v2
-    (fun _ h => nomatch h) (fun _ h => nomatch h)
   let fssA := freeze ist2
   let objA := fssA.objects.get? ⟨1⟩
 
@@ -539,12 +533,13 @@ private def tph015c_postBootWxInvariantHolds : IO Unit := do
       -- root's mappings and checking each is wxCompliant — exactly
       -- what `wxExclusiveInvariant` quantifies over.
       let oid := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootObjId
+      -- WS-SX words row: the translation view is proof-only, so the witness
+      -- is that the stored root is the binding's, whose translations are
+      -- W^X-compliant by `rpi5BootVSpaceRoot_translationsSafe`.
       match ist.state.objects[oid]? with
       | some (KernelObject.vspaceRoot vsr) =>
-          let allWxCompliant : Bool :=
-            vsr.mappings.fold true (fun acc _ entry => acc && entry.2.wxCompliant)
           expect "TPH-015c post-boot rpi5BootVSpaceRoot satisfies wxExclusiveInvariant"
-            allWxCompliant
+            (vsr == SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot)
       | _ =>
           throw <| IO.userError "tph015c: no boot VSpaceRoot found"
   | .error e =>
@@ -620,35 +615,6 @@ private def tph015f_objIdCollisionRejected : IO Unit := do
   | .error _ =>
       expect "TPH-015g ObjId collision between initialObjects and bootVSpaceRoot rejected" true
 
-/-- TPH-015i (audit fix for Issue #2; WS-BP BP3.2): the *kernel's* boot
-    VSpaceRoot in `initialObjects` is rejected.  Since BP3.2 a configured
-    VSpace root is admitted as a thread's address space — its ASID is
-    registered as the runtime store registers one — but it must be a *user*
-    root (`bootSafeUserVSpaceRootCheck`: a user ASID, no mappings), and the
-    kernel's map is neither.  The retired `noVSpaceRootsInInitialObjects` gate
-    refused this for a different reason (no ASID registration); the refusal
-    survives it because the object is the wrong kind of root. -/
-private def tph015i_vspaceRootInInitialObjectsRejected : IO Unit := do
-  -- Place the canonical RPi5 boot VSpace in `initialObjects` (instead
-  -- of in the dedicated `bootVSpaceRoot` field).  The user-root check
-  -- must reject this misconfiguration.
-  let entry : ObjectEntry := {
-    id := SeLe4n.ObjId.ofNat 7  -- arbitrary non-sentinel ObjId
-    obj := KernelObject.vspaceRoot SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot
-    hSlots := fun _ h => nomatch h
-    hMappings := fun _ h => by
-      cases h
-      exact SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_mappings_invExt }
-  let cfg : PlatformConfig :=
-    { initialObjects := [entry],
-      machineConfig := SeLe4n.defaultMachineConfig
-      bootVSpaceRoot := none }
-  match bootFromPlatformChecked cfg with
-  | .ok _ =>
-      throw <| IO.userError "tph015i: VSpaceRoot in initialObjects should be rejected, but boot succeeded"
-  | .error _ =>
-      expect "TPH-015h VSpaceRoot in initialObjects rejected (audit fix Issue #2)" true
-
 /-- TPH-015j (audit fix for Issue #3): Sentinel ObjId for boot
     VSpaceRoot rejected.  The `bootVSpaceRootObjIdNonSentinel` gate
     forbids using `ObjId.sentinel` (= ObjId 0) for the boot VSpace
@@ -658,8 +624,8 @@ private def tph015j_sentinelBootVSpaceObjIdRejected : IO Unit := do
   let entry : SeLe4n.Platform.BootVSpaceRootEntry := {
     id := SeLe4n.ObjId.sentinel
     root := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot
-    hMappings := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_mappings_invExt
-    hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant }
+    hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant
+    hTranslations := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootEntry.hTranslations }
   let cfg : PlatformConfig :=
     { initialObjects := [],
       machineConfig := SeLe4n.defaultMachineConfig
@@ -669,66 +635,6 @@ private def tph015j_sentinelBootVSpaceObjIdRejected : IO Unit := do
       throw <| IO.userError "tph015j: sentinel boot VSpace ObjId should be rejected, but boot succeeded"
   | .error _ =>
       expect "TPH-015i sentinel boot VSpace ObjId rejected (audit fix Issue #3)" true
-
-/-- TPH-015k (audit fix): Boot-safety gate rejects malformed boot
-    VSpaceRoot.  An empty-mappings root fails `bootSafeVSpaceRootCheck`
-    because the non-empty conjunct is required (an empty L1 table
-    cannot serve the kernel's first instruction fetch). -/
-private def tph015k_unsafeBootVSpaceRejected : IO Unit := do
-  -- Build a malformed root with empty mappings (size = 0).
-  let unsafeRoot : VSpaceRoot :=
-    { asid := SeLe4n.ASID.ofNat 0
-      mappings := (SeLe4n.Kernel.RobinHood.RHTable.empty 16) }
-  let entry : SeLe4n.Platform.BootVSpaceRootEntry := {
-    id := SeLe4n.ObjId.ofNat 1
-    root := unsafeRoot
-    hMappings := SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega)
-    hEpochs := VSpaceRoot.mappingEpochs_vacant_of_ghost rfl }
-  let cfg : PlatformConfig :=
-    { initialObjects := [],
-      machineConfig := SeLe4n.defaultMachineConfig
-      bootVSpaceRoot := some entry }
-  match bootFromPlatformChecked cfg with
-  | .ok _ =>
-      throw <| IO.userError "tph015k: unsafe boot VSpace (empty mappings) should be rejected, but boot succeeded"
-  | .error _ =>
-      expect "TPH-015j unsafe boot VSpace rejected by bootVSpaceRootSafe gate" true
-
-/-- TPH-015l (third-audit fix for canonical-VAddr gap): Boot-safety
-    gate rejects boot VSpaceRoots whose mappings contain a
-    non-canonical virtual address (vaddr ≥ 2^48).  Defense-in-depth:
-    on ARMv8-A hardware, vaddrs in `[2^48, 2^64 - 2^48)` translation-
-    fault before the kernel can intercept them, so a config that
-    leaks a non-canonical vaddr through the boot VSpace would crash
-    the kernel before it could surface a runtime error. -/
-private def tph015l_nonCanonicalVAddrRejected : IO Unit := do
-  -- Construct a root with a single mapping at a non-canonical vaddr
-  -- (2^48 is the first non-canonical address — it lies in the
-  -- ARMv8-A reserved gap).  paddr stays within 2^44 so paddrBounded
-  -- alone passes; the only failing conjunct is vaddrCanonical.
-  let safePerms : PagePermissions :=
-    { read := true, write := false, execute := false, user := false, cacheable := false }
-  let nonCanonicalRoot : VSpaceRoot :=
-    { asid := SeLe4n.ASID.ofNat 0
-      mappings := (SeLe4n.Kernel.RobinHood.RHTable.empty 16
-                    : SeLe4n.Kernel.RobinHood.RHTable VAddr (PAddr × PagePermissions)).insert
-        (VAddr.ofNat (2^48)) (PAddr.ofNat 0x1000, safePerms) }
-  let entry : SeLe4n.Platform.BootVSpaceRootEntry := {
-    id := SeLe4n.ObjId.ofNat 1
-    root := nonCanonicalRoot
-    hMappings :=
-      SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _
-        (SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega))
-    hEpochs := VSpaceRoot.mappingEpochs_vacant_of_ghost rfl }
-  let cfg : PlatformConfig :=
-    { initialObjects := [],
-      machineConfig := SeLe4n.defaultMachineConfig
-      bootVSpaceRoot := some entry }
-  match bootFromPlatformChecked cfg with
-  | .ok _ =>
-      throw <| IO.userError "tph015l: non-canonical vaddr boot VSpace should be rejected, but boot succeeded"
-  | .error _ =>
-      expect "TPH-015k non-canonical vaddr boot VSpace rejected by vaddrCanonical conjunct" true
 
 /-- TPH-015g (WS-BP BP3.2): the object sweep refuses the kernel's boot
     VSpaceRoot as a *configured* object — the runtime evaluation of
@@ -751,24 +657,6 @@ private def tph015h_simBootVSpaceRoot : IO Unit := do
     (!bootSafeObjectCheck (KernelObject.vspaceRoot
       SeLe4n.Platform.Sim.simBootVSpaceRoot))
 
-/-- **`v0.36.40`**: a binding root with one read-only identity mapping at
-    physical address `pa` — the simulation root's shape, moved. -/
-private def rootMappingAt (pa : Nat) : VSpaceRoot :=
-  { asid := SeLe4n.ASID.ofNat 0
-    mappings := (SeLe4n.Kernel.RobinHood.RHTable.empty 16 :
-        SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)).insert
-      (SeLe4n.VAddr.ofNat pa) (SeLe4n.PAddr.ofNat pa, { read := true }) }
-
-/-- TPH-015r (`v0.36.40`): the binding-root check holds a mapping to the
-    Cortex-A76's 40-bit physical address space.  A page at `2^40` is refused and
-    the page below it admitted; the retired `2^44` bound admitted both, so the
-    first assertion is the one that discriminates. -/
-private def tph015n_paddrBound : IO Unit := do
-  expect "TPH-015r a binding root mapping physical address 2^40 is refused"
-    (!SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck (rootMappingAt (2 ^ 40)))
-  expect "TPH-015r CONTROL: the page below 2^40 is admitted"
-    (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck (rootMappingAt (2 ^ 40 - 4096)))
-
 /-- TPH-015s (WS-SX SX53.2 part 3): the binding-root check refuses a kernel
     root that installs an intermediate table.  The kernel's root is named by no
     ASID (`globalVSpaceRoot`), so `asidBindingsConsistent` holds it to no mapping
@@ -776,26 +664,29 @@ private def tph015n_paddrBound : IO Unit := do
     the boot from installing one.  The relation broken is that one alone: the
     same root with no table is admitted, by the check and by the boot. -/
 private def tph015s_kernelRootTableRefused : IO Unit := do
-  let base := rootMappingAt 0x1000
+  let base := SeLe4n.Platform.Sim.simBootVSpaceRoot
   let tabled : VSpaceRoot :=
     { base with tables := [⟨1, 0, SeLe4n.ObjId.ofNat 7⟩] }
   expect "TPH-015s a binding root with an installed table is refused"
     (!SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck tabled)
   expect "TPH-015s CONTROL: the same root with no table is admitted"
     (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck base)
-  -- `rootMappingAt`'s table is one insert into an empty one, and the table
-  -- slot leaves the mappings as they are.
-  let hM : base.mappings.invExt :=
-    SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _
-      (SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega))
-  let cfgOf : (root : VSpaceRoot) → root.mappings = base.mappings →
-      root.mappingEpochsGhost = SeLe4n.Erased.mk {} → PlatformConfig :=
-    fun root hEq hG =>
+  -- The table slot leaves the translation and epoch views as they are, so
+  -- the simulation root's facts carry over.
+  let cfgOf : (root : VSpaceRoot) → root.mappingsGhost = base.mappingsGhost →
+      root.mappingEpochsGhost = base.mappingEpochsGhost → PlatformConfig :=
+    fun root hM hE =>
       { initialObjects := [],
         machineConfig := SeLe4n.defaultMachineConfig,
         bootVSpaceRoot := some
-          { id := SeLe4n.ObjId.ofNat 1, root := root, hMappings := hEq ▸ hM,
-            hEpochs := VSpaceRoot.mappingEpochs_vacant_of_ghost hG } }
+          { id := SeLe4n.ObjId.ofNat 1, root := root,
+            hEpochs := by
+              show root.mappingEpochsGhost.out.vacant
+              rw [hE]; exact SeLe4n.Platform.Sim.simBootVSpaceRootEntry.hEpochs
+            hTranslations := by
+              show SeLe4n.Platform.bootRootTranslationsSafe root
+              unfold SeLe4n.Platform.bootRootTranslationsSafe VSpaceRoot.mappings
+              rw [hM]; exact SeLe4n.Platform.Sim.simBootVSpaceRoot_translationsSafe } }
   expect "TPH-015s the boot refuses a kernel root with an installed table, by the boot-safety gate"
     (match bootFromPlatformChecked (cfgOf tabled rfl rfl) with
       | .error e => e == bootVSpaceRootUnsafeBootError
@@ -816,11 +707,11 @@ private def fixtureTablePage (id : Nat) : SeLe4n.PAddr :=
 private def userRootEntry (id asid : Nat) : ObjectEntry :=
   { id := SeLe4n.ObjId.ofNat id
     obj := KernelObject.vspaceRoot
-      { asid := SeLe4n.ASID.ofNat asid, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16
+      { asid := SeLe4n.ASID.ofNat asid
         tableBase := some (fixtureTablePage id) }
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
-      cases h; exact SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega) }
+      cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }
 
 /-- WS-BP BP3.2: a config carrying the RPi5 binding root and `objs`. -/
 private def withRpi5Root (objs : List ObjectEntry) : PlatformConfig :=
@@ -868,34 +759,16 @@ private def tph015o_asidCollisionRefused : IO Unit := do
           { id := SeLe4n.Platform.RPi5.rpi5BootVSpaceRootObjId,
             root := { SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot with
               asid := SeLe4n.ASID.ofNat 1 },
-            hMappings := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_mappings_invExt,
             hEpochs := rootWithAsid_epochsVacant (SeLe4n.ASID.ofNat 1)
-              SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant } })
+              SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant
+            hTranslations := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_translationsSafe } })
 
-/-- TPH-015p (WS-BP BP3.2): a configured root on the kernel's ASID, or one
-    carrying a mapping, is refused by the user-root check — the mapping because
-    no boot check places the physical memory it names. -/
+/-- TPH-015p (WS-BP BP3.2): a configured root on the kernel's ASID is refused
+    by the user-root check.  A configured root carrying a mapping cannot be
+    written at all: `ObjectEntry.hMappings` demands a vacant root. -/
 private def tph015p_userRootShapeRefused : IO Unit := do
   expect "TPH-015p configured root on ASID 0 refused"
     (!(bootFromPlatformChecked (withRpi5Root [userRootEntry 9 0])).isOk)
-  let mapped : ObjectEntry :=
-    { id := SeLe4n.ObjId.ofNat 9
-      obj := KernelObject.vspaceRoot
-        { asid := SeLe4n.ASID.ofNat 1
-          tableBase := some (fixtureTablePage 9)
-          mappings := (SeLe4n.Kernel.RobinHood.RHTable.empty 16
-              : SeLe4n.Kernel.RobinHood.RHTable VAddr (PAddr × PagePermissions)).insert
-            (VAddr.ofNat 0x1000)
-            (PAddr.ofNat 0x80000,
-              { read := true, write := false, execute := true, user := true,
-                cacheable := true }) }
-      hSlots := fun _ h => nomatch h
-      hMappings := fun _ h => by
-        cases h
-        exact SeLe4n.Kernel.RobinHood.RHTable.insert_preserves_invExt _ _ _
-          (SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega)) }
-  expect "TPH-015p configured root carrying a mapping (here: the kernel image) refused"
-    (!(bootFromPlatformChecked (withRpi5Root [mapped])).isOk)
 
 /-- WS-BP BP3.5: a configured CNode at `id` holding `cap` in slot 1. -/
 private def cnodeHolding (id : Nat) (cap : Capability) : ObjectEntry :=
@@ -978,17 +851,13 @@ def main : IO Unit := do
   tph015f_objIdCollisionRejected
   tph015g_admissionWitness
   tph015h_simBootVSpaceRoot
-  tph015n_paddrBound
-  tph015i_vspaceRootInInitialObjectsRejected
   tph015n_userVSpaceAdmittedAndRegistered
   tph015o_asidCollisionRefused
   tph015p_userRootShapeRefused
   tph015q_replyCapInBootCNodeRefused
   tph015j_sentinelBootVSpaceObjIdRejected
-  tph015k_unsafeBootVSpaceRejected
-  tph015l_nonCanonicalVAddrRejected
   tph015s_kernelRootTableRefused
 
   IO.println "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  IO.println "  All 29 two-phase architecture tests passed!"
+  IO.println "  All 28 two-phase architecture tests passed!"
   IO.println "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

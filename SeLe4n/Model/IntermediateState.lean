@@ -50,29 +50,20 @@ theorem perObjectSlotsInvariant.cnode {st : SystemState} (h : perObjectSlotsInva
     {id : SeLe4n.ObjId} {cn : CNode} (hc : st.objects[id]? = some (.cnode cn)) : cn.slotsUnique :=
   h id _ hc
 
-/-- Q3-A: Per-object VSpaceRoot mapping invariant: every VSpaceRoot in the
-object store has `mappings.invExt`. -/
-def perObjectMappingsInvariant (st : SystemState) : Prop :=
-  ∀ (id : SeLe4n.ObjId) (vs : VSpaceRoot),
-    st.objects[id]? = some (KernelObject.vspaceRoot vs) → vs.mappings.invExt
-
 /-- Q3-A: Builder-phase state: all maps verified, all invariants carried.
 
-The four proof fields guarantee:
+The three proof fields guarantee:
 1. **`hAllTables`** — the object table satisfies `invExtK`
    (invExt ∧ size < capacity ∧ 4 ≤ capacity; `allTablesInvExtK`).
 2. **`hPerObjectSlots`** — for every CNode in the object store, its `slots`
    RHTable satisfies `slotsUnique` (invExt ∧ size < capacity ∧ 4 ≤ capacity).
-3. **`hPerObjectMappings`** — for every VSpaceRoot in the object store, its
-   `mappings` RHTable satisfies `invExt`.
-4. **`hLifecycleConsistent`** — the ghost bookkeeping (the object index, the
+3. **`hLifecycleConsistent`** — the ghost bookkeeping (the object index, the
    index set and the `objectTypes` metadata) agrees with the object store
    (`SystemState.bookkeepingAgrees`, WS-UC UC2). -/
 structure IntermediateState where
   state : SystemState
   hAllTables : state.allTablesInvExtK
   hPerObjectSlots : perObjectSlotsInvariant state
-  hPerObjectMappings : perObjectMappingsInvariant state
   hLifecycleConsistent : state.bookkeepingAgreesUnbounded
 
 /-- Q3-A: The boot's empty object store satisfies the per-object CNode slots
@@ -81,16 +72,6 @@ theorem perObjectSlotsInvariant_bootEmpty :
     perObjectSlotsInvariant (SystemState.bootEmpty ()) := by
   unfold perObjectSlotsInvariant
   intro id cn h
-  have hEmpty : (SystemState.bootEmpty ()).objects[id]? = none := by
-    exact SystemState.bootEmpty_objects_getElem? _
-  rw [hEmpty] at h; cases h
-
-/-- Q3-A: The boot's empty object store satisfies the per-object VSpaceRoot
-mappings invariant (vacuously — no objects exist). -/
-theorem perObjectMappingsInvariant_bootEmpty :
-    perObjectMappingsInvariant (SystemState.bootEmpty ()) := by
-  unfold perObjectMappingsInvariant
-  intro id vs h
   have hEmpty : (SystemState.bootEmpty ()).objects[id]? = none := by
     exact SystemState.bootEmpty_objects_getElem? _
   rw [hEmpty] at h; cases h
@@ -105,7 +86,6 @@ def mkEmptyIntermediateState (_ : Unit) : IntermediateState where
   state := SystemState.bootEmpty ()
   hAllTables := SystemState.bootEmpty_allTablesInvExtK
   hPerObjectSlots := perObjectSlotsInvariant_bootEmpty
-  hPerObjectMappings := perObjectMappingsInvariant_bootEmpty
   hLifecycleConsistent := SystemState.bootEmpty_bookkeepingAgreesUnbounded
 
 /-- Q3-A: `mkEmptyIntermediateState` is well-formed. -/
@@ -113,11 +93,9 @@ theorem mkEmptyIntermediateState_valid :
     let e := (mkEmptyIntermediateState ())
     e.state.allTablesInvExtK ∧
     perObjectSlotsInvariant e.state ∧
-    perObjectMappingsInvariant e.state ∧
     e.state.bookkeepingAgreesUnbounded :=
   ⟨(mkEmptyIntermediateState ()).hAllTables,
    (mkEmptyIntermediateState ()).hPerObjectSlots,
-   (mkEmptyIntermediateState ()).hPerObjectMappings,
    (mkEmptyIntermediateState ()).hLifecycleConsistent⟩
 
 end SeLe4n.Model

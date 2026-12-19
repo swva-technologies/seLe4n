@@ -675,20 +675,8 @@ private def buildIpcDecodeState
     else if r.val == 4 then msgRegs[2]? |>.getD ⟨0⟩
     else if r.val == 5 then msgRegs[3]? |>.getD ⟨0⟩
     else ⟨0⟩
-  let mappings : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr
-                   (SeLe4n.PAddr × SeLe4n.Model.PagePermissions) :=
-    if mapIpcBuffer then
-      -- Key the mapping on the *page base*, as `VSpaceRoot.mapPage` does:
-      -- `mappings` is an exact-key table whose keys are page bases, and
-      -- translation resolves the containing page.  For a page-aligned buffer
-      -- (the default) this is the buffer address itself; for an offset buffer
-      -- it is the page that actually contains it.
-      SeLe4n.Kernel.RobinHood.RHTable.ofList
-        [(ipcBufferVA.pageBase, (ipcBufferPA, { read := true, write := true }))]
-    else
-      SeLe4n.Kernel.RobinHood.RHTable.ofList []
   let vsRoot : SeLe4n.Model.VSpaceRoot :=
-    { asid := ⟨1⟩, mappings := mappings }
+    { asid := ⟨1⟩ }
   let builder := BootstrapBuilder.empty
     |>.withObject tid.toObjId (.tcb {
         tid := tid, priority := ⟨50⟩, domain := ⟨0⟩,
@@ -749,8 +737,8 @@ private def ak4a02_serviceRegisterOverflow : IO Unit := do
 /-- AK4-A-T03: 5-arg schedContextConfigure with unmapped VA → the message is
     clamped to its four inline words (`clampToInline`), as seL4's
     `handleInvocation` clamps a message with no IPC buffer, so the configure is
-    then short of its fifth argument.  Uses an IPC buffer address that is NOT
-    in the VSpaceRoot mapping table. -/
+    then short of its fifth argument.  The thread's IPC buffer slot holds no
+    frame capability. -/
 private def ak4a03_scConfigureUnmappedFails : IO Unit := do
   -- Build a state where the IPC buffer VA is NOT mapped
   let st := buildIpcDecodeState 17 5 #[⟨1000⟩, ⟨5000⟩, ⟨128⟩, ⟨10000⟩]
@@ -901,7 +889,7 @@ private def ak4a07_legacyBackwardCompat : IO Unit := do
 
     The regression gate for the page-granular translation fix.  Every slot
     beyond the zeroth sits at a *byte* offset from the buffer base, while
-    `VSpaceRoot.mappings` is keyed by page base — so the pre-fix read looked up
+    translations were keyed by page base — so the pre-fix read looked up
     `ipcBuffer + 8` as if it were a mapping key, missed, and failed the whole
     decode with `invalidMessageInfo` against a correctly mapped buffer.  Only
     slot 0 ever worked, and only because its offset is zero, which is why the

@@ -66,7 +66,7 @@ private def mkState (objs : List (ObjId × KernelObject))
        (⟨50⟩, .frame { base := SeLe4n.PAddr.ofNat 0x10000 }),
        (⟨51⟩, .frame { base := SeLe4n.PAddr.ofNat 0x20000, isDevice := true }),
        (⟨60⟩, .endpoint {}),
-       (⟨100⟩, .vspaceRoot { asid := ⟨1⟩, mappings := {} })]
+       (⟨100⟩, .vspaceRoot { asid := ⟨1⟩ })]
     current := current
   }
   builder.buildChecked

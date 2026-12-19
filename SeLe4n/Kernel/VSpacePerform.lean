@@ -41,122 +41,7 @@ open SeLe4n.Kernel.Architecture.SyscallArgDecode
 its proof-only epoch view forgets the address, which computes nothing). -/
 @[inline] def rootWithMapping (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions) (r : VSpaceRoot) : VSpaceRoot :=
-  { r with mappings := r.mappings.insert vaddr (paddr, perms) }.withEpochs (·.erase vaddr)
-
-/-- WS-ZA ZA5.4: a fresh mapping cell, built out of line so that no caller's
-equal literal is hoisted out of the branch that reuses a spare. -/
-@[noinline] def mappingCellFresh (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
-    (perms : PagePermissions) :
-    Option (RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)) :=
-  some ⟨vaddr, (paddr, perms), 0⟩
-
-/-- WS-ZA ZA5.4: the value pair `(paddr, perms)` written over a spare pair `v`:
-out of line, so `v` is the only cell the compiler can write it into, and its
-address reads back through `v` so that `v` stays live, since an update of every
-field would drop `v` and build a fresh pair (as `tlbEntryOverwrite`).  Equal to
-the pair (`mappingValueOver_eq`). -/
-@[noinline] def mappingValueOver (v : SeLe4n.PAddr × PagePermissions)
-    (paddr : SeLe4n.PAddr) (perms : PagePermissions) : SeLe4n.PAddr × PagePermissions :=
-  (if v.1.val = paddr.val then v.1 else paddr, perms)
-
-theorem mappingValueOver_eq (v : SeLe4n.PAddr × PagePermissions)
-    (paddr : SeLe4n.PAddr) (perms : PagePermissions) :
-    mappingValueOver v paddr perms = (paddr, perms) := by
-  unfold mappingValueOver
-  split
-  · rename_i h
-    cases v with | mk a b => cases a; cases paddr; simp_all
-  · rfl
-
-/-- WS-ZA ZA5.4: the table entry of `vaddr ↦ (paddr, perms)` written over a spare
-entry `e` and its value pair, out of line with its distance read back through
-`e` (as `mappingValueOver`).  Equal to the entry (`mappingEntryOver_eq`). -/
-@[noinline] def mappingEntryOver
-    (e : RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions))
-    (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions) :
-    RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) :=
-  ⟨vaddr, mappingValueOver e.value paddr perms, if e.dist = 0 then e.dist else 0⟩
-
-theorem mappingEntryOver_eq
-    (e : RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions))
-    (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions) :
-    mappingEntryOver e vaddr paddr perms = ⟨vaddr, (paddr, perms), 0⟩ := by
-  unfold mappingEntryOver
-  rw [mappingValueOver_eq]
-  split <;> simp_all
-
-/-- WS-ZA ZA5.4: the mapping cell of `vaddr ↦ (paddr, perms)`, written over the
-root's spare `o` (its `some`, its entry and its value pair) when it has one, out
-of line so those are the cells the compiler writes into; with no spare it is
-built (`mappingCellFresh`).  Equal to the fresh cell (`mappingCellOver_eq`). -/
-@[noinline] def mappingCellOver
-    (o : Option (RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)))
-    (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions) :
-    Option (RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)) :=
-  match o with
-  | some e => some (mappingEntryOver e vaddr paddr perms)
-  | none => mappingCellFresh vaddr paddr perms
-
-theorem mappingCellOver_eq
-    (o : Option (RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)))
-    (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions) :
-    mappingCellOver o vaddr paddr perms = some ⟨vaddr, (paddr, perms), 0⟩ := by
-  unfold mappingCellOver
-  split
-  · rw [mappingEntryOver_eq]
-  · rfl
-
-/-- WS-ZA ZA6.35: a root's mapping table with the translation written over its
-last spare cell, given the spares `a` taken out of their field: the cell is read
-and the array popped before the cell is written, so the cell is the array's
-alone when `mappingCellOver` writes it (with no spare it is built). -/
-@[inline] def rootMappingFromSpares (r0 : VSpaceRoot) (vaddr : SeLe4n.VAddr)
-    (paddr : SeLe4n.PAddr) (perms : PagePermissions)
-    (a : Array (Option (RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)))) :
-    VSpaceRoot :=
-  if h : 0 < a.size then
-    let o := a[a.size - 1]
-    let a' := a.pop
-    { r0 with mappings := r0.mappings.insertCell (mappingCellOver o vaddr paddr perms),
-              mappingSpare := Squash.mk a' }
-  else { r0 with mappings := r0.mappings.insertCell (mappingCellOver none vaddr paddr perms) }
-
-theorem rootMappingFromSpares_eq (r0 : VSpaceRoot) (vaddr : SeLe4n.VAddr)
-    (paddr : SeLe4n.PAddr) (perms : PagePermissions)
-    (a : Array (Option (RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)))) :
-    rootMappingFromSpares r0 vaddr paddr perms a =
-      { r0 with mappings := r0.mappings.insert vaddr (paddr, perms) } := by
-  unfold rootMappingFromSpares
-  split <;>
-  · cases r0
-    simp only [mappingCellOver_eq, RobinHood.RHTable.insertCell_eq, VSpaceRoot.mk.injEq,
-      true_and, and_true]
-    try exact Subsingleton.elim _ _
-
-/-- WS-ZA ZA5.4: `rootWithMapping` as compiled: the root's spare cells are taken
-out of their field before the insert, and the mapping written over the last of
-them (`rootMappingFromSpares`) is the cell the table places
-(`RHTable.insertCell`), so a map onto a root holding a spare builds no table
-entry. -/
-@[inline] def rootWithMappingCells (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
-    (perms : PagePermissions) (r : VSpaceRoot) : VSpaceRoot :=
-  let sp := r.mappingSpare
-  let r0 := { r with mappingSpare := Squash.mk #[] }
-  (Quot.lift (rootMappingFromSpares r0 vaddr paddr perms)
-    (fun a b _ => by rw [rootMappingFromSpares_eq, rootMappingFromSpares_eq]) sp).withEpochs
-    (·.erase vaddr)
-
-@[csimp] theorem rootWithMapping_eq_cells : @rootWithMapping = @rootWithMappingCells := by
-  funext vaddr paddr perms r
-  unfold rootWithMapping rootWithMappingCells
-  congr 1
-  induction r.mappingSpare using Squash.ind with
-  | h a =>
-    show _ = rootMappingFromSpares _ vaddr paddr perms a
-    rw [rootMappingFromSpares_eq]
-    cases r
-    simp only [VSpaceRoot.mk.injEq, true_and, and_true]
-    exact Subsingleton.elim _ _
+  (r.withMappings (·.insert vaddr (paddr, perms))).withEpochs (·.erase vaddr)
 
 /-- WS-ZA ZA5.4: the root a mapping's epoch tag leaves (`tagFrameMapping`):
 the epoch is recorded in the root's ghost view only (`VSpaceRoot.withEpochs`);
@@ -176,15 +61,6 @@ WS-SX SX43 (D72): and its sticky mode set from the mapping's rights. -/
   | some f => f.mapEpoch
   | none => 0
 
-/-- WS-SX SX53.3 part 3.5.4: the descriptor word the root at `rootId` holds for
-`vaddr` (`mappingDescriptorWord`), the word the tag writes back beside the
-epoch, so the page's leaf entry keeps its descriptor. -/
-@[inline] def rootDescriptorWordOf (st : SystemState) (rootId : SeLe4n.ObjId)
-    (vaddr : SeLe4n.VAddr) : UInt64 :=
-  match st.getVSpaceRoot? rootId with
-  | some r => Architecture.mappingDescriptorWord r vaddr
-  | none => 0
-
 /-- WS-ZA ZA5.4: the capability's mapping record written in its CNode slot —
 `cspaceRecordFrameMappingImpl`'s write, total: the record's words go into the
 slot's own capability (`CNode.recordMappingCells`). -/
@@ -197,6 +73,14 @@ slot's own capability (`CNode.recordMappingCells`). -/
     | none => st
   | none => st
 
+/-- **The descriptor store a map records**: the leaf entry's physical write
+with the descriptor `d`, read off the root stored at `rootId`. -/
+@[inline] def mapRootLedger (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
+    (d : UInt64) : List Architecture.PhysicalWrite :=
+  match st.getVSpaceRoot? rootId with
+  | some r => (Architecture.descriptorStore? st r vaddr d).toList
+  | none => []
+
 /-- WS-ZA ZA5.4: **the map's address-space step, written in place** — the
 mapping in the root's slot, its descriptor store on the ledger, the page's leaf
 entry written with its descriptor in the leaf table's slot (WS-SX SX53.3 part
@@ -206,7 +90,8 @@ entry written with its descriptor in the leaf table's slot (WS-SX SX53.3 part
     (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions)
     (rootId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
   let st1 := st.storeVSpaceRootWith rootId (rootWithMapping vaddr paddr perms)
-  let st1 := Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)
+  let st1 := Architecture.recordPhysicalWrites st1
+    (mapRootLedger st1 rootId vaddr (Architecture.userPageDescriptorValue paddr perms))
   let st1 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr)
     (Architecture.userPageDescriptorValue paddr perms) 0 st1
   let st2 := { st1 with tlb := adapterFlushTlbByVAddr st1.tlb asid vaddr }
@@ -223,7 +108,7 @@ def vspaceMapPerformAt (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
     SystemState :=
   let st3 := vspaceMapStepAt ec asid vaddr paddr perms rootId st
   let epoch := frameMapEpochOf st3 frameId + 1
-  let d := rootDescriptorWordOf st3 rootId vaddr
+  let d := Architecture.leafDescriptorAt st3 rootId vaddr
   let st4 := st3.storeVSpaceRootWith rootId (rootWithEpoch vaddr epoch)
   let st4 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr)
     d epoch st4
@@ -256,9 +141,9 @@ for `args.asid`. -/
   Architecture.pageMappingAligned args.vaddr frame.base &&
   (match st.getVSpaceRoot? rootId with
    | some root =>
-     root.asid == args.asid && decide (args.asid ≠ SeLe4n.ASID.invalid) &&
-       (root.mappings[args.vaddr]?).isNone
+     root.asid == args.asid && decide (args.asid ≠ SeLe4n.ASID.invalid)
    | none => false) &&
+  Architecture.leafDescriptorAt st rootId args.vaddr == 0 &&
   st.asidHolds args.asid rootId &&
   mapEpochRoomFor frame.mapEpoch
 
@@ -269,13 +154,12 @@ for `args.asid`. -/
 /-- A fresh, aligned, W^X-compliant mapping is `rootWithMapping`. -/
 theorem mapPage_eq_rootWithMapping {root : VSpaceRoot} {vaddr : SeLe4n.VAddr}
     {paddr : SeLe4n.PAddr} {perms : PagePermissions} (hWx : perms.wxCompliant = true)
-    (hAl : Architecture.pageMappingAligned vaddr paddr = true)
-    (hF : root.mappings[vaddr]? = none) :
+    (hAl : Architecture.pageMappingAligned vaddr paddr = true) :
     root.mapPage vaddr paddr perms = some (rootWithMapping vaddr paddr perms root) := by
   unfold Architecture.pageMappingAligned at hAl
   simp only [Bool.and_eq_true, beq_iff_eq, Architecture.pageBytes] at hAl
   unfold VSpaceRoot.mapPage
-  simp [hWx, hAl.1, hAl.2, hF, rootWithMapping]
+  simp [hWx, hAl.1, hAl.2, rootWithMapping]
 
 open SeLe4n.Kernel.RobinHood in
 /-- **The address-space step of an admitted map is `vspaceMapStepAt`**: a fresh
@@ -286,7 +170,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt
     (root : VSpaceRoot) (st : SystemState)
     (hR : st.objects[rootId]? = some (.vspaceRoot root)) (hAs : root.asid = asid)
     (hVa : asid ≠ SeLe4n.ASID.invalid)
-    (hH : st.asidHolds asid rootId = true) (hF : root.mappings[vaddr]? = none)
+    (hH : st.asidHolds asid rootId = true) (hF : Architecture.leafDescriptorAt st rootId vaddr = 0)
     (hWx : perms.wxCompliant = true) (hAl : Architecture.pageMappingAligned vaddr paddr = true)
     (hCanon : vaddr.isCanonical = true)
     (hBound : paddr.toNat < 2 ^ st.machine.physicalAddressWidth)
@@ -299,8 +183,10 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt
   have hFresh : Architecture.vspaceHasTranslation st asid vaddr = false := by
     unfold Architecture.vspaceHasTranslation
     rw [hRes]
-    simp [VSpaceRoot.lookup, hF]
-  have hMap := mapPage_eq_rootWithMapping (root := root) hWx hAl hF
+    simp [Architecture.leafTranslationAt?, hF]
+  have hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms =
+      some (rootWithMapping vaddr paddr perms root) := by
+    rw [hF]; simp [VSpaceRoot.mapPageFresh, mapPage_eq_rootWithMapping (root := root) hWx hAl]
   let f := rootWithMapping vaddr paddr perms
   have hf : (f root).asid = root.asid := rfl
   let st1 := st.storeVSpaceRootWith rootId f
@@ -308,16 +194,19 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt
   have hObj1 : st1.objects[rootId]? = some (.vspaceRoot (f root)) := by
     show (st.storeVSpaceRootWith rootId f).objects[rootId]? = _
     rw [SystemState.storeVSpaceRootWith_objects hR f, ObjectStore.getElem?_insert_self_of_findsKey _ hIn]
-  have hLedger : mappedRootLedger st1 rootId vaddr =
-      (Architecture.mappingStore? st (f root) vaddr).toList := by
-    unfold mappedRootLedger
+  have hLedger : mapRootLedger st1 rootId vaddr (Architecture.userPageDescriptorValue paddr perms) =
+      (Architecture.descriptorStore? st (f root) vaddr
+        (Architecture.userPageDescriptorValue paddr perms)).toList := by
+    unfold mapRootLedger
     rw [show st1.getVSpaceRoot? rootId = some (f root) by
       simp only [SystemState.getVSpaceRoot?, hObj1]]
     dsimp only
-    rw [mappingStore?_congr (storeVSpaceRootWith_getPageTable? hR f)]
+    rw [descriptorStore?_congr (storeVSpaceRootWith_getPageTable? hR f)]
   have hStore : storeObject rootId (.vspaceRoot (f root))
-      (Architecture.recordPhysicalWrites st (Architecture.mappingStore? st (f root) vaddr).toList)
-      = .ok ((), Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)) := by
+      (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st (f root) vaddr
+        (Architecture.userPageDescriptorValue paddr perms)).toList)
+      = .ok ((), Architecture.recordPhysicalWrites st1
+          (mapRootLedger st1 rootId vaddr (Architecture.userPageDescriptorValue paddr perms))) := by
     rw [hLedger, ← storeVSpaceRootWith_recordPhysicalWrites]
     exact SystemState.storeObject_vspaceRoot_eq_storeVSpaceRootWith
       (st := Architecture.recordPhysicalWrites st _) hR f
@@ -345,7 +234,7 @@ theorem tagFrameMapping_eq_inSlot (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (hH : st.asidHolds asid rootId = true) (hFr : st.objects[frameId]? = some (.frame fr))
     (hNe : rootId ≠ frameId)
     (hRoom : mapEpochRoomFor fr.mapEpoch = true)
-    (hD : Architecture.mappingDescriptorWord root vaddr = d) :
+    (hD : Architecture.leafDescriptorAt st rootId vaddr = d) :
     tagFrameMapping asid vaddr frameId perms st =
       .ok (fr.mapEpoch + 1, (Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr)
         d (fr.mapEpoch + 1)
@@ -404,7 +293,8 @@ theorem vspaceMapStepAt_objects (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
   unfold vspaceMapStepAt
   dsimp only
   generalize hS1 : Architecture.recordPhysicalWrites (st.storeVSpaceRootWith rootId (rootWithMapping vaddr paddr perms))
-      (mappedRootLedger (st.storeVSpaceRootWith rootId (rootWithMapping vaddr paddr perms)) rootId vaddr) = s1
+      (mapRootLedger (st.storeVSpaceRootWith rootId (rootWithMapping vaddr paddr perms)) rootId vaddr
+        (Architecture.userPageDescriptorValue paddr perms)) = s1
   have hO1 : s1.objects = (st.storeVSpaceRootWith rootId (rootWithMapping vaddr paddr perms)).objects := by
     rw [← hS1]; rfl
   have hA1 : s1.asidPools = (st.storeVSpaceRootWith rootId (rootWithMapping vaddr paddr perms)).asidPools := by
@@ -459,9 +349,9 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
   have hR : st.objects[rootId]? = some (.vspaceRoot root) :=
     (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).1 hGR
   simp only [hFA, hV, hGR, Bool.true_and, Bool.and_eq_true, Bool.not_eq_true',
-    beq_iff_eq, decide_eq_true_eq, Option.isNone_iff_eq_none] at hA
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hWin, hLive⟩, hReady⟩, -⟩, hCanon⟩, hBound⟩, hPg⟩, hWx⟩, hAl⟩,
-    ⟨⟨hAs, hVa⟩, hFresh⟩⟩, hH⟩, hRoom⟩ := hA
+    beq_iff_eq, decide_eq_true_eq] at hA
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hWin, hLive⟩, hReady⟩, -⟩, hCanon⟩, hBound⟩, hPg⟩, hWx⟩, hAl⟩,
+    ⟨hAs, hVa⟩⟩, hFresh⟩, hH⟩, hRoom⟩ := hA
   have hNe : rootId ≠ frameObjId := by
     intro h; rw [h, hFr] at hR; cases hR
   have hKR : st.objects.findsKey rootId = true :=
@@ -505,14 +395,13 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
     rw [SystemState.asidLookup_congr (SystemState.asidPoolView_congr hA3' hP3)]
     exact SystemState.asidLookup_of_asidHolds hH
   have hTag := tagFrameMapping_eq_inSlot args.asid args.vaddr rootId frameObjId (perms := args.perms) st3 (f root) frame
-    hR3 hAs hVa hH3 hFr3 hNe hRoom (d := rootDescriptorWordOf st3 rootId args.vaddr)
-    (by unfold rootDescriptorWordOf; simp only [SystemState.getVSpaceRoot?, hR3])
+    hR3 hAs hVa hH3 hFr3 hNe hRoom (d := Architecture.leafDescriptorAt st3 rootId args.vaddr) rfl
   have hEpoch : frameMapEpochOf st3 frameObjId = frame.mapEpoch := by
     unfold frameMapEpochOf; simp only [SystemState.getFrame?, hFr3]
   -- the record
   let st4r := st3.storeVSpaceRootWith rootId (rootWithEpoch args.vaddr (frame.mapEpoch + 1))
   let st4 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex args.vaddr)
-    (rootDescriptorWordOf st3 rootId args.vaddr) (frame.mapEpoch + 1) st4r
+    (Architecture.leafDescriptorAt st3 rootId args.vaddr) (frame.mapEpoch + 1) st4r
   let st5 := st4.storeFrameWith frameObjId (frameWithNextEpoch args.perms)
   have hO4r : st4r.objects = st3.objects.insert rootId
       (.vspaceRoot (rootWithEpoch args.vaddr (frame.mapEpoch + 1) (f root))) :=
@@ -601,7 +490,7 @@ theorem vspaceMapFromFrameCap_of_epochExhausted (tid : SeLe4n.ThreadId) (ec : Co
     (hWx : args.perms.wxCompliant = true)
     (hAl : Architecture.pageMappingAligned args.vaddr frame.base = true)
     (hRA : Architecture.resolveAsidRoot st args.asid = some (rid, root))
-    (hFresh : root.mappings[args.vaddr]? = none)
+    (hFresh : Architecture.leafDescriptorAt st rid args.vaddr = 0)
     (hRoom : mapEpochRoomFor frame.mapEpoch = false) :
     vspaceMapFromFrameCap tid ec args st = .error .resourceExhausted := by
   obtain ⟨_, frameObjId, _, _, hTgt, hFrame, _, _⟩ :=
@@ -680,7 +569,7 @@ theorem vspaceMapFromFrameCap_of_epochExhausted (tid : SeLe4n.ThreadId) (ec : Co
 def vspaceUnifyAdmittedAt (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
     Bool :=
   match Architecture.resolveAsidRoot st asid with
-  | some (_, root) => (VSpaceRoot.lookup root vaddr).isSome
+  | some (rootId, _) => (Architecture.leafTranslationAt? st rootId vaddr).isSome
   | none => false
 
 /-- WS-ZA ZA5.4: **an admitted unify's writes**: the domain-wide invalidate and
@@ -688,8 +577,8 @@ its record on the emission ledger.  The identity when the checks refuse. -/
 noncomputable def vspaceUnifyPerformAt (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (st : SystemState) :
     SystemState :=
   match Architecture.resolveAsidRoot st asid with
-  | some (_, root) =>
-    match VSpaceRoot.lookup root vaddr with
+  | some (rootId, _) =>
+    match Architecture.leafTranslationAt? st rootId vaddr with
     | some (paddr, _) =>
       Architecture.recordIcacheMaintenance
         (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.unifyPage paddr))
@@ -707,8 +596,8 @@ empty takes the specification's writes. -/
 def vspaceUnifyPerformAtCells (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (st : SystemState) : SystemState :=
   match Architecture.resolveAsidRoot st asid with
-  | some (_, root) =>
-    match VSpaceRoot.lookup root vaddr with
+  | some (rootId, _) =>
+    match Architecture.leafTranslationAt? st rootId vaddr with
     | some (paddr, _) =>
       match st.pendingIcacheMaintenance with
       | [] =>
@@ -751,9 +640,9 @@ theorem vspaceUnifyInstructionPage_of_admitted (asid : SeLe4n.ASID) (vaddr : SeL
   cases hR : Architecture.resolveAsidRoot st asid with
   | none => simp [hR] at hA
   | some p =>
-    obtain ⟨_, root⟩ := p
+    obtain ⟨rootId, _⟩ := p
     simp only [hR] at hA ⊢
-    cases hL : VSpaceRoot.lookup root vaddr with
+    cases hL : Architecture.leafTranslationAt? st rootId vaddr with
     | none => simp [hL] at hA
     | some e => rfl
 
@@ -1168,111 +1057,6 @@ theorem pageTableUnmap_of_admitted (tableId : SeLe4n.ObjId) (st : SystemState)
   · simp only [hC, Bool.false_eq_true, ↓reduceIte]
     exact hS0
 
-/-- WS-SX SX42.1: **every translation beneath the table at `(level, index)`
-erased from a root as compiled**, one per turn of the fuel, as
-`Architecture.eraseBeneath` erases them, each erased cell handed back to the
-root's spare translation cells (`rootWithoutTranslationCell`), which the next
-map writes over.  Equal to the erase (`rootEraseTranslationsBeneath_eq`). -/
-def rootEraseTranslationsBeneath (level index : Nat) : Nat → VSpaceRoot → VSpaceRoot
-  | 0, r => r
-  | n + 1, r =>
-    if h : Architecture.slotBeneathFrom r.mappings.slots level index 0 < r.mappings.slots.size then
-      match r.mappings.slots[Architecture.slotBeneathFrom r.mappings.slots level index 0] with
-      | some e => rootEraseTranslationsBeneath level index n (rootWithoutTranslationCell e.key r)
-      | none => r
-    else r
-
-theorem rootEraseTranslationsBeneath_eq (level index : Nat) :
-    ∀ (n : Nat) (r : VSpaceRoot), rootEraseTranslationsBeneath level index n r =
-      { r with mappings := Architecture.eraseBeneath level index n r.mappings }
-  | 0, r => rfl
-  | n + 1, r => by
-    unfold rootEraseTranslationsBeneath Architecture.eraseBeneath
-    split
-    · split
-      · next e he =>
-        rw [rootEraseTranslationsBeneath_eq level index n, rootWithoutTranslationCell_eq, he]
-      · next he => rw [he]
-    · rfl
-
-/-- WS-SX SX42.1: **the root an unmap leaves, written in place**: its slot list
-split, the removed slots' cells kept in transit (`rootWithoutTablesBeneathCell`),
-and the translations beneath the table erased in their table, each erased cell
-handed back to the root's spares (`rootEraseTranslationsBeneath`), so a later
-map of any of them builds nothing; the proof-only epoch view drops the same
-addresses.  Out of
-line, so the root arrives exclusive.  Equal to the specification
-(`rootWithoutSubtreeCell_eq`). -/
-@[noinline] def rootWithoutSubtreeCell (level index : Nat) (table : SeLe4n.ObjId)
-    (r : VSpaceRoot) : VSpaceRoot :=
-  let r1 := rootWithoutTablesBeneathCell level index table r
-  let nm := r1.mappings.size
-  (rootEraseTranslationsBeneath level index nm r1).withEpochs
-    (·.filter fun v _ => !Architecture.addressBeneath level index v)
-
-theorem rootWithoutSubtreeCell_eq (rootId : SeLe4n.ObjId) (level index : Nat)
-    (table : SeLe4n.ObjId) :
-    rootWithoutSubtreeCell level index table =
-      (·.withoutSubtree ⟨rootId, level, index⟩ table) := by
-  funext r
-  unfold rootWithoutSubtreeCell
-  dsimp only
-  rw [rootEraseTranslationsBeneath_eq,
-    show rootWithoutTablesBeneathCell level index table = _ from
-    rootWithoutTablesBeneathCell_eq ⟨rootId, level, index⟩ table]
-  rfl
-
-/-- WS-SX SX42.1: **the unmap of `table`, installed at `(level, index)` of the
-root at `rootId`, written in place**: the parent entry's store, the table's
-own page's zeroing and the ASID invalidate recorded one by one, read off the root
-before it is written, the ASID's entries retired on every core's modelled view
-(`Architecture.tlbInvalidateAsidBroadcast`), then the root rewritten in its slot
-(`rootWithoutSubtreeCell`) and each removed table's slot cell handed back to it
-(`handRootSpareCells`, at most as many as the root held).  Out of line, so the state arrives exclusive.
-Equal to the specification's store of the unmapped root over its writes
-(`unmapTableAt_eq`). -/
-@[noinline] def unmapTableAt (rootId : SeLe4n.ObjId) (level index : Nat) (table : SeLe4n.ObjId)
-    (st : SystemState) : SystemState :=
-  match st.getVSpaceRoot? rootId with
-  | some root =>
-    let fuel := root.tables.length
-    -- the binding is read before the first write, so no write holds `st`
-    let live := Architecture.rootAsidLive st rootId root
-    let st1 := recordDetachSlotStore st root level index table
-    let st2 := recordTablePageZero table st1
-    let st4 := if live then
-        Architecture.tlbInvalidateAsidBroadcast
-          (st2.recordPhysicalWrite (.invalidateAsid root.asid)) root.asid
-      else st2
-    handRootSpareCells (st4.storeVSpaceRootWith rootId (rootWithoutSubtreeCell level index table))
-      rootId fuel
-  | none => st
-
-theorem unmapTableAt_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) (st : SystemState)
-    (root : VSpaceRoot) (hR : st.getVSpaceRoot? inst.root = some root) :
-    unmapTableAt inst.root inst.level inst.index table st =
-      storeObjectState inst.root (.vspaceRoot (root.withoutSubtree inst table))
-        (Architecture.performDetachWrites st root inst table) := by
-  have hO : st.objects[inst.root]? = some (.vspaceRoot root) :=
-    (SystemState.getVSpaceRoot?_eq_some_iff st inst.root root).1 hR
-  have hO2 : (Architecture.performDetachWrites st root inst table).objects[inst.root]? =
-      some (.vspaceRoot root) := by
-    rw [Architecture.performDetachWrites_objects]
-    exact hO
-  unfold storeObjectState
-  rw [SystemState.storeObject_vspaceRoot_eq_storeVSpaceRootWith hO2
-    (fun r => r.withoutSubtree inst table)]
-  dsimp only
-  unfold unmapTableAt handRootSpareCells
-  rw [hR]
-  dsimp only
-  rw [recordDetachSlotStore_eq, recordTablePageZero_eq, rootWithoutSubtreeCell_eq inst.root]
-  unfold Architecture.performDetachWrites Architecture.detachWrites
-  rw [Architecture.recordPhysicalWrites_append, Architecture.recordPhysicalWrites_append]
-  split
-  · rfl
-  · rw [Architecture.recordPhysicalWrites_nil]; rfl
-
 /-- WS-ZA ZA5.4, WS-SX SX42.1: `pageTableUnmapPerformAt` as compiled: the
 install read as words under its flag, the unmap written in place
 (`unmapTableAt`), each removed table's slot cell handed back to it
@@ -1340,12 +1124,22 @@ theorem pageTableUnmap_ok_recordsDead {tableId : SeLe4n.ObjId} {st st' : SystemS
     (h : Architecture.pageTableUnmap tableId st = .ok ((), st'))
     (hBound : st.asidLookup root.asid = some inst.root)
     (cap : Capability) (m : FrameMapping) (hm : cap.mapping = some m) (hA : m.asid = root.asid)
-    (hB : Architecture.addressBeneath inst.level inst.index m.vaddr = true) :
+    (hB : Architecture.addressBeneath inst.level inst.index m.vaddr = true)
+    (hLv : inst.level ≤ 3) :
     capabilityMappingLive st' cap = false := by
   obtain ⟨⟨r', hRoot', hr'⟩, -, -⟩ := Architecture.pageTableUnmap_ok_live hW.1 hT hI hR hLive h
-  have hMap : r'.mappings = (root.withoutSubtree inst tableId).mappings := by rw [← hr']
-  have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
-  have hKK := hW.2.2.2.2.2.2.2.2 inst.root root hRo
+  have hTabs : r'.tables = (root.withoutTablesBeneath inst tableId).tables := by
+    have := congrArg VSpaceRoot.tables hr'
+    exact this
+  have hLeaf : Architecture.leafDescriptorAt st' inst.root m.vaddr = 0 := by
+    unfold Architecture.leafDescriptorAt Architecture.parentSlotPresent
+    rw [(SystemState.getVSpaceRoot?_eq_some_iff _ _ _).2 hRoot']
+    dsimp only
+    rw [hTabs, show Architecture.leafEntryIndex m.vaddr >>> 9 = PageTableSlot.indexOf 3 m.vaddr by
+        unfold Architecture.leafEntryIndex PageTableSlot.indexOf PageTableSlot.shift
+        rw [← Nat.shiftRight_add],
+      Architecture.slotPresentIn_three_withoutTablesBeneath hLv hB]
+    rfl
   unfold capabilityMappingLive capabilityMappedPage
   rw [hm]
   cases hTg : cap.target with
@@ -1368,8 +1162,7 @@ theorem pageTableUnmap_ok_recordsDead {tableId : SeLe4n.ObjId} {st st' : SystemS
             hA, hBound] at hL'
           exact (Option.some.inj hL').symm
         subst hrid
-        rw [hRoot'] at hObj; cases hObj
-        simp [VSpaceRoot.lookup, hMap, Architecture.withoutSubtree_mappings_beneath hKK hB]
+        simp [Architecture.leafMapsTo, hLeaf]
   | _ => rfl
 
 end SeLe4n.Kernel

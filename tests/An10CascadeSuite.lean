@@ -170,7 +170,7 @@ def an10_b_getVSpaceRoot_populated : IO Bool := do
   let id : ObjId := ObjId.ofNat 700
   let root : VSpaceRoot :=
     { asid     := SeLe4n.ASID.mk 1
-    , mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16 }
+     }
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert id (.vspaceRoot root) }
   return st.getVSpaceRoot? id |>.isSome

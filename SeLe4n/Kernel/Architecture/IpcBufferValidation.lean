@@ -85,7 +85,7 @@ buffer's size. -/
     match cap.target with
     | .object id =>
       match st.getFrame? id with
-      | some f => !f.isDevice && addr.toNat % ipcBufferAlignment == 0
+      | some f => !f.isDevice && addr.ipcBufferOffset == 0
       | none => false
     | _ => false
 
@@ -114,7 +114,7 @@ def setIPCBufferFrom (executingCore : Concurrency.CoreId) (st : SystemState)
             match st.getFrame? id with
             | some f =>
               if f.isDevice then .error .illegalState
-              else if addr.toNat % ipcBufferAlignment != 0 then .error .alignmentError
+              else if addr.ipcBufferOffset != 0 then .error .alignmentError
               else .ok (setIPCBufferPerform executingCore st vtid.val srcCNode srcSlot addr)
             | none => .error .illegalState
           | _ => .error .illegalState
@@ -186,7 +186,8 @@ theorem setIPCBufferFrom_of_admitted {ec : Concurrency.CoreId} {st : SystemState
   · rw [if_neg h0]
     obtain ⟨cap, id, f, hL, hU, hTg, hF, hD, hAl⟩ :=
       ipcBufferSourceAdmitted_spec (hA.resolve_left h0)
-    simp only [hL, hU, hTg, hF, hD, hAl, Bool.false_eq_true, ↓reduceIte, bne_self_eq_false]
+    have hAl' : addr.ipcBufferOffset = 0 := hAl
+    simp only [hL, hU, hTg, hF, hD, hAl', Bool.false_eq_true, ↓reduceIte, bne_self_eq_false]
 
 /-- **What a successful buffer change from a slot consists of**: the thread was
 a stored TCB, a nonzero address's source was admitted, and the state is the
@@ -230,13 +231,13 @@ theorem setIPCBufferFrom_ok {ec : Concurrency.CoreId} {st st' : SystemState}
               | true => rw [hD] at h; cases h
               | false =>
                 rw [hD] at h
-                by_cases hAl : addr.toNat % ipcBufferAlignment = 0
+                by_cases hAl : addr.ipcBufferOffset = 0
                 · simp only [hAl, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
                     Except.ok.injEq] at h
                   refine ⟨.inr ?_, h.symm⟩
                   simp only [ipcBufferSourceAdmitted, hL, hU, hTg, hF, hD, hAl, Bool.not_false,
                     beq_self_eq_true, Bool.and_self]
-                · have : (addr.toNat % ipcBufferAlignment != 0) = true := by simpa using hAl
+                · have : (addr.ipcBufferOffset != 0) = true := by simpa using hAl
                   simp only [this, Bool.false_eq_true, ↓reduceIte] at h; cases h
           | _ => rw [hTg] at h; cases h
 

@@ -379,8 +379,9 @@ def an7d2_01_rpi5BootVSpaceRoot_wellFormed : IO Unit := do
   -- definition or the `wellFormed` predicate.
   expect "AN7-D.2-01 boot VSpaceRoot asid = 0"
     (RPi5.VSpaceBoot.rpi5BootVSpaceRoot.asid.val == 0)
-  expect "AN7-D.2-01 boot VSpaceRoot mappings non-empty"
-    (decide (RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.size > 0))
+  -- WS-SX words row: the translation view is proof-only, so "maps something"
+  -- is the first half of `rpi5BootVSpaceRoot_translationsSafe`, checked when
+  -- this module compiles.
   -- Witness all three mapping permissions are wxCompliant by spot-check.
   expect "AN7-D.2-01 permsTextRX wxCompliant"
     (RPi5.VSpaceBoot.permsTextRX.wxCompliant)
@@ -418,29 +419,24 @@ def an7d2_02_rpi5BootVSpaceRoot_wxCompliant : IO Unit := do
 
 /-- AN7-D.2.8: The boot VSpaceRoot's MMIO mappings cover the three
     canonical BCM2712 device regions.  A regression that drops (e.g.) the
-    GIC CPU interface mapping breaks kernel boot on real silicon. -/
-def an7d2_03_rpi5BootVSpaceRoot_covers_mmio_regions : IO Unit := do
-  -- The boot root's mappings must cover UART0, GIC distributor, GIC CPU
-  -- interface at their identity physical addresses.  We spot-check via
-  -- RHTable.get? on each PAddr's corresponding VAddr.
-  let uartVaddr : VAddr := VAddr.ofNat uart0Base.toNat
-  let gicDistVaddr : VAddr := VAddr.ofNat gicDistributorBase.toNat
-  let gicCpuVaddr : VAddr := VAddr.ofNat gicCpuInterfaceBase.toNat
-  let root := RPi5.VSpaceBoot.rpi5BootVSpaceRoot
-  expect "AN7-D.2-03 boot root maps UART0"
-    (root.mappings[uartVaddr]?.isSome)
-  expect "AN7-D.2-03 boot root maps GIC distributor"
-    (root.mappings[gicDistVaddr]?.isSome)
-  expect "AN7-D.2-03 boot root maps GIC CPU interface"
-    (root.mappings[gicCpuVaddr]?.isSome)
-  -- Each MMIO mapping should have the `permsMmioRW` permissions (not
-  -- executable, not cacheable).
-  match root.mappings[uartVaddr]? with
-  | some (_, perms) =>
-    expect "AN7-D.2-03 UART perms = permsMmioRW"
-      (decide (perms = RPi5.VSpaceBoot.permsMmioRW))
-  | none =>
-    expect "AN7-D.2-03 UART mapping present (unreachable if prior assert holds)" false
+    GIC CPU interface mapping breaks kernel boot on real silicon.  WS-SX words
+    row: the translation view is proof-only, so the coverage is checked when
+    this module compiles. -/
+example : RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.get? (VAddr.ofNat uart0Base.toNat) =
+    some (uart0Base, RPi5.VSpaceBoot.permsMmioRW) := by
+  simp only [RPi5.VSpaceBoot.rpi5BootVSpaceRoot, RPi5.VSpaceBoot.insertIdentity,
+    VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert]
+  decide
+
+example : (RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.get?
+    (VAddr.ofNat gicDistributorBase.toNat)).isSome := by
+  simp only [RPi5.VSpaceBoot.rpi5BootVSpaceRoot, RPi5.VSpaceBoot.insertIdentity,
+    VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert]
+  decide
+
+example : (RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.get?
+    (VAddr.ofNat gicCpuInterfaceBase.toNat)).isSome := by
+  simp [RPi5.VSpaceBoot.rpi5BootVSpaceRoot, RPi5.VSpaceBoot.insertIdentity]
 
 /-- AN7-D.2.8 (audit remediation): The boot VSpaceRoot's `paddrBounded`
     conjunct witnesses that every mapped PA fits the BCM2712 44-bit PA
@@ -3195,7 +3191,6 @@ def main : IO Unit := do
   -- AN7-D.2 RPi5 boot VSpaceRoot (DEF-P-L9 closure)
   an7d2_01_rpi5BootVSpaceRoot_wellFormed
   an7d2_02_rpi5BootVSpaceRoot_wxCompliant
-  an7d2_03_rpi5BootVSpaceRoot_covers_mmio_regions
   an7d2_04_rpi5BootVSpaceRoot_paddrBounded
   -- AN7-D.5 extractPeripherals recursive walk
   an7d5_01_extractPeripherals_depth3_discovery

@@ -376,9 +376,6 @@
   "SeLe4n.Kernel.Architecture.instDecidableEqPhysicalWrite",
   "SeLe4n.Kernel.Architecture.instDecidableEqShareability",
   "SeLe4n.Kernel.Architecture.instDecidableEqSyscallOutcome",
-  "SeLe4n.Kernel.Architecture.instDecidableIcacheCoherent_perCore",
-  "SeLe4n.Kernel.Architecture.instDecidableTlbConsistent",
-  "SeLe4n.Kernel.Architecture.instDecidableTlbInvalidationConsistent_perCore",
   "SeLe4n.Kernel.Architecture.instInhabitedAccessPermission",
   "SeLe4n.Kernel.Architecture.instInhabitedAccessPermission.default",
   "SeLe4n.Kernel.Architecture.instInhabitedBarrierKind",
@@ -481,7 +478,6 @@
   "SeLe4n.Kernel.Architecture.shootdownRoundLockReleaseStore",
   "SeLe4n.Kernel.Architecture.stageTimeoutFrame",
   "SeLe4n.Kernel.Architecture.syscallAbiVersion",
-  "SeLe4n.Kernel.Architecture.tlbConsistentCheck",
   "SeLe4n.Kernel.Architecture.tlbFlushByPage",
   "SeLe4n.Kernel.Architecture.tlbFlushByPageWithShootdown",
   "SeLe4n.Kernel.Architecture.tlbShootdownBroadcastIn",
@@ -984,14 +980,21 @@
   "SeLe4n.Kernel.ReplyStackLink.frame.elim",
   "SeLe4n.Kernel.ReplyStackLink.head.elim",
   "SeLe4n.Kernel.RobinHood.RHTable.empty._auto_5",
+  "SeLe4n.Kernel.RobinHood.RHTable.ofList",
   "SeLe4n.Kernel.RobinHood.RHTable.ofList._auto_1",
   "SeLe4n.Kernel.RobinHood.countOccupied",
   "SeLe4n.Kernel.RobinHood.findLoop",
   "SeLe4n.Kernel.RobinHood.getLoop",
   "SeLe4n.Kernel.RobinHood.insertLoop",
   "SeLe4n.Kernel.RobinHood.instBEqRHTableOfHashableOfLawfulBEq",
+  "SeLe4n.Kernel.RobinHood.instEmptyCollectionRHTableOfBEqOfHashable",
+  "SeLe4n.Kernel.RobinHood.instGetElem?RHTableEqBoolIsSomeGet?True",
+  "SeLe4n.Kernel.RobinHood.instGetElemRHTableEqBoolIsSomeGet?True",
   "SeLe4n.Kernel.RobinHood.instInhabitedRHTableOfBEqOfHashable",
   "SeLe4n.Kernel.RobinHood.instMembershipRHTableOfHashableOfLawfulBEq",
+  "SeLe4n.Kernel.RobinHood.instReprRHEntry",
+  "SeLe4n.Kernel.RobinHood.instReprRHEntry.repr",
+  "SeLe4n.Kernel.RobinHood.instReprRHTable",
   "SeLe4n.Kernel.RunQueue.atPriority",
   "SeLe4n.Kernel.RunQueue.byPriorityTable",
   "SeLe4n.Kernel.RunQueue.instDecidableMemThreadId",
@@ -2177,6 +2180,7 @@
   "SeLe4n.Model.instReprMappedPage",
   "SeLe4n.Model.instReprMessageInfo",
   "SeLe4n.Model.instReprMessageInfo.repr",
+  "SeLe4n.Model.instReprPagePermissions",
   "SeLe4n.Model.instReprPageTableInstall",
   "SeLe4n.Model.instReprPageTableInstall.repr",
   "SeLe4n.Model.instReprPerCoreFlags",
@@ -3258,10 +3262,6 @@
   },
   {
    "constant": "SeLe4n.Kernel.Architecture.pageTableUnmap",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
-   "constant": "SeLe4n.Kernel.Architecture.performDetachWrites",
    "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
   },
   {
@@ -4545,10 +4545,6 @@
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
-   "constant": "SeLe4n.Kernel.FrozenOps.frozenVSpaceMappingsAgree",
-   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
    "constant": "SeLe4n.Kernel.FrozenOps.frozenVspaceLookup",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
@@ -4789,6 +4785,18 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Kernel.RobinHood.RHEntry.shiftedBack",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.RobinHood.RHTable.emptyImpl",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.RobinHood.RHTable.eraseAt",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.Kernel.RobinHood.RHTable.insert",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -4806,6 +4814,14 @@
   },
   {
    "constant": "SeLe4n.Kernel.RobinHood.RHTable.toList",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.RobinHood.backshiftLoop",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Kernel.RobinHood.backshiftLoopImpl",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -6109,10 +6125,6 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
-   "constant": "SeLe4n.Kernel.remapAddressHeldOnce",
-   "reason": "a specification the kernel image no longer runs: its arm reads the refusal in place; only a suite calls it"
-  },
-  {
    "constant": "SeLe4n.Kernel.removeFromAllEndpointQueues",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -6845,6 +6857,10 @@
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
   {
+   "constant": "SeLe4n.Model.FrozenSystemState.getPageTable?",
+   "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
+  },
+  {
    "constant": "SeLe4n.Model.FrozenSystemState.getReply?",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
   },
@@ -7086,10 +7102,6 @@
   },
   {
    "constant": "SeLe4n.Model.UntypedObject.allocate",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.Model.VSpaceRoot.lookupAddr",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -7561,6 +7573,18 @@
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
+   "constant": "SeLe4n.Platform.RPi5.VSpaceBoot.permsDataRW",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.RPi5.VSpaceBoot.permsMmioRW",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
+   "constant": "SeLe4n.Platform.RPi5.VSpaceBoot.permsTextRX",
+   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
+  },
+  {
    "constant": "SeLe4n.Platform.RPi5.budgetSufficientCheck",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
@@ -7666,10 +7690,6 @@
   },
   {
    "constant": "SeLe4n.Platform.rootServerFits",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
-  },
-  {
-   "constant": "SeLe4n.VAddr.pageBase",
    "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
@@ -7903,10 +7923,6 @@
   {
    "constant": "_private.SeLe4n.Kernel.FrozenOps.Operations.0.SeLe4n.Kernel.FrozenOps.frozenTaintFlow",
    "reason": "the frozen stack, kept by its debt row and its completion (FROZEN_EXECUTE_PHASE_PLAN.md)"
-  },
-  {
-   "constant": "_private.SeLe4n.Platform.Sim.Contract.0.SeLe4n.Platform.Sim.simBootPerms",
-   "reason": "kernel code a suite, the harness or a probe calls directly; KERNEL_IMAGE_PLAN.md moves it out of the image"
   },
   {
    "constant": "_private.Std.Data.DHashMap.Internal.Defs.0.Std.DHashMap.Internal.Raw₀.expand.go",

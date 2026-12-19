@@ -37,7 +37,7 @@ private def wrongTypeId : SeLe4n.ObjId := ⟨99⟩
 private def guardedCnodeId : SeLe4n.ObjId := ⟨55⟩
 private def notificationId : SeLe4n.ObjId := ⟨42⟩
 private def asidPrimary : SeLe4n.ASID := ⟨2⟩
-private def vaddrPrimary : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat 4096)
+private def vaddrPrimary : SeLe4n.VAddr := (fixtureUserVAddr 4096)
 private def paddrPrimary : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat 12288)
 
 private def slot0 : SeLe4n.Kernel.CSpaceAddr := { cnode := cnodeId, slot := SeLe4n.Slot.ofNat 0 }
@@ -98,7 +98,7 @@ private def baseState : SystemState :=
       ipcBuffer := (SeLe4n.VAddr.ofNat 12288)
     })
     |>.withObject notificationId (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
-    |>.withObject ⟨20⟩ (.vspaceRoot { asid := asidPrimary, mappings := {} })
+    |>.withMappableRoot ⟨20⟩ asidPrimary
     |>.withLifecycleObjectType endpointId .endpoint
     |>.withLifecycleObjectType cnodeId .cnode
     |>.withLifecycleObjectType wrongTypeId .endpoint
@@ -1837,19 +1837,8 @@ private def runAuditCoverageChecks : IO Unit := do
   IO.println "cspaceMutate coverage checks passed"
 
 
-/-- WS-H7 regression checks: HashMap BEq order-independence and capabilityRef metadata sync. -/
+/-- WS-H7 regression checks: CNode BEq order-independence and capabilityRef metadata sync. -/
 private def runWSH7Checks : IO Unit := do
-  let vr1 : VSpaceRoot :=
-    { asid := ⟨77⟩
-      mappings := (({} : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)).insert (SeLe4n.VAddr.ofNat 4096) ((SeLe4n.PAddr.ofNat 8192), default)).insert (SeLe4n.VAddr.ofNat 12288) ((SeLe4n.PAddr.ofNat 16384), default) }
-  let vr2 : VSpaceRoot :=
-    { asid := ⟨77⟩
-      mappings := (({} : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)).insert (SeLe4n.VAddr.ofNat 12288) ((SeLe4n.PAddr.ofNat 16384), default)).insert (SeLe4n.VAddr.ofNat 4096) ((SeLe4n.PAddr.ofNat 8192), default) }
-  if vr1 == vr2 then
-    IO.println "positive check passed [WS-H7 VSpaceRoot BEq ignores insertion order]"
-  else
-    throw <| IO.userError "VSpaceRoot BEq ignores insertion order: expected true"
-
   let capA : Capability := { target := .object endpointId, rights := AccessRightSet.ofList [.read] }
   let capB : Capability := { target := .object notificationId, rights := AccessRightSet.ofList [.read, .write] }
   let cn1 : CNode :=
@@ -1902,37 +1891,37 @@ def runWSH11Checks : IO Unit := do
   let asid : SeLe4n.ASID := ⟨1⟩
   let vspaceOid : SeLe4n.ObjId := ⟨20⟩
   let st := (BootstrapBuilder.empty
-    |>.withObject vspaceOid (.vspaceRoot { asid := asid, mappings := {} })
+    |>.withMappableRoot vspaceOid asid
     |>.withLifecycleObjectType vspaceOid .vspaceRoot).buildChecked
 
   -- H-02: W^X violation must be rejected
   let wxPerms : PagePermissions := { write := true, execute := true }
   expectErr "W^X violation rejected"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192) wxPerms) st)
+    ((SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192) wxPerms) st)
     .policyDenied
   IO.println "negative check passed [WS-H11 W^X violation correctly rejected]"
 
   -- A-05: Address bounds violation must be rejected (vspaceMapPageChecked)
-  let hugeAddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^52 + 1))
+  let hugeAddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^48 + 1))
   expectErr "address out of bounds rejected"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageChecked asid (SeLe4n.VAddr.ofNat 4096) hugeAddr) st)
+    ((SeLe4n.Kernel.Architecture.vspaceMapPageChecked asid (fixtureUserVAddr 4096) hugeAddr) st)
     .addressOutOfBounds
   IO.println "negative check passed [WS-H11 address out of bounds correctly rejected]"
 
   -- Boundary: address exactly at bound is also rejected
-  let boundaryAddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^52))
+  let boundaryAddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^48))
   expectErr "address at boundary rejected"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageChecked asid (SeLe4n.VAddr.ofNat 4096) boundaryAddr) st)
+    ((SeLe4n.Kernel.Architecture.vspaceMapPageChecked asid (fixtureUserVAddr 4096) boundaryAddr) st)
     .addressOutOfBounds
   IO.println "negative check passed [WS-H11 address at boundary correctly rejected]"
 
   -- A-05: Address just below bound should succeed via checked path.
-  -- PR #845 review (P2): was `2^52 - 1`, the largest in-bounds PA — all-ones,
+  -- PR #845 review (P2): was `2^48 - 1`, the largest in-bounds PA — all-ones,
   -- and therefore never page-aligned.  `vspaceMapPageChecked` now rejects
   -- unaligned physical addresses, so this uses the largest page-aligned
   -- in-bounds PA, preserving the "just below the bound" intent.
-  let validAddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^52 - 4096))
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageChecked asid (SeLe4n.VAddr.ofNat 4096) validAddr) st with
+  let validAddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^48 - 4096))
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageChecked asid (fixtureUserVAddr 4096) validAddr) st with
   | .ok _ => IO.println "positive check passed [WS-H11 valid address accepted by checked map]"
   | .error err => throw <| IO.userError s!"valid address rejected: {toString err}"
 
@@ -1942,51 +1931,51 @@ def runWSH11Checks : IO Unit := do
   -- would let the model record an operand naming an address hardware never
   -- acts on.
   expectErr "unaligned paddr rejected by checked map"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageChecked asid (SeLe4n.VAddr.ofNat 4096)
+    ((SeLe4n.Kernel.Architecture.vspaceMapPageChecked asid (fixtureUserVAddr 4096)
         (SeLe4n.PAddr.ofNat 0x2001)) st) .alignmentError
   IO.println "negative check passed [PR #845 unaligned paddr correctly rejected]"
 
   -- Mapping conflict: duplicate vaddr should fail
   let (_, stMapped) ← expectOkSt "map initial"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192)) st)
+    ((SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192)) st)
   expectErr "duplicate mapping conflict"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 16384)) stMapped)
+    ((SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 16384)) stMapped)
     .targetSlotOccupied
   IO.println "negative check passed [WS-H11 duplicate mapping correctly rejected]"
 
   -- ASID not bound: lookup on unregistered ASID
   expectErr "unbound ASID lookup"
-    (SeLe4n.Kernel.Architecture.vspaceLookup ⟨99⟩ (SeLe4n.VAddr.ofNat 4096) st)
+    (SeLe4n.Kernel.Architecture.vspaceLookup ⟨99⟩ (fixtureUserVAddr 4096) st)
     .asidNotBound
   IO.println "negative check passed [WS-H11 unbound ASID correctly rejected]"
 
   -- Translation fault: lookup on unmapped vaddr
   expectErr "unmapped vaddr lookup"
-    (SeLe4n.Kernel.Architecture.vspaceLookup asid (SeLe4n.VAddr.ofNat 9999) st)
+    (SeLe4n.Kernel.Architecture.vspaceLookup asid (fixtureUserVAddr 9999) st)
     .translationFault
   IO.println "negative check passed [WS-H11 unmapped vaddr returns translation fault]"
 
   -- Unmap non-existent mapping returns error
   expectErr "unmap non-existent"
-    ((SeLe4n.Kernel.Architecture.vspaceUnmapPage asid (SeLe4n.VAddr.ofNat 9999)) st)
+    ((SeLe4n.Kernel.Architecture.vspaceUnmapPage asid (fixtureUserVAddr 9999)) st)
     .translationFault
   IO.println "negative check passed [WS-H11 unmap non-existent returns translation fault]"
 
   -- Read-only permissions (write=false, execute=false) should be W^X compliant
   let roPerms : PagePermissions := { read := true, write := false, execute := false }
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 8192) (SeLe4n.PAddr.ofNat 16384) roPerms) st with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 8192) (SeLe4n.PAddr.ofNat 16384) roPerms) st with
   | .ok _ => IO.println "positive check passed [WS-H11 read-only permissions accepted]"
   | .error err => throw <| IO.userError s!"read-only rejected: {toString err}"
 
   -- Write-only (no execute) should be W^X compliant
   let woPerms : PagePermissions := { read := false, write := true, execute := false }
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 12288) (SeLe4n.PAddr.ofNat 20480) woPerms) st with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 12288) (SeLe4n.PAddr.ofNat 20480) woPerms) st with
   | .ok _ => IO.println "positive check passed [WS-H11 write-only permissions accepted]"
   | .error err => throw <| IO.userError s!"write-only rejected: {toString err}"
 
   -- Execute-only (no write) should be W^X compliant
   let xoPerms : PagePermissions := { read := false, write := false, execute := true }
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 16384) (SeLe4n.PAddr.ofNat 24576) xoPerms) st with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 16384) (SeLe4n.PAddr.ofNat 24576) xoPerms) st with
   | .ok _ => IO.println "positive check passed [WS-H11 execute-only permissions accepted]"
   | .error err => throw <| IO.userError s!"execute-only rejected: {toString err}"
 
@@ -2027,10 +2016,10 @@ def runWSH11Checks : IO Unit := do
 
   -- vspaceLookupFull returns permissions
   let permsCheck : PagePermissions := { read := true, write := false, execute := false, user := true }
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 20480) (SeLe4n.PAddr.ofNat 32768) permsCheck) st with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 20480) (SeLe4n.PAddr.ofNat 32768) permsCheck) st with
   | .error err => throw <| IO.userError s!"lookupFull map error: {toString err}"
   | .ok (_, stPerm) =>
-      match SeLe4n.Kernel.Architecture.vspaceLookupFull asid (SeLe4n.VAddr.ofNat 20480) stPerm with
+      match SeLe4n.Kernel.Architecture.vspaceLookupFull asid (fixtureUserVAddr 20480) stPerm with
       | .error err => throw <| IO.userError s!"lookupFull error: {toString err}"
       | .ok ((paddr, perms), _) =>
           if paddr = (SeLe4n.PAddr.ofNat 32768) && perms.read == true && perms.write == false &&
@@ -2043,31 +2032,31 @@ def runWSH11Checks : IO Unit := do
   let asid2 : SeLe4n.ASID := ⟨2⟩
   let vspaceOid2 : SeLe4n.ObjId := ⟨21⟩
   let st2Asid := (BootstrapBuilder.empty
-    |>.withObject vspaceOid (.vspaceRoot { asid := asid, mappings := {} })
+    |>.withMappableRoot vspaceOid asid
     |>.withLifecycleObjectType vspaceOid .vspaceRoot
-    |>.withObject vspaceOid2 (.vspaceRoot { asid := asid2, mappings := {} })
+    |>.withMappableRoot vspaceOid2 asid2 (SeLe4n.PAddr.ofNat 0x7E000)
     |>.withLifecycleObjectType vspaceOid2 .vspaceRoot).buildChecked
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192)) st2Asid with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192)) st2Asid with
   | .error err => throw <| IO.userError s!"cross-ASID map failed: {toString err}"
   | .ok (_, stCross) =>
       expectErr "cross-ASID isolation"
-        (SeLe4n.Kernel.Architecture.vspaceLookup asid2 (SeLe4n.VAddr.ofNat 4096) stCross)
+        (SeLe4n.Kernel.Architecture.vspaceLookup asid2 (fixtureUserVAddr 4096) stCross)
         .translationFault
   IO.println "negative check passed [WS-H11 cross-ASID isolation enforced]"
 
   -- Multiple concurrent mappings: map 3 different vaddrs, verify all retrievable
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192)) st with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192)) st with
   | .error err => throw <| IO.userError s!"multi-map step 1 failed: {toString err}"
   | .ok (_, stM1) =>
-      match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 8192) (SeLe4n.PAddr.ofNat 16384)) stM1 with
+      match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 8192) (SeLe4n.PAddr.ofNat 16384)) stM1 with
       | .error err => throw <| IO.userError s!"multi-map step 2 failed: {toString err}"
       | .ok (_, stM2) =>
-          match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 12288) (SeLe4n.PAddr.ofNat 24576)) stM2 with
+          match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 12288) (SeLe4n.PAddr.ofNat 24576)) stM2 with
           | .error err => throw <| IO.userError s!"multi-map step 3 failed: {toString err}"
           | .ok (_, stM3) =>
-              match SeLe4n.Kernel.Architecture.vspaceLookup asid (SeLe4n.VAddr.ofNat 4096) stM3,
-                    SeLe4n.Kernel.Architecture.vspaceLookup asid (SeLe4n.VAddr.ofNat 8192) stM3,
-                    SeLe4n.Kernel.Architecture.vspaceLookup asid (SeLe4n.VAddr.ofNat 12288) stM3 with
+              match SeLe4n.Kernel.Architecture.vspaceLookup asid (fixtureUserVAddr 4096) stM3,
+                    SeLe4n.Kernel.Architecture.vspaceLookup asid (fixtureUserVAddr 8192) stM3,
+                    SeLe4n.Kernel.Architecture.vspaceLookup asid (fixtureUserVAddr 12288) stM3 with
               | .ok (p1, _), .ok (p2, _), .ok (p3, _) =>
                   if p1 = (SeLe4n.PAddr.ofNat 8192) && p2 = (SeLe4n.PAddr.ofNat 16384) && p3 = (SeLe4n.PAddr.ofNat 24576) then
                     IO.println "positive check passed [WS-H11 multiple concurrent mappings all retrievable]"
@@ -2076,16 +2065,16 @@ def runWSH11Checks : IO Unit := do
               | _, _, _ => throw <| IO.userError "multi-map: lookup failed"
 
   -- Sequential map-unmap-map cycle: verify remapping works after unmap
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192)) st with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192)) st with
   | .error err => throw <| IO.userError s!"cycle map1 failed: {toString err}"
   | .ok (_, stC1) =>
-      match (SeLe4n.Kernel.Architecture.vspaceUnmapPage asid (SeLe4n.VAddr.ofNat 4096)) stC1 with
+      match (SeLe4n.Kernel.Architecture.vspaceUnmapPage asid (fixtureUserVAddr 4096)) stC1 with
       | .error err => throw <| IO.userError s!"cycle unmap failed: {toString err}"
       | .ok (_, stC2) =>
-          match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 16384)) stC2 with
+          match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 16384)) stC2 with
           | .error err => throw <| IO.userError s!"cycle remap failed: {toString err}"
           | .ok (_, stC3) =>
-              match SeLe4n.Kernel.Architecture.vspaceLookup asid (SeLe4n.VAddr.ofNat 4096) stC3 with
+              match SeLe4n.Kernel.Architecture.vspaceLookup asid (fixtureUserVAddr 4096) stC3 with
               | .ok (pa, _) =>
                   if pa = (SeLe4n.PAddr.ofNat 16384) then
                     IO.println "positive check passed [WS-H11 map-unmap-remap cycle works correctly]"
@@ -2975,7 +2964,7 @@ private def runWSKGLifecycleVSpaceChecks : IO Unit := do
   let vspaceAsid : SeLe4n.ASID := ⟨5⟩
   let vspaceState : SystemState :=
     (BootstrapBuilder.empty
-      |>.withObject ⟨400⟩ (.vspaceRoot { asid := vspaceAsid, mappings := {} })
+      |>.withObject ⟨400⟩ (.vspaceRoot { asid := vspaceAsid })
       |>.withLifecycleObjectType ⟨400⟩ .vspaceRoot
       |>.buildChecked)
   let wxPerms := PagePermissions.ofNat 6  -- bits 1+2 = write+execute
@@ -3585,7 +3574,7 @@ def runThreadSlotInvocationRefusalChecks : IO Unit := do
   let st : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject cnId (.cnode (CNode.ofList 3 []))
-      |>.withObject vsId (.vspaceRoot { asid := asidPrimary, mappings := {} })
+      |>.withObject vsId (.vspaceRoot { asid := asidPrimary })
       |>.withObject tId (.tcb {
           tid := ⟨6⟩
           priority := ⟨40⟩
@@ -3963,16 +3952,17 @@ private def runX2RuntimeInvariantTests : IO Unit := do
   else
     throw <| IO.userError s!"expected the RPi5 PA width (40), got {withPA.state.machine.physicalAddressWidth} of binding {rpi5Width}"
 
-  -- X2-D: default PA width is 52
-  if bootedState.state.machine.physicalAddressWidth == 52 then
-    IO.println "positive check passed [X2-D-02]: default PA width is 52"
+  -- X2-D: default PA width is 48, the widest a page descriptor's output
+  -- address holds (bits 12..47).
+  if bootedState.state.machine.physicalAddressWidth == 48 then
+    IO.println "positive check passed [X2-D-02]: default PA width is 48"
   else
-    throw <| IO.userError s!"expected default PA width 52, got {bootedState.state.machine.physicalAddressWidth}"
+    throw <| IO.userError s!"expected default PA width 48, got {bootedState.state.machine.physicalAddressWidth}"
 
   -- AC4-A/A-04: vspaceMapPageCheckedWithFlushFromState rejects the first address
   -- beyond the RPi5 width (2^40 since the v0.36.2 audit; the boundary is read off
   -- the binding).  This verifies that the state-aware production entry point
-  -- enforces platform-specific bounds, closing the [2^width, 2^52) gap.
+  -- enforces platform-specific bounds, closing the [2^width, 2^48) gap.
   let boundaryAsid : SeLe4n.ASID := ⟨1⟩
   let vaddrAC4 : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat 0x1000)
   let rootOid : SeLe4n.ObjId := ⟨500⟩
@@ -3981,7 +3971,7 @@ private def runX2RuntimeInvariantTests : IO Unit := do
     { withPA.state with
       -- WS-SX SX53.2 part 8: the binding lives in the pool object the slot names.
       objects := (withPA.state.objects.insert rootOid
-        (.vspaceRoot { asid := boundaryAsid, mappings := {} })).insert ⟨501⟩
+        (.vspaceRoot { asid := boundaryAsid })).insert ⟨501⟩
         (.asidPool
           { slot := boundaryAsid.poolSlot,
             entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize) boundaryAsid
@@ -4650,7 +4640,7 @@ private def runZombieDeleteCompletesChecks : IO Unit := do
           [(SeLe4n.Slot.ofNat 2, { target := .object epId, rights := rw })]))
       |>.withObject epId (.endpoint {})
       |>.withObject newCn (.cnode (CNode.ofList 3 []))
-      |>.withObject vsId (.vspaceRoot { asid := asidPrimary, mappings := {} })
+      |>.withObject vsId (.vspaceRoot { asid := asidPrimary })
       |>.withObject tId (.tcb {
           tid := ⟨6⟩
           priority := ⟨40⟩

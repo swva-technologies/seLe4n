@@ -795,7 +795,7 @@ private def row_translationFault_lookup_unmapped : KernelErrorRejection :=
     runScenario   := fun _ =>
       let st : SystemState :=
         ({ objects := [(ObjId.ofNat 801, .vspaceRoot
-              { asid := SeLe4n.ASID.ofNat 1, mappings := {} })] }
+              { asid := SeLe4n.ASID.ofNat 1 })] }
           : SeLe4n.Testing.BootstrapBuilder).build
       runUnit (SeLe4n.Kernel.Architecture.vspaceLookupFull (SeLe4n.ASID.ofNat 1)
         (SeLe4n.VAddr.ofNat 0x400) st) }
