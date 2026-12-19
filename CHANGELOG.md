@@ -35,7 +35,14 @@ Pins: census fresh 535 → 522, closure 18 → 2, indirect 35 → 12,
 arrayGrowth 36 → 33, bignum 5813 → 5812. State holds 813 in 453 entries →
 787 in 442; one row is renamed (`markKeyChangeFrom → markQueuedOrCurrent` 1,
 was `→ markReschedulePendingWhere` 2). Reach gate: `LinkedQueue.walk` and
-`lowerBoundIndex` move to the test-only list.
+`lowerBoundIndex` move to the test-only list, with `instDecidableEqThreadId`
+(kernel code compares thread ids in line). `collapseShootdownOps` and
+`shootdownPostedOpsOf` are proof-only. Image survivors 2086 → 2087 on each
+platform: those three move from kernel-reached to test-only while still
+linked, and two survivors (`processOneReplenishmentOnCoreImpl`,
+`KernelObject.instDecidableWellFormed`) leave the image. QEMU heap gate: a
+carved CNode is 21 cells, 1072 bytes (was 22, 1104); the cell it no longer
+makes was the closure over the slot list.
 
 ## v0.37.169 — The suites drive the compiled kernel; the IPC specifications are proof-only (WS-SX SX53.3)
 
