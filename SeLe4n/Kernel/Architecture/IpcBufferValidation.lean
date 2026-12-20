@@ -144,7 +144,7 @@ pass the operation is its writes (`setIPCBufferFrom_of_admitted`). -/
 @[inline] def setIPCBufferAdmitted (st : SystemState) (vtid : ValidThreadId) (srcCNode : ObjId)
     (srcSlot : Slot) (addr : VAddr) : Bool :=
   (st.getTcb? vtid.val).isSome &&
-    (addr.toNat == 0 || ipcBufferSourceAdmitted st srcCNode srcSlot addr)
+    (decide (addr.toNat = 0) || ipcBufferSourceAdmitted st srcCNode srcSlot addr)
 
 /-- What an admitted source is: a capability the derivation accepts, naming a
 frame of RAM, and an aligned address. -/
@@ -175,7 +175,7 @@ theorem setIPCBufferFrom_of_admitted {ec : Concurrency.CoreId} {st : SystemState
     setIPCBufferFrom ec st vtid srcCNode srcSlot addr =
       .ok (setIPCBufferPerform ec st vtid.val srcCNode srcSlot addr) := by
   unfold setIPCBufferAdmitted at h
-  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
   obtain ⟨hT, hA⟩ := h
   unfold setIPCBufferFrom
   obtain ⟨t, hT⟩ := Option.isSome_iff_exists.mp hT

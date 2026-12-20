@@ -196,7 +196,7 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.insertPriorityOf", 1),
   ("bignum", "SeLe4n.Kernel.interruptEntry", 2),
   ("bignum", "SeLe4n.Kernel.interruptEntryStep", 2),
-  ("bignum", "SeLe4n.Kernel.invocationRoutedArm", 221),
+  ("bignum", "SeLe4n.Kernel.invocationRoutedArm", 220),
   ("bignum", "SeLe4n.Kernel.irqControlGetAdmittedAt", 4),
   ("bignum", "SeLe4n.Kernel.irqControlGetPerformAt", 30),
   ("bignum", "SeLe4n.Kernel.irqHandlerSetNotificationBindAt", 53),

@@ -311,9 +311,14 @@ for driver in drivers:
         # (`carvedCNodeImpl`) where the slot array was built from a function
         # of the slot, whose closure was a 32-byte cell of the carve that is
         # no cell of the object: 21 cells, 1072 bytes (was 22, 1104).
+        # WS-SX words row: rights are a byte and epochs, addresses and table
+        # slots are words held in the records' scalar area, so cells shrink
+        # with no cell gained or lost: the endpoint's carve is 208 bytes
+        # (was 216), the thread's 2280 (was 2312) and the CNode's 1040 (was
+        # 1072).
         carve_cells = {
-            "endpoint/0": (5, 216), "notification/0": (5, 216), "reply/0": (9, 224),
-            "tcb/0": (23, 2312), "sched-context/7": (7, 400), "cnode/2": (21, 1072),
+            "endpoint/0": (5, 208), "notification/0": (5, 216), "reply/0": (9, 224),
+            "tcb/0": (23, 2280), "sched-context/7": (7, 400), "cnode/2": (21, 1040),
             "frame/0": (5, 120), "page-table/0": (8, 12496), "vspace-root/0": (99, 15784),
             "untyped/12": (6, 152), "untyped/13": (6, 152),
             "asid-pool/0": (6, 8304),

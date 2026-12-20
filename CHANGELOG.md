@@ -3,7 +3,7 @@
 Capability rights, mapping epochs, physical and virtual addresses and
 page-table slot coordinates are fixed-width words, and an address space's
 leaf table entries are the only translation record the compiled kernel reads.
-The no-allocation census falls: bignum 5802 to 4254, fresh 522 to 479,
+The no-allocation census falls: bignum 5802 to 4253, fresh 522 to 479,
 arrayGrowth 33 to 24 (boxedWord 61, closure 0 and indirect 1 unchanged). The
 state-hold pin falls from 426 holds in 292 entries to 325 in 240. The reach
 gate's unreached pin falls from 2562 to 2561 and its class-two list from 1336
@@ -25,6 +25,13 @@ later PR.
   `root-ipc-buffer-cap-remap`). The boot proof now shows the buffer's leaf is
   the address space's only valid entry and that the capability witnesses it
   (`rootServerObjects_vspace_leaf`).
+- **A wide IPC buffer address builds no number.** `setIPCBufferAdmitted`
+  tests a zero address on its word (`VAddr.decToNatEqZero`); a `Nat`
+  comparison widened an address at or above 2^63 into a heap number, one
+  cell on the QEMU exerciser's `tcb-set-ipc-buffer-wide-unaligned` (bignum
+  pin 4254 -> 4253). The carve byte pins in `qemu_exerciser_lib.sh` fall
+  with the scalar fields: endpoint 216 -> 208, thread 2312 -> 2280, CNode
+  1072 -> 1040 bytes, no cell gained or lost.
 - **Leaf tables are the only truth.** The root's mapping table is a
   proof-only ghost (`VSpaceRoot.mappingsGhost`). Map, unmap, remap, lookup
   and the TLB and instruction-cache checks read leaf entries. A descriptor
