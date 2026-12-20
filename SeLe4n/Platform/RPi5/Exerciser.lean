@@ -188,7 +188,7 @@ theorem rpi5ExerciserMeasured_rootTaskUntyped_below_rootServer :
       rootServerBaseOf e ∧
     rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e := by
   rw [rpi5ExerciserMeasured_extensions]
-  exact Exerciser.rootTaskUntyped_below_rootServer _ (by decide) (by decide)
+  exact Exerciser.rootTaskUntyped_below_rootServer _ (by decide) (by decide) (by decide)
 
 set_option maxRecDepth 8192 in
 theorem rpi5ExerciserMeasured_wellFormed :

@@ -1051,10 +1051,12 @@ theorem ipcBufferSlotPAddr?_of_lookup {isReceiver : Bool} {st : SystemState} {tc
     simp [maxMessageRegisters] at hIdx; omega
   unfold ipcBufferSlotPAddr? ipcBufferWordPAddrIn? ipcBufferWordIn?
   rw [if_pos hIdx, h]
-  simp only [hW, if_true, ipcBufferWordAt, PAddr.toNat, PAddr.ofNat]
-  have : (base.val + (ipcBufferOverflowBaseWord + idx) * 8) % 8 = 0 := by
-    simp only [PAddr.toNat] at hA; omega
-  simp [this]
+  -- The word wraps at `2^64`, a multiple of 8, so the sum's alignment holds.
+  have : (ipcBufferWordAt base idx).toNat % 8 = 0 := by
+    simp only [ipcBufferWordAt, PAddr.toNat, PAddr.val, PAddr.ofNat, UInt64.toNat_ofNat']
+    rw [Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64)]
+    simp only [PAddr.toNat, PAddr.val] at hA; omega
+  simp [hW, this]
 
 /-- The entry's words do not move a buffer. -/
 theorem lookupIPCBuffer_syncUserWords (b : Bool) (st : SystemState) (bytes : ByteArray) (n : Nat)

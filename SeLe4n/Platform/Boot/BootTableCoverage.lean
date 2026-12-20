@@ -179,10 +179,10 @@ theorem rootServerVSpace_entriesAgree {st : SystemState} {r : RootServerReservat
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
     rcases hs with rfl | rfl | rfl
     · have ht' : st.objects[r.objId 1]? = some (.pageTable t) := ht
-      rw [hTab 1 (by decide) (by decide)] at ht'; cases ht'
+      rw [hTab 1 (by decide) (by decide)] at ht'; injection ht' with ht'; injection ht' with ht'; subst ht'
       exact hLevel 1 (by decide) (by decide) j hj
     · have ht' : st.objects[r.objId 2]? = some (.pageTable t) := ht
-      rw [hTab 2 (by decide) (by decide)] at ht'; cases ht'
+      rw [hTab 2 (by decide) (by decide)] at ht'; injection ht' with ht'; injection ht' with ht'; subst ht'
       exact hLevel 2 (by decide) (by decide) j hj
     · exact absurd hl (by simp [rootServerTableSlot])
 
@@ -237,7 +237,7 @@ theorem rootServerVSpace_leavesAgree {st : SystemState} {r : RootServerReservati
     · exact absurd hl (by simp [rootServerTableSlot])
     · exact absurd hl (by simp [rootServerTableSlot])
     have ht' : st.objects[r.objId 3]? = some (.pageTable t) := ht
-    rw [hTab3] at ht'; cases ht'
+    rw [hTab3] at ht'; injection ht' with ht'; injection ht' with ht'; subst ht'
     rw [rootServerTable_entries_three]
     have hI3 : leafEntryIndex r.bufferVAddr >>> 9 = PageTableSlot.indexOf 3 r.bufferVAddr := by
       rw [← indexOf_three_leafPageVAddr _ (leafEntryIndex_lt _), leafPageVAddr_leafEntryIndex hAl]
@@ -329,11 +329,11 @@ theorem installRootServerAt_preserves_tableEntriesAgree (r : RootServerReservati
     split at hp
     · cases hp
     split at hp
-    · cases hp; rw [rootServerTable_installedIn] at hIn; cases hIn
+    · injection hp with hp; injection hp with hp; subst hp; rw [rootServerTable_installedIn] at hIn; cases hIn
     split at hp
-    · cases hp; rw [rootServerTable_installedIn] at hIn; cases hIn
+    · injection hp with hp; injection hp with hp; subst hp; rw [rootServerTable_installedIn] at hIn; cases hIn
     split at hp
-    · cases hp; rw [rootServerTable_installedIn] at hIn; cases hIn
+    · injection hp with hp; injection hp with hp; subst hp; rw [rootServerTable_installedIn] at hIn; cases hIn
     split at hp
     · cases hp
     split at hp

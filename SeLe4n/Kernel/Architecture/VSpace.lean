@@ -405,7 +405,7 @@ page (WS-SX words row: the leaf is the only record of a mapping). -/
   else
     let d := leafDescriptorAt st rootId vaddr
     if d == 0 then none
-    else some (SeLe4n.PAddr.ofNat (d &&& outputAddrMask).toNat, descriptorPermissions d)
+    else some (SeLe4n.PAddr.ofWord (d &&& outputAddrMask), descriptorPermissions d)
 
 /-- **Whether `vaddr`'s leaf entry maps the page at `paddr`**, read on the
 entry's words: the address is page-aligned, the descriptor is valid and its
@@ -414,7 +414,7 @@ of a capability's record without building the translation. -/
 @[inline] def leafMapsTo (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
     (paddr : SeLe4n.PAddr) : Bool :=
   let d := leafDescriptorAt st rootId vaddr
-  vaddr.pageOffset == 0 && d != 0 && (d &&& outputAddrMask) == paddr.toNat.toUInt64
+  vaddr.pageOffset == 0 && d != 0 && (d &&& outputAddrMask) == paddr.word
 
 /-- **A leaf entry that reads as a page's translation maps that page**, at any
 address width: the page is the descriptor's own output address. -/
@@ -433,9 +433,7 @@ theorem leafMapsTo_of_translation {st : SystemState} {rootId : SeLe4n.ObjId}
         Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨h1, -⟩ := h
       subst h1
-      simp only [hO, beq_self_eq_true, Bool.true_and, hx, beq_iff_eq]
-      apply UInt64.toNat_inj.mp
-      simp [Nat.toUInt64_eq, SeLe4n.PAddr.toNat_ofNat]
+      simp only [hO, beq_self_eq_true, Bool.true_and, hx, SeLe4n.PAddr.word_ofWord]
   · simp [hO] at h
 
 /-- **The leaf entries agree with the translations**: in every address space an
@@ -472,8 +470,9 @@ theorem leafTranslationAt?_of_descriptor {st : SystemState} {rootId : SeLe4n.Obj
     leafTranslationAt? st rootId vaddr = some (paddr, perms) := by
   have hNZ := userPageDescriptorValue_ne_zero paddr perms
   simp only [leafTranslationAt?, hOff, hD, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-    beq_iff_eq, hNZ, userPageDescriptorValue_outputAddr paddr perms hA hB,
-    descriptorPermissions_userPageDescriptorValue, PAddr.ofNat_toNat]
+    beq_iff_eq, hNZ, descriptorPermissions_userPageDescriptorValue]
+  exact congrArg (fun p => some (p, perms))
+    (PAddr.ext (userPageDescriptorValue_outputAddr paddr perms hA hB))
 
 /-- **An invalid leaf entry reads as no translation.** -/
 theorem leafTranslationAt?_of_zero {st : SystemState} {rootId : SeLe4n.ObjId}

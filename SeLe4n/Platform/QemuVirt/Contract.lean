@@ -74,7 +74,8 @@ theorem qemuVirtBootVSpaceRoot_translationsSafe :
       SeLe4n.GhostMap.get?_insert, emptyBootRoot_mappingsVacant v] at h
     repeat' split at h
     all_goals first
-      | (rename_i hv; cases h; subst hv; exact ⟨by decide, by decide, by decide, by decide⟩)
+      | (rename_i hv; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h; subst hv
+         exact ⟨by decide, by decide, by decide, by decide⟩)
       | (cases h)
 
 /-- The boot root passes the kernel boot root's safety check. -/

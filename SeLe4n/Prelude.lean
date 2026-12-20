@@ -1663,25 +1663,45 @@ theorem VAddr.pageBase_of_aligned {va : VAddr}
     before accepting a raw ABI word. -/
 structure PAddr where
   private mk ::
-  val : Nat
+  /-- The address's machine word (the words row, like `VAddr`): a physical
+  address is a scalar, and the kernel decodes a descriptor's output address
+  into one without a `Nat` conversion. -/
+  word : UInt64
 deriving DecidableEq, Repr
 
 /-- AN2-B.4: Manual `Inhabited`. -/
 instance : Inhabited PAddr := ⟨⟨0⟩⟩
 
-/-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
+/-- WS-G1: Hash instance for HashMap/HashSet keying: the word itself.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
 @[inline] instance : Hashable PAddr where
-  hash a := hash a.val
+  hash a := hash a.word
 
 namespace PAddr
 
-/-- Smart constructor — accepts any `Nat`. Pre-existing migration helper;
-    remains the default construction API for external callers. -/
-@[inline] def ofNat (n : Nat) : PAddr := ⟨n⟩
+/-- The address's value as a number. -/
+@[inline] def val (addr : PAddr) : Nat := addr.word.toNat
+
+/-- The address a word names. -/
+@[inline] def ofWord (w : UInt64) : PAddr := ⟨w⟩
+
+/-- Smart constructor: the number reduced to a word (`toNat_ofNat`: exact
+    below `2^64`). -/
+@[inline] def ofNat (n : Nat) : PAddr := ⟨UInt64.ofNat n⟩
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (addr : PAddr) : Nat := addr.val
+
+theorem val_lt (addr : PAddr) : addr.val < 2 ^ 64 := addr.word.toNat_lt
+
+/-- The address of a word is that word. -/
+@[simp] theorem ofWord_word (addr : PAddr) : ofWord addr.word = addr := rfl
+
+/-- An address's word is the word it was made from. -/
+@[simp] theorem word_ofWord (w : UInt64) : (ofWord w).word = w := rfl
+
+/-- An address made from a word reads as that word. -/
+@[simp] theorem val_ofWord (w : UInt64) : (ofWord w).val = w.toNat := rfl
 
 instance : ToString PAddr where
   toString addr := toString addr.toNat
@@ -2295,17 +2315,21 @@ theorem VAddr.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n
 
 
 /-- WS-H14d: PAddr roundtrip — construct then project. -/
-theorem PAddr.toNat_ofNat (n : Nat) : (PAddr.ofNat n).toNat = n := rfl
+theorem PAddr.toNat_ofNat (n : Nat) (h : n < 2 ^ 64) : (PAddr.ofNat n).toNat = n :=
+  UInt64.toNat_ofNat_of_lt' h
 
 /-- WS-H14d: PAddr roundtrip — project then reconstruct. -/
-theorem PAddr.ofNat_toNat (addr : PAddr) : PAddr.ofNat addr.toNat = addr := rfl
+theorem PAddr.ofNat_toNat (addr : PAddr) : PAddr.ofNat addr.toNat = addr := by
+  cases addr; simp [PAddr.ofNat, PAddr.toNat, PAddr.val]
 
 /-- WS-H14d: PAddr injectivity. -/
-theorem PAddr.ofNat_injective {n₁ n₂ : Nat} (h : PAddr.ofNat n₁ = PAddr.ofNat n₂) : n₁ = n₂ := by
-  cases h; rfl
+theorem PAddr.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n₂ < 2 ^ 64)
+    (h : PAddr.ofNat n₁ = PAddr.ofNat n₂) : n₁ = n₂ := by
+  rw [← PAddr.toNat_ofNat n₁ h₁, ← PAddr.toNat_ofNat n₂ h₂, h]
+
 /-- WS-H14d: PAddr extensionality. -/
 theorem PAddr.ext {a b : PAddr} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp_all
+  cases a; cases b; simp only [PAddr.val] at h; congr; exact UInt64.toNat_inj.mp h
 
 -- ============================================================================
 -- WS-H14f: Sentinel predicate completion

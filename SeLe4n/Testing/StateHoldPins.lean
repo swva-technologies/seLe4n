@@ -589,5 +589,89 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
       callee := "SeLe4n.Kernel.replyArmLongWritten", count := 1 }
   , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
-      callee := "SeLe4n.Kernel.replyArmWritten", count := 1 } ]
+      callee := "SeLe4n.Kernel.replyArmWritten", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.endpointReceiveTakePerform",
+      callee := "SeLe4n.Kernel.performCallNoLinkTakeCapsDelivered", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.endpointReceiveTakePerform",
+      callee := "SeLe4n.Kernel.performCallNoLinkTakeCapsDeliveredLong", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.endpointReceiveTakePerform",
+      callee := "SeLe4n.Kernel.performCallTakeCapsLending._redArg", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.endpointReceiveTakePerform",
+      callee := "SeLe4n.Kernel.performCallTakeCapsLendingLong._redArg", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.endpointReceiveTakePerform",
+      callee := "SeLe4n.Kernel.performTakeCapsDelivered", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.endpointReceiveTakePerform",
+      callee := "SeLe4n.Kernel.performTakeCapsDeliveredLong", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.faultDeliverCheckedWords",
+      callee := "SeLe4n.Kernel.faultDeliverHandledWords", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyCapsLongOfReplier._redArg",
+      callee := "SeLe4n.Kernel.performReplyCapsDeliveredLong._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyCapsOfReplier._redArg",
+      callee := "SeLe4n.Kernel.performReplyCapsDelivered._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyPopCapsLongOfReplier",
+      callee := "SeLe4n.Kernel.performReplyPopCapsDeliveredLong", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyPopCapsOfReplier",
+      callee := "SeLe4n.Kernel.performReplyPopCapsDelivered", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyPopUnheldCapsLongOfReplier",
+      callee := "SeLe4n.Kernel.performReplyPopUnheldCapsDeliveredLong", count := 2 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier",
+      callee := "SeLe4n.Kernel.performReplyPopUnheldCapsDelivered", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.receiveRoutedArm",
+      callee := "SeLe4n.Kernel.cancelReplyHolder._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyArmLongWritten",
+      callee := "SeLe4n.Kernel.performReplyPopCapsLongOfReplier", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyArmLongWritten",
+      callee := "SeLe4n.Kernel.performReplyPopUnheldCapsLongOfReplier", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyHeldInPlaceWrite._redArg",
+      callee := "SeLe4n.Kernel.performReplyCapsOfReplier._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyHeldInPlaceWriteLong._redArg",
+      callee := "SeLe4n.Kernel.performReplyCapsLongOfReplier._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyHeldPopWrite",
+      callee := "SeLe4n.Kernel.performReplyPopCapsOfReplier", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvCallTakeAnswer._redArg",
+      callee := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegs._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvLongCallTakeAnswer._redArg",
+      callee := "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
+      callee := "SeLe4n.Kernel.cancelReplyHolder._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
+      callee := "SeLe4n.Kernel.performReplyRecvArmCapsDeliveredLong", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
+      callee := "SeLe4n.Kernel.performReplyRecvArmTakeCapsLegsLong", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
+      callee := "SeLe4n.Kernel.replyRecvEntryRefusalStepW", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
+      callee := "SeLe4n.Kernel.replyRecvLongRendezvousW", count := 35 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvReplyWritten",
+      callee := "SeLe4n.Kernel.performReplyPopCapsOfReplier", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvReplyWritten",
+      callee := "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvReplyWrittenLong",
+      callee := "SeLe4n.Kernel.performReplyPopCapsLongOfReplier", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvReplyWrittenLong",
+      callee := "SeLe4n.Kernel.performReplyPopUnheldCapsLongOfReplier", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
+      callee := "SeLe4n.Kernel.cancelReplyHolder._redArg", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
+      callee := "SeLe4n.Kernel.performReplyRecvArmCapsDelivered", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
+      callee := "SeLe4n.Kernel.performReplyRecvArmTakeCapsLegs", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
+      callee := "SeLe4n.Kernel.replyRecvEntryRefusalStepW", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
+      callee := "SeLe4n.Kernel.replyRecvRendezvousW", count := 39 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.replyUnheldPopWrite",
+      callee := "SeLe4n.Kernel.performReplyPopUnheldCapsOfReplier", count := 1 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.transferringRoutedArm",
+      callee := "SeLe4n.Kernel.performCallCapsDelivered", count := 3 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.transferringRoutedArm",
+      callee := "SeLe4n.Kernel.performCallCapsDeliveredLong", count := 3 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.transferringRoutedArm",
+      callee := "SeLe4n.Kernel.performCallNoReplyCapsDelivered", count := 3 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.transferringRoutedArm",
+      callee := "SeLe4n.Kernel.performCallNoReplyCapsDeliveredLong", count := 3 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.transferringRoutedArm",
+      callee := "SeLe4n.Kernel.performSendCapsDelivered", count := 3 }
+  , { kind := "alias", caller := "SeLe4n.Kernel.transferringRoutedArm",
+      callee := "SeLe4n.Kernel.performSendCapsDeliveredLong", count := 3 } ]
 end SeLe4n.Testing.StateHoldPins

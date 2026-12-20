@@ -1385,7 +1385,7 @@ theorem ICacheInvalidation.unifyPageOver_eq (c : ICacheInvalidation) (p : SeLe4n
   split
   · next q =>
     split
-    · next h => cases q; cases p; simp_all
+    · next h => rw [SeLe4n.PAddr.ext h]
     · rfl
   · rfl
   · rfl
@@ -1452,7 +1452,7 @@ theorem ICacheInvalidation.ivauPageOver_eq (c : ICacheInvalidation) (p : SeLe4n.
   split
   · next q =>
     split
-    · next h => cases q; cases p; simp_all
+    · next h => rw [SeLe4n.PAddr.ext h]
     · rfl
   · rfl
   · rfl

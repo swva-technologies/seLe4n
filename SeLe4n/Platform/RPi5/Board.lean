@@ -673,18 +673,20 @@ theorem rpi5MemoryMapForConfig_ram_below_devices (v : BCM2712Config) (hv : v.Adm
   have hD : 0x107D001000 ≤ d.base.toNat := by
     rcases hd with rfl | rfl | rfl <;>
       simp [uart0Base, gicDistributorBase, gicCpuInterfaceBase, SeLe4n.PAddr.ofNat,
-        SeLe4n.PAddr.toNat]
+        SeLe4n.PAddr.toNat, SeLe4n.PAddr.val]
   refine Nat.le_trans ?_ hD
   simp only [rpi5MemoryMapForConfig, List.mem_append, List.mem_cons, List.not_mem_nil,
     or_false] at hr
   rcases hr with (rfl | hr) | rfl
-  · simp only [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat]
+  · simp only [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat,
+      SeLe4n.PAddr.val, UInt64.toNat_ofNat']
     unfold rpi5FirstGigabyteTop rpi5RamOrigin at *
     omega
   · split at hr
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       subst hr
-      simp only [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat]
+      simp only [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat,
+      SeLe4n.PAddr.val, UInt64.toNat_ofNat']
       unfold rpi5FirstGigabyteTop at *
       omega
     · simp at hr
@@ -812,8 +814,8 @@ theorem rpi5LowRamTop_covered (board : SeLe4n.MachineConfig)
   have hAdm := (rpi5LowRamTopAdmissible_iff _).mp (rpi5LowRamTopFor_admissible board)
   unfold SeLe4n.Platform.Boot.ramReachFrom at hLe
   unfold rpi5LowRamTopFloor rpi5KernelReservedEnd rpi5LowRamGranule at hAdm
-  simp only [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, rpi5RamOrigin]
-    at hLe ⊢
+  simp only [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, SeLe4n.PAddr.val,
+    UInt64.toNat_ofNat', rpi5RamOrigin, Nat.reducePow, Nat.reduceMod] at hLe ⊢
   omega
 
 /-- **PR #892 review round 2, WS-BP BP7.10**: the family members a board

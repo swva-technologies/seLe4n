@@ -585,7 +585,8 @@ def initialObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat ×
     pages. -/
 theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
     (h : rootServerReserveBytes ≤ untypedSizeOf e.2)
-    (hP : poolUntypedBytes ≤ (lowerLabelPartOf (untypedExtentBelowRootServerOf e)).2) :
+    (hP : poolUntypedBytes ≤ (lowerLabelPartOf (untypedExtentBelowRootServerOf e)).2)
+    (hW : e.1 + e.2 < 2 ^ 64) :
     (rootTaskUntyped [e]).regionBase.toNat = e.1 ∧
     (rootTaskUntyped [e]).regionBase.toNat + (rootTaskUntyped [e]).regionSize =
       (poolUntyped [e]).regionBase.toNat ∧
@@ -595,7 +596,9 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
       rootServerBaseOf e ∧
     rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e := by
   obtain ⟨b, s⟩ := e
-  have hBase (b s : Nat) : (rpi5InitialUntyped b s).regionBase.toNat = b := rfl
+  have hBase (b s : Nat) : (rpi5InitialUntyped b s).regionBase.toNat = b % 2 ^ 64 := rfl
+  have hUs := untypedSizeOf_le s
+  simp only at hW
   have hSize (b s : Nat) : (rpi5InitialUntyped b s).regionSize = s := rfl
   have hU : (untypedExtentsOf [(b, s)]).headD (0, 0) = untypedExtentBelowRootServerOf (b, s) := by
     simp only [untypedExtentsOf, List.isEmpty_nil, if_true, List.headD_cons]
@@ -607,6 +610,7 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
   -- `(b, s).1` with `e.1` through `e`'s eta expansion, which would evaluate
   -- the reservation's subtraction.
   have hB1 : (untypedExtentBelowRootServerOf (b, s)).1 = b := rfl
+  have hM0 : regionMapBaseOf (b, s) = b + untypedSizeOf s := rfl
   have hS : (untypedExtentBelowRootServerOf (b, s)).2 = untypedSizeOf s - rootServerReserveBytes :=
     rfl
   have hR : rootServerBaseOf (b, s) = b + untypedSizeOf s - rootServerReserveBytes := rfl
