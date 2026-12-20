@@ -51,6 +51,26 @@ record naming it is never live. -/
     | none => false
   else false
 
+/-- `leafEntryLive` on the address's word: one walk to the leaf, the page
+number one shift of the word (`leafEntryLive_eq_word`). -/
+@[inline] def leafEntryLiveW (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) (e : UInt64) : Bool :=
+  let i := vaddr.word >>> 12
+  e != 0 &&
+  if parentSlotPresentW st rootId 4 i then
+    match st.getPageTable? (parentSlotTableW st rootId 4 i) with
+    | some t => t.entries.descriptorWordW i != 0 && t.entries.secondWordW i == e
+    | none => false
+  else false
+
+@[csimp] theorem leafEntryLive_eq_word : @leafEntryLive = @leafEntryLiveW := by
+  funext st rootId vaddr e
+  unfold leafEntryLive leafEntryLiveW
+  simp only [parentSlotPresentW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    parentSlotTableW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    TableEntries.descriptorWordW_eq, TableEntries.secondWordW_eq, leafEntryIndex_word]
+  rfl
+
 theorem leafEntryLive_eq (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
     (e : UInt64) :
     leafEntryLive st rootId vaddr e =

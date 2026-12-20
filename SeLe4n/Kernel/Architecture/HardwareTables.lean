@@ -253,6 +253,40 @@ write.  A map stores its page's descriptor, an unmap the invalid one. -/
   else (tablePageAt? st root 3 (PageTableSlot.indexOf 3 vaddr)).map fun l3 =>
     .storeDescriptor (tableEntryAddress l3 (vaddr.toNat >>> 12)) d
 
+/-- `tablePageAt?` with the level and index as words: the level-`0` page is the
+root's own, a deeper one the page of the table its slot holds, found by the
+word loops (`tablePageAtW_eq`). -/
+@[inline] def tablePageAtW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    Option SeLe4n.PAddr :=
+  if level == 0 then root.tableBase
+  else if VSpaceRoot.slotPresentInW level index root.tables then
+    (st.getPageTable? (VSpaceRoot.slotTableInW level index root.tables)).map (·.base)
+  else none
+
+theorem tablePageAtW_eq (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    tablePageAtW st root level index = tablePageAt? st root level.toNat index.toNat := by
+  rw [tablePageAt?_eq_loops]
+  unfold tablePageAtW tablePageAtLoops
+  have h0 : (level == 0) = decide (level.toNat = 0) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← UInt64.toNat_inj]; rfl
+  simp only [h0, VSpaceRoot.slotPresentInW_eq, VSpaceRoot.slotTableInW_eq, decide_eq_true_eq]
+
+/-- `descriptorStore?` on the address's word: the level-3 index and the page
+number are shifts of the word (`descriptorStore?_eq_word`). -/
+@[inline] def descriptorStoreW (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr)
+    (d : UInt64) : Option PhysicalWrite :=
+  if root.tableBase.isNone then none
+  else (tablePageAtW st root 3 (PageTableSlot.indexOfW 3 vaddr)).map fun l3 =>
+    .storeDescriptor (tableEntryAddressW l3 (vaddr.word >>> 12)) d
+
+@[csimp] theorem descriptorStore?_eq_word : @descriptorStore? = @descriptorStoreW := by
+  funext st root vaddr d
+  unfold descriptorStore? descriptorStoreW
+  have hI : (vaddr.word >>> 12).toNat = vaddr.toNat >>> 12 := by
+    simp only [UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val]; rfl
+  simp only [tablePageAtW_eq, PageTableSlot.toNat_indexOfW, tableEntryAddressW_eq, hI,
+    show (3 : UInt64).toNat = 3 from rfl]
+
 /-- The descriptor word `root`'s proof-only view holds for `vaddr` — the
 user-page descriptor of its translation, or the invalid descriptor where it has
 none: what the leaf entry holds (`VSpaceRoot.leavesAgree`). -/
@@ -295,6 +329,42 @@ answers cancels against the reader's match (`slotStore?_eq_inline`). -/
     .storeTableDescriptor (tableEntryAddress parent index) (slotDescriptorWord st root level index)
 
 @[csimp] theorem slotStore?_eq_inline : @slotStore? = @slotStoreInline := rfl
+
+/-- The level above a slot's, on words: `0` stays `0`, as `level - 1` does on
+numbers. -/
+@[inline] def parentLevelWord (level : UInt64) : UInt64 := if level == 0 then 0 else level - 1
+
+theorem parentLevelWord_toNat (level : UInt64) : (parentLevelWord level).toNat = level.toNat - 1 := by
+  unfold parentLevelWord
+  by_cases h : level = 0
+  · subst h; rfl
+  · have h1 : 1 ≤ level.toNat := by
+      have : level.toNat ≠ 0 := fun hc => h (UInt64.toNat_inj.mp (by rw [hc]; rfl))
+      omega
+    simp only [beq_iff_eq, h, ↓reduceIte]
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]; rfl
+
+/-- `slotDescriptorWord` with the level and index as words. -/
+@[noinline] def slotDescriptorWordW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    UInt64 :=
+  match tablePageAtW st root level index with
+  | some base => tableDescriptorValue base
+  | none => 0
+
+/-- `slotStore?` with the level and index as words (`slotStoreW_eq`). -/
+@[inline] def slotStoreW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    Option PhysicalWrite :=
+  (tablePageAtW st root (parentLevelWord level) (index >>> 9)).map fun parent =>
+    .storeTableDescriptor (tableEntryAddressW parent index) (slotDescriptorWordW st root level index)
+
+theorem slotStoreW_eq (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    slotStoreW st root level index = slotStore? st root level.toNat index.toNat := by
+  have hI : (index >>> 9).toNat = index.toNat >>> 9 := by
+    simp only [UInt64.toNat_shiftRight]; rfl
+  unfold slotStoreW slotDescriptorWordW
+  rw [slotStore?_eq_inline]
+  unfold slotStoreInline slotDescriptorWord
+  simp only [tablePageAtW_eq, parentLevelWord_toNat, hI, tableEntryAddressW_eq]
 
 /-- **Record physical writes**: append `ws` to the writes still owed, in order
 (`SystemState.recordPhysicalWrite`, the first of them starting a drained ledger

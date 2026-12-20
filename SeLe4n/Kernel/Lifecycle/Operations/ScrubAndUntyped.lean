@@ -662,7 +662,7 @@ state can hold.  One definition, read by the carve and by every statement
 about which memory the child owns. -/
 def untypedNextChild (ut : UntypedObject) (idx : Nat) (parentId : SeLe4n.ObjId)
     (sizeBits : Nat) : UntypedObject :=
-  { regionBase := SeLe4n.PAddr.ofNat (ut.regionBase.toNat + idx)
+  { regionBase := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
     regionSize := 2 ^ sizeBits
     isDevice := ut.isDevice
     parent := some parentId }
@@ -1909,11 +1909,11 @@ theorem untypedNextChild_of_retype_ok
   have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀))).toNat =
       ut₀.regionBase.toNat + alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
   refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl⟩
-  · simp only [untypedNextChild, hB]; omega
-  · simp only [untypedNextChild, hB]; omega
-  · simp only [untypedNextChild, hB]
+  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
     exact hAligned
-  · simp only [untypedNextChild, hB]
+  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
     exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans hPage (Nat.dvd_of_mod_eq_zero hAligned))
 
 /-- **WS-BP BP7.1: the carve's payoff** — after a successful carve the store holds

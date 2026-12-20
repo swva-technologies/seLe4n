@@ -120,17 +120,20 @@ def mapWalkRefused {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     Except KernelError α :=
   -- one test for both of the walk's first stops, so neither answer is built
   -- from the flag it tested (the answers stay constants)
-  if root.tableBase.isNone || !VSpaceRoot.slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables then
+  if root.tableBase.isNone || !VSpaceRoot.slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables then
     .error (.failedLookup false (.missingCapability 39))
-  else if !VSpaceRoot.slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables then
+  else if !VSpaceRoot.slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables then
     .error (.failedLookup false (.missingCapability 30))
-  else if !VSpaceRoot.slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables then
+  else if !VSpaceRoot.slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables then
     .error (.failedLookup false (.missingCapability 21))
   else .error (.failedLookup false (.missingCapability 12))
 
 @[simp] theorem mapWalkRefused_eq {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     (mapWalkRefused root vaddr : Except KernelError α) = .error (mapWalkRefusal root vaddr) := by
   unfold mapWalkRefused mapWalkRefusal VSpaceRoot.walkBitsLeft
+  simp only [VSpaceRoot.slotPresentInW_eq, PageTableSlot.toNat_indexOfW,
+    show (1 : UInt64).toNat = 1 from rfl, show (2 : UInt64).toNat = 2 from rfl,
+    show (3 : UInt64).toNat = 3 from rfl]
   cases root.tableBase.isNone <;>
     cases VSpaceRoot.slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables <;>
     cases VSpaceRoot.slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables <;>

@@ -191,7 +191,7 @@ invalid, the flush, the shootdown round and the initiator's drain
     (vaddr : SeLe4n.VAddr) (rootId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
   let st1 := st.storeVSpaceRootWith rootId (rootWithoutMapping vaddr)
   let st1 := Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)
-  let st1 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 st1
+  let st1 := Architecture.writeLeafEntryState rootId vaddr 0 0 st1
   let st2 := { st1 with tlb := adapterFlushTlbByVAddr st1.tlb asid vaddr }
   let st3 := Architecture.tlbShootdownBroadcastPage st2 ec
     (Architecture.shootdownTargets ec) asid vaddr

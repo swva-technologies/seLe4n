@@ -325,6 +325,23 @@ namespace MemoryRegion
 @[inline] def contains (r : MemoryRegion) (addr : PAddr) : Bool :=
   r.base.toNat ≤ addr.toNat && addr.toNat < r.endAddr
 
+/-- `contains` on the addresses' words: the address is past the base and its
+offset from the base, one subtraction, is below the size (`contains_eq_word`). -/
+@[inline] def containsW (r : MemoryRegion) (addr : PAddr) : Bool :=
+  r.base.word ≤ addr.word && (addr.word - r.base.word).toNat < r.size
+
+@[csimp] theorem contains_eq_word : @contains = @containsW := by
+  funext r addr
+  unfold contains containsW endAddr
+  simp only [PAddr.toNat, PAddr.val]
+  by_cases h : r.base.word ≤ addr.word
+  · have hle : r.base.word.toNat ≤ addr.word.toNat := UInt64.le_iff_toNat_le.mp h
+    rw [UInt64.toNat_sub_of_le _ _ h]
+    simp only [h, hle, decide_true, Bool.true_and, decide_eq_decide]
+    omega
+  · have hle : ¬ r.base.word.toNat ≤ addr.word.toNat := fun h' => h (UInt64.le_iff_toNat_le.mpr h')
+    simp only [h, hle, decide_false, Bool.false_and]
+
 /-- Two regions overlap if their address ranges intersect. -/
 def overlaps (r₁ r₂ : MemoryRegion) : Bool :=
   r₁.base.toNat < r₂.endAddr && r₂.base.toNat < r₁.endAddr

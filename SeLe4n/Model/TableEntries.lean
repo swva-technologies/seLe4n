@@ -413,6 +413,18 @@ theorem word_entryBase (j : UInt64) : (j % 512 * 16).toUSize.toNat = 16 * (j.toN
 @[inline] def secondWordW (t : TableEntries) (j : UInt64) : UInt64 :=
   t.wordAtU ((j % 512 * 16).toUSize + 8)
 
+theorem descriptorWordW_eq (t : TableEntries) (j : UInt64) :
+    t.descriptorWordW j = t.descriptorWord j.toNat := by
+  have h := word_entryBase j
+  rw [descriptorWordW, descriptorWord, wordAtU_eq _ _ (by omega), h]; rfl
+
+theorem secondWordW_eq (t : TableEntries) (j : UInt64) :
+    t.secondWordW j = t.secondWord j.toNat := by
+  have h := word_entryBase j
+  have h8 : ((j % 512 * 16).toUSize + 8).toNat = 16 * (j.toNat % 512) + 8 := by
+    rw [usize_add_toNat 8 (by omega) (by omega), h]
+  rw [secondWordW, secondWord, wordAtU_eq _ _ (by omega), h8]; rfl
+
 /-- Entry `j` written with the words `d` and `e`, `j` a word. -/
 @[inline] def writeEntryW (t : TableEntries) (j : UInt64) (d e : UInt64) : TableEntries :=
   let off := (j % 512 * 16).toUSize

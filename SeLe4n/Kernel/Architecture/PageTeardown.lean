@@ -163,9 +163,9 @@ def tagFrameMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     | some f, some (rootId, root) =>
       if !mapEpochRoomFor f.mapEpoch then .error .resourceExhausted
       else
-      match Architecture.storeThenWriteEntry rootId
+      match Architecture.storeThenWriteLeaf rootId
           (.vspaceRoot (root.withEpochs (·.insert vaddr (f.mapEpoch + 1))))
-          rootId 4 (Architecture.leafEntryIndex vaddr)
+          rootId vaddr
           (Architecture.leafDescriptorAt st rootId vaddr) (f.mapEpoch + 1) st with
       | .error e => .error e
       | .ok ((), st1) =>
@@ -193,6 +193,7 @@ theorem tagFrameMapping_ok (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
       storeObject frameId (.frame { f with mapEpoch := f.mapEpoch + 1, writeMode := f.writeMode || perms.write, executeMode := f.executeMode || perms.execute }) stW
         = .ok ((), st') := by
   unfold tagFrameMapping at h
+  simp only [Architecture.storeThenWriteLeaf] at h
   cases hF : st.getFrame? frameId with
   | none => rw [hF] at h; cases h
   | some f =>
@@ -238,6 +239,7 @@ theorem tagFrameMapping_room (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
   | true => rfl
   | false =>
     unfold tagFrameMapping at h
+    simp only [Architecture.storeThenWriteLeaf] at h
     rw [hF, hR] at h
     simp [hRoom] at h
 
@@ -413,7 +415,7 @@ def unmapPageStateCells (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID
       let w := Architecture.unmapExecutablePaddr st asid vaddr
       let st1 := storeObjectState rootId (.vspaceRoot root')
         (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st root' vaddr 0).toList)
-      let st1 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 st1
+      let st1 := Architecture.writeLeafEntryState rootId vaddr 0 0 st1
       let inv := Architecture.encodePageInvalidation asid vaddr
       let st2 := Architecture.drainInitiatorPerCoreView
         (Architecture.tlbShootdownBroadcastCoalescing

@@ -490,7 +490,7 @@ def leafEntryIndexImpl (vaddr : SeLe4n.VAddr) : Nat := (vaddr.word >>> 12).toNat
 names, `0` where the root holds no such table.  Out of line: every map,
 unmap and lookup reads it, and one copy keeps the index arithmetic in one
 place. -/
-@[noinline] def leafDescriptorAt (st : SystemState) (rootId : SeLe4n.ObjId)
+noncomputable def leafDescriptorAt (st : SystemState) (rootId : SeLe4n.ObjId)
     (vaddr : SeLe4n.VAddr) : UInt64 :=
   if parentSlotPresent st rootId 4 (leafEntryIndex vaddr) then
     match st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) with
@@ -500,13 +500,55 @@ place. -/
 
 /-- **The epoch word of `vaddr`'s leaf entry**, the entry's second word, `0`
 where the root holds no leaf table for it. -/
-@[inline] def leafEpochAt (st : SystemState) (rootId : SeLe4n.ObjId)
+noncomputable def leafEpochAt (st : SystemState) (rootId : SeLe4n.ObjId)
     (vaddr : SeLe4n.VAddr) : UInt64 :=
   if parentSlotPresent st rootId 4 (leafEntryIndex vaddr) then
     match st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) with
     | some t => t.entries.secondWord (leafEntryIndex vaddr)
     | none => 0
   else 0
+
+/-- `leafDescriptorAt` on the address's word: the page number is one shift of
+the word, and the parent slot and the entry are read on words
+(`leafDescriptorAt_eq_word`).  Out of line, so every map, unmap and lookup
+shares one copy of the index arithmetic. -/
+@[noinline] def leafDescriptorAtW (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  let i := vaddr.word >>> 12
+  if parentSlotPresentW st rootId 4 i then
+    match st.getPageTable? (parentSlotTableW st rootId 4 i) with
+    | some t => t.entries.descriptorWordW i
+    | none => 0
+  else 0
+
+/-- `leafEpochAt` on the address's word (`leafEpochAt_eq_word`). -/
+@[inline] def leafEpochAtW (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  let i := vaddr.word >>> 12
+  if parentSlotPresentW st rootId 4 i then
+    match st.getPageTable? (parentSlotTableW st rootId 4 i) with
+    | some t => t.entries.secondWordW i
+    | none => 0
+  else 0
+
+theorem leafEntryIndex_word (vaddr : SeLe4n.VAddr) : (vaddr.word >>> 12).toNat = leafEntryIndex vaddr := by
+  rw [leafEntryIndex_eq_impl]; rfl
+
+@[csimp] theorem leafDescriptorAt_eq_word : @leafDescriptorAt = @leafDescriptorAtW := by
+  funext st rootId vaddr
+  unfold leafDescriptorAt leafDescriptorAtW
+  simp only [parentSlotPresentW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    parentSlotTableW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    TableEntries.descriptorWordW_eq, leafEntryIndex_word]
+  rfl
+
+@[csimp] theorem leafEpochAt_eq_word : @leafEpochAt = @leafEpochAtW := by
+  funext st rootId vaddr
+  unfold leafEpochAt leafEpochAtW
+  simp only [parentSlotPresentW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    parentSlotTableW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    TableEntries.secondWordW_eq, leafEntryIndex_word]
+  rfl
 
 /-- **A store, then an entry write**: what a frame map or unmap leaves, the
 root stored and then the page's leaf entry written.  The store never refuses,
@@ -541,6 +583,54 @@ theorem storeThenWriteEntry_of_store {id : SeLe4n.ObjId} {obj : KernelObject}
   unfold storeThenWriteEntry
   rw [h]
   exact writeSlotEntry_eq_state rootId level index d e st1
+
+/-! ### The leaf entry's writes on the address's word
+
+Every compiled frame map and unmap writes the page's leaf entry, the slot
+`(4, leafEntryIndex vaddr)`.  These names say so, and their compiled forms take
+the page number as one shift of the address's word, so no index is a `Nat`
+(`writeLeafEntryState_eq_word`, `storeThenWriteLeaf_eq_word`). -/
+
+/-- The page's leaf entry written with `d` and `e`. -/
+abbrev writeLeafEntryState (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) (d e : UInt64)
+    (st : SystemState) : SystemState :=
+  writeSlotEntryState rootId 4 (leafEntryIndex vaddr) d e st
+
+/-- `writeLeafEntryState` on the address's word. -/
+@[inline] def writeLeafEntryStateW (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) (d e : UInt64)
+    (st : SystemState) : SystemState :=
+  writeSlotEntryStateW rootId 4 (vaddr.word >>> 12) d e st
+
+@[csimp] theorem writeLeafEntryState_eq_word : @writeLeafEntryState = @writeLeafEntryStateW := by
+  funext rootId vaddr d e st
+  rw [writeLeafEntryStateW, writeSlotEntryStateW_eq, leafEntryIndex_word]
+  rfl
+
+/-- The root stored, then the page's leaf entry written. -/
+abbrev storeThenWriteLeaf (id : SeLe4n.ObjId) (obj : KernelObject) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) (d e : UInt64) (st : SystemState) :
+    Except KernelError (Unit × SystemState) :=
+  storeThenWriteEntry id obj rootId 4 (leafEntryIndex vaddr) d e st
+
+/-- `storeThenWriteLeaf` on the address's word. -/
+@[inline] def storeThenWriteLeafW (id : SeLe4n.ObjId) (obj : KernelObject) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) (d e : UInt64) (st : SystemState) :
+    Except KernelError (Unit × SystemState) :=
+  match storeObject id obj st with
+  | .ok ((), st1) => .ok ((), writeLeafEntryStateW rootId vaddr d e st1)
+  | .error err => .error err
+
+@[csimp] theorem storeThenWriteLeaf_eq_word : @storeThenWriteLeaf = @storeThenWriteLeafW := by
+  funext id obj rootId vaddr d e st
+  unfold storeThenWriteLeafW
+  cases h : storeObject id obj st with
+  | error err =>
+    show storeThenWriteEntry id obj rootId 4 (leafEntryIndex vaddr) d e st = _
+    unfold storeThenWriteEntry; rw [h]
+  | ok r =>
+    obtain ⟨⟨⟩, st1⟩ := r
+    show storeThenWriteEntry id obj rootId 4 (leafEntryIndex vaddr) d e st = _
+    rw [storeThenWriteEntry_of_store h, ← writeLeafEntryState_eq_word]
 
 /-! ### A write below the top level
 

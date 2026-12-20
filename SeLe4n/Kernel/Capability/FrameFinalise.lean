@@ -1622,20 +1622,6 @@ theorem tablePageAtKept_eq (st : SystemState) (root : VSpaceRoot) (inst : PageTa
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← UInt64.toNat_inj]; rfl
   by_cases hz : level.toNat = 0 <;> simp only [h0, hz, decide_true, decide_false] <;> rfl
 
-/-- The level above a slot's, on words: `0` stays `0`, as `level - 1` does on
-numbers. -/
-@[inline] def parentLevelWord (level : UInt64) : UInt64 := if level == 0 then 0 else level - 1
-
-theorem parentLevelWord_toNat (level : UInt64) : (parentLevelWord level).toNat = level.toNat - 1 := by
-  unfold parentLevelWord
-  by_cases h : level = 0
-  · subst h; rfl
-  · have h1 : 1 ≤ level.toNat := by
-      have : level.toNat ≠ 0 := fun hc => h (UInt64.toNat_inj.mp (by rw [hc]; rfl))
-      omega
-    simp only [beq_iff_eq, h, ↓reduceIte]
-    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]; rfl
-
 /-- The descriptor word the detach's parent-entry store writes, out of line, as
 `Architecture.slotDescriptorWord` is. -/
 @[noinline] def detachDescriptorWord (st : SystemState) (root : VSpaceRoot) (dl di : UInt64)
@@ -1648,7 +1634,7 @@ theorem parentLevelWord_toNat (level : UInt64) : (parentLevelWord level).toNat =
 detach (`recordDetachSlotStore_eq`). -/
 @[inline] def recordDetachSlotStore (st : SystemState) (root : VSpaceRoot) (dl di : UInt64)
     (table : SeLe4n.ObjId) : SystemState :=
-  match tablePageAtKept st root dl di table (parentLevelWord dl) (di >>> 9) with
+  match tablePageAtKept st root dl di table (Architecture.parentLevelWord dl) (di >>> 9) with
   | some parent =>
     st.recordPhysicalWrite (.storeTableDescriptor (Architecture.tableEntryAddressW parent di)
       (detachDescriptorWord st root dl di table))
@@ -1660,7 +1646,7 @@ theorem recordDetachSlotStore_eq (st : SystemState) (root : VSpaceRoot) (inst : 
       Architecture.recordPhysicalWrites st
         (Architecture.slotStore? st (root.withoutTablesBeneath inst table) inst.level inst.index).toList := by
   unfold recordDetachSlotStore detachDescriptorWord Architecture.slotStore?
-  rw [tablePageAtKept_eq, tablePageAtKept_eq, parentLevelWord_toNat,
+  rw [tablePageAtKept_eq, tablePageAtKept_eq, Architecture.parentLevelWord_toNat,
     Architecture.word_shiftRight_nine_toNat]
   simp only [Architecture.tableEntryAddressW_eq]
   rw [show inst.level = inst.levelWord.toNat from rfl, show inst.index = inst.indexWord.toNat from rfl]

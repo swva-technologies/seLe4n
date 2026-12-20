@@ -372,6 +372,16 @@ def _root_.SeLe4n.Model.PageTableObject.installedAt (table : PageTableObject) (r
     installed := true, installRoot := root, installLevel := UInt64.ofNat level
     installIndex := UInt64.ofNat index }
 
+/-- `installedAt` with the level and index as words. -/
+@[inline] def _root_.SeLe4n.Model.PageTableObject.installedAtW (table : PageTableObject)
+    (root : SeLe4n.ObjId) (level index : UInt64) : PageTableObject :=
+  { table with installed := true, installRoot := root, installLevel := level, installIndex := index }
+
+theorem _root_.SeLe4n.Model.PageTableObject.installedAtW_eq (table : PageTableObject)
+    (root : SeLe4n.ObjId) (level index : UInt64) :
+    table.installedAtW root level index = table.installedAt root level.toNat index.toNat := by
+  simp only [PageTableObject.installedAtW, PageTableObject.installedAt, UInt64.ofNat_toNat]
+
 /-- The root once it holds `table` at `(level, index)`. -/
 noncomputable def _root_.SeLe4n.Model.VSpaceRoot.withTableSlot (root : VSpaceRoot) (level index : Nat)
     (table : SeLe4n.ObjId) : VSpaceRoot :=
