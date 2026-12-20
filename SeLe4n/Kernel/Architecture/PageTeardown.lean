@@ -354,7 +354,7 @@ missing the page is not mapped and the state is left as it is.  Otherwise it is
 without the page, its leaf entry written invalid (WS-SX SX53.3 part 3.5.2), the local flush, the shootdown round, the initiator's drain,
 and the instruction-cache broadcast the mapping owes
 (`vspaceUnmap_eq_unmapPageState`). -/
-def unmapPageState (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID)
+noncomputable def unmapPageState (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) (st : SystemState) : SystemState :=
   match Architecture.resolveAsidRoot st asid with
   | none => st
@@ -362,7 +362,7 @@ def unmapPageState (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID)
     if vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rootId vaddr == 0 then st
     else
       let root' := root.unmapPage vaddr
-      let op? := Architecture.unmapIcacheOperand st asid vaddr
+      let w := Architecture.unmapExecutablePaddr st asid vaddr
       let st1 := storeObjectState rootId (.vspaceRoot root')
         (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st root' vaddr 0).toList)
       let st1 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 st1
@@ -371,11 +371,11 @@ def unmapPageState (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID)
         (Architecture.tlbShootdownBroadcastCoalescing
           { st1 with tlb := adapterFlushTlbByVAddr st1.tlb asid vaddr } executingCore
           (Architecture.shootdownTargets executingCore) inv) executingCore [inv]
-      match op? with
-      | none => st2
-      | some op =>
+      if w == 1 then st2
+      else
         Architecture.recordIcacheMaintenance
-          (Architecture.icInvalidateBroadcast st2 Architecture.icBroadcastReach op) op
+          (Architecture.icInvalidateBroadcast st2 Architecture.icBroadcastReach
+            (.ivauPage (SeLe4n.PAddr.ofWord w))) (.ivauPage (SeLe4n.PAddr.ofWord w))
 
 /-- The unmap the teardown runs succeeds as `unmapPageState` wherever the ASID
 resolves and the address's leaf entry is valid. -/
@@ -392,12 +392,45 @@ theorem vspaceUnmap_eq_unmapPageState (ec : Concurrency.CoreId) (asid : SeLe4n.A
   rw [hR]
   simp only [hT, Bool.false_eq_true, ↓reduceIte,
     Architecture.storeThenWriteEntry_of_store (storeObject_eq_storeObjectState _ _ _)]
-  cases Architecture.unmapIcacheOperand st asid vaddr <;> rfl
+  unfold Architecture.unmapIcacheOperand
+  rw [Architecture.unmapExecutablePaddrSpec_eq]
+  unfold Architecture.unmapExecutablePaddr?
+  by_cases h : (Architecture.unmapExecutablePaddr st asid vaddr == 1) = true
+  · simp only [h, if_true, Option.map_none]
+  · simp only [h, if_false, Bool.false_eq_true, Option.map_some]
+
+/-- `unmapPageState` as the compiled fallback runs it: an executable mapping's
+broadcast over the ledger's spare cells (`recordUnmapIvauAt`), so no operand is
+built (`unmapPageStateCells_eq`). -/
+def unmapPageStateCells (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) (st : SystemState) : SystemState :=
+  match Architecture.resolveAsidRoot st asid with
+  | none => st
+  | some (rootId, root) =>
+    if vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rootId vaddr == 0 then st
+    else
+      let root' := root.unmapPage vaddr
+      let w := Architecture.unmapExecutablePaddr st asid vaddr
+      let st1 := storeObjectState rootId (.vspaceRoot root')
+        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st root' vaddr 0).toList)
+      let st1 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 st1
+      let inv := Architecture.encodePageInvalidation asid vaddr
+      let st2 := Architecture.drainInitiatorPerCoreView
+        (Architecture.tlbShootdownBroadcastCoalescing
+          { st1 with tlb := adapterFlushTlbByVAddr st1.tlb asid vaddr } executingCore
+          (Architecture.shootdownTargets executingCore) inv) executingCore [inv]
+      if w == 1 then st2 else recordUnmapIvauAt (SeLe4n.PAddr.ofWord w) st2
+
+theorem unmapPageStateCells_eq (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) (st : SystemState) :
+    unmapPageStateCells ec asid vaddr st = unmapPageState ec asid vaddr st := by
+  unfold unmapPageStateCells unmapPageState
+  simp only [recordUnmapIvauAt_eq]
 
 /-- WS-ZA ZA5.4: **the teardown's unmap, in place where it is admitted** — the
 unmap's checks (`vspaceUnmapAdmittedAt`) on the root the ASID resolves to, then
 its writes in the root's slot (`vspaceUnmapPerformAt`); any other state runs
-`unmapPageState`.  `unmapPageState_eq_inPlace` is the equality, so a revoke or
+`unmapPageState` (as `unmapPageStateCells`).  `unmapPageState_eq_inPlace` is the equality, so a revoke or
 delete that destroys a mapped frame no longer copies the root to erase it. -/
 def unmapPageStateInPlace (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) (st : SystemState) : SystemState :=
@@ -406,7 +439,7 @@ def unmapPageStateInPlace (executingCore : Concurrency.CoreId) (asid : SeLe4n.AS
   | some (rootId, _) =>
     if vspaceUnmapAdmittedAt st asid vaddr rootId then
       vspaceUnmapPerformAt executingCore asid vaddr rootId st
-    else unmapPageState executingCore asid vaddr st
+    else unmapPageStateCells executingCore asid vaddr st
 
 @[csimp] theorem unmapPageState_eq_inPlace : @unmapPageState = @unmapPageStateInPlace := by
   funext ec asid vaddr st
@@ -431,7 +464,7 @@ def unmapPageStateInPlace (executingCore : Concurrency.CoreId) (asid : SeLe4n.AS
       rw [vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted ec asid vaddr rootId st hA] at h1
       simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h1
       exact h1.symm
-    · rfl
+    · exact (unmapPageStateCells_eq ec asid vaddr st).symm
 
 /-- **Is the page mapped?**  A live page's ASID resolves and its leaf entry is
 valid, so its unmap succeeds. -/

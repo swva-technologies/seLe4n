@@ -251,7 +251,7 @@ def vspaceUnmapPerformAtCells (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
     @vspaceUnmapPerformAt = @vspaceUnmapPerformAtCells := by
   funext ec asid vaddr rootId st
   unfold vspaceUnmapPerformAt vspaceUnmapPerformAtCells Architecture.unmapIcacheOperand
-    Architecture.unmapExecutablePaddr
+    Architecture.unmapExecutablePaddrSpec
   rw [show vspaceUnmapWritesAt ec asid vaddr rootId st =
       Architecture.drainInitiatorPageOnCore
         (Architecture.tlbShootdownBroadcastPage

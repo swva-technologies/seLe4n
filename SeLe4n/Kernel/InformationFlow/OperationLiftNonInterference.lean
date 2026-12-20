@@ -409,7 +409,7 @@ theorem unmapPageState_preserves_projection (ec : CoreId) (asid : SeLe4n.ASID)
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0
         (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr)) (Architecture.recordPhysicalWrites st
           (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)) = X
-      cases Architecture.unmapIcacheOperand st asid vaddr <;> rfl
+      split <;> rfl
 
 /-- **The live `.vspaceUnmap` arm (`vspaceUnmapFrameCap`) preserves the
 projection** when the CNode holding the frame capability is hidden, and the

@@ -264,7 +264,7 @@ theorem unmapPageState_tables {ec : Concurrency.CoreId} {asid : SeLe4n.ASID}
   generalize hX : Architecture.writeSlotEntryState rid 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X
   have hS : sS = X := hX
   rw [hS]
-  cases Architecture.unmapIcacheOperand st asid vaddr <;> exact ⟨rfl, rfl⟩
+  split <;> exact ⟨rfl, rfl⟩
 
 /-- **One page's unmap keeps the state well formed, shrinks its root, the ASID
 then resolves to the root without the page, and the page's leaf entry is

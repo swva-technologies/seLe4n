@@ -256,7 +256,7 @@ open SeLe4n.Kernel.Concurrency
 #check @withIcacheBroadcast_none_inert
 #check @withIcacheBroadcast_some_ok
 #check @withIcacheBroadcast_frame
-#check @unmapExecutablePaddr
+#check @unmapExecutablePaddrSpec
 #check @unmapIcacheOperand
 #check @unmapExecutablePaddr_of_executable
 #check @unmapExecutablePaddr_eq_some
@@ -584,7 +584,7 @@ private def runLiveUnmapChecks : IO Unit := do
       (icacheCoherentCheck_perCore stAll)
     -- The unmap owes a targeted `IC IVAU` at the page's physical address.
     assertBool "the seam recovers the executable page's physical address"
-      (unmapExecutablePaddr stAll asid5 vaddrPage == some paddrPage)
+      (unmapExecutablePaddrSpec stAll asid5 vaddrPage == some paddrPage)
     assertBool "the recovered operand is the targeted IC IVAU"
       (unmapIcacheOperand stAll asid5 vaddrPage == some (.ivauPage paddrPage))
     -- Run the production seam from core0.
@@ -604,7 +604,7 @@ private def runLiveUnmapChecks : IO Unit := do
     | .error _ => assertBool "the scenario maps a read-only page" false
     | .ok ((), stRO) => do
       assertBool "a read-only mapping owes no instruction-cache maintenance"
-        (unmapExecutablePaddr stRO asid5 vaddrOther == none)
+        (unmapExecutablePaddrSpec stRO asid5 vaddrOther == none)
       -- Inertness, observed on the state: the read-only unmap leaves every
       -- core's instruction cache exactly as it found it (the `none` branch
       -- commits the base wrapper's result unchanged — `…_non_executable_inert`).
