@@ -31,7 +31,8 @@ later PR.
   cell on the QEMU exerciser's `tcb-set-ipc-buffer-wide-unaligned` (bignum
   pin 4254 -> 4253). The carve byte pins in `qemu_exerciser_lib.sh` fall
   with the scalar fields: endpoint 216 -> 208, thread 2312 -> 2280, CNode
-  1072 -> 1040 bytes, no cell gained or lost.
+  1072 -> 1040 bytes, no cell gained or lost; an address space's carve
+  is 6 cells, 12432 bytes (was 99, 15784), its mapping tables gone.
 - **Leaf tables are the only truth.** The root's mapping table is a
   proof-only ghost (`VSpaceRoot.mappingsGhost`). Map, unmap, remap, lookup
   and the TLB and instruction-cache checks read leaf entries. A descriptor
