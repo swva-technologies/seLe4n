@@ -124,16 +124,16 @@ theorem kernelTextSize_positive : kernelTextSize > 0 := by decide
 
 /-- Kernel text permissions: read + execute, no write (never writable at
     runtime; discharged via the HAL's read-only section). -/
-def permsTextRX : PagePermissions :=
+noncomputable def permsTextRX : PagePermissions :=
   { read := true, write := false, execute := true, user := false, cacheable := true }
 
 /-- Kernel data permissions: read + write, not executable. -/
-def permsDataRW : PagePermissions :=
+noncomputable def permsDataRW : PagePermissions :=
   { read := true, write := true, execute := false, user := false, cacheable := true }
 
 /-- MMIO device permissions: read + write, not executable, not cacheable
     (device memory bypasses the cache). -/
-def permsMmioRW : PagePermissions :=
+noncomputable def permsMmioRW : PagePermissions :=
   { read := true, write := true, execute := false, user := false, cacheable := false }
 
 /-- W^X sanity checks at every declared permission.  Machine-checked so a

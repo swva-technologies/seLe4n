@@ -304,6 +304,8 @@ theorem mapPage_of_mapPageFresh {root root' : VSpaceRoot} {d : UInt64} {vaddr : 
     (h : root.mapPageFresh d vaddr paddr perms = some root') :
     root.mapPage vaddr paddr perms = some root' := (mapPageFresh_eq_some.mp h).2
 
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
 /-- WS-H11/S6-B/V4-E: Core VSpace map transition — page table only, no TLB flush.
 
 **Internal proof decomposition helper.** This function operates on the page table

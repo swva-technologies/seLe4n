@@ -52,6 +52,8 @@ as a receiver's (seL4's `lookupIPCBuffer(true, receiver)`, whose answer
   (ipcBufferWordPAddrIn? (lookupIPCBuffer true st tcb) idx).map (userWordAt st.machine)
 
 open SeLe4n.Kernel.Architecture.IpcBufferRead in
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
 /-- **The receiver has an IPC buffer the kernel may write** (seL4's
 `lookupIPCBuffer(true, receiver)` answering a buffer): the frame capability in
 its buffer slot lets the kernel write it, and its first word is RAM.  The buffer
@@ -83,6 +85,8 @@ def receivePathSlot? (st : SystemState) (tcb : TCB) (cnodeWord indexWord depthWo
         if (SystemState.lookupSlotCap st slot).isNone then some slot else none
 
 open SeLe4n.Kernel.Architecture.IpcBufferRead in
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
 /-- **The receiver's receive slot** (seL4's `getReceiveSlots`): the slot its
 IPC buffer's receive path names, read from the buffer at the transfer. -/
 def receiveSlot? (st : SystemState) (tcb : TCB) : Option CSpaceAddr :=

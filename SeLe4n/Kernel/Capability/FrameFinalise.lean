@@ -2124,6 +2124,8 @@ theorem cspaceDeleteSlotFinalising_of_slotHolder {ec : Concurrency.CoreId} {cnod
     rw [finaliseDestroyedCapabilities_eq_ok_state]
     rfl
 
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
 /-- **The finalising delete as compiled**: refused where the address names no
 object that holds slots, as the core delete refuses it; otherwise its writes
 (`cspaceDeleteFinalisingPerformAt`), so no list or page record is built. -/

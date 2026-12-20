@@ -382,40 +382,25 @@ def an7d2_01_rpi5BootVSpaceRoot_wellFormed : IO Unit := do
   -- WS-SX words row: the translation view is proof-only, so "maps something"
   -- is the first half of `rpi5BootVSpaceRoot_translationsSafe`, checked when
   -- this module compiles.
-  -- Witness all three mapping permissions are wxCompliant by spot-check.
-  expect "AN7-D.2-01 permsTextRX wxCompliant"
-    (RPi5.VSpaceBoot.permsTextRX.wxCompliant)
-  expect "AN7-D.2-01 permsDataRW wxCompliant"
-    (RPi5.VSpaceBoot.permsDataRW.wxCompliant)
-  expect "AN7-D.2-01 permsMmioRW wxCompliant"
-    (RPi5.VSpaceBoot.permsMmioRW.wxCompliant)
+  -- WS-SX words row: the three permission constants are proof-only (the
+  -- boot root's translations are a ghost), so their W^X witnesses are
+  -- checked when this module compiles, below.
+  pure ()
 
-/-- AN7-D.2.8: `rpi5BootVSpaceRoot` satisfies the per-root W^X predicate.
-    A regression that introduces a W+X mapping (e.g., by flipping a
-    permission constant to `execute := true, write := true`) fails
-    `decide` at module compile time AND trips this runtime assertion. -/
-def an7d2_02_rpi5BootVSpaceRoot_wxCompliant : IO Unit := do
-  -- At runtime we can't directly evaluate the fold (it's decidable at
-  -- compile time via `decide`).  We instead exercise it by inspecting the
-  -- specific permissions used in the boot root and asserting they are
-  -- wxCompliant one-by-one.  This anchors the three permission constants
-  -- to their W^X witnesses.
-  let allCompliant :=
-    RPi5.VSpaceBoot.permsTextRX.wxCompliant &&
-    RPi5.VSpaceBoot.permsDataRW.wxCompliant &&
-    RPi5.VSpaceBoot.permsMmioRW.wxCompliant
-  expect "AN7-D.2-02 all boot permissions wxCompliant" allCompliant
-  -- Specific negative: permsTextRX must NOT have write flag
-  expect "AN7-D.2-02 permsTextRX not writable"
-    (!RPi5.VSpaceBoot.permsTextRX.write)
-  -- Specific negative: permsDataRW must NOT have execute flag
-  expect "AN7-D.2-02 permsDataRW not executable"
-    (!RPi5.VSpaceBoot.permsDataRW.execute)
-  -- Specific negative: permsMmioRW must NOT have execute or cacheable
-  expect "AN7-D.2-02 permsMmioRW not executable"
-    (!RPi5.VSpaceBoot.permsMmioRW.execute)
-  expect "AN7-D.2-02 permsMmioRW not cacheable"
-    (!RPi5.VSpaceBoot.permsMmioRW.cacheable)
+/-- AN7-D.2.8: the three permission constants the boot root maps with are
+    W^X compliant, the text is not writable, data is not executable and
+    device memory is neither executable nor cacheable.  A regression (e.g.
+    flipping a constant to `execute := true, write := true`) fails `decide`
+    when this module compiles. -/
+example : RPi5.VSpaceBoot.permsTextRX.wxCompliant = true ∧
+    RPi5.VSpaceBoot.permsDataRW.wxCompliant = true ∧
+    RPi5.VSpaceBoot.permsMmioRW.wxCompliant = true ∧
+    RPi5.VSpaceBoot.permsTextRX.write = false ∧
+    RPi5.VSpaceBoot.permsDataRW.execute = false ∧
+    RPi5.VSpaceBoot.permsMmioRW.execute = false ∧
+    RPi5.VSpaceBoot.permsMmioRW.cacheable = false := by
+  unfold RPi5.VSpaceBoot.permsTextRX RPi5.VSpaceBoot.permsDataRW RPi5.VSpaceBoot.permsMmioRW
+  decide
 
 /-- AN7-D.2.8: The boot VSpaceRoot's MMIO mappings cover the three
     canonical BCM2712 device regions.  A regression that drops (e.g.) the
@@ -3190,7 +3175,6 @@ def main : IO Unit := do
   ak9h_04_readCStringChecked_fuel_exhausted_on_unterminated
   -- AN7-D.2 RPi5 boot VSpaceRoot (DEF-P-L9 closure)
   an7d2_01_rpi5BootVSpaceRoot_wellFormed
-  an7d2_02_rpi5BootVSpaceRoot_wxCompliant
   an7d2_04_rpi5BootVSpaceRoot_paddrBounded
   -- AN7-D.5 extractPeripherals recursive walk
   an7d5_01_extractPeripherals_depth3_discovery

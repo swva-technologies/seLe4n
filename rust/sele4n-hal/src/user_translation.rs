@@ -77,6 +77,10 @@ const DESC_NG: u64 = 1 << 11;
 const DESC_PXN: u64 = 1 << 53;
 /// Unprivileged execute-never.
 const DESC_UXN: u64 = 1 << 54;
+/// The software bits the kernel keeps a page's permissions in
+/// (`Architecture.softwarePermBits`): read at 55, user at 56, execute at 57.
+/// The walker ignores them (ARM ARM D8.3, bits `[58:55]`).
+const DESC_SOFTWARE_PERMS: u64 = 0b111 << 55;
 /// Every bit a thread's page descriptor may carry
 /// (`Architecture.userPageDescriptorValue`).
 const DESC_PAGE_BITS: u64 = DESC_OUTPUT_ADDRESS
@@ -87,6 +91,7 @@ const DESC_PAGE_BITS: u64 = DESC_OUTPUT_ADDRESS
     | DESC_NG
     | DESC_PXN
     | DESC_UXN
+    | DESC_SOFTWARE_PERMS
     | DESC_PAGE_OR_TABLE;
 /// Every bit a table descriptor may carry (`Architecture.tableDescriptorValue`):
 /// no hierarchical control, so the table's own entries decide.
@@ -922,6 +927,15 @@ mod tests {
         // CONTROL: a device page, Device and execute-never.
         let dev = user_page(DEVICE_WINDOW_BASE, DESC_ATTR_DEVICE, true);
         assert!(page_descriptor_admissible(dev, covered));
+        // CONTROL: the permissions the kernel keeps in the software bits
+        // (`Architecture.softwarePermBits`) are admitted; bit 58, the one
+        // software bit it does not use, is not.
+        let with_perms = good | DESC_SOFTWARE_PERMS;
+        assert_eq!(
+            decode_physical_write(1, entry, with_perms, covered),
+            Ok(PhysicalWrite::StoreDescriptor { entry, value: with_perms })
+        );
+        assert!(!page_descriptor_admissible(good | (1 << 58), covered));
         let refused = |v: u64| {
             decode_physical_write(1, entry, v, covered)
                 == Err(PhysicalWriteRefusal::DescriptorRefused(v))

@@ -121,6 +121,8 @@ built to be encoded (`tableDescriptorValue_eq_word`). -/
 /-- The nG bit (ARM ARM D8.3): the translation is tagged with the ASID. -/
 def notGlobalBit : UInt64 := (1 : UInt64) <<< 11
 
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
 /-- **The page's permissions the hardware attributes leave open**, in the
 descriptor's software bits (ARM ARM D8.3, bits [58:55], which the walker
 ignores): read at 55, user at 56, execute at 57.  The attributes decide what
@@ -287,6 +289,8 @@ theorem tablePageAtW_eq (st : SystemState) (root : VSpaceRoot) (level index : UI
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← UInt64.toNat_inj]; rfl
   simp only [h0, VSpaceRoot.slotPresentInW_eq, VSpaceRoot.slotTableInW_eq, decide_eq_true_eq]
 
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
 /-- `descriptorStore?` on the address's word: the level-3 index and the page
 number are shifts of the word (`descriptorStore?_eq_word`). -/
 @[inline] def descriptorStoreW (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr)

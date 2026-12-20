@@ -31,6 +31,10 @@ writes, which then consume the state they are handed.  The whole is the
 specification's transfer (`capTransferK_eq`).
 -/
 
+-- Every definition here is inlined into the kernel arms that run it, so none
+-- extracts boot-time constants into the kernel image.
+set_option compiler.extract_closed false
+
 namespace SeLe4n.Kernel
 
 open SeLe4n.Model

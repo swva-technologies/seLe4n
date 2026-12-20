@@ -23,7 +23,10 @@ later PR.
   carries its permissions in software bits 55 (read), 56 (user) and 57
   (execute) beside the hardware access bits, and the decode reads them from a
   shared 32-entry table (`descriptorPermissions_eq_shared`), so a map's TLB
-  fill builds no permissions record. The last kernel hash table and its spare
+  fill builds no permissions record. The HAL's descriptor check
+  (`page_descriptor_admissible`) admits those three bits
+  (`DESC_SOFTWARE_PERMS`) and still refuses bit 58; before, it refused every
+  leaf the kernel wrote and halted the boot. The last kernel hash table and its spare
   cells (`mappingSpare`, `epochSpare`, `RHTable.insertCell`/`eraseAt`) are
   deleted, with `TableSubtreeErase.lean`.
 - **Table teardown in seL4's order.** A table's finalisation detaches it as
@@ -52,6 +55,13 @@ later PR.
 - **Hold analysis.** A quotient is read as its carrier. The analysis had lost
   precision when a scalar field shifted the object layout; the kernel IR was
   unchanged.
+- **Kernel image.** Survivors fall from 2082 to 2056 on each platform. The
+  boot permission constants (`permsTextRX`, `permsDataRW`, `permsMmioRW`) are
+  proof-only, since the boot root's translations are a ghost; their W^X checks
+  in `Ak9PlatformSuite` are compile-time `example`s. A few inlined
+  buffer and cap-transfer helpers extract no boot-time constants. One new
+  survivor, `RHTable.emptyImpl`, is kept by boot-time run-queue table
+  constants.
 - **Tests.** Suites drive the compiled delete and map paths and set live
   mappings through `StateBuilder.withLeafEntry`. Maps go into
   `withMappableRoot` at `fixtureUserVAddr N`.

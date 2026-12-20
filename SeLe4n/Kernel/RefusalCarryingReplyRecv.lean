@@ -1031,6 +1031,8 @@ matched where it is made. -/
           | .error (e, _) => .error (e, st)
         else .ok ((), st1)
 
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
 /-- The checked reply-receive once its reply capability resolved to reply object
 `rid`, answering caller `c` with badge `badge`: the reply leg's flow gate, then a
 caller carrying a fault answered through the specification's path (its fault
