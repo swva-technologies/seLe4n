@@ -59,7 +59,7 @@ open SeLe4n.Model
 
 /-- The address of entry `index` of the table page at `base`. -/
 def tableEntryAddress (base : SeLe4n.PAddr) (index : Nat) : SeLe4n.PAddr :=
-  SeLe4n.PAddr.ofNat (base.toNat + (index % 512) * 8)
+  SeLe4n.PAddr.ofWord (base.word + (index.toUInt64 % 512) * 8)
 
 /-- **The table page at `(level, index)` of `root`** — level `0` is the root's
 own page, a deeper level the page of the table its slot holds. -/
@@ -93,7 +93,7 @@ noncomputable def tableDescriptorValue (base : SeLe4n.PAddr) : UInt64 :=
 /-- WS-ZA ZA5.4: `tableDescriptorValue` as its word, so the descriptor is not
 built to be encoded (`tableDescriptorValue_eq_word`). -/
 @[inline] def tableDescriptorWord (base : SeLe4n.PAddr) : UInt64 :=
-  (base.toNat.toUInt64 &&& tableAddrMask) ||| 0b11
+  (base.word &&& tableAddrMask) ||| 0b11
 
 @[csimp] theorem tableDescriptorValue_eq_word : @tableDescriptorValue = @tableDescriptorWord := rfl
 
@@ -132,7 +132,7 @@ noncomputable def userPageDescriptorValue (paddr : SeLe4n.PAddr) (perms : PagePe
 `descriptorToUInt64` with the attributes encoded in place, so neither the
 descriptor nor its attributes record is built (`userPageDescriptorValue_eq_direct`). -/
 def userPageDescriptorValueDirect (paddr : SeLe4n.PAddr) (perms : PagePermissions) : UInt64 :=
-  (paddr.toNat.toUInt64 &&& outputAddrMask) ||| encodePageAttributes (userPageAttributes perms) |||
+  (paddr.word &&& outputAddrMask) ||| encodePageAttributes (userPageAttributes perms) |||
     0b11 ||| notGlobalBit ||| softwarePermBits perms
 
 @[csimp] theorem userPageDescriptorValue_eq_direct :
@@ -218,8 +218,8 @@ theorem userPageDescriptorValue_outputAddr (paddr : SeLe4n.PAddr) (perms : PageP
       softwarePermBits perms) &&& outputAddrMask = 0 := by
     rcases perms with ⟨r, w, x, u, c⟩
     cases r <;> cases w <;> cases x <;> cases u <;> cases c <;> decide
-  have hP : ((paddr.toNat.toUInt64 &&& outputAddrMask) &&& outputAddrMask) =
-      paddr.toNat.toUInt64 &&& outputAddrMask := by
+  have hP : ((paddr.word &&& outputAddrMask) &&& outputAddrMask) =
+      paddr.word &&& outputAddrMask := by
     rw [UInt64.and_assoc, UInt64.and_self]
   rw [userPageDescriptorValue_eq_direct]
   unfold userPageDescriptorValueDirect
@@ -231,7 +231,7 @@ theorem userPageDescriptorValue_outputAddr (paddr : SeLe4n.PAddr) (perms : PageP
     rw [BitVec.and_or_distrib_right, hb', BitVec.or_zero]
   rw [UInt64.or_assoc, UInt64.or_assoc, UInt64.or_assoc, hD _ _ (by
     rw [← UInt64.or_assoc, ← UInt64.or_assoc]; exact hRest), hP]
-  rw [UInt64.toNat_and, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
+  rw [UInt64.toNat_and]
   exact natAnd_outputAddrMask _ hA hB
 
 /-- **The store of descriptor `d` into `vaddr`'s leaf entry**: the level-3
@@ -400,7 +400,7 @@ def threadTranslationOperands (st : SystemState) (tid : SeLe4n.ThreadId) : UInt6
       | some base =>
         if root.asid.toNat = 0 then globalVSpaceOperands
         else if st.asidHolds root.asid tcb.vspaceRoot then
-          (base.toNat.toUInt64, root.asid.toNat.toUInt64)
+          (base.word, root.asid.toNat.toUInt64)
         else globalVSpaceOperands
       | none => globalVSpaceOperands
     | none => globalVSpaceOperands
@@ -464,7 +464,7 @@ theorem threadTranslationOperands_cases (st : SystemState) (tid : SeLe4n.ThreadI
       st.getVSpaceRoot? tcb.vspaceRoot = some root ∧
       root.tableBase = some base ∧ root.asid.toNat ≠ 0 ∧
       st.asidHolds root.asid tcb.vspaceRoot = true ∧
-      threadTranslationOperands st tid = (base.toNat.toUInt64, root.asid.toNat.toUInt64) := by
+      threadTranslationOperands st tid = (base.word, root.asid.toNat.toUInt64) := by
   unfold threadTranslationOperands
   split
   · rename_i tcb hTcb
@@ -494,7 +494,7 @@ so a caller builds neither the pair nor its boxed words
       | some base =>
         if root.asid.toNat = 0 then k 0 0
         else if st.asidHolds root.asid tcb.vspaceRoot then
-          k base.toNat.toUInt64 root.asid.toNat.toUInt64
+          k base.word root.asid.toNat.toUInt64
         else k 0 0
       | none => k 0 0
     | none => k 0 0

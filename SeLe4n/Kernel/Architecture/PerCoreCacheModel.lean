@@ -1375,7 +1375,7 @@ Equal to the operand (`unifyPageOver_eq`). -/
 @[noinline] def ICacheInvalidation.unifyPageOver (c : ICacheInvalidation)
     (p : SeLe4n.PAddr) : ICacheInvalidation :=
   match c with
-  | .unifyPage q => .unifyPage (if q.val = p.val then q else p)
+  | .unifyPage q => .unifyPage (if q.word = p.word then q else p)
   | .ivauPage _ => .unifyPage p
   | _ => .unifyPage p
 
@@ -1385,7 +1385,7 @@ theorem ICacheInvalidation.unifyPageOver_eq (c : ICacheInvalidation) (p : SeLe4n
   split
   · next q =>
     split
-    · next h => rw [SeLe4n.PAddr.ext h]
+    · next h => cases q; cases p; cases h; rfl
     · rfl
   · rfl
   · rfl
@@ -1442,7 +1442,7 @@ unify's (`ivauPageOver_eq`). -/
 @[noinline] def ICacheInvalidation.ivauPageOver (c : ICacheInvalidation)
     (p : SeLe4n.PAddr) : ICacheInvalidation :=
   match c with
-  | .ivauPage q => .ivauPage (if q.val = p.val then q else p)
+  | .ivauPage q => .ivauPage (if q.word = p.word then q else p)
   | .unifyPage _ => .ivauPage p
   | _ => .ivauPage p
 
@@ -1452,7 +1452,7 @@ theorem ICacheInvalidation.ivauPageOver_eq (c : ICacheInvalidation) (p : SeLe4n.
   split
   · next q =>
     split
-    · next h => rw [SeLe4n.PAddr.ext h]
+    · next h => cases q; cases p; cases h; rfl
     · rfl
   · rfl
   · rfl

@@ -183,13 +183,13 @@ def descriptorToUInt64 (desc : PageTableDescriptor) : UInt64 :=
   match desc with
   | .invalid => 0
   | .table nextAddr =>
-    let addr := (nextAddr.toNat.toUInt64 &&& tableAddrMask)
+    let addr := (nextAddr.word &&& tableAddrMask)
     addr ||| 0b11  -- bits [1:0] = 0b11 (table)
   | .block outputAddr attrs =>
-    let addr := (outputAddr.toNat.toUInt64 &&& outputAddrMask)
+    let addr := (outputAddr.word &&& outputAddrMask)
     addr ||| encodePageAttributes attrs ||| 0b01  -- bits [1:0] = 0b01 (block)
   | .page outputAddr attrs =>
-    let addr := (outputAddr.toNat.toUInt64 &&& outputAddrMask)
+    let addr := (outputAddr.word &&& outputAddrMask)
     addr ||| encodePageAttributes attrs ||| 0b11  -- bits [1:0] = 0b11 (L3 page)
 
 -- ============================================================================

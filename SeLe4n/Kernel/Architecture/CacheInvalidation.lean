@@ -180,9 +180,9 @@ variants that do not use them). -/
 the operand-free `iallu`. -/
 @[inline] def ICacheInvalidation.toPaddr : ICacheInvalidation → UInt64
   | .iallu                 => 0
-  | .ivauPage p            => UInt64.ofNat p.toNat
-  | .unifyPage p           => UInt64.ofNat p.toNat
-  | .cleanRangeIallu b _   => UInt64.ofNat b.toNat
+  | .ivauPage p            => p.word
+  | .unifyPage p           => p.word
+  | .cleanRangeIallu b _   => b.word
 
 /-- **WS-SM SM7.D**: extract the byte-length operand.  Only `cleanRangeIallu`
 carries one — the page-granular operands take their length from the
@@ -224,14 +224,14 @@ theorem ICacheInvalidation.iallu_zero_operand :
 /-- **WS-SM SM7.D.1**: `ivauPage p` carries `p` as its physical-address
 operand. -/
 theorem ICacheInvalidation.ivauPage_toPaddr (p : SeLe4n.PAddr) :
-    (ICacheInvalidation.ivauPage p).toPaddr = UInt64.ofNat p.toNat := rfl
+    (ICacheInvalidation.ivauPage p).toPaddr = p.word := rfl
 /-- **WS-SM SM7.D**: `cleanRangeIallu` encodes to op tag 3. -/
 theorem ICacheInvalidation.cleanRangeIallu_opTag (b : SeLe4n.PAddr) (s : Nat) :
     (ICacheInvalidation.cleanRangeIallu b s).toOpTag = 3 := rfl
 /-- **WS-SM SM7.D**: `cleanRangeIallu b s` carries `b` as its address operand
 and `s` as its length — the only constructor for which `toSize` is live. -/
 theorem ICacheInvalidation.cleanRangeIallu_operands (b : SeLe4n.PAddr) (s : Nat) :
-    (ICacheInvalidation.cleanRangeIallu b s).toPaddr = UInt64.ofNat b.toNat ∧
+    (ICacheInvalidation.cleanRangeIallu b s).toPaddr = b.word ∧
     (ICacheInvalidation.cleanRangeIallu b s).toSize = UInt64.ofNat s :=
   ⟨rfl, rfl⟩
 /-- **WS-SM SM7.D**: every page-granular or extent-free operand encodes a zero
@@ -249,7 +249,7 @@ theorem ICacheInvalidation.unifyPage_opTag (p : SeLe4n.PAddr) :
 /-- **WS-SM SM7.D**: `unifyPage p` carries `p` as its physical-address
 operand. -/
 theorem ICacheInvalidation.unifyPage_toPaddr (p : SeLe4n.PAddr) :
-    (ICacheInvalidation.unifyPage p).toPaddr = UInt64.ofNat p.toNat := rfl
+    (ICacheInvalidation.unifyPage p).toPaddr = p.word := rfl
 
 /-- **WS-SM SM7.D**: does this operand invalidate the *whole* instruction cache
 of every PE it reaches, rather than a named page?

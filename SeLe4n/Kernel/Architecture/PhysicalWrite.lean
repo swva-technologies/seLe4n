@@ -114,11 +114,11 @@ namespace PhysicalWrite
 
 /-- The FFI address operand. -/
 @[inline] def addr : PhysicalWrite → UInt64
-  | .zeroPage base => base.toNat.toUInt64
-  | .storeDescriptor entry _ => entry.toNat.toUInt64
+  | .zeroPage base => base.word
+  | .storeDescriptor entry _ => entry.word
   | .invalidateAsid asid => asid.toNat.toUInt64
-  | .storeUserWord a _ => a.toNat.toUInt64
-  | .storeTableDescriptor entry _ => entry.toNat.toUInt64
+  | .storeUserWord a _ => a.word
+  | .storeTableDescriptor entry _ => entry.word
   | .setInterruptMask line _ => line.toUInt64
 
 /-- The FFI value operand. -/
