@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.171` (`lakefile.toml`) |
+| **Package version** | `0.37.172` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.28.0` (`lean-toolchain`) |
-| **Production LoC** | 766,406 across 801 Lean files |
-| **Test LoC** | 96,623 across 74 Lean test suites |
-| **Proved declarations** | 28,726 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 767,059 across 801 Lean files |
+| **Test LoC** | 96,433 across 74 Lean test suites |
+| **Proved declarations** | 28,865 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -646,7 +646,7 @@ install reaches it (the map and table-map admissions require a named ASID).
 The kernel's own boot root is the kernel's global address space
 (`SystemState.globalVSpaceRoot`, seL4's `armKSGlobalUserVSpace`), not a table
 binding; it meets the conjunct with no exception, because its kernel mappings
-carry no epoch (`VSpaceRootTableRoom`) and the boot root gate requires it to
+carry epoch 0 in their leaf entries, which no frame hands out, and the boot root gate requires it to
 hold no table (`bootSafeVSpaceRootCheck`'s `tables.isEmpty`).  The root-server
 stage writes the root task's buffer epoch and tables into its address space
 only when that space is named (`rootServerInstallable`).  A started boot holds
@@ -6648,8 +6648,7 @@ Every word the retype reads is read as a word (`windowWordOf`, a `wordLtNat`
 test before any `Nat`): the offset and the count, so a word at or above `2^63`
 builds no heap number.  IRQControl_Get's line and PageTable_Map's
 address are read the same way, and SetIPCBuffer's address through
-`ipcBufferAddrOfWord`, which keeps the word's zero-ness and page offset, the
-only parts the kernel reads.  A line past the board's last is seL4's
+`VAddr.ofWord`, which keeps the whole word.  A line past the board's last is seL4's
 `Arch_checkIRQ` `RangeError(0, maxIRQ)` (`irqControlLineRefusal`), and a table
 address past the user top seL4's `InvalidArgument 0` (`pageTableMap`)
 (`irq-control-get-wide-line`, `page-table-map-wide-vaddr`,
@@ -7947,20 +7946,24 @@ Every kernel object has a decidable well-formedness predicate:
   page invalidation moves each covered entry and its list cell onto the spares
   (`tlbDrainPage`, proven equal to the filter).
 - **An address space's mapping table reuses its entry cells** (`v0.36.117`,
-  WS-ZA ZA5.4 part 7).  A VSpace root keeps the table entry an unmap erased
-  (`VSpaceRoot.mappingSpare`, logically one value, so no theorem reads it), and
-  the next map writes its mapping over it in place (`rootWithMappingCells`,
-  proven equal to `rootWithMapping`).  The table places a given cell
-  (`RHTable.insertCell`, proven equal to `RHTable.insert`) and erases by index,
-  returning the cell it removed (`RHTable.eraseAt`, `rootWithoutMappingCells`,
-  proven equal to `rootWithoutMapping`).
+  WS-ZA ZA5.4 part 7).  Since `v0.37.172` an address space holds no mapping
+  table at runtime: its leaf table entries are the only translation record the
+  kernel reads, and a map, unmap or remap writes the leaf entry in place
+  (`Architecture.writeLeafEntryState`, on the address's word through
+  `writeLeafEntryState_eq_word`).  The root's mappings are a proof-only ghost
+  (`VSpaceRoot.mappingsGhost`), tied to the leaves by
+  `Architecture.leafDescriptorAt_eq_mapping_of_slot`.  A leaf descriptor carries
+  the mapping's permissions in its software bits 55 to 57 beside the hardware
+  access bits, and the decode reads them from a shared 32-entry table
+  (`descriptorPermissions_eq_shared`).
 - **An address space's epoch table holds only live mappings** (`v0.36.117`).
   A root's mapping epoch for an address is erased with the address's
   translation (`VSpaceRoot.unmapPage`), so the table is bounded by the live
-  mappings and no sequence of maps and unmaps grows the kernel heap.  The unmap
-  keeps the erased epoch cell (`VSpaceRoot.epochSpare`) and the next map places
-  its epoch in it (`rootWithEpoch_eq_cells`).  `vspaceMappingsWellFormed`
-  carries both tables' `invExtK`, established at boot from `RHTable.vacant`.
+  mappings and no sequence of maps and unmaps grows the kernel heap.  Since
+  `v0.37.172` the epoch lives in the leaf entry's second word, written and
+  erased with the descriptor; the root's epoch map is a proof-only ghost
+  (`VSpaceRoot.mappingEpochsGhost`), and liveness reads the leaf
+  (`Architecture.leafEntryLive_eq_word`).
 - **Each table holds its own entries** (`v0.37.117`, WS-SX SX53.3 part 3.1,
   D101).  A page table (`PageTableObject.entries`) and an address space's top
   level (`VSpaceRoot.topEntries`) each carry 512 entries as one unboxed
@@ -8137,11 +8140,9 @@ Every kernel object has a decidable well-formedness predicate:
   with its subtree installed and a page live beneath
   (`populated-table-delete-1`), the same with four pages beneath
   (`four-pages-table-delete-1`), each reading 0: after the detach the
-  compiled finalisation unmaps the pages beneath in place, one at a time,
-  each found as the first slot of the root's own translations holding an
-  address beneath the table (`unmapBeneathLoop`), in the order the
-  specification reads them off the root (`mappingsBeneathFrom`,
-  `unmapBeneathLoop_eq`).  Every TLB shootdown round of the entry is
+  compiled finalisation detaches the table as seL4's `unmapPageTable` does,
+  zeroing only the parent's slot and invalidating the ASID; the pages
+  beneath are not unmapped one by one (since `v0.37.172`).  Every TLB shootdown round of the entry is
   posted over pools provisioned at boot to fixed sizes: a page round's
   descriptor over the page-descriptor pool (`pageCellOnto`), a queue's
   collapse to one full invalidate at 16 over the collapse descriptors
@@ -8294,9 +8295,7 @@ Every kernel object has a decidable well-formedness predicate:
   refused answers `illegalState` (`RefusalCarrying.ofCheckedRefusing`), so no
   such arm falls back to its operation's specification.  The IRQ handler's SetNotification
   refuses the states seL4's `irq_node` invariant excludes
-  (`irqNodesWellFormed`), and the remap refuses a root table holding its
-  address twice (`remapAddressHeldOnce`), which no table with no duplicate key
-  does (`RHTable.keyOnlyAt_of_get?`).
+  (`irqNodesWellFormed`).
 - **Table links agree with installed tables** (`v0.37.119`, `v0.37.120`, SX53.3
   part 3.3).  Each address space's top level and each installed table hold, at
   each slot the root's table links name, the child table's descriptor and
@@ -8584,17 +8583,17 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   order; a refused remap changes nothing
   (`vspaceMapOrRemapFromFrameCap_of_remapRefused`), and either half refusing
   refuses the call.  The fast arm reads the same refusals and the in-place
-  conditions (`vspaceRemapInPlaceAt`), then runs the unmap and the map in
+  conditions, then runs the unmap and the map in
   place (`vspaceMapOrRemapFromFrameCap_of_remapAdmitted`), the map admitted on
-  the state the unmap leaves (`vspaceMapAdmittedAt_of_remapInPlace`); a copy and an IPC transfer
+  the state the unmap leaves (`vspaceMapAdmittedAt_of_remap`); a copy and an IPC transfer
   insert `cap.withoutMapping` (seL4's `deriveCap`).  The live `.cspaceDelete`
   and `.cspaceRevoke` arms are `cspaceDeleteSlotFinalising` /
   `cspaceRevokeCdtFinalising`: the destroying step, then the removal of every
   mapping a destroyed capability recorded through the `.vspaceUnmap` arm's
   own transition.  Neither refuses after its writes (since `v0.36.110`): on a
   state with every mapping table well formed and every root resolved by its
-  own ASID (`teardownWellFormed`, the VSpace bundle's `vspaceMappingsWellFormed`
-  with the object and ASID tables' invariants) no recorded page survives, a
+  own ASID (`teardownWellFormed`, the VSpace bundle
+  with the object table's invariant) no recorded page survives, a
   theorem rather than an `.illegalState` check afterwards, and a delete whose
   CNode exists is its writes (`cspaceDeleteFinalisingPerformAt`), run through
   `RefusalCarrying.ofChecked`.  Since `v0.36.111` the revocation is seL4's
@@ -8616,7 +8615,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   mapping epoch is recorded, with that ASID, address and epoch, on a capability
   in some slot to a frame whose base is the translation's page.  The boot
   establishes it (its roots carry no epoch,
-  `SystemState.liveMappingsRecorded_of_epochsVacant`); a write that keeps each
+  `SystemState.liveMappingsRecorded_of_noLiveLeaves`); a write that keeps each
   object's kind and mapping view keeps it
   (`SystemState.liveMappingsRecorded.of_kindPreservingWrite`); and the map, the
   unmap, the instruction-page unify, the page-table writes, copy, mint, move,
@@ -8754,11 +8753,11 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   which reads as stale, and is refused by the map until its own unmap zeroes
   its page and clears the record, `pageTableUnmap_of_stale`, so a detach
   records at most three writes, `detachWrites_length_le`), the translations and epochs beneath it are
-  erased in place (`VSpaceRoot.withoutSubtree`, `Architecture.eraseBeneath`) and
+  erased from the proof-only ghost (`VSpaceRoot.withoutSubtree`) and
   the ASID is invalidated, even while mappings pass through it.  A frame
   capability whose record names such a mapping keeps the record, as seL4 leaves
   `capFMappedASID` stale, and the record reads as not live
-  (`pageTableUnmap_ok_recordsDead`): its epoch is gone from the root, and a
+  (`pageTableUnmap_ok_recordsDead`): its leaf is no longer reached from the root, and a
   frame never hands out an epoch twice.  A carved root maps a frame only where all three
   levels are present (`asidTranslationReady`, `.translationFault`).  The reset
   retires page tables with its subtree and refuses an install crossing the

@@ -1,3 +1,61 @@
+## v0.37.172 — Machine words for rights, epochs, addresses and table slots; leaf tables are the only translation record (WS-SX SX53.3)
+
+Capability rights, mapping epochs, physical and virtual addresses and
+page-table slot coordinates are fixed-width words, and an address space's
+leaf table entries are the only translation record the compiled kernel reads.
+The no-allocation census falls: bignum 5802 to 4254, fresh 522 to 479,
+arrayGrowth 33 to 24 (boxedWord 61, closure 0 and indirect 1 unchanged). The
+state-hold pin falls from 426 holds in 292 entries to 325 in 240. The reach
+gate's unreached pin falls from 2562 to 2561 and its class-two list from 1336
+to 1314. One row stays above main: `alignedCarveIndex` bignum 3 (main 2). It
+reads the untyped's base as a `Nat` until the free index becomes a word, a
+later PR.
+
+- **Rights as a byte.** `AccessRightSet` holds `word : UInt8`; `bits` is the
+  `Nat` view and `isNull` compares the word.
+- **Epochs in the leaf.** A mapping's epoch is the leaf entry's second word,
+  written and erased with its descriptor. A tag hands out `mapEpoch + 1`, so
+  epoch 0 is never live. The root's epoch map is a proof-only ghost
+  (`VSpaceRoot.mappingEpochsGhost`); `leafEntryLive` reads the leaf.
+- **Leaf tables are the only truth.** The root's mapping table is a
+  proof-only ghost (`VSpaceRoot.mappingsGhost`). Map, unmap, remap, lookup
+  and the TLB and instruction-cache checks read leaf entries. A descriptor
+  carries its permissions in software bits 55 (read), 56 (user) and 57
+  (execute) beside the hardware access bits, and the decode reads them from a
+  shared 32-entry table (`descriptorPermissions_eq_shared`), so a map's TLB
+  fill builds no permissions record. The last kernel hash table and its spare
+  cells (`mappingSpare`, `epochSpare`, `RHTable.insertCell`/`eraseAt`) are
+  deleted, with `TableSubtreeErase.lean`.
+- **Table teardown in seL4's order.** A table's finalisation detaches it as
+  seL4's `unmapPageTable` does (parent slot zeroed, ASID invalidated); the
+  per-page unmap of the pages beneath (`unmapBeneathLoop`,
+  `orphanedTableMappings`, `rootEraseTranslationsBeneath`) is deleted. Frame
+  delete compiles to `cspaceDeleteSlotFinalisingCells`; the table-teardown
+  specification is proof-only.
+- **Physical addresses capped at 48 bits.** A leaf descriptor holds output
+  address bits 12 to 47, but the boot accepted widths up to 52. The boot check,
+  the `MachineConfig` default and `physicalAddressBound` now use 48, and
+  `check_physical_address_width.sh` binds 48 for the simulator and the default.
+- **Addresses as words.** `PAddr` and `VAddr` are single-`UInt64` structures
+  (`PAddr.ofWord`, `VAddr.ofWord`; `ipcBufferAddrOfWord` is deleted). The kernel's address
+  arithmetic (IPC-buffer words, physical-write runs, table entry addresses,
+  untyped children, region and byte-range checks) runs on words. A VSpace root
+  holds its table page as `tableBaseWord` and a `tableBased` flag. Unmap reads
+  the executable page as a word (1 = none).
+- **Table slots as words.** `PageTableSlot` and `PageTableInstall` hold
+  `levelWord`/`indexWord`. Table entry reads and writes take `USize` offsets.
+  The detach chain, the leaf reads and writes
+  (`writeLeafEntryState_eq_word`) and the table install
+  (`pageTableMapPerformCells`) run on words.
+- **Instruction-cache ledger.** A unify against a non-empty ledger writes its
+  operand over the ledger head (`ICacheInvalidation.unifyPageOver`).
+- **Hold analysis.** A quotient is read as its carrier. The analysis had lost
+  precision when a scalar field shifted the object layout; the kernel IR was
+  unchanged.
+- **Tests.** Suites drive the compiled delete and map paths and set live
+  mappings through `StateBuilder.withLeafEntry`. Maps go into
+  `withMappableRoot` at `fixtureUserVAddr N`.
+
 ## v0.37.171 — Machine memory is proof-only; the decode reads captured words (WS-SX SX53.3)
 
 The compiled kernel no longer reads the model's memory function. The
