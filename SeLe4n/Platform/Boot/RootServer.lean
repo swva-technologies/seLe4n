@@ -31,7 +31,9 @@ From the configuration's reservation (`RootServerReservation`, placed by the
   root task's address space on the walk to the buffer address
   (`PageTableObject.installedAt`);
 * the address space with those three table slots, the buffer's translation and
-  its mapping epoch 0, as `.pageTableMap` and `.vspaceMap` would leave it;
+  its mapping epoch 1, as `.pageTableMap`, `.vspaceMap` and the epoch tag would
+  leave it (seL4's `create_ipcbuf_frame_cap` hands the root task a mapped
+  frame capability, so its unmap and remap work through it);
 * in the root CNode, the frame's capability recording that mapping, then the
   three tables' capabilities (seL4's `create_it_pt_cap`);
 * in the thread, the frame's capability derived into the buffer slot
@@ -68,9 +70,8 @@ open SeLe4n.Kernel.RobinHood
 def rootServerBufferPerms : PagePermissions :=
   { read := true, write := true, execute := false, user := true, cacheable := true }
 
-/-- The buffer frame: the reservation's first page, mapped once, so its next
-    mapping takes epoch 1 (`tagFrameMapping` hands the current epoch and
-    advances it).  WS-SX SX43 (D72): that mapping is writable, so the frame's
+/-- The buffer frame: the reservation's first page, mapped once under epoch 1,
+    the counter's value (`tagFrameMapping` hands out the next epoch, 2).  WS-SX SX43 (D72): that mapping is writable, so the frame's
     mode is write, as the map would have left it. -/
 def rootServerFrame (r : RootServerReservation) : FrameObject :=
   { base := r.pageAddr 0, mapEpoch := 1, writeMode := true }
@@ -80,9 +81,9 @@ def rootServerFrame (r : RootServerReservation) : FrameObject :=
     3.3: at levels 1 and 2 the entry the walk takes holds the next level's table,
     its descriptor and its object, as `.pageTableMap` writes the parent's entry
     (seL4's `create_it_pt_cap` stores the PDE).  WS-SX SX53.3 part 3.5.2: at
-    level 3 the buffer's leaf entry holds the buffer page's descriptor and a
-    zero second word, as the frame map writes it (seL4's `map_it_frame_cap`
-    stores the PTE).  Every other entry is invalid. -/
+    level 3 the buffer's leaf entry holds the buffer page's descriptor and the
+    mapping's epoch 1, as the frame map and its epoch tag write it (seL4's
+    `map_it_frame_cap` stores the PTE).  Every other entry is invalid. -/
 def rootServerTable (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) :
     PageTableObject :=
   let t := ({ base := r.pageAddr l } : PageTableObject).installedAt vsId l
@@ -92,7 +93,7 @@ def rootServerTable (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) 
       (tableDescriptorWord (r.pageAddr (l + 1))) (tableEntryObjectWord (r.objId (l + 1)))
   else
     t.withEntry (leafEntryIndex r.bufferVAddr)
-      (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms) 0
+      (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms) 1
 
 /-- The level-`l` table sits on the reservation's page `l`. -/
 theorem rootServerTable_base (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) :
@@ -124,11 +125,11 @@ def rootServerTableLinks (r : RootServerReservation) (vs : VSpaceRoot) : VSpaceR
 
 /-- The root task's address space once the stage has run: its three tables
     linked (`rootServerTableLinks`), the buffer's translation, and its mapping
-    epoch 0 (in the proof-only epoch view; the leaf entry holds the word). -/
+    epoch 1 (in the proof-only epoch view; the leaf entry holds the word). -/
 def rootServerVSpace (r : RootServerReservation) (vs : VSpaceRoot) : VSpaceRoot :=
   ((rootServerTableLinks r vs).withMappings
     (·.insert r.bufferVAddr (r.pageAddr 0, rootServerBufferPerms))).withEpochs
-    (·.insert r.bufferVAddr 0)
+    (·.insert r.bufferVAddr 1)
 
 theorem rootServerVSpace_mappings (r : RootServerReservation) (vs : VSpaceRoot) :
     (rootServerVSpace r vs).mappings =
@@ -137,15 +138,15 @@ theorem rootServerVSpace_mappings (r : RootServerReservation) (vs : VSpaceRoot) 
   rfl
 
 theorem rootServerVSpace_mappingEpochs (r : RootServerReservation) (vs : VSpaceRoot) :
-    (rootServerVSpace r vs).mappingEpochs = vs.mappingEpochs.insert r.bufferVAddr 0 := by
+    (rootServerVSpace r vs).mappingEpochs = vs.mappingEpochs.insert r.bufferVAddr 1 := by
   simp only [rootServerVSpace, VSpaceRoot.mappingEpochs_withEpochs]
   rfl
 
 /-- The frame's capability in the root CNode: a carved frame's
     (`frameCapability`), recording the buffer's mapping in address space `asid`
-    under epoch 0. -/
+    under epoch 1, the frame's last (`rootServerFrame`'s `mapEpoch`). -/
 def rootServerFrameCap (r : RootServerReservation) (asid : SeLe4n.ASID) : Capability :=
-  (frameCapability (r.objId 0)).setMapped asid r.bufferVAddr 0
+  (frameCapability (r.objId 0)).setMapped asid r.bufferVAddr 1
 
 /-- The thread's buffer-slot capability: the frame's, derived — its mapping
     record cleared, as seL4's AArch64 `Arch_deriveCap` clears a frame
@@ -1147,22 +1148,27 @@ theorem rootServerTable_installedIn (r : RootServerReservation) (vsId : SeLe4n.O
   split <;> simp [PageTableObject.withEntry, PageTableObject.installedAt, PageTableObject.installedIn,
     PageTableInstall.ofNat]
 
-/-- **The stage's leaf table holds epoch `0` in every entry**: it is built
-fresh and its one written entry, the buffer's, carries the boot's epoch `0`,
-which names no capability's mapping. -/
-theorem rootServerTable_three_epoch (r : RootServerReservation) (vsId : SeLe4n.ObjId) (j : Nat) :
-    le64At (rootServerTable r vsId 3).entries.bytes (TableEntries.entryOffset j + 8) = 0 := by
+/-- **The stage's leaf table**: its one written entry, the buffer's, holds the
+buffer page's descriptor and epoch `1`; every other entry is invalid. -/
+theorem rootServerTable_three_entry (r : RootServerReservation) (vsId : SeLe4n.ObjId) (j : Nat) :
+    (rootServerTable r vsId 3).entries.entryIs j
+      (if leafEntryIndex r.bufferVAddr % 512 = j % 512 then
+        userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms else 0)
+      (if leafEntryIndex r.bufferVAddr % 512 = j % 512 then 1 else 0) := by
   unfold rootServerTable
   rw [if_neg (by decide), entries_withEntry]
   by_cases hj : leafEntryIndex r.bufferVAddr % 512 = j % 512
-  · have h := (TableEntries.writeEntry_entryIs_self
+  · rw [if_pos hj, if_pos hj]
+    have h := TableEntries.writeEntry_entryIs_self
       (({ base := r.pageAddr 3 } : PageTableObject).installedAt vsId 3
         (PageTableSlot.indexOf 3 r.bufferVAddr)).entries (leafEntryIndex r.bufferVAddr)
-      (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms) 0).2
+      (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms) 1
+    unfold TableEntries.entryIs at h ⊢
     rwa [show TableEntries.entryOffset (leafEntryIndex r.bufferVAddr) = TableEntries.entryOffset j by
       unfold TableEntries.entryOffset; rw [hj]] at h
-  · exact ((TableEntries.entryIs_writeEntry_ne (TableEntries.fresh ()) (j' := j) _ 0 0 0 hj).2
-      (TableEntries.fresh_entryIs () j)).2
+  · rw [if_neg hj, if_neg hj]
+    exact (TableEntries.entryIs_writeEntry_ne (TableEntries.fresh ()) (j' := j) _ _ 0 0 hj).2
+      (TableEntries.fresh_entryIs () j)
 
 section RootServerObjects
 
@@ -1267,37 +1273,53 @@ theorem rootServerObjects_tableRefsRecorded (hT : st.objects[r.thread.toObjId]? 
   · obtain ⟨pt, hpt, hi⟩ := hR k R s hr hs
     exact ⟨pt, rootServerObjects_pageTable_old hT hC hV hI hO hpt, hi⟩
 
-/-- **The stage's address space holds no live leaf**: its one leaf table
-carries epoch `0` in every entry. -/
-theorem rootServerObjects_vspace_notLive (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
+/-- **The stage's address space holds one valid leaf entry**: its one leaf
+table's only valid entry is the buffer's, holding the buffer page's descriptor
+under epoch `1`. -/
+theorem rootServerObjects_vspace_leaf (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
     (hC : st.objects[t.cspaceRoot]? = some (.cnode cn))
     (hV : st.objects[t.vspaceRoot]? = some (.vspaceRoot vs))
     (hI : rootServerInstallable st r t cn vs = true)
     (hO : ∀ k, st'.objects[k]? = rootServerObjects r t cn vs (fun k => st.objects[k]?) k)
-    (v : SeLe4n.VAddr) (e : UInt64) : leafEntryLive st' t.vspaceRoot v e = false := by
-  obtain ⟨-, -, -, hNoSlot, -⟩ := rootServerInstallable_spec hI
-  have hEp : leafEpochAt st' t.vspaceRoot v = 0 := by
-    unfold leafEpochAt
-    split
-    · next hP =>
-      obtain ⟨root', s, hr', hs, hsl, hst⟩ := parentSlotTable_mem_level hP
-      rw [hO, rootServerObjects_vspace hT hC hV hI] at hr'
-      cases hr'
-      simp only [rootServerVSpace, rootServerTableLinks, VSpaceRoot.tables_withEpochs,
+    (v : SeLe4n.VAddr) (hD : leafDescriptorAt st' t.vspaceRoot v ≠ 0) :
+    leafEntryIndex v = leafEntryIndex r.bufferVAddr ∧
+      leafDescriptorAt st' t.vspaceRoot v =
+        userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms ∧
+      leafEpochAt st' t.vspaceRoot v = 1 := by
+  obtain ⟨-, -, -, hNoSlot, -, -, -, -, -, ⟨-, hAl⟩, -⟩ := rootServerInstallable_spec hI
+  unfold leafDescriptorAt at hD ⊢
+  unfold leafEpochAt
+  by_cases hP : parentSlotPresent st' t.vspaceRoot 4 (leafEntryIndex v) = true
+  · obtain ⟨root', s, hr', hs, hsl, hsi, hst⟩ := parentSlotTable_spec hP
+    rw [hO, rootServerObjects_vspace hT hC hV hI] at hr'
+    cases hr'
+    simp only [rootServerVSpace, rootServerTableLinks, VSpaceRoot.tables_withEpochs,
       VSpaceRoot.tables_withMappings, hNoSlot,
-        List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hs
-      rcases hs with rfl | rfl | rfl
-      · simp [rootServerTableSlot] at hsl
-      · simp [rootServerTableSlot] at hsl
-      · rw [← hst, (SystemState.getPageTable?_eq_some_iff _ _ _).2
-          (by rw [hO]; exact rootServerObjects_table _ (by decide) (by decide))]
-        exact rootServerTable_three_epoch r _ _
-    · rfl
-  rw [leafEntryLive_eq, hEp]
-  by_cases he : e = 0
-  · subst he; rfl
-  · have h0 : ((0 : UInt64) == e) = false := by simpa using (Ne.symm he)
-    rw [h0]; simp
+      List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl | rfl
+    · simp [rootServerTableSlot] at hsl
+    · simp [rootServerTableSlot] at hsl
+    · have hGet : st'.getPageTable? (parentSlotTable st' t.vspaceRoot 4 (leafEntryIndex v)) =
+          some (rootServerTable r t.vspaceRoot 3) := by
+        rw [← hst]
+        exact (SystemState.getPageTable?_eq_some_iff _ _ _).2
+          (by rw [hO]; exact rootServerObjects_table _ (by decide) (by decide))
+      simp only [if_pos hP, hGet] at hD ⊢
+      have hE := rootServerTable_three_entry r t.vspaceRoot (leafEntryIndex v)
+      unfold TableEntries.entryIs at hE
+      simp only [TableEntries.descriptorWord, TableEntries.secondWord] at hD ⊢
+      have hI3 : leafEntryIndex r.bufferVAddr >>> 9 = leafEntryIndex v >>> 9 := by
+        rw [← hsi, rootServerTableSlot_index,
+          ← indexOf_three_leafPageVAddr _ (leafEntryIndex_lt _), leafPageVAddr_leafEntryIndex hAl]
+      by_cases hm : leafEntryIndex r.bufferVAddr % 512 = leafEntryIndex v % 512
+      · rw [if_pos hm, if_pos hm] at hE
+        refine ⟨?_, hE.1, hE.2⟩
+        rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow] at hI3
+        omega
+      · rw [if_neg hm, if_neg hm] at hE
+        exact absurd hE.1 hD
+  · rw [if_neg hP] at hD
+    exact absurd rfl hD
 
 end RootServerObjects
 
@@ -1359,7 +1381,34 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
     split at hR
     · rename_i h4; cases hR
       subst h4
-      rw [rootServerObjects_vspace_notLive hT hC hV hI hO] at hE; cases hE
+      rw [leafEntryLive_eq] at hE
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hE
+      obtain ⟨-, hD0, hEp⟩ := hE
+      obtain ⟨hIdx, hDesc, hEp1⟩ := rootServerObjects_vspace_leaf hT hC hV hI hO v hD0
+      have hOff : v.pageOffset = 0 := by
+        unfold leafTranslationAt? at hM
+        split at hM
+        · cases hM
+        · next h => simpa using h
+      have hv : v = r.bufferVAddr :=
+        eq_of_leafEntryIndex_eq hCan.2 hOff hIdx
+      subst hv
+      have hPA : (r.pageAddr 0).toNat % 4096 = 0 := (hAl 0 (by decide)).1
+      rw [leafTranslationAt?_of_descriptor hOff hDesc hPA hP] at hM
+      cases hM
+      rw [hEp1] at hEp; subst hEp
+      refine ⟨⟨t.cspaceRoot, r.cnodeSlot 0⟩, rootServerFrameCap r vs.asid, r.objId 0,
+        rootServerFrame r, ?_, rfl, ?_, rfl, ?_, rfl⟩
+      · have hne : ∀ i, i ≠ 0 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi e => hi (by
+          have := congrArg SeLe4n.Slot.toNat e
+          simp only [RootServerReservation.cnodeSlot, SeLe4n.Slot.ofNat, SeLe4n.Slot.toNat] at this
+          omega)
+        rw [SystemState.slotCapAt_of_object (by rw [hO]; exact rootServerObjects_cnode hT hC hV hI _)]
+        show (rootServerCNode r vs.asid cn).lookup (r.cnodeSlot 0) = _
+        rw [rootServerCNode_lookup r vs.asid cn hIn, if_neg (hne 3 (by decide)),
+          if_neg (hne 2 (by decide)), if_neg (hne 1 (by decide)), if_pos rfl]
+      · rw [hO]; exact rootServerObjects_frame _
+      · exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
     split at hR
     · rename_i h5; cases hR
     split at hR
@@ -1398,7 +1447,7 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
 
 /-- **WS-SX SX5.3: the stage keeps the boot shape.**  The four objects it adds
     are whole pages where nothing was; the address space gains the buffer's
-    translation, read-write and never executable, under epoch 0; the root CNode
+    translation, read-write and never executable, under epoch 1; the root CNode
     gains the frame's and the tables' capabilities, the frame's recording that
     translation, which so witnesses it; the thread gains the derived capability,
     recording nothing, and its buffer address.  No queue, binding, untyped,

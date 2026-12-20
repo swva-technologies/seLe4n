@@ -197,7 +197,7 @@ buffer's leaf. -/
 theorem rootServerTable_entries_three (r : RootServerReservation) (vsId : SeLe4n.ObjId) :
     (rootServerTable r vsId 3).entries = (TableEntries.fresh ()).writeEntry
       (leafEntryIndex r.bufferVAddr) (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms)
-      0 := by
+      1 := by
   unfold rootServerTable; rw [if_neg (by decide)]; rfl
 
 /-- **The root task's address space agrees with its leaf table**: its one
@@ -223,8 +223,8 @@ theorem rootServerVSpace_leavesAgree {st : SystemState} {r : RootServerReservati
         some (r.pageAddr 0, rootServerBufferPerms) from
       by rw [rootServerVSpace_mappings, SeLe4n.GhostMap.getElem?_eq_get?,
         SeLe4n.GhostMap.get?_insert_self]]
-  have hEB : mappingEpochWord (rootServerVSpace r vs) r.bufferVAddr = 0 :=
-    mappingEpochWord_of_some (n := 0)
+  have hEB : mappingEpochWord (rootServerVSpace r vs) r.bufferVAddr = 1 :=
+    mappingEpochWord_of_some (n := 1)
       (show (rootServerVSpace r vs).mappings[r.bufferVAddr]? = some _ from
         by rw [rootServerVSpace_mappings, SeLe4n.GhostMap.getElem?_eq_get?,
           SeLe4n.GhostMap.get?_insert_self])

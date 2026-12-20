@@ -17,6 +17,14 @@ later PR.
   written and erased with its descriptor. A tag hands out `mapEpoch + 1`, so
   epoch 0 is never live. The root's epoch map is a proof-only ghost
   (`VSpaceRoot.mappingEpochsGhost`); `leafEntryLive` reads the leaf.
+- **The root task's IPC buffer mapping is live.** The boot writes the
+  buffer's leaf under epoch 1 and the root CNode's frame capability records
+  that epoch (seL4's `create_ipcbuf_frame_cap` hands the root task a mapped
+  frame capability). Under epoch 0 the root task could not unmap its buffer
+  through that capability, so a remap was refused (the QEMU exerciser's
+  `root-ipc-buffer-cap-remap`). The boot proof now shows the buffer's leaf is
+  the address space's only valid entry and that the capability witnesses it
+  (`rootServerObjects_vspace_leaf`).
 - **Leaf tables are the only truth.** The root's mapping table is a
   proof-only ghost (`VSpaceRoot.mappingsGhost`). Map, unmap, remap, lookup
   and the TLB and instruction-cache checks read leaf entries. A descriptor
