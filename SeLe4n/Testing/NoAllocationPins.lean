@@ -616,8 +616,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Kernel.untypedRetypePerformCode", 4),
   ("fresh", "SeLe4n.Kernel.untypedRetypeWindowCode", 1),
   ("fresh", "SeLe4n.Kernel.untypedRetypeWindowRefusal", 4),
-  ("fresh", "SeLe4n.Kernel.vspaceMapPerformAt", 1),
-  ("fresh", "SeLe4n.Kernel.vspaceUnifyPerformAtCells", 1),
   ("fresh", "SeLe4n.Kernel.writeReceiverMessageFrame", 4),
   ("fresh", "SeLe4n.Model.AsidPoolTable.freshPool", 1),
   ("fresh", "SeLe4n.Model.CNode.insertFields", 2),

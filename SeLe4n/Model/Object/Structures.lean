@@ -100,6 +100,19 @@ theorem PagePermissions.table_get (n : Nat) (h : n < PagePermissions.table.size)
     PagePermissions.table[n] = PagePermissions.ofNat n := by
   simp [PagePermissions.table]
 
+/-- The table index of the permissions with these five flags, assembled on a
+byte, so no number is built (`PagePermissions.bitsIndex_eq`). -/
+@[inline] def PagePermissions.bitsIndex (r w x u c : Bool) : Nat :=
+  ((if r then (1 : UInt8) else 0) ||| (if w then 2 else 0) ||| (if x then 4 else 0) |||
+    (if u then 8 else 0) ||| (if c then 16 else 0)).toNat
+
+theorem PagePermissions.bitsIndex_eq (r w x u c : Bool) :
+    PagePermissions.bitsIndex r w x u c = PagePermissions.toNat ⟨r, w, x, u, c⟩ := by
+  cases r <;> cases w <;> cases x <;> cases u <;> cases c <;> rfl
+
+theorem PagePermissions.bitsIndex_lt (r w x u c : Bool) : PagePermissions.bitsIndex r w x u c < 32 := by
+  cases r <;> cases w <;> cases x <;> cases u <;> cases c <;> decide
+
 /-- WS-K-D: Round-trip: encoding then decoding recovers the original. -/
 theorem PagePermissions.ofNat_toNat_roundtrip (p : PagePermissions) :
     PagePermissions.ofNat (PagePermissions.toNat p) = p := by

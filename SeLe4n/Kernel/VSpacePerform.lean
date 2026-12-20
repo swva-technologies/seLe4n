@@ -593,7 +593,8 @@ over the drained ledger's cells (`Architecture.recordIcacheUnifyCells`), and the
 broadcast reads it back from the ledger: neither builds an operand or a list
 cell.  The record and the broadcast write different fields, so their order is
 the specification's (`vspaceUnifyPerformAt_eq_cells`).  A ledger that is not
-empty takes the specification's writes. -/
+empty takes the specification's writes, with the operand written over its head
+(`ICacheInvalidation.unifyPageOver`), out of line. -/
 def vspaceUnifyPerformAtCells (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (st : SystemState) : SystemState :=
   match Architecture.resolveAsidRoot st asid with
@@ -607,10 +608,10 @@ def vspaceUnifyPerformAtCells (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
         | op :: _ => Architecture.icInvalidateBroadcast st1 Architecture.icBroadcastReach op
         | [] => Architecture.icInvalidateBroadcast st1 Architecture.icBroadcastReach
             (.unifyPage paddr)
-      | _ :: _ =>
+      | c :: _ =>
+        let op := c.unifyPageOver paddr
         Architecture.recordIcacheMaintenance
-          (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach (.unifyPage paddr))
-          (.unifyPage paddr)
+          (Architecture.icInvalidateBroadcast st Architecture.icBroadcastReach op) op
     | none => st
   | none => st
 
@@ -627,7 +628,7 @@ def vspaceUnifyPerformAtCells (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
         rw [Architecture.recordIcacheUnifyCells_eq st paddr hP,
           Architecture.recordIcacheMaintenance_of_nil hP]
         rfl
-      | cons _ _ => rfl
+      | cons _ _ => simp only [Architecture.ICacheInvalidation.unifyPageOver_eq]
     · rfl
   · rfl
 

@@ -162,6 +162,22 @@ execute from the software bits. -/
     user := (d >>> 56) &&& 1 == 1
     cacheable := (d >>> 2) &&& 7 == 0 }
 
+/-- `descriptorPermissions` as compiled: the shared entry of
+`PagePermissions.table` its five bits index, so a decode builds no permissions
+value (`descriptorPermissions_eq_shared`). -/
+@[inline] def descriptorPermissionsShared (d : UInt64) : PagePermissions :=
+  PagePermissions.table[PagePermissions.bitsIndex ((d >>> 55) &&& 1 == 1) ((d >>> 7) &&& 1 == 0)
+      ((d >>> 57) &&& 1 == 1) ((d >>> 56) &&& 1 == 1) ((d >>> 2) &&& 7 == 0)]'(by
+    rw [PagePermissions.table_size]; exact PagePermissions.bitsIndex_lt _ _ _ _ _)
+
+@[csimp] theorem descriptorPermissions_eq_shared :
+    @descriptorPermissions = @descriptorPermissionsShared := by
+  funext d
+  unfold descriptorPermissionsShared
+  rw [PagePermissions.table_get, PagePermissions.bitsIndex_eq,
+    PagePermissions.ofNat_toNat_roundtrip]
+  rfl
+
 /-- The permissions read only the masked bits. -/
 theorem descriptorPermissions_mask (d : UInt64) :
     descriptorPermissions d = descriptorPermissions (d &&& descriptorPermMask) := by
