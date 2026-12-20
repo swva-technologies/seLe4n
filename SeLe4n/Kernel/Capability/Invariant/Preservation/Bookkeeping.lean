@@ -289,6 +289,7 @@ theorem performDetachWrites_ghostsKept (st : SystemState) (root : VSpaceRoot)
     (inst : PageTableInstall) (table : SeLe4n.ObjId) :
     SystemState.ghostsKept (Architecture.performDetachWrites st root inst table) st := by
   unfold Architecture.performDetachWrites
+  rw [Architecture.detachIcacheBroadcast_eq_with]
   split
   · rw [Architecture.tlbInvalidateAsidBroadcast_eq_with]
     exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩

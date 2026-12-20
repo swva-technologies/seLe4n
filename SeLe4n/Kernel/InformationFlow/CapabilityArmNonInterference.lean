@@ -170,6 +170,7 @@ theorem performDetachWrites_preserves_projection (st : SystemState) (root : VSpa
     projectState ctx observer (Architecture.performDetachWrites st root inst table) =
       projectState ctx observer st := by
   unfold Architecture.performDetachWrites
+  rw [Architecture.detachIcacheBroadcast_eq_with]
   split
   · rw [Architecture.tlbInvalidateAsidBroadcast_eq_with]
     rfl

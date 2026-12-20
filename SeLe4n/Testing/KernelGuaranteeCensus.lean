@@ -2441,6 +2441,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.withoutSubtree_tables_beneath,
   ``SeLe4n.Kernel.Architecture.resolveAsidRoot_invalid,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tlbInvalidationConsistent_perCore,
+  ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_icacheCoherent_perCore,
   ``SeLe4n.Kernel.Architecture.pageTableUpdate_icache_coherent_under_sequence,
   ``SeLe4n.Kernel.Architecture.pageTableWalkDepth_some_of_pageTableWalk_some,
   ``SeLe4n.Kernel.Architecture.pageTableWalkPerms_wx_bridge,

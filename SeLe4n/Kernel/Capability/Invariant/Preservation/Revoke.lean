@@ -102,6 +102,7 @@ theorem detachPageTablesState_cdt :
       dsimp only
       rw [storeObjectState_cdt]
       unfold Architecture.performDetachWrites
+      rw [Architecture.detachIcacheBroadcast_eq_with]
       split
       · rw [Architecture.tlbInvalidateAsidBroadcast_eq_with]; rfl
       · rfl

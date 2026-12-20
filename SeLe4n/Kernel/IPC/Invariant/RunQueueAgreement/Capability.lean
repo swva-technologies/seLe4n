@@ -1333,6 +1333,10 @@ theorem pageTableUnmap_runQueueStage {tableId : SeLe4n.ObjId} {st st' : SystemSt
               exact hR'
             have hP : RunQueueStage st1 (Architecture.performDetachWrites st1 root inst tableId) := by
               unfold Architecture.performDetachWrites
+              refine RunQueueStage.trans ?_
+                (RunQueueStage.of_frame (Architecture.detachIcacheBroadcast_objects _)
+                  (by rw [Architecture.detachIcacheBroadcast_scheduler])
+                  (by rw [Architecture.detachIcacheBroadcast_scheduler]))
               split
               · exact (recordPhysicalWrites_runQueueStage _ _).trans
                   (tlbInvalidateAsidBroadcast_runQueueStage _ _)

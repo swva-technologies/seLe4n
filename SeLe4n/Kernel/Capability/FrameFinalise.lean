@@ -1833,7 +1833,8 @@ theorem rootWithoutSubtreeCell_eq (inst : PageTableInstall) (table : SeLe4n.ObjI
 root at `rootId`, written in place**: the parent entry's store, the table's
 own page's zeroing and the ASID invalidate recorded one by one, read off the root
 before it is written, the ASID's entries retired on every core's modelled view
-(`Architecture.tlbInvalidateAsidBroadcast`), then the root rewritten in its slot
+(`Architecture.tlbInvalidateAsidBroadcast`) and every core's instruction cache
+invalidated (`Architecture.detachIcacheBroadcast`), then the root rewritten in its slot
 (`rootWithoutSubtreeCell`) and each removed table's slot cell handed back to it
 (`handRootSpareCells`, at most as many as the root held).  Out of line, so the
 state arrives exclusive.  Equal to the specification's store of the unmapped
@@ -1847,11 +1848,11 @@ finalising detach. -/
     -- the binding is read before the first write, so no write holds `st`
     let live := Architecture.rootAsidLive st rootId root
     let st1 := recordDetachSlotStore st root level index table
-    let st2 := recordTablePageZero table st1
-    let st4 := if live then
-        Architecture.tlbInvalidateAsidBroadcast
-          (st2.recordPhysicalWrite (.invalidateAsid root.asid)) root.asid
-      else st2
+    let st2 := if live then st1.recordPhysicalWrite (.invalidateAsid root.asid) else st1
+    let st3 := recordTablePageZero table st2
+    let st4 := Architecture.detachIcacheBroadcast (if live then
+        Architecture.tlbInvalidateAsidBroadcast st3 root.asid
+      else st3)
     handRootSpareCells (st4.storeVSpaceRootWith rootId (rootWithoutSubtreeCell level index table))
       rootId fuel
   | none => st
@@ -1877,9 +1878,9 @@ theorem unmapTableAt_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) (st : S
   rw [recordDetachSlotStore_eq, recordTablePageZero_eq, rootWithoutSubtreeCell_eq inst]
   unfold Architecture.performDetachWrites Architecture.detachWrites
   rw [Architecture.recordPhysicalWrites_append, Architecture.recordPhysicalWrites_append]
-  split
-  · rfl
-  · rw [Architecture.recordPhysicalWrites_nil]; rfl
+  by_cases hL : Architecture.rootAsidLive st inst.root root = true
+  · simp only [hL, ↓reduceIte]; rfl
+  · simp only [hL, Bool.false_eq_true, ↓reduceIte, Architecture.recordPhysicalWrites_nil]; rfl
 
 /-- **The detach of `table`, installed at `(level, index)` of the root at
 `rootId`, written in place**: the unmap of the table (`unmapTableAt`), then the

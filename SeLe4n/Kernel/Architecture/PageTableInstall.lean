@@ -10,6 +10,7 @@
 import SeLe4n.Model.State
 import SeLe4n.Kernel.Architecture.HardwareTables
 import SeLe4n.Kernel.Architecture.PerCoreTlbModel
+import SeLe4n.Kernel.Architecture.PerCoreCacheModel
 
 /-!
 # Intermediate page tables — seL4's `seL4_ARM_PageTable_Map` / `_Unmap`
@@ -225,10 +226,13 @@ theorem rootAsidLive_congr {st st' : SystemState} (h : st'.asidLookup = st.asidL
   (st.getPageTable? table).map fun t => .zeroPage t.base
 
 /-- **WS-BP BP7.2, WS-SX SX53.3 part 1: the physical writes taking `table` out
-of `root` owes**, as seL4's `unmapPageTable` and `clearMemory` make them: the
-parent entry cleared, the table's own page zeroed, and the address space's
-ASID invalidated, since the walk caches intermediate levels, while the ASID is
-still the root's own (`rootAsidLive`).  Three writes at most, however many
+of `root` owes**, in the order seL4's `unmapPageTable` and then `clearMemory`
+make them: the parent entry cleared; the address space's ASID invalidated,
+since the walk caches intermediate levels, while the ASID is still the root's
+own (`rootAsidLive`); then the table's own page zeroed.  The zeroing's
+maintenance (`PhysicalWrite.icacheMaintenance`, ending in `IC IALLUIS`) so runs
+once no core can translate through the subtree, and no instruction fetch can
+refill a line between the two (`detachIcacheBroadcast`).  Three writes at most, however many
 tables lie beneath: a table beneath keeps its page and its record, which is
 stale once the table above leaves the walk, and `pageTableMap` refuses a
 table with a record (`pageTableMap_of_recorded`), so it is installed again
@@ -237,8 +241,8 @@ it. -/
 noncomputable def detachWrites (st : SystemState) (root : VSpaceRoot) (inst : PageTableInstall)
     (table : SeLe4n.ObjId) : List PhysicalWrite :=
   (slotStore? st (root.withoutTablesBeneath inst table) inst.level inst.index).toList ++
-    (tablePageZero? st table).toList ++
-    (if rootAsidLive st inst.root root then [.invalidateAsid root.asid] else [])
+    (if rootAsidLive st inst.root root then [.invalidateAsid root.asid] else []) ++
+    (tablePageZero? st table).toList
 
 /-- **The detach zeroes the table's own page** (seL4's `clearMemory`). -/
 theorem detachWrites_zeroPage_mem {st : SystemState} {root : VSpaceRoot} {inst : PageTableInstall}
@@ -440,29 +444,69 @@ noncomputable def pageTableMap (tableId rootId : SeLe4n.ObjId) (vaddr : SeLe4n.V
               writeSlotEntry rootId level index (tableDescriptorValue table.base)
                 (tableEntryObjectWord tableId) st2
 
+/-- **A table detach's instruction-cache maintenance**: `IC IALLUIS` on every
+core.  The HAL performs it as the maintenance of the detach's page zeroings
+(`PhysicalWrite.icacheMaintenance` of `.zeroPage` is `cleanRangeIallu`, which
+invalidates every line in the domain), so it is applied here and not recorded on
+the instruction-cache ledger: the subtree's executable pages are not
+enumerated, and their lines would otherwise outlive their translations
+(`pageTableUnmap_preserves_icacheCoherent_perCore`). -/
+def detachIcacheBroadcast (st : SystemState) : SystemState :=
+  icInvalidateBroadcast st icBroadcastReach .iallu
+
+theorem detachIcacheBroadcast_eq_with (st : SystemState) :
+    detachIcacheBroadcast st =
+      { st with perCoreICache := (detachIcacheBroadcast st).perCoreICache } :=
+  rfl
+
+/-- The broadcast moves no ghost. -/
+theorem detachIcacheBroadcast_ghostsKept (st : SystemState) :
+    SystemState.ghostsKept (detachIcacheBroadcast st) st := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [detachIcacheBroadcast_eq_with] <;>
+    first | rfl | exact Nat.le_refl _ | (intro h; exact ⟨h, fun _ => rfl⟩)
+
+@[simp] theorem detachIcacheBroadcast_objects (st : SystemState) :
+    (detachIcacheBroadcast st).objects = st.objects := rfl
+@[simp] theorem detachIcacheBroadcast_asidPools (st : SystemState) :
+    (detachIcacheBroadcast st).asidPools = st.asidPools := rfl
+@[simp] theorem detachIcacheBroadcast_machine (st : SystemState) :
+    (detachIcacheBroadcast st).machine = st.machine := rfl
+@[simp] theorem detachIcacheBroadcast_scheduler (st : SystemState) :
+    (detachIcacheBroadcast st).scheduler = st.scheduler := rfl
+@[simp] theorem detachIcacheBroadcast_perCoreTlb (st : SystemState) :
+    (detachIcacheBroadcast st).perCoreTlb = st.perCoreTlb := rfl
+@[simp] theorem detachIcacheBroadcast_tlb (st : SystemState) :
+    (detachIcacheBroadcast st).tlb = st.tlb := rfl
+@[simp] theorem detachIcacheBroadcast_tlbShootdown (st : SystemState) :
+    (detachIcacheBroadcast st).tlbShootdown = st.tlbShootdown := rfl
+
 /-- WS-SX SX42.1: **the detach's writes performed** on the state the table's
 store left: recorded on the ledger (`detachWrites`), and the address space's
 entries retired on the scalar TLB view and on every core's
 (`tlbInvalidateAsidBroadcast`), as the `TLBI ASIDE1IS` its last write names
-retires them on the hardware.  Out of line, so the root the unmap stores next
-is not live while the state is written. -/
+retires them on the hardware; and every core's instruction cache invalidated
+(`detachIcacheBroadcast`, the `IC IALLUIS` the HAL performs with the zeroings).  Out of line,
+so the root the unmap stores next is not live while the state is written. -/
 @[noinline, reducible] noncomputable def performDetachWrites (st : SystemState) (root : VSpaceRoot)
     (inst : PageTableInstall) (table : SeLe4n.ObjId) : SystemState :=
-  if rootAsidLive st inst.root root then
-    tlbInvalidateAsidBroadcast (recordPhysicalWrites st (detachWrites st root inst table)) root.asid
-  else recordPhysicalWrites st (detachWrites st root inst table)
+  detachIcacheBroadcast
+    (if rootAsidLive st inst.root root then
+      tlbInvalidateAsidBroadcast (recordPhysicalWrites st (detachWrites st root inst table))
+        root.asid
+    else recordPhysicalWrites st (detachWrites st root inst table))
 
 theorem performDetachWrites_of_live {st : SystemState} {root : VSpaceRoot} {inst : PageTableInstall}
     {table : SeLe4n.ObjId} (h : rootAsidLive st inst.root root = true) :
     performDetachWrites st root inst table =
-      tlbInvalidateAsidBroadcast (recordPhysicalWrites st (detachWrites st root inst table))
-        root.asid := by
+      detachIcacheBroadcast
+        (tlbInvalidateAsidBroadcast (recordPhysicalWrites st (detachWrites st root inst table))
+          root.asid) := by
   unfold performDetachWrites; rw [if_pos h]
 
 theorem performDetachWrites_of_not_live {st : SystemState} {root : VSpaceRoot}
     {inst : PageTableInstall} {table : SeLe4n.ObjId} (h : rootAsidLive st inst.root root = false) :
     performDetachWrites st root inst table =
-      recordPhysicalWrites st (detachWrites st root inst table) := by
+      detachIcacheBroadcast (recordPhysicalWrites st (detachWrites st root inst table)) := by
   unfold performDetachWrites; rw [if_neg (by simp [h])]
 
 @[simp] theorem performDetachWrites_objects (st : SystemState) (root : VSpaceRoot)
@@ -963,14 +1007,14 @@ theorem pageTableUnmap_preserves_tlbInvalidationConsistent_perCore {tableId : Se
           (storeObject_tlbShootdown_eq _ _ _ _ h)
         have he1 : e ∈ (tlbOnCore (tlbInvalidateAsidBroadcast (recordPhysicalWrites st1
             (detachWrites st1 root inst tableId)) root.asid) c).entries := by
-          unfold tlbOnCore at he ⊢; rw [← hV]; exact he
+          unfold tlbOnCore at he ⊢; rw [← detachIcacheBroadcast_perCoreTlb, ← hV]; exact he
         obtain ⟨he2, hne⟩ := mem_tlbInvalidateAsidBroadcast he1
         have he3 : e ∈ (tlbOnCore st c).entries := by
           unfold tlbOnCore at he2 ⊢; rw [recordPhysicalWrites_perCoreTlb, hV1] at he2; exact he2
         rcases hC c e he3 with ⟨rid, r, hr, hl⟩ | ⟨d, hd, hm⟩
         · exact Or.inl ⟨rid, r, (hRes (fun _ => hne)).trans hr, hl⟩
         · refine Or.inr ⟨d, ?_, hm⟩
-          rw [hSh, tlbInvalidateAsidBroadcast_tlbShootdown, recordPhysicalWrites_tlbShootdown, hSh1]
+          rw [hSh, detachIcacheBroadcast_tlbShootdown, tlbInvalidateAsidBroadcast_tlbShootdown, recordPhysicalWrites_tlbShootdown, hSh1]
           exact hd
       | false =>
         rw [performDetachWrites_of_not_live (hRL.trans hLv)] at h
@@ -978,12 +1022,85 @@ theorem pageTableUnmap_preserves_tlbInvalidationConsistent_perCore {tableId : Se
         have hSh := (congrArg SystemState.tlbShootdown hWith).trans
           (storeObject_tlbShootdown_eq _ _ _ _ h)
         have he3 : e ∈ (tlbOnCore st c).entries := by
-          unfold tlbOnCore at he ⊢; rw [hV, recordPhysicalWrites_perCoreTlb, hV1] at he; exact he
+          unfold tlbOnCore at he ⊢; rw [hV, detachIcacheBroadcast_perCoreTlb, recordPhysicalWrites_perCoreTlb, hV1] at he; exact he
         rcases hC c e he3 with ⟨rid, r, hr, hl⟩ | ⟨d, hd, hm⟩
         · exact Or.inl ⟨rid, r, (hRes (fun hT' => by rw [hLv] at hT'; cases hT')).trans hr, hl⟩
         · refine Or.inr ⟨d, ?_, hm⟩
-          rw [hSh, recordPhysicalWrites_tlbShootdown, hSh1]
+          rw [hSh, detachIcacheBroadcast_tlbShootdown, recordPhysicalWrites_tlbShootdown, hSh1]
           exact hd
+  · simp only [pageTableUnmap, hT, hI, hR, hLive, Bool.false_eq_true, ↓reduceIte] at h
+    exact hTableOnly hT h
+
+/-- **A table detach's broadcast leaves no instruction-cache line on any core**:
+`IC IALLUIS` reaches every core (`icBroadcastReach_cover`). -/
+theorem detachIcacheBroadcast_lines (st : SystemState) (c : Concurrency.CoreId) :
+    (icacheOnCore (detachIcacheBroadcast st) c).lines = [] := by
+  show (icacheOnCore (icInvalidateBroadcast st icBroadcastReach .iallu) c).lines = []
+  rw [icInvalidateBroadcast_icacheOnCore, if_pos (icBroadcastReach_cover c),
+    applyICacheInvalidation_iallu]
+
+/-- **`seL4_ARM_PageTable_Unmap` keeps every core's instruction cache coherent**
+(`icacheCoherent_perCore`): a detach invalidates every core's instruction cache
+(`detachIcacheBroadcast`), so no line outlives the executable pages the
+detached subtree mapped; an unmap that detaches nothing changes no translation,
+so every cached line keeps its own. -/
+theorem pageTableUnmap_preserves_icacheCoherent_perCore {tableId : SeLe4n.ObjId}
+    {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hC : icacheCoherent_perCore st)
+    (h : pageTableUnmap tableId st = .ok ((), st')) :
+    icacheCoherent_perCore st' := by
+  have hLine : ∀ {l : ICacheLine}, (∀ a, resolveAsidRoot st' a = resolveAsidRoot st a) →
+      icacheLineConsistent st l → icacheLineConsistent st' l := by
+    intro l hRes hl
+    obtain ⟨⟨rid, r, hr, hlk⟩, hx⟩ := hl
+    exact ⟨⟨rid, r, (hRes _).trans hr, hlk⟩, hx⟩
+  have hTableOnly : ∀ {table : PageTableObject} {ws : List PhysicalWrite},
+      st.getPageTable? tableId = some table →
+      storeObject tableId (.pageTable table.uninstalled) (recordPhysicalWrites st ws) =
+        .ok ((), st') →
+      icacheCoherent_perCore st' := by
+    intro table ws hT hS
+    obtain ⟨hRes, -, -, -⟩ := storeObject_pageTable_tlbFrame
+      (by rw [recordPhysicalWrites_objects]; exact hObjInv)
+      (by rw [recordPhysicalWrites_objects]; exact (SystemState.getPageTable?_eq_some_iff _ _ _).1 hT) hS
+    have hI := storeObject_perCoreICache_eq _ _ _ _ hS
+    intro c l hl
+    have hl' : l ∈ (icacheOnCore st c).lines := by
+      unfold icacheOnCore at hl ⊢; rw [hI, recordPhysicalWrites_perCoreICache] at hl; exact hl
+    exact hLine hRes (hC c l hl')
+  cases hT : st.getPageTable? tableId with
+  | none => simp [pageTableUnmap, hT] at h
+  | some table =>
+  cases hI : table.installedIn with
+  | none => simp only [pageTableUnmap, hT, hI] at h; cases h; exact hC
+  | some inst =>
+  cases hR : st.getVSpaceRoot? inst.root with
+  | none => simp only [pageTableUnmap, hT, hI, hR] at h; exact hTableOnly hT h
+  | some root =>
+  by_cases hLive : root.tables.contains (inst.slotFor tableId) = true
+  · simp only [pageTableUnmap, hT, hI, hR, hLive, ↓reduceIte] at h
+    cases hS1 : storeObject tableId (.pageTable table.uninstalled) st with
+    | error e => rw [hS1] at h; cases h
+    | ok p =>
+      obtain ⟨⟨⟩, st1⟩ := p
+      rw [hS1] at h
+      dsimp only at h
+      cases h2 : storeObject inst.root (.vspaceRoot (root.withoutSubtree inst tableId))
+          (performDetachWrites st1 root inst tableId) with
+      | error e => rw [h2] at h; cases h
+      | ok p2 =>
+      obtain ⟨⟨⟩, st2⟩ := p2
+      rw [h2] at h
+      have hWith := writeSlotEntry_ok_with h
+      intro c l hl
+      have hI2 := (congrArg SystemState.perCoreICache hWith).trans
+        (storeObject_perCoreICache_eq _ _ _ _ h2)
+      unfold performDetachWrites at hI2
+      have hE := detachIcacheBroadcast_lines (if rootAsidLive st1 inst.root root then
+        tlbInvalidateAsidBroadcast (recordPhysicalWrites st1 (detachWrites st1 root inst tableId))
+          root.asid
+      else recordPhysicalWrites st1 (detachWrites st1 root inst tableId)) c
+      unfold icacheOnCore at hl hE; rw [hI2, hE] at hl; cases hl
   · simp only [pageTableUnmap, hT, hI, hR, hLive, Bool.false_eq_true, ↓reduceIte] at h
     exact hTableOnly hT h
 
@@ -1046,7 +1163,7 @@ theorem pageTableUnmap_preserves_tlbConsistent {tableId : SeLe4n.ObjId} {st st' 
         have hTl : st'.tlb = adapterFlushTlbByAsid st.tlb root.asid := by
           rw [show st'.tlb = st2.tlb by rw [hWith]]
           unfold storeObject at h; cases h
-          rw [tlbInvalidateAsidBroadcast_tlb, recordPhysicalWrites_tlb, h1]
+          rw [detachIcacheBroadcast_tlb, tlbInvalidateAsidBroadcast_tlb, recordPhysicalWrites_tlb, h1]
         intro e he rid r hr
         rw [hTl] at he
         have hne := adapterFlushTlbByAsid_removes_matching _ _ _ he
@@ -1058,7 +1175,7 @@ theorem pageTableUnmap_preserves_tlbConsistent {tableId : SeLe4n.ObjId} {st st' 
         have hTl : st'.tlb = st.tlb := by
           rw [show st'.tlb = st2.tlb by rw [hWith]]
           unfold storeObject at h; cases h
-          rw [recordPhysicalWrites_tlb, h1]
+          rw [detachIcacheBroadcast_tlb, recordPhysicalWrites_tlb, h1]
         intro e he rid r hr
         rw [hTl] at he
         exact hC e he rid r ((hRes (fun hT' => by rw [hLv] at hT'; cases hT')).symm.trans hr)

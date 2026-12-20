@@ -4889,9 +4889,13 @@ theorem pageTableUnmap_preserves_ipcInvariantFull (tableId : SeLe4n.ObjId)
               (by
                 unfold Architecture.performDetachWrites
                 split
-                · exact ipcInvariantFull_tlbInvalidateAsidBroadcast
-                    (ipcInvariantFull_recordPhysicalWrites hInv1)
-                · exact ipcInvariantFull_recordPhysicalWrites hInv1)
+                · exact ipcInvariantFull_of_vspaceObjectOnlyWrite
+                    (fun _ => Or.inl (by rw [Architecture.detachIcacheBroadcast_objects]))
+                    (ipcInvariantFull_tlbInvalidateAsidBroadcast
+                      (ipcInvariantFull_recordPhysicalWrites hInv1))
+                · exact ipcInvariantFull_of_vspaceObjectOnlyWrite
+                    (fun _ => Or.inl (by rw [Architecture.detachIcacheBroadcast_objects]))
+                    (ipcInvariantFull_recordPhysicalWrites hInv1))
               (Or.inr (by simp only [Architecture.performDetachWrites_objects, hR1]; trivial))
               (by trivial) (fun _ h => KernelObject.noConfusion h) hS2
         · exact storeObject_inertNonCNode_preserves_ipcInvariantFull _ st' tableId _

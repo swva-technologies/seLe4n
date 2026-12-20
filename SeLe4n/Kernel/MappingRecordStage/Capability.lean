@@ -696,6 +696,7 @@ theorem pageTableUnmap_vspaceStage {tableId : SeLe4n.ObjId} {st st' : SystemStat
               (by rw [Architecture.performDetachWrites_objects])
               (by
                 unfold Architecture.performDetachWrites
+                refine (Architecture.detachIcacheBroadcast_ghostsKept _).trans ?_
                 split
                 · exact (Architecture.tlbInvalidateAsidBroadcast_ghostsKept _ _).trans
                     (by ghosts_kept)

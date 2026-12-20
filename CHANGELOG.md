@@ -68,6 +68,17 @@ later PR.
   (`pageTableMapPerformCells`) run on words.
 - **Instruction-cache ledger.** A unify against a non-empty ledger writes its
   operand over the ledger head (`ICacheInvalidation.unifyPageOver`).
+- **Instruction cache on a table detach.** A page table's detach
+  (`PageTable_Unmap`, and a deleted table's finalisation) now invalidates every
+  core's instruction cache in the model (`detachIcacheBroadcast`, `IC
+  IALLUIS`). The HAL already performs it with the detach's page zeroings
+  (`PhysicalWrite.icacheMaintenance` of `.zeroPage`), so nothing is added to
+  the maintenance ledger. Before, the subtree's executable pages lost their
+  translations while their lines stayed cached. The detach's writes now follow
+  seL4's order (`unmapPageTable`, then `clearMemory`): the ASID's TLB
+  invalidate comes before the table page's zeroing, so that `IC IALLUIS` runs
+  once no core can translate through the subtree and nothing can refill a line
+  after it. New theorem `pageTableUnmap_preserves_icacheCoherent_perCore`.
 - **Hold analysis.** A quotient is read as its carrier. The analysis had lost
   precision when a scalar field shifted the object layout; the kernel IR was
   unchanged.
