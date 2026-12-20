@@ -5871,7 +5871,7 @@ run_check "INVARIANT" rg -n -U 'def pageTableUnmap \(tableId[^\n]*(\n([ \t][^\n]
 # place after the root store, on the state the root store left.
 run_check "INVARIANT" rg -n -U 'def pageTableMap \(tableId rootId[^\n]*(\n([ \t][^\n]*)?)*            match storeObject rootId \(\.vspaceRoot \(root\.withTableSlot level index tableId\)\)(\n([ \t][^\n]*)?)*            \| \.ok \(\(\), st2\) =>(\n([ \t][^\n]*)?)*              writeSlotEntry rootId level index \(tableDescriptorValue table\.base\)\n                \(tableEntryObjectWord tableId\) st2' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n -U 'def pageTableUnmap \(tableId[^\n]*(\n([ \t][^\n]*)?)*              match storeObject inst\.root \(\.vspaceRoot \(root\.withoutSubtree inst tableId\)\)(\n([ \t][^\n]*)?)*              \| \.ok \(\(\), st2\) =>(\n([ \t][^\n]*)?)*                writeSlotEntry inst\.root inst\.level inst\.index 0 0 st2' SeLe4n/Kernel/Architecture/PageTableInstall.lean
-run_check "INVARIANT" rg -n -U 'def performDetachWrites \(st : SystemState\)[^\n]*\n[^\n]*\n  if rootAsidLive st inst\.root root then\n    tlbInvalidateAsidBroadcast \(recordPhysicalWrites st \(detachWrites st root inst table\)\) root\.asid\n  else recordPhysicalWrites st \(detachWrites st root inst table\)$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
+run_check "INVARIANT" rg -n -U 'def performDetachWrites \(st : SystemState\)[^\n]*\n[^\n]*\n  detachIcacheBroadcast\n    \(if rootAsidLive st inst\.root root then\n      tlbInvalidateAsidBroadcast \(recordPhysicalWrites st \(detachWrites st root inst table\)\)\n        root\.asid\n    else recordPhysicalWrites st \(detachWrites st root inst table\)\)$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n -U 'noncomputable def tlbInvalidateAsidBroadcast \(st : SystemState\)[^\n]*\n[^\n]*\n  tlbInvalidateOnCores \{ st with tlb := adapterFlushTlbByAsid st\.tlb asid \}\n    \(encodeAsidInvalidation asid\) allCores$' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem tlbInvalidateAsidBroadcast_eq_words($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreTlbModel.lean
 run_check "INVARIANT" rg -n '^theorem pageTableMap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
@@ -5960,10 +5960,10 @@ run_check "INVARIANT" rg -n '^theorem finaliseDestroyedCapabilities_preserves_ip
 run_check "INVARIANT" rg -n '^theorem finaliseDestroyedCapabilities_framed($|[ ({:\[\]])' SeLe4n/Kernel/SlotConfinement/MemoryArms.lean
 run_check "INVARIANT" rg -n '^      if table\.installed then \.error \(\.invalidCapability 0\)$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 # WS-SX SX53.3 (bounded detach): a table's delete records at most three
-# writes -- the parent slot's store, the table's own page zero, and the ASID
-# invalidation -- whatever sits beneath it; the tables beneath keep their
+# writes -- the parent slot's store, the ASID invalidation, then the table's
+# own page zero (seL4's order) -- whatever sits beneath it; the tables beneath keep their
 # install record and the map refuses them until their own unmap.
-run_check "INVARIANT" rg -n -U '^(noncomputable )?def detachWrites \(st : SystemState\)[^\n]*\n[^\n]*\n  \(slotStore\? st \(root\.withoutTablesBeneath inst table\) inst\.level inst\.index\)\.toList \+\+\n    \(tablePageZero\? st table\)\.toList \+\+\n    \(if rootAsidLive st inst\.root root then \[\.invalidateAsid root\.asid\] else \[\]\)$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
+run_check "INVARIANT" rg -n -U '^(noncomputable )?def detachWrites \(st : SystemState\)[^\n]*\n[^\n]*\n  \(slotStore\? st \(root\.withoutTablesBeneath inst table\) inst\.level inst\.index\)\.toList \+\+\n    \(if rootAsidLive st inst\.root root then \[\.invalidateAsid root\.asid\] else \[\]\) \+\+\n    \(tablePageZero\? st table\)\.toList$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n '^theorem detachWrites_length_le($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n '^theorem pageTableMap_of_recorded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n '^theorem pageTableUnmap_of_stale($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTableInstall.lean

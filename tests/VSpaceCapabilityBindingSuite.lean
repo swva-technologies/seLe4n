@@ -2597,9 +2597,10 @@ private def runPhysicalWriteChecks : IO Unit := do
             | .error e => assertBool s!"unmapping the level-3 table succeeds (got {repr e})" false
             | .ok ((), st6) =>
               -- WS-SX SX42.1: as seL4's `performPageTableInvocationUnmap`
-              -- clears the table it unmaps, the table's page is zeroed.
-              assertBool "a table unmap clears its entry in the table above, zeroes the table, then drops the ASID's cached walks"
-                (recordedBy st5 st6 == [tstore l2 0, zero l3, .invalidateAsid (SeLe4n.ASID.ofNat 1)])
+              -- (`unmapPageTable`, then `clearMemory`), the ASID's cached
+              -- walks are dropped before the table's page is zeroed.
+              assertBool "a table unmap clears its entry in the table above, drops the ASID's cached walks, then zeroes the table"
+                (recordedBy st5 st6 == [tstore l2 0, .invalidateAsid (SeLe4n.ASID.ofNat 1), zero l3])
           match dispatchSyscallAsCurrent (decodeDelete 15) carveOwner Concurrency.bootCoreId st4 with
           | .error e => assertBool s!"deleting the level-1 table's last capability succeeds (got {repr e})" false
           | .ok ((), sDel) => do
@@ -2616,8 +2617,9 @@ private def runPhysicalWriteChecks : IO Unit := do
             | .ok ((), sClr) =>
               assertBool "a stale record's unmap zeroes the table's page and nothing else, so it re-installs empty"
                 (recordedBy sDel sClr == [zero l2])
-            assertBool "...and ends by dropping the ASID's cached walks"
-              (ws.getLast? == some (.invalidateAsid (SeLe4n.ASID.ofNat 1)))
+            assertBool "...and drops the ASID's cached walks before it zeroes the table"
+              (ws.getLast? == some (zero l1) &&
+               ws.contains (.invalidateAsid (SeLe4n.ASID.ofNat 1)))
             assertBool "the untouched spare table's page is not rewritten"
               (!ws.contains (zero spare))
     -- A root with no table page records no descriptor: the walker has no page
