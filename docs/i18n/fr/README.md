@@ -170,8 +170,8 @@ points ci-dessous y renvoient.
 |----------|--------|
 | **Version** | `0.37.172` |
 | **Chaîne d'outils Lean** | `v4.28.0` |
-| **LoC Lean de production** | 767 059 réparties sur 801 fichiers |
-| **LoC Lean de test** | 96 433 réparties sur 74 suites de tests |
+| **LoC Lean de production** | 767 128 réparties sur 801 fichiers |
+| **LoC Lean de test** | 96 417 réparties sur 74 suites de tests |
 | **Déclarations prouvées** | 28 865 déclarations theorem/lemma (zéro sorry/axiom) |
 | **Crates Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (enveloppes en espace utilisateur), `sele4n-hal` (la couche matérielle du noyau), et le test hôte `sele4n-lean-boundary` |
 | **Matériel cible** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |

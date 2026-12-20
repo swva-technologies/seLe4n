@@ -933,7 +933,10 @@ mod tests {
         let with_perms = good | DESC_SOFTWARE_PERMS;
         assert_eq!(
             decode_physical_write(1, entry, with_perms, covered),
-            Ok(PhysicalWrite::StoreDescriptor { entry, value: with_perms })
+            Ok(PhysicalWrite::StoreDescriptor {
+                entry,
+                value: with_perms
+            })
         );
         assert!(!page_descriptor_admissible(good | (1 << 58), covered));
         let refused = |v: u64| {

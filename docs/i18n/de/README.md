@@ -166,8 +166,8 @@ folgenden Punkte verweisen darauf.
 |----------|------|
 | **Version** | `0.37.172` |
 | **Lean-Toolchain** | `v4.28.0` |
-| **Produktions-LoC (Lean)** | 767.059 über 801 Dateien |
-| **Test-LoC (Lean)** | 96.433 über 74 Testsuiten |
+| **Produktions-LoC (Lean)** | 767.128 über 801 Dateien |
+| **Test-LoC (Lean)** | 96.417 über 74 Testsuiten |
 | **Bewiesene Deklarationen** | 28.865 Theorem-/Lemma-Deklarationen (null sorry/axiom) |
 | **Rust-Crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (Userspace-Wrapper), `sele4n-hal` (die Hardwareschicht des Kernels) und der Host-Test `sele4n-lean-boundary` |
 | **Zielhardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
