@@ -793,7 +793,7 @@ theorem leafWordsFall_of_slotAdded {s s2 : SystemState} {rootId tableId : SeLe4n
           rw [slotTableIn_append_of_absent _ h0]
           rw [h0, Bool.false_or] at hP
           simp only [VSpaceRoot.slotPresentIn, Bool.or_false] at hP
-          simp only [VSpaceRoot.slotTableIn, hP, if_true]
+          simp only [VSpaceRoot.slotTableIn, hP, if_true, PageTableSlot.table_ofNat]
         · left; exact ⟨rfl, slotTableIn_append_of_present _ h0⟩
       · left
         have hG : s2.getVSpaceRoot? rid = s.getVSpaceRoot? rid := by

@@ -911,8 +911,9 @@ theorem pageTableMap_preserves_liveMappingsRecorded {tableId rootId : SeLe4n.Obj
   have hTo := (SystemState.getPageTable?_eq_some_iff _ _ _).1 hT
   have hRo := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hR
   have hNone : table.installedIn = none := by simp [PageTableObject.installedIn, hNI]
-  have hSome : ∀ r l i, (table.installedAt r l i).installedIn = some ⟨r, l, i⟩ := by
-    intro r l i; simp [PageTableObject.installedIn, PageTableObject.installedAt]
+  have hSome : ∀ r l i, (table.installedAt r l i).installedIn = some (PageTableInstall.ofNat r l i) := by
+    intro r l i
+    simp [PageTableObject.installedIn, PageTableObject.installedAt, PageTableInstall.ofNat]
   have hNe : rootId ≠ tableId := fun e => by subst e; rw [hTo] at hRo; cases hRo
   have hI1 := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hS1
   have hAt1 := storeObject_objects_eq _ _ _ _ hObjInv hS1

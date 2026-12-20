@@ -40,7 +40,7 @@ def tableRefsRecorded (st : SystemState) : Prop :=
   ∀ (rootId : SeLe4n.ObjId) (root : VSpaceRoot) (s : PageTableSlot),
     st.objects[rootId]? = some (.vspaceRoot root) → s ∈ root.tables →
     ∃ pt, st.objects[s.table]? = some (.pageTable pt) ∧
-      pt.installedIn = some ⟨rootId, s.level, s.index⟩
+      pt.installedIn = some ⟨rootId, s.levelWord, s.indexWord⟩
 
 /-- **Two slots naming one table are one slot of one address space.** -/
 theorem tableRefsRecorded.unique {st : SystemState} (h : tableRefsRecorded st)
@@ -158,7 +158,7 @@ theorem pageTableMap_preserves_tableRefsRecorded {tableId rootId : SeLe4n.ObjId}
   have hOld : ∀ (r : SeLe4n.ObjId) (rt : VSpaceRoot) (s : PageTableSlot),
       st.objects[r]? = some (KernelObject.vspaceRoot rt) →
       s ∈ rt.tables → ∃ pt, st2.objects[s.table]? = some (.pageTable pt) ∧
-        pt.installedIn = some ⟨r, s.level, s.index⟩ := by
+        pt.installedIn = some ⟨r, s.levelWord, s.indexWord⟩ := by
     intro r rt s hr hs
     obtain ⟨pt, hpt, hi⟩ := hInv r rt s hr hs
     have hN1 : s.table ≠ tableId := hInv.not_named hT' hClear hr hs
@@ -287,7 +287,7 @@ theorem pageTableUnmap_preserves_tableRefsRecorded {tableId : SeLe4n.ObjId}
         st.objects[r]? = some (KernelObject.vspaceRoot rt) →
         s ∈ rt.tables → (r = inst.root → s ≠ inst.slotFor tableId) →
         ∃ pt, st2.objects[s.table]? = some (.pageTable pt) ∧
-          pt.installedIn = some ⟨r, s.level, s.index⟩ := by
+          pt.installedIn = some ⟨r, s.levelWord, s.indexWord⟩ := by
       intro r rt s hr hs hNot
       obtain ⟨pt, hpt, hi⟩ := hInv r rt s hr hs
       have hN1 : s.table ≠ tableId := by

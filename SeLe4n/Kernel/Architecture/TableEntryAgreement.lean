@@ -184,21 +184,23 @@ theorem slotAt?_of_mem {root : VSpaceRoot} (hT : root.slotsTree) {s : PageTableS
 
 /-- The search over a root with one slot added, where it found none. -/
 theorem slotAt?_withTableSlot {root : VSpaceRoot} {l i : Nat} {t : SeLe4n.ObjId}
-    (hN : root.slotAt? l i = none) (l' i' : Nat) :
+    (hN : root.slotAt? l i = none) (hlw : l < 2 ^ 64) (hiw : i < 2 ^ 64) (l' i' : Nat) :
     (root.withTableSlot l i t).slotAt? l' i' =
-      if l' = l ∧ i' = i then some ⟨l, i, t⟩ else root.slotAt? l' i' := by
+      if l' = l ∧ i' = i then some (PageTableSlot.ofNat l i t) else root.slotAt? l' i' := by
   unfold VSpaceRoot.slotAt? VSpaceRoot.withTableSlot at *
   simp only [List.find?_append]
   by_cases hE : l' = l ∧ i' = i
   · obtain ⟨rfl, rfl⟩ := hE
-    rw [hN]; simp
+    rw [hN]; simp [hlw, hiw]
   · rw [if_neg hE]
     cases root.tables.find? (fun s => s.level == l' && s.index == i') with
     | some _ => rfl
     | none =>
       simp only [Option.none_or, List.find?_cons, List.find?_nil]
-      have : (l == l' && i == i') = false := by
-        simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]
+      have : ((PageTableSlot.ofNat l i t).level == l' &&
+          (PageTableSlot.ofNat l i t).index == i') = false := by
+        simp only [PageTableSlot.level_ofNat _ _ hlw, PageTableSlot.index_ofNat _ _ hiw,
+          Bool.and_eq_false_iff, beq_eq_false_iff_ne]
         omega
       simp [this]
 
@@ -601,7 +603,8 @@ theorem pageTableMap_objects {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAd
     obtain ⟨hpm, hpl, hpi⟩ := slotAt?_some hp
     have hp' : (root.withTableSlot level (PageTableSlot.indexOf level vaddr) tableId).slotAt?
         (level - 1) (PageTableSlot.indexOf level vaddr >>> 9) = some p := by
-      rw [slotAt?_withTableSlot hMiss, if_neg (by omega)]; exact hp
+      rw [slotAt?_withTableSlot hMiss (by omega) (PageTableSlot.indexOf_lt _ _), if_neg (by omega)]
+      exact hp
     obtain ⟨hPres, hPT⟩ := parentSlot_of_slotAt? hR2 hp'
     obtain ⟨P0, hP0, hPI⟩ := hRefs rootId root p hR' hpm
     have hPNT : p.table ≠ tableId := by
@@ -622,27 +625,30 @@ theorem pageTableMap_objects {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAd
 tree.** -/
 theorem slotsTree_withTableSlot {root : VSpaceRoot} {l i : Nat} {t : SeLe4n.ObjId}
     (hT : root.slotsTree) (hMiss : root.slotAt? l i = none) (hl : 1 ≤ l ∧ l ≤ 3)
-    (hPar : 1 < l → ∃ p ∈ root.tables, p.level = l - 1 ∧ p.index = i >>> 9)
+    (hiw : i < 2 ^ 64) (hPar : 1 < l → ∃ p ∈ root.tables, p.level = l - 1 ∧ p.index = i >>> 9)
     (hTop : l = 1 → i < 512) :
     (root.withTableSlot l i t).slotsTree := by
   have hNot : ∀ s ∈ root.tables, ¬ (s.level = l ∧ s.index = i) := by
     rintro s hs ⟨rfl, rfl⟩
     rw [slotAt?_of_mem hT hs] at hMiss; cases hMiss
+  have hL : (PageTableSlot.ofNat l i t).level = l := PageTableSlot.level_ofNat _ _ (by omega)
+  have hI : (PageTableSlot.ofNat l i t).index = i := PageTableSlot.index_ofNat _ _ hiw
   simp only [VSpaceRoot.slotsTree, VSpaceRoot.withTableSlot, List.mem_append, List.mem_singleton]
   refine ⟨fun s₁ h₁ s₂ h₂ hl hi => ?_, fun s hs hl => ?_, fun s hs => ?_⟩
   · rcases h₁ with h₁ | rfl <;> rcases h₂ with h₂ | rfl
     · exact hT.1 s₁ h₁ s₂ h₂ hl hi
-    · exact absurd ⟨hl, hi⟩ (hNot s₁ h₁)
-    · exact absurd ⟨hl.symm, hi.symm⟩ (hNot s₂ h₂)
+    · exact absurd ⟨hl.trans hL, hi.trans hI⟩ (hNot s₁ h₁)
+    · exact absurd ⟨hl.symm.trans hL, hi.symm.trans hI⟩ (hNot s₂ h₂)
     · rfl
   · rcases hs with hs | rfl
     · obtain ⟨p, hp, h1, h2⟩ := hT.2.1 s hs hl
       exact ⟨p, .inl hp, h1, h2⟩
-    · obtain ⟨p, hp, h1, h2⟩ := hPar hl
-      exact ⟨p, .inl hp, h1, h2⟩
+    · rw [hL] at hl
+      obtain ⟨p, hp, h1, h2⟩ := hPar hl
+      exact ⟨p, .inl hp, h1.trans (by rw [hL]), h2.trans (by rw [hI])⟩
   · rcases hs with hs | rfl
     · exact hT.2.2 s hs
-    · exact ⟨hl.1, hl.2, hTop⟩
+    · rw [hL, hI]; exact ⟨hl.1, hl.2, hTop⟩
 
 /-- **Below a missing slot no slot sits**, in a tree. -/
 theorem slotAt?_below_missing {root : VSpaceRoot} {l i : Nat} (hT : root.slotsTree)
@@ -662,7 +668,8 @@ theorem slotAt?_below_missing {root : VSpaceRoot} {l i : Nat} (hT : root.slotsTr
 /-- The words of the slot added, and of every other, over a root with one slot
 added where the walk was missing. -/
 theorem slotEntryWords_withTableSlot {st : SystemState} {root : VSpaceRoot} {l i : Nat}
-    {t : SeLe4n.ObjId} (hMiss : root.slotAt? l i = none) (l' i' : Nat) :
+    {t : SeLe4n.ObjId} (hMiss : root.slotAt? l i = none) (hlw : l < 2 ^ 64) (hiw : i < 2 ^ 64)
+    (l' i' : Nat) :
     slotEntryWords st (root.withTableSlot l i t) l' i' =
       if l' = l ∧ i' = i then
         (match (st.getPageTable? t).map (·.base) with
@@ -670,9 +677,9 @@ theorem slotEntryWords_withTableSlot {st : SystemState} {root : VSpaceRoot} {l i
          | none => (0, 0))
       else slotEntryWords st root l' i' := by
   unfold slotEntryWords
-  rw [slotAt?_withTableSlot hMiss]
+  rw [slotAt?_withTableSlot hMiss hlw hiw]
   by_cases hE : l' = l ∧ i' = i
-  · rw [if_pos hE, if_pos hE]
+  · rw [if_pos hE, if_pos hE]; rfl
   · rw [if_neg hE, if_neg hE]
 
 /-- A level-1 index of a canonical address is a top-level entry's. -/
@@ -721,7 +728,9 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
   have hLvB : 1 ≤ level ∧ level ≤ 3 := by omega
   have hIdx1 : level = 1 → PageTableSlot.indexOf level vaddr < 512 := by
     rintro rfl; exact indexOf_one_lt hCan
-  generalize PageTableSlot.indexOf level vaddr = idx at hCase hT' hMiss hIdx1
+  have hIdxW := PageTableSlot.indexOf_lt level vaddr
+  have hLvW : level < 2 ^ 64 := by omega
+  generalize PageTableSlot.indexOf level vaddr = idx at hCase hT' hMiss hIdx1 hIdxW
   have hNamed : ∀ s ∈ root.tables, s.table ≠ tableId := fun s hs => hRefs.not_named hT hClear hR hs
   have hKind : ∀ (r : SeLe4n.ObjId) (R : VSpaceRoot) (s : PageTableSlot),
       st.objects[r]? = some (.vspaceRoot R) → s ∈ R.tables →
@@ -736,13 +745,13 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
       slotEntryWords st₀ (root.withTableSlot level idx tableId) level idx =
         (tableDescriptorValue table.base, tableEntryObjectWord tableId) := by
     intro st₀ h₀
-    rw [slotEntryWords_withTableSlot hMiss, if_pos ⟨rfl, rfl⟩, h₀]; rfl
+    rw [slotEntryWords_withTableSlot hMiss hLvW hIdxW, if_pos ⟨rfl, rfl⟩, h₀]; rfl
   have hGT : st.getPageTable? tableId = some table :=
     (SystemState.getPageTable?_eq_some_iff _ _ _).2 hT
   have hBelowW : level < 3 → ∀ j, j < 512 →
       slotEntryWords st (root.withTableSlot level idx tableId) (level + 1) (idx * 512 + j) = (0, 0) := by
     intro hl3 j hj
-    rw [slotEntryWords_withTableSlot hMiss, if_neg (by omega)]
+    rw [slotEntryWords_withTableSlot hMiss hLvW hIdxW, if_neg (by omega)]
     unfold slotEntryWords
     rw [slotAt?_below_missing hTree hMiss hLvB.1 hj]
   have hPar : 1 < level → ∃ p ∈ root.tables, p.level = level - 1 ∧ p.index = idx >>> 9 := by
@@ -750,9 +759,9 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
     rcases hCase with ⟨hL1, -⟩ | ⟨-, p, hpm, hpl, hpi, -⟩
     · omega
     · exact ⟨p, hpm, hpl, hpi⟩
-  have hTree' := slotsTree_withTableSlot (t := tableId) hTree hMiss hLvB hPar hIdx1
+  have hTree' := slotsTree_withTableSlot (t := tableId) hTree hMiss hLvB hIdxW hPar hIdx1
   have hMemNew : ∀ s ∈ (root.withTableSlot level idx tableId).tables,
-      s ∈ root.tables ∨ s = ⟨level, idx, tableId⟩ := by
+      s ∈ root.tables ∨ s = PageTableSlot.ofNat level idx tableId := by
     intro s hs
     simpa [VSpaceRoot.withTableSlot] using hs
   rcases hCase with ⟨hL1, hRt, hOther⟩ | ⟨hL2, p, hpm, hpl, hpi, hp, hPNT, hPNR, P0, hP0, hP', hRt, hOther⟩
@@ -790,7 +799,7 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
           · subst hj'
             rw [hNewW st hGT]
             exact TableEntries.writeEntry_entryIs_self _ _ _ _
-          · rw [slotEntryWords_withTableSlot hMiss, if_neg (by omega)]
+          · rw [slotEntryWords_withTableSlot hMiss hLvW hIdxW, if_neg (by omega)]
             rw [topEntries_withTopEntry]
             rw [TableEntries.entryIs_writeEntry_ne _ _ _ _ _ (by omega)]
             exact hTop j hj
@@ -798,9 +807,11 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
           rcases hMemNew s hs with hs | rfl
           · obtain ⟨hn1, hn2, -⟩ := hKind rootId root s hR hs
             rw [hOther _ hn2 hn1] at ht
-            rw [slotEntryWords_withTableSlot hMiss, if_neg (by have := (hTree.2.2 s hs).1; omega)]
+            rw [slotEntryWords_withTableSlot hMiss hLvW hIdxW, if_neg (by have := (hTree.2.2 s hs).1; omega)]
             exact hTabs s hs hl t ht j hj
-          · rw [hT'] at ht; cases ht
+          · simp only [PageTableSlot.table_ofNat, PageTableSlot.level_ofNat _ _ hLvW,
+              PageTableSlot.index_ofNat _ _ hIdxW] at ht hl ⊢
+            rw [hT'] at ht; cases ht
             rw [hBelowW hl j hj]
             exact hZero j
       · have hrT : r ≠ tableId := by intro e; rw [e, hT'] at hr; cases hr
@@ -842,7 +853,7 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
       · rw [hr1] at hr
         rw [hRt] at hr; cases hr
         refine ⟨hTree', fun j hj => ?_, fun s hs hl t ht j hj => ?_⟩
-        · rw [hW, slotEntryWords_withTableSlot hMiss, if_neg (by omega)]
+        · rw [hW, slotEntryWords_withTableSlot hMiss hLvW hIdxW, if_neg (by omega)]
           exact hTop j hj
         · rw [hW]
           rcases hMemNew s hs with hs | rfl
@@ -857,7 +868,7 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
               · subst hj'
                 rw [shiftRight9_mul_add, hNewW st hGT, entries_withEntry, entryIs_mod]
                 exact TableEntries.writeEntry_entryIs_self _ _ _ _
-              · rw [slotEntryWords_withTableSlot hMiss, if_neg (by
+              · rw [slotEntryWords_withTableSlot hMiss hLvW hIdxW, if_neg (by
                   rintro ⟨-, hh⟩
                   have := shiftRight9_mul_add idx
                   omega)]
@@ -866,14 +877,16 @@ theorem pageTableMap_preserves_tableLinkEntriesAgree {tableId rootId : SeLe4n.Ob
                 have := hTabs s hpm (by omega) P0 hP0 j hj
                 rwa [hlv, hpi] at this
             · rw [hOther _ hn2 hn1 hsp] at ht
-              rw [slotEntryWords_withTableSlot hMiss, if_neg (by
+              rw [slotEntryWords_withTableSlot hMiss hLvW hIdxW, if_neg (by
                 rintro ⟨hl1, hi1⟩
                 apply hsp
                 have hEq : s = p := hTree.1 s hs p hpm (by omega) (by
                   rw [hpi, ← hi1, mul_add_shiftRight9 _ _ hj])
                 rw [hEq])]
               exact hTabs s hs hl t ht j hj
-          · rw [hT'] at ht; cases ht
+          · simp only [PageTableSlot.table_ofNat, PageTableSlot.level_ofNat _ _ hLvW,
+              PageTableSlot.index_ofNat _ _ hIdxW] at ht hl ⊢
+            rw [hT'] at ht; cases ht
             rw [hBelowW hl j hj]
             exact hZero j
       · have hrT : r ≠ tableId := by intro e; rw [e, hT'] at hr; cases hr
@@ -926,7 +939,7 @@ theorem leafEntriesAgree_install {st st' : SystemState} {tableId rootId : SeLe4n
     (hCov : mappingsCovered st) (hLeaf : leafEntriesAgree st)
     (hR : st.objects[rootId]? = some (.vspaceRoot root))
     (hZero : ∀ j, table.entries.entryIs j 0 0) (hMiss : root.slotAt? l idx = none)
-    (hIdx : l = 3 → idx < 2 ^ 43)
+    (hIdx : l = 3 → idx < 2 ^ 43) (hlw : l < 2 ^ 64) (hiw : idx < 2 ^ 64)
     (hRt : st'.objects[rootId]? = some (.vspaceRoot R0))
     (hR0 : R0.tables = (root.withTableSlot l idx tableId).tables)
     (hRB : R0.tableBase = root.tableBase) (hRM : R0.mappings = root.mappings)
@@ -952,7 +965,9 @@ theorem leafEntriesAgree_install {st st' : SystemState} {tableId rootId : SeLe4n
         mappingEpochWord_congr (r := root) (by rw [hRM]) (by rw [hRE])]
       rw [hKeep rid root s hR hs hl] at ht
       exact hL s hs hl t ht j hj
-    · rw [hT'] at ht; cases ht
+    · simp only [PageTableSlot.table_ofNat, PageTableSlot.level_ofNat _ _ hlw,
+        PageTableSlot.index_ofNat _ _ hiw] at ht hl ⊢
+      rw [hT'] at ht; cases ht
       rw [hTE]
       have hNone : R0.mappings[leafPageVAddr (idx * 512 + j)]? = none := by
         cases hm : R0.mappings[leafPageVAddr (idx * 512 + j)]? with
@@ -995,12 +1010,14 @@ theorem pageTableMap_preserves_leafEntriesAgree {tableId rootId : SeLe4n.ObjId}
   have hIdx : level = 3 → PageTableSlot.indexOf level vaddr < 2 ^ 43 := by
     intro h3; subst h3; exact indexOf_three_lt vaddr
   rcases hCase with ⟨-, hRt, hOther⟩ | ⟨-, p, hpm, hpl, -, -, -, -, P0, -, hP', hRt, hOther⟩
-  · refine leafEntriesAgree_install hCov hLeaf hR hZero hMiss hIdx hRt
+  · refine leafEntriesAgree_install hCov hLeaf hR hZero hMiss hIdx (by omega)
+      (PageTableSlot.indexOf_lt _ _) hRt
       (by rw [tables_withTopEntry]) (by cases root; rfl) (by cases root; rfl) (by cases root; rfl) hT' hTE (fun x X hx hX => ?_) (fun x X s hx hs _ => ?_)
     · have hxT : x ≠ tableId := fun e => by rw [e, hT'] at hX; cases hX
       rw [← hOther x hx hxT]; exact hX
     · exact hOther _ (hNamed x X s hx hs).2 (hNamed x X s hx hs).1
-  · refine leafEntriesAgree_install hCov hLeaf hR hZero hMiss hIdx hRt rfl rfl rfl rfl hT' hTE
+  · refine leafEntriesAgree_install hCov hLeaf hR hZero hMiss hIdx (by omega)
+      (PageTableSlot.indexOf_lt _ _) hRt rfl rfl rfl rfl hT' hTE
       (fun x X hx hX => ?_) (fun x X s hx hs hl => ?_)
     · have hxT : x ≠ tableId := fun e => by rw [e, hT'] at hX; cases hX
       have hxP : x ≠ p.table := fun e => by rw [e, hP'] at hX; cases hX
@@ -1428,7 +1445,7 @@ theorem pageTableUnmap_preserves_tableLinkEntriesAgree {tableId : SeLe4n.ObjId}
         · rw [hW, topEntries_withTopEntry, slotEntryWords_withTopEntry]
           by_cases hj' : j = inst.index
           · have hz := slotEntryWords_withoutSubtree_removed (st := st) hTree hInstMem (.inl rfl)
-            simp only [PageTableInstall.slotFor] at hz
+            simp only [PageTableInstall.level_slotFor, PageTableInstall.index_slotFor] at hz
             rw [hLv] at hz
             rw [hj', hz]
             exact TableEntries.writeEntry_entryIs_self _ _ _ _
@@ -1497,7 +1514,7 @@ theorem pageTableUnmap_preserves_tableLinkEntriesAgree {tableId : SeLe4n.ObjId}
             have hlv : s.level + 1 = inst.level := by omega
             by_cases hj' : j = inst.index % 512
             · have hz := slotEntryWords_withoutSubtree_removed (st := st) hTree hInstMem (.inl rfl)
-              simp only [PageTableInstall.slotFor] at hz
+              simp only [PageTableInstall.level_slotFor, PageTableInstall.index_slotFor] at hz
               rw [hlv, hpi, hj', shiftRight9_mul_add, hz, entryIs_mod]
               exact TableEntries.writeEntry_entryIs_self _ _ _ _
             · rw [slotEntryWords_child_kept hTree hInstMem hs hj (fun hc => by
@@ -1798,6 +1815,7 @@ theorem tableLinkEntriesAgree_writeSlotEntry_leaf {rootId : SeLe4n.ObjId} {index
     rw [hIn] at hIn'
     injection hIn' with h1
     injection h1 with _ h2 _
+    have h2' : sl.level = s.level := congrArg UInt64.toNat h2
     omega
   have hRoot : ∀ (x : SeLe4n.ObjId) (r : VSpaceRoot),
       st'.objects[x]? = some (KernelObject.vspaceRoot r) →

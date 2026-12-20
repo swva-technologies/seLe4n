@@ -390,6 +390,48 @@ theorem setWordAtU_bytes (t : TableEntries) (base : USize) (x : UInt64)
   simp only [TableEntries.mk.injEq]
   rw [← this]; rfl
 
+
+/-! ## Entries addressed by a word index
+
+The kernel computes a walk's index as a machine word (a shift of the address's
+word), so it reads and writes an entry at a word index: the offset is the
+index's nine low bits times sixteen, computed in the word and then the
+machine's size (`word_entryBase`).  Each is its `Nat` form at the word's
+value. -/
+
+theorem word_entryBase (j : UInt64) : (j % 512 * 16).toUSize.toNat = 16 * (j.toNat % 512) := by
+  have h1 : (j % 512 * 16).toNat = 16 * (j.toNat % 512) := by
+    rw [UInt64.toNat_mul, UInt64.toNat_mod]; simp; omega
+  rw [UInt64.toNat_toUSize, h1]
+  rcases System.Platform.numBits_eq with h | h <;> rw [h] <;> omega
+
+/-- Entry `j`'s descriptor word, `j` a word. -/
+@[inline] def descriptorWordW (t : TableEntries) (j : UInt64) : UInt64 :=
+  t.wordAtU (j % 512 * 16).toUSize
+
+/-- Entry `j`'s second word, `j` a word. -/
+@[inline] def secondWordW (t : TableEntries) (j : UInt64) : UInt64 :=
+  t.wordAtU ((j % 512 * 16).toUSize + 8)
+
+/-- Entry `j` written with the words `d` and `e`, `j` a word. -/
+@[inline] def writeEntryW (t : TableEntries) (j : UInt64) (d e : UInt64) : TableEntries :=
+  let off := (j % 512 * 16).toUSize
+  (t.setWordAtU off d).setWordAtU (off + 8) e
+
+theorem writeEntryW_eq (t : TableEntries) (j : UInt64) (d e : UInt64) :
+    t.writeEntryW j d e = t.writeEntry j.toNat d e := by
+  have h := word_entryBase j
+  have h8 : ((j % 512 * 16).toUSize + 8).toNat = 16 * (j.toNat % 512) + 8 := by
+    rw [usize_add_toNat 8 (by omega) (by omega), h]
+  cases hw : t.writeEntryW j d e with
+  | mk bw hbw =>
+  unfold writeEntry
+  have := congrArg TableEntries.bytes hw
+  simp only [writeEntryW] at this
+  rw [setWordAtU_bytes _ _ _ (by omega), setWordAtU_bytes _ _ _ (by omega), h8, h] at this
+  simp only [TableEntries.mk.injEq]
+  rw [← this]; rfl
+
 end TableEntries
 
 end SeLe4n.Model

@@ -35,10 +35,13 @@ theorem rootServerVSpace_walkComplete (r : RootServerReservation) (vs : VSpaceRo
   rw [walkComplete_iff]
   intro l hl
   simp only [VSpaceRoot.translationLevels, List.mem_cons, List.not_mem_nil, or_false] at hl
-  refine ⟨rootServerTableSlot r l, ?_, rfl, rfl⟩
-  simp only [rootServerVSpace, VSpaceRoot.tables_withEpochs, VSpaceRoot.tables_withMappings,
-    rootServerTableLinks, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
-  rcases hl with rfl | rfl | rfl <;> simp
+  refine ⟨rootServerTableSlot r l, ?_, ?_, ?_⟩
+  · simp only [rootServerVSpace, VSpaceRoot.tables_withEpochs, VSpaceRoot.tables_withMappings,
+      rootServerTableLinks, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
+    rcases hl with rfl | rfl | rfl <;> simp
+  · rcases hl with rfl | rfl | rfl <;> rfl
+  · simp only [rootServerTableSlot,
+      PageTableSlot.index_ofNat _ _ (PageTableSlot.indexOf_lt _ _)]
 
 /-- What the stage stores, when it runs: its objects over the state's. -/
 theorem installRootServer_objects_when_run (config : PlatformConfig) (ist : IntermediateState) :

@@ -1004,8 +1004,8 @@ private def outcomeLine (tag : String)
 the walk to address 0, but no leaf table there. -/
 private def noLeafTableRoot : VSpaceRoot :=
   { asid := SeLe4n.ASID.ofNat 1, tableBaseWord := (SeLe4n.PAddr.ofNat 0x1000).word, tableBased := true,
-    tables := [{ level := 1, index := 0, table := SeLe4n.ObjId.ofNat 1 },
-               { level := 2, index := 0, table := SeLe4n.ObjId.ofNat 2 }] }
+    tables := [{ levelWord := 1, indexWord := 0, table := SeLe4n.ObjId.ofNat 1 },
+               { levelWord := 2, indexWord := 0, table := SeLe4n.ObjId.ofNat 2 }] }
 
 /-- The trace, computed from the live dispatch decisions — every line an
 observable of the §4-§7 scenarios plus the error carriage and the version

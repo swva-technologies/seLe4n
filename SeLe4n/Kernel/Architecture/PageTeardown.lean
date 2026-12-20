@@ -71,7 +71,7 @@ and another capability to the frame may map it there — deleting the stale
 capability then removed a mapping it never made.  The same held inside one
 address space after an unmap through the address-space capability.  A page read
 off an address space itself (`byEpoch = false`) is removed whatever made it. -/
-def mappedPageLive (st : SystemState) (p : MappedPage) : Bool :=
+noncomputable def mappedPageLive (st : SystemState) (p : MappedPage) : Bool :=
   match Architecture.resolveAsidRoot st p.asid with
   | some (rootId, _) =>
     Architecture.leafMapsTo st rootId p.vaddr p.paddr &&
@@ -486,7 +486,7 @@ theorem mappedPageLive_unmapPage {st : SystemState} {p : MappedPage}
 /-- WS-ZA ZA5.3: **the teardown, as a step that cannot fail**: each listed page
 still live is unmapped (`unmapPageState`), in order; the compiled
 `unmapLivePages` (`unmapLivePages_eq_impl`). -/
-def unmapLivePagesState (executingCore : Concurrency.CoreId) :
+noncomputable def unmapLivePagesState (executingCore : Concurrency.CoreId) :
     List MappedPage → SystemState → SystemState
   | [], st => st
   | p :: rest, st =>
@@ -508,7 +508,7 @@ theorem unmapLivePages_eq_ok_state (ec : Concurrency.CoreId) :
     · exact unmapLivePages_eq_ok_state ec rest st
 
 /-- The teardown never refuses: compiled, it is `unmapLivePagesState`. -/
-@[inline] def unmapLivePagesImpl (executingCore : Concurrency.CoreId) (ps : List MappedPage) :
+@[inline] noncomputable def unmapLivePagesImpl (executingCore : Concurrency.CoreId) (ps : List MappedPage) :
     Kernel Unit :=
   fun st => .ok ((), unmapLivePagesState executingCore ps st)
 

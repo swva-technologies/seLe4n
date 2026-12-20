@@ -95,7 +95,7 @@ theorem unshareSpaceCell_eq (o : Option Capability) : unshareSpaceCell o = o := 
 /-- A page table's slot cell, rebuilt when shared so the table owns its list
 cell and its slot record (WS-ZA ZA5.4). -/
 @[inline] def unshareTableSlot (s : PageTableSlot) : PageTableSlot :=
-  { s with level := opaqueId s.level }
+  { s with levelWord := opaqueWord s.levelWord }
 
 /-- `KernelObject.unshare` as compiled.  Each record is rebuilt with one field
 passed through `opaqueId`, so a shared record is copied and an exclusive one

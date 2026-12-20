@@ -2874,24 +2874,21 @@ private def runRoundWindowWidthChecks : IO Unit := do
   -- would strand the first round's descriptors on every remote core, the model
   -- reporting quiescence with a translation still cached.
   --
-  -- The commit is the page teardown the finalising delete and revocation
-  -- share (`unmapLivePages`) over two live mappings: each removal is
-  -- a round.  Until `v0.36.9` this group retyped a live `.vspaceRoot` into a
+  -- The window spans two page teardowns, as two frame deletes run them
+  -- (`unmapPageState`, the compiled teardown of one live mapping): each
+  -- removal is a round.  Until `v0.36.9` this group retyped a live `.vspaceRoot` into a
   -- *different* `.vspaceRoot` (two ASIDs, two rounds); that in-place retype is
   -- retired (WS-ZA ZA5.4 part 14), and a VSpace root is made only by the carve.
   match twoPageState with
   | none => assertBool "the two-page setup maps both pages" false
   | some stPre =>
-  let pages : List SeLe4n.Model.MappedPage :=
-    [{ asid := asid5, vaddr := vaddrPage, paddr := SeLe4n.PAddr.ofNat 0x2000 },
-     { asid := asid5, vaddr := vaddrPage2, paddr := SeLe4n.PAddr.ofNat 0x4000 }]
   let op1 := encodePageInvalidation asid5 vaddrPage
   let op2 := encodePageInvalidation asid5 vaddrPage2
-  match SeLe4n.Kernel.unmapLivePages core0 pages stPre with
-  | .error _ => assertBool "the two-page teardown commits" false
-  | .ok ((), stPost) => do
+  let stPost := SeLe4n.Kernel.unmapPageState core0 asid5 vaddrPage2
+    (SeLe4n.Kernel.unmapPageState core0 asid5 vaddrPage stPre)
+  do
     let w := windowOf stPre stPost
-    assertBool "one commit opened two rounds, so its window is two generations wide"
+    assertBool "two teardowns opened two rounds, so the window is two generations wide"
       (w.2 == w.1 + 2)
     assertBool "both rounds' descriptors are queued on every remote core"
       ([core1, core2, core3].all fun c =>

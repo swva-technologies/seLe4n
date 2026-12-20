@@ -140,12 +140,56 @@ it.  A carved root's slots are the levels a mapping passes through, so a frame
 is mapped into a carved address space only where all three levels are present
 (`VSpaceRoot.walkComplete`). -/
 structure PageTableSlot where
-  level : Nat
-  index : Nat
+  /-- The slot's level, as a machine word (`PageTableSlot.level`). -/
+  levelWord : UInt64
+  /-- The slot's index, as a machine word (`PageTableSlot.index`). -/
+  indexWord : UInt64
   table : SeLe4n.ObjId
   deriving Repr, DecidableEq
 
 namespace PageTableSlot
+
+/-- The slot's level. -/
+@[inline] def level (s : PageTableSlot) : Nat := s.levelWord.toNat
+
+/-- The slot's index. -/
+@[inline] def index (s : PageTableSlot) : Nat := s.indexWord.toNat
+
+/-- The slot at `(level, index)` naming `table`, each number held as a machine
+word (taken modulo `2^64`, which no walk's level or index reaches). -/
+@[inline] def ofNat (level index : Nat) (table : SeLe4n.ObjId) : PageTableSlot :=
+  ⟨UInt64.ofNat level, UInt64.ofNat index, table⟩
+
+/-- Words compare as their values do. -/
+theorem toNat_beq (a b : UInt64) : (a.toNat == b.toNat) = (a == b) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, UInt64.toNat_inj]
+
+@[simp] theorem level_ofNat {level : Nat} (index : Nat) (table : SeLe4n.ObjId)
+    (h : level < 2 ^ 64) : (ofNat level index table).level = level :=
+  UInt64.toNat_ofNat_of_lt' h
+
+@[simp] theorem index_ofNat (level : Nat) {index : Nat} (table : SeLe4n.ObjId)
+    (h : index < 2 ^ 64) : (ofNat level index table).index = index :=
+  UInt64.toNat_ofNat_of_lt' h
+
+@[simp] theorem table_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
+    (ofNat level index table).table = table := rfl
+
+@[simp] theorem levelWord_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
+    (ofNat level index table).levelWord = UInt64.ofNat level := rfl
+
+@[simp] theorem indexWord_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
+    (ofNat level index table).indexWord = UInt64.ofNat index := rfl
+
+/-- Two slots are equal when their level, index and table are. -/
+theorem ext_iff' {a b : PageTableSlot} :
+    a = b ↔ a.level = b.level ∧ a.index = b.index ∧ a.table = b.table := by
+  constructor
+  · rintro rfl; exact ⟨rfl, rfl, rfl⟩
+  · rintro ⟨h1, h2, h3⟩
+    cases a; cases b
+    simp only [level, index, UInt64.toNat_inj] at h1 h2
+    subst h1 h2 h3; rfl
 
 /-- **The virtual-address shift that selects a level-ℓ table**: 39, 30 and 21 for
 levels 1, 2 and 3 — the bits above that level's 9-bit index field in a 48-bit,
@@ -166,6 +210,19 @@ def indexOfImpl (level : Nat) (vaddr : SeLe4n.VAddr) : Nat :=
   simp only [indexOf, indexOfImpl, UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val,
     Nat.toUInt64_eq]
   rw [UInt64.toNat_ofNat_of_lt' (by omega : shift level < 2 ^ 64), Nat.mod_eq_of_lt hs]
+
+/-- The index of the level-ℓ table a virtual address passes through, as a
+machine word: the address's word shifted. -/
+@[inline] def indexOfW (level : Nat) (vaddr : SeLe4n.VAddr) : UInt64 :=
+  vaddr.word >>> (shift level).toUInt64
+
+theorem toNat_indexOfW (level : Nat) (vaddr : SeLe4n.VAddr) :
+    (indexOfW level vaddr).toNat = indexOf level vaddr := by
+  rw [indexOf_eq_impl]; rfl
+
+/-- A walk's index fits a machine word. -/
+theorem indexOf_lt (level : Nat) (vaddr : SeLe4n.VAddr) : indexOf level vaddr < 2 ^ 64 := by
+  rw [← toNat_indexOfW]; exact UInt64.toNat_lt _
 
 end PageTableSlot
 
@@ -390,33 +447,81 @@ theorem find?_bind_eq_slotTableIn {β : Type} (level index : Nat) (ts : List Pag
 /-- WS-ZA ZA5.4: **does the walk hold `table` at `(level, index)`**, read as a
 first-order loop — `tables.contains` of that slot without building it
 (`slotHeldIn_eq`). -/
-def slotHeldIn (level index : Nat) (table : SeLe4n.ObjId) : List PageTableSlot → Bool
+noncomputable def slotHeldIn (level index : Nat) (table : SeLe4n.ObjId) : List PageTableSlot → Bool
   | [] => false
   | s :: rest =>
     (s.level == level && s.index == index && s.table == table) || slotHeldIn level index table rest
 
-theorem slotHeldIn_eq (level index : Nat) (table : SeLe4n.ObjId) (ts : List PageTableSlot) :
-    slotHeldIn level index table ts = ts.contains { level := level, index := index, table := table } := by
+theorem slotHeldIn_eq (q : PageTableSlot) (ts : List PageTableSlot) :
+    slotHeldIn q.level q.index q.table ts = ts.contains q := by
   induction ts with
   | nil => rfl
   | cons s rest ih =>
     simp only [slotHeldIn, List.contains_cons, ih]
     congr 1
-    obtain ⟨l, i, t⟩ := s
     rw [Bool.eq_iff_iff]
-    simp only [Bool.and_eq_true, beq_iff_eq, PageTableSlot.mk.injEq]
+    simp only [Bool.and_eq_true, beq_iff_eq, PageTableSlot.ext_iff' (a := q)]
     constructor
     · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨h1.symm, h2.symm, h3.symm⟩
     · rintro ⟨h1, h2, h3⟩; exact ⟨⟨h1.symm, h2.symm⟩, h3.symm⟩
 
+/-! ### The slot loops on machine words
+
+A slot holds its level and index as machine words, so the kernel matches them
+as words: the walk's index is a shift of the address's word
+(`PageTableSlot.indexOfW`), and no index is a `Nat`.  Each loop is its `Nat`
+loop at the words' values. -/
+
+/-- `slotPresentIn` with the level and index as machine words. -/
+def slotPresentInW (level index : UInt64) : List PageTableSlot → Bool
+  | [] => false
+  | s :: rest => (s.levelWord == level && s.indexWord == index) || slotPresentInW level index rest
+
+theorem slotPresentInW_eq (level index : UInt64) (ts : List PageTableSlot) :
+    slotPresentInW level index ts = slotPresentIn level.toNat index.toNat ts := by
+  induction ts with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [slotPresentInW, slotPresentIn, ih, PageTableSlot.level, PageTableSlot.index,
+      PageTableSlot.toNat_beq]
+
+/-- `slotTableIn` with the level and index as machine words. -/
+def slotTableInW (level index : UInt64) : List PageTableSlot → SeLe4n.ObjId
+  | [] => ⟨0⟩
+  | s :: rest => if s.levelWord == level && s.indexWord == index then s.table
+      else slotTableInW level index rest
+
+theorem slotTableInW_eq (level index : UInt64) (ts : List PageTableSlot) :
+    slotTableInW level index ts = slotTableIn level.toNat index.toNat ts := by
+  induction ts with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [slotTableInW, slotTableIn, ih, PageTableSlot.level, PageTableSlot.index,
+      PageTableSlot.toNat_beq]
+
+/-- `slotHeldIn` with the level and index as machine words. -/
+def slotHeldInW (level index : UInt64) (table : SeLe4n.ObjId) : List PageTableSlot → Bool
+  | [] => false
+  | s :: rest =>
+    (s.levelWord == level && s.indexWord == index && s.table == table) ||
+      slotHeldInW level index table rest
+
+theorem slotHeldInW_eq (level index : UInt64) (table : SeLe4n.ObjId) (ts : List PageTableSlot) :
+    slotHeldInW level index table ts = slotHeldIn level.toNat index.toNat table ts := by
+  induction ts with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [slotHeldInW, slotHeldIn, ih, PageTableSlot.level, PageTableSlot.index,
+      PageTableSlot.toNat_beq]
+
 /-- WS-ZA ZA5.4: `walkComplete` unrolled over the three levels, each a
 first-order loop (`walkComplete_eq_unrolled`). -/
-def walkCompleteUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
+noncomputable def walkCompleteUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
   slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables &&
   slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables &&
   slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables
 
-@[csimp] theorem walkComplete_eq_unrolled : @walkComplete = @walkCompleteUnrolled := by
+theorem walkComplete_eq_unrolled : @walkComplete = @walkCompleteUnrolled := by
   funext root vaddr
   simp [walkComplete, walkCompleteUnrolled, translationLevels, slotAt?, slotPresentIn_eq,
     Bool.and_assoc]
@@ -424,28 +529,65 @@ def walkCompleteUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
 /-- WS-ZA ZA5.4: `translationReady` over the unrolled walk, so the map check
 compiled before `walkComplete_eq_unrolled` does not keep the closure form
 (`translationReady_eq_unrolled`). -/
-def translationReadyUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
+noncomputable def translationReadyUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
   root.tableBase.isSome && walkCompleteUnrolled root vaddr
 
-@[csimp] theorem translationReady_eq_unrolled : @translationReady = @translationReadyUnrolled := by
+theorem translationReady_eq_unrolled : @translationReady = @translationReadyUnrolled := by
   funext root vaddr
   rw [translationReady, translationReadyUnrolled, walkComplete_eq_unrolled]
 
 /-- WS-ZA ZA5.4: `missingLevel?` unrolled over the three levels; each `some` is a
 constant (`missingLevel?_eq_unrolled`). -/
-def missingLevelUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
+noncomputable def missingLevelUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
   if !slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables then some 1
   else if !slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables then some 2
   else if !slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables then some 3
   else none
 
-@[csimp] theorem missingLevel?_eq_unrolled : @missingLevel? = @missingLevelUnrolled := by
+theorem missingLevel?_eq_unrolled : @missingLevel? = @missingLevelUnrolled := by
   funext root vaddr
   simp only [missingLevel?, missingLevelUnrolled, translationLevels, slotAt?, slotPresentIn_eq]
   cases h1 : (root.tables.find? fun s => s.level == 1 && s.index == PageTableSlot.indexOf 1 vaddr) <;>
     cases h2 : (root.tables.find? fun s => s.level == 2 && s.index == PageTableSlot.indexOf 2 vaddr) <;>
     cases h3 : (root.tables.find? fun s => s.level == 3 && s.index == PageTableSlot.indexOf 3 vaddr) <;>
     simp [List.find?, h1, h2, h3]
+
+/-- The unrolled walk on machine words: each level's index a shift of the
+address's word, each slot matched as words (`walkComplete_eq_words`). -/
+def walkCompleteW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
+  slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables &&
+  slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables &&
+  slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables
+
+theorem walkCompleteW_eq (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    walkCompleteW root vaddr = walkCompleteUnrolled root vaddr := by
+  simp only [walkCompleteW, walkCompleteUnrolled, slotPresentInW_eq, PageTableSlot.toNat_indexOfW]
+  rfl
+
+@[csimp] theorem walkComplete_eq_words : @walkComplete = @walkCompleteW := by
+  funext root vaddr; rw [walkCompleteW_eq, walkComplete_eq_unrolled]
+
+/-- `translationReady` on the walk's words (`translationReady_eq_words`). -/
+def translationReadyW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
+  root.tableBase.isSome && walkCompleteW root vaddr
+
+@[csimp] theorem translationReady_eq_words : @translationReady = @translationReadyW := by
+  funext root vaddr
+  rw [translationReady, translationReadyW, walkComplete_eq_words]
+
+/-- `missingLevel?` on the walk's words; each `some` is a constant
+(`missingLevel?_eq_words`). -/
+def missingLevelW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
+  if !slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables then some 1
+  else if !slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables then some 2
+  else if !slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables then some 3
+  else none
+
+@[csimp] theorem missingLevel?_eq_words : @missingLevel? = @missingLevelW := by
+  funext root vaddr
+  rw [missingLevel?_eq_unrolled]
+  simp only [missingLevelW, missingLevelUnrolled, slotPresentInW_eq, PageTableSlot.toNat_indexOfW]
+  rfl
 
 /-- WS-SX SX53.3 part 3.6: **the bits the walk to `vaddr` leaves undecoded**,
 seL4's `lookupPTSlot`'s `ptBitsLeft` on AArch64 (4 KiB granule, four levels):
@@ -815,9 +957,28 @@ space, the level and the index of the slot that names it.  The other half of
 `.pageTableUnmap`, so a table is installed in at most one slot at a time. -/
 structure PageTableInstall where
   root : SeLe4n.ObjId
-  level : Nat
-  index : Nat
+  /-- The slot's level, as a machine word (`PageTableInstall.level`). -/
+  levelWord : UInt64
+  /-- The slot's index, as a machine word (`PageTableInstall.index`). -/
+  indexWord : UInt64
   deriving Repr, DecidableEq
+
+namespace PageTableInstall
+
+/-- The level of the slot that names the table. -/
+@[inline] def level (inst : PageTableInstall) : Nat := inst.levelWord.toNat
+
+/-- The index of the slot that names the table. -/
+@[inline] def index (inst : PageTableInstall) : Nat := inst.indexWord.toNat
+
+/-- The install at `(root, level, index)`, each number held as a machine word. -/
+@[inline] def ofNat (root : SeLe4n.ObjId) (level index : Nat) : PageTableInstall :=
+  ⟨root, UInt64.ofNat level, UInt64.ofNat index⟩
+
+@[simp] theorem root_ofNat (root : SeLe4n.ObjId) (level index : Nat) :
+    (ofNat root level index).root = root := rfl
+
+end PageTableInstall
 
 /-- **WS-BP BP7.1 (`v0.36.12`): an intermediate translation table** — seL4's
 `seL4_ARM_PageTable`.
@@ -840,8 +1001,8 @@ structure PageTableObject where
       only while it is. -/
   installed : Bool := false
   installRoot : SeLe4n.ObjId := ⟨0⟩
-  installLevel : Nat := 0
-  installIndex : Nat := 0
+  installLevel : UInt64 := 0
+  installIndex : UInt64 := 0
   /-- WS-ZA ZA5.4: the cell the table's slot takes in the root that holds it,
       kept here while it is installed nowhere (`TableSlotCell`).  A new
       table's cell is part of the table's own memory: a retype carves it with

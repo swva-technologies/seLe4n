@@ -61,6 +61,15 @@ open SeLe4n.Model
 def tableEntryAddress (base : SeLe4n.PAddr) (index : Nat) : SeLe4n.PAddr :=
   SeLe4n.PAddr.ofWord (base.word + (index.toUInt64 % 512) * 8)
 
+/-- `tableEntryAddress` with the index a word. -/
+@[inline] def tableEntryAddressW (base : SeLe4n.PAddr) (index : UInt64) : SeLe4n.PAddr :=
+  SeLe4n.PAddr.ofWord (base.word + (index % 512) * 8)
+
+theorem tableEntryAddressW_eq (base : SeLe4n.PAddr) (index : UInt64) :
+    tableEntryAddressW base index = tableEntryAddress base index.toNat := by
+  unfold tableEntryAddressW tableEntryAddress
+  simp
+
 /-- **The table page at `(level, index)` of `root`** — level `0` is the root's
 own page, a deeper level the page of the table its slot holds. -/
 noncomputable def tablePageAt? (st : SystemState) (root : VSpaceRoot) (level index : Nat) :

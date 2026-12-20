@@ -701,21 +701,22 @@ noncomputable def pageTableMapPerformAt (tableId rootId : SeLe4n.ObjId) (vaddr :
     (Architecture.recordPhysicalWrites st2 (rootSlotLedger st2 rootId level index))
 
 /-- WS-ZA ZA5.4: a slot record written over a spare one `s`: out of line, with
-its level read back through `s` so that `s` stays live and is the cell written
-(as `mappingValueOver`).  Equal to the slot (`slotOver_eq`). -/
+its table read back through `s` so that `s` is owned and is the cell written
+(as `mappingValueOver`; its level and index are words, which a read does not
+keep).  Equal to the slot (`slotOver_eq`). -/
 @[noinline] def slotOver (s : PageTableSlot) (level index : Nat) (table : SeLe4n.ObjId) :
     PageTableSlot :=
-  ⟨if s.level = level then s.level else level, index, table⟩
+  ⟨UInt64.ofNat level, UInt64.ofNat index, if s.table = table then s.table else table⟩
 
 theorem slotOver_eq (s : PageTableSlot) (level index : Nat) (table : SeLe4n.ObjId) :
-    slotOver s level index table = ⟨level, index, table⟩ := by
+    slotOver s level index table = PageTableSlot.ofNat level index table := by
   unfold slotOver
-  split <;> simp_all
+  split <;> simp_all [PageTableSlot.ofNat]
 
 /-- WS-ZA ZA5.4: a fresh slot cell, built out of line so that its literal is not
 merged with the arm that reuses a spare (as `mappingCellFresh`). -/
 @[noinline] def slotCellFresh (level index : Nat) (table : SeLe4n.ObjId) : List PageTableSlot :=
-  [⟨level, index, table⟩]
+  [PageTableSlot.ofNat level index table]
 
 /-- WS-ZA ZA5.4: the one-slot list a table install appends to its root, written
 over the table's spare cell `c` (its list cell and its slot record) when it has
@@ -728,7 +729,7 @@ one; with none it is built (`slotCellFresh`).  Equal to the fresh cell
   | [] => slotCellFresh level index table
 
 theorem slotCellOver_eq (c : List PageTableSlot) (level index : Nat) (table : SeLe4n.ObjId) :
-    slotCellOver c level index table = [⟨level, index, table⟩] := by
+    slotCellOver c level index table = [PageTableSlot.ofNat level index table] := by
   unfold slotCellOver
   split
   · rw [slotOver_eq]
@@ -1072,7 +1073,7 @@ def pageTableUnmapPerformCells (tableId : SeLe4n.ObjId) (st : SystemState) : Sys
       let index := table.installIndex
       let live := Architecture.pageTableInstallLive st tableId
       if live then
-        Architecture.writeSlotEntryState rootId level index 0 0
+        Architecture.writeSlotEntryStateW rootId level index 0 0
           (unmapTableAt rootId level index tableId (st.storePageTableWith tableId tableUninstalled))
       else (recordTablePageZero tableId st).storePageTableWith tableId tableUninstalled
     else st
@@ -1092,9 +1093,10 @@ def pageTableUnmapPerformCells (tableId : SeLe4n.ObjId) (st : SystemState) : Sys
       · cases hR : (st.storePageTableWith tableId tableUninstalled).getVSpaceRoot?
             table.installRoot with
         | none =>
-          simp only [unmapTableAt, hR]
+          simp only [unmapTableAt, hR, Architecture.writeSlotEntryStateW_eq]
           exact (Architecture.writeSlotEntryState_of_root_none hR).symm
         | some root =>
+          rw [Architecture.writeSlotEntryStateW_eq]
           exact congrArg (Architecture.writeSlotEntryState _ _ _ 0 0)
             (unmapTableAt_eq ⟨table.installRoot, table.installLevel, table.installIndex⟩
               tableId _ root hR).symm

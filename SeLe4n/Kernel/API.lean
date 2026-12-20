@@ -2457,7 +2457,7 @@ kernel-reserved object or one to any other kind is `seL4_IllegalOperation`
 `CanReceive` (`.read`; without it `seL4_IllegalOperation` too, "Insufficient
 access rights").  The type is checked before the right, seL4's order.  The
 resolution reads the state and changes nothing. -/
-def resolveBindNotificationCap (gate : SyscallGate) (st : SystemState) :
+noncomputable def resolveBindNotificationCap (gate : SyscallGate) (st : SystemState) :
     Except KernelError SeLe4n.ObjId :=
   match gate.lookupSlot st with
   | .error f => .error (.failedLookup false f)
@@ -3279,7 +3279,7 @@ naming no extra capability is `.truncatedMessage`; an empty slot, a capability
 to a kernel-reserved object, one naming no object or naming an object that is
 not an endpoint is `invalidCapability 1`, a capability without the right
 `.illegalAuthority`. -/
-def resolveServiceEndpoint (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc : Nat)
+noncomputable def resolveServiceEndpoint (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc : Nat)
     (st : SystemState) : Except KernelError (Capability × SeLe4n.ObjId) :=
   match callerExtraCapAddr? st tid xc 0 with
   | none => .error .truncatedMessage
@@ -3357,7 +3357,7 @@ theorem resolveServiceEndpointK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.T
 /-- **WS-SX SX6.7: a service-registry arm on its endpoint**: the endpoint
 resolved (`resolveServiceEndpoint`), then `k` on its capability and id; a
 refused resolution is the arm's refusal. -/
-@[inline] def serviceEndpointArm (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc : Nat)
+@[inline] noncomputable def serviceEndpointArm (sid : SyscallId) (tid : SeLe4n.ThreadId) (xc : Nat)
     (k : Capability → SeLe4n.ObjId → Kernel Unit) : Kernel Unit :=
   fun st =>
     match resolveServiceEndpoint sid tid xc st with
@@ -4042,7 +4042,7 @@ to seL4's fan-out limit), then the window (`untypedRetypeWindow`): every refusal
 before any write, then one carve per object, object `i` into slot
 `offset + i` at the `i`-th free id of the id range the untyped lies in — the
 kernel chooses every id, so the call is seL4's six words (WS-SX SX53.1, D87). -/
-def untypedRetypeFromCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+noncomputable def untypedRetypeFromCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (srcAddr : SeLe4n.CPtr) (root? : Option SeLe4n.CPtr)
     (args? : Except KernelError UntypedRetypeArgs) : Kernel Unit :=
   fun st =>
@@ -4082,7 +4082,7 @@ before the slots as seL4 reads them), then the two slots
 (`resolveIssuingSlotsAt`: the invoked interrupt-control capability's own slot
 and the slot the root names by the index and depth words, seL4's
 `lookupTargetSlot`), then `irqControlGet`. -/
-def irqControlGetFromCap (tid : SeLe4n.ThreadId) (srcAddr : SeLe4n.CPtr)
+noncomputable def irqControlGetFromCap (tid : SeLe4n.ThreadId) (srcAddr : SeLe4n.CPtr)
     (root? : Option SeLe4n.CPtr) (args? : Except KernelError IrqControlGetArgs) : Kernel Unit :=
   fun st =>
     match args? with
@@ -4126,7 +4126,7 @@ right as the page-table map resolves its root (a resolution failure renumbered
 to argument capability `0`, `asidPoolAssignRootCapNumber`), then the assign
 (`Architecture.asidPoolAssign`: seL4's checks and the root's store under the
 pool's first free ASID). -/
-def asidPoolAssignFromCap (tid : SeLe4n.ThreadId) (pool : SeLe4n.ObjId)
+noncomputable def asidPoolAssignFromCap (tid : SeLe4n.ThreadId) (pool : SeLe4n.ObjId)
     (root? : Option SeLe4n.CPtr) : Kernel Unit :=
   fun st =>
     match root? with
@@ -4186,7 +4186,7 @@ the untyped and the destination root, the caller's extra capabilities 0 and 1
 check), then the two slots (`resolveMakePoolSlots`), then the MakePool
 (`Architecture.asidControlMakePool`: seL4's checks in its order, the table's
 first free slot, and the writes). -/
-def asidControlMakePoolFromCap (tid : SeLe4n.ThreadId) (untyped? root? : Option SeLe4n.CPtr)
+noncomputable def asidControlMakePoolFromCap (tid : SeLe4n.ThreadId) (untyped? root? : Option SeLe4n.CPtr)
     (args? : Except KernelError AsidControlMakePoolArgs) : Kernel Unit :=
   fun st =>
     match args? with
@@ -5212,7 +5212,7 @@ which then writes nothing; on a store the checks admit, neither does
 (`vspaceMapOrRemapFromFrameCap_of_remapAdmitted`): the take-down writes the
 address's leaf entry invalid, so the map half finds it free.  A capability whose record
 has gone stale, or that records none, maps as a fresh mapping. -/
-def vspaceMapOrRemapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+noncomputable def vspaceMapOrRemapFromFrameCap (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (args : VSpaceMapArgs) : Kernel Unit :=
   fun st =>
     match resolveVSpaceMapFrame tid args st with
@@ -5337,7 +5337,7 @@ invoked capability names.  The capability-only dispatch passes
 `bindNotification`; the checked dispatch passes `bindNotificationChecked`, which
 refuses a cross-label bind `flowDenied` before any write — one resolution, two
 binds, so the two tiers cannot disagree about which notification is bound. -/
-@[inline] def tcbBindNotificationArm (bind : SeLe4n.ObjId → SeLe4n.ThreadId → Kernel Unit)
+@[inline] noncomputable def tcbBindNotificationArm (bind : SeLe4n.ObjId → SeLe4n.ThreadId → Kernel Unit)
     (tid : SeLe4n.ThreadId) (xc : Nat) (tcbObjId : SeLe4n.ObjId) : Kernel Unit :=
   fun st => match tcbBindNotificationArgsOf st tid xc with
   | .error e => .error e
@@ -5377,7 +5377,7 @@ for: `.cspaceDelete`, `.vspaceMap`,
 
 Returns `none` if the syscall ID is not a capability-only arm (i.e., it
 requires IPC/cross-domain handling). -/
-def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
+noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
     (cap : Capability) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) :
     Option (Kernel Unit) :=
   match decoded.syscallId with

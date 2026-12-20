@@ -2492,7 +2492,7 @@ refusal-carrying form through its continuation form
 /-- `dispatchWithCapChecked`'s configure arm, its arguments read from the
 register file `regs` through `layout` and then the overflow word `w`
 (`dispatchWithCapChecked_eq_configureBy`). -/
-@[inline] def dispatchConfigureBy (layout : SyscallRegisterLayout) (regs : RegisterFile)
+@[inline] noncomputable def dispatchConfigureBy (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w : UInt64) (tid : SeLe4n.ThreadId) (xc len : Nat) (cap : Capability) (st : SystemState) :
     Except KernelError (Unit × SystemState) :=
   match cap.target with
@@ -2682,7 +2682,7 @@ the classic order. -/
 register file `regs` through `layout` and then the overflow word `w`, its
 endpoint extra capability 0 of the `xc` the message names (WS-SX SX6.7,
 `dispatchWithCapChecked_eq_serviceRegisterBy`). -/
-@[inline] def dispatchServiceRegisterBy (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
+@[inline] noncomputable def dispatchServiceRegisterBy (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (w : UInt64) (cap : Capability)
     (st : SystemState) : Except KernelError (Unit × SystemState) :=
   match cap.target with
@@ -3470,7 +3470,7 @@ its rights are checked in the classic order. -/
 /-- `dispatchWithCapChecked`'s untyped-retype arm, its arguments read from the
 register file `regs` through `layout` and then the overflow words `w0` and `w1`
 (`dispatchWithCapChecked_eq_retypeBy`). -/
-@[inline] def dispatchRetypeBy (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+@[inline] noncomputable def dispatchRetypeBy (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w0 w1 : UInt64) (cap : Capability) (st : SystemState) :
     Except KernelError (Unit × SystemState) :=

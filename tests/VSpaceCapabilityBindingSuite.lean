@@ -1403,9 +1403,17 @@ ignored.  Spelled here and nowhere else, so the witness can show the difference.
 private def retiredRecordLive (st : SystemState) (slot : Nat) : Bool :=
   match SystemState.lookupSlotCap st { cnode := carveCn, slot := SeLe4n.Slot.ofNat slot } with
   | some cap =>
-    match capabilityMappedPage st cap with
-    | some p => mappedPageLive st { p with byEpoch := false }
-    | none => false
+    if cap.mapped then
+      match cap.target with
+      | .object frameId =>
+        match st.getFrame? frameId with
+        | some f =>
+          match Architecture.resolveAsidRoot st cap.mapAsid with
+          | some (rootId, _) => Architecture.leafMapsTo st rootId cap.mapVaddr f.base
+          | none => false
+        | none => false
+      | _ => false
+    else false
   | none => false
 
 -- ============================================================================

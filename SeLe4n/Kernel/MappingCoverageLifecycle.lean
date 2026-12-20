@@ -234,7 +234,7 @@ theorem finaliseDestroyedCapabilities_unnames (ec : Concurrency.CoreId)
   obtain ⟨R, hR, -, -, -, hT0, -⟩ := hS1 r R1 hR1
   have hs0 := hT0 s (hT1 s hs)
   obtain ⟨pt, hpt, hi⟩ := hT r R s hR hs0
-  have hSlot : (⟨r, s.level, s.index⟩ : PageTableInstall).slotFor x = s := by
+  have hSlot : (⟨r, s.levelWord, s.indexWord⟩ : PageTableInstall).slotFor x = s := by
     cases s; simp only [PageTableInstall.slotFor] at hEq ⊢; rw [hEq]
   have hpt' : st.getPageTable? x = some pt := by
     rw [SystemState.getPageTable?_eq_some_iff, ← hEq]; exact hpt

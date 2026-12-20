@@ -1392,7 +1392,7 @@ theorem decodeSchedContextConfigureArgsChecked_invariants
             refine ⟨?_, ?_, ?_, ?_⟩ <;> omega
 
 /-- Z5-C: Decode schedContextUnbind arguments. No message registers needed. -/
-def decodeSchedContextUnbindArgs (_decoded : SyscallDecodeResult)
+noncomputable def decodeSchedContextUnbindArgs (_decoded : SyscallDecodeResult)
     : Except KernelError SchedContextUnbindArgs :=
   pure {}
 
@@ -1427,7 +1427,7 @@ structure IrqControlGetArgs where
   deriving Repr, DecidableEq
 
 /-- WS-ZA ZA6.32: decode `irqControlGet` arguments (3 registers). -/
-def decodeIrqControlGetArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeIrqControlGetArgs (decoded : SyscallDecodeResult)
     : Except KernelError IrqControlGetArgs := do
   requireMessageLength decoded (truncationMinimum .irqControlGet)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -1448,7 +1448,7 @@ structure AsidControlMakePoolArgs where
   deriving Repr, DecidableEq
 
 /-- WS-SX SX53.2 part 6: decode `asidControlMakePool` arguments (2 registers). -/
-def decodeAsidControlMakePoolArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeAsidControlMakePoolArgs (decoded : SyscallDecodeResult)
     : Except KernelError AsidControlMakePoolArgs := do
   requireMessageLength decoded (truncationMinimum .asidControlMakePool)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -1641,12 +1641,12 @@ structure ResumeArgs where
   deriving Repr, DecidableEq
 
 /-- D1-B: Decode suspend arguments. No message registers needed. -/
-def decodeSuspendArgs (_decoded : SyscallDecodeResult)
+noncomputable def decodeSuspendArgs (_decoded : SyscallDecodeResult)
     : Except KernelError SuspendArgs :=
   pure {}
 
 /-- D1-B: Decode resume arguments. No message registers needed. -/
-def decodeResumeArgs (_decoded : SyscallDecodeResult)
+noncomputable def decodeResumeArgs (_decoded : SyscallDecodeResult)
     : Except KernelError ResumeArgs :=
   pure {}
 
@@ -1796,7 +1796,7 @@ structure SetAffinityArgs where
     Requires 1 message register (the raw affinity word).  The semantic range check
     (`< numCores`, or the unbind marker) is `decodeAffinity`'s responsibility, so the
     decode itself only extracts the raw word. -/
-def decodeSetAffinityArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeSetAffinityArgs (decoded : SyscallDecodeResult)
     : Except KernelError SetAffinityArgs := do
   requireMessageLength decoded (truncationMinimum .tcbSetAffinity)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -1901,7 +1901,7 @@ structure SetSpaceArgs where
 
 /-- WS-SX SX6.5: decode `tcbSetSpace` arguments.  Requires 2 message registers
     (`decodeSetSpace`, `length < 2`). -/
-def decodeSetSpaceArgs (decoded : SyscallDecodeResult)
+noncomputable def decodeSetSpaceArgs (decoded : SyscallDecodeResult)
     : Except KernelError SetSpaceArgs := do
   requireMessageLength decoded (truncationMinimum .tcbSetSpace)
   let r0 ← requireMsgReg decoded.msgRegs 0
@@ -1935,7 +1935,7 @@ structure PageTableMapArgs where
   deriving Repr, DecidableEq
 
 /-- WS-BP BP7.1: decode `pageTableMap` arguments.  Requires 2 message registers. -/
-def decodePageTableMapArgs (decoded : SyscallDecodeResult)
+noncomputable def decodePageTableMapArgs (decoded : SyscallDecodeResult)
     : Except KernelError PageTableMapArgs := do
   requireMessageLength decoded (truncationMinimum .pageTableMap)
   let r0 ← requireMsgReg decoded.msgRegs 0

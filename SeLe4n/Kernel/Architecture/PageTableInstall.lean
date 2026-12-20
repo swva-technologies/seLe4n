@@ -86,7 +86,7 @@ theorem pageTableAddressable_isCanonical {vaddr : SeLe4n.VAddr}
 /-- **A slot lies beneath the install `inst`**: a deeper level whose index,
 shifted up to `inst`'s level, is `inst`'s — a table the walk reaches only
 through the one installed at `inst`. -/
-def _root_.SeLe4n.Model.PageTableInstall.coversSlot (inst : PageTableInstall)
+noncomputable def _root_.SeLe4n.Model.PageTableInstall.coversSlot (inst : PageTableInstall)
     (s : PageTableSlot) : Bool :=
   inst.level < s.level && s.index >>> (9 * (s.level - inst.level)) == inst.index
 
@@ -107,7 +107,16 @@ noncomputable def pageTableInUse (root : VSpaceRoot) (inst : PageTableInstall) :
 /-- The root's slot an install record names, for the table `tableId`. -/
 def _root_.SeLe4n.Model.PageTableInstall.slotFor (inst : PageTableInstall)
     (tableId : SeLe4n.ObjId) : PageTableSlot :=
-  { level := inst.level, index := inst.index, table := tableId }
+  ⟨inst.levelWord, inst.indexWord, tableId⟩
+
+@[simp] theorem _root_.SeLe4n.Model.PageTableInstall.level_slotFor (inst : PageTableInstall)
+    (tableId : SeLe4n.ObjId) : (inst.slotFor tableId).level = inst.level := rfl
+
+@[simp] theorem _root_.SeLe4n.Model.PageTableInstall.index_slotFor (inst : PageTableInstall)
+    (tableId : SeLe4n.ObjId) : (inst.slotFor tableId).index = inst.index := rfl
+
+@[simp] theorem _root_.SeLe4n.Model.PageTableInstall.table_slotFor (inst : PageTableInstall)
+    (tableId : SeLe4n.ObjId) : (inst.slotFor tableId).table = tableId := rfl
 
 /-- **Is the table installed?**  The root is the truth and the table's record a
 pointer to where to look: the table is installed exactly when its record names a
@@ -136,7 +145,7 @@ def pageTableInstallLiveLoop (st : SystemState) (tableId : SeLe4n.ObjId) : Bool 
     match table.installedIn with
     | some inst =>
       match st.getVSpaceRoot? inst.root with
-      | some root => VSpaceRoot.slotHeldIn inst.level inst.index tableId root.tables
+      | some root => VSpaceRoot.slotHeldInW inst.levelWord inst.indexWord tableId root.tables
       | none => false
     | none => false
   | none => false
@@ -147,7 +156,13 @@ def pageTableInstallLiveLoop (st : SystemState) (tableId : SeLe4n.ObjId) : Bool 
   unfold pageTableInstallLive pageTableInstallLiveLoop
   split
   · split
-    · cases st.getVSpaceRoot? _ <;> simp [VSpaceRoot.slotHeldIn_eq, PageTableInstall.slotFor]
+    · rename_i inst _
+      cases st.getVSpaceRoot? inst.root with
+      | none => rfl
+      | some root =>
+        show _ = VSpaceRoot.slotHeldInW inst.levelWord inst.indexWord tableId root.tables
+        rw [VSpaceRoot.slotHeldInW_eq]
+        exact (VSpaceRoot.slotHeldIn_eq (inst.slotFor tableId) root.tables).symm
     · rfl
   · rfl
 
@@ -171,7 +186,7 @@ it, has left the walk.  The deeper tables' own records go stale rather than
 being written, which is what keeps this a write to one object.  A slot is
 dropped by its place in the walk alone, its level and index, so every walk the
 root keeps reads the table it read before (`Architecture.tablesFall`). -/
-def _root_.SeLe4n.Model.VSpaceRoot.withoutTablesBeneath (root : VSpaceRoot)
+noncomputable def _root_.SeLe4n.Model.VSpaceRoot.withoutTablesBeneath (root : VSpaceRoot)
     (inst : PageTableInstall) (_table : SeLe4n.ObjId) : VSpaceRoot :=
   let keep := fun (s : PageTableSlot) =>
     !(s.level == inst.level && s.index == inst.index) && !inst.coversSlot s
@@ -219,7 +234,7 @@ stale once the table above leaves the walk, and `pageTableMap` refuses a
 table with a record (`pageTableMap_of_recorded`), so it is installed again
 only after its own unmap zeroes its page, as seL4's `capPTIsMapped` refuses
 it. -/
-def detachWrites (st : SystemState) (root : VSpaceRoot) (inst : PageTableInstall)
+noncomputable def detachWrites (st : SystemState) (root : VSpaceRoot) (inst : PageTableInstall)
     (table : SeLe4n.ObjId) : List PhysicalWrite :=
   (slotStore? st (root.withoutTablesBeneath inst table) inst.level inst.index).toList ++
     (tablePageZero? st table).toList ++
@@ -247,7 +262,7 @@ unmapped** — the table and every table beneath it out of the walk
 addresses beneath it, which costs nothing at run time: the leaf entries those
 addresses were read from sit in tables no walk reaches any more, as seL4's
 `unmapPageTable` leaves them. -/
-def _root_.SeLe4n.Model.VSpaceRoot.withoutSubtree (root : VSpaceRoot)
+noncomputable def _root_.SeLe4n.Model.VSpaceRoot.withoutSubtree (root : VSpaceRoot)
     (inst : PageTableInstall) (table : SeLe4n.ObjId) : VSpaceRoot :=
   ((root.withoutTablesBeneath inst table).withMappings
     (·.filter fun v _ => !addressBeneath inst.level inst.index v)).withEpochs
@@ -343,7 +358,7 @@ theorem withoutTablesBeneath_tables_beneath {root : VSpaceRoot} {inst : PageTabl
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at h'
   refine ⟨fun e => ?_, h'.2⟩
   subst e
-  simp [PageTableInstall.slotFor] at h'
+  simp at h'
 
 theorem withoutSubtree_tables_beneath {root : VSpaceRoot} {inst : PageTableInstall}
     {table : SeLe4n.ObjId} {s : PageTableSlot} (h : s ∈ (root.withoutSubtree inst table).tables) :
@@ -353,12 +368,14 @@ theorem withoutSubtree_tables_beneath {root : VSpaceRoot} {inst : PageTableInsta
 /-- The table's record once installed at `(root, level, index)`. -/
 def _root_.SeLe4n.Model.PageTableObject.installedAt (table : PageTableObject) (root : SeLe4n.ObjId)
     (level index : Nat) : PageTableObject :=
-  { table with installed := true, installRoot := root, installLevel := level, installIndex := index }
+  { table with
+    installed := true, installRoot := root, installLevel := UInt64.ofNat level
+    installIndex := UInt64.ofNat index }
 
 /-- The root once it holds `table` at `(level, index)`. -/
-def _root_.SeLe4n.Model.VSpaceRoot.withTableSlot (root : VSpaceRoot) (level index : Nat)
+noncomputable def _root_.SeLe4n.Model.VSpaceRoot.withTableSlot (root : VSpaceRoot) (level index : Nat)
     (table : SeLe4n.ObjId) : VSpaceRoot :=
-  { root with tables := root.tables ++ [PageTableSlot.mk level index table] }
+  { root with tables := root.tables ++ [PageTableSlot.ofNat level index table] }
 
 /-- The address space a `.pageTableMap` names at MR0: its argument capability
 `0` (seL4's `decodeARMPageTableInvocation` answers a VSpace capability that names
@@ -369,7 +386,7 @@ def pageTableMapRootCapNumber : UInt64 := 1
 set_option compiler.extract_closed false in
 /-- **`seL4_ARM_PageTable_Map`**: install the page table `tableId` in the address
 space `rootId` at the shallowest level the walk to `vaddr` is missing. -/
-def pageTableMap (tableId rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
+noncomputable def pageTableMap (tableId rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
   fun st =>
     match st.getPageTable? tableId, st.getVSpaceRoot? rootId with
     | none, _ => .error (.invalidCapability 0)
@@ -419,7 +436,7 @@ entries retired on the scalar TLB view and on every core's
 (`tlbInvalidateAsidBroadcast`), as the `TLBI ASIDE1IS` its last write names
 retires them on the hardware.  Out of line, so the root the unmap stores next
 is not live while the state is written. -/
-@[noinline, reducible] def performDetachWrites (st : SystemState) (root : VSpaceRoot)
+@[noinline, reducible] noncomputable def performDetachWrites (st : SystemState) (root : VSpaceRoot)
     (inst : PageTableInstall) (table : SeLe4n.ObjId) : SystemState :=
   if rootAsidLive st inst.root root then
     tlbInvalidateAsidBroadcast (recordPhysicalWrites st (detachWrites st root inst table)) root.asid
@@ -476,7 +493,7 @@ with a record the table's own entries are cleared in place with the record
 (`PageTableObject.uninstalled`, `TableEntries.clearAll`): this unmap is the one
 step that clears a table's record, so a table with no record has every entry
 invalid. -/
-def pageTableUnmap (tableId : SeLe4n.ObjId) : Kernel Unit :=
+noncomputable def pageTableUnmap (tableId : SeLe4n.ObjId) : Kernel Unit :=
   fun st =>
     match st.getPageTable? tableId with
     | none => .error (.invalidCapability 0)

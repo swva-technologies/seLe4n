@@ -588,10 +588,10 @@ private def fo013c_cspaceDeleteRefusesInstalledTableCap : IO Unit := do
   let cap : Capability := { target := .object ⟨42⟩, rights := .ofNat 3 }
   let radix := (CNodeRadix.empty 4).insert (SeLe4n.Slot.ofNat 3) cap
   let cn : FrozenCNode := { radixWidth := 4, slots := radix }
-  let inst : PageTableInstall := { root := ⟨20⟩, level := 1, index := 0 }
+  let inst : PageTableInstall := { root := ⟨20⟩, levelWord := 1, indexWord := 0 }
   let table : PageTableObject :=
     { base := SeLe4n.PAddr.ofNat 0x5000, installed := true, installRoot := inst.root,
-      installLevel := inst.level, installIndex := inst.index }
+      installLevel := inst.levelWord, installIndex := inst.indexWord }
   let holding : FrozenVSpaceRoot :=
     { asid := ⟨1⟩
       tables := [inst.slotFor ⟨42⟩] }

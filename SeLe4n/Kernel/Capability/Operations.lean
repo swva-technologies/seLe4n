@@ -2554,7 +2554,7 @@ def mintReplyCap (src dst : CSpaceAddr) : Kernel Unit :=
 cap (above) then records the mint edge `src → dst` in the CDT, so the minted reply cap is
 revocable through the standard `cspaceRevokeCdtFinalising` path (exactly like `cspaceMintWithCdt`).
 Production dispatch routes through this CDT-tracked form. -/
-def mintReplyCapWithCdt (src dst : CSpaceAddr) : Kernel Unit :=
+noncomputable def mintReplyCapWithCdt (src dst : CSpaceAddr) : Kernel Unit :=
   fun st =>
     match mintReplyCap src dst st with
     | .error e => .error e
@@ -3281,7 +3281,7 @@ The composites that unmap are `cspaceDeleteSlotFinalising` and
 /-- **The page a capability's mapping record names**: the recorded address space
 and virtual address, and the physical page of the frame the capability targets.
 `none` for a capability that records no mapping or targets no frame. -/
-def capabilityMappedPage (st : SystemState) (cap : Capability) : Option MappedPage :=
+noncomputable def capabilityMappedPage (st : SystemState) (cap : Capability) : Option MappedPage :=
   match cap.mapping, cap.target with
   | some m, .object frameId =>
     (st.getFrame? frameId).map fun f =>
@@ -3291,7 +3291,7 @@ def capabilityMappedPage (st : SystemState) (cap : Capability) : Option MappedPa
 
 /-- **The pages a slot's capability records** — at most one — read off the state
 the deletion runs on. -/
-def slotMappedPages (st : SystemState) (addr : CSpaceAddr) : List MappedPage :=
+noncomputable def slotMappedPages (st : SystemState) (addr : CSpaceAddr) : List MappedPage :=
   ((st.slotCapAt addr).bind (capabilityMappedPage st)).toList
 
 -- ============================================================================

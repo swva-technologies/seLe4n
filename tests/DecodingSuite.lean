@@ -516,21 +516,16 @@ private def sad017_schedContextConfigureInsufficient : IO Unit := do
   let result := decodeSchedContextConfigureArgs stub
   expect "SAD-017a scConfigure insufficient" (!result.isOk)
 
-/-- SAD-019: decodeSchedContextUnbindArgs — always succeeds. -/
-private def sad019_schedContextUnbind : IO Unit := do
-  let stub := mkStub #[]
-  let result := decodeSchedContextUnbindArgs stub
-  expect "SAD-019a scUnbind ok" result.isOk
+/-- SAD-019: decodeSchedContextUnbindArgs — always succeeds.  A specification
+decoder no compiled arm runs, so its sample is a theorem. -/
+example (d : SyscallDecodeResult) : (decodeSchedContextUnbindArgs d).isOk = true := rfl
 
 -- TCB family -------------------------------------------------------------------
 
-/-- SAD-020: decodeSuspendArgs / decodeResumeArgs — always succeed. -/
-private def sad020_suspendResume : IO Unit := do
-  let stub := mkStub #[]
-  let rSus := decodeSuspendArgs stub
-  expect "SAD-020a suspend ok" rSus.isOk
-  let rRes := decodeResumeArgs stub
-  expect "SAD-020b resume ok" rRes.isOk
+/-- SAD-020: decodeSuspendArgs / decodeResumeArgs — always succeed (specification
+decoders no compiled arm runs; their samples are theorems). -/
+example (d : SyscallDecodeResult) : (decodeSuspendArgs d).isOk = true := rfl
+example (d : SyscallDecodeResult) : (decodeResumeArgs d).isOk = true := rfl
 
 /-- SAD-021: decodeSetPriorityArgs — valid and out-of-range. -/
 private def sad021_setPriority : IO Unit := do
@@ -617,9 +612,6 @@ private def sad025ak4b_serviceRegisterBoundsRejected : IO Unit := do
 private def sad027_noArgDecoders : IO Unit := do
   let stub := mkStub #[]
   expect "SAD-027a notificationWait" (decodeNotificationWaitArgs stub).isOk
-  expect "SAD-027b scUnbind" (decodeSchedContextUnbindArgs stub).isOk
-  expect "SAD-027c suspend" (decodeSuspendArgs stub).isOk
-  expect "SAD-027d resume" (decodeResumeArgs stub).isOk
 
 /-- SAD-028: validateVSpaceMapPermsForMemoryKind — device+execute rejection.
     WS-BP BP7.1: the check reads a physical address and a permission set — the
@@ -996,9 +988,7 @@ private def runSyscallArgDecodeTests : IO Unit := do
   -- SchedContext
   sad016_schedContextConfigure
   sad017_schedContextConfigureInsufficient
-  sad019_schedContextUnbind
   -- TCB
-  sad020_suspendResume
   sad021_setPriority
   sad022_setMCPriority
   sad023_setIPCBuffer

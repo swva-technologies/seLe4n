@@ -102,7 +102,15 @@ theorem rootServerTable_base (r : RootServerReservation) (vsId : SeLe4n.ObjId) (
 
 /-- The table slot of level `l` on the walk to the buffer address. -/
 def rootServerTableSlot (r : RootServerReservation) (l : Nat) : PageTableSlot :=
-  ⟨l, PageTableSlot.indexOf l r.bufferVAddr, r.objId l⟩
+  PageTableSlot.ofNat l (PageTableSlot.indexOf l r.bufferVAddr) (r.objId l)
+
+@[simp] theorem rootServerTableSlot_index (r : RootServerReservation) (l : Nat) :
+    (rootServerTableSlot r l).index = PageTableSlot.indexOf l r.bufferVAddr :=
+  PageTableSlot.index_ofNat _ _ (PageTableSlot.indexOf_lt _ _)
+
+theorem rootServerTableSlot_level (r : RootServerReservation) {l : Nat} (h : l < 2 ^ 64) :
+    (rootServerTableSlot r l).level = l :=
+  PageTableSlot.level_ofNat _ _ h
 
 /-- The root task's address space with its three tables linked: the three table
     slots after its own, and (WS-SX SX53.3 part 3.3) the top-level entry the walk
@@ -1133,9 +1141,11 @@ theorem installRootServer_objectShape {config : PlatformConfig} {ist : Intermedi
 
 /-- A table recorded by the stage is recorded at its own slot. -/
 theorem rootServerTable_installedIn (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) :
-    (rootServerTable r vsId l).installedIn = some ⟨vsId, l, PageTableSlot.indexOf l r.bufferVAddr⟩ := by
+    (rootServerTable r vsId l).installedIn =
+      some (PageTableInstall.ofNat vsId l (PageTableSlot.indexOf l r.bufferVAddr)) := by
   unfold rootServerTable
-  split <;> simp [PageTableObject.withEntry, PageTableObject.installedAt, PageTableObject.installedIn]
+  split <;> simp [PageTableObject.withEntry, PageTableObject.installedAt, PageTableObject.installedIn,
+    PageTableInstall.ofNat]
 
 /-- **The stage's leaf table holds epoch `0` in every entry**: it is built
 fresh and its one written entry, the buffer's, carries the boot's epoch `0`,
@@ -1243,8 +1253,8 @@ theorem rootServerObjects_tableRefsRecorded (hT : st.objects[r.thread.toObjId]? 
       List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hs
     have hTab : ∀ l, 1 ≤ l → l ≤ 3 →
         ∃ pt, st'.objects[(rootServerTableSlot r l).table]? = some (.pageTable pt) ∧
-          pt.installedIn = some ⟨t.vspaceRoot, (rootServerTableSlot r l).level,
-            (rootServerTableSlot r l).index⟩ := fun l h1 h3 =>
+          pt.installedIn = some ⟨t.vspaceRoot, (rootServerTableSlot r l).levelWord,
+            (rootServerTableSlot r l).indexWord⟩ := fun l h1 h3 =>
       ⟨_, by rw [hO]; exact rootServerObjects_table _ h1 h3, rootServerTable_installedIn r _ l⟩
     rcases hs with rfl | rfl | rfl
     · exact hTab 1 (by decide) (by decide)

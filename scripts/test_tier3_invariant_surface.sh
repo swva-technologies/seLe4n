@@ -3853,7 +3853,7 @@ run_check "INVARIANT" rg -n '^              \| \.ok \(_, args\) => vspaceMapOrRe
 # refusal is decided in seL4's decode order (the ASID's root, the alignment,
 # the record's ASID, its address, the walk) before the unmap writes; a refused
 # map half no longer leaves the unmap standing.
-run_check "INVARIANT" rg -n '^def vspaceMapOrRemapFromFrameCap \(tid' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def vspaceMapOrRemapFromFrameCap \(tid' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U 'def vspaceRemapRefusal[^\n]*(\n([ \t][^\n]*)?)*  match Architecture\.resolveAsidRoot st args\.asid with\n  \| none => \.error \.asidNotBound\n  \| some \(_, root\) =>\n    if !Architecture\.pageMappingAligned args\.vaddr frame\.base then \.error \.alignmentError\n    else if frameCap\.mapAsid != args\.asid then \.error \(\.invalidCapability pageMapVSpaceCapNumber\)\n    else if frameCap\.mapVaddr != args\.vaddr then \.error \(\.invalidArgument 0\)\n    else if !root\.translationReady args\.vaddr then Architecture\.mapWalkRefused root args\.vaddr' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U 'def vspaceMapOrRemapFromFrameCap[^\n]*(\n([ \t][^\n]*)?)*      if capabilityMappingLive st frameCap then\n        match vspaceRemapRefusal st args frameCap frame with\n        \| \.error e => \.error e\n        \| \.ok \(\) =>\n          match Architecture\.vspaceUnmapPageWithShootdownAndIcacheBroadcast executingCore\n              args\.asid args\.vaddr st with\n          \| \.error e => \.error e\n          \| \.ok \(\(\), st0\) => vspaceMapFromFrameCap tid executingCore args st0$' SeLe4n/Kernel/API.lean
 run_negative_check "INVARIANT" rg -n 'vspaceRemapChecks|vspaceRemapMapFallback|vspaceRemapAdmittedAt' SeLe4n tests
@@ -5619,7 +5619,7 @@ run_check "INVARIANT" rg -n -U '\(hNtfnFwd : ∀ \(noid : SeLe4n\.ObjId\) \(ntfn
 # A delete whose capability names no page table and records no page builds no
 # slot address and no list: the frame teardown retires it directly.
 run_check "INVARIANT" rg -n '^theorem cspaceDeleteTeardownAt_of_nothing ' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n -U '      \| none =>\n        if \(st\.getPageTable\? frameId\)\.isSome then\n          cspaceDeleteTeardownAt executingCore cnode slot st\n        else\n          let target := slotRetireTarget st cnode slot\n          let recorder := recorderFor st target cnode slot\n          retireFinalisedObject executingCore target recorder \(cspaceDeletePerformAt cnode slot st\)\n    \| _ =>\n      let target' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U '      \| none =>\n        let target := slotRetireTarget st cnode slot\n        let recorder := recorderFor st target cnode slot\n        retireFinalisedObject executingCore target recorder \(cspaceDeletePerformAt cnode slot st\)\n    \| _ =>\n      let target' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem eraseRetiredObject_frame ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem eraseRetiredObject_preserves_teardownWellFormed ' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n '^theorem passiveObjectQuiescent\.slotCap ' SeLe4n/Kernel/Capability/FinalRetire.lean
@@ -5963,7 +5963,7 @@ run_check "INVARIANT" rg -n '^      if table\.installed then \.error \(\.invalid
 # writes -- the parent slot's store, the table's own page zero, and the ASID
 # invalidation -- whatever sits beneath it; the tables beneath keep their
 # install record and the map refuses them until their own unmap.
-run_check "INVARIANT" rg -n -U '^def detachWrites \(st : SystemState\)[^\n]*\n[^\n]*\n  \(slotStore\? st \(root\.withoutTablesBeneath inst table\) inst\.level inst\.index\)\.toList \+\+\n    \(tablePageZero\? st table\)\.toList \+\+\n    \(if rootAsidLive st inst\.root root then \[\.invalidateAsid root\.asid\] else \[\]\)$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
+run_check "INVARIANT" rg -n -U '^(noncomputable )?def detachWrites \(st : SystemState\)[^\n]*\n[^\n]*\n  \(slotStore\? st \(root\.withoutTablesBeneath inst table\) inst\.level inst\.index\)\.toList \+\+\n    \(tablePageZero\? st table\)\.toList \+\+\n    \(if rootAsidLive st inst\.root root then \[\.invalidateAsid root\.asid\] else \[\]\)$' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n '^theorem detachWrites_length_le($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n '^theorem pageTableMap_of_recorded($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTableInstall.lean
 run_check "INVARIANT" rg -n '^theorem pageTableUnmap_of_stale($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageTableInstall.lean
@@ -7821,7 +7821,7 @@ run_negative_check "INVARIANT" rg -n 'PagePermissions\.ofNat\?|pagePermissionsOf
 # only the mapping that capability itself recorded (seL4's
 # `performPageInvocationUnmap`), so the caller cannot point it elsewhere.
 run_check "INVARIANT" rg -n -U '          \| \.ok \(slot, _, _\) => vspaceUnmapFrameCap executingCore slot st' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^def vspaceUnmapFrameCap($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def vspaceUnmapFrameCap($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^theorem vspaceUnmapFrameCap_eq_teardownAt($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # Page_Unmap's live arm answers the clear's questions before the teardown and
 # hands the state to the in-place form alone, joined by a proof.
@@ -8826,7 +8826,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def notificationWaitGated
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def waitFindsNothing[^\n]*(\n([ \t][^\n]*)?)*  notificationFlowGate ctx notifId tid &&" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def receiveCompletesSignal[^\n]*(\n([ \t][^\n]*)?)*      notificationFlowGate ctx ⟨t\.boundNotificationCode⟩ tid" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchCapabilityOnlyChecked[^\n]*(\n([ \t][^\n]*)?)*    \| \.object tcbObjId => tcbBindNotificationArm \(bindNotificationChecked ctx\) tid xc tcbObjId" SeLe4n/Kernel/API.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def dispatchCapabilityOnly \([^\n]*(\n([ \t][^\n]*)?)*      tcbBindNotificationArm bindNotification tid decoded\.msgInfo\.extraCaps tcbObjId" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def dispatchCapabilityOnly \([^\n]*(\n([ \t][^\n]*)?)*      tcbBindNotificationArm bindNotification tid decoded\.msgInfo\.extraCaps tcbObjId" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "if ntfnCap\.hasRight \.read then\n[^\n]*\n[^\n]*\n *if notificationFlowGate ctx notifId \(SeLe4n\.ThreadId\.ofNat tcbObjId\.toNat\) then" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
 run_check "INVARIANT" rg -n '\| \.ok notifId => bindNotificationChecked ctx notifId' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_negative_check "INVARIANT" rg -n 'securityFlowsTo \(ctx\.objectLabelOf (notifId|notificationId|⟨[^⟩]*⟩)\) \(ctx\.threadLabelOf (tid|waiter|receiver|⟨k⟩)\)' SeLe4n/Kernel/API.lean SeLe4n/Kernel/RefusalCarryingDispatch.lean SeLe4n/Kernel/IPC/CrossCore/NotificationBindDispatch.lean SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
@@ -12902,7 +12902,7 @@ run_check "INVARIANT" rg -n '^def revokeServiceChecked($|[ ({:\[\]])' SeLe4n/Ker
 run_check "INVARIANT" rg -n '^noncomputable def dispatchCapabilityOnlyChecked($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 # WS-SX SX6.7: the service calls are invocations of the service-registry
 # capability, their endpoint extra capability 0.
-run_check "INVARIANT" rg -n '^def resolveServiceEndpoint($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n '^(noncomputable )?def resolveServiceEndpoint($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '^  \| \.serviceRegistry _ =>\n      sid == \.serviceRegister \|\| sid == \.serviceRevoke \|\| sid == \.serviceQuery$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^def revokeServiceByRecordedRegistration($|[ ({:\[\]])' SeLe4n/Kernel/Service/Registry.lean
 run_check "INVARIANT" rg -n '^  \| some k => dispatchCapabilityOnlyChecked ctx decoded\.syscallId decoded\.msgInfo\.extraCaps tid cap k$' SeLe4n/Kernel/API.lean

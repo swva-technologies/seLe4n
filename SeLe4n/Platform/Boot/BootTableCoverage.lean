@@ -108,7 +108,9 @@ theorem rootServerVSpace_entriesAgree {st : SystemState} {r : RootServerReservat
     intro s hs
     rw [hTabs] at hs
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-    rcases hs with rfl | rfl | rfl <;> exact ⟨rfl, by simp [rootServerTableSlot], by simp [rootServerTableSlot]⟩
+    rcases hs with rfl | rfl | rfl <;>
+      exact ⟨by rw [rootServerTableSlot_index, rootServerTableSlot_level _ (by decide)],
+        by simp [rootServerTableSlot], by simp [rootServerTableSlot]⟩
   have hTree : (rootServerVSpace r vs).slotsTree := by
     refine ⟨fun a ha b hb hl hi => ?_, fun s hs hl => ?_, fun s hs => ?_⟩
     · rw [hTabs] at ha hb
@@ -121,16 +123,18 @@ theorem rootServerVSpace_entriesAgree {st : SystemState} {r : RootServerReservat
       · exact absurd hl (by simp [rootServerTableSlot])
       · refine ⟨rootServerTableSlot r 1, by simp, rfl, ?_⟩
         have h := indexOf_shift (L := 1) (l := 2) (by omega) (by omega) r.bufferVAddr
+        rw [rootServerTableSlot_index, rootServerTableSlot_index]
         exact h.symm
       · refine ⟨rootServerTableSlot r 2, by simp, rfl, ?_⟩
         have h := indexOf_shift (L := 2) (l := 3) (by omega) (by omega) r.bufferVAddr
+        rw [rootServerTableSlot_index, rootServerTableSlot_index]
         exact h.symm
     · obtain ⟨-, h1, h3⟩ := hIdx s hs
       rw [hTabs] at hs
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
       refine ⟨h1, h3, fun hl1 => ?_⟩
       rcases hs with rfl | rfl | rfl
-      · exact indexOf_one_lt hCanon
+      · rw [rootServerTableSlot_index]; exact indexOf_one_lt hCanon
       · exact absurd hl1 (by simp [rootServerTableSlot])
       · exact absurd hl1 (by simp [rootServerTableSlot])
   have hLevel : ∀ l, 1 ≤ l → l < 3 → ∀ j, j < 512 → (rootServerTable r vsId l).entries.entryIs j
@@ -146,9 +150,8 @@ theorem rootServerVSpace_entriesAgree {st : SystemState} {r : RootServerReservat
       rw [hS]
       have hm : rootServerTableSlot r (l + 1) ∈ (rootServerVSpace r vs).tables := by
         rw [hTabs]; rcases (by omega : l = 1 ∨ l = 2) with rfl | rfl <;> simp
-      have hw : slotEntryWords st (rootServerVSpace r vs) (l + 1)
-          (PageTableSlot.indexOf (l + 1) r.bufferVAddr) = _ :=
-        slotEntryWords_of_mem hTree hm (hG (l + 1) (by omega) (by omega))
+      have hw := slotEntryWords_of_mem hTree hm (hG (l + 1) (by omega) (by omega))
+      rw [rootServerTableSlot_level _ (by omega), rootServerTableSlot_index] at hw
       rw [hw, rootServerTable_base]
       exact (entryIs_mod _ _ _ _).2 (TableEntries.writeEntry_entryIs_self _ _ _ _)
     · rw [slotEntryWords_of_not_mem fun s hs ⟨hsl, hsi⟩ => by
@@ -164,9 +167,8 @@ theorem rootServerVSpace_entriesAgree {st : SystemState} {r : RootServerReservat
     by_cases hj1 : j = PageTableSlot.indexOf 1 r.bufferVAddr
     · subst hj1
       have hm : rootServerTableSlot r 1 ∈ (rootServerVSpace r vs).tables := by rw [hTabs]; simp
-      have hw : slotEntryWords st (rootServerVSpace r vs) 1
-          (PageTableSlot.indexOf 1 r.bufferVAddr) = _ :=
-        slotEntryWords_of_mem hTree hm (hG 1 (by decide) (by decide))
+      have hw := slotEntryWords_of_mem hTree hm (hG 1 (by decide) (by decide))
+      rw [rootServerTableSlot_level _ (by decide), rootServerTableSlot_index] at hw
       rw [hw, rootServerTable_base]
       exact TableEntries.writeEntry_entryIs_self _ _ _ _
     · rw [slotEntryWords_of_not_mem fun s hs ⟨hsl, hsi⟩ => by
@@ -179,10 +181,14 @@ theorem rootServerVSpace_entriesAgree {st : SystemState} {r : RootServerReservat
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
     rcases hs with rfl | rfl | rfl
     · have ht' : st.objects[r.objId 1]? = some (.pageTable t) := ht
-      rw [hTab 1 (by decide) (by decide)] at ht'; injection ht' with ht'; injection ht' with ht'; subst ht'
+      rw [hTab 1 (by decide) (by decide)] at ht'; have ht2 := KernelObject.pageTable.inj (Option.some.inj ht'); subst ht2
+      simp only [rootServerTableSlot_index,
+        rootServerTableSlot_level r (show (1 : Nat) < 2 ^ 64 by decide)]
       exact hLevel 1 (by decide) (by decide) j hj
     · have ht' : st.objects[r.objId 2]? = some (.pageTable t) := ht
-      rw [hTab 2 (by decide) (by decide)] at ht'; injection ht' with ht'; injection ht' with ht'; subst ht'
+      rw [hTab 2 (by decide) (by decide)] at ht'; have ht2 := KernelObject.pageTable.inj (Option.some.inj ht'); subst ht2
+      simp only [rootServerTableSlot_index,
+        rootServerTableSlot_level r (show (2 : Nat) < 2 ^ 64 by decide)]
       exact hLevel 2 (by decide) (by decide) j hj
     · exact absurd hl (by simp [rootServerTableSlot])
 
@@ -237,8 +243,9 @@ theorem rootServerVSpace_leavesAgree {st : SystemState} {r : RootServerReservati
     · exact absurd hl (by simp [rootServerTableSlot])
     · exact absurd hl (by simp [rootServerTableSlot])
     have ht' : st.objects[r.objId 3]? = some (.pageTable t) := ht
-    rw [hTab3] at ht'; injection ht' with ht'; injection ht' with ht'; subst ht'
+    rw [hTab3] at ht'; have ht2 := KernelObject.pageTable.inj (Option.some.inj ht'); subst ht2
     rw [rootServerTable_entries_three]
+    simp only [rootServerTableSlot_index]
     have hI3 : leafEntryIndex r.bufferVAddr >>> 9 = PageTableSlot.indexOf 3 r.bufferVAddr := by
       rw [← indexOf_three_leafPageVAddr _ (leafEntryIndex_lt _), leafPageVAddr_leafEntryIndex hAl]
     show TableEntries.entryIs _ j (mappingDescriptorWord (rootServerVSpace r vs)

@@ -218,7 +218,7 @@ noncomputable def pageTablesOrphaned (named : List SeLe4n.ObjId) (st : SystemSta
 
 /-- Whether a pair of `acc` names table `id`: `acc.any (·.1 == id)` as a
 first-order loop. -/
-def orphanListed (id : SeLe4n.ObjId) : List (SeLe4n.ObjId × PageTableInstall) → Bool
+noncomputable def orphanListed (id : SeLe4n.ObjId) : List (SeLe4n.ObjId × PageTableInstall) → Bool
   | [] => false
   | p :: rest => p.1 == id || orphanListed id rest
 
@@ -228,7 +228,7 @@ theorem orphanListed_eq_any (id : SeLe4n.ObjId) :
   | p :: rest => by simp [orphanListed, orphanListed_eq_any id rest]
 
 /-- One step of `pageTablesOrphaned`'s fold. -/
-def pageTablesOrphanedStep (st : SystemState) (acc : List (SeLe4n.ObjId × PageTableInstall))
+noncomputable def pageTablesOrphanedStep (st : SystemState) (acc : List (SeLe4n.ObjId × PageTableInstall))
     (id : SeLe4n.ObjId) : List (SeLe4n.ObjId × PageTableInstall) :=
   if orphanListed id acc then acc
   else
@@ -241,14 +241,14 @@ def pageTablesOrphanedStep (st : SystemState) (acc : List (SeLe4n.ObjId × PageT
     | none => acc
 
 /-- `pageTablesOrphaned`'s fold as a first-order loop: no closure. -/
-def pageTablesOrphanedFrom (st : SystemState) :
+noncomputable def pageTablesOrphanedFrom (st : SystemState) :
     List SeLe4n.ObjId → List (SeLe4n.ObjId × PageTableInstall) →
       List (SeLe4n.ObjId × PageTableInstall)
   | [], acc => acc
   | id :: rest, acc => pageTablesOrphanedFrom st rest (pageTablesOrphanedStep st acc id)
 
 /-- `pageTablesOrphaned` through `pageTablesOrphanedFrom`. -/
-def pageTablesOrphanedImpl (named : List SeLe4n.ObjId) (st : SystemState) :
+noncomputable def pageTablesOrphanedImpl (named : List SeLe4n.ObjId) (st : SystemState) :
     List (SeLe4n.ObjId × PageTableInstall) :=
   pageTablesOrphanedFrom st named []
 
@@ -354,7 +354,7 @@ noncomputable def detachPageTables : List (SeLe4n.ObjId × PageTableInstall) →
 /-- WS-ZA ZA5.3: **the table detach, as a step that cannot fail**: a store
 never refuses (`storeObject_isOk`), so the detach is its stores; the compiled
 `detachPageTables` (`detachPageTables_eq_impl`). -/
-def detachPageTablesState : List (SeLe4n.ObjId × PageTableInstall) → SystemState → SystemState
+noncomputable def detachPageTablesState : List (SeLe4n.ObjId × PageTableInstall) → SystemState → SystemState
   | [], st => st
   | o :: rest, st =>
     match st.getVSpaceRoot? o.2.root with
@@ -378,7 +378,7 @@ theorem detachPageTables_eq_ok_state :
       exact detachPageTables_eq_ok_state rest _
 
 /-- The table detach never refuses: compiled, it is `detachPageTablesState`. -/
-@[inline] def detachPageTablesImpl (os : List (SeLe4n.ObjId × PageTableInstall)) : Kernel Unit :=
+@[inline] noncomputable def detachPageTablesImpl (os : List (SeLe4n.ObjId × PageTableInstall)) : Kernel Unit :=
   fun st => .ok ((), detachPageTablesState os st)
 
 @[csimp] theorem detachPageTables_eq_impl : @detachPageTables = @detachPageTablesImpl := by
@@ -724,7 +724,7 @@ the finalisation (`finaliseDestroyedCapabilities_eq_ok_state`); on a well-formed
 state no recorded page survives it and no orphaned table is left in its root
 (`finaliseDestroyedCapabilities_ok_unmapped`, `_ok_tables`), as seL4's
 `finaliseCap` leaves nothing to check afterwards. -/
-def finaliseDestroyedCapabilities (executingCore : Concurrency.CoreId)
+noncomputable def finaliseDestroyedCapabilities (executingCore : Concurrency.CoreId)
     (named : List SeLe4n.ObjId) (pages : List MappedPage) : Kernel Unit :=
   fun st =>
     let orphans := pageTablesOrphaned named st
@@ -734,7 +734,7 @@ def finaliseDestroyedCapabilities (executingCore : Concurrency.CoreId)
 
 /-- **The finalisation's post-state**: the orphans and the pages beneath them are
 read off the state before the detach, then the two passes run. -/
-def finaliseDestroyedCapabilitiesState (executingCore : Concurrency.CoreId)
+noncomputable def finaliseDestroyedCapabilitiesState (executingCore : Concurrency.CoreId)
     (named : List SeLe4n.ObjId) (pages : List MappedPage) (st : SystemState) : SystemState :=
   let orphans := pageTablesOrphaned named st
   unmapLivePagesState executingCore pages (detachPageTablesState orphans st)
@@ -837,7 +837,7 @@ retired), all read before the delete by
 `cspaceDeleteSlotFinalising`.  Kept out of line so those reads are made before
 the delete writes: the state from before the delete is then dead when the
 delete runs, and its stores are made in place. -/
-@[noinline] def cspaceDeleteThenFinalise (executingCore : Concurrency.CoreId)
+@[noinline] noncomputable def cspaceDeleteThenFinalise (executingCore : Concurrency.CoreId)
     (named : List SeLe4n.ObjId) (pages : List MappedPage) (target recorder : Nat)
     (addr : CSpaceAddr) : Kernel Unit :=
   fun st =>
@@ -857,7 +857,7 @@ capability takes with it and the untyped recording that object
 `isFinalCapability` before it empties the slot; the delete writes only CNodes
 and the CDT, so they are still what that capability named when the teardown
 runs, and nothing reads the state from before the delete once it has run. -/
-def cspaceDeleteSlotFinalising (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
+noncomputable def cspaceDeleteSlotFinalising (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
     Kernel Unit :=
   fun st =>
     cspaceDeleteThenFinalise executingCore (slotPageTables st addr)
@@ -983,7 +983,7 @@ this frame), and the slot's capability then drops its record
 (`cspaceClearFrameMapping`) whether or not anything was unmapped, as seL4
 clears `capFMappedAddress` and `capFMappedASID` unconditionally.  No message
 word is read: the address space and the address are the capability's. -/
-def vspaceUnmapFrameCap (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
+noncomputable def vspaceUnmapFrameCap (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
     Kernel Unit :=
   fun st =>
     match unmapLivePages executingCore (slotMappedPages st addr) st with
@@ -1324,7 +1324,7 @@ of `cnode` names and records, and what it retires, is read first, then the slot
 is emptied and spliced out, then the teardown of what it named, then the
 retire.  Out of line, so the plain delete builds neither the slot's address nor
 the lists. -/
-@[noinline] def cspaceDeleteTeardownAt (executingCore : Concurrency.CoreId)
+@[noinline] noncomputable def cspaceDeleteTeardownAt (executingCore : Concurrency.CoreId)
     (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (st : SystemState) : SystemState :=
   let addr : CSpaceAddr := ⟨cnode, slot⟩
   let named := slotPageTables st addr
@@ -1346,8 +1346,10 @@ delete retires are read before the delete, then the slot is emptied, then the
 one page is unmapped if the capability recorded one and it is still live
 (`mappedPageLiveWords`), then the frame is retired if the capability was its
 last (`retireFinalisedObject`, whose finalisation does nothing to a frame).  A frame names no page table, so the table pass has
-nothing to do and no list, page record or slot address is built.  Any other
-capability takes `cspaceDeleteTeardownAt` (`cspaceDeleteTeardownAt_eq_frame`). -/
+nothing to do and no list, page record or slot address is built.  A capability
+to a page table is `cspaceDeleteTeardownAtTable`'s, which takes every other
+capability here; for those this is `cspaceDeleteTeardownAt`
+(`cspaceDeleteTeardownAt_eq_frame_of`). -/
 @[noinline] def cspaceDeleteTeardownAtFrame (executingCore : Concurrency.CoreId)
     (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) (st : SystemState) : SystemState :=
   match st.slotCapAt ⟨cnode, slot⟩ with
@@ -1367,12 +1369,9 @@ capability takes `cspaceDeleteTeardownAt` (`cspaceDeleteTeardownAt_eq_frame`). -
              else st1
            | none => st1)
       | none =>
-        if (st.getPageTable? frameId).isSome then
-          cspaceDeleteTeardownAt executingCore cnode slot st
-        else
-          let target := slotRetireTarget st cnode slot
-          let recorder := recorderFor st target cnode slot
-          retireFinalisedObject executingCore target recorder (cspaceDeletePerformAt cnode slot st)
+        let target := slotRetireTarget st cnode slot
+        let recorder := recorderFor st target cnode slot
+        retireFinalisedObject executingCore target recorder (cspaceDeletePerformAt cnode slot st)
     | _ =>
       let target := slotRetireTarget st cnode slot
       let recorder := recorderFor st target cnode slot
@@ -1404,9 +1403,18 @@ theorem cspaceDeleteTeardownAt_of_nothing (ec : Concurrency.CoreId) (cnode : SeL
   rw [hNamed, hPages, finaliseDestroyedCapabilitiesState_nil]
   rfl
 
-theorem cspaceDeleteTeardownAt_eq_frame :
-    @cspaceDeleteTeardownAt = @cspaceDeleteTeardownAtFrame := by
-  funext ec cnode slot st
+/-- Whether the capability in slot `slot` of `cnode` names a page table. -/
+noncomputable def slotNamesPageTable (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : Bool :=
+  match st.slotCapAt ⟨cnode, slot⟩ with
+  | some cap =>
+    match cap.target with
+    | .object id => (st.getPageTable? id).isSome
+    | _ => false
+  | none => false
+
+theorem cspaceDeleteTeardownAt_eq_frame_of (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
+    (slot : SeLe4n.Slot) (st : SystemState) (hNT : slotNamesPageTable st cnode slot = false) :
+    cspaceDeleteTeardownAt ec cnode slot st = cspaceDeleteTeardownAtFrame ec cnode slot st := by
   unfold cspaceDeleteTeardownAtFrame
   cases hL : st.slotCapAt ⟨cnode, slot⟩ with
   | none =>
@@ -1457,7 +1465,7 @@ theorem cspaceDeleteTeardownAt_eq_frame :
       | none =>
         dsimp only
         cases hPT : (st.getPageTable? frameId).isSome with
-        | true => rfl
+        | true => simp [slotNamesPageTable, hL, hT, hPT] at hNT
         | false =>
           refine cspaceDeleteTeardownAt_of_nothing ec cnode slot st ?_ ?_
           · simp [slotPageTables, hL, capabilityPageTable, hT, hPT]
@@ -1501,74 +1509,136 @@ theorem cspaceDeleteTeardownAt_eq_frame :
 root slot `s`** (`VSpaceRoot.withoutTablesBeneath`), on words, so the slot
 record `PageTableInstall.slotFor` is not built.  Out of line, so a walk
 branches once on its answer and a kept slot's list cell is reused. -/
-@[noinline] def detachKeepsSlot (level index : Nat) (_table : SeLe4n.ObjId) (s : PageTableSlot) :
+@[noinline] def detachKeepsSlot (level index : UInt64) (_table : SeLe4n.ObjId) (s : PageTableSlot) :
     Bool :=
-  !(s.level == level && s.index == index) &&
-    !(level < s.level && s.index >>> (9 * (s.level - level)) == index)
+  !(s.levelWord == level && s.indexWord == index) &&
+    !(level < s.levelWord &&
+      (if s.levelWord - level < 8 then s.indexWord >>> ((s.levelWord - level) * 9) == index
+       else index == 0))
+
+/-- The cover test on words: a shift of a word by `9 * d` levels, `d < 8`, is
+the shift of its number, and by eight levels or more it leaves nothing. -/
+theorem detachCoversWord_eq (dl di lw iw : UInt64) :
+    (dl < lw && (if lw - dl < 8 then iw >>> ((lw - dl) * 9) == di else di == 0)) =
+      (decide (dl.toNat < lw.toNat) && iw.toNat >>> (9 * (lw.toNat - dl.toNat)) == di.toNat) := by
+  have hiw := iw.toNat_lt
+  by_cases h : dl.toNat < lw.toNat
+  · have hlt : dl < lw := UInt64.lt_iff_toNat_lt.mpr h
+    have hsub : (lw - dl).toNat = lw.toNat - dl.toNat :=
+      UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))
+    by_cases h8 : lw.toNat - dl.toNat < 8
+    · have h8' : lw - dl < 8 := UInt64.lt_iff_toNat_lt.mpr (by rw [hsub]; exact h8)
+      have hsh : (iw >>> ((lw - dl) * 9)).toNat = iw.toNat >>> (9 * (lw.toNat - dl.toNat)) := by
+        rw [UInt64.toNat_shiftRight, UInt64.toNat_mul, hsub]
+        congr 1
+        have : (9 : UInt64).toNat = 9 := rfl
+        rw [this]; omega
+      simp only [hlt, h8', h, decide_true, Bool.true_and, ↓reduceIte]
+      rw [← hsh, PageTableSlot.toNat_beq]
+    · have h8' : ¬ lw - dl < 8 := fun hc => h8 (by
+        have := UInt64.lt_iff_toNat_lt.mp hc; rw [hsub] at this; exact this)
+      have hz : iw.toNat >>> (9 * (lw.toNat - dl.toNat)) = 0 := by
+        rw [Nat.shiftRight_eq_div_pow]
+        apply Nat.div_eq_of_lt
+        calc iw.toNat < 2 ^ 64 := hiw
+          _ ≤ 2 ^ (9 * (lw.toNat - dl.toNat)) := Nat.pow_le_pow_right (by decide) (by omega)
+      simp only [hlt, h8', h, decide_true, Bool.true_and, ↓reduceIte, hz]
+      rw [show (0 : Nat) = (0 : UInt64).toNat from rfl, PageTableSlot.toNat_beq]
+      rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq]; exact eq_comm
+  · have hlt : ¬ dl < lw := fun hc => h (UInt64.lt_iff_toNat_lt.mp hc)
+    simp [hlt, h]
+
+/-- The detach's keep test on words is `VSpaceRoot.withoutTablesBeneath`'s. -/
+theorem detachKeepsSlot_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) :
+    detachKeepsSlot inst.levelWord inst.indexWord table = fun s =>
+      !(s.level == inst.level && s.index == inst.index) && !inst.coversSlot s := by
+  funext s
+  unfold detachKeepsSlot PageTableInstall.coversSlot
+  rw [detachCoversWord_eq]
+  simp only [PageTableSlot.level, PageTableSlot.index, PageTableInstall.level,
+    PageTableInstall.index, PageTableSlot.toNat_beq]
 
 /-- Whether a slot the detach keeps holds a table at `(level, index)`. -/
-def slotPresentKeptIn (level index dl di : Nat) (table : SeLe4n.ObjId) :
+def slotPresentKeptIn (level index dl di : UInt64) (table : SeLe4n.ObjId) :
     List PageTableSlot → Bool
   | [] => false
-  | s :: rest => (detachKeepsSlot dl di table s && (s.level == level && s.index == index)) ||
+  | s :: rest => (detachKeepsSlot dl di table s && (s.levelWord == level && s.indexWord == index)) ||
       slotPresentKeptIn level index dl di table rest
 
 /-- The table of the first slot the detach keeps at `(level, index)`. -/
-def slotTableKeptIn (level index dl di : Nat) (table : SeLe4n.ObjId) :
+def slotTableKeptIn (level index dl di : UInt64) (table : SeLe4n.ObjId) :
     List PageTableSlot → SeLe4n.ObjId
   | [] => ⟨0⟩
   | s :: rest =>
-    if detachKeepsSlot dl di table s && (s.level == level && s.index == index) then s.table
+    if detachKeepsSlot dl di table s && (s.levelWord == level && s.indexWord == index) then s.table
     else slotTableKeptIn level index dl di table rest
 
-theorem slotPresentKeptIn_eq (level index dl di : Nat) (table : SeLe4n.ObjId)
+theorem slotPresentKeptIn_eq (level index dl di : UInt64) (table : SeLe4n.ObjId)
     (ts : List PageTableSlot) :
     slotPresentKeptIn level index dl di table ts =
-      VSpaceRoot.slotPresentIn level index (ts.filter (detachKeepsSlot dl di table)) := by
+      VSpaceRoot.slotPresentIn level.toNat index.toNat (ts.filter (detachKeepsSlot dl di table)) := by
+  rw [← VSpaceRoot.slotPresentInW_eq]
   induction ts with
   | nil => rfl
   | cons s rest ih =>
     simp only [slotPresentKeptIn, List.filter_cons]
     cases h : detachKeepsSlot dl di table s
     · simp [ih]
-    · simp [ih, VSpaceRoot.slotPresentIn]
+    · simp [ih, VSpaceRoot.slotPresentInW]
 
-theorem slotTableKeptIn_eq (level index dl di : Nat) (table : SeLe4n.ObjId)
+theorem slotTableKeptIn_eq (level index dl di : UInt64) (table : SeLe4n.ObjId)
     (ts : List PageTableSlot) :
     slotTableKeptIn level index dl di table ts =
-      VSpaceRoot.slotTableIn level index (ts.filter (detachKeepsSlot dl di table)) := by
+      VSpaceRoot.slotTableIn level.toNat index.toNat (ts.filter (detachKeepsSlot dl di table)) := by
+  rw [← VSpaceRoot.slotTableInW_eq]
   induction ts with
   | nil => rfl
   | cons s rest ih =>
     simp only [slotTableKeptIn, List.filter_cons]
     cases h : detachKeepsSlot dl di table s
     · simp [ih]
-    · simp [ih, VSpaceRoot.slotTableIn]
+    · simp [ih, VSpaceRoot.slotTableInW]
 
 /-- **The table page at `(level, index)` of the root the detach leaves**, read
 off the root before it: `Architecture.tablePageAt?` of
 `VSpaceRoot.withoutTablesBeneath` with the kept slots found by first-order
 loops, so neither the detached root nor its slot list is built
 (`tablePageAtKept_eq`). -/
-@[inline] def tablePageAtKept (st : SystemState) (root : VSpaceRoot) (dl di : Nat)
-    (table : SeLe4n.ObjId) (level index : Nat) : Option SeLe4n.PAddr :=
-  if level = 0 then root.tableBase
+@[inline] def tablePageAtKept (st : SystemState) (root : VSpaceRoot) (dl di : UInt64)
+    (table : SeLe4n.ObjId) (level index : UInt64) : Option SeLe4n.PAddr :=
+  if level == 0 then root.tableBase
   else if slotPresentKeptIn level index dl di table root.tables then
     (st.getPageTable? (slotTableKeptIn level index dl di table root.tables)).map (·.base)
   else none
 
 theorem tablePageAtKept_eq (st : SystemState) (root : VSpaceRoot) (inst : PageTableInstall)
-    (table : SeLe4n.ObjId) (level index : Nat) :
-    tablePageAtKept st root inst.level inst.index table level index =
-      Architecture.tablePageAt? st (root.withoutTablesBeneath inst table) level index := by
+    (table : SeLe4n.ObjId) (level index : UInt64) :
+    tablePageAtKept st root inst.levelWord inst.indexWord table level index =
+      Architecture.tablePageAt? st (root.withoutTablesBeneath inst table) level.toNat index.toNat := by
   rw [Architecture.tablePageAt?_eq_loops]
   unfold tablePageAtKept Architecture.tablePageAtLoops VSpaceRoot.withoutTablesBeneath
-  simp only [slotPresentKeptIn_eq, slotTableKeptIn_eq]
-  rfl
+  simp only [slotPresentKeptIn_eq, slotTableKeptIn_eq, detachKeepsSlot_eq]
+  have h0 : (level == 0) = decide (level.toNat = 0) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← UInt64.toNat_inj]; rfl
+  by_cases hz : level.toNat = 0 <;> simp only [h0, hz, decide_true, decide_false] <;> rfl
+
+/-- The level above a slot's, on words: `0` stays `0`, as `level - 1` does on
+numbers. -/
+@[inline] def parentLevelWord (level : UInt64) : UInt64 := if level == 0 then 0 else level - 1
+
+theorem parentLevelWord_toNat (level : UInt64) : (parentLevelWord level).toNat = level.toNat - 1 := by
+  unfold parentLevelWord
+  by_cases h : level = 0
+  · subst h; rfl
+  · have h1 : 1 ≤ level.toNat := by
+      have : level.toNat ≠ 0 := fun hc => h (UInt64.toNat_inj.mp (by rw [hc]; rfl))
+      omega
+    simp only [beq_iff_eq, h, ↓reduceIte]
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]; rfl
 
 /-- The descriptor word the detach's parent-entry store writes, out of line, as
 `Architecture.slotDescriptorWord` is. -/
-@[noinline] def detachDescriptorWord (st : SystemState) (root : VSpaceRoot) (dl di : Nat)
+@[noinline] def detachDescriptorWord (st : SystemState) (root : VSpaceRoot) (dl di : UInt64)
     (table : SeLe4n.ObjId) : UInt64 :=
   match tablePageAtKept st root dl di table dl di with
   | some base => Architecture.tableDescriptorValue base
@@ -1576,23 +1646,26 @@ theorem tablePageAtKept_eq (st : SystemState) (root : VSpaceRoot) (inst : PageTa
 
 /-- **The detach's parent-entry store, recorded**, read off the root before the
 detach (`recordDetachSlotStore_eq`). -/
-@[inline] def recordDetachSlotStore (st : SystemState) (root : VSpaceRoot) (dl di : Nat)
+@[inline] def recordDetachSlotStore (st : SystemState) (root : VSpaceRoot) (dl di : UInt64)
     (table : SeLe4n.ObjId) : SystemState :=
-  match tablePageAtKept st root dl di table (dl - 1) (di >>> 9) with
+  match tablePageAtKept st root dl di table (parentLevelWord dl) (di >>> 9) with
   | some parent =>
-    st.recordPhysicalWrite (.storeTableDescriptor (Architecture.tableEntryAddress parent di)
+    st.recordPhysicalWrite (.storeTableDescriptor (Architecture.tableEntryAddressW parent di)
       (detachDescriptorWord st root dl di table))
   | none => st
 
 theorem recordDetachSlotStore_eq (st : SystemState) (root : VSpaceRoot) (inst : PageTableInstall)
     (table : SeLe4n.ObjId) :
-    recordDetachSlotStore st root inst.level inst.index table =
+    recordDetachSlotStore st root inst.levelWord inst.indexWord table =
       Architecture.recordPhysicalWrites st
         (Architecture.slotStore? st (root.withoutTablesBeneath inst table) inst.level inst.index).toList := by
   unfold recordDetachSlotStore detachDescriptorWord Architecture.slotStore?
-  rw [tablePageAtKept_eq, tablePageAtKept_eq]
-  cases Architecture.tablePageAt? st (root.withoutTablesBeneath inst table) (inst.level - 1)
-    (inst.index >>> 9) <;> rfl
+  rw [tablePageAtKept_eq, tablePageAtKept_eq, parentLevelWord_toNat,
+    Architecture.word_shiftRight_nine_toNat]
+  simp only [Architecture.tableEntryAddressW_eq]
+  rw [show inst.level = inst.levelWord.toNat from rfl, show inst.index = inst.indexWord.toNat from rfl]
+  cases Architecture.tablePageAt? st (root.withoutTablesBeneath inst table)
+    (inst.levelWord.toNat - 1) (inst.indexWord.toNat >>> 9) <;> rfl
 
 /-- **The zeroing of the detached table's own page**, recorded in place
 (`recordTablePageZero_eq`); WS-SX SX53.3 part 1: a table beneath it keeps its
@@ -1616,7 +1689,7 @@ moved with its own list cell, so nothing is built.  The removed slots become the
 root's slot cells in transit (`VSpaceRoot.tableSlotSpare`), each then handed
 back to its table (`handRootSpareCells`).  The root's other fields are `r0`'s.
 Equal to the filter (`rootDetachSplitLoop_eq`). -/
-def rootDetachSplitLoop (dl di : Nat) (table : SeLe4n.ObjId) (r0 : VSpaceRoot) :
+def rootDetachSplitLoop (dl di : UInt64) (table : SeLe4n.ObjId) (r0 : VSpaceRoot) :
     List PageTableSlot → List PageTableSlot → List PageTableSlot → VSpaceRoot
   | kept, gone, [] => { r0 with tables := kept.reverse, tableSlotSpare := Squash.mk gone }
   | kept, gone, s :: tl =>
@@ -1625,7 +1698,7 @@ def rootDetachSplitLoop (dl di : Nat) (table : SeLe4n.ObjId) (r0 : VSpaceRoot) :
     else
       rootDetachSplitLoop dl di table r0 kept (s :: gone) tl
 
-theorem rootDetachSplitLoop_eq (dl di : Nat) (table : SeLe4n.ObjId) (r0 : VSpaceRoot)
+theorem rootDetachSplitLoop_eq (dl di : UInt64) (table : SeLe4n.ObjId) (r0 : VSpaceRoot)
     (kept gone ts : List PageTableSlot) :
     rootDetachSplitLoop dl di table r0 kept gone ts =
       { r0 with tables := kept.reverse ++ ts.filter (detachKeepsSlot dl di table) } := by
@@ -1645,17 +1718,16 @@ theorem rootDetachSplitLoop_eq (dl di : Nat) (table : SeLe4n.ObjId) (r0 : VSpace
 slots' cells kept in transit (`rootDetachSplitLoop`;
 `rootWithoutTablesBeneathCell_eq`).  Out of line, so the root arrives
 exclusive. -/
-@[noinline] def rootWithoutTablesBeneathCell (dl di : Nat) (table : SeLe4n.ObjId)
+@[noinline] def rootWithoutTablesBeneathCell (dl di : UInt64) (table : SeLe4n.ObjId)
     (r : VSpaceRoot) : VSpaceRoot :=
   rootDetachSplitLoop dl di table { r with tables := [] } [] [] r.tables
 
 theorem rootWithoutTablesBeneathCell_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) :
-    rootWithoutTablesBeneathCell inst.level inst.index table =
+    rootWithoutTablesBeneathCell inst.levelWord inst.indexWord table =
       (·.withoutTablesBeneath inst table) := by
   funext r
   unfold rootWithoutTablesBeneathCell VSpaceRoot.withoutTablesBeneath
-  rw [rootDetachSplitLoop_eq, List.reverse_nil, List.nil_append]
-  rfl
+  rw [rootDetachSplitLoop_eq, List.reverse_nil, List.nil_append, detachKeepsSlot_eq]
 
 /-- WS-ZA ZA5.4: the slot cells a root holds in transit. -/
 @[inline] def rootSlotSpareOf (st : SystemState) (rootId : SeLe4n.ObjId) : TableSlotCell :=
@@ -1756,20 +1828,19 @@ the addresses beneath the table (WS-SX words row: the pages beneath leave with
 the table, as seL4's `unmapPageTable`; their leaf entries are reached by no
 walk).  Out of line, so the root arrives exclusive.  Equal to the
 specification (`rootWithoutSubtreeCell_eq`). -/
-@[noinline] def rootWithoutSubtreeCell (level index : Nat) (table : SeLe4n.ObjId)
+@[noinline] def rootWithoutSubtreeCell (level index : UInt64) (table : SeLe4n.ObjId)
     (r : VSpaceRoot) : VSpaceRoot :=
   ((rootWithoutTablesBeneathCell level index table r).withMappings
-    (·.filter fun v _ => !Architecture.addressBeneath level index v)).withEpochs
-    (·.filter fun v _ => !Architecture.addressBeneath level index v)
+    (·.filter fun v _ => !Architecture.addressBeneath level.toNat index.toNat v)).withEpochs
+    (·.filter fun v _ => !Architecture.addressBeneath level.toNat index.toNat v)
 
-theorem rootWithoutSubtreeCell_eq (rootId : SeLe4n.ObjId) (level index : Nat)
-    (table : SeLe4n.ObjId) :
-    rootWithoutSubtreeCell level index table =
-      (·.withoutSubtree ⟨rootId, level, index⟩ table) := by
+theorem rootWithoutSubtreeCell_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) :
+    rootWithoutSubtreeCell inst.levelWord inst.indexWord table =
+      (·.withoutSubtree inst table) := by
   funext r
   unfold rootWithoutSubtreeCell
-  rw [show rootWithoutTablesBeneathCell level index table = _ from
-    rootWithoutTablesBeneathCell_eq ⟨rootId, level, index⟩ table]
+  rw [show rootWithoutTablesBeneathCell inst.levelWord inst.indexWord table = _ from
+    rootWithoutTablesBeneathCell_eq inst table]
   rfl
 
 /-- WS-SX SX42.1: **the unmap of `table`, installed at `(level, index)` of the
@@ -1782,7 +1853,7 @@ before it is written, the ASID's entries retired on every core's modelled view
 state arrives exclusive.  Equal to the specification's store of the unmapped
 root over its writes (`unmapTableAt_eq`); shared by `PageTable_Unmap` and the
 finalising detach. -/
-@[noinline] def unmapTableAt (rootId : SeLe4n.ObjId) (level index : Nat) (table : SeLe4n.ObjId)
+@[noinline] def unmapTableAt (rootId : SeLe4n.ObjId) (level index : UInt64) (table : SeLe4n.ObjId)
     (st : SystemState) : SystemState :=
   match st.getVSpaceRoot? rootId with
   | some root =>
@@ -1801,7 +1872,7 @@ finalising detach. -/
 
 theorem unmapTableAt_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) (st : SystemState)
     (root : VSpaceRoot) (hR : st.getVSpaceRoot? inst.root = some root) :
-    unmapTableAt inst.root inst.level inst.index table st =
+    unmapTableAt inst.root inst.levelWord inst.indexWord table st =
       storeObjectState inst.root (.vspaceRoot (root.withoutSubtree inst table))
         (Architecture.performDetachWrites st root inst table) := by
   have hO : st.objects[inst.root]? = some (.vspaceRoot root) :=
@@ -1817,7 +1888,7 @@ theorem unmapTableAt_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) (st : S
   unfold unmapTableAt handRootSpareCells
   rw [hR]
   dsimp only
-  rw [recordDetachSlotStore_eq, recordTablePageZero_eq, rootWithoutSubtreeCell_eq inst.root]
+  rw [recordDetachSlotStore_eq, recordTablePageZero_eq, rootWithoutSubtreeCell_eq inst]
   unfold Architecture.performDetachWrites Architecture.detachWrites
   rw [Architecture.recordPhysicalWrites_append, Architecture.recordPhysicalWrites_append]
   split
@@ -1829,57 +1900,87 @@ theorem unmapTableAt_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) (st : S
 parent's entry cleared in its array (`Architecture.writeSlotEntryState`).  Out of
 line, so the state arrives exclusive.  Equal to the specification's store of
 the detached root over its writes, then the entry write (`detachTableAt_eq`). -/
-@[noinline] def detachTableAt (rootId : SeLe4n.ObjId) (dl di : Nat) (table : SeLe4n.ObjId)
+@[noinline] def detachTableAt (rootId : SeLe4n.ObjId) (dl di : UInt64) (table : SeLe4n.ObjId)
     (st : SystemState) : SystemState :=
   match st.getVSpaceRoot? rootId with
-  | some _ => Architecture.writeSlotEntryState rootId dl di 0 0 (unmapTableAt rootId dl di table st)
+  | some _ => Architecture.writeSlotEntryStateW rootId dl di 0 0 (unmapTableAt rootId dl di table st)
   | none => st
 
 theorem detachTableAt_eq (inst : PageTableInstall) (table : SeLe4n.ObjId) (st : SystemState)
     (root : VSpaceRoot) (hR : st.getVSpaceRoot? inst.root = some root) :
-    detachTableAt inst.root inst.level inst.index table st =
+    detachTableAt inst.root inst.levelWord inst.indexWord table st =
       Architecture.writeSlotEntryState inst.root inst.level inst.index 0 0
         (storeObjectState inst.root (.vspaceRoot (root.withoutSubtree inst table))
           (Architecture.performDetachWrites st root inst table)) := by
   unfold detachTableAt
   rw [hR]
   dsimp only
-  rw [unmapTableAt_eq inst table st root hR]
+  rw [unmapTableAt_eq inst table st root hR, Architecture.writeSlotEntryStateW_eq]
+  rfl
 
 /-- **The finalisation of a deleted page-table capability, as compiled**: when
 the table is installed and its root still holds the slot, the table and every
 table beneath it leave the root in place (`detachTableAt`), the pages beneath
 leaving with them, as seL4's `unmapPageTable`; no list, page record or copy of
-the table is built.  Any other case takes the specification.  Equal to it
-(`finaliseInstalledTableCells_eq`). -/
-def finaliseInstalledTableCells (executingCore : Concurrency.CoreId) (tableId : SeLe4n.ObjId)
+the table is built.  In any other case the table is installed nowhere live, and
+the specification changes nothing (`finaliseDestroyedCapabilitiesState_of_not_live`).
+Equal to it (`finaliseInstalledTableCells_eq`). -/
+def finaliseInstalledTableCells (_executingCore : Concurrency.CoreId) (tableId : SeLe4n.ObjId)
     (st : SystemState) : SystemState :=
   match st.getPageTable? tableId with
   | some p =>
     if p.installed then
       match st.getVSpaceRoot? p.installRoot with
       | some root =>
-        if VSpaceRoot.slotHeldIn p.installLevel p.installIndex tableId root.tables then
+        if VSpaceRoot.slotHeldInW p.installLevel p.installIndex tableId root.tables then
           detachTableAt p.installRoot p.installLevel p.installIndex tableId st
-        else finaliseDestroyedCapabilitiesState executingCore [tableId] [] st
-      | none => finaliseDestroyedCapabilitiesState executingCore [tableId] [] st
-    else finaliseDestroyedCapabilitiesState executingCore [tableId] [] st
-  | none => finaliseDestroyedCapabilitiesState executingCore [tableId] [] st
+        else st
+      | none => st
+    else st
+  | none => st
+
+/-- **The finalisation of a table installed nowhere live changes nothing**: the
+table is no orphan, and no page is named. -/
+theorem finaliseDestroyedCapabilitiesState_of_not_live (ec : Concurrency.CoreId)
+    {tableId : SeLe4n.ObjId} {st : SystemState}
+    (h : Architecture.pageTableInstallLive st tableId = false) :
+    finaliseDestroyedCapabilitiesState ec [tableId] [] st = st := by
+  unfold finaliseDestroyedCapabilitiesState
+  have hO : pageTablesOrphaned [tableId] st = [] := by
+    simp only [pageTablesOrphaned, List.foldl_cons, List.foldl_nil, List.any_nil,
+      Bool.false_eq_true, ↓reduceIte]
+    split
+    · split
+      · simp [h]
+      · rfl
+    · rfl
+  simp only [hO, detachPageTablesState, unmapLivePagesState]
 
 theorem finaliseInstalledTableCells_eq (ec : Concurrency.CoreId) (tableId : SeLe4n.ObjId)
     (st : SystemState) :
     finaliseInstalledTableCells ec tableId st = finaliseDestroyedCapabilitiesState ec [tableId] [] st := by
   unfold finaliseInstalledTableCells
+  have hLoop := Architecture.pageTableInstallLive_eq_loop
   cases hP : st.getPageTable? tableId with
-  | none => rfl
+  | none =>
+    refine (finaliseDestroyedCapabilitiesState_of_not_live ec (st := st) ?_).symm
+    rw [hLoop]; unfold Architecture.pageTableInstallLiveLoop; rw [hP]
   | some p =>
     dsimp only
     cases hI : p.installed with
-    | false => rfl
+    | false =>
+      refine (finaliseDestroyedCapabilitiesState_of_not_live ec (st := st) ?_).symm
+      rw [hLoop]; unfold Architecture.pageTableInstallLiveLoop; rw [hP]
+      simp [PageTableObject.installedIn, hI]
     | true =>
       simp only [↓reduceIte]
+      have hIn' : p.installedIn = some ⟨p.installRoot, p.installLevel, p.installIndex⟩ := by
+        simp [PageTableObject.installedIn, hI]
       cases hR : st.getVSpaceRoot? p.installRoot with
-      | none => rfl
+      | none =>
+        refine (finaliseDestroyedCapabilitiesState_of_not_live ec (st := st) ?_).symm
+        rw [hLoop]; unfold Architecture.pageTableInstallLiveLoop; rw [hP]; dsimp only
+        rw [hIn']; dsimp only; rw [hR]
       | some root =>
         dsimp only
         split
@@ -1899,7 +2000,10 @@ theorem finaliseInstalledTableCells_eq (ec : Concurrency.CoreId) (tableId : SeLe
           simp only [detachPageTablesState, unmapLivePagesState]
           rw [show st.getVSpaceRoot? inst.root = some root from hR]
           exact (detachTableAt_eq inst tableId st root hR)
-        · rfl
+        · next hHeld =>
+          refine (finaliseDestroyedCapabilitiesState_of_not_live ec (st := st) ?_).symm
+          rw [hLoop]; unfold Architecture.pageTableInstallLiveLoop; rw [hP]; dsimp only
+          rw [hIn']; dsimp only; rw [hR]; exact eq_false_of_ne_true hHeld
 
 /-- WS-ZA ZA5.4: **`cspaceDeleteTeardownAt` for a page table's capability**, on
 the slot's words: the capability names the table and records no page.  When it
@@ -1938,25 +2042,18 @@ built.  Any other capability takes `cspaceDeleteTeardownAtFrame`
   funext ec cnode slot st
   unfold cspaceDeleteTeardownAtTable
   simp only [finaliseInstalledTableCells_eq]
-  rw [← cspaceDeleteTeardownAt_eq_frame]
   cases hL : st.slotCapAt ⟨cnode, slot⟩ with
-  | none => rfl
+  | none =>
+    exact cspaceDeleteTeardownAt_eq_frame_of ec cnode slot st (by simp [slotNamesPageTable, hL])
   | some cap =>
     dsimp only
     cases hT : cap.target with
-    | cnodeSlotWord _ => rfl
-    | replyCap _ => rfl
-    | auditTrail _ => rfl
-    | schedControl _ => rfl
-    | irqControl _ => rfl
-    | asidControl _ => rfl
-    | asidPool _ => rfl
-    | serviceRegistry _ => rfl
-    | irqHandler _ => rfl
     | object tableId =>
       dsimp only
       cases hPT : st.getPageTable? tableId with
-      | none => rfl
+      | none =>
+        exact cspaceDeleteTeardownAt_eq_frame_of ec cnode slot st
+          (by simp [slotNamesPageTable, hL, hT, hPT])
       | some p =>
         dsimp only
         have hF : st.getFrame? tableId = none := by
@@ -1997,6 +2094,9 @@ built.  Any other capability takes `cspaceDeleteTeardownAtFrame`
               · rfl
             · rfl
           simp only [hO, detachPageTablesState, unmapLivePagesState]
+    | _ =>
+      exact cspaceDeleteTeardownAt_eq_frame_of ec cnode slot st
+        (by simp [slotNamesPageTable, hL, hT])
 
 /-- WS-ZA ZA5.3 part 7: **an admitted finalising delete's writes**, on slot
 `slot` of `cnode`: a capability that finalises nothing (`cspaceDeleteAdmitted`)
@@ -2037,6 +2137,32 @@ theorem cspaceDeleteSlotFinalising_of_slotHolder {ec : Concurrency.CoreId} {cnod
     dsimp only
     rw [finaliseDestroyedCapabilities_eq_ok_state]
     rfl
+
+/-- **The finalising delete as compiled**: refused where the address names no
+object that holds slots, as the core delete refuses it; otherwise its writes
+(`cspaceDeleteFinalisingPerformAt`), so no list or page record is built. -/
+def cspaceDeleteSlotFinalisingCells (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
+    Kernel Unit :=
+  fun st =>
+    if cspaceDeleteFinalisingAdmitted addr st then
+      .ok ((), cspaceDeleteFinalisingPerformAt executingCore addr.cnode addr.slot st)
+    else .error .objectNotFound
+
+@[csimp] theorem cspaceDeleteSlotFinalising_eq_cells :
+    @cspaceDeleteSlotFinalising = @cspaceDeleteSlotFinalisingCells := by
+  funext ec addr st
+  unfold cspaceDeleteSlotFinalisingCells
+  split
+  · next h => exact cspaceDeleteSlotFinalising_of_slotHolder h
+  · next h =>
+    unfold cspaceDeleteSlotFinalising cspaceDeleteThenFinalise cspaceDeleteSlot cspaceDeleteSlotCore
+    unfold cspaceDeleteFinalisingAdmitted at h
+    cases hO : st.getObject? addr.cnode with
+    | none => rfl
+    | some o =>
+      rw [hO] at h
+      simp only [Bool.not_eq_true] at h
+      simp only [h, Bool.false_eq_true, ↓reduceIte]
 
 -- ============================================================================
 -- §4  The finalising revocation
@@ -2801,7 +2927,7 @@ theorem zombieDeleteRunK_eq_report {α : Type} (done stopped illegal : SystemSta
 /-- **`.cspaceDelete`: seL4's `cteDelete`**: when an object holding slots stands
 at the address (`cspaceDeleteFinalisingAdmitted`), the zombie delete of its slot
 (`zombieDeleteRun`); otherwise the finalising delete's refusal. -/
-def cspaceDeleteSlotZombie (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
+noncomputable def cspaceDeleteSlotZombie (executingCore : Concurrency.CoreId) (addr : CSpaceAddr) :
     Kernel Unit :=
   fun st =>
     if cspaceDeleteFinalisingAdmitted addr st then
