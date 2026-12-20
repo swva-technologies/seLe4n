@@ -472,7 +472,7 @@ theorem detachStep_preserves_tableEntriesAgree {c : SystemState}
     fun x Rf hRf => ?_⟩
   obtain ⟨r1, hr1, hEq⟩ := writeSlotEntry_root_back hI1 hE hRf
   have hT : Rf.tables = r1.tables := by rw [← hEq]
-  have hb : Rf.tableBase = r1.tableBase := by rw [← hEq]
+  have hb : Rf.tableBase = r1.tableBase := by rw [← hEq]; rfl
   by_cases hx : x = o.2.root
   · rw [hx, hS1] at hr1; cases hr1
     refine ⟨R, by rw [hx]; exact hR, hb, fun s hs => ?_⟩

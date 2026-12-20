@@ -1457,7 +1457,7 @@ private def runCarvedRootChecks : IO Unit := do
       (uniq0.all (·.2) && uniq0.length == 1)
     -- The check still refuses two roots that share an assigned ASID.
     let clash := st0.withObjectStored (SeLe4n.ObjId.ofNat 981)
-      (.vspaceRoot { asid := carveAsid, tableBase := some (SeLe4n.PAddr.ofNat 0x7E000) })
+      (.vspaceRoot { asid := carveAsid, tableBaseWord := (SeLe4n.PAddr.ofNat 0x7E000).word, tableBased := true })
     let uniqClash := vspaceAsidUniquenessChecks rootIds clash
     assertBool "two roots sharing an assigned ASID fail the ASID uniqueness check"
       (uniqClash.length == 2 && uniqClash.all (!·.2))

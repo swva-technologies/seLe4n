@@ -275,7 +275,7 @@ def rpi5BootAsidPoolId : SeLe4n.ObjId := confinedBootAsidPoolId rpi5LowerWitness
     table-page pool (WS-BP BP7.1, `Platform.Boot.bootRootTablesPlaced`). -/
 def rpi5InitialVSpace (asid : SeLe4n.ASID) (page : Nat) : VSpaceRoot :=
   { asid := asid
-    tableBase := some (rpi5BootTablePage page) }
+    tableBaseWord := (rpi5BootTablePage page).word, tableBased := true }
 
 /-- A normal-memory untyped over `[base, base + size)`, with nothing carved. -/
 def rpi5InitialUntyped (base size : Nat) : UntypedObject :=

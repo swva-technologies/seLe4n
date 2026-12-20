@@ -200,8 +200,12 @@ structure VSpaceRoot where
       an untyped (`untypedRetypeObject` at `CarveRequest.vspaceRoot`), whose
       page it is; `none` for a root the boot configured, which owns no page of
       its own and so cannot be installed until the boot places one.  seL4's
-      VSpace object *is* this page. -/
-  tableBase : Option SeLe4n.PAddr := none
+      VSpace object *is* this page.  Held as the page's word with a flag
+      (`tableBased`), so a carve boxes no word into an `Option`; read through
+      the `tableBase` view. -/
+  tableBaseWord : UInt64 := 0
+  /-- Whether the root owns its table page (`tableBaseWord` holds it). -/
+  tableBased : Bool := false
   /-- **WS-BP BP7.1 (`v0.36.12`): the intermediate tables this address space
       holds**, one slot per (level, index) — installed by `.pageTableMap`,
       removed by `.pageTableUnmap`.  Always empty for a root the boot
@@ -229,6 +233,11 @@ structure VSpaceRoot where
 
 namespace VSpaceRoot
 
+/-- **The page holding the root's top-level table**, if it owns one
+(`tableBaseWord`, `tableBased`). -/
+@[inline] def tableBase (r : VSpaceRoot) : Option SeLe4n.PAddr :=
+  if r.tableBased then some (SeLe4n.PAddr.ofWord r.tableBaseWord) else none
+
 /-- **The translation each address holds**, proof-only
 (`VSpaceRoot.mappingsGhost`). -/
 @[reducible] noncomputable def mappings (r : VSpaceRoot) :
@@ -254,8 +263,8 @@ namespace VSpaceRoot
     (r.withMappings f).topEntries = r.topEntries := rfl
 
 /-- The translation view of a root built with its fields. -/
-@[simp] theorem mappings_mk (a m b t g e c) :
-    (VSpaceRoot.mk a m b t g e c).mappings = m.out := rfl
+@[simp] theorem mappings_mk (a m b b' t g e c) :
+    (VSpaceRoot.mk a m b b' t g e c).mappings = m.out := rfl
 
 /-- **A root built with the default translation view holds no translation**. -/
 theorem mappings_vacant_of_ghost {r : VSpaceRoot}
@@ -288,8 +297,8 @@ theorem mappings_vacant_of_ghost {r : VSpaceRoot}
     (r.withEpochs f).topEntries = r.topEntries := rfl
 
 /-- The epoch view of a root built with its fields. -/
-@[simp] theorem mappingEpochs_mk (a m b t g e c) :
-    (VSpaceRoot.mk a m b t g e c).mappingEpochs = g.out := rfl
+@[simp] theorem mappingEpochs_mk (a m b b' t g e c) :
+    (VSpaceRoot.mk a m b b' t g e c).mappingEpochs = g.out := rfl
 
 /-- **A root built with the default epoch view holds no epoch**: what a
 configured root's entry proves (`BootVSpaceRootEntry.hEpochs`), by `rfl` on its

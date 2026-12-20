@@ -424,7 +424,7 @@ def untrustedCNode : CNode :=
 def initialVSpace (tablePage : Nat → SeLe4n.PAddr) (asid : SeLe4n.ASID) (page : Nat) :
     VSpaceRoot :=
   { asid := asid
-    tableBase := some (tablePage page) }
+    tableBaseWord := (tablePage page).word, tableBased := true }
 
 /-- **WS-SX SX53.2 part 8: the bytes of `poolUntyped`**: four pages, the
     untyped's first carve and each run's one-page child untyped a pool is made

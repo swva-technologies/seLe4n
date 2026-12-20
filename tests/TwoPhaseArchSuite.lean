@@ -708,7 +708,7 @@ private def userRootEntry (id asid : Nat) : ObjectEntry :=
   { id := SeLe4n.ObjId.ofNat id
     obj := KernelObject.vspaceRoot
       { asid := SeLe4n.ASID.ofNat asid
-        tableBase := some (fixtureTablePage id) }
+        tableBaseWord := (fixtureTablePage id).word, tableBased := true }
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
       cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }

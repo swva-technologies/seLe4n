@@ -1077,7 +1077,7 @@ theorem topEntriesNameIdleSlotBelow_of_allInvalid {t : TableEntries} (h : t.allI
     fails when a field is added. -/
 def vspaceRootReferencesReservedIdleSlot (vsr : VSpaceRoot) : Bool :=
   match vsr with
-  | ⟨_asid, _mappings, _tableBase, tables, _mappingEpochsGhost, topEntries, _tableSlotSpare⟩ =>
+  | ⟨_asid, _mappings, _tableBaseWord, _tableBased, tables, _mappingEpochsGhost, topEntries, _tableSlotSpare⟩ =>
     tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) ||
       topEntriesNameIdleSlotBelow topEntries 512
 
@@ -1089,7 +1089,7 @@ theorem vspaceRootReferencesReservedIdleSlot_of_allInvalid {vsr : VSpaceRoot}
     (h : vsr.topEntries.allInvalid = true) :
     vspaceRootReferencesReservedIdleSlot vsr = vsr.tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) := by
   cases vsr with
-  | mk asid mappings tableBase tables mappingEpochsGhost topEntries tableSlotSpare =>
+  | mk asid mappings tableBaseWord tableBased tables mappingEpochsGhost topEntries tableSlotSpare =>
     show (tables.any (fun s => SeLe4n.Kernel.isIdleObjId s.table) ||
       topEntriesNameIdleSlotBelow topEntries 512) = _
     rw [topEntriesNameIdleSlotBelow_of_allInvalid (t := topEntries) h, Bool.or_false]

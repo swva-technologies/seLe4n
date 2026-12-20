@@ -1084,10 +1084,12 @@ theorem mem_withoutSubtree_ne {root : VSpaceRoot} {inst : PageTableInstall} {t :
 
 theorem tableBase_withoutSubtree (root : VSpaceRoot) (inst : PageTableInstall) (t : SeLe4n.ObjId) :
     (root.withoutSubtree inst t).tableBase = root.tableBase := by
-  simp [VSpaceRoot.withoutSubtree, VSpaceRoot.withoutTablesBeneath]
+  simp [VSpaceRoot.withoutSubtree, VSpaceRoot.withoutTablesBeneath, VSpaceRoot.tableBase,
+    VSpaceRoot.withMappings, VSpaceRoot.withEpochs]
 
 theorem tableBase_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
-    (r.withTopEntry j d e).tableBase = r.tableBase := by cases r; rfl
+    (r.withTopEntry j d e).tableBase = r.tableBase := by
+  unfold VSpaceRoot.tableBase VSpaceRoot.withTopEntry; rfl
 
 theorem base_withEntry (t : PageTableObject) (j : Nat) (d e : UInt64) :
     (t.withEntry j d e).base = t.base := by

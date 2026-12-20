@@ -1703,6 +1703,16 @@ theorem val_lt (addr : PAddr) : addr.val < 2 ^ 64 := addr.word.toNat_lt
 /-- An address made from a word reads as that word. -/
 @[simp] theorem val_ofWord (w : UInt64) : (ofWord w).val = w.toNat := rfl
 
+/-- An offset added on the word is the offset added on the number, reduced to
+a word (`ofNat`). -/
+theorem ofWord_add_toUInt64 (a : PAddr) (n : Nat) :
+    ofWord (a.word + n.toUInt64) = ofNat (a.toNat + n) := by
+  show PAddr.mk _ = PAddr.mk _
+  congr 1
+  apply UInt64.toNat_inj.mp
+  simp only [UInt64.toNat_add, UInt64.toNat_ofNat', Nat.toUInt64_eq, toNat, val]
+  omega
+
 instance : ToString PAddr where
   toString addr := toString addr.toNat
 

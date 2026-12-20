@@ -3911,10 +3911,10 @@ run_check "INVARIANT" rg -n -U '^def CarveRequest\.heapAdmitted \(st : SystemSta
 # words, building no frame or outcome.
 run_check "INVARIANT" rg -n -U '^            \(fun srcCnode srcSlot dstCnode dstSlot =>\n([ \t]*(--[^\n]*)?\n)*              match untypedRetypeWindowRefusalCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩\n                  k n args\.numObjects with\n              \| some e => \.error \(e, st\)\n              \| none =>\n                \.ok \(\(\), untypedRetypeWindowResultCode srcCnode srcSlot dstCnode dstSlot k n\n                  dom core args\.numObjects st\)\)\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_negative_check "INVARIANT" rg -n 'fun ke s => \(\(Architecture\.SyscallOutcome\.returns \(Architecture\.errorFrame ke\)\)\.words' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U 'def untypedNextVSpaceRoot[^\n]*\n  \{ asid := SeLe4n\.ASID\.invalid, tableBase := some \(untypedNextFrame ut idx\)\.base \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U 'def untypedNextVSpaceRoot[^\n]*\n  \{ asid := SeLe4n\.ASID\.invalid, tableBaseWord := \(untypedNextFrame ut idx\)\.base\.word, tableBased := true \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedRetypeObject_ok_vspaceRoot($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^theorem untypedNextVSpaceRoot_of_retype_ok($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
-run_check "INVARIANT" rg -n -U 'structure VSpaceRoot where(\n([ \t][^\n]*)?)*  tableBase : Option SeLe4n\.PAddr := none' SeLe4n/Model/Object/Structures.lean
+run_check "INVARIANT" rg -n -U 'structure VSpaceRoot where(\n([ \t][^\n]*)?)*  tableBaseWord : UInt64 := 0\n([ \t][^\n]*\n)*  tableBased : Bool := false' SeLe4n/Model/Object/Structures.lean
 run_check "INVARIANT" rg -n -U 'def freezeVSpaceRoot[^\n]*(\n([ \t][^\n]*)?)*    tableBase := vs\.tableBase' SeLe4n/Model/FrozenState.lean
 run_check "INVARIANT" rg -n 'a carved root holds no ASID and the table binds nothing for it' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n "the first root assigned takes pool 0's least free ASID \(1\), not 0" tests/VSpaceCapabilityBindingSuite.lean
@@ -4062,7 +4062,7 @@ run_check "INVARIANT" rg -n '^theorem untypedNextChild_of_retype_ok($|[ ({:\[\]]
 run_check "INVARIANT" rg -n '^theorem untypedRetypeObject_ok_untyped($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U '    \.error \.revocationRequired\n  \| \.untyped _ =>(\n([ \t][^\n]*)?)*    \.error \.revocationRequired\n  \| _ => \.ok st' SeLe4n/Kernel/Lifecycle/Operations/CleanupPreservation.lean
 run_negative_check "INVARIANT" rg -n '\buntypedRetypeFrame\b|\bretireFrames?\b|\bframeRetireWrite\b|\buntypedChildrenUnreferenced\b|\bcapNamesCarvedChild\b|\buntypedChildrenRetirable\b|\buntypedReset_ok_children_absent\b' SeLe4n tests
-run_check "INVARIANT" rg -n -U 'def untypedNextFrame \(ut : UntypedObject\) \(idx : Nat\) : FrameObject :=\n  \{ base := SeLe4n\.PAddr\.ofNat \(ut\.regionBase\.toNat \+ idx\)\n    isDevice := ut\.isDevice \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
+run_check "INVARIANT" rg -n -U 'def untypedNextFrame \(ut : UntypedObject\) \(idx : Nat\) : FrameObject :=\n  \{ base := SeLe4n\.PAddr\.ofWord \(ut\.regionBase\.word \+ idx\.toUInt64\)\n    isDevice := ut\.isDevice \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n -U 'def carveZeroFrame[^\n]*(\n([ \t][^\n]*)?)*  if frame\.isDevice then st\n  else \{ st with\n          machine := SeLe4n\.zeroMemoryRange st\.machine frame\.base SeLe4n\.pageBytes\n([ \t]*\n)*          physicalWrites := st\.physicalWrites\.pushAfter st\.physicalWritesDrained\n            \(SeLe4n\.Kernel\.Architecture\.PhysicalWrite\.zeroPage frame\.base\)\n          physicalWritesDrained := false \}' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^  !\(ut\.isDevice && !ty\.deviceBackable\) &&$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^          if ut\.isDevice && !ty\.deviceBackable then \.untypedDeviceRestriction$' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
@@ -5877,7 +5877,7 @@ run_check "INVARIANT" rg -n '^@\[csimp\] theorem tlbInvalidateAsidBroadcast_eq_w
 run_check "INVARIANT" rg -n '^theorem pageTableMap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n '^theorem pageTableUnmap_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean
 run_check "INVARIANT" rg -n -U 'def vspaceMapFromFrameCap [^\n]*(\n([ \t][^\n]*)?)*        else if !Architecture\.asidTranslationReady st args\.asid args\.vaddr then\n          Architecture\.asidWalkRefused st args\.asid args\.vaddr' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n -U 'def mapWalkRefused [^\n]*\n[^\n]*\n  if root\.tableBase\.isNone then \.error \(\.failedLookup false \(\.missingCapability 39\)\)\n  else if !VSpaceRoot\.slotPresentIn 1 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 39\)\)\n  else if !VSpaceRoot\.slotPresentIn 2 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 30\)\)\n  else if !VSpaceRoot\.slotPresentIn 3 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 21\)\)\n' SeLe4n/Kernel/Architecture/VSpace.lean
+run_check "INVARIANT" rg -n -U 'def mapWalkRefused [^\n]*\n[^\n]*\n([ \t]*\n)*  if root\.tableBase\.isNone \|\| !VSpaceRoot\.slotPresentIn 1 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 39\)\)\n  else if !VSpaceRoot\.slotPresentIn 2 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 30\)\)\n  else if !VSpaceRoot\.slotPresentIn 3 [^\n]*\n    \.error \(\.failedLookup false \(\.missingCapability 21\)\)\n' SeLe4n/Kernel/Architecture/VSpace.lean
 run_check "INVARIANT" rg -n '^theorem mapWalkRefusal_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/VSpace.lean
 run_check "INVARIANT" rg -n '^@\[simp\] theorem mapWalkRefused_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/VSpace.lean
 run_check "INVARIANT" rg -n '^@\[simp\] theorem asidWalkRefused_eq($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/VSpace.lean
@@ -5996,7 +5996,7 @@ run_check "INVARIANT" rg -n -U '^  root\.tables\.isEmpty &&\n  root\.tableBase\.
 run_check "INVARIANT" rg -n -U '^    tables\.any \(fun s => SeLe4n\.Kernel\.isIdleObjId s\.table\) \|\|\n      topEntriesNameIdleSlotBelow topEntries 512$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_tableEntriesAgree($|[ ({:\[\]])' SeLe4n/Platform/Boot/BootPipelineTables.lean
 run_check "INVARIANT" rg -n 'runBootVSpaceRootTableChecks$' tests/SmpIdleSuite.lean
-run_check "INVARIANT" rg -n '^    tableBase := some \(rpi5BootTablePage page\) \}$' SeLe4n/Platform/RPi5/Deployment.lean
+run_check "INVARIANT" rg -n '^    tableBaseWord := \(rpi5BootTablePage page\)\.word, tableBased := true \}$' SeLe4n/Platform/RPi5/Deployment.lean
 run_check "INVARIANT" rg -n '^BOOT_TABLE_POOL_PAGES = 0x10;$' rust/sele4n-hal/link.ld
 run_check "INVARIANT" rg -n '^    crate::mmu::zero_boot_table_pool\(\);$' rust/sele4n-hal/src/lean_entry.rs
 run_check "INVARIANT" rg -n '^tablePool 0xfff0000 0x10$' tests/fixtures/boot_map.expected

@@ -1003,7 +1003,7 @@ private def outcomeLine (tag : String)
 /-- An address space with a table page and the level-1 and level-2 tables on
 the walk to address 0, but no leaf table there. -/
 private def noLeafTableRoot : VSpaceRoot :=
-  { asid := SeLe4n.ASID.ofNat 1, tableBase := some (SeLe4n.PAddr.ofNat 0x1000),
+  { asid := SeLe4n.ASID.ofNat 1, tableBaseWord := (SeLe4n.PAddr.ofNat 0x1000).word, tableBased := true,
     tables := [{ level := 1, index := 0, table := SeLe4n.ObjId.ofNat 1 },
                { level := 2, index := 0, table := SeLe4n.ObjId.ofNat 2 }] }
 

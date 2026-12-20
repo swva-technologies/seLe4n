@@ -960,7 +960,8 @@ private def poolRootEntry (id asid : Nat) (base : Option SeLe4n.PAddr) :
     SeLe4n.Platform.Boot.ObjectEntry :=
   { id := ⟨id⟩
     obj := .vspaceRoot { asid := ⟨asid⟩,
-                         tableBase := base }
+                         tableBaseWord := (base.map (·.word)).getD 0,
+                         tableBased := base.isSome }
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
       cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }
@@ -1365,7 +1366,7 @@ def runBootVSpaceRootTableChecks : IO Unit := do
     (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck kernelRoot == true)
   assertBool "NEGATIVE: the kernel's boot root with a table page is refused"
     (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck
-      { kernelRoot with tableBase := some (SeLe4n.PAddr.ofNat 0x7F000) } == false)
+      { kernelRoot with tableBaseWord := (SeLe4n.PAddr.ofNat 0x7F000).word, tableBased := true } == false)
 
 def runSmpIdleChecks : IO Unit := do
   IO.println "WS-SM SM5.E — Per-core idle thread suite"

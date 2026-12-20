@@ -118,8 +118,9 @@ constant per branch of the walk (`mapWalkRefused_eq`), so a refused map builds
 neither the error nor the result that carries it. -/
 def mapWalkRefused {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     Except KernelError α :=
-  if root.tableBase.isNone then .error (.failedLookup false (.missingCapability 39))
-  else if !VSpaceRoot.slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables then
+  -- one test for both of the walk's first stops, so neither answer is built
+  -- from the flag it tested (the answers stay constants)
+  if root.tableBase.isNone || !VSpaceRoot.slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables then
     .error (.failedLookup false (.missingCapability 39))
   else if !VSpaceRoot.slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables then
     .error (.failedLookup false (.missingCapability 30))
@@ -130,7 +131,10 @@ def mapWalkRefused {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
 @[simp] theorem mapWalkRefused_eq {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     (mapWalkRefused root vaddr : Except KernelError α) = .error (mapWalkRefusal root vaddr) := by
   unfold mapWalkRefused mapWalkRefusal VSpaceRoot.walkBitsLeft
-  split <;> (try split) <;> (try split) <;> (try split) <;> rfl
+  cases root.tableBase.isNone <;>
+    cases VSpaceRoot.slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables <;>
+    cases VSpaceRoot.slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables <;>
+    cases VSpaceRoot.slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables <;> rfl
 
 /-- **The map's refusal where the walk to `vaddr` in the address space `asid`
 names stops short** (`mapWalkRefusal` of the root it resolves to).  An ASID that

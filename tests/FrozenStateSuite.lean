@@ -130,7 +130,7 @@ private def fs010_freezeVSpaceRoot : IO Unit := do
   -- WS-SX words row: the translation view is proof-only on both sides; the
   -- runtime fields the frozen root carries are the ASID and the table page.
   let vs : VSpaceRoot :=
-    { asid := ⟨1⟩, tableBase := some (SeLe4n.PAddr.ofNat 0x3000) }
+    { asid := ⟨1⟩, tableBaseWord := (SeLe4n.PAddr.ofNat 0x3000).word, tableBased := true }
   let frozen := freezeObject (.vspaceRoot vs)
   expect "frozen VSpaceRoot type" (frozen.objectType == .vspaceRoot)
   match frozen with

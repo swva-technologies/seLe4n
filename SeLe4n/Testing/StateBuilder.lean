@@ -498,7 +498,7 @@ so its top level and its tables' entries name the tables beneath them. -/
 def fixtureMappableRoot (asid : SeLe4n.ASID)
     (tableBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x7F000) : VSpaceRoot :=
   SeLe4n.Platform.Boot.rootServerTableLinks (fixtureTableReservation tableBase)
-    { asid := asid, tableBase := some tableBase }
+    { asid := asid, tableBaseWord := tableBase.word, tableBased := true }
 
 /-- **A fixture address space with its tables**: `fixtureMappableRoot` at
 `rootId`, and the level-1 to level-3 tables its slots name, each built by the

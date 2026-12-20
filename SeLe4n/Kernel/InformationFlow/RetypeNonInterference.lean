@@ -111,8 +111,9 @@ theorem CarveRequest.scrub_preserves_projection {s : SystemState} {ut : UntypedO
       a.toNat < ut.regionBase.toNat + idx + req.size →
       memoryAddressObservable ctx observer a = false) :
     projectState ctx observer (req.scrub s ut idx) = projectState ctx observer s := by
-  have hBase : (SeLe4n.PAddr.ofNat (ut.regionBase.toNat + idx)).toNat =
-      ut.regionBase.toNat + idx := SeLe4n.PAddr.toNat_ofNat _ hB
+  have hBase : (untypedNextFrame ut idx).base.toNat = ut.regionBase.toNat + idx := by
+    simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64]
+    exact SeLe4n.PAddr.toNat_ofNat _ hB
   cases req with
   | frame =>
     simp only [CarveRequest.scrub, carveZeroFrame]

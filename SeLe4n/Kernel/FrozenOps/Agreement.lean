@@ -109,8 +109,9 @@ def frozenObjectAgrees (f : FrozenKernelObject) (l : KernelObject) : Bool :=
   -- and forwarded by the freeze.  The top-level entries are not frozen yet, nor
   -- the slot cell in transit (`TableSlotCell`, logically one value).
   | .vspaceRoot ⟨fasid, _fm, fbase, ftables, _fepochs⟩,
-    .vspaceRoot ⟨lasid, _lm, lbase, ltables, _lepochs, _lentries, _ltspare⟩ =>
-      fasid == lasid && fbase == lbase && ftables == ltables
+    .vspaceRoot ⟨lasid, _lm, lbase, lbased, ltables, _lepochs, _lentries, _ltspare⟩ =>
+      fasid == lasid && fbase == (if lbased then some (SeLe4n.PAddr.ofWord lbase) else none) &&
+        ftables == ltables
   | _, _ => false
 
 /-- State-level agreement over everything both phases model.

@@ -105,7 +105,7 @@ def qemuVirtUntrustedThread : TCB :=
     `page`-th page of this board's table-page pool. -/
 def qemuVirtInitialVSpace (asid : SeLe4n.ASID) (page : Nat) : VSpaceRoot :=
   { asid := asid
-    tableBase := some (qemuVirtBootTablePage page) }
+    tableBaseWord := (qemuVirtBootTablePage page).word, tableBased := true }
 
 /-- The untyped part of the one extension the boot maps — below the region
     map's reservation at its top (WS-UC UC5) and the root server's reservation

@@ -609,7 +609,7 @@ the untyped's free pointer the same way; a device untyped yields a device frame,
 which is how a driver is handed MMIO.  Inlined, so a caller that reads only the
 page's base or kind builds no frame record (WS-ZA ZA5.4). -/
 @[inline] def untypedNextFrame (ut : UntypedObject) (idx : Nat) : FrameObject :=
-  { base := SeLe4n.PAddr.ofNat (ut.regionBase.toNat + idx)
+  { base := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
     isDevice := ut.isDevice }
 
 /-- **WS-BP BP7.1: the capability a carve hands back for a frame.**  Read,
@@ -834,7 +834,7 @@ exactly one page its untyped owned.  seL4's VSpace object is that page.
 WS-SX SX53.2 part 4: the root is unassigned (`ASID.invalid`), as seL4 carves a
 VSpace object; `ARM_ASIDPool_Assign` gives it an ASID. -/
 def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
-  { asid := SeLe4n.ASID.invalid, tableBase := some (untypedNextFrame ut idx).base }
+  { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrame ut idx).base.word, tableBased := true }
 
 /-- **WS-BP BP7.1 slice 4b: the capability a carve hands back for a VSpace
 root.**  Read and write — the rights `.vspaceMap` and `.vspaceUnmap` ask of an
@@ -1759,9 +1759,9 @@ theorem untypedNextFrame_of_retype_ok
   have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .frame SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))).toNat =
       ut₀.regionBase.toNat + alignedCarveIndex .frame SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
   refine ⟨?_, ?_, ?_, rfl⟩
-  · simp only [untypedNextFrame, hB]; omega
-  · simp only [untypedNextFrame, hB]; omega
-  · simp only [untypedNextFrame, FrameObject.wellFormed, hB]
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, FrameObject.wellFormed, hB]
     simpa [SeLe4n.pageBytes] using hAligned
 
 
@@ -1803,9 +1803,9 @@ theorem untypedNextVSpaceRoot_of_retype_ok
   have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))).toNat =
       ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
   refine ⟨rfl, ?_, ?_, ?_, ?_⟩
-  · simp only [untypedNextFrame, hB]; omega
-  · simp only [untypedNextFrame, hB]; omega
-  · simp only [untypedNextFrame, hB]
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
     simpa [SeLe4n.pageBytes] using hAligned
   · rcases hDev with h | h
     · exact h
