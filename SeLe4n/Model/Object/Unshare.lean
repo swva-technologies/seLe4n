@@ -132,12 +132,12 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
   | .vspaceRoot v => .vspaceRoot { v with
       asid := opaqueId v.asid
       topEntries := v.topEntries.unshare }
-  | .untyped u => .untyped { u with regionBase := opaqueId u.regionBase }
+  | .untyped u => .untyped { u with regionBase := SeLe4n.PAddr.ofWord (opaqueWord u.regionBase.word) }
   | .schedContext sc => .schedContext { sc with scId := opaqueId sc.scId }
   | .reply r => .reply { r with replyId := opaqueId r.replyId }
-  | .frame f => .frame { f with base := opaqueId f.base }
+  | .frame f => .frame { f with base := SeLe4n.PAddr.ofWord (opaqueWord f.base.word) }
   | .pageTable p => .pageTable { p with
-      base := opaqueId p.base
+      base := SeLe4n.PAddr.ofWord (opaqueWord p.base.word)
       slotCell := Quot.lift (fun a => Squash.mk (a.map unshareTableSlot))
         (fun _ _ _ => Subsingleton.elim _ _) p.slotCell
       entries := p.entries.unshare }
@@ -159,8 +159,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
     simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId,
       TableEntries.unshare]
   case pageTable p =>
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId, TableEntries.unshare,
-      PageTableObject.with_slotCell]
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueWord,
+      SeLe4n.PAddr.ofWord_word, TableEntries.unshare, PageTableObject.with_slotCell]
   case tcb t =>
     have hS : unshareSpaceCell = id := funext unshareSpaceCell_eq
     simp only [KernelObject.unshare, KernelObject.unshareImpl, hS, hIdN, Vector.map_id, opaqueId,
@@ -169,7 +169,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
   case asidPool p =>
     simp only [KernelObject.unshare, KernelObject.unshareImpl, hIdN, Vector.map_id, opaqueId]
   all_goals
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId]
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId, opaqueWord,
+      SeLe4n.PAddr.ofWord_word]
 
 /-- **An object built from constant fields, given its own cells where it is
 built**: the identity (`unshare`).  A carve's default endpoint or notification
