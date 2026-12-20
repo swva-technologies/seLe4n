@@ -317,6 +317,79 @@ noncomputable def secondWord (t : TableEntries) (j : Nat) : UInt64 := le64At t.b
     rw [usize_add_toNat 8 (by omega) (by omega), h]
   rw [secondWord, secondWordImpl, wordAtU_eq _ _ (by omega), h8]; rfl
 
+/-! ## Entries written with machine-word offsets
+
+`writeEntry` takes its offset as a `Nat`, and each of its sixteen byte offsets
+is a `Nat` sum; compiled, it is `writeEntryImpl`, which computes the entry's
+offset in a `USize` and writes each byte in bounds (`ByteArray.uset`), in place
+when the array is not shared (`writeEntry_eq_impl`). -/
+
+theorem uset_eq_set! (b : ByteArray) (i : USize) (v : UInt8) (h : i.toNat < b.size) :
+    b.uset i v h = b.set! i.toNat v := by
+  cases b with
+  | mk d =>
+  simp only [ByteArray.uset, ByteArray.set!, Array.uset, Array.set!_eq_setIfInBounds,
+    Array.setIfInBounds]
+  rw [dif_pos (show i.toNat < d.size from h)]
+
+/-- Byte `i` of the entries set to `v`, in bounds and in place. -/
+@[inline] def setByteU (t : TableEntries) (i : USize) (hi : i.toNat < 8192) (v : UInt8) :
+    TableEntries :=
+  ⟨t.bytes.uset i v (by rw [t.size_eq]; exact hi),
+    by rw [uset_eq_set!, SeLe4n.Kernel.Architecture.ByteArray.size_set!]; exact t.size_eq⟩
+
+theorem setByteU_bytes (t : TableEntries) (i : USize) (hi : i.toNat < 8192) (v : UInt8) :
+    (t.setByteU i hi v).bytes = t.bytes.set! i.toNat v := uset_eq_set! _ _ _ _
+
+/-- `setLe64` on the entries with the offset a machine word, each byte written
+in bounds; an offset past the last word writes nothing, which no entry offset
+is. -/
+@[inline] def setWordAtU (t : TableEntries) (base : USize) (x : UInt64) : TableEntries :=
+  if hb' : base < 8185 then
+    have hb : base.toNat ≤ 8184 := usize_toNat_le_of_lt hb'
+    ((((((((t.setByteU base (by omega) x.toUInt8).setByteU (base + 1)
+      (by rw [usize_add_toNat 1 hb (by omega)]; omega) (x >>> 8).toUInt8).setByteU (base + 2)
+      (by rw [usize_add_toNat 2 hb (by omega)]; omega) (x >>> 16).toUInt8).setByteU (base + 3)
+      (by rw [usize_add_toNat 3 hb (by omega)]; omega) (x >>> 24).toUInt8).setByteU (base + 4)
+      (by rw [usize_add_toNat 4 hb (by omega)]; omega) (x >>> 32).toUInt8).setByteU (base + 5)
+      (by rw [usize_add_toNat 5 hb (by omega)]; omega) (x >>> 40).toUInt8).setByteU (base + 6)
+      (by rw [usize_add_toNat 6 hb (by omega)]; omega) (x >>> 48).toUInt8).setByteU (base + 7)
+      (by rw [usize_add_toNat 7 hb (by omega)]; omega) (x >>> 56).toUInt8)
+  else t
+
+theorem setWordAtU_bytes (t : TableEntries) (base : USize) (x : UInt64)
+    (hb : base.toNat ≤ 8184) : (setWordAtU t base x).bytes = setLe64 t.bytes base.toNat x := by
+  have hb' : base < 8185 := by
+    rw [USize.lt_iff_toNat_lt]
+    rcases System.Platform.numBits_eq with h | h <;>
+      simp only [USize.toNat_ofNat, h, Nat.reducePow] <;> omega
+  unfold setWordAtU
+  rw [dif_pos hb']
+  simp only [setByteU_bytes, usize_add_toNat _ hb (by omega : (1:Nat) < 16),
+    usize_add_toNat _ hb (by omega : (2:Nat) < 16), usize_add_toNat _ hb (by omega : (3:Nat) < 16),
+    usize_add_toNat _ hb (by omega : (4:Nat) < 16), usize_add_toNat _ hb (by omega : (5:Nat) < 16),
+    usize_add_toNat _ hb (by omega : (6:Nat) < 16), usize_add_toNat _ hb (by omega : (7:Nat) < 16)]
+  rfl
+
+/-- `writeEntry` with the entry's offset computed in a machine word. -/
+@[inline] def writeEntryImpl (t : TableEntries) (j : Nat) (d e : UInt64) : TableEntries :=
+  let off := USize.ofNat j % 512 * 16
+  (t.setWordAtU off d).setWordAtU (off + 8) e
+
+@[csimp] theorem writeEntry_eq_impl : @writeEntry = @writeEntryImpl := by
+  funext t j d e
+  have h := usize_entryBase j
+  have h8 : (USize.ofNat j % 512 * 16 + 8).toNat = 16 * (j % 512) + 8 := by
+    rw [usize_add_toNat 8 (by omega) (by omega), h]
+  cases hw : writeEntryImpl t j d e with
+  | mk bw hbw =>
+  unfold writeEntry
+  have := congrArg TableEntries.bytes hw
+  simp only [writeEntryImpl] at this
+  rw [setWordAtU_bytes _ _ _ (by omega), setWordAtU_bytes _ _ _ (by omega), h8, h] at this
+  simp only [TableEntries.mk.injEq]
+  rw [← this]; rfl
+
 end TableEntries
 
 end SeLe4n.Model

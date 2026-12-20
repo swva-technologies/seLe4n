@@ -157,7 +157,7 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   -- fresh string
   | `List.get?Internal._redArg | `Array.back!._redArg => some [.fresh]
   -- a write that copies the array first when it is shared
-  | `Array.set | `Array.uset | `Array.pop | `ByteArray.set! => some [.copyIfShared]
+  | `Array.set | `Array.uset | `Array.pop | `ByteArray.set! | `ByteArray.uset => some [.copyIfShared]
   | _ => none
 
 /-- What one declaration's body contributes: its sites, the declarations it
