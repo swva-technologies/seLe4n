@@ -745,9 +745,9 @@ private def carveScenario : SystemState :=
     (BootstrapBuilder.empty
       |>.withMappableRoot carveVsp carveAsid (SeLe4n.PAddr.ofNat 0x7D000)
       |>.withObject carveUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat carveUtBase, regionSize := 0x3000 })
+          { regionBase := SeLe4n.PAddr.ofNat carveUtBase, regionSizeWord := 0x3000 })
       |>.withObject carveDevUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat carveDevBase, regionSize := 0x1000,
+          { regionBase := SeLe4n.PAddr.ofNat carveDevBase, regionSizeWord := 0x1000,
             isDevice := true })
       |>.withObject carveCn (.cnode
           (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat slotUtRetype, frameCapTo carveUt [.read, .write, .retype]),
@@ -1251,7 +1251,7 @@ private def runRetypeResetChecks : IO Unit := do
   -- An untyped whose child list records a carved object, under a capability
   -- with no derivation child: the carve resets, and is refused as the reset is.
   let utWithObjChild : UntypedObject :=
-    { regionBase := SeLe4n.PAddr.ofNat carveUtBase, regionSize := 0x3000,
+    { regionBase := SeLe4n.PAddr.ofNat carveUtBase, regionSizeWord := 0x3000,
       children := [{ objId := carveVsp, offset := 0, size := SeLe4n.pageBytes }] }
   match storeObject carveUt (.untyped utWithObjChild) carveScenario with
   | .error _ => assertBool "the recorded-object fixture stores" false
@@ -1905,7 +1905,7 @@ private def tableScenario : SystemState :=
   let st := carveScenario
   let st1 := match st.getUntyped? carveUt with
     | some ut =>
-      match storeObject carveUt (.untyped { ut with regionSize := 0x10000 }) st with
+      match storeObject carveUt (.untyped { ut with regionSizeWord := 0x10000 }) st with
       | .ok ((), s) => s
       | .error _ => st
     | none => st
@@ -2437,9 +2437,9 @@ private def makeScenario : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject makeUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSize := asidPoolBytes })
+          { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSizeWord := (4096 : UInt64) })
       |>.withObject makeBigUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x210000, regionSize := 2 * asidPoolBytes })
+          { regionBase := SeLe4n.PAddr.ofNat 0x210000, regionSizeWord := 2 * (4096 : UInt64) })
       |>.withMappableRoot makeVs (SeLe4n.ASID.ofNat 7)
       |>.withObject makeCn (.cnode
           (CNode.ofList 4
@@ -2496,7 +2496,7 @@ private def runAsidControlMakePoolChecks : IO Unit := do
        | some oid => capAt st' 5 == some (Capability.asidPoolOf oid)
        | none => false)
     assertBool "the untyped is used up (its free index its region's size)"
-      ((capAt st' 1).map (·.freeIndex) == some asidPoolBytes)
+      ((capAt st' 1).map (·.freeIndexWord) == some (4096 : UInt64))
     assertBool "NEGATIVE: the untyped, now with a derivation child, is refused (revocationRequired)"
       (isErr .revocationRequired (makePoolAs (decodeMakePool 6) 1 st'))
   assertBool "NEGATIVE: an 8 KiB untyped is refused (invalidCapability 1)"

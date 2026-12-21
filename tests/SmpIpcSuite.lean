@@ -4648,7 +4648,7 @@ positives are about the builder rather than about the predicate. -/
 
 /-- The untyped the identity measurements carve from: one page, no children. -/
 private def identityCarveUntyped : UntypedObject :=
-  { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSize := 0x1000 }
+  { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x1000 }
 
 /-- The object a request carves at `donEp`. -/
 private def carvedAtDonEp (req : CarveRequest) : KernelObject :=

@@ -107,7 +107,7 @@ def bootstrapState : SystemState :=
     |>.withObject demoNotification (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
     |>.withObject demoUntyped (.untyped {
       regionBase := (SeLe4n.PAddr.ofNat 0x100000)
-      regionSize := 16384
+      regionSizeWord := 16384
       children := []
       isDevice := false
     })
@@ -921,7 +921,7 @@ private def runUntypedMemoryTrace (counter : IO.Ref Nat) (st0 : SystemState) : I
   -- The range is seeded after the device untyped is stored, so its id is not free.
   let stDevice : SystemState := withTraceIdRange <|
     st0.withObjectStored deviceUntypedId (.untyped {
-          regionBase := (SeLe4n.PAddr.ofNat 0x200000), regionSize := 8192,
+          regionBase := (SeLe4n.PAddr.ofNat 0x200000), regionSizeWord := 8192,
           children := [], isDevice := true })
         -- WS-RR RR8.16 (`v0.35.201`): eight addressable slots — this variant
         -- holds capabilities at 0, 5, 6 and 7.
@@ -3005,7 +3005,7 @@ private def buildParameterizedTopology
   let vspaceRoots : List (SeLe4n.ObjId × KernelObject) :=
     (List.range asidCount).map fun i =>
       let oid : SeLe4n.ObjId := ⟨3000 + i⟩
-      (oid, .vspaceRoot { asid := ⟨i + 1⟩ })
+      (oid, .vspaceRoot { asid := SeLe4n.ASID.ofNat (i + 1) })
   -- Add an idle endpoint and an idle notification for IPC invariant coverage.
   let ipcObjects : List (SeLe4n.ObjId × KernelObject) :=
     [ (⟨4000⟩, .endpoint {})

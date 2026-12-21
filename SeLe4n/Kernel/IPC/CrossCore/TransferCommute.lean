@@ -275,7 +275,7 @@ theorem untypedSourceSetFull_mapTcbInPlace (Z : SystemState) (src : CSpaceAddr) 
   split
   · rw [getUntyped?_mapTcbInPlace_blind (G := G) x]
     split
-    · exact setCapFreeIndex_mapTcbInPlace x Z src _
+    · simp only [setCapFreeIndexWord_eq]; exact setCapFreeIndex_mapTcbInPlace x Z src _
     · rfl
   · rfl
 

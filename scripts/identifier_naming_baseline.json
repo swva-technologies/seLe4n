@@ -225,12 +225,6 @@
  "ak8a_04_parent_child_containment_allowed": {
   "tests/ModelIntegritySuite.lean": 2
  },
- "ak8a_05_allocate_children_extends": {
-  "tests/ModelIntegritySuite.lean": 2
- },
- "ak8a_06_allocate_preserves_region": {
-  "tests/ModelIntegritySuite.lean": 2
- },
  "ak8a_07_empty_config_disjoint": {
   "tests/ModelIntegritySuite.lean": 2
  },

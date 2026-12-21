@@ -74,7 +74,7 @@ word zero (seL4's null `armKSASIDTable[i]`), read in place. -/
 /-- **The first free slot among `i`, `i + 1`, …**, `n` of them, as a word:
 `asidPoolCount` when none is free.  A loop on two counters, so a scan builds
 nothing. -/
-def asidFreeSlotLoop (st : SystemState) : Nat → Nat → Nat
+noncomputable def asidFreeSlotLoop (st : SystemState) : Nat → Nat → Nat
   | _, 0 => asidPoolCount
   | i, n + 1 => if asidPoolSlotFree st i then i else asidFreeSlotLoop st (i + 1) n
 
@@ -110,8 +110,49 @@ it through this name.  The pick is global because the ASID-control capability
 authorises every ASID: its holder's label is every pool slot's label
 (`asidControlConfined`, l4v's `pas_refined` with `acap_asid'`), so no label
 rule is needed to keep a pool in its maker's label. -/
-def asidControlPoolSlot (st : SystemState) : Nat :=
+noncomputable def asidControlPoolSlot (st : SystemState) : Nat :=
   asidFreeSlotLoop st 0 asidPoolCount
+
+/-- **The slot scan as compiled**: slots `i`, `i + 1`, … to the table's end,
+the counter a 16-bit word, so a trip does no `Nat` arithmetic
+(`asidFreeSlotWordLoop_eq`). -/
+def asidFreeSlotWordLoop (st : SystemState) (i : UInt16) : UInt16 :=
+  if h : i < 128 then
+    if asidPoolSlotFree st i.toNat then i else asidFreeSlotWordLoop st (i + 1)
+  else 128
+  termination_by 128 - i.toNat
+  decreasing_by
+    have h1 : i.toNat < 128 := UInt16.lt_iff_toNat_lt.mp h
+    rw [SeLe4n.word16_succ_toNat (by omega)]; omega
+
+/-- The word loop from slot `i` is the loop over the rest of the table. -/
+theorem asidFreeSlotWordLoop_eq (st : SystemState) :
+    ∀ (n i : Nat), i + n = asidPoolCount →
+      (asidFreeSlotWordLoop st (UInt16.ofNat i)).toNat = asidFreeSlotLoop st i n
+  | 0, i, h => by
+    have hi : i = 128 := h
+    subst hi
+    unfold asidFreeSlotWordLoop; rfl
+  | n + 1, i, h => by
+    have h' : i + (n + 1) = 128 := h
+    have hN : (UInt16.ofNat i).toNat = i := SeLe4n.word16_toNat_ofNat (by omega)
+    have hw : UInt16.ofNat i < 128 := by
+      rw [UInt16.lt_iff_toNat_lt, hN]; show i < 128; omega
+    unfold asidFreeSlotWordLoop
+    rw [dif_pos hw, hN]
+    simp only [asidFreeSlotLoop]
+    split
+    · exact hN
+    · rw [SeLe4n.word16_ofNat_succ]
+      exact asidFreeSlotWordLoop_eq st n (i + 1) (by show _ = 128; omega)
+
+/-- The pool-table slot a MakePool takes, read off the word loop. -/
+def asidControlPoolSlotW (st : SystemState) : Nat :=
+  (asidFreeSlotWordLoop st 0).toNat
+
+@[csimp] theorem asidControlPoolSlot_eq_word : @asidControlPoolSlot = @asidControlPoolSlotW := by
+  funext st
+  exact (asidFreeSlotWordLoop_eq st asidPoolCount 0 (Nat.zero_add _)).symm
 
 /-- **Whether the pool table has a free slot**, seL4's scan of `armKSASIDTable`
 (`for i < nASIDPools && armKSASIDTable[i]`). -/
@@ -126,6 +167,13 @@ theorem asidControlPoolSlot_free {st : SystemState} (h : asidControlPoolSlot st 
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hS
   unfold AsidPoolTable.poolAt? asidControlPoolSlot; rw [hS.2]; rfl
 
+/-- An untyped whose size word is `4096` is `asidPoolBytes` long: the pool's
+size is compared as a literal word, so no constant of it reaches the image. -/
+theorem regionSize_eq_asidPoolBytes_of_word {ut : UntypedObject}
+    (h : ut.regionSizeWord = 4096) : ut.regionSize = asidPoolBytes := by
+  show ut.regionSizeWord.toNat = _
+  rw [h]; rfl
+
 /-- **Whether the capability names an untyped MakePool can take**: a
 non-device untyped of exactly `asidPoolBytes` (seL4's `cap_untyped_cap`,
 `capBlockSize == seL4_ASIDPoolBits`, not `capIsDevice`). -/
@@ -133,7 +181,7 @@ non-device untyped of exactly `asidPoolBytes` (seL4's `cap_untyped_cap`,
   match cap.target with
   | .object u =>
     match st.getUntyped? u with
-    | some ut => ut.regionSize == asidPoolBytes && !ut.isDevice
+    | some ut => ut.regionSizeWord == 4096 && !ut.isDevice
     | none => false
   | _ => false
 
@@ -284,7 +332,7 @@ theorem asidControlMakePoolChecks_ok {parent : CSpaceAddr} {rootCap? : Option Ca
                     Bool.not_true] at hU
                   simp only [Except.ok.injEq, Prod.mk.injEq] at h
                   obtain ⟨rfl, rfl⟩ := h
-                  exact ⟨cap, u, ut, rfl, hT, hG, hU.1, hU.2, by simpa using hC, rfl,
+                  exact ⟨cap, u, ut, rfl, hT, hG, regionSize_eq_asidPoolBytes_of_word hU.1, hU.2, by simpa using hC, rfl,
                     (cspaceDstRefusal_eq_ok_iff _ _).1 hR, rfl,
                     by simpa [asidTableHasFreeSlot] using hF, hW⟩
               | _ => all_goals (rw [hT] at hU; cases hU)

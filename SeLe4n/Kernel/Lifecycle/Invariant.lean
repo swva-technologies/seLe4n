@@ -412,7 +412,8 @@ theorem untypedStage_preserves_untypedMemoryInvariant
     · exact absurd (hC ▸ hT) (hNotChild r c hR)
     · rw [hUe]; unfold UntypedObject.freeIndexValid; rw [hRegion.2]
       rcases slots r c hR with ⟨_, rfl⟩ | ⟨_, hPre'⟩
-      · simp only [Capability.withFreeIndex_freeIndex]; exact hCan.2
+      · rw [Capability.withFreeIndex_freeIndex_of_lt _
+          (Nat.lt_of_le_of_lt hCan.2 ut.regionSize_lt)]; exact hCan.2
       · exact hFI r c untypedId ut hPre' (hU ▸ hT) hObj
     · rcases slots r c hR with ⟨_, rfl⟩ | ⟨_, hPre'⟩
       · exact absurd (hTgtA _ hT) hU
@@ -423,7 +424,8 @@ theorem untypedStage_preserves_untypedMemoryInvariant
     · exact absurd (hC ▸ hT) (hNotChild r c hR)
     · rw [hUe]
       rcases slots r c hR with ⟨_, rfl⟩ | ⟨hNeA, hPre'⟩
-      · simp only [Capability.withFreeIndex_freeIndex]
+      · rw [Capability.withFreeIndex_freeIndex_of_lt _
+          (Nat.lt_of_le_of_lt hCan.2 ut.regionSize_lt)]
         exact UntypedObject.allocate_preserves_childrenBelow ut ut' _ childId allocSize offset
           hCBA hAlloc
       · have hT' : c.target = .object untypedId := hU ▸ hT

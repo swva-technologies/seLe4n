@@ -71,7 +71,7 @@ private def chain1CarveMintRevoke : IO Unit := do
   let st0 :=
     (BootstrapBuilder.empty
       |>.withObject utId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSize := 0x1000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x1000 })
       |>.withObject cnodeId (.cnode (SeLe4n.Model.CNode.ofSlots 2 ([
             ((SeLe4n.Slot.ofNat 0), { target := .object utId, rights := AccessRightSet.ofList [.read, .write, .retype] })
           ])))
@@ -456,7 +456,7 @@ private def buildParameterizedTopology
   let vspaceRoots : List (SeLe4n.ObjId × KernelObject) :=
     (List.range asidCount).map fun i =>
       let oid : SeLe4n.ObjId := ⟨3000 + i⟩
-      (oid, .vspaceRoot { asid := ⟨i + 1⟩ })
+      (oid, .vspaceRoot { asid := SeLe4n.ASID.ofNat (i + 1) })
   let allObjects := threads ++ [(⟨2000⟩, cnodeObj)] ++ vspaceRoots
   let runnableThreads : List SeLe4n.ThreadId :=
     (List.range threadCount).map fun i => ⟨1000 + i⟩
@@ -959,13 +959,13 @@ private def ipcUntypedGrantFollowsDerivationRule : IO Unit := do
   let ntfnSlot : SlotRef := { cnode := senderCNode, slot := SeLe4n.Slot.ofNat 7 }
   let utCap : Capability :=
     { target := .object untypedId, rights := AccessRightSet.ofList [.read, .write, .retype],
-      freeIndex := 0x1000 }
+      freeIndexWord := 0x1000 }
   let ntfnCap : Capability :=
     { target := .object payloadObj, rights := AccessRightSet.ofList [.read] }
   let st0 :=
     (BootstrapBuilder.empty
       |>.withObject untypedId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x400000, regionSize := 0x4000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x400000, regionSizeWord := 0x4000 })
       |>.withObject payloadObj (.notification
           { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
       |>.withObject senderCNode (.cnode (SeLe4n.Model.CNode.ofSlots 4
@@ -2810,7 +2810,7 @@ private def chain29SyscallCarve : IO Unit := do
     { target := .object ⟨501⟩, rights := AccessRightSet.ofList [.read, .write] }
   let st0 := buildSyscallState .untypedRetype 0 utId
     (AccessRightSet.ofList [.read, .write, .retype])
-    [(utId, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSize := 0x1000 })]
+    [(utId, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x1000 })]
     [(2, 2), (3, 0), (4, 0), (5, 0)]
     [(utId, .untyped)]
     [(1, rootCap)]
@@ -2827,7 +2827,7 @@ private def chain29SyscallCarve : IO Unit := do
     throw <| IO.userError s!"chain29: untypedRetype dispatch failed ({toString err})"
   let stRetired := buildSyscallState .untypedRetype 0 utId
     (AccessRightSet.ofList [.read, .write, .retype])
-    [(utId, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSize := 0x1000 })]
+    [(utId, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x1000 })]
     [(2, 2), (3, 801), (4, 1), (5, 2)]
     [(utId, .untyped)]
     [(1, rootCap)]

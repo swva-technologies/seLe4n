@@ -320,10 +320,16 @@ for driver in drivers:
         # the page table's shape with a 56-byte record: cells of 16 x 2, 24,
         # 32, 56 and its entries' 12288: 6 cells, 12432 bytes (was 99,
         # 15784).
+        # WS-SX words row: a capability's mapped ASID is a 16-bit word and its
+        # free index a 64-bit word, both in the record's scalar area where the
+        # ASID was a field pointer, so each capability cell a carve writes is 8
+        # bytes smaller with no cell gained or lost: the endpoint's carve is
+        # 200 bytes (was 208), the thread's 2248 (was 2280), the CNode's 1008
+        # (was 1040) and the address space's 12424 (was 12432).
         carve_cells = {
-            "endpoint/0": (5, 208), "notification/0": (5, 216), "reply/0": (9, 224),
-            "tcb/0": (23, 2280), "sched-context/7": (7, 400), "cnode/2": (21, 1040),
-            "frame/0": (5, 120), "page-table/0": (8, 12496), "vspace-root/0": (6, 12432),
+            "endpoint/0": (5, 200), "notification/0": (5, 216), "reply/0": (9, 224),
+            "tcb/0": (23, 2248), "sched-context/7": (7, 400), "cnode/2": (21, 1008),
+            "frame/0": (5, 120), "page-table/0": (8, 12496), "vspace-root/0": (6, 12424),
             "untyped/12": (6, 152), "untyped/13": (6, 152),
             "asid-pool/0": (6, 8304),
         }

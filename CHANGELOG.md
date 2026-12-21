@@ -1,3 +1,55 @@
+## v0.37.173 — Free index, carve and ASIDs as machine words (WS-SX SX53.3)
+
+An untyped capability's free index, an untyped's size, the carve's fit check
+and placement, and address-space identifiers are fixed-width words in the
+compiled kernel; their `Nat` forms are proof-only specifications joined to
+the word forms by `@[csimp]` equalities. The no-allocation census falls:
+bignum 4253 to 4163, fresh 479 to 478 (arrayGrowth 24, boxedWord 61,
+indirect 1 unchanged), and every row is at or below `main`, including
+`alignedCarveIndex`, the one row v0.37.172 left above it. The state-hold pin
+stays at 325 holds in 240 entries. The reach gate's unreached pin falls from
+2561 to 2552 and its class-two list from 1311 to 1304.
+
+- **Free index and untyped size as words.** A capability's free index and
+  the service record's copy are `UInt64` (`freeIndexWord`,
+  `regionSizeWord`, `setCapFreeIndexWord`); the retype reads the free index
+  once (`retypeFreeIndexWord`) and every refusal shares that read.
+- **The carve in words.** `carveFits` decides whether an object fits with
+  word arithmetic and equals the `Nat` `canAllocate` (`carveFits_eq`);
+  `alignedCarveIndexAt` places it. The `Nat` carve specification
+  (`untypedRetypeObject`, `untypedRetypeWindow`, `UntypedObject.allocate`,
+  `alignedCarveIndex` and the pieces they build from) is `noncomputable`; the
+  kernel and the suites run `untypedRetypeObjectCode` and
+  `untypedRetypeWindowCompiled` through `@[csimp]`
+  (`untypedRetypeObject_eq_code`, `untypedRetypeWindow_eq_compiled`). seL4's
+  abstract specification also states the carve over naturals. The two
+  `allocate` samples in `ModelIntegritySuite` are replaced by citations of the
+  theorems they sampled.
+- **ASIDs as the hardware's 16-bit word.** `ASID` holds `word : UInt16`;
+  `val` is the `Nat` view. A pool's slot and entry are shifts and masks of the
+  word (`poolSlot_eq`, `entryIndex_eq`). `ASID.ofNat` truncates, so the
+  decode checks `ASID.numberValid` (below the configured bound and below
+  2^16) before it converts: a number such as 65537 is refused rather than
+  wrapped onto a valid identifier. `isValidForConfig` is deleted.
+- **Pool scans on word counters.** The free-entry scan of an ASID pool and
+  the free-slot scan of the pool table stay seL4's bounded linear searches,
+  now on `UInt16` counters (`asidPoolFreeIndexWordLoop`,
+  `asidFreeSlotWordLoop`), proven equal to the `Nat` loops, which are
+  proof-only. `asidPoolFreeAsid?_spec` takes the slot bound it relies on
+  (`asidPoolTaken_lt`).
+- **Carves are 8 bytes smaller per capability.** A capability's mapped ASID
+  and free index sit in its record's scalar area where the ASID was a field
+  pointer, so each capability cell a carve writes shrinks with no cell gained
+  or lost. The QEMU carve byte pins in `qemu_exerciser_lib.sh` follow:
+  endpoint 208 -> 200, thread 2280 -> 2248, CNode 1040 -> 1008, address
+  space 12432 -> 12424 bytes.
+- **Image survivors 2056 -> 2053** on each platform. The Nat carve and pool
+  specifications leave the image; the pool's size is compared as a literal
+  word and the carve's sizes are written as literals, so neither leaves a
+  closed constant; the retype dispatch is inlined.
+- Tier 3 anchors follow the renamed and `noncomputable` definitions; the
+  stale `asidPoolCount_mul_asidPoolSize` liveness pin is removed.
+
 ## v0.37.172 — Machine words for rights, epochs, addresses and table slots; leaf tables are the only translation record (WS-SX SX53.3)
 
 Capability rights, mapping epochs, physical and virtual addresses and

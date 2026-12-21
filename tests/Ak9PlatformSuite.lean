@@ -1734,7 +1734,7 @@ the kernel's device and not about device untypeds. -/
 def bootRefusesUntypedOverKernelDevice : IO Unit := do
   let entry (base : PAddr) : SeLe4n.Platform.Boot.ObjectEntry :=
     { id := ObjId.ofNat 200
-      obj := .untyped { regionBase := base, regionSize := 0x1000, isDevice := true }
+      obj := .untyped { regionBase := base, regionSizeWord := 0x1000, isDevice := true }
       hSlots := fun _ h => nomatch h
       hMappings := fun _ h => nomatch h }
   let config (base : PAddr) : SeLe4n.Platform.Boot.PlatformConfig :=
@@ -1747,7 +1747,7 @@ def bootRefusesUntypedOverKernelDevice : IO Unit := do
     (SeLe4n.Platform.Boot.untypedPlacementRespected (config gicDistributorBase) == false)
   expect "...and only by the device clearance: it is inside a declared device region"
     (SeLe4n.Platform.Boot.untypedWithinDeclaredRegion rpi5MachineConfig
-      { regionBase := gicDistributorBase, regionSize := 0x1000, isDevice := true })
+      { regionBase := gicDistributorBase, regionSizeWord := 0x1000, isDevice := true })
   expect "...and the refusal names the placement conjunct"
     ((config gicDistributorBase).wellFormed == false &&
       SeLe4n.Platform.Boot.wellFormedDiagnostic (config gicDistributorBase) ==
@@ -1767,7 +1767,7 @@ position of its own to check.)  Each negative moves exactly one field off the
 pristine control. -/
 def bootUntypedMustBePristine : IO Unit := do
   let pristine : UntypedObject :=
-    { regionBase := PAddr.ofNat 0x10000000, regionSize := 0x1000 }
+    { regionBase := PAddr.ofNat 0x10000000, regionSizeWord := 0x1000 }
   expect "audit a pristine boot untyped is admitted"
     (bootSafeObjectCheck (.untyped pristine))
   expect "NEGATIVE audit a boot untyped with a child is refused"

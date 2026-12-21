@@ -629,7 +629,7 @@ private def carveCn : SeLe4n.ObjId := ⟨887⟩
 private def carveScenario : SystemState :=
   (SeLe4n.Testing.BootstrapBuilder.empty
     |>.withObject carveUt (.untyped
-        { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSize := 0x2000 })
+        { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSizeWord := 0x2000 })
     |>.withObject carveCn (.cnode (SeLe4n.Model.CNode.ofList 2 [
         (SeLe4n.Slot.ofNat 0, { target := .object carveUt,
                                 rights := AccessRightSet.ofList [.read, .write, .retype] }) ]))

@@ -156,7 +156,7 @@ derivation edge, and an untyped source set full. -/
     SystemState :=
   untypedSourceSetFull
     ((st.storeCNodeWith dcn
-      (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndex
+      (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndexWord
         cap.cnodeGuard cap.cnodeGuardSize)).cdtAddChild
       ⟨scn, ssl⟩ ⟨dcn, dsl⟩ .ipcTransfer) ⟨scn, ssl⟩ cap
 

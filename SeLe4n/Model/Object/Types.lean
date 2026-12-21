@@ -641,8 +641,9 @@ structure Capability where
       own slot (`untypedRetypeObject`); a copy, mint or transfer of an untyped
       capability hands the source's index to the new capability and sets the
       source's to full (`untypedSourceSetFull`, seL4's `setUntypedCapAsFull`),
-      so only the newest one carves.  A plain word, never an `Option`. -/
-  freeIndex : Nat := 0
+      so only the newest one carves.  A machine word, as seL4's
+      `capFreeIndex`, held unboxed; read through the `freeIndex` view. -/
+  freeIndexWord : UInt64 := 0
   /-- WS-SX SX2: **the guard of a CNode capability**, seL4's `capCNodeGuard`,
       meaningful only for a capability naming a CNode.  The resolver compares
       the top `cnodeGuardSize` bits of the address left to resolve with it
@@ -657,6 +658,16 @@ structure Capability where
       `capCNodeGuardSize`, a byte held unboxed beside the guard. -/
   cnodeGuardSize : UInt8 := 0
   deriving Repr, DecidableEq, Inhabited
+
+namespace Capability
+
+/-- **The capability's free index**, the `Nat` view of its word. -/
+@[inline] def freeIndex (cap : Capability) : Nat := cap.freeIndexWord.toNat
+
+@[simp] theorem freeIndexWord_toNat (cap : Capability) :
+    cap.freeIndexWord.toNat = cap.freeIndex := rfl
+
+end Capability
 
 /-- seL4's `cnodeCapData_get_guardSize` (64-bit): bits 5:0 of the data word. -/
 @[inline] def capDataGuardSize (w : UInt64) : UInt8 := (w &&& 63).toUInt8
@@ -758,13 +769,31 @@ wide**, every other field kept — seL4's `cap_cnode_cap_set_capCNodeGuard` and
 @[simp] theorem withCNodeGuard_self (cap : Capability) :
     cap.withCNodeGuard cap.cnodeGuard cap.cnodeGuardSize = cap := rfl
 
+/-- **The capability with free index word `w`**, every other field kept —
+seL4's `cap_untyped_cap_set_capFreeIndex`. -/
+@[inline] def withFreeIndexWord (cap : Capability) (w : UInt64) : Capability :=
+  { cap with freeIndexWord := w }
+
 /-- WS-ZA ZA5.4 part 13: **the capability with free index `idx`**, every other
-field kept — seL4's `cap_untyped_cap_set_capFreeIndex`. -/
+field kept, read modulo the word. -/
 @[inline] def withFreeIndex (cap : Capability) (idx : Nat) : Capability :=
-  { cap with freeIndex := idx }
+  cap.withFreeIndexWord (UInt64.ofNat idx)
 
 @[simp] theorem withFreeIndex_freeIndex (cap : Capability) (idx : Nat) :
-    (cap.withFreeIndex idx).freeIndex = idx := rfl
+    (cap.withFreeIndex idx).freeIndex = idx % 2 ^ 64 := UInt64.toNat_ofNat'
+
+theorem withFreeIndex_freeIndex_of_lt (cap : Capability) {idx : Nat} (h : idx < 2 ^ 64) :
+    (cap.withFreeIndex idx).freeIndex = idx := by
+  rw [withFreeIndex_freeIndex, Nat.mod_eq_of_lt h]
+
+@[simp] theorem withFreeIndexWord_freeIndex (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).freeIndex = w.toNat := rfl
+
+/-- A word's own index is the word: `withFreeIndex` of a word's view writes the
+word back. -/
+theorem withFreeIndex_toNat (cap : Capability) (w : UInt64) :
+    cap.withFreeIndex w.toNat = cap.withFreeIndexWord w := by
+  unfold withFreeIndex; rw [UInt64.ofNat_toNat]
 
 @[simp] theorem withFreeIndex_target (cap : Capability) (idx : Nat) :
     (cap.withFreeIndex idx).target = cap.target := rfl
@@ -780,6 +809,36 @@ field kept — seL4's `cap_untyped_cap_set_capFreeIndex`. -/
 
 @[simp] theorem withFreeIndex_mapped (cap : Capability) (idx : Nat) :
     (cap.withFreeIndex idx).mapped = cap.mapped := rfl
+
+@[simp] theorem withFreeIndexWord_target (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).target = cap.target := rfl
+
+@[simp] theorem withFreeIndexWord_rights (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).rights = cap.rights := rfl
+
+@[simp] theorem withFreeIndexWord_badgeWord (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).badgeWord = cap.badgeWord := rfl
+
+@[simp] theorem withFreeIndexWord_badged (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).badged = cap.badged := rfl
+
+@[simp] theorem withFreeIndexWord_mapped (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).mapped = cap.mapped := rfl
+
+@[simp] theorem withFreeIndexWord_mapAsid (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).mapAsid = cap.mapAsid := rfl
+
+@[simp] theorem withFreeIndexWord_mapVaddr (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).mapVaddr = cap.mapVaddr := rfl
+
+@[simp] theorem withFreeIndexWord_mapEpoch (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).mapEpoch = cap.mapEpoch := rfl
+
+@[simp] theorem withFreeIndexWord_cnodeGuard (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).cnodeGuard = cap.cnodeGuard := rfl
+
+@[simp] theorem withFreeIndexWord_cnodeGuardSize (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).cnodeGuardSize = cap.cnodeGuardSize := rfl
 
 
 /-- WS-ZA ZA5.3 part 6: **the capability's badge**, the `Option` view of the
@@ -831,6 +890,12 @@ theorem signalBadge_eq_ofOption (cap : Capability) :
 
 @[simp] theorem withFreeIndex_badge (cap : Capability) (idx : Nat) :
     (cap.withFreeIndex idx).badge = cap.badge := rfl
+
+@[simp] theorem withFreeIndexWord_mapping (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).mapping = cap.mapping := rfl
+
+@[simp] theorem withFreeIndexWord_badge (cap : Capability) (w : UInt64) :
+    (cap.withFreeIndexWord w).badge = cap.badge := rfl
 
 /-- The capability of the given target, rights, badge words and mapping record. -/
 @[inline] def ofWords (target : CapTarget) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge)
@@ -1764,7 +1829,7 @@ cell written; its target is written over `r`'s own (`CapTarget.copyOver`).
 Equal to the capability of those fields (`overwrite_eq`). -/
 @[noinline] def Capability.overwrite (r : Capability) (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
+    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : UInt64) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
     Capability :=
   match r with
   | ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ =>
@@ -1890,14 +1955,14 @@ fresh too (`CapTarget.fresh`), so the new record owns its target cell and holds
 none of the caller's. -/
 @[noinline] def Capability.ofFields (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
+    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : UInt64) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
     Capability :=
   ⟨target.fresh, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
     cnodeGuard, cnodeGuardSize⟩
 
 theorem Capability.ofFields_eq (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
+    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : UInt64) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
     Capability.ofFields target rights badgeWord badged mapAsid mapVaddr mapEpoch mapped freeIndex
         cnodeGuard cnodeGuardSize =
       ⟨target, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
@@ -1906,7 +1971,7 @@ theorem Capability.ofFields_eq (target : CapTarget) (rights : AccessRightSet)
 
 theorem Capability.overwrite_eq (r : Capability) (target : CapTarget) (rights : AccessRightSet)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr)
-    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : Nat) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
+    (mapEpoch : UInt64) (mapped : Bool) (freeIndex : UInt64) (cnodeGuard : UInt64) (cnodeGuardSize : UInt8) :
     r.overwrite target rights badgeWord badged mapAsid mapVaddr mapEpoch mapped freeIndex
         cnodeGuard cnodeGuardSize =
       ⟨target, rights, badgeWord, badged, mapAsid, mapVaddr, mapEpoch, mapped, freeIndex,
@@ -4187,7 +4252,7 @@ structure EndpointService where
   capMapVaddr     : SeLe4n.VAddr := default
   capMapEpoch     : UInt64 := 0
   capMapped       : Bool := false
-  capFreeIndex    : Nat := 0
+  capFreeIndex    : UInt64 := 0
   deriving Repr, DecidableEq
 
 instance : Inhabited EndpointService := ⟨{}⟩
@@ -4253,7 +4318,7 @@ structure Endpoint where
   /-- Whether the kept capability records a mapping. -/
   serviceCapMapped : Bool := false
   /-- The kept capability's free index. -/
-  serviceCapFreeIndex : Nat := 0
+  serviceCapFreeIndex : UInt64 := 0
   deriving Repr, DecidableEq
 
 /-- The send queue's boundaries, read from their codes.  The endpoint keeps
@@ -4957,8 +5022,10 @@ rather than relying on CSpace derivation tree ancestry. -/
 structure UntypedObject where
   /-- Base physical address of the untyped region. -/
   regionBase : SeLe4n.PAddr
-  /-- Total size of the region in bytes. -/
-  regionSize : Nat
+  /-- Total size of the region in bytes, a machine word (seL4's untyped holds
+      its size as `capBlockSize` bits of a word).  Read through the `regionSize`
+      view. -/
+  regionSizeWord : UInt64
   /-- List of typed objects carved from this region. Each child records
       its ObjId, offset within the region, and size. -/
   children : List UntypedChild := []
@@ -4986,9 +5053,25 @@ structure UntypedObject where
 
 namespace UntypedObject
 
+/-- **The region's size in bytes**, the `Nat` view of its word. -/
+@[inline] def regionSize (ut : UntypedObject) : Nat := ut.regionSizeWord.toNat
+
+theorem regionSize_lt (ut : UntypedObject) : ut.regionSize < 2 ^ 64 :=
+  ut.regionSizeWord.toNat_lt_size
+
+/-- The word's `Nat` reading is the view, so a structure update's size reads as
+the view of the record it updates. -/
+@[simp] theorem regionSizeWord_toNat (ut : UntypedObject) :
+    ut.regionSizeWord.toNat = ut.regionSize := rfl
+
+@[simp] theorem regionSize_mk (b : SeLe4n.PAddr) (w : UInt64) (c : List UntypedChild) (d : Bool)
+    (p : Option SeLe4n.ObjId) :
+    ({ regionBase := b, regionSizeWord := w, children := c, isDevice := d, parent := p } :
+      UntypedObject).regionSize = w.toNat := rfl
+
 /-- Check whether an allocation of `size` bytes at free index `idx` fits within
 the region. -/
-def canAllocate (ut : UntypedObject) (idx size : Nat) : Bool :=
+noncomputable def canAllocate (ut : UntypedObject) (idx size : Nat) : Bool :=
   size > 0 && idx + size ≤ ut.regionSize
 
 /-- Allocate `size` bytes from the region at free index `idx` (the invoking
@@ -5000,7 +5083,7 @@ def canAllocate (ut : UntypedObject) (idx size : Nat) : Bool :=
     traverse children must account for this ordering — in particular,
     `List.mem` witnesses are preserved across allocations since prepending
     does not remove existing elements. -/
-def allocate (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat) :
+noncomputable def allocate (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat) :
     Option (UntypedObject × Nat) :=
   if ut.canAllocate idx size then
     some ({ ut with
@@ -5020,7 +5103,7 @@ but it indicates a caller bug — no production syscall path allocates a
 zero-size object. The checked variant surfaces this at the type level,
 matching the F-L14 guard recommendation without breaking existing
 callers. -/
-def allocateChecked (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat)
+noncomputable def allocateChecked (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat)
     (_hPos : size > 0) : Option (UntypedObject × Nat) :=
   ut.allocate idx childId size
 
@@ -5056,28 +5139,28 @@ index adds is the capability's own (`freeIndexValid`, `childrenBelow`). -/
 def wellFormed (ut : UntypedObject) : Prop :=
   ut.childrenBelow ut.regionSize ∧ ut.childrenNonOverlap ∧ ut.childrenUniqueIds
 
-theorem empty_childrenBelow (base : SeLe4n.PAddr) (size idx : Nat) :
-    ({ regionBase := base, regionSize := size,
+theorem empty_childrenBelow (base : SeLe4n.PAddr) (size : UInt64) (idx : Nat) :
+    ({ regionBase := base, regionSizeWord := size,
                        children := [], isDevice := false, parent := none } : UntypedObject).childrenBelow idx := by
   intro c hMem
   simp at hMem
 
-theorem empty_childrenNonOverlap (base : SeLe4n.PAddr) (size : Nat) :
-    ({ regionBase := base, regionSize := size,
+theorem empty_childrenNonOverlap (base : SeLe4n.PAddr) (size : UInt64) :
+    ({ regionBase := base, regionSizeWord := size,
                        children := [], isDevice := false, parent := none } : UntypedObject).childrenNonOverlap := by
   intro c₁ c₂ hMem₁
   simp at hMem₁
 
-theorem empty_childrenUniqueIds (base : SeLe4n.PAddr) (size : Nat) :
-    ({ regionBase := base, regionSize := size,
+theorem empty_childrenUniqueIds (base : SeLe4n.PAddr) (size : UInt64) :
+    ({ regionBase := base, regionSizeWord := size,
                        children := [], isDevice := false, parent := none } : UntypedObject).childrenUniqueIds := by
   intro c₁ c₂ hMem₁
   simp at hMem₁
 
-theorem empty_wellFormed (base : SeLe4n.PAddr) (size : Nat) :
-    ({ regionBase := base, regionSize := size,
+theorem empty_wellFormed (base : SeLe4n.PAddr) (size : UInt64) :
+    ({ regionBase := base, regionSizeWord := size,
                        children := [], isDevice := false, parent := none } : UntypedObject).wellFormed :=
-  ⟨empty_childrenBelow base size size,
+  ⟨empty_childrenBelow base size size.toNat,
    empty_childrenNonOverlap base size, empty_childrenUniqueIds base size⟩
 
 /-- `canAllocate` being true implies the allocation fits within region bounds. -/
@@ -5297,8 +5380,8 @@ namespace UntypedObjectValid
 
 /-- AN2-F.3: Canonical empty constructor — a fresh untyped region at `base`
     with `size` capacity, zero children, is well-formed by `empty_wellFormed`. -/
-@[inline] def empty (base : SeLe4n.PAddr) (size : Nat) : UntypedObjectValid :=
-  ⟨({ regionBase := base, regionSize := size,
+@[inline] def empty (base : SeLe4n.PAddr) (size : UInt64) : UntypedObjectValid :=
+  ⟨({ regionBase := base, regionSizeWord := size,
       children := [], isDevice := false, parent := none } : UntypedObject),
    UntypedObject.empty_wellFormed base size⟩
 

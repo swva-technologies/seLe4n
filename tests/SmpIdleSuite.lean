@@ -695,7 +695,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- idle slot as a child, or whose ancestry names one as its parent,
   -- references the slot; ordinary records do not.
   let untypedWith (child : Option SeLe4n.ObjId) (parent : Option SeLe4n.ObjId) : KernelObject :=
-    .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSize := 0x1000,
+    .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSizeWord := 0x1000,
                children := (child.map (fun c => ({ objId := c, offset := 0, size := 0x100 } :
                  UntypedChild))).toList,
                parent := parent }
@@ -959,7 +959,7 @@ the pages and not about configuring a root at all. -/
 private def poolRootEntry (id asid : Nat) (base : Option SeLe4n.PAddr) :
     SeLe4n.Platform.Boot.ObjectEntry :=
   { id := ⟨id⟩
-    obj := .vspaceRoot { asid := ⟨asid⟩,
+    obj := .vspaceRoot { asid := SeLe4n.ASID.ofNat asid,
                          tableBaseWord := (base.map (·.word)).getD 0,
                          tableBased := base.isSome }
     hSlots := fun _ h => nomatch h
@@ -1015,7 +1015,7 @@ private def runBootUntypedCapabilityChecks : IO Unit := do
     { target := .object utId, rights := AccessRightSet.ofList [.read, .write, .retype] }
   let utEntry : SeLe4n.Platform.Boot.ObjectEntry :=
     { id := utId
-      obj := .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSize := 0x1000 }
+      obj := .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSizeWord := 0x1000 }
       hSlots := fun _ h => nomatch h
       hMappings := fun _ h => nomatch h }
   let cnEntry (slots : List (SeLe4n.Slot × Capability)) : SeLe4n.Platform.Boot.ObjectEntry :=
@@ -1055,7 +1055,7 @@ private def runBootCapabilityLiveChecks : IO Unit := do
   let rights := AccessRightSet.ofList [.read, .write, .retype]
   let utEntry : SeLe4n.Platform.Boot.ObjectEntry :=
     { id := utId
-      obj := .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSize := 0x1000 }
+      obj := .untyped { regionBase := SeLe4n.PAddr.ofNat 0x1000_0000, regionSizeWord := 0x1000 }
       hSlots := fun _ h => nomatch h
       hMappings := fun _ h => nomatch h }
   let cnEntry (slots : List (SeLe4n.Slot × Capability)) : SeLe4n.Platform.Boot.ObjectEntry :=

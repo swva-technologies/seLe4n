@@ -2730,7 +2730,7 @@ so no registration record is built. -/
     requiresGrant := requiresGrant, capRights := cap.rights,
     capBadgeWord := cap.badgeWord, capBadged := cap.badged, capMapAsid := cap.mapAsid,
     capMapVaddr := cap.mapVaddr, capMapEpoch := cap.mapEpoch, capMapped := cap.mapped,
-    capFreeIndex := cap.freeIndex }
+    capFreeIndex := cap.freeIndexWord }
 
 /-- **WS-ZA ZA5.9**: the compiled register write — the endpoint's record set in
 its slot from the decoded words (`registerServicePerformImpl` of the arm's

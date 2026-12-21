@@ -230,7 +230,8 @@ theorem untypedSourceSetFull_preserves_capabilityInvariantBundle
   · next oid hTo =>
     split
     · next ut hUt =>
-      have hS := setCapFreeIndex_eq_storeObject (idx := ut.regionSize) hPre
+      rw [setCapFreeIndexWord_eq]
+      have hS := setCapFreeIndex_eq_storeObject (idx := ut.regionSizeWord.toNat) hPre
       rw [CNode.setFreeIndex_of_lookup hLk] at hS
       refine storeObject_capRewrite_restores_capabilityInvariantBundle st _ src cn c _ hB hL hShape
         (fun p hp e => hp e) hPre hLk (Capability.withFreeIndex_target _ _)
@@ -238,7 +239,7 @@ theorem untypedSourceSetFull_preserves_capabilityInvariantBundle
       rw [Capability.withFreeIndex_target, ← hT, hTo] at ht
       cases ht
       rw [hUt] at hu; cases hu
-      simp
+      simp [Nat.mod_eq_of_lt (UntypedObject.regionSize_lt _)]
     · next hUt =>
       exact hVac fun u U ht hu => by rw [hTo] at ht; cases ht; rw [hUt] at hu; cases hu
   · next hTo => exact hVac fun u U ht _ => hTo u ht
@@ -635,7 +636,7 @@ theorem cspaceMutate_preserves_capabilityInvariantBundle
                         (storeObject_objects_eq st stMid addr.cnode _ hObjInv hStore)]
                     exact CNode.lookup_insert_eq preCn addr.slot _ (CNode.slotsUnique_holds _)
                       (CNode.slotAddressable_of_lookup _ _ _ hLkPre))
-                  (by simp) (by simp)
+                  (by simp) (by exact Nat.le_refl _)
                   (fun r hr => by
                     rw [SystemState.slotCapAt_eq_bind, hRefObj, ← SystemState.slotCapAt_eq_bind]
                     exact SystemState.slotCapAt_storeObject_ne hObjInv hPre hStore
