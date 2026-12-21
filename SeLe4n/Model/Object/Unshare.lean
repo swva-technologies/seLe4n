@@ -121,12 +121,11 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       cells_size := by rw [Array.size_map]; exact c.cells_size
       links := c.links.unshare
       links_size := by rw [WordArray.unshare_eq]; exact c.links_size
-      occ := c.occ.map opaqueId
-      occ_size := by rw [Array.size_map]; exact c.occ_size
+      occ := c.occ.unshare
+      occ_size := by rw [WordArray.unshare_eq]; exact c.occ_size
       occ_agree := by
         have h : unshareSlotCell = id := funext unshareSlotCell_eq
-        have h' : (opaqueId : Nat → Nat) = id := rfl
-        rw [h, h', Array.map_id, Array.map_id]; exact c.occ_agree
+        rw [h, Array.map_id, WordArray.unshare_eq]; exact c.occ_agree
       spare := Quot.lift (fun a => Squash.mk (a.map unshareSpareCell))
         (fun _ _ _ => Subsingleton.elim _ _) c.spare }
   | .vspaceRoot v => .vspaceRoot { v with
@@ -148,11 +147,10 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
     @KernelObject.unshare = @KernelObject.unshareImpl := by
   funext o
   have hId : (opaqueId : Option Capability → Option Capability) = id := rfl
-  have hIdN : (opaqueId : Nat → Nat) = id := rfl
   cases o
   case cnode c =>
     have hC : unshareSlotCell = id := funext unshareSlotCell_eq
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, hC, hIdN, Array.map_id,
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, hC, Array.map_id,
       WordArray.unshare_eq, KernelObject.cnode.injEq]
     exact CNode.ext_of_fields rfl rfl rfl rfl rfl
   case vspaceRoot v =>

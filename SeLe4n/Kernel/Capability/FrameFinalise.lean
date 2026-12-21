@@ -2312,8 +2312,9 @@ thread, card, 2026-10-25: "list order"). -/
 @[inline] def zombieNextSlot (o : KernelObject) (skip : Nat) : Nat :=
   match o with
   | .cnode cn =>
-    if skip != 0 && cn.occHead == skip then SlotOccupancy.nextWord cn.occ (cn.occHead - 1)
-    else cn.occHead
+    if skip != 0 && cn.occHead.toNat == skip then
+      (SlotOccupancy.nextAt cn.occ (cn.occHead - 1)).toNat
+    else cn.occHead.toNat
   | .tcb t =>
     if t.spaceCells[0].isSome && skip != 1 then 1
     else if t.spaceCells[1].isSome && skip != 2 then 2

@@ -5029,14 +5029,14 @@ structure CNode where
   `j + 1` for slot `j`), written in place when a slot is filled or emptied, so
   a walk of the occupied slots (the zombie loop of a final delete) visits no
   empty slot and nothing is allocated (`SlotOccupancy`). -/
-  occ        : Array Nat
-  occ_size   : occ.size = 2 * 2 ^ radixWidth
+  occ        : WordArray
+  occ_size   : occ.bytes.size = 8 * (2 * 2 ^ radixWidth)
   /-- WS-ZA ZA5.4 part 26: the first occupied slot's code (`0` for none). -/
-  occHead    : Nat
+  occHead    : UInt64
   /-- WS-ZA ZA5.4 part 26: **the links list exactly the occupied slots**, each
-  once, from the head (`SlotOccupancy.Encodes`); the list itself is a ghost
-  (`CNode.occupiedList`). -/
-  occ_agree  : ∃ L, SlotOccupancy.Encodes cells occ occHead L
+  once, from the head (`SlotOccupancy.Encodes`, over the words read as numbers);
+  the list itself is a ghost (`CNode.occupiedList`). -/
+  occ_agree  : ∃ L, SlotOccupancy.Encodes cells (SlotOccupancy.view occ) occHead.toNat L
   /-- WS-ZA ZA5.3 part 6: the records the slots keep while empty. -/
   spare      : SpareCells
   deriving Repr
@@ -5079,12 +5079,21 @@ def CNode.ofSlots (radix : Nat)
     radixWidth_le := Nat.min_le_right _ _
     links := WordArray.zeros (slotLinkWords * 2 ^ radixWidth)
     links_size := WordArray.bytes_size_zeros _
-    occ := SlotOccupancy.buildWords (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size
-      (Array.replicate (2 * 2 ^ radixWidth) 0) 0
-    occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
-    occHead := SlotOccupancy.buildHead (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size 0
-    occ_agree := SlotOccupancy.build_encodes _ _
-      (by rw [Array.size_replicate, slotArrayOf_size])
+    occ := SlotOccupancy.buildWordsW (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size
+      (WordArray.zeros (2 * 2 ^ radixWidth)) 0
+    occ_size := by rw [SlotOccupancy.bytes_size_buildWordsW, WordArray.bytes_size_zeros]
+    occHead := SlotOccupancy.buildHeadW (slotArrayOf radixWidth xs)
+      (slotArrayOf radixWidth xs).size 0
+    occ_agree := by
+      have hlt : (slotArrayOf radixWidth xs).size < 2 ^ 63 := by
+        rw [slotArrayOf_size]
+        exact Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) (Nat.min_le_right _ _))
+          (by decide)
+      have hb := SlotOccupancy.buildWordsW_view (slotArrayOf radixWidth xs)
+        (slotArrayOf radixWidth xs).size (WordArray.zeros (2 * 2 ^ radixWidth)) 0 hlt
+        (by rw [WordArray.bytes_size_zeros]; omega)
+      rw [hb.1, hb.2, SlotOccupancy.view_zeros]
+      exact SlotOccupancy.build_encodes _ _ (by rw [Array.size_replicate, slotArrayOf_size])
     spare := Squash.mk (spareCellsFor radixWidth) }
 
 /-- The built CNode's radix: the one asked for, no wider than a slot word

@@ -2565,7 +2565,7 @@ theorem CNode.lookup_none_of_occHead_zero {cn : CNode} (h : (cn.occHead == 0) = 
   obtain ⟨L, hE⟩ := cn.occ_agree
   have h0 : cn.occHead = 0 := by simpa using h
   rw [h0] at hE
-  have hN := hE.none_of_head_zero s.toNat
+  have hN := (show SlotOccupancy.EncodesBy _ _ 0 L from hE).none_of_head_zero s.toNat
   rw [CNode.lookup_eq_lookupCells]
   unfold CNode.lookupCells slotArrayGet
   split

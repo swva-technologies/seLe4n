@@ -998,6 +998,17 @@ theorem carveLinkBytes_toNat (rw : Nat) (h : rw ≤ 57) :
   show 64 * 2 ^ rw % 2 ^ 64 = 8 * (8 * 2 ^ rw)
   rw [Nat.mod_eq_of_lt (by omega)]; omega
 
+/-- The byte count of a carved CNode's occupancy words: 16 bytes (two words)
+per slot. -/
+theorem carveOccBytes_toNat (rw : Nat) (h : rw ≤ 57) :
+    ((16 : UInt64) <<< rw.toUInt64).toNat = 8 * (2 * 2 ^ rw) := by
+  have hr : rw.toUInt64.toNat = rw := by
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  rw [UInt64.toNat_shiftLeft, hr, Nat.mod_eq_of_lt (by omega : rw < 64), Nat.shiftLeft_eq]
+  have : 2 ^ rw ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) h
+  show 16 * 2 ^ rw % 2 ^ 64 = 8 * (2 * 2 ^ rw)
+  rw [Nat.mod_eq_of_lt (by omega)]; omega
+
 /-- The compiled carve: the empty slots written as one replicated array, so no
 per-slot function is built or called (`carvedCNode_eq_impl`). -/
 def carvedCNodeImpl (radixBits : Nat) : CNode :=
@@ -1011,21 +1022,27 @@ def carvedCNodeImpl (radixBits : Nat) : CNode :=
     links_size := by
       rw [WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _))]
       exact WordArray.bytes_size_zeros _
-    occ := SlotOccupancy.buildWords (Array.replicate (2 ^ radixWidth) none)
-      (Array.replicate (2 ^ radixWidth) (none : Option Capability)).size
-      (Array.replicate (2 * 2 ^ radixWidth) 0) 0
-    occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
-    occHead := SlotOccupancy.buildHead (Array.replicate (2 ^ radixWidth) none)
-      (Array.replicate (2 ^ radixWidth) (none : Option Capability)).size 0
-    occ_agree := SlotOccupancy.build_encodes _ _
-      (by rw [Array.size_replicate, Array.size_replicate])
+    occ := WordArray.zerosW (8 * (2 * 2 ^ radixWidth)) ((16 : UInt64) <<< radixWidth.toUInt64)
+    occ_size := by
+      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _))]
+      exact WordArray.bytes_size_zeros _
+    occHead := 0
+    occ_agree := by
+      rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _))]
+      exact ⟨[], SlotOccupancy.encodes_empty _
+        (fun i => by
+          simp only [SlotOccupancy.occupied, Array.getD_eq_getD_getElem?,
+            Array.getElem?_replicate]
+          split <;> simp) _⟩
     spare := Squash.mk (spareCellsFor radixWidth) }
 
 @[csimp] theorem carvedCNode_eq_impl : @carvedCNode = @carvedCNodeImpl := by
   funext rw
   unfold carvedCNode CNode.ofSlots carvedCNodeImpl
   simp only [slotArrayOf_nil,
-    WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ 57))]
+    WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ 57)),
+    WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ 57)),
+    SlotOccupancy.buildWordsW_replicate_none, SlotOccupancy.buildHeadW_replicate_none]
 
 /-- **WS-BP BP7.1 slice 4 (`v0.36.8`), every kind since WS-ZA ZA5.4 part 14:
 what a carve can make.**

@@ -7,6 +7,8 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Model.WordArray
+
 /-!
 # A slot array's occupied slots, linked through the slots
 
@@ -503,5 +505,245 @@ theorem EncodesBy.none_of_head_zero {P : Nat → Bool} {occ : Array Nat} {L : Li
   cases hp : P i with
   | false => rfl
   | true => have := (h.mem i).2 hp; rw [hL] at this; cases this
+
+-- ============================================================================
+-- The links as words
+-- ============================================================================
+
+/-- **The link words read as numbers**: the array the list agreement is stated
+over.  A CNode holds its occupancy links as words (`CNode.occ`); proofs read
+them through this view. -/
+noncomputable def view (a : WordArray) : Array Nat :=
+  Array.ofFn (n := a.size) fun k => (a.get k.1).toNat
+
+theorem size_view (a : WordArray) : (view a).size = a.size := Array.size_ofFn
+
+theorem getD_view (a : WordArray) (h8 : a.bytes.size % 8 = 0) (j : Nat) :
+    (view a).getD j 0 = (a.get j).toNat := by
+  unfold view
+  rw [Array.getD_eq_getD_getElem?]
+  by_cases hj : j < a.size
+  · simp [hj]
+  · rw [Array.getElem?_eq_none (by simp; omega),
+      WordArray.get_of_size_le a (by unfold WordArray.size at hj; omega)]
+    rfl
+
+theorem view_set (a : WordArray) (h8 : a.bytes.size % 8 = 0) (j : Nat) (v : UInt64) :
+    view (a.set j v) = (view a).setIfInBounds j v.toNat := by
+  have h8' : (a.set j v).bytes.size % 8 = 0 := by rw [WordArray.bytes_size_set]; exact h8
+  apply Array.ext
+  · simp [size_view]
+  · intro k h1 h2
+    have e1 := getD_view (a.set j v) h8' k
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h1] at e1
+    rw [show (view (a.set j v))[k] = ((a.set j v).get k).toNat from e1]
+    have e2 := getD_setIfInBounds (view a) j v.toNat k
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h2] at e2
+    rw [show ((view a).setIfInBounds j v.toNat)[k] = _ from e2, size_view, getD_view a h8]
+    by_cases e : j = k
+    · subst e
+      have hj : j < a.size := by simpa [size_view] using h1
+      rw [if_pos ⟨rfl, hj⟩, WordArray.get_set_self a hj]
+    · rw [WordArray.get_set_ne a e, if_neg (fun h => e h.1)]
+
+/-- Slot `s`'s next-occupied word, read in place. -/
+@[inline] def nextAt (a : WordArray) (s : UInt64) : UInt64 :=
+  a.getRecW 1 4 0 0 (by decide) (by decide) (by decide) (by decide) s
+
+/-- Slot `s`'s previous-occupied word, read in place. -/
+@[inline] def prevAt (a : WordArray) (s : UInt64) : UInt64 :=
+  a.getRecW 1 4 8 1 (by decide) (by decide) (by decide) (by decide) s
+
+/-- Write slot `s`'s next-occupied word in place. -/
+@[inline] def setNextAt (a : WordArray) (s v : UInt64) : WordArray :=
+  a.setRecW 1 4 0 0 (by decide) (by decide) (by decide) (by decide) s v
+
+/-- Write slot `s`'s previous-occupied word in place. -/
+@[inline] def setPrevAt (a : WordArray) (s v : UInt64) : WordArray :=
+  a.setRecW 1 4 8 1 (by decide) (by decide) (by decide) (by decide) s v
+
+theorem nextAt_eq (a : WordArray) (s : UInt64) : nextAt a s = a.get (2 * s.toNat) := by
+  unfold nextAt; rw [WordArray.getRecW_eq]; unfold WordArray.getRec; congr 1; omega
+
+theorem prevAt_eq (a : WordArray) (s : UInt64) : prevAt a s = a.get (2 * s.toNat + 1) := by
+  unfold prevAt; rw [WordArray.getRecW_eq]; unfold WordArray.getRec; congr 1; omega
+
+theorem setNextAt_eq (a : WordArray) (s v : UInt64) : setNextAt a s v = a.set (2 * s.toNat) v := by
+  unfold setNextAt; rw [WordArray.setRecW_eq]; unfold WordArray.setRec; congr 1; omega
+
+theorem setPrevAt_eq (a : WordArray) (s v : UInt64) :
+    setPrevAt a s v = a.set (2 * s.toNat + 1) v := by
+  unfold setPrevAt; rw [WordArray.setRecW_eq]; unfold WordArray.setRec; congr 1; omega
+
+theorem nextAt_toNat (a : WordArray) (h8 : a.bytes.size % 8 = 0) (s : UInt64) :
+    (nextAt a s).toNat = nextWord (view a) s.toNat := by
+  rw [nextAt_eq]; unfold nextWord; rw [getD_view a h8]
+
+theorem prevAt_toNat (a : WordArray) (h8 : a.bytes.size % 8 = 0) (s : UInt64) :
+    (prevAt a s).toNat = prevWord (view a) s.toNat := by
+  rw [prevAt_eq]; unfold prevWord; rw [getD_view a h8]
+
+theorem bytes_size_setNextAt (a : WordArray) (s v : UInt64) :
+    (setNextAt a s v).bytes.size = a.bytes.size := by
+  rw [setNextAt_eq, WordArray.bytes_size_set]
+
+theorem bytes_size_setPrevAt (a : WordArray) (s v : UInt64) :
+    (setPrevAt a s v).bytes.size = a.bytes.size := by
+  rw [setPrevAt_eq, WordArray.bytes_size_set]
+
+theorem toNat_sub_one {w : UInt64} (h : w ≠ 0) : (w - 1).toNat = w.toNat - 1 := by
+  have : w.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
+  rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp
+
+theorem eq_zero_iff_toNat {w : UInt64} : w = 0 ↔ w.toNat = 0 :=
+  ⟨fun h => by simp [h], fun h => UInt64.toNat_inj.mp (by simpa using h)⟩
+
+/-- **Link slot `s` in at the head**, on the words (`linkWords`). -/
+@[inline] def linkWordsW (occ : WordArray) (head s : UInt64) : WordArray :=
+  let o1 := setPrevAt (setNextAt occ s head) s 0
+  if head = 0 then o1 else setPrevAt o1 (head - 1) (s + 1)
+
+theorem bytes_size_linkWordsW (occ : WordArray) (head s : UInt64) :
+    (linkWordsW occ head s).bytes.size = occ.bytes.size := by
+  unfold linkWordsW; dsimp only; split <;>
+    simp only [bytes_size_setNextAt, bytes_size_setPrevAt]
+
+theorem view_linkWordsW (occ : WordArray) (h8 : occ.bytes.size % 8 = 0) (head s : UInt64)
+    (hs : s.toNat + 1 < 2 ^ 64) :
+    view (linkWordsW occ head s) = linkWords (view occ) head.toNat s.toNat := by
+  have h8a : (setNextAt occ s head).bytes.size % 8 = 0 := by rw [bytes_size_setNextAt]; exact h8
+  have h8b : (setPrevAt (setNextAt occ s head) s 0).bytes.size % 8 = 0 := by
+    rw [bytes_size_setPrevAt]; exact h8a
+  have hO1 : view (setPrevAt (setNextAt occ s head) s 0) =
+      ((view occ).setIfInBounds (2 * s.toNat) head.toNat).setIfInBounds (2 * s.toNat + 1) 0 := by
+    rw [setPrevAt_eq, view_set _ h8a, setNextAt_eq, view_set _ h8]; rfl
+  unfold linkWordsW linkWords
+  dsimp only
+  by_cases h0 : head = 0
+  · rw [if_pos h0, if_pos (eq_zero_iff_toNat.1 h0), hO1]
+  · rw [if_neg h0, if_neg (fun e => h0 (eq_zero_iff_toNat.2 e)), setPrevAt_eq, view_set _ h8b,
+      hO1, toNat_sub_one h0, UInt64.toNat_add]
+    congr 1
+    simp only [UInt64.toNat_one]; omega
+
+/-- **The head word once slot `s` is unlinked**, on the words (`unlinkHead`). -/
+@[inline] def unlinkHeadW (occ : WordArray) (head s : UInt64) : UInt64 :=
+  if prevAt occ s = 0 then nextAt occ s else head
+
+theorem unlinkHeadW_toNat (occ : WordArray) (h8 : occ.bytes.size % 8 = 0) (head s : UInt64) :
+    (unlinkHeadW occ head s).toNat = unlinkHead (view occ) head.toNat s.toNat := by
+  unfold unlinkHeadW unlinkHead
+  by_cases h0 : prevAt occ s = 0
+  · rw [if_pos h0, if_pos (by rw [← prevAt_toNat occ h8, h0]; rfl), nextAt_toNat occ h8]
+  · rw [if_neg h0, if_neg (by rw [← prevAt_toNat occ h8]; exact fun e => h0 (eq_zero_iff_toNat.2 e))]
+
+/-- **Unlink slot `s`**, on the words (`unlinkWords`). -/
+@[inline] def unlinkWordsW (occ : WordArray) (s : UInt64) : WordArray :=
+  let n := nextAt occ s
+  let p := prevAt occ s
+  let o1 := if p = 0 then occ else setNextAt occ (p - 1) n
+  if n = 0 then o1 else setPrevAt o1 (n - 1) p
+
+theorem bytes_size_unlinkWordsW (occ : WordArray) (s : UInt64) :
+    (unlinkWordsW occ s).bytes.size = occ.bytes.size := by
+  unfold unlinkWordsW; dsimp only; split <;> split <;>
+    simp only [bytes_size_setNextAt, bytes_size_setPrevAt]
+
+theorem view_unlinkWordsW (occ : WordArray) (h8 : occ.bytes.size % 8 = 0) (s : UInt64) :
+    view (unlinkWordsW occ s) = unlinkWords (view occ) s.toNat := by
+  unfold unlinkWordsW unlinkWords
+  dsimp only
+  rw [← nextAt_toNat occ h8, ← prevAt_toNat occ h8]
+  generalize nextAt occ s = n
+  generalize prevAt occ s = p
+  have hO1 : view (if p = 0 then occ else setNextAt occ (p - 1) n) =
+      (if p.toNat = 0 then view occ else (view occ).setIfInBounds (2 * (p.toNat - 1)) n.toNat) := by
+    by_cases h0 : p = 0
+    · rw [if_pos h0, if_pos (eq_zero_iff_toNat.1 h0)]
+    · rw [if_neg h0, if_neg (fun e => h0 (eq_zero_iff_toNat.2 e)), setNextAt_eq, view_set _ h8,
+        toNat_sub_one h0]
+  have h8o : (if p = 0 then occ else setNextAt occ (p - 1) n).bytes.size % 8 = 0 := by
+    split
+    · exact h8
+    · rw [bytes_size_setNextAt]; exact h8
+  by_cases hn : n = 0
+  · rw [if_pos hn, if_pos (eq_zero_iff_toNat.1 hn), hO1]
+  · rw [if_neg hn, if_neg (fun e => hn (eq_zero_iff_toNat.2 e)), setPrevAt_eq, view_set _ h8o, hO1,
+      toNat_sub_one hn]
+
+/-- The zero words view as zero numbers. -/
+theorem view_zeros (n : Nat) : view (WordArray.zeros n) = Array.replicate n 0 := by
+  apply Array.ext
+  · simp [size_view]
+  · intro k h1 h2
+    have e1 := getD_view (WordArray.zeros n) (by simp) k
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem h1] at e1
+    rw [show (view (WordArray.zeros n))[k] = _ from e1, WordArray.get_zeros]; simp
+
+/-- **The links of an empty cell array**: all words zero, head `0`. -/
+theorem encodes_empty {α : Type} (cells : Array (Option α)) (h : ∀ i, occupied cells i = false)
+    (occ : Array Nat) : Encodes cells occ 0 [] :=
+  ⟨List.nodup_nil, fun i => by simp [h i], rfl, trivial⟩
+
+/-- **The links of a cell array's occupied slots below `k`, on the words**
+(`buildWords`). -/
+def buildWordsW {α : Type} (cells : Array (Option α)) : Nat → WordArray → UInt64 → WordArray
+  | 0, occ, _ => occ
+  | k + 1, occ, head =>
+    if occupied cells k then buildWordsW cells k (linkWordsW occ head k.toUInt64) (k.toUInt64 + 1)
+    else buildWordsW cells k occ head
+
+/-- The head word `buildWordsW` leaves (`buildHead`). -/
+def buildHeadW {α : Type} (cells : Array (Option α)) : Nat → UInt64 → UInt64
+  | 0, head => head
+  | k + 1, head =>
+    if occupied cells k then buildHeadW cells k (k.toUInt64 + 1) else buildHeadW cells k head
+
+theorem bytes_size_buildWordsW {α : Type} (cells : Array (Option α)) :
+    ∀ (k : Nat) (occ : WordArray) (head : UInt64),
+      (buildWordsW cells k occ head).bytes.size = occ.bytes.size
+  | 0, _, _ => rfl
+  | k + 1, occ, head => by
+    unfold buildWordsW
+    split
+    · rw [bytes_size_buildWordsW cells k, bytes_size_linkWordsW]
+    · exact bytes_size_buildWordsW cells k occ head
+
+theorem buildWordsW_view {α : Type} (cells : Array (Option α)) :
+    ∀ (k : Nat) (occ : WordArray) (head : UInt64), k < 2 ^ 63 → occ.bytes.size % 8 = 0 →
+      view (buildWordsW cells k occ head) = buildWords cells k (view occ) head.toNat ∧
+      (buildHeadW cells k head).toNat = buildHead cells k head.toNat
+  | 0, _, _, _, _ => ⟨rfl, rfl⟩
+  | k + 1, occ, head, hk, h8 => by
+    unfold buildWordsW buildHeadW buildWords buildHead
+    have hkk : (k.toUInt64).toNat = k := by
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have hk1 : (k.toUInt64 + 1).toNat = k + 1 := by
+      rw [UInt64.toNat_add, hkk]; simp; omega
+    split
+    · have := buildWordsW_view cells k (linkWordsW occ head k.toUInt64) (k.toUInt64 + 1) (by omega)
+        (by rw [bytes_size_linkWordsW]; exact h8)
+      rw [this.1, this.2, view_linkWordsW occ h8 head _ (by omega), hkk, hk1]
+      exact ⟨rfl, rfl⟩
+    · exact buildWordsW_view cells k occ head (by omega) h8
+
+/-- **No occupied slot, nothing linked**: the build over an empty cell array
+leaves the words and the head as they were. -/
+@[simp] theorem buildWordsW_replicate_none {α : Type} (n : Nat) :
+    ∀ (k : Nat) (occ : WordArray) (head : UInt64),
+      buildWordsW (Array.replicate n (none : Option α)) k occ head = occ
+  | 0, _, _ => rfl
+  | k + 1, occ, head => by
+    unfold buildWordsW
+    rw [if_neg (by simp only [occupied, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]; split <;> simp)]
+    exact buildWordsW_replicate_none n k occ head
+
+@[simp] theorem buildHeadW_replicate_none {α : Type} (n : Nat) :
+    ∀ (k : Nat) (head : UInt64), buildHeadW (Array.replicate n (none : Option α)) k head = head
+  | 0, _ => rfl
+  | k + 1, head => by
+    unfold buildHeadW
+    rw [if_neg (by simp only [occupied, Array.getD_eq_getD_getElem?, Array.getElem?_replicate]; split <;> simp)]
+    exact buildHeadW_replicate_none n k head
 
 end SeLe4n.Model.SlotOccupancy

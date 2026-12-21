@@ -1383,25 +1383,25 @@ theorem mem_occupiedSlots_of_lookup {node : CNode} {s : SeLe4n.Slot} {c : Capabi
 that was empty is linked in at the head (`SlotOccupancy.linkWords`); one that
 held a capability keeps its place.  Reads the slot array and the words only, so
 a write that rebuilds the CNode in place keeps its link array in place too. -/
-@[inline] def fillOcc (cells : Array (Option Capability)) (occ : Array Nat) (head i : Nat) :
-    Array Nat :=
-  if SlotOccupancy.occupied cells i then occ else SlotOccupancy.linkWords occ head i
+@[inline] def fillOcc (cells : Array (Option Capability)) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) :
+    WordArray :=
+  if SlotOccupancy.occupied cells s.toNat then occ else SlotOccupancy.linkWordsW occ head s.word
 
-/-- WS-ZA ZA5.4 part 26: the head word once slot `i` is filled. -/
-@[inline] def fillHead (cells : Array (Option Capability)) (head i : Nat) : Nat :=
-  if SlotOccupancy.occupied cells i then head else i + 1
+/-- WS-ZA ZA5.4 part 26: the head word once slot `s` is filled. -/
+@[inline] def fillHead (cells : Array (Option Capability)) (head : UInt64) (s : SeLe4n.Slot) : UInt64 :=
+  if SlotOccupancy.occupied cells s.toNat then head else s.word + 1
 
-/-- WS-ZA ZA5.4 part 26: **the occupancy links once slot `i` is emptied**: a slot
-that held a capability is unlinked (`SlotOccupancy.unlinkWords`); an empty one
+/-- WS-ZA ZA5.4 part 26: **the occupancy links once slot `s` is emptied**: a slot
+that held a capability is unlinked (`SlotOccupancy.unlinkWordsW`); an empty one
 changes nothing. -/
-@[inline] def emptyOcc (cells : Array (Option Capability)) (occ : Array Nat) (i : Nat) :
-    Array Nat :=
-  if SlotOccupancy.occupied cells i then SlotOccupancy.unlinkWords occ i else occ
+@[inline] def emptyOcc (cells : Array (Option Capability)) (occ : WordArray) (s : SeLe4n.Slot) :
+    WordArray :=
+  if SlotOccupancy.occupied cells s.toNat then SlotOccupancy.unlinkWordsW occ s.word else occ
 
-/-- WS-ZA ZA5.4 part 26: the head word once slot `i` is emptied. -/
-@[inline] def emptyHead (cells : Array (Option Capability)) (occ : Array Nat) (head i : Nat) :
-    Nat :=
-  if SlotOccupancy.occupied cells i then SlotOccupancy.unlinkHead occ head i else head
+/-- WS-ZA ZA5.4 part 26: the head word once slot `s` is emptied. -/
+@[inline] def emptyHead (cells : Array (Option Capability)) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) :
+    UInt64 :=
+  if SlotOccupancy.occupied cells s.toNat then SlotOccupancy.unlinkHeadW occ head s.word else head
 
 /-- Whether slot `i` holds a capability, out of line: the compiled writers read
 it before they write the slot array, so the write is in place, and the read
@@ -1411,31 +1411,52 @@ adds no branch to the writer, so the writer still rebuilds its CNode in place. -
 
 /-- `fillOcc` and `fillHead` on the slot's occupancy read beforehand (`w`), as
 the compiled writers take them, out of line for the same reason. -/
-@[noinline] def fillOccOf (w : Bool) (occ : Array Nat) (head i : Nat) : Array Nat :=
-  if w then occ else SlotOccupancy.linkWords occ head i
+@[noinline] def fillOccOf (w : Bool) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) : WordArray :=
+  if w then occ else SlotOccupancy.linkWordsW occ head s.word
 
-@[noinline] def fillHeadOf (w : Bool) (head i : Nat) : Nat := if w then head else i + 1
+@[noinline] def fillHeadOf (w : Bool) (head : UInt64) (s : SeLe4n.Slot) : UInt64 := if w then head else s.word + 1
 
 /-- `emptyOcc` and `emptyHead` on the slot's occupancy read beforehand (`w`):
 the head is read off the links before they are unlinked, so the unlink is in
 place. -/
-@[noinline] def emptyOccOf (w : Bool) (occ : Array Nat) (i : Nat) : Array Nat :=
-  if w then SlotOccupancy.unlinkWords occ i else occ
+@[noinline] def emptyOccOf (w : Bool) (occ : WordArray) (s : SeLe4n.Slot) : WordArray :=
+  if w then SlotOccupancy.unlinkWordsW occ s.word else occ
 
-@[noinline] def emptyHeadOf (w : Bool) (occ : Array Nat) (head i : Nat) : Nat :=
-  if w then SlotOccupancy.unlinkHead occ head i else head
+@[noinline] def emptyHeadOf (w : Bool) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) : UInt64 :=
+  if w then SlotOccupancy.unlinkHeadW occ head s.word else head
 
-theorem size_fillOcc (cells : Array (Option Capability)) (occ : Array Nat) (head i : Nat) :
-    (fillOcc cells occ head i).size = occ.size := by
+theorem size_fillOcc (cells : Array (Option Capability)) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) :
+    (fillOcc cells occ head s).bytes.size = occ.bytes.size := by
   unfold fillOcc; split
   · rfl
-  · exact SlotOccupancy.size_linkWords _ _ _
+  · exact SlotOccupancy.bytes_size_linkWordsW _ _ _
 
-theorem size_emptyOcc (cells : Array (Option Capability)) (occ : Array Nat) (i : Nat) :
-    (emptyOcc cells occ i).size = occ.size := by
+theorem size_emptyOcc (cells : Array (Option Capability)) (occ : WordArray) (s : SeLe4n.Slot) :
+    (emptyOcc cells occ s).bytes.size = occ.bytes.size := by
   unfold emptyOcc; split
-  · exact SlotOccupancy.size_unlinkWords _ _
+  · exact SlotOccupancy.bytes_size_unlinkWordsW _ _
   · rfl
+
+theorem size_fillOccOf (w : Bool) (occ : WordArray) (head : UInt64) (s : SeLe4n.Slot) :
+    (fillOccOf w occ head s).bytes.size = occ.bytes.size := by
+  unfold fillOccOf; split
+  · rfl
+  · exact SlotOccupancy.bytes_size_linkWordsW _ _ _
+
+theorem size_emptyOccOf (w : Bool) (occ : WordArray) (s : SeLe4n.Slot) :
+    (emptyOccOf w occ s).bytes.size = occ.bytes.size := by
+  unfold emptyOccOf; split
+  · exact SlotOccupancy.bytes_size_unlinkWordsW _ _
+  · rfl
+
+/-- A CNode's link words are whole words. -/
+theorem occ_mod8 (node : CNode) : node.occ.bytes.size % 8 = 0 := by
+  rw [node.occ_size]; omega
+
+/-- Two link words per slot, read as numbers. -/
+theorem view_occ_size (node : CNode) :
+    (SlotOccupancy.view node.occ).size = 2 * node.cells.size := by
+  rw [SlotOccupancy.size_view, node.cells_size]; unfold WordArray.size; rw [node.occ_size]; omega
 
 theorem occupied_set (cells : Array (Option Capability)) (i : Nat) (v : Option Capability)
     (h : i < cells.size) (j : Nat) :
@@ -1460,12 +1481,17 @@ theorem occupied_setIfInBounds (cells : Array (Option Capability)) (i : Nat)
     · simp [h]
   · simp [e, Ne.symm e]
 
-/-- WS-ZA ZA5.4 part 26: **filling slot `i` keeps the occupancy links agreeing**. -/
-theorem occ_agree_fill (node : CNode) (i : Nat) (h : i < node.cells.size) (v : Option Capability)
-    (hv : v.isSome = true) :
-    ∃ L, SlotOccupancy.Encodes (node.cells.set i v h) (fillOcc node.cells node.occ node.occHead i)
-      (fillHead node.cells node.occHead i) L := by
+/-- WS-ZA ZA5.4 part 26: **filling slot `s` keeps the occupancy links agreeing**. -/
+theorem occ_agree_fill (node : CNode) (s : SeLe4n.Slot) (h : s.toNat < node.cells.size)
+    (v : Option Capability) (hv : v.isSome = true) :
+    ∃ L, SlotOccupancy.Encodes (node.cells.set s.toNat v h)
+      (SlotOccupancy.view (fillOcc node.cells node.occ node.occHead s))
+      (fillHead node.cells node.occHead s).toNat L := by
   obtain ⟨L, hL⟩ := node.occ_agree
+  have hb : s.toNat + 1 < 2 ^ 64 := by
+    have := node.cells_size; have := node.radixWidth_le
+    have : 2 ^ node.radixWidth ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) node.radixWidth_le
+    omega
   unfold fillOcc fillHead
   split
   · next ho =>
@@ -1474,21 +1500,28 @@ theorem occ_agree_fill (node : CNode) (i : Nat) (h : i < node.cells.size) (v : O
       · next e => subst e; rw [hv, ho]
       · rfl)⟩
   · next ho =>
-    refine ⟨i :: L, hL.link (by simpa using ho) ?_ (fun j => ?_)⟩
-    · rw [Array.size_set, node.occ_size, node.cells_size]
-    · rw [occupied_set]; by_cases e : j = i <;> simp [e, hv]
+    rw [SlotOccupancy.view_linkWordsW _ node.occ_mod8 _ _ hb,
+      show (s.word + 1).toNat = s.toNat + 1 by
+        rw [UInt64.toNat_add]; simp only [UInt64.toNat_one]; exact Nat.mod_eq_of_lt hb,
+      show s.word.toNat = s.toNat from rfl]
+    refine ⟨s.toNat :: L, hL.link (by simpa using ho) ?_ (fun j => ?_)⟩
+    · rw [Array.size_set, node.view_occ_size]
+    · rw [occupied_set]; by_cases e : j = s.toNat <;> simp [e, hv]
 
-/-- WS-ZA ZA5.4 part 26: **emptying slot `i` keeps the occupancy links agreeing**. -/
-theorem occ_agree_empty (node : CNode) (i : Nat) :
-    ∃ L, SlotOccupancy.Encodes (node.cells.setIfInBounds i none)
-      (emptyOcc node.cells node.occ i) (emptyHead node.cells node.occ node.occHead i) L := by
+/-- WS-ZA ZA5.4 part 26: **emptying slot `s` keeps the occupancy links agreeing**. -/
+theorem occ_agree_empty (node : CNode) (s : SeLe4n.Slot) :
+    ∃ L, SlotOccupancy.Encodes (node.cells.setIfInBounds s.toNat none)
+      (SlotOccupancy.view (emptyOcc node.cells node.occ s))
+      (emptyHead node.cells node.occ node.occHead s).toNat L := by
   obtain ⟨L, hL⟩ := node.occ_agree
   unfold emptyOcc emptyHead
   split
   · next ho =>
-    refine ⟨L.erase i, hL.unlink ho (by rw [node.occ_size, node.cells_size]) (fun j => ?_)⟩
+    rw [SlotOccupancy.view_unlinkWordsW _ node.occ_mod8,
+      SlotOccupancy.unlinkHeadW_toNat _ node.occ_mod8, show s.word.toNat = s.toNat from rfl]
+    refine ⟨L.erase s.toNat, hL.unlink ho node.view_occ_size (fun j => ?_)⟩
     rw [occupied_setIfInBounds]
-    by_cases e : j = i
+    by_cases e : j = s.toNat
     · subst e; simp [SlotOccupancy.occupied_lt ho]
     · simp [e]
   · next ho =>
@@ -1508,10 +1541,10 @@ noncomputable def insert (node : CNode) (slot : SeLe4n.Slot) (cap : Capability) 
     { node with
       cells := node.cells.set slot.toNat (some cap) h
       cells_size := by rw [Array.size_set]; exact node.cells_size
-      occ := fillOcc node.cells node.occ node.occHead slot.toNat
+      occ := fillOcc node.cells node.occ node.occHead slot
       occ_size := by rw [size_fillOcc]; exact node.occ_size
-      occHead := fillHead node.cells node.occHead slot.toNat
-      occ_agree := occ_agree_fill node slot.toNat h (some cap) rfl }
+      occHead := fillHead node.cells node.occHead slot
+      occ_agree := occ_agree_fill node slot h (some cap) rfl }
   else node
 
 /-- WS-ZA ZA5.3 part 6: two CNodes that agree on every field but their spare
@@ -1544,28 +1577,28 @@ a caller passes it as a literal, so it is built only there. -/
       { node with
         cells := node.cells.set i (some cell) h
         cells_size := by rw [Array.size_set]; exact node.cells_size
-        occ := fillOccOf w node.occ node.occHead i
-        occ_size := (size_fillOcc node.cells node.occ node.occHead i).trans node.occ_size
-        occHead := fillHeadOf w node.occHead i
-        occ_agree := occ_agree_fill node i h _ rfl
+        occ := fillOccOf w node.occ node.occHead slot
+        occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+        occHead := fillHeadOf w node.occHead slot
+        occ_agree := occ_agree_fill node slot h _ rfl
         spare := Squash.mk a' }
     | none =>
       { node with
         cells := node.cells.set i (some (build ())) h
         cells_size := by rw [Array.size_set]; exact node.cells_size
-        occ := fillOccOf w node.occ node.occHead i
-        occ_size := (size_fillOcc node.cells node.occ node.occHead i).trans node.occ_size
-        occHead := fillHeadOf w node.occHead i
-        occ_agree := occ_agree_fill node i h _ rfl
+        occ := fillOccOf w node.occ node.occHead slot
+        occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+        occHead := fillHeadOf w node.occHead slot
+        occ_agree := occ_agree_fill node slot h _ rfl
         spare := Squash.mk a' }
   else
     { node with
       cells := node.cells.set i (some (build ())) h
       cells_size := by rw [Array.size_set]; exact node.cells_size
-      occ := fillOccOf w node.occ node.occHead i
-      occ_size := (size_fillOcc node.cells node.occ node.occHead i).trans node.occ_size
-      occHead := fillHeadOf w node.occHead i
-      occ_agree := occ_agree_fill node i h _ rfl
+      occ := fillOccOf w node.occ node.occHead slot
+      occ_size := (size_fillOccOf w node.occ node.occHead slot).trans node.occ_size
+      occHead := fillHeadOf w node.occHead slot
+      occ_agree := occ_agree_fill node slot h _ rfl
       spare := Squash.mk a }
 
 theorem insertCellWith_eq (node : CNode) (slot : SeLe4n.Slot) (cap : Capability)
@@ -1988,10 +2021,10 @@ noncomputable def remove (node : CNode) (slot : SeLe4n.Slot) : CNode :=
   { node with
     cells := node.cells.setIfInBounds slot.toNat none
     cells_size := by rw [Array.size_setIfInBounds]; exact node.cells_size
-    occ := emptyOcc node.cells node.occ slot.toNat
+    occ := emptyOcc node.cells node.occ slot
     occ_size := by rw [size_emptyOcc]; exact node.occ_size
-    occHead := emptyHead node.cells node.occ node.occHead slot.toNat
-    occ_agree := occ_agree_empty node slot.toNat }
+    occHead := emptyHead node.cells node.occ node.occHead slot
+    occ_agree := occ_agree_empty node slot }
 
 /-- **A removal past the slot array changes nothing**: such a slot has no
 entry, so the array write and the occupancy unlink are each the identity. -/
@@ -2014,14 +2047,14 @@ def removeImpl (node : CNode) (slot : SeLe4n.Slot) : CNode :=
     have hs : node.cells.set slot.toNat none h = node.cells.setIfInBounds slot.toNat none := by
       simp [Array.setIfInBounds, h]
     let w := occupiedAt node.cells slot.toNat
-    let head := emptyHeadOf w node.occ node.occHead slot.toNat
+    let head := emptyHeadOf w node.occ node.occHead slot
     { node with
       cells := node.cells.set slot.toNat none h
       cells_size := by rw [hs]; exact (node.remove slot).cells_size
-      occ := emptyOccOf w node.occ slot.toNat
-      occ_size := (size_emptyOcc node.cells node.occ slot.toNat).trans node.occ_size
+      occ := emptyOccOf w node.occ slot
+      occ_size := (size_emptyOccOf w node.occ slot).trans node.occ_size
       occHead := head
-      occ_agree := by rw [hs]; exact occ_agree_empty node slot.toNat
+      occ_agree := by rw [hs]; exact occ_agree_empty node slot
       spare := node.spare.keep slot.toNat o }
   else node
 
@@ -2066,12 +2099,22 @@ def filterSlots (node : CNode) (f : SeLe4n.Slot → Capability → Bool) : CNode
   { node with
     cells := node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i))
     cells_size := by rw [Array.size_mapIdx]; exact node.cells_size
-    occ := SlotOccupancy.buildWords (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
-      node.cells.size (Array.replicate (2 * 2 ^ node.radixWidth) 0) 0
-    occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
-    occHead := SlotOccupancy.buildHead (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
-      node.cells.size 0
+    occ := SlotOccupancy.buildWordsW
+      (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
+      node.cells.size (WordArray.zeros (2 * 2 ^ node.radixWidth)) 0
+    occ_size := by rw [SlotOccupancy.bytes_size_buildWordsW, WordArray.bytes_size_zeros]
+    occHead := SlotOccupancy.buildHeadW
+      (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i))) node.cells.size 0
     occ_agree := by
+      have hlt : node.cells.size < 2 ^ 63 := by
+        rw [node.cells_size]
+        exact Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) node.radixWidth_le)
+          (by decide)
+      have hb := SlotOccupancy.buildWordsW_view
+        (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
+        node.cells.size (WordArray.zeros (2 * 2 ^ node.radixWidth)) 0 hlt
+        (by rw [WordArray.bytes_size_zeros]; omega)
+      rw [hb.1, hb.2, SlotOccupancy.view_zeros]
       have := SlotOccupancy.build_encodes
         (node.cells.mapIdx fun i e => e.filter (f (SeLe4n.Slot.ofNat i)))
         (Array.replicate (2 * 2 ^ node.radixWidth) 0)

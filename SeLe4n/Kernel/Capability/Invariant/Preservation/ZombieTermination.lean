@@ -225,9 +225,11 @@ theorem zombieNextSlot_cnode (cn : CNode) (skip : Nat) :
     simp only [List.head?_cons, SlotOccupancy.code_some] at hH
     obtain ⟨-, hN, -⟩ := hC
     by_cases hs : skip ≠ 0 ∧ a + 1 = skip
-    · have e : (skip != 0 && cn.occHead == skip) = true := by
+    · have e : (skip != 0 && cn.occHead.toNat == skip) = true := by
         simp [hH, hs.1, hs.2]
-      rw [if_pos e, hH, Nat.add_sub_cancel, hN]
+      rw [if_pos e, SlotOccupancy.nextAt_toNat _ cn.occ_mod8,
+        SlotOccupancy.toNat_sub_one (fun h0 => by rw [h0] at hH; simp at hH), hH,
+        Nat.add_sub_cancel, hN]
       cases rest with
       | nil =>
         left
@@ -243,7 +245,7 @@ theorem zombieNextSlot_cnode (cn : CNode) (skip : Nat) :
           simp only [List.nodup_cons, List.mem_cons, not_or] at this
           exact this.1.1
         omega
-    · have e : (skip != 0 && cn.occHead == skip) = false := by
+    · have e : (skip != 0 && cn.occHead.toNat == skip) = false := by
         simp only [hH]
         by_cases h0 : skip = 0
         · simp [h0]
