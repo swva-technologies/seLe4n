@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "claude/project-thread-9u4ak6-sentinel24",
-      "commit_sha": "f7f3612bac1291a1efbbfcca702c491a271e712b",
-      "tree_sha": "630f32ea4b75678958e3169c5ce35eab30de7425",
-      "committed_at_utc": "2026-12-21T04:18:16+00:00"
+      "branch": "main",
+      "commit_sha": "9babd41409e947402c0b4eb1b3181d253e146acd",
+      "tree_sha": "735a65f1d3750351a638ebfcac7a2b975308a5df",
+      "committed_at_utc": "2026-12-21T04:59:57-05:00"
     }
   },
   "source_sync": {
@@ -17,17 +17,17 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "cb9a903d18733faa2f9a5b023018741d06f5bc5bd7abf90f37825af81ccd8612"
+    "source_digest": "5426c907134e10897bf98d5ac04b23c7aa250f64f799242e5a68e398d6330172"
   },
   "summary": {
     "module_count": 875,
-    "declaration_count": 43509
+    "declaration_count": 43508
   },
   "readme_sync": {
     "version": "0.37.173",
     "lean_toolchain": "v4.28.0",
     "production_files": 801,
-    "production_loc": 768009,
+    "production_loc": 768007,
     "test_files": 74,
     "test_loc": 96387,
     "proved_theorem_lemma_decls": 28932,
@@ -9819,7 +9819,7 @@
     {
       "module": "SeLe4n.Kernel.Architecture.AsidControlMakePool",
       "path": "SeLe4n/Kernel/Architecture/AsidControlMakePool.lean",
-      "declaration_count": 40,
+      "declaration_count": 39,
       "declarations": [
         {
           "kind": "def",
@@ -9957,19 +9957,11 @@
           ]
         },
         {
-          "kind": "def",
-          "name": "asidPoolBytesWord",
-          "full_name": "SeLe4n.Kernel.Architecture.asidPoolBytesWord",
-          "line": 171,
-          "called": []
-        },
-        {
           "kind": "theorem",
-          "name": "regionSize_eq_of_asidPoolBytesWord",
-          "full_name": "SeLe4n.Kernel.Architecture.regionSize_eq_of_asidPoolBytesWord",
-          "line": 174,
+          "name": "regionSize_eq_asidPoolBytes_of_word",
+          "full_name": "SeLe4n.Kernel.Architecture.regionSize_eq_asidPoolBytes_of_word",
+          "line": 172,
           "called": [
-            "SeLe4n.Kernel.Architecture.asidPoolBytesWord",
             "SeLe4n.Model.UntypedObject",
             "SeLe4n.Model.UntypedObject.regionSize",
             "SeLe4n.asidPoolBytes"
@@ -9979,9 +9971,8 @@
           "kind": "def",
           "name": "asidPoolUntypedAdmitted",
           "full_name": "SeLe4n.Kernel.Architecture.asidPoolUntypedAdmitted",
-          "line": 182,
+          "line": 180,
           "called": [
-            "SeLe4n.Kernel.Architecture.asidPoolBytesWord",
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getUntyped?"
@@ -9991,7 +9982,7 @@
           "kind": "def",
           "name": "asidControlDstSlot",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlDstSlot",
-          "line": 194,
+          "line": 192,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -10005,7 +9996,7 @@
           "kind": "def",
           "name": "asidControlMakePoolChecks",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolChecks",
-          "line": 211,
+          "line": 209,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.asidControlDstSlot",
@@ -10027,7 +10018,7 @@
           "kind": "def",
           "name": "asidControlPoolObjId",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlPoolObjId",
-          "line": 234,
+          "line": 232,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.windowUntypedId",
@@ -10040,7 +10031,7 @@
           "kind": "def",
           "name": "withAsidPoolMade",
           "full_name": "SeLe4n.Kernel.Architecture.withAsidPoolMade",
-          "line": 240,
+          "line": 238,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.ObjId"
@@ -10050,7 +10041,7 @@
           "kind": "def",
           "name": "asidControlMakePoolPerform",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolPerform",
-          "line": 251,
+          "line": 249,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlPoolObjId",
             "SeLe4n.Kernel.Architecture.withAsidPoolMade",
@@ -10063,7 +10054,7 @@
           "kind": "def",
           "name": "asidControlMakePool",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePool",
-          "line": 258,
+          "line": 256,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.asidControlMakePoolChecks",
@@ -10077,7 +10068,7 @@
           "kind": "theorem",
           "name": "asidControlMakePool_ok",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePool_ok",
-          "line": 266,
+          "line": 264,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.asidControlMakePool",
@@ -10092,7 +10083,7 @@
           "kind": "theorem",
           "name": "asidControlMakePoolChecks_ok",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolChecks_ok",
-          "line": 284,
+          "line": 282,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.asidControlDstSlot",
@@ -10100,7 +10091,7 @@
             "SeLe4n.Kernel.Architecture.asidControlPoolSlot",
             "SeLe4n.Kernel.Architecture.asidPoolUntypedAdmitted",
             "SeLe4n.Kernel.Architecture.asidTableHasFreeSlot",
-            "SeLe4n.Kernel.Architecture.regionSize_eq_of_asidPoolBytesWord",
+            "SeLe4n.Kernel.Architecture.regionSize_eq_asidPoolBytes_of_word",
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.cspaceDstAdmitted",
             "SeLe4n.Kernel.cspaceDstRefusal",
@@ -10122,7 +10113,7 @@
           "kind": "theorem",
           "name": "withAsidPoolMade_objects",
           "full_name": "SeLe4n.Kernel.Architecture.withAsidPoolMade_objects",
-          "line": 345,
+          "line": 343,
           "called": [
             "SeLe4n.Kernel.Architecture.withAsidPoolMade",
             "SeLe4n.Model.SystemState",
@@ -10133,7 +10124,7 @@
           "kind": "theorem",
           "name": "withAsidPoolMade_scheduler",
           "full_name": "SeLe4n.Kernel.Architecture.withAsidPoolMade_scheduler",
-          "line": 348,
+          "line": 346,
           "called": [
             "SeLe4n.Kernel.Architecture.withAsidPoolMade",
             "SeLe4n.Model.SystemState",
@@ -10144,7 +10135,7 @@
           "kind": "theorem",
           "name": "withAsidPoolMade_machine",
           "full_name": "SeLe4n.Kernel.Architecture.withAsidPoolMade_machine",
-          "line": 351,
+          "line": 349,
           "called": [
             "SeLe4n.Kernel.Architecture.withAsidPoolMade",
             "SeLe4n.Model.SystemState",
@@ -10155,7 +10146,7 @@
           "kind": "theorem",
           "name": "withAsidPoolMade_asidPools",
           "full_name": "SeLe4n.Kernel.Architecture.withAsidPoolMade_asidPools",
-          "line": 354,
+          "line": 352,
           "called": [
             "SeLe4n.Kernel.Architecture.withAsidPoolMade",
             "SeLe4n.Model.SystemState",
@@ -10166,7 +10157,7 @@
           "kind": "theorem",
           "name": "asidControlMakePool_ok_decompose",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePool_ok_decompose",
-          "line": 361,
+          "line": 359,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.asidControlDstSlot",
@@ -10197,7 +10188,7 @@
           "kind": "theorem",
           "name": "asidControlMakePool_chain",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePool_chain",
-          "line": 385,
+          "line": 383,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.asidControlMakePool",
@@ -10216,7 +10207,7 @@
           "kind": "theorem",
           "name": "asidPoolWindow_poolMade",
           "full_name": "SeLe4n.Kernel.Architecture.asidPoolWindow_poolMade",
-          "line": 402,
+          "line": 400,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlPoolObjId",
             "SeLe4n.Kernel.CSpaceAddr",
@@ -10265,7 +10256,7 @@
           "kind": "def",
           "name": "asidControlMakePoolAdmitted",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolAdmitted",
-          "line": 504,
+          "line": 502,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlPoolSlot",
             "SeLe4n.Kernel.Architecture.asidPoolUntypedAdmitted",
@@ -10282,7 +10273,7 @@
           "kind": "theorem",
           "name": "asidControlPoolWindowRefusal_eq",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlPoolWindowRefusal_eq",
-          "line": 514,
+          "line": 512,
           "called": [
             "SeLe4n.Kernel.CSpaceAddr",
             "SeLe4n.Kernel.Concurrency.bootCoreId",
@@ -10296,7 +10287,7 @@
           "kind": "theorem",
           "name": "asidControlMakePoolChecks_of_admitted",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolChecks_of_admitted",
-          "line": 520,
+          "line": 518,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.asidControlDstSlot",
@@ -10315,7 +10306,7 @@
           "kind": "def",
           "name": "asidControlMakePoolRefusal",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolRefusal",
-          "line": 547,
+          "line": 545,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlPoolSlot",
             "SeLe4n.Kernel.Architecture.asidControlUntypedCapNumber",
@@ -10335,7 +10326,7 @@
           "kind": "theorem",
           "name": "asidControlMakePoolChecks_of_refused",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolChecks_of_refused",
-          "line": 571,
+          "line": 569,
           "called": [
             "SeLe4n.CPtr",
             "SeLe4n.Kernel.Architecture.asidControlDstSlot",
@@ -10362,7 +10353,7 @@
           "kind": "def",
           "name": "asidControlMakePoolPerformAt",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolPerformAt",
-          "line": 619,
+          "line": 617,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlMakePoolPerform",
             "SeLe4n.Kernel.Architecture.asidControlPoolSlot",
@@ -10375,7 +10366,7 @@
           "kind": "def",
           "name": "asidControlMakePoolPerformCode",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolPerformCode",
-          "line": 629,
+          "line": 627,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlPoolObjId",
             "SeLe4n.Kernel.Architecture.asidControlPoolSlot",
@@ -10391,7 +10382,7 @@
           "kind": "theorem",
           "name": "asidControlMakePoolPerformAt_eq_code",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolPerformAt_eq_code",
-          "line": 637,
+          "line": 635,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlMakePoolPerform",
             "SeLe4n.Kernel.Architecture.asidControlMakePoolPerformAt",
@@ -10407,7 +10398,7 @@
           "kind": "def",
           "name": "asidControlMakePoolRefusalAt",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolRefusalAt",
-          "line": 648,
+          "line": 646,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlMakePoolRefusal",
             "SeLe4n.Model.KernelError",
@@ -10420,7 +10411,7 @@
           "kind": "def",
           "name": "asidControlMakePoolAdmittedAt",
           "full_name": "SeLe4n.Kernel.Architecture.asidControlMakePoolAdmittedAt",
-          "line": 653,
+          "line": 651,
           "called": [
             "SeLe4n.Kernel.Architecture.asidControlMakePoolAdmitted",
             "SeLe4n.Model.SystemState",
@@ -380398,13 +380389,10 @@
           "kind": "def",
           "name": "CarveRequest.sizeW",
           "full_name": "SeLe4n.Kernel.CarveRequest.sizeW",
-          "line": 231,
+          "line": 232,
           "called": [
-            "SeLe4n.Kernel.CarveRequest",
             "SeLe4n.Kernel.cnodeSlotBits",
-            "SeLe4n.Kernel.objectTypeAllocSize",
-            "SeLe4n.Model.maxCSpaceDepth",
-            "SeLe4n.pageBytes"
+            "SeLe4n.Model.maxCSpaceDepth"
           ]
         },
         {
@@ -710442,7 +710430,6 @@
           "line": 2434,
           "called": [
             "SeLe4n.ASID.ofNat",
-            "SeLe4n.Kernel.Architecture.asidPoolBytesWord",
             "SeLe4n.Model.AccessRight",
             "SeLe4n.Model.AccessRightSet.ofList",
             "SeLe4n.Model.CNode.ofList",
@@ -710506,7 +710493,6 @@
           "full_name": "SeLe4n.Testing.VSpaceCapabilityBinding.runAsidControlMakePoolChecks",
           "line": 2475,
           "called": [
-            "SeLe4n.Kernel.Architecture.asidPoolBytesWord",
             "SeLe4n.Model.Capability",
             "SeLe4n.Model.Capability.asidPoolOf",
             "SeLe4n.Model.KernelError",
