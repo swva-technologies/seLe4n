@@ -975,21 +975,23 @@ theorem slotArrayOf_nil (rw : Nat) : slotArrayOf rw [] = Array.replicate (2 ^ rw
 
 /-- The compiled carve: the empty slots written as one replicated array, so no
 per-slot function is built or called (`carvedCNode_eq_impl`). -/
-def carvedCNodeImpl (radixBits : Nat) : CNode where
-  radixWidth := radixBits
-  cells := Array.replicate (2 ^ radixBits) none
-  cells_size := Array.size_replicate
-  links := Array.replicate (slotLinkWords * 2 ^ radixBits) 0
-  links_size := Array.size_replicate
-  occ := SlotOccupancy.buildWords (Array.replicate (2 ^ radixBits) none)
-    (Array.replicate (2 ^ radixBits) (none : Option Capability)).size
-    (Array.replicate (2 * 2 ^ radixBits) 0) 0
-  occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
-  occHead := SlotOccupancy.buildHead (Array.replicate (2 ^ radixBits) none)
-    (Array.replicate (2 ^ radixBits) (none : Option Capability)).size 0
-  occ_agree := SlotOccupancy.build_encodes _ _
-    (by rw [Array.size_replicate, Array.size_replicate])
-  spare := Squash.mk (spareCellsFor radixBits)
+def carvedCNodeImpl (radixBits : Nat) : CNode :=
+  let radixWidth := min radixBits 64
+  { radixWidth := radixWidth
+    cells := Array.replicate (2 ^ radixWidth) none
+    cells_size := Array.size_replicate
+    radixWidth_le := Nat.min_le_right _ _
+    links := Array.replicate (slotLinkWords * 2 ^ radixWidth) 0
+    links_size := Array.size_replicate
+    occ := SlotOccupancy.buildWords (Array.replicate (2 ^ radixWidth) none)
+      (Array.replicate (2 ^ radixWidth) (none : Option Capability)).size
+      (Array.replicate (2 * 2 ^ radixWidth) 0) 0
+    occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
+    occHead := SlotOccupancy.buildHead (Array.replicate (2 ^ radixWidth) none)
+      (Array.replicate (2 ^ radixWidth) (none : Option Capability)).size 0
+    occ_agree := SlotOccupancy.build_encodes _ _
+      (by rw [Array.size_replicate, Array.size_replicate])
+    spare := Squash.mk (spareCellsFor radixWidth) }
 
 @[csimp] theorem carvedCNode_eq_impl : @carvedCNode = @carvedCNodeImpl := by
   funext rw

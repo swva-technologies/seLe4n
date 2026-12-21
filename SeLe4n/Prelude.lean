@@ -1143,28 +1143,56 @@ theorem sentinel_isReserved : CPtr.sentinel.isReserved = true := rfl
 
 end CPtr
 
-/-- Slot index within a CNode.
-
-    AN2-B.2 / H-13 (Theme 4.3): The `mk` constructor is `private`. External
-    callers must use `Slot.ofNat`. -/
+/-- Slot index within a CNode, held as a 64-bit word (WS-SX words row); a
+number is reduced to the word by `Slot.ofNat`. -/
 structure Slot where
-  private mk ::
-  val : Nat
+  /-- The slot number's machine word (WS-SX words row): a slot is a scalar, so
+  no arithmetic or comparison on it builds a number. -/
+  word : UInt64
 deriving DecidableEq, Repr
 
 /-- AN2-B.2: Manual `Inhabited`. -/
 instance : Inhabited Slot := ⟨⟨0⟩⟩
 
-/-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
-    BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
+/-- WS-G1: Hash instance for HashMap/HashSet keying. -/
 @[inline] instance : Hashable Slot where
-  hash a := hash a.val
+  hash a := hash a.word
 
 namespace Slot
 
-/-- Smart constructor — accepts any `Nat`. Pre-existing migration helper;
-    remains the default construction API for external callers. -/
-@[inline] def ofNat (n : Nat) : Slot := ⟨n⟩
+/-- The slot as a number: the view the theorems read.  Compiled code reads
+`word`. -/
+@[inline] def val (slot : Slot) : Nat := slot.word.toNat
+
+/-- The slot of number `n`, reduced to the word (`n mod 2 ^ 64`). -/
+@[inline] def ofNat (n : Nat) : Slot := ⟨UInt64.ofNat n⟩
+
+@[simp] theorem val_mk (w : UInt64) : (Slot.mk w).val = w.toNat := rfl
+
+theorem val_lt (slot : Slot) : slot.val < 2 ^ 64 := slot.word.toNat_lt_size
+
+@[simp] theorem ofNat_val (slot : Slot) : ofNat slot.val = slot := by
+  cases slot; simp [ofNat, val]
+
+theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
+  simp [ofNat, val, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
+
+theorem ext {a b : Slot} (h : a.val = b.val) : a = b := by
+  cases a; cases b; simp only [val_mk] at h; congr; exact UInt64.toNat_inj.mp h
+
+theorem val_inj {a b : Slot} : a.val = b.val ↔ a = b := ⟨ext, fun h => h ▸ rfl⟩
+
+/-- The slot `i` past `slot`, added on the word (`offset_eq`). -/
+@[inline] def offset (slot : Slot) (i : Nat) : Slot := ⟨slot.word + UInt64.ofNat i⟩
+
+/-- The slot `i` past `slot` is the slot of number `slot + i`, reduced to the
+word. -/
+theorem offset_eq (slot : Slot) (i : Nat) : slot.offset i = ofNat (slot.val + i) := by
+  apply ext
+  simp [offset, ofNat, val, UInt64.toNat_add, UInt64.toNat_ofNat', Nat.add_mod]
+
+@[simp] theorem offset_zero (slot : Slot) : slot.offset 0 = slot := by
+  simp [offset]
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (slot : Slot) : Nat := slot.val
@@ -2401,16 +2429,15 @@ theorem CPtr.toNat_guardWord (addr : CPtr) (s guard : Nat) :
   unfold CPtr.guardWord CPtr.guardBitsImpl
   rfl
 
-/-- WS-H14d: Slot roundtrip — construct then project. -/
-theorem Slot.toNat_ofNat (n : Nat) : (Slot.ofNat n).toNat = n := rfl
+/-- WS-H14d: Slot roundtrip — construct then project, below the word's width. -/
+theorem Slot.toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (Slot.ofNat n).toNat = n :=
+  Slot.val_ofNat h
 /-- WS-H14d: Slot roundtrip — project then reconstruct. -/
-theorem Slot.ofNat_toNat (slot : Slot) : Slot.ofNat slot.toNat = slot := rfl
-/-- WS-H14d: Slot injectivity. -/
-theorem Slot.ofNat_injective {n₁ n₂ : Nat} (h : Slot.ofNat n₁ = Slot.ofNat n₂) : n₁ = n₂ := by
-  cases h; rfl
-/-- WS-H14d: Slot extensionality. -/
-theorem Slot.ext {a b : Slot} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp_all
+theorem Slot.ofNat_toNat (slot : Slot) : Slot.ofNat slot.toNat = slot := Slot.ofNat_val slot
+/-- WS-H14d: Slot injectivity below the word's width. -/
+theorem Slot.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n₂ < 2 ^ 64)
+    (h : Slot.ofNat n₁ = Slot.ofNat n₂) : n₁ = n₂ := by
+  rw [← Slot.val_ofNat h₁, ← Slot.val_ofNat h₂, h]
 
 /-- R6-B: Badge.ofNatMasked roundtrip — construct then project (mod). -/
 theorem Badge.toNat_ofNatMasked (n : Nat) :

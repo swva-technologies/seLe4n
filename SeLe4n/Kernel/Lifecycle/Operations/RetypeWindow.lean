@@ -53,9 +53,10 @@ open SeLe4n.Model
 `offset + i` of the same CNode, as seL4's `invokeUntyped_Retype` fills
 `destSlots[i]`. -/
 @[inline] def retypeChildSlot (dst : CSpaceAddr) (i : Nat) : CSpaceAddr :=
-  { cnode := dst.cnode, slot := SeLe4n.Slot.ofNat (dst.slot.toNat + i) }
+  { cnode := dst.cnode, slot := dst.slot.offset i }
 
-@[simp] theorem retypeChildSlot_zero (dst : CSpaceAddr) : retypeChildSlot dst 0 = dst := rfl
+@[simp] theorem retypeChildSlot_zero (dst : CSpaceAddr) : retypeChildSlot dst 0 = dst := by
+  simp [retypeChildSlot]
 
 -- ============================================================================
 -- The kernel heap a window takes
@@ -125,7 +126,7 @@ def retypeWindowSlotsRefusal (st : SystemState) (dstCnode : SeLe4n.ObjId) (dstSl
     Nat → Nat → Option KernelError
   | _, 0 => none
   | i, k + 1 =>
-    match untypedRetypeDstRefusal ⟨dstCnode, SeLe4n.Slot.ofNat (dstSlot.toNat + i)⟩ st with
+    match untypedRetypeDstRefusal ⟨dstCnode, dstSlot.offset i⟩ st with
     | .error e => some e
     | .ok () => retypeWindowSlotsRefusal st dstCnode dstSlot (i + 1) k
 
@@ -530,11 +531,11 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
   | _, 0, st => { st with idPools := drawObjIds st.idPools untypedId count }
   | i, c + 1, st =>
     if untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩
-        ⟨dstCnode, SeLe4n.Slot.ofNat (dstSlot.toNat + i)⟩ (windowObjId st.idPools untypedId i)
+        ⟨dstCnode, dstSlot.offset i⟩ (windowObjId st.idPools untypedId i)
         k n then
       untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
         count (i + 1) c
-        (untypedRetypePerformCode srcCnode srcSlot dstCnode (SeLe4n.Slot.ofNat (dstSlot.toNat + i))
+        (untypedRetypePerformCode srcCnode srcSlot dstCnode (dstSlot.offset i)
           (windowObjId st.idPools untypedId i) k n dom core st)
     else { st with idPools := drawObjIds st.idPools untypedId count }
 
@@ -566,7 +567,7 @@ theorem untypedRetypeWindowCode_eq_ofWords (src dst : CSpaceAddr) (untypedId : S
     · rename_i hAdm
       -- The carve is admitted, so its compiled writes are its writes.
       have hPf := untypedRetypePerformCode_eq_words src.cnode src.slot dst.cnode
-        (SeLe4n.Slot.ofNat (dst.slot.toNat + i)) (windowObjId pools untypedId i) k n dom core st
+        (dst.slot.offset i) (windowObjId pools untypedId i) k n dom core st
         (hA.trans hAdm)
       rw [hPf, ← hW]
       exact untypedRetypeWindowCode_eq_ofWords src dst untypedId k n dom core pools count

@@ -189,7 +189,7 @@ def objId (r : RootServerReservation) (i : Nat) : SeLe4n.ObjId :=
 
 /-- The root CNode slot of object `i`'s capability. -/
 def cnodeSlot (r : RootServerReservation) (i : Nat) : SeLe4n.Slot :=
-  SeLe4n.Slot.ofNat (r.frameSlot.toNat + i)
+  r.frameSlot.offset i
 
 /-- The reservation's four pages are distinct, while they lie below `2^64`
 (an address is a 64-bit word). -/

@@ -441,9 +441,10 @@ theorem resolveAddressBits_slotAddressable
         have hObj := (SystemState.getCNode?_eq_some_iff st id cn).mp hC
         have hAddr : ∀ k, cn.slotAddressable
             (SeLe4n.Slot.ofNat (cptr.slotBits k cn.radixWidth)) = true := fun k => by
+          have hb := SeLe4n.CPtr.slotBits_lt cptr k cn.radixWidth
           simp only [CNode.slotAddressable, CNode.slotCount, SeLe4n.Slot.toNat,
-            SeLe4n.Slot.ofNat, decide_eq_true_eq]
-          exact SeLe4n.CPtr.slotBits_lt cptr k cn.radixWidth
+            SeLe4n.Slot.val_ofNat (cn.lt_word_of_lt_slots hb), decide_eq_true_eq]
+          exact hb
         simp only at hOk
         split at hOk
         · cases hOk

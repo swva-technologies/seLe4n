@@ -80,18 +80,29 @@ theorem mem_occupiedSlots {st : SystemState} {r : SlotRef} :
       | none => rw [hO] at h; exact absurd rfl h
       | some o => exact ⟨o, rfl⟩
     obtain ⟨o, hO⟩ := hO
-    refine List.mem_flatMap.2 ⟨x, mem_objectKeys hO, List.mem_map.2 ⟨i.toNat, ?_, rfl⟩⟩
+    refine List.mem_flatMap.2 ⟨x, mem_objectKeys hO, List.mem_map.2 ⟨i.toNat, ?_,
+      by rw [SeLe4n.Slot.ofNat_toNat]⟩⟩
     refine List.mem_filter.2 ⟨List.mem_range.2 hB, ?_⟩
-    simpa [Option.isSome_iff_ne_none] using h
+    simpa [Option.isSome_iff_ne_none, SeLe4n.Slot.ofNat_toNat] using h
 
 /-- Each slot holding a capability is listed once. -/
 theorem occupiedSlots_nodup {st : SystemState} (hInv : st.objects.invExt) :
     (occupiedSlots st).Nodup := by
   unfold occupiedSlots
   refine List.pairwise_flatMap.2 ⟨fun x _ => ?_, ?_⟩
-  · refine List.Pairwise.map _ (fun a b h e => h ?_) (List.nodup_range.filter _)
-    have := congrArg (fun r : SlotRef => r.slot.toNat) e
-    simpa [SeLe4n.Slot.ofNat, SeLe4n.Slot.toNat] using this
+  · have hW : zombieObjectSlots st x ≤ 2 ^ 64 := by
+      unfold zombieObjectSlots
+      split
+      · next cn _ => rw [cn.cells_size]; exact Nat.pow_le_pow_right (by decide) cn.radixWidth_le
+      · decide
+      · exact Nat.zero_le _
+    refine List.Pairwise.map _ (R := fun a b => a ≠ b ∧ a < 2 ^ 64 ∧ b < 2 ^ 64)
+      (fun a b h e => h.1 ?_) ?_
+    · have := congrArg (fun r : SlotRef => r.slot.toNat) e
+      simpa [SeLe4n.Slot.toNat_ofNat h.2.1, SeLe4n.Slot.toNat_ofNat h.2.2] using this
+    · refine ((List.nodup_range).filter _).imp_of_mem fun ha hb hab => ⟨hab, ?_, ?_⟩
+      · have := List.mem_range.1 (List.mem_filter.1 ha).1; omega
+      · have := List.mem_range.1 (List.mem_filter.1 hb).1; omega
   · refine (objectKeys_nodup hInv).imp fun {a b} hab r hr r' hr' e => hab ?_
     obtain ⟨k, -, rfl⟩ := List.mem_map.1 hr
     obtain ⟨k', -, rfl⟩ := List.mem_map.1 hr'

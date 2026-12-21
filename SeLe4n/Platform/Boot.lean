@@ -932,7 +932,7 @@ def cnodeReferencesReservedIdleSlot (cn : CNode) : Bool :=
   -- The derivation links name slots of CNodes, never an idle object, and so do
   -- the occupancy links; the spare records are no slot's capability
   -- (`SpareCells`: logically one value).
-  | ⟨_radixWidth, _cells, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
+  | ⟨_radixWidth, _cells, _, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
     !(cn.allSlots fun _ cap => !SeLe4n.Kernel.capTargetsReservedKernelObject cap)
 
 /-- PR #889 review round 8: every field of a boot **TCB** that can hold an
@@ -2674,7 +2674,7 @@ def bootSafeCnodeCheck (cn : CNode) : Bool :=
   match cn with
   -- The spare records are no slot's capability (`SpareCells`: logically one value);
   -- the occupancy links name slots of this CNode alone.
-  | ⟨_radixWidth, _cells, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
+  | ⟨_radixWidth, _cells, _, _, _links, _, _occ, _, _occHead, _, _spare⟩ =>
     decide (cn.radixWidth ≤ 64) && decide (cn.cells.size = 2 ^ cn.radixWidth) &&
     cn.allSlots (fun _ cap => bootSafeCapCheck cap) &&
     cn.linksClear

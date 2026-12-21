@@ -1149,7 +1149,9 @@ code reads the array. -/
 theorem lookup_ofNat_eq_cells (node : CNode) (i : Nat) (h : i < node.cells.size) :
     node.lookup (SeLe4n.Slot.ofNat i) = node.cells[i] := by
   rw [lookup_eq_lookupCells]
-  simp [lookupCells, slotArrayGet, SeLe4n.Slot.toNat_ofNat, h]
+  have hw : i < 2 ^ 64 := Nat.lt_of_lt_of_le (node.cells_size ▸ h)
+    (Nat.pow_le_pow_right (by decide) node.radixWidth_le)
+  simp [lookupCells, slotArrayGet, SeLe4n.Slot.toNat_ofNat hw, h]
 
 /-- WS-ZA ZA5.3: a fold over the occupied entries of the slot array, in slot
 order.  It walks the array by index, so it builds nothing of its own.  The walk

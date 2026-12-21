@@ -502,13 +502,13 @@ def CapTarget.wordSlot (word : Nat) : SeLe4n.Slot := SeLe4n.Slot.ofNat (SeLe4n.u
 
 @[simp] theorem CapTarget.wordSlot_pair (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
     CapTarget.wordSlot (SeLe4n.pairWords cnode.val slot.val) = slot := by
-  simp [CapTarget.wordSlot, SeLe4n.unpairWord_pairWords, SeLe4n.Slot.ofNat]
+  simp [CapTarget.wordSlot, SeLe4n.unpairWord_pairWords]
 
 theorem CapTarget.cnodeSlotWord_eq_cnodeSlot (word : Nat)
-    (h : (SeLe4n.unpairWord word).1 < 2 ^ 64) :
+    (h : (SeLe4n.unpairWord word).1 < 2 ^ 64) (h' : (SeLe4n.unpairWord word).2 < 2 ^ 64) :
     CapTarget.cnodeSlotWord word = .cnodeSlot (CapTarget.wordCnode word) (CapTarget.wordSlot word) := by
-  simp [CapTarget.cnodeSlot, CapTarget.wordCnode, CapTarget.wordSlot, SeLe4n.Slot.ofNat,
-    SeLe4n.ObjId.val_ofNat h, SeLe4n.pairWords_unpairWord]
+  simp [CapTarget.cnodeSlot, CapTarget.wordCnode, CapTarget.wordSlot,
+    SeLe4n.ObjId.val_ofNat h, SeLe4n.Slot.val_ofNat h', SeLe4n.pairWords_unpairWord]
 
 @[simp] theorem CapTarget.cnodeSlot_inj {c c' : SeLe4n.ObjId} {s s' : SeLe4n.Slot} :
     CapTarget.cnodeSlot c s = .cnodeSlot c' s' ↔ c = c' ∧ s = s' := by
@@ -5009,6 +5009,9 @@ structure CNode where
   radixWidth : Nat          -- width of slot index in bits (2^radixWidth slots)
   cells      : Array (Option Capability)
   cells_size : cells.size = 2 ^ radixWidth
+  /-- A slot number is a 64-bit word, so no CNode is wider than `2 ^ 64` slots
+  (seL4's radix is below the word width too): every cell is some slot's. -/
+  radixWidth_le : radixWidth ≤ 64
   /-- WS-ZA ZA5.3 part 4: each slot's derivation links (seL4's mapping-database
   words in `cte_t`), `slotLinkWords` words per slot: parent, first child, next
   and previous sibling, each a CNode word and a slot word, a word of 0 meaning
@@ -5033,6 +5036,16 @@ structure CNode where
   spare      : SpareCells
   deriving Repr
 
+/-- Every slot below a CNode's width is a slot word. -/
+theorem CNode.lt_word_of_lt_slots (cn : CNode) {i : Nat} (h : i < 2 ^ cn.radixWidth) :
+    i < 2 ^ 64 :=
+  Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) cn.radixWidth_le)
+
+/-- Every cell index of a CNode is a slot word. -/
+theorem CNode.lt_word_of_lt_cells (cn : CNode) {i : Nat} (h : i < cn.cells.size) :
+    i < 2 ^ 64 :=
+  cn.lt_word_of_lt_slots (cn.cells_size ▸ h)
+
 /-- WS-ZA ZA5.3: the slot map the theorems read: the slot array's capability at
 each slot (`slotArrayGet`), so nothing at or past `2 ^ radixWidth`. -/
 noncomputable def CNode.slots (cn : CNode) : SeLe4n.GhostMap SeLe4n.Slot Capability :=
@@ -5052,30 +5065,40 @@ def spareCellsFor (rw : Nat) : Array (Option Capability) :=
 /-- WS-ZA ZA5.3: the CNode of the given geometry holding, at each slot below
 `2 ^ rw`, the capability `xs` gives it (the last pair at a repeated slot); a
 slot at or past it holds nothing. -/
-def CNode.ofSlots (radixWidth : Nat)
-    (xs : List (SeLe4n.Slot × Capability)) : CNode where
-  radixWidth := radixWidth
-  cells := slotArrayOf radixWidth xs
-  cells_size := slotArrayOf_size _ _
-  links := Array.replicate (slotLinkWords * 2 ^ radixWidth) 0
-  links_size := Array.size_replicate
-  occ := SlotOccupancy.buildWords (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size
-    (Array.replicate (2 * 2 ^ radixWidth) 0) 0
-  occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
-  occHead := SlotOccupancy.buildHead (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size 0
-  occ_agree := SlotOccupancy.build_encodes _ _
-    (by rw [Array.size_replicate, slotArrayOf_size])
-  spare := Squash.mk (spareCellsFor radixWidth)
+def CNode.ofSlots (radix : Nat)
+    (xs : List (SeLe4n.Slot × Capability)) : CNode :=
+  let radixWidth := min radix 64
+  { radixWidth := radixWidth
+    cells := slotArrayOf radixWidth xs
+    cells_size := slotArrayOf_size _ _
+    radixWidth_le := Nat.min_le_right _ _
+    links := Array.replicate (slotLinkWords * 2 ^ radixWidth) 0
+    links_size := Array.size_replicate
+    occ := SlotOccupancy.buildWords (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size
+      (Array.replicate (2 * 2 ^ radixWidth) 0) 0
+    occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
+    occHead := SlotOccupancy.buildHead (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size 0
+    occ_agree := SlotOccupancy.build_encodes _ _
+      (by rw [Array.size_replicate, slotArrayOf_size])
+    spare := Squash.mk (spareCellsFor radixWidth) }
 
+/-- The built CNode's radix: the one asked for, no wider than a slot word
+reaches. -/
 @[simp] theorem CNode.ofSlots_radixWidth (rw : Nat) (xs : List (SeLe4n.Slot × Capability)) :
-    (CNode.ofSlots rw xs).radixWidth = rw := rfl
+    (CNode.ofSlots rw xs).radixWidth = min rw 64 := rfl
 
 /-- The built CNode's slot map: what `xs` gives each slot below `2 ^ rw`, and
 nothing past. -/
 theorem CNode.slots_ofSlots (rw : Nat) (xs : List (SeLe4n.Slot × Capability)) (s : SeLe4n.Slot) :
     (CNode.ofSlots rw xs).slots.get? s =
-      if s.toNat < 2 ^ rw then slotListGet xs s else none :=
-  slotArrayGet_slotArrayOf rw xs s
+      if s.toNat < 2 ^ rw then slotListGet xs s else none := by
+  rw [show (CNode.ofSlots rw xs).slots.get? s = _ from slotArrayGet_slotArrayOf (min rw 64) xs s]
+  have hs : s.toNat < 2 ^ 64 := s.val_lt
+  by_cases h : rw ≤ 64
+  · rw [Nat.min_eq_left h]
+  · rw [Nat.min_eq_right (by omega)]
+    have : s.toNat < 2 ^ rw := Nat.lt_of_lt_of_le hs (Nat.pow_le_pow_right (by decide) (by omega))
+    simp [hs, this]
 
 /-- Maximum CSpace address width (matching ARM64 word size). -/
 def maxCSpaceDepth : Nat := 64

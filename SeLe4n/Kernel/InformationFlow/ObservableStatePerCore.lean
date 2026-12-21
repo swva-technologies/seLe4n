@@ -1278,8 +1278,8 @@ theorem eq_of_cnodeVisibilityLe_of_slots_eq {cn₁ cn₂ : CNode}
     · intro i hi₁ hi₂
       have e : cn₁.slots.get? (SeLe4n.Slot.ofNat i) = cn₂.slots.get? (SeLe4n.Slot.ofNat i) := by
         rw [hSlots]
-      simpa only [CNode.slots_agree, slotArrayGet, SeLe4n.Slot.toNat_ofNat, hi₁, hi₂,
-        dif_pos] using e
+      simpa only [CNode.slots_agree, slotArrayGet,
+        SeLe4n.Slot.toNat_ofNat (cn₁.lt_word_of_lt_cells hi₁), hi₁, hi₂, dif_pos] using e
   -- The spare records are no slot's capability (`SpareCells`: logically one value).
   exact CNode.ext_of_fields h.radixWidth hCells h.links
     hOcc hHead

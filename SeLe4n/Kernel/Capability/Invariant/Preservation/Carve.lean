@@ -479,7 +479,7 @@ theorem CarveRequest.object_radix_le (untypedId childId : SeLe4n.ObjId)
     ∀ cn, req.object untypedId childId ut idx = .cnode cn → cn.radixWidth ≤ 64 := by
   intro cn hO
   cases req <;> simp only [CarveRequest.object, KernelObject.cnode.injEq, reduceCtorEq] at hO
-  case cnode r hr => subst hO; simpa [carvedCNode] using hr
+  case cnode r hr => subst hO; exact CNode.radixWidth_le _
 
 /-- **A carve names nothing new in the slots, and its object is in the store**:
 the untyped's record and the carved object hold no capability, and the free-index

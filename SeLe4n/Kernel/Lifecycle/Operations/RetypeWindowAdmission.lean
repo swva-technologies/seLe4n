@@ -624,6 +624,15 @@ structure RetypeWindowChecks (st : SystemState) (childIds : Nat → SeLe4n.ObjId
   heap : req.windowHeapBytes st count (windowIdBound st.idPools U) ≤ st.machine.kernelHeapFreeBytes
   idBound : ∀ m, m < count → (childIds m).toNat < windowIdBound st.idPools U
 
+/-- Two offsets below the word's range from one slot are one slot only when
+they are one offset. -/
+private theorem slot_offset_inj {s : SeLe4n.Slot} {m j : Nat} (hm : m < 2 ^ 64) (hj : j < 2 ^ 64)
+    (h : s.offset m = s.offset j) : m = j := by
+  have hw := congrArg SeLe4n.Slot.word h
+  simp only [SeLe4n.Slot.offset] at hw
+  have := congrArg UInt64.toNat ((UInt64.add_right_inj _).mp hw)
+  simpa [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hm, Nat.mod_eq_of_lt hj] using this
+
 /-- **What carve `j` of a window reads, at the state `s` the `j` carves before
 it left**: the invoked capability `cap` (the untyped's target and retype
 right, its index past the `j` objects), the untyped `ut` (the region it was,
@@ -728,7 +737,11 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
     · intro m hm hmc
       apply hSlots' (retypeChildSlot dst m) rfl _ (F.slots m (by omega) hmc)
       intro h
-      have := SeLe4n.Slot.ofNat_injective h; omega
+      have hc : count < 2 ^ 64 := by
+        have := C.fits; have := C.sizePos; have := ut0.regionSize_lt
+        have : count ≤ count * req.size := Nat.le_mul_of_pos_right _ C.sizePos
+        omega
+      have := slot_offset_inj (show m < 2 ^ 64 by omega) (show j < 2 ^ 64 by omega) h; omega
     · intro m hm hmc
       exact hFresh' _ (hChildNe m (by omega) hmc) (F.fresh m (by omega) hmc)
 

@@ -1402,14 +1402,17 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       rw [hEp1] at hEp; subst hEp
       refine ⟨⟨t.cspaceRoot, r.cnodeSlot 0⟩, rootServerFrameCap r vs.asid, r.objId 0,
         rootServerFrame r, ?_, rfl, ?_, rfl, ?_, rfl⟩
-      · have hne : ∀ i, i ≠ 0 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi e => hi (by
-          have := congrArg SeLe4n.Slot.toNat e
-          simp only [RootServerReservation.cnodeSlot, SeLe4n.Slot.ofNat, SeLe4n.Slot.toNat] at this
+      · have hne : ∀ i, i ≠ 0 → i < 2 ^ 64 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi hw e => hi (by
+          have := congrArg SeLe4n.Slot.word e
+          simp only [RootServerReservation.cnodeSlot, SeLe4n.Slot.offset,
+            UInt64.add_right_inj] at this
+          have := congrArg UInt64.toNat this
+          simp only [UInt64.toNat_ofNat', Nat.mod_eq_of_lt hw] at this
           omega)
         rw [SystemState.slotCapAt_of_object (by rw [hO]; exact rootServerObjects_cnode hT hC hV hI _)]
         show (rootServerCNode r vs.asid cn).lookup (r.cnodeSlot 0) = _
-        rw [rootServerCNode_lookup r vs.asid cn hIn, if_neg (hne 3 (by decide)),
-          if_neg (hne 2 (by decide)), if_neg (hne 1 (by decide)), if_pos rfl]
+        rw [rootServerCNode_lookup r vs.asid cn hIn, if_neg (hne 3 (by decide) (by decide)),
+          if_neg (hne 2 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)), if_pos rfl]
       · rw [hO]; exact rootServerObjects_frame _
       · exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
     split at hR
