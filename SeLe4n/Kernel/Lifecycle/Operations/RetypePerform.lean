@@ -227,7 +227,10 @@ theorem CarveRequest.ofWords_words (dom0 : SeLe4n.DomainId)
   | 5 => .endpoint | 6 => .notification | 7 => .cnode | 8 => .reply | 10 => .asidPool
   | _ => .schedContext
 
-/-- `CarveRequest.size` of the words. -/
+set_option compiler.extract_closed false in
+/-- `CarveRequest.size` of the words.  Its sizes are built where it is
+inlined, not kept as closed constants a module initializer would carry into the
+image. -/
 @[inline] def CarveRequest.sizeW (k n : Nat) : Nat :=
   match k with
   | 0 => SeLe4n.pageBytes | 1 => 2 ^ n | 2 => SeLe4n.pageBytes | 3 => SeLe4n.pageBytes

@@ -2437,9 +2437,9 @@ private def makeScenario : SystemState :=
   let base :=
     (BootstrapBuilder.empty
       |>.withObject makeUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSizeWord := SeLe4n.Kernel.Architecture.asidPoolBytesWord })
+          { regionBase := SeLe4n.PAddr.ofNat 0x200000, regionSizeWord := (4096 : UInt64) })
       |>.withObject makeBigUt (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x210000, regionSizeWord := 2 * SeLe4n.Kernel.Architecture.asidPoolBytesWord })
+          { regionBase := SeLe4n.PAddr.ofNat 0x210000, regionSizeWord := 2 * (4096 : UInt64) })
       |>.withMappableRoot makeVs (SeLe4n.ASID.ofNat 7)
       |>.withObject makeCn (.cnode
           (CNode.ofList 4
@@ -2496,7 +2496,7 @@ private def runAsidControlMakePoolChecks : IO Unit := do
        | some oid => capAt st' 5 == some (Capability.asidPoolOf oid)
        | none => false)
     assertBool "the untyped is used up (its free index its region's size)"
-      ((capAt st' 1).map (·.freeIndexWord) == some SeLe4n.Kernel.Architecture.asidPoolBytesWord)
+      ((capAt st' 1).map (·.freeIndexWord) == some (4096 : UInt64))
     assertBool "NEGATIVE: the untyped, now with a derivation child, is refused (revocationRequired)"
       (isErr .revocationRequired (makePoolAs (decodeMakePool 6) 1 st'))
   assertBool "NEGATIVE: an 8 KiB untyped is refused (invalidCapability 1)"
