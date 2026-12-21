@@ -37,6 +37,16 @@ stays at 325 holds in 240 entries. The reach gate's unreached pin falls from
   `asidFreeSlotWordLoop`), proven equal to the `Nat` loops, which are
   proof-only. `asidPoolFreeAsid?_spec` takes the slot bound it relies on
   (`asidPoolTaken_lt`).
+- **Carves are 8 bytes smaller per capability.** A capability's mapped ASID
+  and free index sit in its record's scalar area where the ASID was a field
+  pointer, so each capability cell a carve writes shrinks with no cell gained
+  or lost. The QEMU carve byte pins in `qemu_exerciser_lib.sh` follow:
+  endpoint 208 -> 200, thread 2280 -> 2248, CNode 1040 -> 1008, address
+  space 12432 -> 12424 bytes.
+- **Image survivors 2056 -> 2053** on each platform. The Nat carve and pool
+  specifications leave the image; the pool's size is compared as a literal
+  word and the carve's sizes are written as literals, so neither leaves a
+  closed constant; the retype dispatch is inlined.
 - Tier 3 anchors follow the renamed and `noncomputable` definitions; the
   stale `asidPoolCount_mul_asidPoolSize` liveness pin is removed.
 
