@@ -34,7 +34,7 @@ open SeLe4n.Kernel.ReleaseChain (code decode)
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 
 /-- Core `c`'s frozen release-queue head code (`0` for an empty queue). -/
-@[inline] def frozenReleaseHeadOn (st : FrozenSystemState) (c : CoreId) : Nat :=
+@[inline] def frozenReleaseHeadOn (st : FrozenSystemState) (c : CoreId) : UInt64 :=
   st.scheduler.releaseHeadCode.get c
 
 /-- How many contexts core `c`'s frozen release queue holds. -/
@@ -44,7 +44,7 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 /-- `s`'s successor code on core `c`'s queue (`0` off it): the live
 `releaseNextOn` over the frozen store. -/
 @[inline] def frozenReleaseNextOn (st : FrozenSystemState) (c : CoreId)
-    (s : SeLe4n.SchedContextId) : Nat :=
+    (s : SeLe4n.SchedContextId) : UInt64 :=
   match st.getSchedContext? s with
   | some sc => if sc.releaseCoreCode = c.val then sc.releaseNextCode else 0
   | none => 0
@@ -67,7 +67,7 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 /-- The live `releaseWalk`: the contexts read from code `h` along core `c`'s
 links, at most `f` of them. -/
 def frozenReleaseWalk (st : FrozenSystemState) (c : CoreId) :
-    Nat → Nat → List SeLe4n.SchedContextId
+    Nat → UInt64 → List SeLe4n.SchedContextId
   | 0, _ => []
   | f + 1, h => if h = 0 then [] else decode h :: frozenReleaseWalk st c f (frozenReleaseNextOn st c (decode h))
 
@@ -81,7 +81,7 @@ def frozenReleaseEntriesOn (st : FrozenSystemState) (c : CoreId) :
 /-- The live `releasePredBefore`: the member after which a context released at
 `t` goes (`p` for the head). -/
 def frozenReleasePredBefore (st : FrozenSystemState) (c : CoreId) (t : Nat) :
-    Nat → Nat → Nat → Nat
+    Nat → UInt64 → UInt64 → UInt64
   | 0, p, _ => p
   | f + 1, p, h =>
     if h = 0 then p
@@ -90,7 +90,7 @@ def frozenReleasePredBefore (st : FrozenSystemState) (c : CoreId) (t : Nat) :
 
 /-- The live `releasePredOf`: the code of `s`'s predecessor (`p` for the head). -/
 def frozenReleasePredOf (st : FrozenSystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
-    Nat → Nat → Nat → Nat
+    Nat → UInt64 → UInt64 → UInt64
   | 0, p, _ => p
   | f + 1, p, h =>
     if h = 0 then p else if decode h = s then p
@@ -105,7 +105,7 @@ def frozenMapSchedContext (st : FrozenSystemState) (s : SeLe4n.SchedContextId)
   | none => st
 
 /-- Write core `c`'s head and count. -/
-@[inline] def frozenSetReleaseEnds (st : FrozenSystemState) (c : CoreId) (head count : Nat) :
+@[inline] def frozenSetReleaseEnds (st : FrozenSystemState) (c : CoreId) (head : UInt64) (count : Nat) :
     FrozenSystemState :=
   { st with scheduler := { st.scheduler with
       releaseHeadCode := st.scheduler.releaseHeadCode.set c.val head c.isLt

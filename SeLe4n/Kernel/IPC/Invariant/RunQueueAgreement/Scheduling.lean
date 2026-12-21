@@ -120,14 +120,14 @@ theorem schedContextBindPerform_runQueueStage (st : SystemState) (vScId : SeLe4n
   · -- The placement's facts: the context was unbound, so no entry
     -- named it, and it is written well formed and bound.
     have hN : ∀ c e, e ∈ (st.scheduler.replenishQueueOnCore c).entries →
-        e.1 ≠ ⟨vScId.val.toNat⟩ := by
+        e.1 ≠ ⟨vScId.val.word⟩ := by
       intro c e he hes
       obtain ⟨a, ha, hb⟩ := hS.2.2 c e (by rw [hes]; exact hs) he
       rw [hes] at ha
       have : a = sc := Option.some.inj (ha.symm.trans hSc)
       subst this
       exact hUnb hb
-    have hYs : (st.rewriteObject vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) }) (SystemState.rewriteAdmissible_schedContext hSc _)).getSchedContext? ⟨vScId.val.toNat⟩ = some { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) } :=
+    have hYs : (st.rewriteObject vScId.val (.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) }) (SystemState.rewriteAdmissible_schedContext hSc _)).getSchedContext? ⟨vScId.val.word⟩ = some { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) } :=
       SystemState.rewriteObject_schedContext_getSchedContext?_self st
         (SchedContextId.ofObjId vScId.val) _ (SystemState.rewriteAdmissible_schedContext hSc _) hI
     have hWF : schedContextWellFormed { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vTid.val) } :=
@@ -219,7 +219,7 @@ theorem schedContextConfigure_runQueueStage {vScId : SeLe4n.ValidObjId}
         · exact absurd h (by simp)
         · rename_i stStored hStore
           obtain ⟨scP, hScP, hScPw⟩ := (SystemState.objectsAgreeOffSchedulerLinks.of_releaseLinks
-            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.toNat⟩)).get_sc
+            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)).get_sc
             (show st.objects[vScId.val]? = _ from hScRaw)
           have hScPy : scP.yieldFromCode = sc.yieldFromCode := by
             have e := congrArg SchedContext.yieldFromCode hScPw
@@ -229,36 +229,36 @@ theorem schedContextConfigure_runQueueStage {vScId : SeLe4n.ValidObjId}
             exact e
           -- The purge, then the store: a frame off the context, closed below by
           -- its placement (bound) or by its being unbound and on no queue.
-          have hW : SystemState.RunQueueFrameStage (· = ⟨vScId.val.toNat⟩) st stStored :=
-            (SchedContextOps.purgeReplenishment_runQueueFrameStage st ⟨vScId.val.toNat⟩).trans
+          have hW : SystemState.RunQueueFrameStage (· = ⟨vScId.val.word⟩) st stStored :=
+            (SchedContextOps.purgeReplenishment_runQueueFrameStage st ⟨vScId.val.word⟩).trans
               (SystemState.RunQueueFrameStage.storeObject hStore (fun c => by rw [hScP]; rfl)
                 (by rw [hScP]; exact SystemState.objStateMono_nonTcb rfl rfl)
                 (hY := by rw [hScP]; simp [objYieldCodes, hScPy])
                 (hN := by rw [hScP]; simp [Kernel.objNotificationLinkCodes, hScPn]) (hR := fun c => by
                   change _ = SystemState.objReleaseLinkOn (SchedContextOps.purgeReplenishment st
-                    ⟨vScId.val.toNat⟩).objects[vScId.val]? c
+                    ⟨vScId.val.word⟩).objects[vScId.val]? c
                   have hN := (SystemState.releaseQueuedAnywhere_eq_false_iff _ _).mp
-                    (SystemState.releaseRemoveAnywhere_not_queued st ⟨vScId.val.toNat⟩) c
+                    (SystemState.releaseRemoveAnywhere_not_queued st ⟨vScId.val.word⟩) c
                   rw [SystemState.releaseLinkOn_eq_obj] at hN
                   change SystemState.objReleaseLinkOn (SchedContextOps.purgeReplenishment st
-                    ⟨vScId.val.toNat⟩).objects[vScId.val]? c = none at hN
+                    ⟨vScId.val.word⟩).objects[vScId.val]? c = none at hN
                   rw [hScP] at hN
                   rw [hScP, hN]; simp [SystemState.objReleaseLinkOn, SchedContext.releaseLinkOn,
                     SchedContextOps.configuredSchedContext_releaseCoreCode]))
           -- What the store leaves: the configured context, on no queue.
           have hN : ∀ hI : st.objects.invExt, st.releaseQueueRefined → ∀ c e,
               e ∈ (stStored.scheduler.replenishQueueOnCore c).entries →
-              e.1 ≠ ⟨vScId.val.toNat⟩ := fun hI hR c e he => by
+              e.1 ≠ ⟨vScId.val.word⟩ := fun hI hR c e he => by
             rw [storeObject_scheduler_eq _ _ _ _ hStore] at he
             exact SystemState.not_mem_entries_of_not_queued
               (SchedContextOps.purgeReplenishment_refined hR _)
-              (SystemState.releaseRemoveAnywhere_not_queued st ⟨vScId.val.toNat⟩) c e he
-          have hYs : ∀ hI : st.objects.invExt, stStored.getSchedContext? ⟨vScId.val.toNat⟩ =
+              (SystemState.releaseRemoveAnywhere_not_queued st ⟨vScId.val.word⟩) c e he
+          have hYs : ∀ hI : st.objects.invExt, stStored.getSchedContext? ⟨vScId.val.word⟩ =
               some (SchedContextOps.configuredSchedContext budget period extraRefills badge flags
                 st.machine.timer (SchedContextOps.configureKeepsHead st sc budget period) sc) := fun hI =>
             (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
               (storeObject_objects_eq _ _ _ _ (SchedContextOps.purgeReplenishment_objects_invExt st _ hI) hStore)
-          have hWF : ∀ S : SeLe4n.SchedContextId → Prop, ¬ S ⟨vScId.val.toNat⟩ →
+          have hWF : ∀ S : SeLe4n.SchedContextId → Prop, ¬ S ⟨vScId.val.word⟩ →
               st.refillsSoundExcept S → schedContextWellFormed
                 (SchedContextOps.configuredSchedContext budget period extraRefills badge flags
                   st.machine.timer (SchedContextOps.configureKeepsHead st sc budget period) sc) :=
@@ -275,7 +275,7 @@ theorem schedContextConfigure_runQueueStage {vScId : SeLe4n.ValidObjId}
                 (hWF S hs h0) (hN hI hRel)
           · rename_i boundTid hBnd
             have hP : RunQueueStage st (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.toNat⟩) :=
+                ⟨vScId.val.word⟩) :=
               SystemState.RunQueueFrameStage.closePlace hW fun S hs hI _ hRel hS hXR =>
                 SystemState.closePlace_facts (hYs hI) (hN hI hRel) (hWF S hs hS)
                   (by rw [SchedContextOps.configuredSchedContext_boundThread, hBnd]; rfl)
@@ -567,8 +567,8 @@ theorem suspendRescheduleOnCore_runQueueEntryStage {st st' : SystemState}
 /-- A valid thread id is not the reserved sentinel. -/
 theorem ValidThreadId.isReserved_false (v : SeLe4n.ValidThreadId) : v.val.isReserved = false := by
   rcases v with ⟨⟨n⟩, hv⟩
-  simp only [SeLe4n.ThreadId.isReserved, decide_eq_false_iff_not]
-  intro h; subst h; exact hv rfl
+  simp only [SeLe4n.ThreadId.isReserved]
+  rw [beq_eq_false_iff_ne]; intro h; subst h; exact hv rfl
 
 /-- WS-ZA ZA6.33: the head cut writes no current slot. -/
 theorem cutCancelledCallerHead_currentOnCore (st : SystemState) (tcb : TCB)
@@ -2000,7 +2000,9 @@ theorem yieldToLink_runQueueEntryStageOn {L : SeLe4n.ObjId → Prop} (st : Syste
   refine SystemState.RunQueueEntryStageOn.of_invExt fun hInv => ?_
   have hc : caller.val ≠ 0 := fun e =>
     SeLe4n.ThreadId.ofLinkCode_ne_reserved (st.scheduler.currentCode.get c)
-      (show st.scheduler.currentOnCore c = some ⟨0⟩ by rw [hCur]; cases caller; cases e; rfl)
+      (show st.scheduler.currentOnCore c = some ⟨0⟩ by
+        have e' := (SeLe4n.ThreadId.val_eq_zero_iff _).mp e
+        rw [hCur]; rcases caller with ⟨w⟩; dsimp only at e'; subst e'; rfl)
   have hY := SystemState.setYieldLink_runQueueEntryStageOn st s caller hs hc hL hClear
   have hM : SystemState.StateMono st (setYieldLink st s caller) :=
     SystemState.StateMono.of_stateFields fun u =>

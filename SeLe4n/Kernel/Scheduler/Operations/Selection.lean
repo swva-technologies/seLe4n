@@ -798,8 +798,8 @@ a candidate was found and its thread, priority and deadline as separate
 arguments and returns only the chosen thread's code, `0` for none and `t + 1`
 for `t` (`chooseBestRunnableEffectiveCode_eq`). -/
 def chooseBestRunnableEffectiveCode (st : SystemState) (eligible : TCB → Bool) :
-    List SeLe4n.ThreadId → Bool → SeLe4n.ThreadId → SeLe4n.Priority → SeLe4n.Deadline → Nat
-  | [], found, bt, _, _ => if found then bt.val else 0
+    List SeLe4n.ThreadId → Bool → SeLe4n.ThreadId → SeLe4n.Priority → SeLe4n.Deadline → UInt64
+  | [], found, bt, _, _ => if found then bt.word else 0
   | tid :: rest, found, bt, bp, bd =>
       match st.getTcb? tid with
       | some tcb =>
@@ -815,8 +815,8 @@ def chooseBestRunnableEffectiveCode (st : SystemState) (eligible : TCB → Bool)
 failed scan, which `chooseBestRunnableEffective_always_ok` rules out), the id
 itself for `t`, as the current-thread word stores it. -/
 def selectionCode :
-    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) → Nat
-  | .ok (some (t, _, _)) => t.val
+    Except KernelError (Option (SeLe4n.ThreadId × SeLe4n.Priority × SeLe4n.Deadline)) → UInt64
+  | .ok (some (t, _, _)) => t.word
   | _ => 0
 
 theorem chooseBestRunnableEffectiveCode_eq (st : SystemState) (eligible : TCB → Bool)
@@ -846,19 +846,18 @@ theorem chooseBestRunnableEffectiveCode_eq (st : SystemState) (eligible : TCB �
 /-- WS-ZA ZA4.5: core `c`'s selection as a thread code, the bucket-first scan of
 `chooseBestInBucketEffective` run through `chooseBestRunnableEffectiveCode`
 (`chooseThreadEffectiveOnCore_eq_code`). -/
-noncomputable def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : Nat :=
+noncomputable def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : UInt64 :=
   let dom := st.scheduler.activeDomainOnCore c
-  match chooseBestRunnableEffectiveCode st (fun tcb => tcb.domain == dom)
-      (st.runMaxBucketWalk c) false default default default with
-  | 0 => chooseBestRunnableEffectiveCode st (fun tcb => tcb.domain == dom)
+  let k := chooseBestRunnableEffectiveCode st (fun tcb => tcb.domain == dom)
+      (st.runMaxBucketWalk c) false default default default
+  if k = 0 then chooseBestRunnableEffectiveCode st (fun tcb => tcb.domain == dom)
       (st.runQueueWalk c) false default default default
-  | k => k
+  else k
 
 theorem chooseThreadEffectiveOnCore_eq_code (st : SystemState) (c : CoreId) :
     chooseThreadEffectiveOnCore st c =
-      match chooseThreadEffectiveOnCoreCode st c with
-      | 0 => .ok none
-      | k + 1 => .ok (some ⟨k + 1⟩) := by
+      if chooseThreadEffectiveOnCoreCode st c = 0 then .ok none
+      else .ok (some ⟨chooseThreadEffectiveOnCoreCode st c⟩) := by
   unfold chooseThreadEffectiveOnCore chooseBestInWalksEffective chooseThreadEffectiveOnCoreCode
     chooseBestRunnableInDomainEffective
   simp only [chooseBestRunnableEffectiveCode_eq, Bool.false_eq_true, if_false]
@@ -871,21 +870,24 @@ theorem chooseThreadEffectiveOnCore_eq_code (st : SystemState) (c : CoreId) :
   rw [h1]
   cases r1 with
   | some r =>
-    obtain ⟨⟨_ | k⟩, p, d⟩ := r
-    · exact absurd rfl (chooseBestRunnableEffective_ne_reserved st _ _ none
+    obtain ⟨t, p, d⟩ := r
+    have hw : t.word ≠ 0 := fun h => (chooseBestRunnableEffective_ne_reserved st _ _ none
         (fun _ h => LinkedQueue.ne_zero_of_mem_walk h) hNone _ h1 _ rfl)
-    · rfl
+        ((SeLe4n.ThreadId.val_eq_zero_iff t).2 h)
+    simp only [selectionCode, if_neg hw]
   | none =>
     obtain ⟨r2, h2⟩ := chooseBestRunnableEffective_always_ok st
       (fun tcb => tcb.domain == st.scheduler.activeDomainOnCore c)
       (st.runQueueWalk c) none
+    simp only [selectionCode, if_true]
     rw [h2]
     cases r2 with
     | some r =>
-      obtain ⟨⟨_ | k⟩, p, d⟩ := r
-      · exact absurd rfl (chooseBestRunnableEffective_ne_reserved st _ _ none
+      obtain ⟨t, p, d⟩ := r
+      have hw : t.word ≠ 0 := fun h => (chooseBestRunnableEffective_ne_reserved st _ _ none
           (fun _ h => LinkedQueue.ne_zero_of_mem_walk h) hNone _ h2 _ rfl)
-      · rfl
+          ((SeLe4n.ThreadId.val_eq_zero_iff t).2 h)
+      simp only [if_neg hw]
     | none => rfl
 
 /-- `resolveEffectivePrioDeadline` as its two halves, so a scan can read them
@@ -901,10 +903,10 @@ the same TCB — along the bucket links when `bucket` holds, else along the
 queue links — from code `k` for at most `n` steps, with no list and no closure
 built (`chooseOnLinksCode_eq`). -/
 def chooseOnLinksCode (st : SystemState) (dom : SeLe4n.DomainId) (c : CoreId) (bucket : Bool) :
-    Nat → Nat → Bool → SeLe4n.ThreadId → SeLe4n.Priority → SeLe4n.Deadline → Nat
-  | 0, _, found, bt, _, _ => if found then bt.val else 0
+    Nat → UInt64 → Bool → SeLe4n.ThreadId → SeLe4n.Priority → SeLe4n.Deadline → UInt64
+  | 0, _, found, bt, _, _ => if found then bt.word else 0
   | n + 1, k, found, bt, bp, bd =>
-      if k = 0 then (if found then bt.val else 0) else
+      if k = 0 then (if found then bt.word else 0) else
       let tid : SeLe4n.ThreadId := ⟨k⟩
       match st.getTcb? tid with
       | some tcb =>
@@ -919,7 +921,7 @@ def chooseOnLinksCode (st : SystemState) (dom : SeLe4n.DomainId) (c : CoreId) (b
       | none => chooseOnLinksCode st dom c bucket n 0 found bt bp bd
 
 theorem chooseOnLinksCode_eq (st : SystemState) (dom : SeLe4n.DomainId) (c : CoreId)
-    (bucket : Bool) (n k : Nat)
+    (bucket : Bool) (n : Nat) (k : UInt64)
     (found : Bool) (bt : SeLe4n.ThreadId) (bp : SeLe4n.Priority) (bd : SeLe4n.Deadline) :
     chooseOnLinksCode st dom c bucket n k found bt bp bd =
       chooseBestRunnableEffectiveCode st (fun tcb => tcb.domain == dom)
@@ -949,13 +951,13 @@ bucket links, then the whole queue through its queue links, each bounded by the
 queue's size.  Equal to `chooseThreadEffectiveOnCoreCode`
 (`chooseThreadEffectiveOnCoreCode_eq_walk`), which the compiler runs in its
 place. -/
-def chooseThreadEffectiveOnCoreCodeWalk (st : SystemState) (c : CoreId) : Nat :=
+def chooseThreadEffectiveOnCoreCodeWalk (st : SystemState) (c : CoreId) : UInt64 :=
   let e := st.scheduler.runQueueEndsOnCore c
   let dom := st.scheduler.activeDomainOnCore c
   let bucketHead := (RunQueue.endsOf e.buckets ⟨e.maxPrio⟩).head
-  match chooseOnLinksCode st dom c true e.size bucketHead false default default default with
-  | 0 => chooseOnLinksCode st dom c false e.size e.head false default default default
-  | k => k
+  let k := chooseOnLinksCode st dom c true e.size bucketHead false default default default
+  if k = 0 then chooseOnLinksCode st dom c false e.size e.head false default default default
+  else k
 
 @[csimp] theorem chooseThreadEffectiveOnCoreCode_eq_walk :
     @chooseThreadEffectiveOnCoreCode = @chooseThreadEffectiveOnCoreCodeWalk := by
@@ -3190,9 +3192,8 @@ current thread is read as its code and each side's parameters as words, so
 neither the `some` of the current slot nor a priority/deadline pair is built. -/
 def candidateOutranksCurrentOnCoreImpl (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) : Bool :=
-  match st.scheduler.currentCode.get c with
-  | 0 => true
-  | k@(_ + 1) =>
+  let k := st.scheduler.currentCode.get c
+  if k = 0 then true else
     match st.getTcb? ⟨k⟩ with
     | none => true
     | some curTcb =>
@@ -3208,11 +3209,11 @@ def candidateOutranksCurrentOnCoreImpl (st : SystemState) (c : CoreId)
   funext st c tid
   unfold candidateOutranksCurrentOnCore candidateOutranksCurrentOnCoreImpl
   simp only [SchedulerState.currentOnCore]
-  cases st.scheduler.currentCode.get c with
-  | zero => rfl
-  | succ k =>
-    simp only [SeLe4n.ThreadId.ofLinkCode, Nat.succ_ne_zero, ↓reduceIte]
-    cases st.getTcb? ⟨k + 1⟩ with
+  generalize st.scheduler.currentCode.get c = k
+  by_cases hk : k = 0
+  · subst hk; rfl
+  · simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
+    cases st.getTcb? ⟨k⟩ with
     | none => rfl
     | some curTcb =>
       cases st.getTcb? tid with
@@ -3380,9 +3381,8 @@ the switch's two checks (`switchToThreadOnCore`'s lookups) precede its writes,
 so nothing keeps the state for a refusal and the switch writes in place
 (WS-ZA ZA4.7 wrote this form for the local successor rule). -/
 def handleRescheduleOnCoreState (st : SystemState) (c : CoreId) : SystemState :=
-  match chooseThreadEffectiveOnCoreCode st c with
-  | 0 => rescheduleNoCandidateOnCore st c
-  | k@(_ + 1) =>
+  let k := chooseThreadEffectiveOnCoreCode st c
+  if k = 0 then rescheduleNoCandidateOnCore st c else
     let tid : SeLe4n.ThreadId := ⟨k⟩
     if currentOutsideActiveDomainOnCore st c || candidateOutranksCurrentOnCore st c tid then
       match st.getTcb? tid with
@@ -3401,15 +3401,16 @@ theorem handleRescheduleSgiOnCore_eq_state (st : SystemState) (c : CoreId) :
     handleRescheduleSgiOnCore st c = .ok (handleRescheduleOnCoreState st c) := by
   unfold handleRescheduleSgiOnCore handleRescheduleOnCoreState rescheduleNoCandidateOnCore
   rw [chooseThreadEffectiveOnCore_eq_code]
-  cases chooseThreadEffectiveOnCoreCode st c with
-  | zero =>
-    by_cases hO : currentOutsideActiveDomainOnCore st c = true <;> simp only [hO] <;> rfl
-  | succ k =>
+  generalize chooseThreadEffectiveOnCoreCode st c = k
+  by_cases hk : k = 0
+  · subst hk
+    by_cases hO : currentOutsideActiveDomainOnCore st c = true <;> simp only [hO, ↓reduceIte] <;> rfl
+  · simp only [hk, ↓reduceIte]
     by_cases hG : (currentOutsideActiveDomainOnCore st c ||
-        candidateOutranksCurrentOnCore st c ⟨k + 1⟩) = true
+        candidateOutranksCurrentOnCore st c ⟨k⟩) = true
     · simp only [hG, ↓reduceIte]
       unfold switchToThreadOnCore
-      cases st.getTcb? ⟨k + 1⟩ with
+      cases st.getTcb? ⟨k⟩ with
       | none =>
         by_cases hO : currentOutsideActiveDomainOnCore st c = true <;> simp only [hO] <;> rfl
       | some tidTcb =>

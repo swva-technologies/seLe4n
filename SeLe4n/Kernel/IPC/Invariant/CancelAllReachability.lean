@@ -996,8 +996,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   split
   · split
     · exact of_objects_eq rfl
-    · rename_i k _
-      exact (updateSchedContext st ⟨k + 1⟩ _ hInv).trans (updateTcb _ t
+    · exact (updateSchedContext st _ _ hInv).trans (updateTcb _ t
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)
         (fun _ => ⟨rfl, rfl, rfl, rfl, rfl⟩))
   · exact of_objects_eq rfl
@@ -1031,8 +1030,7 @@ theorem completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
   split
   · split
     · exact of_objects_eq rfl
-    · rename_i k _
-      exact (setConsumed st s ⟨k + 1⟩ hInv).trans
+    · exact (setConsumed st s _ hInv).trans
         (cancelYieldFrom _ s (SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv))
   · exact of_objects_eq rfl
 
@@ -1384,7 +1382,7 @@ theorem propagatePip (st : SystemState) (s : SeLe4n.ThreadId) (ec : Concurrency.
       ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tcbNtfnFieldsKept tx ty := by
     intro k tx hx
     obtain ⟨ty, p, hy, e⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec
-      fuel hInv ⟨k.val⟩ tx hx
+      fuel hInv ⟨k.word⟩ tx hx
     exact ⟨ty, hy, (tcbNtfnFieldsKept.of_withoutRunLinks e).trans ⟨fun _ => Iff.rfl, rfl, rfl, rfl⟩⟩
   refine ⟨fun k n => ⟨PriorityInheritance.propagatePipChainCrossCore_notification_backward st s ec
     fuel hInv k n, fun hk => ?_⟩, fun k ty hy => ?_, hBack⟩
@@ -1439,24 +1437,24 @@ theorem finaliseWrite.donationChainFrame {st st' : SystemState} (h : finaliseWri
 upward link cleared, every other object as it was. -/
 theorem finaliseUnstack_objects {s s1 : SystemState} {x : SeLe4n.ObjId} {sc : SchedContext}
     {rid : SeLe4n.ReplyId} {r : Reply} (hInv : s.objects.invExt)
-    (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hR : s.getReply? rid = some r)
+    (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hR : s.getReply? rid = some r)
     (hS : storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1))
     (k : SeLe4n.ObjId) :
-    (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }).objects[k]? =
-      if k = (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId then
+    (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }).objects[k]? =
+      if k = (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId then
         some (.schedContext { sc with scReply := none })
       else if k = rid.toObjId then some (.reply { r with next := none }) else s.objects[k]? := by
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
   have hRO := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
-  have hNe : rid.toObjId ≠ (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId := fun h => by
+  have hNe : rid.toObjId ≠ (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId := fun h => by
     rw [h, hScO] at hRO; cases hRO
   have hI1 := storeObject_preserves_objects_invExt s s1 _ _ hInv hS
-  have hSc1 : s1.getSchedContext? ⟨x.val⟩ = some sc :=
+  have hSc1 : s1.getSchedContext? ⟨x.word⟩ = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (by rw [storeObject_objects_ne s s1 _ _ _ (Ne.symm hNe) hInv hS]; exact hScO)
   rw [SystemState.updateSchedContext_eq_of_some hSc1]
   show (s1.objects.insert _ _)[k]? = _
-  by_cases e1 : k = (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId
+  by_cases e1 : k = (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId
   · subst e1; rw [if_pos rfl]
     exact ObjectStore.getElem?_insert_self _ _ _ hI1
   · rw [if_neg e1, ObjectStore.getElem?_insert_ne _ _ e1 hI1]
@@ -1472,23 +1470,23 @@ walk passes the old head, whose upward link named this context only. -/
 theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
     {x : SeLe4n.ObjId} {sc : SchedContext} {rid : SeLe4n.ReplyId} {r : Reply}
     (hInv : s.objects.invExt) (hC : donationChainWellFormed s)
-    (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hR : s.getReply? rid = some r)
-    (hNext : r.next = some (.head ⟨x.val⟩))
+    (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hR : s.getReply? rid = some r)
+    (hNext : r.next = some (.head ⟨x.word⟩))
     (hS : storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
     donationChainWellFormed
-      (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }) := by
+      (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) := by
   have hO := finaliseUnstack_objects hInv hSc hR hS
   have hScO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
   have hRO := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   -- A key holding a reply in the pre-state is not the context's.
   have hRX : ∀ {q : SeLe4n.ObjId} {rq : Reply}, s.objects[q]? = some (.reply rq) →
-      q ≠ (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId := fun h e => by rw [e, hScO] at h; cases h
+      q ≠ (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId := fun h e => by rw [e, hScO] at h; cases h
   -- A key holding a context in the pre-state is not the reply's.
   have hSR : ∀ {q : SeLe4n.ObjId} {sq : SchedContext}, s.objects[q]? = some (.schedContext sq) →
       q ≠ rid.toObjId := fun h e => by rw [e, hRO] at h; cases h
   -- A reply other than the head answering a frame or another head is not `rid`.
   have hNotRid : ∀ {q : SeLe4n.ReplyId} {rq : Reply} {l : ReplyStackLink},
-      s.objects[q.toObjId]? = some (.reply rq) → rq.next = some l → l ≠ ReplyStackLink.head ⟨x.val⟩ → q ≠ rid :=
+      s.objects[q.toObjId]? = some (.reply rq) → rq.next = some l → l ≠ ReplyStackLink.head ⟨x.word⟩ → q ≠ rid :=
     fun h hn hl e => by subst e; rw [hRO] at h; cases h; rw [hNext] at hn; cases hn; exact hl rfl
   refine ⟨fun q rq hq => ?_, fun scId sc2 hsc q hq => ?_, fun q rq scId hq hn => ?_,
     fun q rq below hq hp => ?_, fun scId sc2 hsc => ?_, fun q rq above hq hn => ?_⟩
@@ -1536,7 +1534,7 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
   · -- prevLinkReciprocal
     have hKeep : ∀ {b : Reply}, s.objects[below.toObjId]? = some (.reply b) →
         b.next = some (.frame q) →
-        (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }).objects[
+        (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }).objects[
           below.toObjId]? = some (.reply b) := fun hb hbn => by
       rw [hO, if_neg (hRX hb), if_neg (fun e => hNotRid hb hbn (by intro h; cases h)
         (SeLe4n.ReplyId.toObjId_injective _ _ e))]
@@ -1561,7 +1559,7 @@ theorem finaliseUnstack_preserves_donationChainWellFormed {s s1 : SystemState}
       · next e1 _ =>
         obtain ⟨fuel, chain, hW⟩ := hC.headTerminates scId sc2 hsc
         have hAg : ∀ q ∈ chain, replyStackLinksAt?
-            (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }) q =
+            (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) q =
             replyStackLinksAt? s q := by
           intro q hq
           obtain ⟨rq, hrq, hnx⟩ := donationChainWalk_mem_next s fuel _ _ chain hW q hq
@@ -1648,7 +1646,7 @@ theorem cutHeadFrameKeepingContext_preserves_donationChainWellFormed (st : Syste
     have hU := finaliseUnstack_preserves_donationChainWellFormed (x := scId.toObjId)
       h hCs hSc hR hNext hS
     exact donationChainWellFormed_of_frame
-      (donationChainFrame_updateSchedContext_sameHead s1 ⟨scId.toObjId.val⟩
+      (donationChainFrame_updateSchedContext_sameHead s1 ⟨scId.toObjId.word⟩
         (fun sc => { sc with scReply := none })
         (fun sc => { sc with scReply := none }) hI1 (fun _ => rfl)) hU
   · intro s _ holder ht _ ⟨h, hCs⟩ _ hT _
@@ -1691,11 +1689,11 @@ theorem schedContextUnbindReply_preserves_donationChainWellFormed {s : SystemSta
         · next hH =>
           split
           · next s1 hS =>
-            have hNext : r.next = some (.head ⟨x.val⟩) := by
+            have hNext : r.next = some (.head ⟨x.word⟩) := by
               unfold replyStackLinkHeads at hH
               split at hH
               · next sId hn =>
-                have : sId = ⟨x.val⟩ := by
+                have : sId = ⟨x.word⟩ := by
                   cases sId; simp only [beq_iff_eq] at hH; subst hH; rfl
                 rw [hn, this]
               · cases hH
@@ -1796,7 +1794,7 @@ theorem notificationCancel {s : SystemState} {n : SeLe4n.ObjId} {ntfn : Notifica
 /-- The unbind carries it, and frames every budget. -/
 theorem unbind {s : SystemState} {n : SeLe4n.ObjId} {ntfn : Notification} {t : SeLe4n.ThreadId}
     (h : finaliseStepInvariant s) (hN : s.getNotification? n = some ntfn)
-    (hCode : boundNotificationCodeOf s t = n.val) (hIn : unbindNotificationInPlace s t = true) :
+    (hCode : boundNotificationCodeOf s t = n.word) (hIn : unbindNotificationInPlace s t = true) :
     finaliseStepInvariant (storeUnbindNotification s t n) ∧
       timeoutBudgetFrame s (storeUnbindNotification s t n) :=
   have r := storeUnbindNotification_preserves_reachableParts s n ntfn t h.2.1 hN h.2.2.1
@@ -1809,8 +1807,8 @@ theorem unbind {s : SystemState} {n : SeLe4n.ObjId} {ntfn : Notification} {t : S
 carries it, and frames every budget. -/
 theorem release {s s' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {sc : SchedContext}
     {x : SeLe4n.ObjId} (h : finaliseStepInvariant s) (hT : s.getTcb? t = some tcb)
-    (hS : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.val⟩ = true)
-    (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hB : SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true)
+    (hS : SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.word⟩ = true)
+    (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hB : SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true)
     (hOk : cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 }
       = .ok s') :
     finaliseStepInvariant s' ∧ timeoutBudgetFrame s s' :=
@@ -1824,10 +1822,10 @@ theorem release {s s' : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB} {sc : Sch
 the dequeue wherever the holder is placed. -/
 theorem deschedule {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     (h : finaliseStepInvariant s) (hT : s.getTcb? t = some tcb) (hS : tcb.ipcStateCode = 0)
-    (hO : tcb.ipcObjectCode = 0) (hId : isIdleThreadId t = false) :
+    (hId : isIdleThreadId t = false) :
     finaliseStepInvariant (descheduleAtPlacement s t) ∧
       timeoutBudgetFrame s (descheduleAtPlacement s t) :=
-  have hF := finaliseScDescheduleStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hO hId
+  have hF := finaliseScDescheduleStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hId
   have r := (ReachFieldFrame.descheduleAtPlacement s t).parts h.2.2.1
   ⟨⟨hF.1, hF.2, r.1, SystemState.replyWaitersConsistent.of_views r.2.2 h.2.2.2.1,
     h.chain_of_frame (FinaliseFrame.descheduleAt s t (placedCoreOf? s t) h.2.1), h.loan_of_frame (FinaliseFrame.descheduleAt s t (placedCoreOf? s t) h.2.1)⟩, r.2.1⟩
@@ -1865,12 +1863,11 @@ theorem endpointBlockedCancel {s : SystemState} {e : SeLe4n.ObjId} {q : Bool}
 deschedule wherever it is placed, then the inactive mark. -/
 theorem suspend {s : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
     (h : finaliseStepInvariant s) (hT : s.getTcb? t = some tcb) (hS : tcb.ipcStateCode = 0)
-    (hO : tcb.ipcObjectCode = 0)
     (hI : tcb.threadState ≠ .Inactive ∨ tcb.pendingMessage.isSome = true)
     (hId : isIdleThreadId t = false) :
     finaliseStepInvariant ((descheduleAtPlacement s t).updateTcb t finalisedSuspendMark) ∧
       timeoutBudgetFrame s ((descheduleAtPlacement s t).updateTcb t finalisedSuspendMark) :=
-  have hF := finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hO hI hId
+  have hF := finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hI hId
   have hD := (FinaliseFrame.descheduleAt s t (placedCoreOf? s t) h.2.1).invExt
   have r := ((ReachFieldFrame.descheduleAtPlacement s t).trans
     (ReachFieldFrame.updateTcb (descheduleAtPlacement s t) t
@@ -1895,19 +1892,19 @@ and a context rewritten, neither read by the queues or the budgets; the chains
 by `finaliseUnstack_preserves_donationChainWellFormed`. -/
 theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId} {sc : SchedContext}
     {rid : SeLe4n.ReplyId} {r : Reply} (h : finaliseStepInvariant s)
-    (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hRep : sc.scReply = some rid)
-    (hR : s.getReply? rid = some r) (hN : r.next = some (.head ⟨x.val⟩))
+    (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hRep : sc.scReply = some rid)
+    (hR : s.getReply? rid = some r) (hN : r.next = some (.head ⟨x.word⟩))
     (hS : storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1))
     {s₀ : SystemState} (h₀ : finaliseStepInvariant s₀) (hA : schedContextFinaliseAdmitted s₀ x = true)
     (hS₀ : s = finaliseSchedContextUnbind (finaliseSchedContextDeschedule s₀ x) x) :
-    finaliseStepInvariant (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }) ∧
-      timeoutBudgetFrame s (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }) :=
+    finaliseStepInvariant (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) ∧
+      timeoutBudgetFrame s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) :=
   have hI := finaliseUnstackStep_keepsIpcInvariantFull s s1 x sc rid r ⟨h.1, h.2.1⟩ hSc hRep hR hN
     hS s₀ ⟨h₀.1, h₀.2.1⟩ hA hS₀
   have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h.2.1 hS
   have q := ((ReachFieldFrame.storeReplyOver h.2.1
     ((SystemState.getReply?_eq_some_iff _ _ _).mp hR) hS).trans
-    (ReachFieldFrame.updateSchedContext s1 ⟨x.val⟩ _ hI1)).parts h.2.2.1
+    (ReachFieldFrame.updateSchedContext s1 ⟨x.word⟩ _ hI1)).parts h.2.2.1
   ⟨⟨hI.1, hI.2, q.1, SystemState.replyWaitersConsistent.of_views q.2.2 h.2.2.2.1,
     finaliseUnstack_preserves_donationChainWellFormed h.2.1 h.2.2.2.2.1 hSc hR hN hS,
     finaliseUnstack_keepsLentContextHeads h.2.1 h.1.donationOwnerValid h.2.2.2.2.2 hSc
@@ -2004,7 +2001,7 @@ theorem reply {s : SystemState} {x : SeLe4n.ObjId} {r : Reply} {c : SeLe4n.Threa
     unfold Lifecycle.Suspend.restoreToReadyCancelled Lifecycle.Suspend.restoreToReadyStaging
     exact donationChainWellFormed_of_frame
       (finaliseWrite.donationChainFrame (FinaliseFrame.updateTcb _ c _ g1.invExt).write) hC1
-  have hRid : (⟨x.val⟩ : SeLe4n.ReplyId).toObjId = x := rfl
+  have hRid : (⟨x.word⟩ : SeLe4n.ReplyId).toObjId = x := rfl
   -- The restore writes no reply, so a reply reads the same in the spliced state.
   have hRestR : ∀ (k : SeLe4n.ObjId) (rq : Reply),
       (Lifecycle.Suspend.restoreToReadyCancelled s1 c).objects[k]? = some (.reply rq) →
@@ -2077,7 +2074,7 @@ receiver's stash, a field neither the queues nor the budgets read, rewritten in
 its slot. -/
 theorem unstash {s s1 : SystemState} {tid : SeLe4n.ThreadId} {t : TCB} (x : SeLe4n.ObjId)
     (h : finaliseStepInvariant s) (hT : s.getTcb? tid = some t)
-    (hC : SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ = true)
+    (hC : SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.word⟩ = true)
     (e : s1 = s.updateTcb tid TCB.stashCleared) :
     finaliseStepInvariant s1 ∧ timeoutBudgetFrame s s1 := by
   subst e
@@ -2287,8 +2284,8 @@ theorem finaliseFinalObject_preserves_ipcReachable (target : Nat) {st : SystemSt
     (fun _ _ _ _ h hN _ hCode hIn =>
       have r := h.1.unbind hN hCode hIn
       ⟨r.1, h.2.trans r.2⟩)
-    (fun _ _ _ h hT hS hO hId =>
-      have r := h.1.deschedule hT hS hO hId
+    (fun _ _ _ h hT hS hId =>
+      have r := h.1.deschedule hT hS hId
       ⟨r.1, h.2.trans r.2⟩)
     (fun _ _ _ _ _ _ h hT hS hSc hB hOk =>
       have r := h.1.release hT hS hSc hB hOk
@@ -2299,8 +2296,8 @@ theorem finaliseFinalObject_preserves_ipcReachable (target : Nat) {st : SystemSt
     (fun _ _ _ _ _ _ h hT hE hC =>
       have r := h.1.endpointBlockedCancel hT hE hC
       ⟨r.1, h.2.trans r.2⟩)
-    (fun _ _ _ h hT hS hO hI hId =>
-      have r := h.1.suspend hT hS hO hI hId
+    (fun _ _ _ h hT hS hI hId =>
+      have r := h.1.suspend hT hS hI hId
       ⟨r.1, h.2.trans r.2⟩)
     (fun _ t h =>
       have r := h.1.releaseCores t

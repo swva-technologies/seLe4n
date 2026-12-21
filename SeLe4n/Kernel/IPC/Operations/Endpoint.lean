@@ -935,10 +935,10 @@ theorem updateTcb_replySlotInPlace {st : SystemState} {tid : SeLe4n.ThreadId}
 insert of the Reply with that word set. -/
 theorem recordReplyStasher_eq_insert_of_slot {S : SystemState} {rid : SeLe4n.ReplyId}
     {r : Reply} (h : replySlotInPlace S rid.toObjId r) (recv : SeLe4n.ThreadId)
-    (h0 : rid.val ≠ 0) :
-    S.recordReplyStasher rid.val recv =
+    (h0 : rid.word ≠ 0) :
+    S.recordReplyStasher rid.word recv =
       { S with objects :=
-          S.objects.insert rid.toObjId (.reply { r with stasherCode := recv.val }) } := by
+          S.objects.insert rid.toObjId (.reply { r with stasherCode := recv.word }) } := by
   have h1 := SystemState.recordReplyStasher_of_reply S rid recv h0 h.2.2
   rw [storeObject_eq_of_leaves (by simpa only [KernelObject.objectType] using h.2.1)] at h1
   injection h1 with h2
@@ -948,7 +948,7 @@ theorem recordReplyStasher_eq_insert_of_slot {S : SystemState} {rid : SeLe4n.Rep
 /-- **Recording a stasher in place leaves every thread's slot**: what a thread
 reads, every in-place answer and every store-locality answer, when the Reply
 it names (if any) stands in place. -/
-theorem recordReplyStasher_tcbSlotFrame {S : SystemState} {code : Nat}
+theorem recordReplyStasher_tcbSlotFrame {S : SystemState} {code : UInt64}
     {recv tid : SeLe4n.ThreadId} {t : TCB}
     (hSlot : code ≠ 0 → ∃ r, replySlotInPlace S (⟨code⟩ : SeLe4n.ReplyId).toObjId r)
     (hT : S.getTcb? tid = some t) :
@@ -1154,7 +1154,7 @@ def ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) : Option SeLe4n.Th
   | none => none
 
 /-- WS-ZA ZA4.7: `ntfnSuccessor?` as its link word (`ThreadId.linkCode`). -/
-@[inline] def ntfnSuccessorCode (st : SystemState) (tid : SeLe4n.ThreadId) : Nat :=
+@[inline] def ntfnSuccessorCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
   match lookupTcb st tid with
   | some tcb => tcb.ntfnNextCode
   | none => 0
@@ -1209,21 +1209,21 @@ def detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId)
 
 /-- `detachNtfnHead` with the successor given as its code
 (`ThreadId.linkCode`), so the compiled wake builds no `some` cell for it. -/
-def detachNtfnHeadCode (st : SystemState) (head : SeLe4n.ThreadId) (nextCode : Nat) :
+def detachNtfnHeadCode (st : SystemState) (head : SeLe4n.ThreadId) (nextCode : UInt64) :
     SystemState :=
-  match nextCode with
-  | 0 => clearNtfnLinks st head
-  | k => (clearNtfnLinks st head).updateTcb ⟨k⟩ (fun t => { t with
+  if nextCode = 0 then clearNtfnLinks st head
+  else (clearNtfnLinks st head).updateTcb ⟨nextCode⟩ (fun t => { t with
       ntfnPrevCode := SeLe4n.ThreadId.linkCode none })
 
 /-- The code-taking detach is the detach. -/
 theorem detachNtfnHead_eq_code (st : SystemState) (head : SeLe4n.ThreadId)
     (next : Option SeLe4n.ThreadId) (hNext : next ≠ some ⟨0⟩) :
     detachNtfnHead st head next = detachNtfnHeadCode st head (SeLe4n.ThreadId.linkCode next) := by
-  rcases next with _ | ⟨_ | k⟩
+  rcases next with _ | ⟨⟨k⟩⟩
   · rfl
-  · exact absurd rfl hNext
-  · rfl
+  · by_cases hk : k = 0
+    · subst hk; exact absurd rfl hNext
+    · simp only [detachNtfnHeadCode, SeLe4n.ThreadId.linkCode, hk, ↓reduceIte]; rfl
 
 /-- WS-UC UC3: the notification-link writes never shrink the object store. -/
 @[simp] theorem le_unlinkNtfnNeighbours_objects_capacity {n : Nat} (st : SystemState)
@@ -2173,12 +2173,12 @@ theorem donationPushFrame?_ok_of_linked (st0 st : SystemState)
     SystemState.linkCallerReply_replyObject_some st0 caller rid hObjInv st hLink
   rw [hDonor] at hT'
   cases hT'
-  refine ⟨_, hR, by simp [hc], ?_⟩
+  have hv : caller.word ≠ 0 := fun e => hc (by cases caller; simp_all)
+  refine ⟨_, hR, by simp [hv, SeLe4n.ThreadId.ofLinkCode, SeLe4n.ThreadId.linkCode], ?_⟩
   unfold donationPushFrame?
   rw [hRO]
   simp only []
   rw [hR]
-  have hv : caller.val ≠ 0 := fun e => hc (by cases caller; simp_all)
   simp [hP0, hN0, SeLe4n.ThreadId.linkCode, SeLe4n.ThreadId.ofLinkCode, hv]
 
 /-- WS-OD (`v0.35.4`): **the two Reply writes of the donation push.**  seL4's
@@ -3248,14 +3248,20 @@ reserved `0` (the word for none): the owner as a stored link reads
 (`SeLe4n.ThreadId.linkNorm`), so an owner named by the reserved id reads as
 none. -/
 theorem ofCodes_donationReturnBinding (scId : SeLe4n.SchedContextId)
-    (n : Option SeLe4n.ThreadId) (h : scId.val ≠ 0) :
+    (n : Option SeLe4n.ThreadId) (h : scId.word ≠ 0) :
     SchedContextBinding.ofCodes (donationReturnBinding scId n).scCode
         (donationReturnBinding scId n).ownerCode =
       donationReturnBinding scId (SeLe4n.ThreadId.linkNorm n) := by
   cases scId with
   | mk j =>
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero h
-    rcases n with _ | ⟨_ | k⟩ <;> rfl
+    rcases n with _ | ⟨⟨k⟩⟩
+    · simp [SchedContextBinding.ofCodes, donationReturnBinding, SchedContextBinding.scCode,
+        SchedContextBinding.ownerCode, SeLe4n.ThreadId.linkNorm, SeLe4n.ThreadId.linkCode,
+        SeLe4n.ThreadId.ofLinkCode, h]
+    · by_cases hk : k = 0 <;>
+        simp [SchedContextBinding.ofCodes, donationReturnBinding, SchedContextBinding.scCode,
+          SchedContextBinding.ownerCode, SeLe4n.ThreadId.linkNorm, SeLe4n.ThreadId.linkCode,
+          SeLe4n.ThreadId.ofLinkCode, h, hk]
 
 /-- **WS-RR RR8: the SchedContext record a donation pop stores.**
 
@@ -8045,9 +8051,9 @@ theorem keepDonatedSchedContext_ok_storeChainGuarded {st st' : SystemState}
 binding names it, and no binding read from codes names `0`. -/
 theorem keepDonatedSchedContext_ok_scId_ne_zero {st st' : SystemState}
     {holder : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId} {newOwner? : Option SeLe4n.ThreadId}
-    (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') : scId.val ≠ 0 := by
+    (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') : scId.word ≠ 0 := by
   obtain ⟨_, _, _, _, _, hG, -⟩ := keepDonatedSchedContext_ok_storeChainGuarded h
-  exact SchedContextBinding.scId?_ofCodes_val_ne_zero hG
+  exact SchedContextBinding.scId?_ofCodes_word_ne_zero hG
 
 /-- **What a successful held pop is**: its three stores (the guard on the
 holder's binding is `keepDonatedSchedContext_ok_storeChainGuarded`'s). -/
@@ -8298,7 +8304,7 @@ theorem keepDonatedSchedContext_holder (hObjInv : st.objects.invExt)
 
 /-- The binding the held pop writes names the context it kept. -/
 theorem tcb_donationReturnBinding_scId? (scId : SeLe4n.SchedContextId) (n : Option SeLe4n.ThreadId)
-    (ht : TCB) (h : scId.val ≠ 0) :
+    (ht : TCB) (h : scId.word ≠ 0) :
     ({ ht with
         scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId n),
         scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId n) } :
@@ -8332,7 +8338,7 @@ theorem keepDonatedSchedContext_binding_backward (hObjInv : st.objects.invExt)
     subst e2
     refine ⟨ht, hO, ?_⟩
     rw [hG, ← hS, tcb_donationReturnBinding_scId?]
-    exact SchedContextBinding.scId?_ofCodes_val_ne_zero hG
+    exact SchedContextBinding.scId?_ofCodes_word_ne_zero hG
   · exact ⟨t', tBwd _ _ e hT, hS⟩
 
 /-- The resolved held pop moves no thread onto a context. -/
@@ -9664,7 +9670,7 @@ theorem returnDonatedSchedContext_tcb_binding_cases
     (k : SeLe4n.ObjId) (t' : TCB) (hk : st'.objects[k]? = some (.tcb t')) :
     (k = serverTid.toObjId → t'.schedContextBinding = .unbound) ∧
     (k ≠ serverTid.toObjId → k = originalOwner.toObjId →
-      t'.schedContextBinding = if scId.val = 0 then .unbound
+      t'.schedContextBinding = if scId.word = 0 then .unbound
         else donationReturnBinding scId (SeLe4n.ThreadId.linkNorm newOwner?)) ∧
     (k ≠ serverTid.toObjId → k ≠ originalOwner.toObjId →
       ∃ t0, st.objects[k]? = some (.tcb t0) ∧
@@ -9693,7 +9699,7 @@ theorem returnDonatedSchedContext_tcb_binding_cases
     split
     · next h0 =>
       cases scId with
-      | mk v => simp only at h0; subst h0; cases newOwner? <;> rfl
+      | mk v => change v = 0 at h0; subst h0; cases newOwner? <;> rfl
     · next h0 => exact ofCodes_donationReturnBinding scId newOwner? h0
   · intro hKs hKo
     have h3 : s3.objects[k]? = some (.tcb t') :=
@@ -10625,7 +10631,7 @@ code, so nothing is built. -/
     (waiter : SeLe4n.ThreadId) : Bool :=
   match st.getNotification? notificationId with
   | some ntfn =>
-      ntfn.boundTCBCode != 0 && ntfn.boundTCBCode != waiter.val
+      ntfn.boundTCBCode != 0 && ntfn.boundTCBCode != waiter.word
   | none => false
 
 /-- Block on a notification or consume its pending badge.

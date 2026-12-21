@@ -1100,6 +1100,7 @@ theorem cancelRecvBusyReply_ntfnContextsAgree (ctx : LabelingContext) (tid : SeL
     (st : SystemState) (hInv : st.objects.invExt) :
     ntfnContextsAgree st (cancelRecvBusyReply ctx tid gate decoded ec st) := by
   unfold cancelRecvBusyReply
+  dsimp only
   split
   · exact .refl st
   · exact cancelReplyHolder_ntfnContextsAgree st _ ec hInv
@@ -1212,6 +1213,7 @@ theorem cancelRecvBusyReply_objects_invExt (ctx : LabelingContext)
     (ec : Concurrency.CoreId) (st : SystemState) (hInv : st.objects.invExt) :
     (cancelRecvBusyReply ctx tid gate decoded ec st).objects.invExt := by
   unfold cancelRecvBusyReply
+  dsimp only
   split
   · exact hInv
   · exact cancelReplyHolder_objects_invExt st _ ec hInv
@@ -1257,11 +1259,12 @@ theorem cancelRecvBusyReply_boundNotificationCode (ctx : LabelingContext)
     ((cancelRecvBusyReply ctx tid gate decoded ec st).getTcb? tid).map (·.boundNotificationCode) =
       (st.getTcb? tid).map (·.boundNotificationCode) := by
   unfold cancelRecvBusyReply
-  cases hk : recvBusyReplyHolderCode ctx tid gate decoded st with
-  | zero => rfl
-  | succ k =>
-    exact cancelReplyHolder_tcbReadingKeptExcept boundNotificationCode_cancelBlind st ⟨k + 1⟩ ec hInv
-      tid (fun h => busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hk) h.symm)
+  generalize hk : recvBusyReplyHolderCode ctx tid gate decoded st = k
+  by_cases h0 : k = 0
+  · simp only [h0, ↓reduceIte]
+  · simp only [h0, ↓reduceIte]
+    exact cancelReplyHolder_tcbReadingKeptExcept boundNotificationCode_cancelBlind st ⟨k⟩ ec hInv
+      tid (fun h => busyReplyHolder?_ne (recvBusyReplyHolderCode_holder hk h0) h.symm)
 
 /-- The syscall word a thread trapped with is a reading the cancel cannot move
 on another thread. -/
@@ -1280,11 +1283,12 @@ theorem cancelRecvBusyReply_callerSyscallWord (ctx : LabelingContext)
       (st.getTcb? tid).map
       (fun t : TCB => SeLe4n.readRegWord t.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg) := by
     unfold cancelRecvBusyReply
-    cases hk : recvBusyReplyHolderCode ctx tid gate decoded st with
-    | zero => rfl
-    | succ k =>
-      exact cancelReplyHolder_tcbReadingKeptExcept syscallWord_cancelBlind st ⟨k + 1⟩ ec hInv
-        tid (fun h => busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hk) h.symm)
+    generalize hk : recvBusyReplyHolderCode ctx tid gate decoded st = k
+    by_cases h0 : k = 0
+    · simp only [h0, ↓reduceIte]
+    · simp only [h0, ↓reduceIte]
+      exact cancelReplyHolder_tcbReadingKeptExcept syscallWord_cancelBlind st ⟨k⟩ ec hInv
+        tid (fun h => busyReplyHolder?_ne (recvBusyReplyHolderCode_holder hk h0) h.symm)
   unfold callerSyscallWord
   cases h1 : (cancelRecvBusyReply ctx tid gate decoded ec st).getTcb? tid <;>
     cases h2 : st.getTcb? tid <;> rw [h1, h2] at h <;> simp_all

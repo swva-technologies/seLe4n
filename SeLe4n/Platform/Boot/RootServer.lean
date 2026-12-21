@@ -377,7 +377,8 @@ theorem rootServerEntries_pairwise {ist : IntermediateState} {r : RootServerRese
       r.objId i ≠ k := fun i hi k o hk e => by
     rw [← e, (hS i hi).2.2] at hk; cases hk
   have hd : ∀ i j, i < rootServerPages → j < rootServerPages → i ≠ j → r.objId i ≠ r.objId j :=
-    fun i j _ _ hij e => hij (r.objId_injective e)
+    fun i j hi hj hij e => hij (r.objId_injective (by simp only [rootServerPages] at hi; omega)
+      (by simp only [rootServerPages] at hj; omega) e)
   have p : rootServerPages = 4 := rfl
   simp only [rootServerEntries, List.pairwise_cons, List.mem_cons, List.mem_nil_iff, or_false,
     forall_eq_or_imp, forall_eq, List.Pairwise.nil, and_true]
@@ -450,12 +451,14 @@ theorem rootServerObjects_table {r : RootServerReservation} {t : TCB} {cn : CNod
     (hl3 : l ≤ 3) :
     rootServerObjects r t cn vs old (r.objId l) =
       some (.pageTable (rootServerTable r t.vspaceRoot l)) := by
-  have hne : ∀ j, j ≠ l → r.objId l ≠ r.objId j := fun j hj e => hj (r.objId_injective e).symm
+  have hne : ∀ j, j ≤ 3 → j ≠ l → r.objId l ≠ r.objId j := fun j hj3 hj e =>
+    hj (r.objId_injective (by omega) (by omega) e).symm
   unfold rootServerObjects
   rcases (by omega : l = 1 ∨ l = 2 ∨ l = 3) with rfl | rfl | rfl
-  · rw [if_neg (hne 0 (by decide)), if_pos rfl]
-  · rw [if_neg (hne 0 (by decide)), if_neg (hne 1 (by decide)), if_pos rfl]
-  · rw [if_neg (hne 0 (by decide)), if_neg (hne 1 (by decide)), if_neg (hne 2 (by decide)),
+  · rw [if_neg (hne 0 (by decide) (by decide)), if_pos rfl]
+  · rw [if_neg (hne 0 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)), if_pos rfl]
+  · rw [if_neg (hne 0 (by decide) (by decide)), if_neg (hne 1 (by decide) (by decide)),
+      if_neg (hne 2 (by decide) (by decide)),
       if_pos rfl]
 
 theorem rootServerObjects_frame {r : RootServerReservation} {t : TCB} {cn : CNode}
@@ -717,7 +720,7 @@ theorem installRootServer_threadStateConsistent {config : PlatformConfig}
     SeLe4n.Kernel.threadStateConsistent (installRootServer config ist).state := by
   intro oid tcb hO
   have hE : ∀ t : TCB, SeLe4n.Kernel.inferThreadState (installRootServer config ist).state
-      ⟨oid.toNat⟩ t = SeLe4n.Kernel.inferThreadState ist.state ⟨oid.toNat⟩ t := by
+      ⟨oid.word⟩ t = SeLe4n.Kernel.inferThreadState ist.state ⟨oid.word⟩ t := by
     intro t
     unfold SeLe4n.Kernel.inferThreadState SeLe4n.Kernel.threadQueuedOnSomeCore
       SeLe4n.Kernel.threadRunningOnSomeCore

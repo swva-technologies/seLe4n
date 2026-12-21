@@ -59,10 +59,10 @@ structure TcbRecordView where
   ipc : ThreadIpcState
   state : ThreadState
   faulted : Bool
-  ntfnPrev : Nat
-  ntfnNext : Nat
-  queuePrev : Nat
-  queueNext : Nat
+  ntfnPrev : UInt64
+  ntfnNext : UInt64
+  queuePrev : UInt64
+  queueNext : UInt64
 
 /-- A TCB's record view. -/
 def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
@@ -83,7 +83,7 @@ noncomputable def rootViewOf (o : Option KernelObject) : Option RootView :=
 /-- What the carried records read of one notification: its bound thread, its
 wait queue's head and its tail, as their scalar codes (the fields notification
 label coherence reads). -/
-abbrev NtfnRecordView := Nat × Nat × Nat
+abbrev NtfnRecordView := UInt64 × UInt64 × UInt64
 
 /-- A notification's record view. -/
 def _root_.SeLe4n.Model.Notification.recordView (n : Notification) : NtfnRecordView :=
@@ -92,7 +92,7 @@ def _root_.SeLe4n.Model.Notification.recordView (n : Notification) : NtfnRecordV
 /-- What the carried records read of one endpoint: its send queue's head and
 tail and its receive queue's head and tail, as their scalar codes (the queue
 ends the endpoint queue's link labels read). -/
-abbrev EndpointRecordView := Nat × Nat × Nat × Nat
+abbrev EndpointRecordView := UInt64 × UInt64 × UInt64 × UInt64
 
 /-- An endpoint's record view. -/
 def _root_.SeLe4n.Model.Endpoint.recordView (e : Endpoint) : EndpointRecordView :=
@@ -718,7 +718,7 @@ end RecordsCoreFrame
 /-- What a slot's record view holds of the notification queues: a TCB's two
 notification-queue links, a notification's record view; nothing of any other
 object.  With the core view it is the record view off the endpoint queues. -/
-def recordNtfnViewOf : Option KernelObject → Option ((Nat × Nat) ⊕ NtfnRecordView)
+def recordNtfnViewOf : Option KernelObject → Option ((UInt64 × UInt64) ⊕ NtfnRecordView)
   | some (.tcb t) => some (.inl (t.ntfnPrevCode, t.ntfnNextCode))
   | some (.notification n) => some (.inr n.recordView)
   | _ => none

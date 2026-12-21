@@ -372,7 +372,8 @@ theorem zombieHolds_iff (root : SeLe4n.ObjId) (rootSlot : SeLe4n.Slot) (st : Sys
       unfold SystemState.slotCapAt; rw [hO]; exact hs
 
 /-- `ObjId.ofNat` of an object's word is the object. -/
-@[simp] theorem objId_ofNat_val (x : SeLe4n.ObjId) : SeLe4n.ObjId.ofNat x.val = x := rfl
+@[simp] theorem objId_ofNat_val (x : SeLe4n.ObjId) : SeLe4n.ObjId.ofNat x.val = x :=
+  SeLe4n.ObjId.ofNat_val x
 
 /-- **A nonzero class, read**: the slot's capability is final and names an
 object standing in the store with a nonzero next-slot code; from `2` up, the
@@ -392,7 +393,8 @@ theorem zombieSlotClass_ne_zero {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
   refine ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1), ?_⟩
   have ht : slotRetireTarget st cnode slot =
       (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)).val + 1 := by
-    simp only [SeLe4n.ObjId.ofNat]; omega
+    have hle := slotRetireTarget_le st cnode slot
+    rw [SeLe4n.ObjId.val_ofNat (by omega)]; omega
   unfold zombieSlotClass at h ⊢
   simp only [hT, ↓reduceIte] at h ⊢
   cases hO : st.getObject? (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)) with

@@ -375,6 +375,7 @@ theorem revokeServiceByRecordedRegistration_of_admitted (st : SystemState) (epId
     have hC : ep.serviceRegistered = true := h
     simp only [hC]
     unfold revokeService
+    simp only [SeLe4n.ServiceId.objId_ofNat_toNat]
     exact if_pos h'
   · next hN =>
     split at h

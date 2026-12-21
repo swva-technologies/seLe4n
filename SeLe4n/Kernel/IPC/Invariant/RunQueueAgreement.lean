@@ -166,7 +166,7 @@ theorem storeObject_replyOver_runQueueStage {st st' : SystemState} {rid : SeLe4n
       (by rw [(SystemState.getReply?_eq_some_iff st rid r).mp hOld]; rfl) rfl)
 
 /-- Recording a Reply's stasher is nothing or one Reply stored over a Reply. -/
-theorem recordReplyStasher_runQueueStage (st : SystemState) (code : Nat)
+theorem recordReplyStasher_runQueueStage (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) : RunQueueStage st (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, hR, hS⟩
   · rw [h]; exact RunQueueStage.refl _

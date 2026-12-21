@@ -138,7 +138,7 @@ theorem getTcb?_isSome (h : answerGuardFrame c s' s) (p : SeLe4n.ThreadId)
     exact Option.isSome_iff_exists.mpr ⟨t', (SystemState.getTcb?_eq_some_iff _ _ _).mpr h'⟩
 
 /-- The stash test reads the same. -/
-theorem stasherTestAt (h : answerGuardFrame c s' s) (x : SeLe4n.ThreadId) (n : Nat) :
+theorem stasherTestAt (h : answerGuardFrame c s' s) (x : SeLe4n.ThreadId) (n : UInt64) :
     _root_.SeLe4n.Kernel.stasherTestAt s' x n = _root_.SeLe4n.Kernel.stasherTestAt s x n := by
   by_cases hc : x.toObjId = c.toObjId
   · rcases h.2.2 with e | ⟨t, t', ht, ht', e1, e2⟩
@@ -190,15 +190,15 @@ theorem receiveGuard_of_answerGuardFrame {c : SeLe4n.ThreadId} {s' s : SystemSta
           dsimp only at hs ⊢
           rw [replyStashedAt_eq_stasherTestAt] at hs ⊢
           revert hs
-          cases r.stasherCode with
-          | zero => exact id
-          | succ k => dsimp only; rw [h.stasherTestAt]; exact id
+          split
+          · exact id
+          · rw [h.stasherTestAt]; exact id
     · revert hRec
       cases rid? with
       | none => exact id
       | some rid =>
         simp only [SeLe4n.ReplyId.linkCode, replyRecordsInPlace]
-        by_cases h0 : rid.val = 0
+        by_cases h0 : rid.word = 0
         · simp only [h0, ↓reduceIte]; exact id
         · simp only [h0, ↓reduceIte, Bool.and_eq_true]
           rintro ⟨a, b⟩
@@ -225,7 +225,7 @@ theorem storeReplyRendezvous_receiveGuard (st : SystemState) (c tid : SeLe4n.Thr
     (hR : st.objects[tid.toObjId]? = some (.tcb rt)) (hA : receiveBlockAdmits rt = true)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hFree : rp.consumed.isFree = true) (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hRid : rid ≠ ⟨0⟩) :
     (storeReplyRendezvous st c tid rid msg).objects[epId]? = some (.endpoint ep) ∧
       (∃ rt1, (storeReplyRendezvous st c tid rid msg).objects[tid.toObjId]? = some (.tcb rt1) ∧
@@ -300,12 +300,12 @@ theorem storeReplyRendezvous_receiveGuard (st : SystemState) (c tid : SeLe4n.Thr
         rw [replyStashedAt_eq_stasherTestAt, Reply.consumed_stasherCode]
         rw [replyStashedAt_eq_stasherTestAt] at hStash
         revert hStash
-        cases rp.stasherCode with
-        | zero => intro _; rfl
-        | succ k =>
-          intro hStash
-          dsimp only at hStash ⊢
-          rcases hAt (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId with ⟨_, t, h, hc⟩ | ⟨_, h⟩ | h
+        generalize rp.stasherCode = k
+        by_cases hk0 : k = 0
+        · intro _; simp [hk0]
+        · intro hStash
+          simp only [hk0, ↓reduceIte] at hStash ⊢
+          rcases hAt (⟨k⟩ : SeLe4n.ThreadId).toObjId with ⟨_, t, h, hc⟩ | ⟨_, h⟩ | h
           · unfold stasherTestAt SystemState.getTcb?; rw [h]
             simp only [hc, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
@@ -313,10 +313,10 @@ theorem storeReplyRendezvous_receiveGuard (st : SystemState) (c tid : SeLe4n.Thr
           · rw [stasherTestAt_of_view h]; exact hStash
       simp only [SystemState.replyStashValid]
       rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr (by rw [hHold _ hRc]; exact hR1)]
-      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid,
-        decide_false, Bool.not_false, Bool.and_self]
-    · show replyRecordsInPlace _ rid.val = true
-      simp only [replyRecordsInPlace, SeLe4n.ReplyId.val_ne_zero hRid, ↓reduceIte,
+      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved,
+        beq_eq_false_iff_ne.mpr (SeLe4n.ReplyId.word_ne_zero hRid), Bool.not_false, Bool.and_self]
+    · show replyRecordsInPlace _ rid.word = true
+      simp only [replyRecordsInPlace, SeLe4n.ReplyId.word_ne_zero hRid, ↓reduceIte,
         Bool.and_eq_true] at hRec ⊢
       exact ⟨(hKF _).trans hRec.1, storeLeavesIndexAndTypes_of_frame
         (s' := S1.mapTcbInPlace c (holdMessage msg)) hV hRec.2⟩
@@ -383,7 +383,7 @@ theorem replyRecvAnsweringOnCore_blocks_inPlace
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hFree : rp.consumed.isFree = true) (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : answer = none →
       replyTransferInert st tid ct grant = true) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid c msg grant core st =
@@ -458,7 +458,7 @@ stasher record.  Every read is a code. -/
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
-        | .blockedOnReply _ (some server) => server.val == tid.val
+        | .blockedOnReply _ (some server) => server.word == tid.word
         | _ => false) &&
        SeLe4n.ReplyId.linkIs ct.replyObjectCode rid &&
        replyPopsInPlace st c ct.scBindingScCode tid rid
@@ -472,7 +472,7 @@ stasher record.  Every read is a code. -/
         | none => false)
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.val
+   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.word
    | none => false)
 
 theorem replyRecvDonatedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
@@ -486,7 +486,7 @@ theorem replyRecvDonatedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ enqueueAdmits rt = true ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.val = true := by
+      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.word = true := by
   unfold replyRecvDonatedBlocks at h
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
   obtain ⟨⟨⟨hC, hSRes⟩, hE⟩, hRp⟩ := h
@@ -550,7 +550,7 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
     (hR : st.objects[tid.toObjId]? = some (.tcb rt)) (hA : enqueueAdmits rt = true)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hRid : rid ≠ ⟨0⟩) :
     (popDonationSettledInPlace (storeReplyRendezvous st c tid rid msg) c tid scId home).objects[epId]? =
         some (.endpoint ep) ∧
@@ -617,7 +617,7 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
     unfold receiveBlockAdmits
     rw [← enqueueAdmits_popView t, e', enqueueAdmits_popView, hA]
     have hU : t.schedContextBinding = .unbound := by
-      unfold TCB.schedContextBinding SchedContextBinding.ofCodes; rw [hB0]
+      unfold TCB.schedContextBinding SchedContextBinding.ofCodes; rw [hB0, if_pos rfl]
     rw [hU]
     rfl
   · obtain ⟨t', h', e'⟩ := popAgreeAt_tcb (hComb _ hTc' hTr) hR
@@ -653,17 +653,16 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
       have hSt : P.replyStashedAt rid { rp.consumed with prev := none, next := none } = false := by
         rw [replyStashedAt_eq_stasherTestAt]
         rw [replyStashedAt_eq_stasherTestAt] at hStash
-        show (match rp.consumed.stasherCode with
-          | 0 => false
-          | k + 1 => stasherTestAt P (⟨k + 1⟩ : SeLe4n.ThreadId) rid.val) = false
+        show (if rp.consumed.stasherCode = 0 then false
+          else stasherTestAt P (⟨rp.consumed.stasherCode⟩ : SeLe4n.ThreadId) rid.word) = false
         rw [Reply.consumed_stasherCode]
         revert hStash
-        cases rp.stasherCode with
-        | zero => intro _; rfl
-        | succ k =>
-          intro hStash
-          dsimp only at hStash ⊢
-          by_cases hkc : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
+        generalize rp.stasherCode = k
+        by_cases hk0 : k = 0
+        · intro _; simp [hk0]
+        · intro hStash
+          simp only [hk0, ↓reduceIte] at hStash ⊢
+          by_cases hkc : (⟨k⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
           · unfold stasherTestAt SystemState.getTcb?
             rw [hkc, hPC]
             have e := congrArg TCB.ipcStateCode ecP
@@ -673,15 +672,15 @@ theorem popDonationSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.Threa
             have e2 : (holdMessage msg tc1).ipcStateCode = tc1.ipcStateCode := rfl
             simp only [e2, hc1, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
-          · by_cases hkr : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
+          · by_cases hkr : (⟨k⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
             · unfold stasherTestAt SystemState.getTcb?; rw [hkr, hPr']
             · rw [stasherTestAt_of_popAgree (hComb _ hkc hkr)]; exact hStash
       simp only [SystemState.replyStashValid]
       rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hPr']
-      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid,
-        decide_false, Bool.not_false, Bool.and_self]
-    · show replyRecordsInPlace _ rid.val = true
-      simp only [replyRecordsInPlace, SeLe4n.ReplyId.val_ne_zero hRid, ↓reduceIte,
+      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved,
+        beq_eq_false_iff_ne.mpr (SeLe4n.ReplyId.word_ne_zero hRid), Bool.not_false, Bool.and_self]
+    · show replyRecordsInPlace _ rid.word = true
+      simp only [replyRecordsInPlace, SeLe4n.ReplyId.word_ne_zero hRid, ↓reduceIte,
         Bool.and_eq_true] at hRec ⊢
       exact ⟨(hKP _).trans hRec.1, storeLeavesIndexAndTypes_of_frame hV hRec.2⟩
 
@@ -708,7 +707,7 @@ theorem replyRecvAnsweringOnCore_donated_inPlace
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : answer = none →
       replyTransferInert st tid ct grant = true) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid c msg grant core st =
@@ -808,7 +807,7 @@ stashed and in its slot for the stasher record.  Every read is a code. -/
   (match st.getTcb? c with
    | some ct =>
        (match ct.ipcState with
-        | .blockedOnReply _ (some server) => server.val == tid.val
+        | .blockedOnReply _ (some server) => server.word == tid.word
         | _ => false) &&
        SeLe4n.ReplyId.linkIs ct.replyObjectCode rid &&
        replyHeldPopsInPlace st c ct.scBindingScCode tid rid
@@ -823,7 +822,7 @@ stashed and in its slot for the stasher record.  Every read is a code. -/
         | none => false)
    | none => false) &&
   (match st.getReply? rid with
-   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.val
+   | some rp => !st.replyStashedAt rid rp && replyRecordsInPlace st rid.word
    | none => false)
 
 theorem replyRecvHeldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
@@ -838,7 +837,7 @@ theorem replyRecvHeldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
       (rt.scBindingOwnerCode = 0 ∨ rp.prev = none) ∧ enqueueAdmits rt = true ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.val = true := by
+      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.word = true := by
   unfold replyRecvHeldBlocks at h
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
   obtain ⟨⟨⟨hC, hSRes⟩, hE⟩, hRp⟩ := h
@@ -907,7 +906,7 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (hA : enqueueAdmits rt = true)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hRid : rid ≠ ⟨0⟩) :
     (keepDonatedSchedContextInPlace (storeReplyRendezvous st c tid rid msg) tid scId).objects[epId]? =
         some (.endpoint ep) ∧
@@ -1010,17 +1009,16 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
       have hSt : P.replyStashedAt rid { rp.consumed with prev := none, next := none } = false := by
         rw [replyStashedAt_eq_stasherTestAt]
         rw [replyStashedAt_eq_stasherTestAt] at hStash
-        show (match rp.consumed.stasherCode with
-          | 0 => false
-          | k + 1 => stasherTestAt P (⟨k + 1⟩ : SeLe4n.ThreadId) rid.val) = false
+        show (if rp.consumed.stasherCode = 0 then false
+          else stasherTestAt P (⟨rp.consumed.stasherCode⟩ : SeLe4n.ThreadId) rid.word) = false
         rw [Reply.consumed_stasherCode]
         revert hStash
-        cases rp.stasherCode with
-        | zero => intro _; rfl
-        | succ k =>
-          intro hStash
-          dsimp only at hStash ⊢
-          by_cases hkc : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
+        generalize rp.stasherCode = k
+        by_cases hk0 : k = 0
+        · intro _; simp [hk0]
+        · intro hStash
+          simp only [hk0, ↓reduceIte] at hStash ⊢
+          by_cases hkc : (⟨k⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
           · unfold stasherTestAt SystemState.getTcb?
             rw [hkc, hPC]
             have e := congrArg TCB.ipcStateCode ecP
@@ -1030,15 +1028,15 @@ theorem keepHeldPop_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
             have e2 : (holdMessage msg tc1).ipcStateCode = tc1.ipcStateCode := rfl
             simp only [e2, hc1, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
-          · by_cases hkr : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
+          · by_cases hkr : (⟨k⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
             · unfold stasherTestAt SystemState.getTcb?; rw [hkr, hPr']
             · rw [stasherTestAt_of_popAgree (hComb _ hkc hkr)]; exact hStash
       simp only [SystemState.replyStashValid]
       rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hPr']
-      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid,
-        decide_false, Bool.not_false, Bool.and_self]
-    · show replyRecordsInPlace _ rid.val = true
-      simp only [replyRecordsInPlace, SeLe4n.ReplyId.val_ne_zero hRid, ↓reduceIte,
+      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved,
+        beq_eq_false_iff_ne.mpr (SeLe4n.ReplyId.word_ne_zero hRid), Bool.not_false, Bool.and_self]
+    · show replyRecordsInPlace _ rid.word = true
+      simp only [replyRecordsInPlace, SeLe4n.ReplyId.word_ne_zero hRid, ↓reduceIte,
         Bool.and_eq_true] at hRec ⊢
       exact ⟨(hKP _).trans hRec.1, storeLeavesIndexAndTypes_of_frame hV hRec.2⟩
 
@@ -1060,7 +1058,7 @@ theorem replyRecvAnsweringOnCore_held_inPlace
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : answer = none →
       replyTransferInert st tid ct grant = true) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid c msg grant core st =
@@ -1177,7 +1175,7 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
     (hR : st.objects[tid.toObjId]? = some (.tcb rt)) (hA : receiveBlockAdmits rt = true)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hRid : rid ≠ ⟨0⟩) :
     (SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace
         (storeReplyLeg st c rid msg) c scId) home scId).objects[epId]? = some (.endpoint ep) ∧
@@ -1271,17 +1269,16 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
       have hSt : P.replyStashedAt rid { rp.consumed with prev := none, next := none } = false := by
         rw [replyStashedAt_eq_stasherTestAt]
         rw [replyStashedAt_eq_stasherTestAt] at hStash
-        show (match rp.consumed.stasherCode with
-          | 0 => false
-          | k + 1 => stasherTestAt P (⟨k + 1⟩ : SeLe4n.ThreadId) rid.val) = false
+        show (if rp.consumed.stasherCode = 0 then false
+          else stasherTestAt P (⟨rp.consumed.stasherCode⟩ : SeLe4n.ThreadId) rid.word) = false
         rw [Reply.consumed_stasherCode]
         revert hStash
-        cases rp.stasherCode with
-        | zero => intro _; rfl
-        | succ k =>
-          intro hStash
-          dsimp only at hStash ⊢
-          by_cases hkc : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
+        generalize rp.stasherCode = k
+        by_cases hk0 : k = 0
+        · intro _; simp [hk0]
+        · intro hStash
+          simp only [hk0, ↓reduceIte] at hStash ⊢
+          by_cases hkc : (⟨k⟩ : SeLe4n.ThreadId).toObjId = c.toObjId
           · unfold stasherTestAt SystemState.getTcb?
             rw [hkc, hPC]
             have e := congrArg TCB.ipcStateCode ecP
@@ -1291,15 +1288,15 @@ theorem popUnheldSettled_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadI
             have e2 : (holdMessage msg tc1).ipcStateCode = tc1.ipcStateCode := rfl
             simp only [e2, hc1, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
-          · by_cases hkr : (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
+          · by_cases hkr : (⟨k⟩ : SeLe4n.ThreadId).toObjId = rid.toObjId
             · unfold stasherTestAt SystemState.getTcb?; rw [hkr, hPr']
             · rw [stasherTestAt_of_popAgree (hComb _ hkc hkr)]; exact hStash
       simp only [SystemState.replyStashValid]
       rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr hPr']
-      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid,
-        decide_false, Bool.not_false, Bool.and_self]
-    · show replyRecordsInPlace _ rid.val = true
-      simp only [replyRecordsInPlace, SeLe4n.ReplyId.val_ne_zero hRid, ↓reduceIte,
+      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved,
+        beq_eq_false_iff_ne.mpr (SeLe4n.ReplyId.word_ne_zero hRid), Bool.not_false, Bool.and_self]
+    · show replyRecordsInPlace _ rid.word = true
+      simp only [replyRecordsInPlace, SeLe4n.ReplyId.word_ne_zero hRid, ↓reduceIte,
         Bool.and_eq_true] at hRec ⊢
       exact ⟨(hKP _).trans hRec.1, storeLeavesIndexAndTypes_of_frame hV hRec.2⟩
 
@@ -1326,7 +1323,7 @@ theorem replyRecvAnsweringOnCore_unheld_inPlace
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : answer = none →
       replyTransferInert st tid ct grant = true) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid c msg grant core st =
@@ -1451,7 +1448,7 @@ theorem storeReplyLeg_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
     (hR : st.objects[tid.toObjId]? = some (.tcb rt)) (hA : receiveBlockAdmits rt = true)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hFree : rp.consumed.isFree = true) (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hRid : rid ≠ ⟨0⟩) :
     (storeReplyLeg st c rid msg).objects[epId]? = some (.endpoint ep) ∧
       (∃ rt1, (storeReplyLeg st c rid msg).objects[tid.toObjId]? = some (.tcb rt1) ∧
@@ -1524,12 +1521,12 @@ theorem storeReplyLeg_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
         rw [replyStashedAt_eq_stasherTestAt, Reply.consumed_stasherCode]
         rw [replyStashedAt_eq_stasherTestAt] at hStash
         revert hStash
-        cases rp.stasherCode with
-        | zero => intro _; rfl
-        | succ k =>
-          intro hStash
-          dsimp only at hStash ⊢
-          rcases hAt (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId with ⟨_, t, h, hc⟩ | ⟨_, h⟩ | h
+        generalize rp.stasherCode = k
+        by_cases hk0 : k = 0
+        · intro _; simp [hk0]
+        · intro hStash
+          simp only [hk0, ↓reduceIte] at hStash ⊢
+          rcases hAt (⟨k⟩ : SeLe4n.ThreadId).toObjId with ⟨_, t, h, hc⟩ | ⟨_, h⟩ | h
           · unfold stasherTestAt SystemState.getTcb?; rw [h]
             simp only [hc, receiverReady, TCB.setIpcState_ipcStateCode]
             rfl
@@ -1537,10 +1534,10 @@ theorem storeReplyLeg_receiveGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
           · rw [stasherTestAt_of_view h]; exact hStash
       simp only [SystemState.replyStashValid]
       rw [(SystemState.getReply?_eq_some_iff _ _ _).mpr (by rw [hHold _ hRc]; exact hR1)]
-      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid,
-        decide_false, Bool.not_false, Bool.and_self]
-    · show replyRecordsInPlace _ rid.val = true
-      simp only [replyRecordsInPlace, SeLe4n.ReplyId.val_ne_zero hRid, ↓reduceIte,
+      simp only [hSt, hFree, SeLe4n.ReplyId.isReserved,
+        beq_eq_false_iff_ne.mpr (SeLe4n.ReplyId.word_ne_zero hRid), Bool.not_false, Bool.and_self]
+    · show replyRecordsInPlace _ rid.word = true
+      simp only [replyRecordsInPlace, SeLe4n.ReplyId.word_ne_zero hRid, ↓reduceIte,
         Bool.and_eq_true] at hRec ⊢
       exact ⟨(hKF _).trans hRec.1, storeLeavesIndexAndTypes_of_frame
         (s' := S1.mapTcbInPlace c (holdMessage msg)) hV hRec.2⟩
@@ -1570,7 +1567,7 @@ theorem replyRecvAnsweringOnCore_unlinked_inPlace
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : answer = none →
       replyTransferInert st tid ct grant = true) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid c msg grant core st =
@@ -1784,9 +1781,10 @@ theorem replyRecvPopAdmits_of_heldPops {st : SystemState} {c server : SeLe4n.Thr
     rw [donationRecipientAcceptable_eq_of_some st c ct
       (by unfold lookupTcb; rw [if_neg (by simp [hCRes]), hT])]
     unfold TCB.schedContextBinding SchedContextBinding.ofCodes
-    cases h0 : ct.scBindingScCode with
-    | zero => exact absurd h0 hCB
-    | succ k => cases ct.scBindingOwnerCode <;> rfl
+    rw [if_neg hCB]
+    by_cases ho : ct.scBindingOwnerCode = 0
+    · rw [if_pos ho]; rfl
+    · rw [if_neg ho]; rfl
   have hNot : keptPopOuterIsNot st server scId c = true := by
     unfold keptPopOuterIsNot
     rw [hRes]
@@ -1839,7 +1837,7 @@ theorem replyRecvPopAdmits_of_unheldPops {st : SystemState} {c : SeLe4n.ThreadId
     | none => rw [h0] at hScM; cases hScM
     | some h =>
       rw [h0] at hScM
-      have : h.val = rid.val := by simpa using hScM
+      have : h.word = rid.word := by simpa using hScM
       cases h; cases rid; simp_all
   have hHC : replyFrameHeadContext? st rid = some s := by
     unfold replyFrameHeadContext?; rw [hR]; simp [hN, hSc, hSR]
@@ -1914,25 +1912,25 @@ back the context it ran on. -/
 on its bound notification, its block on the endpoint, its removal from its
 core. -/
 @[inline] def blocked (Y : SystemState) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (epId : SeLe4n.ObjId) (tailCode : Nat) (core : CoreId) : SystemState :=
+    (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
   removeRunnableOnCore (storeReceiveBlock (receiveReturnSchedContext true Y tid) epId tid tailCode
     (SeLe4n.ReplyId.linkCode (some rid))) tid core
 
 /-- The receive leg's tail: the block, the arm's deschedule, the priority walk. -/
 @[inline] def tail (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat) (core : CoreId) : SystemState :=
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
   (PriorityInheritance.propagatePipChainCrossCore (arm.desched (blocked Y tid rid epId tailCode core)
     tid) tid core).1
 
 /-- The tail as it is compiled: the context return read off the server's code. -/
 @[inline] def tailFast (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat) (core : CoreId) : SystemState :=
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
   (PriorityInheritance.propagatePipChainCrossCore (arm.desched (removeRunnableOnCore
-    (storeReceiveBlock (receiveReturnSchedContextFast true Y tid.val) epId tid tailCode
-      rid.val) tid core) tid) tid core).1
+    (storeReceiveBlock (receiveReturnSchedContextFast true Y tid.word) epId tid tailCode
+      rid.word) tid core) tid) tid core).1
 
 theorem tailFast_eq (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat) (core : CoreId) :
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) :
     arm.tailFast Y tid rid epId tailCode core = arm.tail Y tid rid epId tailCode core := by
   unfold tailFast tail blocked
   rw [receiveReturnSchedContextFast_eq]
@@ -1941,7 +1939,7 @@ theorem tailFast_eq (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadI
 /-- **The blocking reply-receive's writes, the caller holding no message**: the
 reply leg, the pop and the tail, in place. -/
 @[inline] def ready (arm : ReplyRecvArm) (st : SystemState) (c tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (home : CoreId) (epId : SeLe4n.ObjId) (tailCode : Nat) (core : CoreId) : SystemState :=
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (home : CoreId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
   arm.tailFast (arm.pop (arm.legReady st c tid rid) c tid scId home) tid rid epId tailCode core
 
 /-! ### What the arm's writes keep -/
@@ -1966,7 +1964,7 @@ theorem ipcBufferReadsAgree_legReady (arm : ReplyRecvArm) (st : SystemState)
 theorem pop_msg (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} {home : CoreId} (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (X : SystemState) (c tid : SeLe4n.ThreadId) :
+    (π : UInt64 → UInt64) (X : SystemState) (c tid : SeLe4n.ThreadId) :
     arm.pop (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c tid scId home =
       (arm.pop X c tid scId home).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   cases arm with
@@ -1994,7 +1992,7 @@ theorem ipcBufferReadsAgree_pop (arm : ReplyRecvArm)
 
 theorem desched_msg (arm : ReplyRecvArm) (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (X : SystemState) (tid : SeLe4n.ThreadId) :
+    (π : UInt64 → UInt64) (X : SystemState) (tid : SeLe4n.ThreadId) :
     arm.desched (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid =
       (arm.desched X tid).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   cases arm <;> first | rfl | exact descheduleAtPlacement_msg _ _ _ _ _ _
@@ -2010,7 +2008,7 @@ theorem ipcBufferReadsAgree_desched (arm : ReplyRecvArm) (X : SystemState)
 
 /-- **The block commutes with the caller's held message.** -/
 theorem blocked_msg (r : SeLe4n.ThreadId) (msg : IpcMessage) (Y : SystemState)
-    (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat)
+    (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (core : CoreId) (hR : r ≠ tid) :
     blocked (Y.mapTcbInPlace r (holdMessage msg)) tid rid epId tailCode core =
       (blocked Y tid rid epId tailCode core).mapTcbInPlace r (holdMessage msg) := by
@@ -2021,7 +2019,7 @@ theorem blocked_msg (r : SeLe4n.ThreadId) (msg : IpcMessage) (Y : SystemState)
 /-- **The tail commutes with the caller's held message.** -/
 theorem tail_msg (arm : ReplyRecvArm) (r : SeLe4n.ThreadId) (msg : IpcMessage)
     (Y : SystemState) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (epId : SeLe4n.ObjId) (tailCode : Nat) (core : CoreId)
+    (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId)
     (hR : r ≠ tid) :
     arm.tail (Y.mapTcbInPlace r (holdMessage msg)) tid rid epId tailCode core =
       (arm.tail Y tid rid epId tailCode core).mapTcbInPlace r (holdMessage msg) := by
@@ -2031,7 +2029,7 @@ theorem tail_msg (arm : ReplyRecvArm) (r : SeLe4n.ThreadId) (msg : IpcMessage)
     desched_msg, propagatePipChainCrossCore_msg _ _ _ _ _ _ _]
 
 theorem ipcBufferReadsAgree_tail (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat) (core : CoreId) :
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) :
     ipcBufferReadsAgree (arm.tail Y tid rid epId tailCode core) Y := by
   exact (ipcBufferReadsAgree_propagatePipChainCrossCore _ tid core
       ).trans
@@ -2126,7 +2124,7 @@ theorem replyRecvAnsweringOnCore_arm_inPlace (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : answer = none → replyTransferInert st tid ct grant = true) :
     endpointReplyRecvAnsweringOnCore answer epId tid rid c msg grant core st =
       .ok ({ results := #[] }, replyRecvStageLast answer
@@ -2183,7 +2181,7 @@ written into the caller's saved registers.  The message is built only where the
 caller is, unexpectedly, not ready. -/
 @[noinline] def performReplyRecvArmDelivered (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) (core : CoreId) : SystemState :=
   let X := arm.ready st c tid rid scId home epId tailCode core
@@ -2195,7 +2193,7 @@ reply leg, pop and tail. -/
 theorem ReplyRecvArm.tail_pop_leg (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} {home : CoreId} (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (epId : SeLe4n.ObjId)
-    (tailCode : Nat) (core : CoreId) (hNe : tid ≠ c) :
+    (tailCode : UInt64) (core : CoreId) (hNe : tid ≠ c) :
     arm.tail (arm.pop (arm.leg st c tid rid msg) c tid scId home) tid rid epId tailCode core =
       (arm.ready st c tid rid scId home epId tailCode core).mapTcbInPlace c (holdMessage msg) := by
   rw [arm.leg_eq_hold st c tid rid msg, arm.pop_msg (scId := scId) (home := home) c id (fun _ => some msg) id _ c tid,
@@ -2208,7 +2206,7 @@ theorem ReplyRecvArm.tail_pop_leg (arm : ReplyRecvArm)
 theorem ReplyRecvArm.ready_blocked (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} {home : CoreId} (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (epId : SeLe4n.ObjId)
-    (tailCode : Nat) (core : CoreId) (hNe : tid ≠ c) {x : TCB}
+    (tailCode : UInt64) (core : CoreId) (hNe : tid ≠ c) {x : TCB}
     (hX : (ReplyRecvArm.blocked (arm.pop (arm.leg st c tid rid msg) c tid scId home) tid rid epId tailCode
       core).getTcb? tid = some x) :
     ∃ x', (arm.ready st c tid rid scId home epId tailCode core).getTcb? tid = some x' ∧
@@ -2241,7 +2239,7 @@ theorem replyRecvOnCore_arm_delivered (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : replyTransferInert st tid ct grant = true) :
     (match endpointReplyRecvOnCore epId tid rid c msg grant core st with
       | .ok (summary, st') =>
@@ -2274,7 +2272,7 @@ leaves, staging the caller holding the long message read in `Z` and then the
 server is the long frame on the arm's tail, its overflow words read in that
 state, which reads every buffer as `Z` does (`hW`). -/
 theorem ReplyRecvArm.tail_stagedLong (arm : ReplyRecvArm) (Y Z : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge)
     (capInfo : Nat) (hNe : tid ≠ c) (hLen : 5 ≤ len)
     (hW : ipcWordReadsAgree (arm.tail Y tid rid epId tailCode core) Z)
@@ -2306,7 +2304,7 @@ theorem ReplyRecvArm.tail_stagedLong (arm : ReplyRecvArm) (Y Z : SystemState)
 delivered over every arm**: the arm's writes in place, then the long frame. -/
 @[noinline] def performReplyRecvArmDeliveredLong (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) (core : CoreId) :
     SystemState :=
   deliverLongReplyRecvCapsFrame 0 (arm.ready st c tid rid scId home epId tailCode core) c rf len tid badge
@@ -2329,7 +2327,7 @@ theorem replyRecvOnCore_arm_deliveredLong (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : replyTransferInert st tid ct grant = true) :
     (match endpointReplyRecvOnCore epId tid rid c
         { registers := longReplyRecvRegs rf st tid len, badge := badge } grant core st with
@@ -2382,7 +2380,7 @@ reply's writes with no message, the arm's pop, then the fault answer
 `doReplyTransfer` (`handleFaultReply`) before `handleRecv` (WS-SX SX32). -/
 @[noinline] def performReplyRecvArmFaultAnswer (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (core : CoreId) (kind label : Nat) (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat) :
     SystemState :=
@@ -2394,7 +2392,7 @@ reply's writes with no message, the arm's pop, then the fault answer
 leaves, as the arm's guard reads it, stays blocked through the arm's
 deschedule and the priority walk. -/
 theorem ReplyRecvArm.tail_blocked (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat) (core : CoreId)
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId)
     {x : TCB}
     (hX : (ReplyRecvArm.blocked Y tid rid epId tailCode core).getTcb? tid = some x) :
     ∃ x', (arm.tail Y tid rid epId tailCode core).getTcb? tid = some x' ∧ x'.ipcState = x.ipcState := by
@@ -2421,7 +2419,7 @@ theorem replyRecvTransferOnCore_arm_fault_inPlace (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true) :
+    (hRec : replyRecordsInPlace st rid.word = true) :
     replyRecvTransferOnCore epId tid rid c label
         { registers := Architecture.regMessageBody layout rf len, badge := badge }
         grant core st =
@@ -2490,7 +2488,7 @@ replier's buffer (`performFaultAnswerLong`) on the state the answer runs on,
 before the receive's tail. -/
 @[noinline] def performReplyRecvArmFaultAnswerLong (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (core : CoreId) (kind label : Nat) (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (rf : SeLe4n.RegisterFile) (len : Nat) : SystemState :=
   arm.tailFast (performFaultAnswerLong (arm.pop (arm.faultLeg st c tid rid) c tid scId home) c kind
@@ -2512,7 +2510,7 @@ theorem replyRecvTransferOnCore_arm_fault_inPlaceLong (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true) :
+    (hRec : replyRecordsInPlace st rid.word = true) :
     replyRecvTransferOnCore epId tid rid c label
         { registers := longReplyRecvRegs rf st tid len, badge := badge } grant core st =
       .ok ({ results := #[] }, performReplyRecvArmFaultAnswerLong arm scId home st c tid rid epId
@@ -2707,7 +2705,7 @@ theorem ReplyRecvArm.receiveGuard (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hRid : rid ≠ ⟨0⟩) :
     (arm.pop (arm.leg st c tid rid msg) c tid scId home).objects[epId]? = some (.endpoint ep) ∧
       (∃ rt1, (arm.pop (arm.leg st c tid rid msg) c tid scId home).objects[tid.toObjId]? =
@@ -2831,7 +2829,7 @@ the arm's tail, then the caller's frame with the transfer's report.  The held
 arm's capability answer is in place here for the first time. -/
 @[noinline] def performReplyRecvArmCapsDelivered (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) (core : CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
@@ -2865,7 +2863,7 @@ theorem replyRecvOnCore_arm_capsDelivered (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hReq : replyCapRequest st tid true = frameCapRequestOf st stcb count) :
     (match endpointReplyRecvOnCore epId tid rid c
         { registers := Architecture.regMessageBody layout rf len, badge := badge } true core st with
@@ -2929,7 +2927,7 @@ theorem replyRecvOnCore_arm_capsDelivered (arm : ReplyRecvArm)
 over every arm**: as `performReplyRecvArmCapsDelivered`, with the long frame. -/
 @[noinline] def performReplyRecvArmCapsDeliveredLong (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : Nat)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) (core : CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
     (rv : Option Capability) (rb : SeLe4n.VAddr) (rroot : Option Capability) : SystemState :=
@@ -2960,7 +2958,7 @@ theorem replyRecvOnCore_arm_capsDeliveredLong (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hReq : replyCapRequest st tid true = frameCapRequestOf st stcb count) :
     (match endpointReplyRecvOnCore epId tid rid c
         { registers := longReplyRecvRegs rf st tid len, badge := badge } true core st with
@@ -3041,7 +3039,7 @@ theorem replyRecvOnCore_arm_deliveredRegs (arm : ReplyRecvArm)
     (hEnq : enqueuesInPlace st epId tid ep.receiveQ.tail = true)
     (hRp : st.objects[rid.toObjId]? = some (.reply rp))
     (hStash : st.replyStashedAt rid rp = false)
-    (hRec : replyRecordsInPlace st rid.val = true)
+    (hRec : replyRecordsInPlace st rid.word = true)
     (hInert : replyTransferInert st tid ct grant = true) :
     (match endpointReplyRecvOnCore epId tid rid c
         { registers := Architecture.regMessageBody layout rf len, badge := badge } grant core st with

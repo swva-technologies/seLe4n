@@ -1776,7 +1776,7 @@ when both the word it writes and the word it replaces name a hidden context
 (D34: the projection shows a binding word exactly where its context is seen). -/
 theorem storeObject_tcbBindingWords_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) {st st' : SystemState}
-    {tid : SeLe4n.ThreadId} {t : TCB} {c o : Nat}
+    {tid : SeLe4n.ThreadId} {t : TCB} {c o : UInt64}
     (hPrev : st.objects[tid.toObjId]? = some (.tcb t))
     (hHidden : objectObservable ctx observer tid.toObjId = false ∨
       (scWordShown ctx observer c = false ∧ scWordShown ctx observer t.scBindingScCode = false))
@@ -1813,7 +1813,7 @@ private theorem returnDonatedSchedContext_tcb_backward
 /-- A lent binding's context word names its context. -/
 theorem TCB.scBindingScCode_of_donated {t : TCB} {s : SeLe4n.SchedContextId}
     {o : SeLe4n.ThreadId} (h : t.schedContextBinding = .donated s o) :
-    t.scBindingScCode = s.val := by
+    t.scBindingScCode = s.word := by
   have e := congrArg SeLe4n.Kernel.SchedContextBinding.scCode h
   unfold TCB.schedContextBinding at e
   rwa [SeLe4n.Kernel.SchedContextBinding.scCode_ofCodes] at e
@@ -1886,7 +1886,7 @@ theorem returnDonatedSchedContext_preserves_projection
         (SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId newOwner?)) = false := by
     intro hH
     have e : SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId newOwner?) =
-        scId.val := by cases newOwner? <;> rfl
+        scId.word := by cases newOwner? <;> rfl
     rw [e]; exact scWordShown_val_of_hidden hH
   have hP1 : projectState ctx observer s1 = projectState ctx observer st := by
     rcases hReturned with hS | ⟨hOT, -, hST⟩
@@ -1897,12 +1897,12 @@ theorem returnDonatedSchedContext_preserves_projection
           (by
             have hR := returnDonatedSchedContext_ok_recipient_not_reserved st st' serverTid scId
               originalOwner newOwner? hReturn
-            have hNz : originalOwner.val ≠ 0 := fun e => hR (by simp [SeLe4n.ThreadId.isReserved, e])
-            show threadWordShown ctx observer originalOwner.val = false
-            rw [threadWordShown_val _ _ _ hNz]; exact hOT) ?_) hObjInv hS1
+            have hNz : originalOwner.word ≠ 0 := fun e => hR (by simp [SeLe4n.ThreadId.isReserved, e])
+            show threadWordShown ctx observer originalOwner.word = false
+            rw [threadWordShown_word _ _ _ hNz]; exact hOT) ?_) hObjInv hS1
       have hL := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hBound
       simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hL
-      rw [hL.2, threadWordShown_val _ _ _ (hL.2 ▸ hL.1)]; simp [hST]
+      rw [hL.2, threadWordShown_word _ _ _ (hL.2 ▸ hL.1)]; simp [hST]
   have hP2 := storeDonationHeadPop_preserves_projection ctx observer hC1 hInv1 hClear
   have hClientSt : st.objects[originalOwner.toObjId]? = some (.tcb clientTcb) := by
     have hk := storeDonationHeadPop_tcb_backward hInv1 hClear _ clientTcb
@@ -1986,9 +1986,9 @@ theorem keepDonatedSchedContext_preserves_projection
       · refine .inr ⟨?_, ?_⟩
         · generalize heldPopOwner? ht.schedContextBinding newOwner? = n
           have e : SeLe4n.Kernel.SchedContextBinding.scCode (donationReturnBinding scId n) =
-              scId.val := by cases n <;> rfl
+              scId.word := by cases n <;> rfl
           rw [e]; exact scWordShown_val_of_hidden hS
-        · have hScC : ht.scBindingScCode = scId.val :=
+        · have hScC : ht.scBindingScCode = scId.word :=
             ((SeLe4n.SchedContextId.linkIs_iff _ _).mp
               ((SeLe4n.Kernel.SchedContextBinding.scId?_ofCodes_eq_some_iff _ _ _).mp hHeld)).1
           rw [hScC]; exact scWordShown_val_of_hidden hS) hInv2 hS3
@@ -5081,9 +5081,10 @@ theorem revokeService_preserves_projection
     (hStep : SeLe4n.Kernel.revokeService sid st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨ep, hEp, hC, rfl⟩ := SeLe4n.Kernel.revokeService_ok hStep
+  have hR := st.serviceRegistry_of_endpoint hEp hC
+  rw [SeLe4n.ServiceId.ofNat_objId_toNat] at hR
   exact objects_insert_preserves_projection_high ctx observer st _ _
-    (serviceObservable_false_endpoint rfl (hHigh _ (st.serviceRegistry_of_endpoint hEp hC)))
-    hObjInv
+    (serviceObservable_false_endpoint rfl (hHigh _ hR)) hObjInv
 
 /-- The registration an endpoint records names that endpoint. -/
 theorem recordedRegistration_names_endpoint {st : SystemState} {epId : SeLe4n.ObjId}

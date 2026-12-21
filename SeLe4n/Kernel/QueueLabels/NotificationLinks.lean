@@ -91,7 +91,7 @@ theorem tcb_entry {oid : SeLe4n.ObjId} {y : TCB}
 
 /-- **A thread's links rewritten**, its IPC state kept, each new neighbour of
 its label. -/
-theorem linksWrite {st : SystemState} {oid : SeLe4n.ObjId} {x : TCB} {p n : Nat}
+theorem linksWrite {st : SystemState} {oid : SeLe4n.ObjId} {x : TCB} {p n : UInt64}
     (H : notificationLabelsAgree ctx st) (hO : st.objects[oid]? = some (.tcb x))
     (hP : ∀ u, SeLe4n.ThreadId.ofLinkCode p = some u →
       ctx.threadLabelOf u = ctx.threadLabelOf (SeLe4n.ThreadId.ofObjId oid))
@@ -175,7 +175,7 @@ theorem detachNtfnHead (st : SystemState) (h : SeLe4n.ThreadId) (next : Option S
     (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv) (clearNtfnLinks st h hInv ctx H)
     (fun _ _ hp => by cases hp)
 
-theorem detachNtfnHeadCode (st : SystemState) (h : SeLe4n.ThreadId) (c : Nat)
+theorem detachNtfnHeadCode (st : SystemState) (h : SeLe4n.ThreadId) (c : UInt64)
     (hInv : st.objects.invExt) :
     NtfnLabelsKept st (_root_.SeLe4n.Kernel.detachNtfnHeadCode st h c) := by
   have := detachNtfnHead st h (SeLe4n.ThreadId.ofLinkCode c) hInv

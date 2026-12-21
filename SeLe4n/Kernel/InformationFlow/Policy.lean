@@ -657,9 +657,9 @@ def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy := { maskTail := 
 
 /-- `f` for each endpoint below `n`, and `f ⟨n⟩` for every endpoint from `n` on. -/
 def ofFn (n : Nat) (f : SeLe4n.ObjId → Option DomainFlowPolicy) : EndpointFlowPolicy :=
-  { maskLo := ⟨(Array.range n).map (fun i => (maskOf (f ⟨i⟩)).toUInt8)⟩
-    maskHi := ⟨(Array.range n).map (fun i => ((maskOf (f ⟨i⟩)) >>> 8).toUInt8)⟩
-    maskTail := maskOf (f ⟨n⟩) }
+  { maskLo := ⟨(Array.range n).map (fun i => (maskOf (f (SeLe4n.ObjId.ofNat i))).toUInt8)⟩
+    maskHi := ⟨(Array.range n).map (fun i => ((maskOf (f (SeLe4n.ObjId.ofNat i))) >>> 8).toUInt8)⟩
+    maskTail := maskOf (f (SeLe4n.ObjId.ofNat n)) }
 
 @[simp] theorem maskAt_noOverride (oid : SeLe4n.ObjId) : noOverride.maskAt oid = 0xFFFF := by
   have hs : noOverride.maskLo.size = 0 := rfl
@@ -909,7 +909,8 @@ theorem separationWitnessAdmissible_iff (tid : SeLe4n.ThreadId) :
           idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores ≤ tid.toNat) := by
   simp only [separationWitnessAdmissible, isIdleThreadId, SeLe4n.ThreadId.isReserved,
     SeLe4n.ThreadId.toNat, Bool.and_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff,
-    decide_eq_false_iff_not, Nat.not_le, Nat.not_lt, ne_eq]
+    decide_eq_false_iff_not, Nat.not_le, Nat.not_lt, ne_eq, beq_eq_false_iff_ne,
+    SeLe4n.ThreadId.val_eq_zero_iff]
 
 /-- WS-RR RR5.4: an admissible witness is not the reserved sentinel. -/
 theorem separationWitnessAdmissible_not_reserved (tid : SeLe4n.ThreadId)
@@ -1056,7 +1057,7 @@ theorem testLabelingContext_separates_no_real_threads
     (tid₁ tid₂ : SeLe4n.ThreadId)
     (h₁ : tid₁.isReserved = false) (h₂ : tid₂.isReserved = false) :
     testLabelingContext.threadLabelOf tid₁ = testLabelingContext.threadLabelOf tid₂ := by
-  simp only [SeLe4n.ThreadId.isReserved, decide_eq_false_iff_not] at h₁ h₂
+  simp only [SeLe4n.ThreadId.isReserved] at h₁ h₂
   rw [testLabelingContext_threadLabelOf, testLabelingContext_threadLabelOf]
   simp only [SeLe4n.ThreadId.toNat]
   rw [if_neg (by simpa using h₁), if_neg (by simpa using h₂)]
@@ -1224,7 +1225,7 @@ structure DeploymentLabeling where
   /-- The endpoint labeling as data, the table the context reads. -/
   endpointMap : LabelMap
   /-- The table is the endpoint labeling. -/
-  hEndpointMap : ∀ k, endpointMap.apply k = endpointLabelOf ⟨k⟩
+  hEndpointMap : ∀ oid : SeLe4n.ObjId, endpointMap.apply oid.toNat = endpointLabelOf oid
 
 /-- WS-RR RR5.1: build the deployment's `LabelingContext` from its
     `DeploymentLabeling`.
@@ -1402,11 +1403,19 @@ theorem isInsecureDefaultContext_deploymentLabelingContext (d : DeploymentLabeli
     reserved sentinel and index `1` is the first thread that can run, so a
     boundary of `2` or more guarantees the partition has a *real* thread on each
     side and the separation witness is always available.  A caller asking for
-    `0` or `1` gets `2`. -/
-def separationBoundary (upperDomainBase : Nat) : Nat := max 2 upperDomainBase
+    `0` or `1` gets `2`.  Thread ids are 64-bit words, so the boundary is also
+    clamped to at most `2^63`: a larger one would put the upper witness past the
+    last id. -/
+def separationBoundary (upperDomainBase : Nat) : Nat := max 2 (min upperDomainBase (2 ^ 63))
 
 theorem two_le_separationBoundary (upperDomainBase : Nat) :
-    2 ≤ separationBoundary upperDomainBase := Nat.le_max_left 2 upperDomainBase
+    2 ≤ separationBoundary upperDomainBase := Nat.le_max_left _ _
+
+/-- The boundary stays inside the thread-id word range, so every witness index
+    built from it names a real thread id. -/
+theorem separationBoundary_le (upperDomainBase : Nat) :
+    separationBoundary upperDomainBase ≤ 2 ^ 63 := by
+  simp only [separationBoundary]; omega
 
 /-- WS-RR RR5.1: the index of the upper-domain witness — the boundary itself,
     lifted past the kernel's reserved ids (the idle threads and, above them,
@@ -1427,11 +1436,19 @@ theorem separationBoundary_le_upperWitnessIndex (upperDomainBase : Nat) :
     separationBoundary upperDomainBase ≤ upperWitnessIndex upperDomainBase :=
   Nat.le_max_left _ _
 
+/-- The upper witness index is a thread-id word. -/
+theorem upperWitnessIndex_lt (upperDomainBase : Nat) :
+    upperWitnessIndex upperDomainBase < 2 ^ 64 := by
+  have := separationBoundary_le upperDomainBase
+  simp only [upperWitnessIndex, irqNodeIdBase, SeLe4n.InterruptLineSet.capacity]
+  omega
+
 /-- WS-RR RR5.1: the upper witness is admissible for every boundary. -/
 theorem separationWitnessAdmissible_upperWitnessIndex (upperDomainBase : Nat) :
-    separationWitnessAdmissible ⟨upperWitnessIndex upperDomainBase⟩ = true := by
-  rw [separationWitnessAdmissible_iff]
-  simp only [SeLe4n.ThreadId.toNat, upperWitnessIndex, separationBoundary, idleThreadIdBase,
+    separationWitnessAdmissible (SeLe4n.ThreadId.ofNat (upperWitnessIndex upperDomainBase)) = true := by
+  rw [separationWitnessAdmissible_iff, SeLe4n.ThreadId.toNat,
+    SeLe4n.ThreadId.val_ofNat (upperWitnessIndex_lt upperDomainBase)]
+  simp only [upperWitnessIndex, separationBoundary, idleThreadIdBase,
     SeLe4n.Kernel.Concurrency.numCores, irqNodeIdBase, SeLe4n.InterruptLineSet.capacity]
   omega
 
@@ -1475,17 +1492,22 @@ def indexPartitionedLabel (upperDomainBase : Nat) (lowerLabel upperLabel : Secur
 def indexPartitionedDeploymentLabeling
     (upperDomainBase lowerWitness : Nat) (lowerLabel upperLabel : SecurityLabel)
     (hLabels : lowerLabel ≠ upperLabel)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) : DeploymentLabeling :=
   { entityLabelOf   := indexPartitionedLabel upperDomainBase lowerLabel upperLabel
     endpointLabelOf := fun oid =>
       indexPartitionedLabel upperDomainBase lowerLabel upperLabel oid.toNat
-    separatedLower  := ⟨lowerWitness⟩
-    separatedUpper  := ⟨upperWitnessIndex upperDomainBase⟩
+    separatedLower  := (SeLe4n.ThreadId.ofNat lowerWitness)
+    separatedUpper  := (SeLe4n.ThreadId.ofNat (upperWitnessIndex upperDomainBase))
     hLowerReal      := hLowerAdmissible
     hUpperReal      := separationWitnessAdmissible_upperWitnessIndex upperDomainBase
     hSeparated      := by
-      simp only [SeLe4n.ThreadId.toNat, indexPartitionedLabel, if_pos hLowerBelow,
+      have hLw : lowerWitness < 2 ^ 64 :=
+        Nat.lt_of_lt_of_le hLowerBelow
+          (Nat.le_trans (separationBoundary_le upperDomainBase) (by decide))
+      simp only [SeLe4n.ThreadId.toNat, indexPartitionedLabel,
+        SeLe4n.ThreadId.val_ofNat hLw, SeLe4n.ThreadId.val_ofNat (upperWitnessIndex_lt _),
+        if_pos hLowerBelow,
         if_neg (Nat.not_lt.mpr (separationBoundary_le_upperWitnessIndex upperDomainBase))]
       exact hLabels
     -- WS-RR RR8.8: the family's endpoint label and entity label are the *same*
@@ -1494,7 +1516,7 @@ def indexPartitionedDeploymentLabeling
     entityMap       := .threshold (separationBoundary upperDomainBase) lowerLabel upperLabel
     hEntityMap      := fun k => LabelMap.apply_threshold _ _ _ k
     endpointMap     := .threshold (separationBoundary upperDomainBase) lowerLabel upperLabel
-    hEndpointMap    := fun k => LabelMap.apply_threshold _ _ _ k }
+    hEndpointMap    := fun oid => LabelMap.apply_threshold _ _ _ oid.toNat }
 
 /-- PR #889 review round 5: the family's witnesses are the ones it was given —
     the lower one verbatim, the upper one at `upperWitnessIndex`.  Definitional;
@@ -1502,13 +1524,13 @@ def indexPartitionedDeploymentLabeling
 theorem indexPartitionedDeploymentLabeling_separatedThreads
     (upperDomainBase lowerWitness : Nat) (lowerLabel upperLabel : SecurityLabel)
     (hLabels : lowerLabel ≠ upperLabel)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) :
     (indexPartitionedDeploymentLabeling upperDomainBase lowerWitness lowerLabel upperLabel
-        hLabels hLowerAdmissible hLowerBelow).separatedLower = ⟨lowerWitness⟩ ∧
+        hLabels hLowerAdmissible hLowerBelow).separatedLower = (SeLe4n.ThreadId.ofNat lowerWitness) ∧
     (indexPartitionedDeploymentLabeling upperDomainBase lowerWitness lowerLabel upperLabel
         hLabels hLowerAdmissible hLowerBelow).separatedUpper =
-      ⟨upperWitnessIndex upperDomainBase⟩ := ⟨rfl, rfl⟩
+      (SeLe4n.ThreadId.ofNat (upperWitnessIndex upperDomainBase)) := ⟨rfl, rfl⟩
 
 /-- WS-RR RR5.1: the `LabelingContext` of an index-partitioned deployment —
     `deploymentLabelingContext` over `indexPartitionedDeploymentLabeling`, so it
@@ -1517,7 +1539,7 @@ theorem indexPartitionedDeploymentLabeling_separatedThreads
     `harnessLabelingContext` (the simulation harness and the fixtures). -/
 def indexPartitionedLabelingContext (upperDomainBase lowerWitness : Nat)
     (lowerLabel upperLabel : SecurityLabel) (hLabels : lowerLabel ≠ upperLabel)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) :
     LabelingContext :=
   deploymentLabelingContext
@@ -1528,7 +1550,7 @@ def indexPartitionedLabelingContext (upperDomainBase lowerWitness : Nat)
 theorem isInsecureDefaultContext_indexPartitionedLabelingContext
     (upperDomainBase lowerWitness : Nat) (lowerLabel upperLabel : SecurityLabel)
     (hLabels : lowerLabel ≠ upperLabel)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) :
     isInsecureDefaultContext
         (indexPartitionedLabelingContext upperDomainBase lowerWitness lowerLabel upperLabel
@@ -1542,7 +1564,7 @@ theorem isInsecureDefaultContext_indexPartitionedLabelingContext
 theorem indexPartitionedLabelingContext_threadLabel_below
     (upperDomainBase lowerWitness : Nat) (lowerLabel upperLabel : SecurityLabel)
     (hLabels : lowerLabel ≠ upperLabel)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase)
     (tid : SeLe4n.ThreadId) (h : tid.toNat < separationBoundary upperDomainBase) :
     (indexPartitionedLabelingContext upperDomainBase lowerWitness lowerLabel upperLabel
@@ -1554,7 +1576,7 @@ theorem indexPartitionedLabelingContext_threadLabel_below
 theorem indexPartitionedLabelingContext_threadLabel_above
     (upperDomainBase lowerWitness : Nat) (lowerLabel upperLabel : SecurityLabel)
     (hLabels : lowerLabel ≠ upperLabel)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase)
     (tid : SeLe4n.ThreadId) (h : separationBoundary upperDomainBase ≤ tid.toNat) :
     (indexPartitionedLabelingContext upperDomainBase lowerWitness lowerLabel upperLabel
@@ -1598,7 +1620,7 @@ theorem indexPartitionedLabelingContext_threadLabel_above
     binding (`PlatformBinding.labeling_admitted`,
     `PlatformBinding.labeling_valid`) rather than proofs it demands. -/
 def confinedLabelingContext (upperDomainBase lowerWitness : Nat)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) : LabelingContext :=
   indexPartitionedLabelingContext upperDomainBase lowerWitness
     SecurityLabel.lowTrusted SecurityLabel.highUntrusted (by decide)
@@ -1616,7 +1638,7 @@ def confinedLabelingContext (upperDomainBase lowerWitness : Nat)
     applying to that deployment.  Storing the source makes coherence structural
     for every binding, present and future. -/
 def confinedDeploymentLabeling (upperDomainBase lowerWitness : Nat)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) : DeploymentLabeling :=
   indexPartitionedDeploymentLabeling upperDomainBase lowerWitness
     SecurityLabel.lowTrusted SecurityLabel.highUntrusted (by decide)
@@ -1627,7 +1649,7 @@ def confinedDeploymentLabeling (upperDomainBase lowerWitness : Nat)
     context the theorems below are stated about. -/
 theorem confinedLabelingContext_eq_deploymentLabelingContext
     (upperDomainBase lowerWitness : Nat)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) :
     confinedLabelingContext upperDomainBase lowerWitness hLowerAdmissible hLowerBelow =
       deploymentLabelingContext
@@ -1637,7 +1659,7 @@ theorem confinedLabelingContext_eq_deploymentLabelingContext
 /-- WS-RR RR5.5: the production context is admitted by the guard. -/
 theorem isInsecureDefaultContext_confinedLabelingContext
     (upperDomainBase lowerWitness : Nat)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase) :
     isInsecureDefaultContext
       (confinedLabelingContext upperDomainBase lowerWitness hLowerAdmissible hLowerBelow) = false :=
@@ -1650,7 +1672,7 @@ theorem isInsecureDefaultContext_confinedLabelingContext
     separation restricts nothing. -/
 theorem confinedLabelingContext_confines
     (upperDomainBase lowerWitness : Nat)
-    (hLowerAdmissible : separationWitnessAdmissible ⟨lowerWitness⟩ = true)
+    (hLowerAdmissible : separationWitnessAdmissible (SeLe4n.ThreadId.ofNat lowerWitness) = true)
     (hLowerBelow : lowerWitness < separationBoundary upperDomainBase)
     (tidLo tidHi : SeLe4n.ThreadId)
     (hLo : tidLo.toNat < separationBoundary upperDomainBase)
@@ -1694,7 +1716,7 @@ def harnessLowerWitnessIndex : Nat := 2
 
 /-- PR #889 review round 5: the harness witness is admissible. -/
 theorem harnessLowerWitnessIndex_admissible :
-    separationWitnessAdmissible ⟨harnessLowerWitnessIndex⟩ = true := by decide
+    separationWitnessAdmissible (SeLe4n.ThreadId.ofNat harnessLowerWitnessIndex) = true := by decide
 
 /-- PR #889 review round 5: the harness witness lies in the lower domain. -/
 theorem harnessLowerWitnessIndex_below_boundary :
@@ -1749,7 +1771,7 @@ def simDeploymentLabeling : DeploymentLabeling :=
     range, so the lift is the identity).  What the witnessed fixtures install. -/
 theorem harnessLabelingContext_separatedThreads :
     harnessLabelingContext.separatedThreads =
-      some (⟨harnessLowerWitnessIndex⟩, ⟨harnessSeparationBoundary⟩) := by
+      some ((SeLe4n.ThreadId.ofNat harnessLowerWitnessIndex), (SeLe4n.ThreadId.ofNat harnessSeparationBoundary)) := by
   decide
 
 /-- WS-RR RR5.4: the *uniform* fixture labeling — every index a fixture uses

@@ -31,7 +31,7 @@ holder: it reads no message slot, and writes only the holder's binding, the
 context and the two replies' links. -/
 theorem keepDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (st : SystemState) (holder : SeLe4n.ThreadId)
+    (π : UInt64 → UInt64) (st : SystemState) (holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) :
     keepDonatedSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) holder scId =
       (keepDonatedSchedContextInPlace st holder scId).mapTcbInPlace r
@@ -107,7 +107,7 @@ theorem keepDonatedSchedContextInPlace_popFrame (st : SystemState) (holder : SeL
 /-- The held pop's last write, on any state its earlier writes leave: the
 holder's binding codes rewritten, the popped head untouched. -/
 theorem heldPopTail_exact (S s3 : SystemState) (holder : SeLe4n.ThreadId) (hr : SeLe4n.ReplyId)
-    (r : Reply) (ht : TCB) (sc own : Nat) (hF3 : popFrame s3 S)
+    (r : Reply) (ht : TCB) (sc own : UInt64) (hF3 : popFrame s3 S)
     (hS3R : s3.objects[hr.toObjId]? = some (.reply { r with prev := none, next := none }))
     (hHR : holder.toObjId ≠ hr.toObjId)
     (hHo : S.objects[holder.toObjId]? = some (.tcb ht)) :
@@ -138,7 +138,7 @@ theorem keepDonatedSchedContextInPlace_exact (S : SystemState) (holder : SeLe4n.
     (hR : S.getReply? hr = some r) (hHt : S.getTcb? holder = some ht)
     (hb : ∀ b, r.prev = some b → b ≠ hr) :
     (∃ t, (keepDonatedSchedContextInPlace S holder scId).objects[holder.toObjId]? = some (.tcb t) ∧
-        t.scBindingScCode = scId.val ∧
+        t.scBindingScCode = scId.word ∧
         t.scBindingOwnerCode = heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode S r) ∧
         ({ t.withoutRunLinks with scBindingScCode := 0, scBindingOwnerCode := 0 } : TCB) =
           { ht.withoutRunLinks with scBindingScCode := 0, scBindingOwnerCode := 0 }) ∧
@@ -282,9 +282,9 @@ server passes its checks (`keptPopsInPlace`), the context naming the reply
 back, and the frame below
 (if any) names a caller other than `c`, whose state the reply leg rewrites.
 Every read is a code, so the test builds nothing. -/
-@[inline] def replyHeldPopsInPlace (st : SystemState) (c : SeLe4n.ThreadId) (cBinding : Nat)
+@[inline] def replyHeldPopsInPlace (st : SystemState) (c : SeLe4n.ThreadId) (cBinding : UInt64)
     (server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
-  !c.isReserved && c.val != server.val && cBinding != 0 &&
+  !c.isReserved && c.word != server.word && cBinding != 0 &&
   storeLeavesIndexAndTypes st c.toObjId .tcb &&
   st.objects.findsKey c.toObjId &&
   storeLeavesIndexAndTypes st rid.toObjId .reply &&
@@ -296,10 +296,10 @@ Every read is a code, so the test builds nothing. -/
        (match st.getSchedContext? scId with
         | some sc =>
           (match sc.scReply with
-           | some h => h.val == rid.val
+           | some h => h.word == rid.word
            | none => false)
         | none => false) &&
-       popOuterCode st rp != c.val &&
+       popOuterCode st rp != c.word &&
        keptPopsInPlace st server scId
      | _ => false
    | none => false)
@@ -316,7 +316,7 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
     ∃ rp scId sc st0, st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.next = some (.head scId) ∧
       st.objects[scId.toObjId]? = some (.schedContext sc) ∧ sc.scReply = some rid ∧
       (∀ b, rp.prev = some b → b ≠ rid) ∧
-      replyHeadContextCode st rid = scId.val ∧
+      replyHeadContextCode st rid = scId.word ∧
       c.isReserved = false ∧ server.isReserved = false ∧ c ≠ server ∧
       st.objects[server.toObjId]? = some (.tcb st0) ∧
       SeLe4n.SchedContextId.linkIs st0.scBindingScCode scId = true ∧
@@ -462,34 +462,33 @@ theorem replyHeldPopsInPlace_pop (st : SystemState) (c server : SeLe4n.ThreadId)
   have hOuter : outerCallerAcceptable T server server
       (heldPopOuter? T server (SeLe4n.ThreadId.ofLinkCode (popOuterCode T rp.consumed))) = true := by
     have hBindT : htT.schedContextBinding =
-        SchedContextBinding.ofCodes scId.val htT.scBindingOwnerCode := by
+        SchedContextBinding.ofCodes scId.word htT.scBindingOwnerCode := by
       unfold TCB.schedContextBinding; rw [hHB'.1]
     rw [heldPopOuter?_of_getTcb hHT, hBindT, heldPopOwner?_ofCodes _ _ _ (hHB'.1 ▸ hHB'.2), ← outerCallerAcceptableCode_eq,
       hPopT, hOwnT]
     -- The pop records the stack's answer only on a holder on loan; a holder that
     -- owns the context checks the bottom answer, which passes.
-    have hOutNe' : (heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode st rp) != c.val)
+    have hOutNe' : (heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode st rp) != c.word)
         = true := by
       unfold heldPopOwnerCode; split
-      · have hc0 : c.val ≠ 0 := fun h => by
+      · have hc0 : c.word ≠ 0 := fun h => by
           simp [SeLe4n.ThreadId.isReserved, h] at hCRes
         exact bne_iff_ne.mpr (Ne.symm hc0)
       · exact hOutNe
     generalize heldPopOwnerCode ht.scBindingOwnerCode (popOuterCode st rp) = k at hOuterC hOutNe' ⊢
     have hk := hOuterC
     have hkc := hOutNe'
-    cases k with
-    | zero => rfl
-    | succ o =>
-      simp only [outerCallerAcceptableCode, Bool.and_eq_true] at hk ⊢
+    by_cases ho : k = 0
+    · simp [outerCallerAcceptableCode, ho]
+    · simp only [outerCallerAcceptableCode, ho, ↓reduceIte, Bool.and_eq_true] at hk ⊢
       obtain ⟨⟨h1, h2⟩, h3⟩ := hk
       refine ⟨⟨h1, h2⟩, ?_⟩
-      have hoc : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
+      have hoc : (⟨k⟩ : SeLe4n.ThreadId).toObjId ≠ c.toObjId := fun e => by
         have := SeLe4n.ThreadId.toObjId_injective _ _ e
         rw [← this] at hkc; simp at hkc
-      have hor : (⟨o + 1⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
+      have hor : (⟨k⟩ : SeLe4n.ThreadId).toObjId ≠ rid.toObjId := fun e => by
         unfold outerTestAt at h3
-        rw [(show st.getTcb? ⟨o + 1⟩ = none from by
+        rw [(show st.getTcb? ⟨k⟩ = none from by
           unfold SystemState.getTcb?; rw [e, hRp])] at h3
         cases h3
       rw [outerTestAt_of_view (hView _ hoc hor)]; exact h3

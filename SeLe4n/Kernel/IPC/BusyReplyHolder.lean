@@ -28,15 +28,15 @@ open SeLe4n.Model
 not the receiver: the caller the reply is linked to, or the receiver that
 stashed it and still waits (`Reply.stasherCode`, `replyStashedAt`). -/
 @[inline] def busyReplyHolderCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) : Nat :=
+    (rid : SeLe4n.ReplyId) : UInt64 :=
   match st.getReply? rid with
   | none => 0
   | some r =>
     match r.caller with
-    | some c => if c = tid then 0 else c.val
+    | some c => if c = tid then 0 else c.word
     | none =>
       if st.replyStashedAt rid r then
-        if r.stasherCode = tid.val then 0 else r.stasherCode
+        if r.stasherCode = tid.word then 0 else r.stasherCode
       else 0
 
 /-- The thread the reply a receive names is busy with (`busyReplyHolderCode`),
@@ -58,7 +58,7 @@ takes no Reply lock.  Every reader of the record asks `replyStashedAt` before
 it reads the field, so it reads exactly this value, the one seL4's eager clear
 would leave (`replyStashedAt_stasherSeen`, `busyReplyHolderCode_eq_stasherSeen`,
 `finaliseReplyUnstash_eq_stasherSeen`). -/
-@[inline] def replyStasherSeen (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) : Nat :=
+@[inline] def replyStasherSeen (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) : UInt64 :=
   if st.replyStashedAt rid r then r.stasherCode else 0
 
 /-- **The record read lazily answers as the record cleared eagerly**: whether a
@@ -84,9 +84,9 @@ theorem busyReplyHolderCode_eq_stasherSeen (st : SystemState) (tid : SeLe4n.Thre
       | none => 0
       | some r =>
         match r.caller with
-        | some c => if c = tid then 0 else c.val
+        | some c => if c = tid then 0 else c.word
         | none =>
-          if replyStasherSeen st rid r = tid.val then 0 else replyStasherSeen st rid r := by
+          if replyStasherSeen st rid r = tid.word then 0 else replyStasherSeen st rid r := by
   unfold busyReplyHolderCode replyStasherSeen
   rcases st.getReply? rid with _ | r
   · rfl
@@ -100,23 +100,23 @@ theorem busyReplyHolderCode_eq_stasherSeen (st : SystemState) (tid : SeLe4n.Thre
 /-- A reply's busy code names the receiver that reads it only as `0`, naming
 no thread. -/
 theorem busyReplyHolderCode_ne_self (st : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (h : busyReplyHolderCode st tid rid = tid.val) : tid.val = 0 := by
+    (rid : SeLe4n.ReplyId) (h : busyReplyHolderCode st tid rid = tid.word) : tid.word = 0 := by
   revert h
   unfold busyReplyHolderCode
   split
-  · omega
+  · exact fun h => h.symm
   · split
     · rename_i c _
       split
-      · omega
+      · exact fun h => h.symm
       · rename_i hne
         intro h
         exact absurd (by cases c; cases tid; simp_all) hne
     · split
       · split
-        · omega
+        · exact fun h => h.symm
         · intro h; exact absurd h (by assumption)
-      · omega
+      · exact fun h => h.symm
 
 /-- The thread a reply is busy with is never the receiver that names it. -/
 theorem busyReplyHolder?_ne {st : SystemState} {tid : SeLe4n.ThreadId}

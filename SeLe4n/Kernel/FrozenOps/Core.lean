@@ -1536,7 +1536,7 @@ def frozenQueuePushTailObjects (st : FrozenSystemState)
           let tailTcb' := { tailTcb with queueNextCode := SeLe4n.ThreadId.linkCode (some tid) }
           let tcb' := { tcb with
             queuePrevCode := SeLe4n.ThreadId.linkCode (some tailTid)
-            queuePPrevTag := .tcbNext, queuePPrevThread := tailTid.val
+            queuePPrevTag := .tcbNext, queuePPrevThread := tailTid.word
             queueNextCode := 0 }
           -- All three writes are guaranteed by Phase 1.
           match frozenWithObjectStored st endpointId (.endpoint ep') with

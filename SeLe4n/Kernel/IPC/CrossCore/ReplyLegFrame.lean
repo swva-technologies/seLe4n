@@ -191,23 +191,20 @@ theorem storeLeavesIndexAndTypes_of_frame {s s' : SystemState}
 /-- **The stasher test of one key**: the thread there is blocked receiving with
 reply code `n` as its stash — what `SystemState.replyStashedAt` asks of the
 thread a Reply records. -/
-@[inline] def stasherTestAt (s : SystemState) (x : SeLe4n.ThreadId) (n : Nat) : Bool :=
+@[inline] def stasherTestAt (s : SystemState) (x : SeLe4n.ThreadId) (n : UInt64) : Bool :=
   match s.getTcb? x with
   | some t => t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨n⟩
   | none => false
 
 theorem replyStashedAt_eq_stasherTestAt (s : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) :
-    s.replyStashedAt rid r = (match r.stasherCode with
-      | 0 => false
-      | k + 1 => stasherTestAt s (⟨k + 1⟩ : SeLe4n.ThreadId) rid.val) := by
-  unfold SystemState.replyStashedAt stasherTestAt
-  cases r.stasherCode <;> simp <;> rfl
+    s.replyStashedAt rid r = (if r.stasherCode = 0 then false
+      else stasherTestAt s (⟨r.stasherCode⟩ : SeLe4n.ThreadId) rid.word) := rfl
 
 /-- Objects that agree off their run-queue links agree on the stasher test: it
 reads a thread's state and stash codes, which no run-queue link holds. -/
 theorem stasherTestAt_of_view {s s' : SystemState} {x : SeLe4n.ThreadId}
     (h : (s'.objects[x.toObjId]?).map KernelObject.withoutRunLinks =
-      (s.objects[x.toObjId]?).map KernelObject.withoutRunLinks) (n : Nat) :
+      (s.objects[x.toObjId]?).map KernelObject.withoutRunLinks) (n : UInt64) :
     stasherTestAt s' x n = stasherTestAt s x n := by
   unfold stasherTestAt SystemState.getTcb?
   cases e : s.objects[x.toObjId]? with
@@ -369,15 +366,15 @@ theorem receiveReturnSchedContext_receiveGuard (blocks : Bool) (S : SystemState)
           dsimp only at hs ⊢
           rw [replyStashedAt_eq_stasherTestAt] at hs ⊢
           revert hs
-          cases r.stasherCode with
-          | zero => exact id
-          | succ k => dsimp only; rw [hStash]; exact id
+          split
+          · exact id
+          · rw [hStash]; exact id
     · revert hRec
       cases rid? with
       | none => exact id
       | some rid =>
         simp only [SeLe4n.ReplyId.linkCode, replyRecordsInPlace]
-        by_cases h0 : rid.val = 0
+        by_cases h0 : rid.word = 0
         · simp only [h0, ↓reduceIte]; exact id
         · simp only [h0, ↓reduceIte, Bool.and_eq_true]
           rintro ⟨a, b⟩
@@ -395,17 +392,18 @@ section ReplyRecvDelivered
 
 /-- The stasher record commutes with a message-slot write: it rewrites one
 Reply, which holds no message slot. -/
-theorem storeReplyStasher_msg (st : SystemState) (r recv : SeLe4n.ThreadId) (rc : Nat)
+theorem storeReplyStasher_msg (st : SystemState) (r recv : SeLe4n.ThreadId) (rc : UInt64)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) :
+    (π : UInt64 → UInt64) :
     storeReplyStasher (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) rc recv =
       (storeReplyStasher st rc recv).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
-  rcases rc with _ | k
+  unfold storeReplyStasher
+  split
   · rfl
   · exact modifyObject_msg _ _ _ _ _ _ (fun o => by cases o <;> rfl)
 
 theorem storeReceiveBlock_msg (st : SystemState) (epId : SeLe4n.ObjId)
-    (tid r : SeLe4n.ThreadId) (tc rc : Nat) (msg : IpcMessage)
+    (tid r : SeLe4n.ThreadId) (tc rc : UInt64) (msg : IpcMessage)
     (hNe : tid ≠ r) :
     storeReceiveBlock (st.mapTcbInPlace r (holdMessage msg)) epId tid tc rc =
       (storeReceiveBlock st epId tid tc rc).mapTcbInPlace r (holdMessage msg) := by
@@ -416,7 +414,8 @@ theorem storeReceiveBlock_msg (st : SystemState) (epId : SeLe4n.ObjId)
   rw [modifyObject_msg _ _ _ _ _ _ (fun o => by
     cases o <;> try rfl
     generalize ThreadId.linkCode (ThreadId.ofLinkCode tc) = k
-    cases k <;> rfl)]
+    unfold enqueueEndpoint; simp only [if_true]
+    by_cases hk : k = 0 <;> simp only [hk, ↓reduceIte] <;> rfl)]
   generalize st.modifyObject epId
     (enqueueEndpoint true tid (ThreadId.linkCode (ThreadId.ofLinkCode tc))) = s1
   generalize ThreadId.ofLinkCode tc = tail?

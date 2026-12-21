@@ -281,6 +281,7 @@ theorem storeTcbIpcStateAndMessage_preserves_ipcStateQueueMembershipConsistent
       · -- tid2 is the stored TCB: new ipcState is trivially V3-J
         rw [hEq, hEqAt] at hTcb2
         simp only [Option.some.injEq, KernelObject.tcb.injEq] at hTcb2; subst hTcb2
+        rw [TCB.ipcState_setIpcState]
         match ipcState with
         | .ready => trivial
         | .blockedOnReply _ _ => trivial
@@ -446,6 +447,7 @@ theorem storeTcbIpcState_preserves_ipcStateQueueMembershipConsistent
       by_cases hEq : tid2.toObjId = tid.toObjId
       · rw [hEq, hEqAt] at hTcb2
         simp only [Option.some.injEq, KernelObject.tcb.injEq] at hTcb2; subst hTcb2
+        rw [TCB.ipcState_setIpcState]
         match ipcState with
         | .ready => trivial
         | .blockedOnReply _ _ => trivial
@@ -1588,6 +1590,7 @@ theorem storeTcbIpcStateAndMessage_partial_preserves_ipcStateQueueMembershipCons
         have hTidEq := ThreadId.toObjId_injective tid2 tid hEq; subst hTidEq
         rw [hEqAt] at hTcb2
         simp only [Option.some.injEq, KernelObject.tcb.injEq] at hTcb2; subst hTcb2
+        rw [TCB.ipcState_setIpcState]
         match ipcState with
         | .ready => trivial
         | .blockedOnReply _ _ => trivial

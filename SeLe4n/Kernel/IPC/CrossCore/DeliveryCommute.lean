@@ -30,13 +30,13 @@ namespace SeLe4n.Model
 pending message and its stashed receive reply. -/
 @[inline] def TCB.withMessageSlots (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
     (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (t : TCB) : TCB :=
+    (π : UInt64 → UInt64) (t : TCB) : TCB :=
   { t with registerContext := ρ t.registerContext, pendingMessage := μ t.pendingMessage,
            pendingReceiveReplyCode := π t.pendingReceiveReplyCode }
 
 section
 variable (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-  (π : Nat → Nat) (t : TCB)
+  (π : UInt64 → UInt64) (t : TCB)
 @[simp] theorem TCB.withMessageSlots_pipBoost : (TCB.withMessageSlots ρ μ π t).pipBoost = t.pipBoost := rfl
 @[simp] theorem TCB.withMessageSlots_pipBoostCode :
     (TCB.withMessageSlots ρ μ π t).pipBoostCode = t.pipBoostCode := rfl
@@ -59,13 +59,13 @@ end
 pending message, its stashed receive reply and its fault kind.  Proof-only:
 no transition runs it, so it is compiled nowhere. -/
 noncomputable def TCB.withAnswerSlots (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat) (κ : Nat → Nat) (t : TCB) : TCB :=
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (κ : Nat → Nat) (t : TCB) : TCB :=
   { t with registerContext := ρ t.registerContext, pendingMessage := μ t.pendingMessage,
            pendingReceiveReplyCode := π t.pendingReceiveReplyCode, faultKind := κ t.faultKind }
 
 section
 variable (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-  (π : Nat → Nat) (κ : Nat → Nat) (t : TCB)
+  (π : UInt64 → UInt64) (κ : Nat → Nat) (t : TCB)
 @[simp] theorem TCB.withAnswerSlots_pipBoost : (TCB.withAnswerSlots ρ μ π κ t).pipBoost = t.pipBoost := rfl
 @[simp] theorem TCB.withAnswerSlots_pipBoostCode :
     (TCB.withAnswerSlots ρ μ π κ t).pipBoostCode = t.pipBoostCode := rfl
@@ -89,7 +89,7 @@ end
 /-- The delivery's message-slot write is the answer-slot write that keeps the
 fault kind, which is how every message-slot commutation below is stated. -/
 theorem TCB.withMessageSlots_eq_answerSlots (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat) :
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) :
     TCB.withMessageSlots ρ μ π = TCB.withAnswerSlots ρ μ π id := rfl
 
 /-- The delivered frame is an answer-slot write: the registers staged and the
@@ -138,7 +138,7 @@ end ObjectsKept
 section AnswerSlots
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat) (κ : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (κ : Nat → Nat)
 
 /-- The thread's read through the delivery: itself, or its message slots
 rewritten. -/
@@ -265,7 +265,7 @@ theorem enqueueRunnableOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n
     | none => rfl
     | some tcb => exact hBody tcb.boostedPriority
 
-theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : Nat) :
+theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkLinks t pv nx bpv bnx =
       (st.runUnlinkLinks t pv nx bpv bnx).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
   unfold SystemState.runUnlinkLinks
@@ -275,7 +275,7 @@ theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bp
     SystemState.mapTcbInPlace_swap _ (TCB.withAnswerSlots ρ μ π κ) _ ?_]
   all_goals intros; rfl
 
-theorem runMaxPrioWalk_answer (st : SystemState) (c : CoreId) (n k acc : Nat) :
+theorem runMaxPrioWalk_answer (st : SystemState) (c : CoreId) (n : Nat) (k : UInt64) (acc : Nat) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runMaxPrioWalk c n k acc =
       st.runMaxPrioWalk c n k acc := by
   rw [SystemState.runMaxPrioWalk_eq, SystemState.runMaxPrioWalk_eq]
@@ -283,7 +283,7 @@ theorem runMaxPrioWalk_answer (st : SystemState) (c : CoreId) (n k acc : Nat) :
   funext y
   exact runLinkOn_answer r ρ μ π κ st c y
 
-theorem runUnlinkMaxPrio_answer (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
+theorem runUnlinkMaxPrio_answer (st : SystemState) (c : CoreId) (pv nx bpv bnx : UInt64)
     (p : SeLe4n.Priority) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkMaxPrio c pv nx bpv bnx p =
       st.runUnlinkMaxPrio c pv nx bpv bnx p := by
@@ -538,7 +538,7 @@ commutation above at a kept fault kind (`TCB.withMessageSlots_eq_answerSlots`). 
 section MessageSlots
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
 
 /-- The thread's read through the delivery: itself, or its message slots
 rewritten. -/
@@ -624,19 +624,19 @@ theorem enqueueRunnableOnCore_msg (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply enqueueRunnableOnCore_answer <;> assumption
 
-theorem runUnlinkLinks_msg (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : Nat) :
+theorem runUnlinkLinks_msg (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
     (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runUnlinkLinks t pv nx bpv bnx =
       (st.runUnlinkLinks t pv nx bpv bnx).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply runUnlinkLinks_answer <;> assumption
 
-theorem runMaxPrioWalk_msg (st : SystemState) (c : CoreId) (n k acc : Nat) :
+theorem runMaxPrioWalk_msg (st : SystemState) (c : CoreId) (n : Nat) (k : UInt64) (acc : Nat) :
     (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runMaxPrioWalk c n k acc =
       st.runMaxPrioWalk c n k acc := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply runMaxPrioWalk_answer <;> assumption
 
-theorem runUnlinkMaxPrio_msg (st : SystemState) (c : CoreId) (pv nx bpv bnx : Nat)
+theorem runUnlinkMaxPrio_msg (st : SystemState) (c : CoreId) (pv nx bpv bnx : UInt64)
     (p : SeLe4n.Priority) :
     (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runUnlinkMaxPrio c pv nx bpv bnx p =
       st.runUnlinkMaxPrio c pv nx bpv bnx p := by

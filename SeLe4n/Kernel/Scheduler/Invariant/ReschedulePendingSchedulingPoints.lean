@@ -303,7 +303,7 @@ theorem settleResidencyOnCore_preserves_objects_invExt (e : CoreId) (st : System
 thread is a machine write on core `e`, and the poke of the released thread's
 queue core only raises that core's flag. -/
 theorem settleRecord_stepCovers (e : CoreId) (Y : SystemState) (r : Option SeLe4n.ThreadId)
-    (o n : Nat) :
+    (o n : UInt64) :
     stepCovers e Y (PriorityInheritance.pokeReleasedResident
       { Y with machine := Y.machine.setResidentOnCore e r } e o n) :=
   stepCovers_trans

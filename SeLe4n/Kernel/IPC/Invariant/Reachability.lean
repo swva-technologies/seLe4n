@@ -911,7 +911,7 @@ theorem retireFinalObject_replyViews (ec : Concurrency.CoreId) (target recorder 
         obtain ⟨t', hT', -, -, hQ, -⟩ := threadRetirable_parts (hNT t hk)
         rw [hk] at hT'; cases hT'
         refine .inr ⟨by rw [hn]; rfl, t.replyView, rfl, threadQuiescent_blockingServer hQ, ?_⟩
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, h0, -⟩ := threadQuiescent_codes hQ
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, h0, -⟩ := threadQuiescent_codes hQ
         exact h0
       | _ => rw [hn]; exact .inl rfl
   · rw [hU]
@@ -976,19 +976,16 @@ theorem ipcCodesName_true {t : TCB} {x : SeLe4n.ObjId}
     ipcStateQueuedOn x t.ipcState ∨ t.ipcState = .blockedOnNotification x := by
   unfold TCB.ipcState
   unfold ipcCodesName at h
-  generalize t.ipcObjectCode = o at h ⊢
-  generalize t.ipcStateCode = s at h ⊢
+  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+  obtain ⟨hs, ho⟩ := h
   rcases x with ⟨xv⟩
-  rcases s with _ | _ | _ | _ | s
-  · cases o with
-    | zero => simp at h
-    | succ o =>
-      simp only [if_true, beq_iff_eq, Nat.add_right_cancel_iff] at h
-      subst h; exact .inl rfl
-  · simp at h; subst h; exact .inl rfl
-  · simp at h; subst h; exact .inr rfl
-  · simp at h; subst h; exact .inl rfl
-  · simp at h
+  simp only at ho
+  rw [ho]
+  rcases hs with ((h1 | h2) | h3) | h5
+  · left; simp [h1, ThreadIpcState.ofCodes, ipcStateQueuedOn]
+  · right; simp [h2, ThreadIpcState.ofCodes]
+  · left; simp [h3, ThreadIpcState.ofCodes, ipcStateQueuedOn]
+  · left; simp [h5, ThreadIpcState.ofCodes, ipcStateQueuedOn]
 
 /-- **No object names a quiescent passive object by id** (`objectNamesById`),
 under the reachable invariants: so the retire reads its own links alone.  A
@@ -1007,7 +1004,7 @@ theorem passiveObjectQuiescent.namedByNone {st : SystemState} (h : ipcReachable 
     objectNamesById o x = false := by
   have hI := h.ipcInvariantFull
   have hRx : ∀ r : Reply, st.objects[x]? = some (.reply r) →
-      r.callerCode = 0 ∧ st.replyStashedAt ⟨x.val⟩ r = false ∧ r.prev = none ∧ r.next = none :=
+      r.callerCode = 0 ∧ st.replyStashedAt ⟨x.word⟩ r = false ∧ r.prev = none ∧ r.next = none :=
     fun r hR => passiveObjectQuiescent_reply hQ hR
   cases o with
   | tcb t =>
@@ -1025,24 +1022,24 @@ theorem passiveObjectQuiescent.namedByNone {st : SystemState} (h : ipcReachable 
       | false => rfl
       | true =>
         simp only [SeLe4n.ObjId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hc
-        have hx : x.val ≠ 0 := hc.2 ▸ hc.1
-        have hB := (hI.notificationBindingReciprocal k).1 x.val (by
+        have hx : x.word ≠ 0 := hc.2 ▸ hc.1
+        have hB := (hI.notificationBindingReciprocal k).1 x (by
           simp [notificationBindingCodes, KernelObject.bindingCodes, hK, hc.2, hx,
-            SeLe4n.ObjId.ofLinkCode, SeLe4n.ObjId.optCode])
+            SeLe4n.ObjId.ofLinkCode, SeLe4n.ObjId.optCode]; rfl)
         have hC := passiveObjectQuiescent_bindingCodes (passiveObjectQuiescent.passive hQ) hQ
         have hB' : (notificationBindingCodes st.objects[x]?).2 = k.val + 1 := hB
         rw [hC] at hB'; simp at hB'
-    · cases hc : SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.val⟩ with
+    · cases hc : SeLe4n.ReplyId.linkIs t.replyObjectCode ⟨x.word⟩ with
       | false => rfl
       | true =>
-        obtain ⟨r, hR, hC⟩ := hI.replyCallerLinkage.1.1 _ t ⟨x.val⟩ hT
+        obtain ⟨r, hR, hC⟩ := hI.replyCallerLinkage.1.1 _ t ⟨x.word⟩ hT
           ((SeLe4n.ReplyId.linkIs_iff _ _).mp hc)
         simp [Reply.caller, (hRx r hR).1] at hC
-    · cases hc : SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ with
+    · cases hc : SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.word⟩ with
       | false => rfl
       | true =>
         obtain ⟨r, hR, hS⟩ := pendingReceiveReplyWellFormed.stashedAt
-          hI.pendingReceiveReplyWellFormed hT (rid := ⟨x.val⟩)
+          hI.pendingReceiveReplyWellFormed hT (rid := ⟨x.word⟩)
           ((SeLe4n.ReplyId.linkIs_iff _ _).mp hc)
         rw [(hRx r hR).2.1] at hS; cases hS
   | reply r =>
@@ -1107,7 +1104,7 @@ theorem SystemState.runQueueRefined.neighbour_queued {st : SystemState} (h : st.
   have lay := rq.layout_toList
   have hKm : K ∈ rq.toList := (lay.queued K).mp (by rw [hL]; rfl)
   have hzNe : LinkedQueue.code z ≠ 0 := LinkedQueue.code_ne_zero hz0
-  have ofLink : ∀ {f : SeLe4n.ThreadId → Nat} {l : List SeLe4n.ThreadId},
+  have ofLink : ∀ {f : SeLe4n.ThreadId → UInt64} {l : List SeLe4n.ThreadId},
       LinkedQueue.Linked f 0 l → K ∈ l → f K = LinkedQueue.code z → z ∈ l := by
     intro f l hl hm e
     rcases LinkedQueue.linked_mem hl hm with e0 | ⟨w, hw, ew⟩
@@ -1155,16 +1152,16 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
     (hBind : schedContextBindingConsistent st) {x : SeLe4n.ObjId} {t : TCB}
     (hTx : st.objects[x]? = some (.tcb t)) (hQ : threadLinksQuiescent t = true)
     {k : SeLe4n.ObjId} {o : KernelObject}
-    (hK : st.objects[k]? = some o) : objectNamesThread o x.val = false := by
+    (hK : st.objects[k]? = some o) : objectNamesThread o x.word = false := by
   have hI := h.ipcInvariantFull
-  obtain ⟨-, -, -, -, hQN, hQP, -, -, -, hRC, -, -, hRWH, hSC, hSO, hBN, -⟩ :=
+  obtain ⟨-, -, -, hQN, hQP, -, -, -, hRC, -, -, hRWH, hSC, hSO, hBN, -⟩ :=
     threadLinksQuiescent_codes hQ
   have hReady := threadLinksQuiescent_ipcState hQ
   have hServ := threadLinksQuiescent_blockingServer hQ
   have hX : st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb t) := hTx
   have isT : ∀ {tt : TCB}, st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? = some (.tcb tt) →
       tt = t := fun e => by rw [hX] at e; cases e; rfl
-  have decL : ∀ {n : Nat}, SeLe4n.ThreadId.linkIs n ⟨x.val⟩ = true →
+  have decL : ∀ {n : UInt64}, SeLe4n.ThreadId.linkIs n ⟨x.word⟩ = true →
       SeLe4n.ThreadId.ofLinkCode n = some (SeLe4n.ThreadId.ofObjId x) := fun e =>
     (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr e
   have notBlocked : ∀ {tt : TCB}, st.objects[(SeLe4n.ThreadId.ofObjId x).toObjId]? =
@@ -1183,15 +1180,15 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
     have hU : st.objects[(SeLe4n.ThreadId.ofObjId k).toObjId]? = some (.tcb u) := hK
     have hVK : st.replyViews (SeLe4n.ThreadId.ofObjId k).toObjId = some u.replyView := by
       unfold SystemState.replyViews; rw [SystemState.getObject?_eq_getElem, hU]; rfl
-    have f1 : SeLe4n.ThreadId.linkIs u.queueNextCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have f1 : SeLe4n.ThreadId.linkIs u.queueNextCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, hP⟩ := hI.dualQueueSystemInvariant.linkIntegrity.1 _ u hU _ (decL e)
       rw [isT hB] at hP; unfold TCB.queuePrev at hP; rw [hQP] at hP; cases hP
     have prevX : u.queuePrev ≠ some (SeLe4n.ThreadId.ofObjId x) := fun e => by
       obtain ⟨ta, hA, hN⟩ := hI.dualQueueSystemInvariant.linkIntegrity.2 _ u hU _ e
       rw [isT hA] at hN; unfold TCB.queueNext at hN; rw [hQN] at hN; cases hN
-    have f2 : SeLe4n.ThreadId.linkIs u.queuePrevCode ⟨x.val⟩ = false :=
+    have f2 : SeLe4n.ThreadId.linkIs u.queuePrevCode ⟨x.word⟩ = false :=
       Bool.eq_false_iff.mpr fun e => prevX (decL e)
-    have f3 : (u.queuePPrevTag == .tcbNext && u.queuePPrevThread == x.val) = false :=
+    have f3 : (u.queuePPrevTag == .tcbNext && u.queuePPrevThread == x.word) = false :=
       Bool.eq_false_iff.mpr fun e => by
       simp only [Bool.and_eq_true, beq_iff_eq] at e
       have hAg := hI.dualQueueSystemInvariant.pprevAgrees _ u hU
@@ -1199,7 +1196,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       simp only [TCB.queuePPrev, e.1, e.2, QueuePPrev.ofTag] at hAg
       exact prevX hAg
     have hNW := h.notificationWaiterConsistent
-    have f4 : SeLe4n.ThreadId.linkIs u.ntfnNextCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have f4 : SeLe4n.ThreadId.linkIs u.ntfnNextCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       by_cases hb : ∃ oid, u.ipcState = .blockedOnNotification oid
       · obtain ⟨oid, hb⟩ := hb
         obtain ⟨_, -, -, -, hNx⟩ := hNW.2.1 _ u oid hU hb
@@ -1207,7 +1204,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
         exact notBlocked hB _ (by intro e'; cases e') hBl
       · have := (hNW.2.2.2.2 _ u hU (fun oid e' => hb ⟨oid, e'⟩)).2
         unfold TCB.ntfnNext at this; rw [decL e] at this; cases this
-    have f5 : SeLe4n.ThreadId.linkIs u.ntfnPrevCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have f5 : SeLe4n.ThreadId.linkIs u.ntfnPrevCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       have hp : u.ntfnPrev = some (SeLe4n.ThreadId.ofObjId x) := decL e
       by_cases hb : ∃ oid, u.ipcState = .blockedOnNotification oid
       · obtain ⟨oid, hb⟩ := hb
@@ -1219,21 +1216,23 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       · have := (hNW.2.2.2.2 _ u hU (fun oid e' => hb ⟨oid, e'⟩)).1
         rw [hp] at this; cases this
     have fRun : (decide (u.runCoreCode < Concurrency.numCores) &&
-        (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.val⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.val⟩ ||
-          SeLe4n.ThreadId.linkIs u.runBucketNextCode ⟨x.val⟩ || SeLe4n.ThreadId.linkIs u.runBucketPrevCode ⟨x.val⟩)) = false := by
+        (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩ ||
+          SeLe4n.ThreadId.linkIs u.runBucketNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runBucketPrevCode ⟨x.word⟩)) = false := by
       cases g : (decide (u.runCoreCode < Concurrency.numCores)) with
       | false => rfl
       | true =>
         have hlt : u.runCoreCode < Concurrency.numCores := of_decide_eq_true g
-        cases hn : (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.val⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.val⟩ ||
-            SeLe4n.ThreadId.linkIs u.runBucketNextCode ⟨x.val⟩ || SeLe4n.ThreadId.linkIs u.runBucketPrevCode ⟨x.val⟩) with
+        cases hn : (SeLe4n.ThreadId.linkIs u.runNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runPrevCode ⟨x.word⟩ ||
+            SeLe4n.ThreadId.linkIs u.runBucketNextCode ⟨x.word⟩ || SeLe4n.ThreadId.linkIs u.runBucketPrevCode ⟨x.word⟩) with
         | false => rfl
         | true =>
           exfalso
           simp only [Bool.or_eq_true, SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq,
             beq_iff_eq] at hn
-          have hx0 : x.val ≠ 0 := by
-            rcases hn with ((⟨e0, e⟩ | ⟨e0, e⟩) | ⟨e0, e⟩) | ⟨e0, e⟩ <;> (rw [e] at e0; exact e0)
+          have hx0 : (SeLe4n.ThreadId.ofObjId x).val ≠ 0 := by
+            have hw : x.word ≠ 0 := by
+              rcases hn with ((⟨e0, e⟩ | ⟨e0, e⟩) | ⟨e0, e⟩) | ⟨e0, e⟩ <;> (rw [e] at e0; exact e0)
+            exact (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mpr hw
           have hz : u.runNextCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) ∨
               u.runPrevCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) ∨
               u.runBucketNextCode = LinkedQueue.code (SeLe4n.ThreadId.ofObjId x) ∨
@@ -1254,7 +1253,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       obtain ⟨vs, hvs⟩ := V.2.1 _ u.replyView s hVK (by simpa [TCB.replyView])
       obtain ⟨l, hq⟩ := V.1 s _ hvs
       exact ⟨vs, l, hq, (hq.2.2.2 _).mpr ⟨_, hVK, by simpa [TCB.replyView]⟩⟩
-    have f6 : SeLe4n.ThreadId.linkIs u.replyWaiterNextCode ⟨x.val⟩ = false :=
+    have f6 : SeLe4n.ThreadId.linkIs u.replyWaiterNextCode ⟨x.word⟩ = false :=
         Bool.eq_false_iff.mpr fun e => by
       cases hs : u.blockingServer? with
       | none =>
@@ -1265,7 +1264,7 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
         have hXl := ReplyViews.chain_next_mem hq.1 hKl hVK (n := SeLe4n.ThreadId.ofObjId x)
           (by simp only [TCB.replyView]; exact decL e)
         exact serverOf ((hq.2.2.2 _).mp hXl)
-    have f7 : SeLe4n.ThreadId.linkIs u.replyWaiterPrevCode ⟨x.val⟩ = false :=
+    have f7 : SeLe4n.ThreadId.linkIs u.replyWaiterPrevCode ⟨x.word⟩ = false :=
         Bool.eq_false_iff.mpr fun e => by
       cases hs : u.blockingServer? with
       | none =>
@@ -1286,31 +1285,39 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
         · obtain ⟨z, hz, hzP⟩ := ReplyViews.chain_prev_mem hq.1 hKl hVK hh
           simp only [TCB.replyView, decL e] at hzP; cases hzP
           exact serverOf ((hq.2.2.2 _).mp hz)
-    have f8 : SeLe4n.ThreadId.linkIs u.replyWaitersHeadCode ⟨x.val⟩ = false :=
+    have f8 : SeLe4n.ThreadId.linkIs u.replyWaitersHeadCode ⟨x.word⟩ = false :=
         Bool.eq_false_iff.mpr fun e => by
       obtain ⟨l, hq⟩ := V.1 _ u.replyView hVK
       have hCh := hq.1
       simp only [TCB.replyView, decL e] at hCh
       exact serverOf ((hq.2.2.2 _).mp (ReplyViews.chain_head_mem hCh))
-    have f9 : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.val⟩) =
+    have f9 : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.word⟩) =
         false := by
-      cases g : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.val⟩) with
+      cases g : (u.scBindingScCode != 0 && SeLe4n.ThreadId.linkIs u.scBindingOwnerCode ⟨x.word⟩) with
       | false => rfl
       | true =>
         exfalso
         simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at g
         obtain ⟨hScNz, hOwnNz, hOwnEq⟩ := g
-        obtain ⟨s0, hs0⟩ := Nat.exists_eq_succ_of_ne_zero hScNz
-        have hb : u.schedContextBinding = .donated ⟨s0 + 1⟩ (SeLe4n.ThreadId.ofObjId x) := by
+        have hb : u.schedContextBinding =
+            .donated ⟨u.scBindingScCode⟩ (SeLe4n.ThreadId.ofObjId x) := by
           unfold TCB.schedContextBinding
-          rw [hs0]
-          simp only [SchedContextBinding.ofCodes, hOwnNz, ↓reduceIte]
+          simp only [SchedContextBinding.ofCodes, hScNz, hOwnNz, ↓reduceIte]
           rw [hOwnEq]; rfl
         obtain ⟨-, ot, hO, -, ep, rt, hBl⟩ := hI.donationOwnerValid _ u _ _ hU hb
         exact notBlocked hO _ (by intro e'; cases e') hBl
-    have f10 : (u.ipcStateCode == x.val + 1 + 4) = false := beq_eq_false_iff_ne.mpr fun e => by
+    have f10 : (decide (6 ≤ u.ipcStateCode) && u.ipcReplierCode == x.word) = false :=
+        Bool.eq_false_iff.mpr fun e => by
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at e
+      have hn := UInt64.le_iff_toNat_le.mp e.1
+      simp only [UInt64.reduceToNat] at hn
+      have ne : ∀ k : UInt64, k.toNat < 6 → u.ipcStateCode ≠ k := fun k hk e' => by
+        rw [e'] at hn; omega
       have hs : u.blockingServer? = some (SeLe4n.ThreadId.ofObjId x) := by
-        simp [TCB.blockingServer?, TCB.ipcState, e, ThreadIpcState.ofCodes]; rfl
+        simp only [TCB.blockingServer?, TCB.ipcState, ThreadIpcState.ofCodes, ne 0 (by decide),
+          ne 1 (by decide), ne 2 (by decide), ne 3 (by decide), ne 4 (by decide), ne 5 (by decide),
+          ↓reduceIte, e.2]
+        rfl
       obtain ⟨l, hq⟩ := V.1 _ t.replyView hVX
       have hCh := hq.1
       simp only [TCB.replyView, hRWH] at hCh
@@ -1321,25 +1328,25 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
   | endpoint ep =>
     have hHB := hI.queueHeadBlockedConsistent k ep _ t hK hX
     have hTB := hI.endpointQueueTailBlockedConsistent k ep _ t hK hX
-    have g1 : SeLe4n.ThreadId.linkIs ep.sendHeadCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have g1 : SeLe4n.ThreadId.linkIs ep.sendHeadCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       rcases hHB.2 (decL e) with hE | hE <;> rw [hReady] at hE <;> cases hE
-    have g2 : SeLe4n.ThreadId.linkIs ep.sendTailCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have g2 : SeLe4n.ThreadId.linkIs ep.sendTailCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       rcases hTB.2 (decL e) with hE | hE <;> rw [hReady] at hE <;> cases hE
-    have g3 : SeLe4n.ThreadId.linkIs ep.recvHeadCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have g3 : SeLe4n.ThreadId.linkIs ep.recvHeadCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       have hE := hHB.1 (decL e); rw [hReady] at hE; cases hE
-    have g4 : SeLe4n.ThreadId.linkIs ep.recvTailCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have g4 : SeLe4n.ThreadId.linkIs ep.recvTailCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       have hE := hTB.1 (decL e); rw [hReady] at hE; cases hE
     simp only [objectNamesThread, g1, g2, g3, g4, Bool.or_false]
   | notification n =>
     obtain ⟨-, hHd, hTl⟩ := h.notificationWaiterConsistent.1 k n hK
-    have g1 : SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have g1 : SeLe4n.ThreadId.linkIs n.waitHeadCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, hBl⟩ := hHd _ (decL e)
       exact notBlocked hB _ (by intro e'; cases e') hBl
-    have g2 : SeLe4n.ThreadId.linkIs n.waitTailCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have g2 : SeLe4n.ThreadId.linkIs n.waitTailCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, hBl, -⟩ := hTl _ (decL e)
       exact notBlocked hB _ (by intro e'; cases e') hBl
-    have g3 : SeLe4n.ThreadId.linkIs n.boundTCBCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
-      have hB := (hI.notificationBindingReciprocal k).2 x.val (by
+    have g3 : SeLe4n.ThreadId.linkIs n.boundTCBCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
+      have hB := (hI.notificationBindingReciprocal k).2 x (by
         simp only [notificationBindingCodes, KernelObject.bindingCodes, hK]
         show SeLe4n.ThreadId.optCode (SeLe4n.ThreadId.ofLinkCode n.boundTCBCode) = x.val + 1
         rw [decL e]; rfl)
@@ -1347,13 +1354,13 @@ theorem threadLinksQuiescent.namedByNone {st : SystemState} (h : ipcReachable st
       simp [notificationBindingCodes, KernelObject.bindingCodes, hTx, hBN] at hB'
     simp only [objectNamesThread, g1, g2, g3, Bool.or_false]
   | reply r =>
-    have g : SeLe4n.ThreadId.linkIs r.callerCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have g : SeLe4n.ThreadId.linkIs r.callerCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, -, ep, rt, hBl⟩ :=
         hI.replyCallerLinkage.1.2 (SeLe4n.ReplyId.ofObjId k) r _ hK (decL e)
       exact notBlocked hB _ (by intro e'; cases e') hBl
     simp only [objectNamesThread, g]
   | schedContext sc =>
-    have g : SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.val⟩ = false := Bool.eq_false_iff.mpr fun e => by
+    have g : SeLe4n.ThreadId.linkIs sc.boundThreadCode ⟨x.word⟩ = false := Bool.eq_false_iff.mpr fun e => by
       obtain ⟨tb, hB, hb⟩ := hBind.2 (SeLe4n.SchedContextId.ofObjId k) sc hK _ (decL e)
       rw [isT hB] at hb
       unfold TCB.schedContextBinding at hb; rw [hSC] at hb
@@ -1367,7 +1374,7 @@ the thread's own links alone. -/
 theorem threadRetirable.namedByNone {st : SystemState} (h : ipcReachable st)
     (hBind : schedContextBindingConsistent st) {x : SeLe4n.ObjId}
     (hRet : threadRetirable st x = true) {k : SeLe4n.ObjId} {o : KernelObject}
-    (hK : st.objects[k]? = some o) : objectNamesThread o x.val = false := by
+    (hK : st.objects[k]? = some o) : objectNamesThread o x.word = false := by
   obtain ⟨t, hTx, -, -, hQ, -⟩ := threadRetirable_parts hRet
   exact threadLinksQuiescent.namedByNone h hBind hTx (threadLinksQuiescent_of_quiescent hQ) hK
 
@@ -1382,7 +1389,7 @@ theorem schedContextRetirable.namedByNone {st : SystemState} (h : ipcReachable s
     (hBind : schedContextBindingConsistent st) {x : SeLe4n.ObjId}
     (hR : schedContextRetirable st x = true)
     {k : SeLe4n.ObjId} {o : KernelObject} (hK : st.objects[k]? = some o) :
-    objectNamesSchedContext o ⟨x.val⟩ = false := by
+    objectNamesSchedContext o ⟨x.word⟩ = false := by
   obtain ⟨sc, hS, -, hRep, -⟩ := schedContextRetirable_parts hR
   cases o with
   | tcb t =>
@@ -1401,8 +1408,8 @@ theorem schedContextRetirable.namedByNone {st : SystemState} (h : ipcReachable s
         | true =>
           have hs : s.toObjId = x := by
             have e : s.val = x.val := beq_iff_eq.mp hx
-            show (⟨s.val⟩ : SeLe4n.ObjId) = x
-            rw [e]
+            show (⟨s.word⟩ : SeLe4n.ObjId) = x
+            cases x; congr 1; exact UInt64.toNat_inj.mp e
           obtain ⟨sc', hS', hH⟩ := h.donationChainWellFormed.headLinkResolves
             (SeLe4n.ReplyId.ofObjId k) r s hK hn
           rw [hs, hS] at hS'; cases hS'
@@ -1415,12 +1422,12 @@ is bound to no thread. -/
 theorem schedContextRetirable.replenishQueuedNowhere {st : SystemState}
     (hQ : replenishQueueEntriesBound_smp st) {x : SeLe4n.ObjId}
     (hR : schedContextRetirable st x = true) (c : Concurrency.CoreId) (n : Nat) :
-    (⟨x.val⟩, n) ∉ (st.scheduler.replenishQueueOnCore c).entries := by
+    (⟨x.word⟩, n) ∉ (st.scheduler.replenishQueueOnCore c).entries := by
   intro hMem
   obtain ⟨sc, hS, -⟩ := schedContextRetirable_parts hR
   obtain ⟨sc', hS', tid, hb⟩ := hQ c _ n hMem
   have hS'' := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS'
-  have hx : (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x := rfl
+  have hx : (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x := rfl
   rw [hx, hS] at hS''; cases hS''
   rw [schedContextRetirable_boundThread hR hS] at hb; cases hb
 

@@ -60,7 +60,7 @@ and its id compared as a word, so no `.object target` is built for the
 comparison. -/
 def lifecycleRetypeAuthorityImpl (cap : Capability) (target : SeLe4n.ObjId) : Bool :=
   match cap.target with
-  | .object o => o.toNat == target.toNat
+  | .object o => o.word == target.word
   | _ => false
 
 @[csimp] theorem lifecycleRetypeAuthority_eq_impl :
@@ -69,8 +69,9 @@ def lifecycleRetypeAuthorityImpl (cap : Capability) (target : SeLe4n.ObjId) : Bo
   unfold lifecycleRetypeAuthority lifecycleRetypeAuthorityImpl
   cases cap.target with
   | object o =>
-    cases o; cases target
-    simp only [CapTarget.object.injEq, SeLe4n.ObjId.mk.injEq, SeLe4n.ObjId.toNat]; rfl
+    cases o with
+    | mk a => cases target with
+      | mk b => by_cases h : a = b <;> simp [h]
   | _ => simp
 
 /-- A capability is authority to retype the untyped it names: the check asks
@@ -466,7 +467,7 @@ noncomputable def removeFromBlockingEndpoint (st : SystemState) (tid : SeLe4n.Th
 /-- **The endpoint with each queue end that names the removed thread moved to
 its neighbour**: a head to `nextCode`, a tail to `prevCode` (`removedEndCode`,
 which is `queueRemoveBoundary` on link words), the other ends kept. -/
-@[inline] def endpointEndsRemoved (tid : SeLe4n.ThreadId) (nextCode prevCode : Nat) :
+@[inline] def endpointEndsRemoved (tid : SeLe4n.ThreadId) (nextCode prevCode : UInt64) :
     KernelObject → KernelObject
   | .endpoint e => .endpoint { e with
       sendHeadCode := removedEndCode e.sendHeadCode tid nextCode,
@@ -496,13 +497,13 @@ read as codes, so no queue record and no `some` cell is built. -/
 
 /-- A queue end read through its code, compared with a thread, is its code
 compared with the thread's. -/
-private theorem ofLinkCode_beq_some (c : Nat) (tid : SeLe4n.ThreadId) :
+private theorem ofLinkCode_beq_some (c : UInt64) (tid : SeLe4n.ThreadId) :
     (SeLe4n.ThreadId.ofLinkCode c == some tid) = SeLe4n.ThreadId.linkIs c tid := by
   rw [Bool.eq_iff_iff, beq_iff_eq]
   exact SeLe4n.ThreadId.ofLinkCode_eq_some_iff c tid
 
 /-- The code of the end a removal leaves, read back from its views. -/
-private theorem linkCode_removedEnd (c n : Nat) (tid : SeLe4n.ThreadId) :
+private theorem linkCode_removedEnd (c n : UInt64) (tid : SeLe4n.ThreadId) :
     SeLe4n.ThreadId.linkCode
         (if SeLe4n.ThreadId.ofLinkCode c = some tid then SeLe4n.ThreadId.ofLinkCode n
          else SeLe4n.ThreadId.ofLinkCode c) = removedEndCode c tid n := by
@@ -510,7 +511,7 @@ private theorem linkCode_removedEnd (c n : Nat) (tid : SeLe4n.ThreadId) :
   rwa [SeLe4n.ThreadId.linkCode_ofLinkCode] at this
 
 /-- The code of the end a removal with no thread to inherit from leaves. -/
-private theorem linkCode_clearedEnd (c : Nat) (tid : SeLe4n.ThreadId) :
+private theorem linkCode_clearedEnd (c : UInt64) (tid : SeLe4n.ThreadId) :
     SeLe4n.ThreadId.linkCode
         (if SeLe4n.ThreadId.ofLinkCode c = some tid then none else SeLe4n.ThreadId.ofLinkCode c) =
       removedEndCode c tid 0 :=
@@ -936,10 +937,8 @@ theorem schedContextBinding_ownerCleared_of_donated {t : TCB}
   obtain ⟨hc, -⟩ := SchedContextBinding.ofCodes_eq_donated h
   show SchedContextBinding.ofCodes t.scBindingScCode 0 = _
   obtain ⟨e, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hc
-  obtain ⟨k, hk⟩ := Nat.exists_eq_add_one_of_ne_zero h0
-  rw [hk]; rw [hk] at e
-  cases scId with
-  | mk v => simp only at e; subst e; rfl
+  have h0' : scId.word ≠ 0 := e ▸ h0
+  simp only [SchedContextBinding.ofCodes, ↓reduceIte, e, h0']
 
 /-- **WS-SX SX8: the donated arm across cores is seL4's `schedContext_unbindTCB`.**
 

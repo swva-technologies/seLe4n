@@ -284,7 +284,7 @@ noncomputable def returnUnheldSchedContextR (scId : SeLe4n.SchedContextId) (owne
     (newOwner? : Option SeLe4n.ThreadId) : RefusalCarryingStep := fun st =>
   match st.getSchedContext? scId with
   | some sc =>
-    if scId.val == 0 || sc.boundThreadCode != 0 then .error (.illegalState, st)
+    if scId.word == 0 || sc.boundThreadCode != 0 then .error (.illegalState, st)
     else
     if !outerCallerAcceptable st owner owner newOwner? then .error (.invalidArgument 0, st)
     else
@@ -320,7 +320,7 @@ theorem returnUnheldSchedContextR_eq (scId : SeLe4n.SchedContextId) (owner : SeL
   | none => rfl
   | some sc =>
   simp only []
-  cases hb : (sc.boundThreadCode != 0) <;> cases hz : (scId.val == 0) <;>
+  cases hb : (sc.boundThreadCode != 0) <;> cases hz : (scId.word == 0) <;>
     simp only [Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
       refusalCarrying_mapError_error]
   repeat' (first | rfl | (split <;> (try (rename_i h; simp only [h, refusalCarrying_mapError_error,

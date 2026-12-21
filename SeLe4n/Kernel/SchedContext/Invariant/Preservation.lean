@@ -120,13 +120,13 @@ preservation. -/
 theorem schedContextBind_output_bidirectional
     (sc : SchedContext) (tcb : TCB) (threadId : ThreadId) (scId : ObjId)
     (hT : threadId ≠ ⟨0⟩) (hS : scId.toNat ≠ 0) :
-    let scIdTyped : SchedContextId := ⟨scId.toNat⟩
+    let scIdTyped : SchedContextId := ⟨scId.word⟩
     let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some threadId) }
     let updatedTcb := { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
     updatedSc.boundThread = some threadId ∧
     updatedTcb.schedContextBinding = SchedContextBinding.bound scIdTyped :=
   ⟨SeLe4n.ThreadId.ofLinkCode_linkCode _ fun e => hT (Option.some.inj e),
-    SchedContextBinding.ofCodes_codes (.bound ⟨scId.toNat⟩)
+    SchedContextBinding.ofCodes_codes (.bound ⟨scId.word⟩)
       (fun e => hS (congrArg SeLe4n.SchedContextId.val e))⟩
 
 -- ============================================================================

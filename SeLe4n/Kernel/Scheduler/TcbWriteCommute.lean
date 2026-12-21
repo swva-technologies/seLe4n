@@ -49,7 +49,7 @@ theorem mapTcbInPlace_swap (st : SystemState) {r x : SeLe4n.ThreadId} (g f : TCB
     rw [ObjectStore.mapValueAt_comm _ _ _
       (fun h => hx (SeLe4n.ThreadId.toObjId_injective _ _ h))]
 
-theorem updateTcbAtCode_swap (st : SystemState) {r : SeLe4n.ThreadId} (k : Nat)
+theorem updateTcbAtCode_swap (st : SystemState) {r : SeLe4n.ThreadId} (k : UInt64)
     (g f : TCB → TCB) (hc : decode k = r → ∀ t, f (g t) = g (f t)) :
     (st.mapTcbInPlace r g).updateTcbAtCode k f = (st.updateTcbAtCode k f).mapTcbInPlace r g := by
   unfold updateTcbAtCode

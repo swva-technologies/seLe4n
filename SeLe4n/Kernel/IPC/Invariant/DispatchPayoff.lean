@@ -1646,7 +1646,7 @@ private def witnessTcbBound : TCB :=
 
 /-- The witness thread's binding words read back as bound to the witness context. -/
 private theorem witnessScId_bound :
-    SeLe4n.Kernel.SchedContextBinding.ofCodes witnessScId.val 0 = .bound witnessScId := rfl
+    SeLe4n.Kernel.SchedContextBinding.ofCodes witnessScId.word 0 = .bound witnessScId := rfl
 
 private def witnessScFresh : SeLe4n.Kernel.SchedContext :=
   { scId := witnessScId, budget := ⟨1⟩, period := ⟨1⟩, budgetRemaining := ⟨1⟩ }

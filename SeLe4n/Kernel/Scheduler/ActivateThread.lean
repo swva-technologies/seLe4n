@@ -113,9 +113,8 @@ noncomputable def activateThreadOnCore (st : SystemState) (c : CoreId) : SystemS
   | some tid =>
     match st.getTcb? tid with
     | some t =>
-      match t.yieldToCode with
-      | 0 => st
-      | k@(_ + 1) => completeCurrentYield st c tid ⟨k⟩
+      let k := t.yieldToCode
+      if k = 0 then st else completeCurrentYield st c tid ⟨k⟩
     | none => st
   | none => st
 
@@ -127,21 +126,20 @@ join point there builds what the entry carries across it (the timer entry's
 step result pair, one cell per tick); called, it takes the state and hands it
 back, building nothing. -/
 @[noinline] def activateThreadOnCoreImpl (st : SystemState) (c : CoreId) : SystemState :=
-  match st.scheduler.currentCode.get c with
-  | 0 => st
-  | k@(_ + 1) =>
+  let k := st.scheduler.currentCode.get c
+  if k = 0 then st else
     match st.getTcb? ⟨k⟩ with
     | some t =>
-      match t.yieldToCode with
-      | 0 => st
-      | j@(_ + 1) => completeCurrentYield st c ⟨k⟩ ⟨j⟩
+      let j := t.yieldToCode
+      if j = 0 then st else completeCurrentYield st c ⟨k⟩ ⟨j⟩
     | none => st
 
 @[csimp] theorem activateThreadOnCore_eq_impl :
     @activateThreadOnCore = @activateThreadOnCoreImpl := by
   funext st c
   unfold activateThreadOnCore activateThreadOnCoreImpl SchedulerState.currentOnCore
-  cases st.scheduler.currentCode.get c <;> rfl
+  generalize st.scheduler.currentCode.get c = k
+  by_cases hk : k = 0 <;> simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
 
 /-- `activateThreadOnCore` for a per-core entry's raw core id: nothing when the
 id names no core, as the verified steps commit nothing for such an id
@@ -165,7 +163,7 @@ theorem activateThreadOnCore_of_unlinked (st : SystemState) (c : CoreId)
   · rename_i tid hC
     split
     · rename_i t hT
-      rw [h tid t hC hT]
+      simp only [h tid t hC hT, ↓reduceIte]
     · rfl
   · rfl
 
@@ -190,27 +188,28 @@ theorem activateThreadAt_of_noLinks (st : SystemState) (coreId : UInt64)
 context, the activation is `completeYieldTo` of it with the bank mirroring the
 two registers. -/
 theorem activateThreadOnCore_of_linked (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (t : TCB) (k : Nat) (hC : st.scheduler.currentOnCore c = some tid)
-    (hT : st.getTcb? tid = some t) (hY : t.yieldToCode = k + 1) :
-    activateThreadOnCore st c = completeCurrentYield st c tid ⟨k + 1⟩ := by
+    (t : TCB) (k : UInt64) (hC : st.scheduler.currentOnCore c = some tid)
+    (hT : st.getTcb? tid = some t) (hY : t.yieldToCode = k) (hk : k ≠ 0) :
+    activateThreadOnCore st c = completeCurrentYield st c tid ⟨k⟩ := by
   unfold activateThreadOnCore
-  rw [hC]; dsimp only; rw [hT]; dsimp only; rw [hY]
+  rw [hC]; dsimp only; rw [hT]; dsimp only; rw [hY, if_neg hk]
 
 /-- What the activation is, by cases: its input, or the completion of the
 current thread's link. -/
 theorem activateThreadOnCore_cases (st : SystemState) (c : CoreId) :
     activateThreadOnCore st c = st ∨
       ∃ tid t k, st.scheduler.currentOnCore c = some tid ∧ st.getTcb? tid = some t ∧
-        t.yieldToCode = k + 1 ∧ activateThreadOnCore st c = completeCurrentYield st c tid ⟨k + 1⟩ := by
+        (t.yieldToCode = k ∧ k ≠ 0) ∧
+          activateThreadOnCore st c = completeCurrentYield st c tid ⟨k⟩ := by
   unfold activateThreadOnCore
   split
   · rename_i tid hC
     split
     · rename_i t hT
-      split
-      · exact Or.inl rfl
-      · rename_i k hY
-        exact Or.inr ⟨tid, t, k, hC, hT, hY, rfl⟩
+      dsimp only
+      by_cases hk : t.yieldToCode = 0
+      · rw [if_pos hk]; exact Or.inl rfl
+      · rw [if_neg hk]; exact Or.inr ⟨tid, t, _, hC, hT, ⟨rfl, hk⟩, rfl⟩
     · exact Or.inl rfl
   · exact Or.inl rfl
 
@@ -256,7 +255,7 @@ theorem activateThreadOnCore_eq_objects_machine (st : SystemState) (c : CoreId) 
       { st with objects := (activateThreadOnCore st c).objects,
                 machine := (activateThreadOnCore st c).machine } := by
   rcases activateThreadOnCore_cases st c with h | ⟨tid, t, k, _, _, _, h⟩ <;> rw [h]
-  exact completeCurrentYield_eq_objects_machine st c tid ⟨k + 1⟩
+  exact completeCurrentYield_eq_objects_machine st c tid ⟨k⟩
 
 theorem activateThreadOnCore_scheduler (st : SystemState) (c : CoreId) :
     (activateThreadOnCore st c).scheduler = st.scheduler := by
@@ -274,7 +273,7 @@ theorem activateThreadOnCore_machine (st : SystemState) (c : CoreId) :
         st.machine.modifyRegsOnCore c (·.withConsumed w) := by
   rcases activateThreadOnCore_cases st c with h | ⟨tid, t, k, _, _, _, h⟩ <;> rw [h]
   · exact Or.inl rfl
-  · exact completeCurrentYield_machine st c tid ⟨k + 1⟩
+  · exact completeCurrentYield_machine st c tid ⟨k⟩
 
 /-- The activation's objects: its input's, or `completeYieldTo` of core `c`'s
 current thread. -/
@@ -284,7 +283,7 @@ theorem activateThreadOnCore_objects (st : SystemState) (c : CoreId) :
         (activateThreadOnCore st c).objects = (completeYieldTo st tid).objects := by
   rcases activateThreadOnCore_cases st c with h | ⟨tid, t, k, hC, _, _, h⟩ <;> rw [h]
   · exact Or.inl rfl
-  · exact Or.inr ⟨tid, hC, completeCurrentYield_objects st c tid ⟨k + 1⟩⟩
+  · exact Or.inr ⟨tid, hC, completeCurrentYield_objects st c tid ⟨k⟩⟩
 
 /-- Every field of the machine but the register banks is its input's. -/
 theorem activateThreadOnCore_machine_eq_regs (st : SystemState) (c : CoreId) :
@@ -379,7 +378,7 @@ theorem activateThreadOnCore_runQueueStage (st : SystemState) (c : CoreId) :
     SystemState.RunQueueStage st (activateThreadOnCore st c) := by
   rcases activateThreadOnCore_cases st c with h | ⟨tid, t, k, _, _, _, h⟩ <;> rw [h]
   · exact .refl st
-  · exact completeCurrentYield_runQueueStage st c tid ⟨k + 1⟩
+  · exact completeCurrentYield_runQueueStage st c tid ⟨k⟩
 
 theorem activateThreadAt_runQueueStage (st : SystemState) (coreId : UInt64) :
     SystemState.RunQueueStage st (activateThreadAt st coreId) := by
@@ -406,52 +405,52 @@ theorem activateThreadOnCore_confinedToCores (st : SystemState) (c : CoreId) :
 /-! ### What the activation does on a linked thread -/
 
 /-- **The activation completes the current thread's yield**: on core `c`'s
-current thread `tid`, linked to context `⟨k + 1⟩` with consumed time
+current thread `tid`, linked to context `⟨k⟩` with consumed time
 `sc.consumedReading`, the thread holds that time in `x2` (with the one-register
 message info in `x1`) and no link, the context has the time taken off and no
 yielder, and the core's register bank, the thread's live context, holds the same
 two registers — seL4-MCS's `schedContext_completeYieldTo(ksCurThread)` at
 `activateThread`. -/
 theorem activateThreadOnCore_completes (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (t : TCB) (k : Nat) (sc : SchedContext) (hInv : st.objects.invExt)
+    (t : TCB) (k : UInt64) (sc : SchedContext) (hInv : st.objects.invExt)
     (hC : st.scheduler.currentOnCore c = some tid) (hT : st.getTcb? tid = some t)
-    (hY : t.yieldToCode = k + 1) (hS : st.getSchedContext? ⟨k + 1⟩ = some sc) :
+    (hY : t.yieldToCode = k) (hk : k ≠ 0) (hS : st.getSchedContext? ⟨k⟩ = some sc) :
     (activateThreadOnCore st c).getTcb? tid =
         some (t.withConsumed sc.consumedReading.toUInt64).yieldCleared ∧
-      (activateThreadOnCore st c).getSchedContext? ⟨k + 1⟩ =
+      (activateThreadOnCore st c).getSchedContext? ⟨k⟩ =
         some sc.updateConsumed.yieldCleared ∧
       (activateThreadOnCore st c).machine.regsOnCore c =
         (st.machine.regsOnCore c).withConsumed sc.consumedReading.toUInt64 := by
-  rw [activateThreadOnCore_of_linked st c tid t k hC hT hY]
+  rw [activateThreadOnCore_of_linked st c tid t k hC hT hY hk]
   have hM : (completeYieldTo st tid).machine = st.machine := by
     rw [SystemState.completeYieldTo_eq_objects st tid]
-  have h1 : completeYieldTo st tid = cancelYieldTo (setConsumed st ⟨k + 1⟩ tid) tid := by
-    unfold completeYieldTo; rw [hT]; dsimp only; rw [hY]
-  have h2 : setConsumed st ⟨k + 1⟩ tid =
-      (st.updateSchedContext ⟨k + 1⟩ SchedContext.updateConsumed).updateTcb tid
+  have h1 : completeYieldTo st tid = cancelYieldTo (setConsumed st ⟨k⟩ tid) tid := by
+    unfold completeYieldTo; rw [hT]; dsimp only; rw [hY]; split <;> first | (exfalso; exact hk rfl) | rfl
+  have h2 : setConsumed st ⟨k⟩ tid =
+      (st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
         (TCB.withConsumed · sc.consumedReading.toUInt64) := by
     unfold setConsumed; rw [hS]; rfl
-  have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st ⟨k + 1⟩
+  have hI1 := SystemState.updateSchedContext_preserves_objects_invExt st ⟨k⟩
     SchedContext.updateConsumed hInv
-  have hI0 := SystemState.setConsumed_preserves_objects_invExt (callOnly := false) st ⟨k + 1⟩ tid hInv
+  have hI0 := SystemState.setConsumed_preserves_objects_invExt (callOnly := false) st ⟨k⟩ tid hInv
   rw [h2] at hI0
-  have hT0 : ((st.updateSchedContext ⟨k + 1⟩ SchedContext.updateConsumed).updateTcb tid
+  have hT0 : ((st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
       (TCB.withConsumed · sc.consumedReading.toUInt64)).getTcb? tid =
       some (t.withConsumed sc.consumedReading.toUInt64) := by
     rw [SystemState.updateTcb_getTcb?_self _ _ _ hI1,
       SystemState.updateSchedContext_getTcb? _ _ _ hInv, hT]; rfl
-  have hS0 : ((st.updateSchedContext ⟨k + 1⟩ SchedContext.updateConsumed).updateTcb tid
-      (TCB.withConsumed · sc.consumedReading.toUInt64)).getSchedContext? ⟨k + 1⟩ =
+  have hS0 : ((st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
+      (TCB.withConsumed · sc.consumedReading.toUInt64)).getSchedContext? ⟨k⟩ =
       some sc.updateConsumed := by
     rw [SystemState.updateTcb_getSchedContext? _ _ _ hI1,
       SystemState.updateSchedContext_getSchedContext?_self _ _ _ hInv, hS]; rfl
-  have h3 : cancelYieldTo ((st.updateSchedContext ⟨k + 1⟩ SchedContext.updateConsumed).updateTcb tid
+  have h3 : cancelYieldTo ((st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
       (TCB.withConsumed · sc.consumedReading.toUInt64)) tid =
-      (((st.updateSchedContext ⟨k + 1⟩ SchedContext.updateConsumed).updateTcb tid
-        (TCB.withConsumed · sc.consumedReading.toUInt64)).updateSchedContext ⟨k + 1⟩
+      (((st.updateSchedContext ⟨k⟩ SchedContext.updateConsumed).updateTcb tid
+        (TCB.withConsumed · sc.consumedReading.toUInt64)).updateSchedContext ⟨k⟩
         SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared := by
-    unfold cancelYieldTo; rw [hT0]; dsimp only [TCB.withConsumed]; rw [hY]
-  have hI2 := SystemState.updateSchedContext_preserves_objects_invExt _ ⟨k + 1⟩
+    unfold cancelYieldTo; rw [hT0]; dsimp only [TCB.withConsumed]; rw [hY]; split <;> first | (exfalso; exact hk rfl) | rfl
+  have hI2 := SystemState.updateSchedContext_preserves_objects_invExt _ ⟨k⟩
     SchedContext.yieldCleared hI0
   unfold completeCurrentYield
   rw [hS]
@@ -460,7 +459,7 @@ theorem activateThreadOnCore_completes (st : SystemState) (c : CoreId) (tid : Se
   · show (completeYieldTo st tid).getTcb? tid = _
     rw [h1, h2, h3, SystemState.updateTcb_getTcb?_self _ _ _ hI2,
       SystemState.updateSchedContext_getTcb? _ _ _ hI0, hT0]; rfl
-  · show (completeYieldTo st tid).getSchedContext? ⟨k + 1⟩ = _
+  · show (completeYieldTo st tid).getSchedContext? ⟨k⟩ = _
     rw [h1, h2, h3, SystemState.updateTcb_getSchedContext? _ _ _ hI2,
       SystemState.updateSchedContext_getSchedContext?_self _ _ _ hI0, hS0]; rfl
   · rw [hM, MachineState.modifyRegsOnCore_eq, MachineState.regsOnCore_setRegsOnCore_self]
@@ -471,7 +470,7 @@ and `x2`, and the bank takes the same two, which is why the step writes it. -/
 theorem activateThreadOnCore_preserves_contextMatchesCurrentOnCore (st : SystemState)
     (c : CoreId) (hInv : st.objects.invExt) (h : contextMatchesCurrentOnCore st c) :
     contextMatchesCurrentOnCore (activateThreadOnCore st c) c := by
-  rcases activateThreadOnCore_cases st c with e | ⟨tid, t, k, hC, hT, hY, _⟩
+  rcases activateThreadOnCore_cases st c with e | ⟨tid, t, k, hC, hT, ⟨hY, hk⟩, _⟩
   · rw [e]; exact h
   have hBank : st.machine.regsOnCore c = t.registerContext := by
     unfold contextMatchesCurrentOnCore at h
@@ -480,22 +479,24 @@ theorem activateThreadOnCore_preserves_contextMatchesCurrentOnCore (st : SystemS
   unfold contextMatchesCurrentOnCore
   rw [activateThreadOnCore_scheduler, hC]
   dsimp only
-  cases hS : st.getSchedContext? ⟨k + 1⟩ with
+  cases hS : st.getSchedContext? ⟨k⟩ with
   | some sc =>
-    obtain ⟨hT', -, hR'⟩ := activateThreadOnCore_completes st c tid t k sc hInv hC hT hY hS
+    obtain ⟨hT', -, hR'⟩ := activateThreadOnCore_completes st c tid t k sc hInv hC hT hY hk hS
     rw [hT', hR', hBank]
     exact beq_iff_eq.mpr rfl
   | none =>
-    rw [activateThreadOnCore_of_linked st c tid t k hC hT hY]
+    rw [activateThreadOnCore_of_linked st c tid t k hC hT hY hk]
     unfold completeCurrentYield
     rw [hS]
     dsimp only
     have h1 : completeYieldTo st tid =
-        (st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared := by
-      have hC0 : setConsumed st ⟨k + 1⟩ tid = st := by unfold setConsumed; rw [hS]
-      unfold completeYieldTo; rw [hT]; dsimp only; rw [hY]; dsimp only
+        (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared := by
+      have hC0 : setConsumed st ⟨k⟩ tid = st := by unfold setConsumed; rw [hS]
+      unfold completeYieldTo; rw [hT]; dsimp only; rw [hY]
+      split
+      · exact absurd rfl hk
       rw [hC0]
-      unfold cancelYieldTo; rw [hT]; dsimp only; rw [hY]
+      unfold cancelYieldTo; rw [hT]; dsimp only; rw [hY]; split <;> first | (exfalso; exact hk rfl) | rfl
     have hM : (completeYieldTo st tid).machine = st.machine := by
       rw [SystemState.completeYieldTo_eq_objects st tid]
     rw [hM, h1, SystemState.updateTcb_getTcb?_self _ _ _
@@ -525,27 +526,29 @@ theorem activateThreadOnCore_current_unlinked (st : SystemState) (c : CoreId)
     · rw [e, hT0] at hT; cases hT
     · rw [hC] at hC'; cases hC'; rw [hT0] at hT'; cases hT'
   | some t0 =>
-    cases hY : t0.yieldToCode with
-    | zero =>
-      have e : activateThreadOnCore st c = st :=
+    by_cases hk0 : t0.yieldToCode = 0
+    · have e : activateThreadOnCore st c = st :=
         activateThreadOnCore_of_unlinked st c (fun tid' t' h1 h2 => by
-          rw [hC] at h1; cases h1; rw [hT0] at h2; cases h2; exact hY)
-      rw [e, hT0] at hT; cases hT; exact hY
-    | succ k =>
-      cases hS : st.getSchedContext? ⟨k + 1⟩ with
+          rw [hC] at h1; cases h1; rw [hT0] at h2; cases h2; exact hk0)
+      rw [e, hT0] at hT; cases hT; exact hk0
+    · generalize hY : t0.yieldToCode = k at hk0
+      have hk : k ≠ 0 := hk0
+      cases hS : st.getSchedContext? ⟨k⟩ with
       | some sc =>
-        obtain ⟨hT', -, -⟩ := activateThreadOnCore_completes st c tid t0 k sc hInv hC hT0 hY hS
+        obtain ⟨hT', -, -⟩ := activateThreadOnCore_completes st c tid t0 k sc hInv hC hT0 hY hk hS
         rw [hT'] at hT; cases hT; rfl
       | none =>
-        rw [activateThreadOnCore_of_linked st c tid t0 k hC hT0 hY] at hT
+        rw [activateThreadOnCore_of_linked st c tid t0 k hC hT0 hY hk] at hT
         unfold completeCurrentYield at hT
         rw [hS] at hT
         have h1 : completeYieldTo st tid =
-            (st.updateSchedContext ⟨k + 1⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared := by
-          have hC0 : setConsumed st ⟨k + 1⟩ tid = st := by unfold setConsumed; rw [hS]
-          unfold completeYieldTo; rw [hT0]; dsimp only; rw [hY]; dsimp only
+            (st.updateSchedContext ⟨k⟩ SchedContext.yieldCleared).updateTcb tid TCB.yieldCleared := by
+          have hC0 : setConsumed st ⟨k⟩ tid = st := by unfold setConsumed; rw [hS]
+          unfold completeYieldTo; rw [hT0]; dsimp only; rw [hY]
+          split
+          · exact absurd rfl hk
           rw [hC0]
-          unfold cancelYieldTo; rw [hT0]; dsimp only; rw [hY]
+          unfold cancelYieldTo; rw [hT0]; dsimp only; rw [hY]; split <;> first | (exfalso; exact hk rfl) | rfl
         rw [h1, SystemState.updateTcb_getTcb?_self _ _ _
           (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv),
           SystemState.updateSchedContext_getTcb? _ _ _ hInv, hT0] at hT

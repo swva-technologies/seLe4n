@@ -1285,12 +1285,12 @@ theorem keyInputsOf_eq_of_offRunLinks {a b : Option KernelObject}
 
 /-- The thread whose TCB an object slot would hold. -/
 theorem runCoreCode_eq_of_slot {pre post : SystemState} {oid : SeLe4n.ObjId}
-    (hc : (post.getTcb? (SeLe4n.ThreadId.ofNat oid.toNat)).map TCB.runCoreCode =
-      (pre.getTcb? (SeLe4n.ThreadId.ofNat oid.toNat)).map TCB.runCoreCode) :
+    (hc : (post.getTcb? ((⟨oid.word⟩ : SeLe4n.ThreadId))).map TCB.runCoreCode =
+      (pre.getTcb? ((⟨oid.word⟩ : SeLe4n.ThreadId))).map TCB.runCoreCode) :
     ∀ t t', post.objects[oid]? = some (.tcb t) → pre.objects[oid]? = some (.tcb t') →
       t.runCoreCode = t'.runCoreCode := fun t t' ha hb => by
-  rw [(SystemState.getTcb?_eq_some_iff post (SeLe4n.ThreadId.ofNat oid.toNat) t).mpr ha,
-    (SystemState.getTcb?_eq_some_iff pre (SeLe4n.ThreadId.ofNat oid.toNat) t').mpr hb] at hc
+  rw [(SystemState.getTcb?_eq_some_iff post ((⟨oid.word⟩ : SeLe4n.ThreadId)) t).mpr ha,
+    (SystemState.getTcb?_eq_some_iff pre ((⟨oid.word⟩ : SeLe4n.ThreadId)) t').mpr hb] at hc
   simpa using hc
 
 /-- WS-ZA ZA4.5: the run-queue links other than the core are no key input. -/

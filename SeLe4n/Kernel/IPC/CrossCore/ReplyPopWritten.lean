@@ -47,7 +47,7 @@ theorem popBelow_of_outer (hRp : st.getReply? rid = some rp) (hN : rp.next = som
   | some bR =>
     rw [hB] at hK
     dsimp only at hK
-    obtain ⟨f, hF, hFv⟩ : ∃ f, bR.next = some (.frame f) ∧ f.val = rid.val := by
+    obtain ⟨f, hF, hFv⟩ : ∃ f, bR.next = some (.frame f) ∧ f.word = rid.word := by
       revert hK
       cases hn : bR.next with
       | none => intro hK; simp at hK
@@ -57,7 +57,7 @@ theorem popBelow_of_outer (hRp : st.getReply? rid = some rp) (hN : rp.next = som
         | frame f =>
           intro hK
           refine ⟨f, rfl, ?_⟩
-          by_cases h : f.val = rid.val
+          by_cases h : f.word = rid.word
           · exact h
           · simp [h] at hK
     have hfr : f = rid := by cases f; cases rid; simp only at hFv; rw [hFv]
@@ -386,14 +386,14 @@ specification's pop wherever that pop refuses nothing. -/
       match st.getSchedContext? s with
       | some sc =>
         if (match sc.scReply with
-            | some h => h.val == rid.val
+            | some h => h.word == rid.word
             | none => false) then
-          match sc.boundThreadCode with
-          | 0 =>
+          let h := sc.boundThreadCode
+          if h = 0 then
             if recipientAcceptableCode st c then
               SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace st c s) home s
             else severUnheldSchedContextInPlace st s
-          | h@(_ + 1) =>
+          else
             if recipientAcceptableCode st c then
               replyDonationPopInPlace st c ⟨h⟩ s home keepCurrent core
             else keepDonatedSchedContextInPlace st ⟨h⟩ s
@@ -459,7 +459,7 @@ theorem applyReplyDonationOnCore_written (st : SystemState) (rid : SeLe4n.ReplyI
       exact hNoCtx (hCtxNone (by rw [hS]; rfl))
     | some hh =>
     by_cases hEq : ¬ hh = rid
-    · have hv : (hh.val == rid.val) = false := by
+    · have hv : (hh.word == rid.word) = false := by
         cases hh; cases rid; simp only [beq_eq_false_iff_ne, ne_eq]
         intro e; exact hEq (by rw [e])
       simp only [hv, Bool.false_eq_true, ↓reduceIte]
@@ -477,8 +477,9 @@ theorem applyReplyDonationOnCore_written (st : SystemState) (rid : SeLe4n.ReplyI
       cases sc.boundThread <;> rfl
     unfold replyPopRefusal? at hOk
     unfold applyReplyDonationOnCore
-    cases hB : sc.boundThreadCode with
-    | zero =>
+    generalize hB : sc.boundThreadCode = k
+    by_cases hk : k = 0
+    · subst hk
       have hBT : sc.boundThread = none := by
         simp only [SchedContext.boundThread, hB, SeLe4n.ThreadId.ofLinkCode_zero]
       rw [hHolder, hBT] at hOk
@@ -502,15 +503,14 @@ theorem applyReplyDonationOnCore_written (st : SystemState) (rid : SeLe4n.ReplyI
           simp only [hA, Bool.false_eq_true, ↓reduceIte]
           exact severUnheld_written hRp hNx hSc hSR hK hB
       · rw [if_neg hK] at hOk; cases hOk
-    | succ k =>
-      have hBT : sc.boundThread = some ⟨k + 1⟩ := by
-        simp only [SchedContext.boundThread, hB, SeLe4n.ThreadId.ofLinkCode]; rfl
+    · have hBT : sc.boundThread = some ⟨k⟩ := by
+        simp only [SchedContext.boundThread, hB, SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
       rw [hHolder, hBT] at hOk
       rw [hHolder, hBT]
       simp only [Option.map_some] at hOk ⊢
       obtain ⟨hv, hV⟩ := Option.isSome_iff_exists.mp
-        ((SeLe4n.ThreadId.toValid?_isSome_iff (⟨k + 1⟩ : SeLe4n.ThreadId)).mpr
-          (by simp [SeLe4n.ThreadId.isReserved]))
+        ((SeLe4n.ThreadId.toValid?_isSome_iff (⟨k⟩ : SeLe4n.ThreadId)).mpr
+          (by simp [SeLe4n.ThreadId.isReserved, hk]))
       have hvv := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hV
       rw [hV] at hOk ⊢
       dsimp only at hOk ⊢
@@ -522,12 +522,12 @@ theorem applyReplyDonationOnCore_written (st : SystemState) (rid : SeLe4n.ReplyI
         rw [hvv]
         by_cases hA : recipientAcceptableCode st cv.val = true
         · rw [if_pos hA] at hOk
-          simp only [hA, ↓reduceIte]
-          rw [returnDonated_written ⟨k + 1⟩ cv.val hRp hNx hSc hSR hK hOk]
+          simp only [hA, hk, ↓reduceIte]
+          rw [returnDonated_written ⟨k⟩ cv.val hRp hNx hSc hSR hK hOk]
           rfl
         · rw [if_neg hA] at hOk
-          simp only [hA, Bool.false_eq_true, ↓reduceIte]
-          exact keepDonated_written ⟨k + 1⟩ hRp hNx hSc hSR hK hOk
+          simp only [hA, hk, Bool.false_eq_true, ↓reduceIte]
+          exact keepDonated_written ⟨k⟩ hRp hNx hSc hSR hK hOk
       · rw [if_neg hK] at hOk; cases hOk
 
 section ReplyRecvPopWrittenDefs
@@ -544,14 +544,14 @@ from a holder settled on `home` and its holder left for the receive leg
       match st.getSchedContext? s with
       | some sc =>
         if (match sc.scReply with
-            | some h => h.val == rid.val
+            | some h => h.word == rid.word
             | none => false) then
-          match sc.boundThreadCode with
-          | 0 =>
+          let h := sc.boundThreadCode
+          if h = 0 then
             if recipientAcceptableCode st c then
               SchedContextOps.settleReturnedContext (returnUnheldSchedContextInPlace st c s) home s
             else severUnheldSchedContextInPlace st s
-          | h@(_ + 1) =>
+          else
             if recipientAcceptableCode st c then
               popDonationSettledInPlace st c ⟨h⟩ s home
             else keepDonatedSchedContextInPlace st ⟨h⟩ s
@@ -564,7 +564,7 @@ from a holder settled on `home` and its holder left for the receive leg
 where the pop returns a donated context from its holder to the answered caller
 `c`, 0 otherwise.  Out of line, the state borrowed. -/
 @[noinline] def replyRecvPopReturnedCode (st : @& SystemState) (rid : SeLe4n.ReplyId)
-    (c : SeLe4n.ThreadId) : Nat :=
+    (c : SeLe4n.ThreadId) : UInt64 :=
   match st.getReply? rid with
   | some rp =>
     match rp.next with
@@ -572,11 +572,11 @@ where the pop returns a donated context from its holder to the answered caller
       match st.getSchedContext? s with
       | some sc =>
         if (match sc.scReply with
-            | some h => h.val == rid.val
+            | some h => h.word == rid.word
             | none => false) then
-          match sc.boundThreadCode with
-          | 0 => 0
-          | h@(_ + 1) => if recipientAcceptableCode st c then h else 0
+          let h := sc.boundThreadCode
+          if h = 0 then 0
+          else if recipientAcceptableCode st c then h else 0
         else 0
       | none => 0
     | _ => 0
@@ -594,11 +594,11 @@ noncomputable def replyRecvPopReturned? (st : SystemState) (rid : SeLe4n.ReplyId
       match st.getSchedContext? s with
       | some sc =>
         if (match sc.scReply with
-            | some h => h.val == rid.val
+            | some h => h.word == rid.word
             | none => false) then
-          match sc.boundThreadCode with
-          | 0 => none
-          | h@(_ + 1) => if recipientAcceptableCode st c then some (s, ⟨h⟩) else none
+          let h := sc.boundThreadCode
+          if h = 0 then none
+          else if recipientAcceptableCode st c then some (s, ⟨h⟩) else none
         else none
       | none => none
     | _ => none

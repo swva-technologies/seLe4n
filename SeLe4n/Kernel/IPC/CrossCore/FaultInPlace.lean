@@ -724,7 +724,7 @@ its `pendingFault`), then the fault delivered in place (`deliverFaultFrame`,
 handler capability with neither `Grant` nor `GrantReply`, or to a handler that
 stashed no reply object. -/
 @[noinline] def performFaultCallNoReplyDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (cap : Capability)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (cap : Capability)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
   deliverFaultFrame (storeCallNoReplyReady st endpointId caller r false nextCode core) r
@@ -763,7 +763,7 @@ message, the priority walk, then the fault delivered in place
 (`deliverFaultFrame`).  Each step reads the words it needs before it writes
 (`performFaultCallDelivered_eq`). -/
 @[noinline] def performFaultCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId) (cap : Capability)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId) (cap : Capability)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
   deliverFaultFrame (PriorityInheritance.propagatePipChainCrossCore
@@ -868,7 +868,7 @@ handler and its replenishments migrated between the two home cores (read off
 the pre-state), the priority walk, then the fault delivered in place
 (`deliverFaultFrame`, `performFaultCallDonatingDelivered_eq`). -/
 @[noinline] def performFaultCallDonatingDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : CoreId) (cap : Capability)
     (k : Nat) (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (core : CoreId) : SystemState :=
@@ -914,7 +914,7 @@ theorem performFaultCallDonatingDelivered_eq (st : SystemState) (endpointId : Se
 send queue (`storeEndpointEnqueue`), then blocked on the call holding no
 message (`storeSendBlock` for a call). -/
 @[noinline] def storeCallBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller : SeLe4n.ThreadId) (tailCode : Nat) : SystemState :=
+    (caller : SeLe4n.ThreadId) (tailCode : UInt64) : SystemState :=
   (storeEndpointEnqueueCode st endpointId false caller tailCode).updateTcb caller
     (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnCall endpointId))
 
@@ -923,7 +923,7 @@ handler endpoint's send queue and blocked on the call, descheduled, its
 capability's badge recorded (`recordSendCapWords`); the fault is recorded after,
 as the specification's delivery does. -/
 @[noinline] def performFaultCallBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller : SeLe4n.ThreadId) (tailCode : Nat) (cap : Capability) (core : CoreId) :
+    (caller : SeLe4n.ThreadId) (tailCode : UInt64) (cap : Capability) (core : CoreId) :
     SystemState :=
   recordSendCapWords (removeRunnableOnCore (storeCallBlock st endpointId caller tailCode)
     caller core) caller cap.badgeWord cap.badged false cap.canLinkReply

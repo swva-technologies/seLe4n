@@ -280,8 +280,8 @@ private theorem schedContextUnbind_ok_char
     ∃ tid, sc.boundThread = some tid ∧
     (∀ c e, e ∈ (st'.scheduler.replenishQueueOnCore c).entries →
       e ∈ (st.scheduler.replenishQueueOnCore c).entries ∧
-      (e.1 = (⟨vScId.val.toNat⟩ : SchedContextId) →
-        st.releaseCoreOf ⟨vScId.val.toNat⟩ ≠ some c)) ∧
+      (e.1 = (⟨vScId.val.word⟩ : SchedContextId) →
+        st.releaseCoreOf ⟨vScId.val.word⟩ ≠ some c)) ∧
     st'.objects.invExt ∧
     ((∃ tcb, st.getTcb? tid = some tcb ∧
         st'.objectsAgreeOffSchedulerLinks { st with objects := ((st.objects.insert vScId.val
@@ -322,7 +322,7 @@ private theorem schedContextUnbind_ok_char
             (schedContextUnbindQueueStage_objectsAgreeOffRunLinks _ _ _ _ _) _).trans ?_
           refine (SystemState.releaseCoreOf_updateTcb _ _ _ ?_ _).trans ?_
           · exact SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ hObjInv
-          · apply SystemState.releaseCoreOf_rewrite_of_objects (st := st) (sc := sc) (k := ⟨vScId.val.toNat⟩)
+          · apply SystemState.releaseCoreOf_rewrite_of_objects (st := st) (sc := sc) (k := ⟨vScId.val.word⟩)
             · rfl
             · rfl
             · exact hSc
@@ -352,7 +352,7 @@ private theorem schedContextUnbind_ok_char
         subst hSt'
         refine ⟨?_, ?_, Or.inr ⟨by first | exact hTcb | exact rfl, ?_⟩⟩
         · intro c e he
-          apply purge_insert_entries (st := st) (sc := sc) (k := ⟨vScId.val.toNat⟩)
+          apply purge_insert_entries (st := st) (sc := sc) (k := ⟨vScId.val.word⟩)
             (x := vScId.val) (hk := by rfl) (hSc := hSc) (hInv := hObjInv) (hf := by rfl) (he := he)
         · exact purgeReplenishment_objects_invExt _ _ (st.objects.invExt_insert _ _ hObjInv)
         · exact purgeReplenishment_agree _ _
@@ -486,8 +486,8 @@ private theorem unbind_read_frame (vScId : ValidObjId) (st st' : SystemState)
     (h : schedContextUnbind vScId st = .ok ((), st')) :
     (∀ c e, e ∈ (st'.scheduler.replenishQueueOnCore c).entries →
       e ∈ (st.scheduler.replenishQueueOnCore c).entries ∧
-      (e.1 = (⟨vScId.val.toNat⟩ : SchedContextId) →
-        st.releaseCoreOf ⟨vScId.val.toNat⟩ ≠ some c)) ∧
+      (e.1 = (⟨vScId.val.word⟩ : SchedContextId) →
+        st.releaseCoreOf ⟨vScId.val.word⟩ ≠ some c)) ∧
     (∀ scId, scId ≠ SchedContextId.ofObjId vScId.val →
       (st'.getSchedContext? scId).map (·.boundThread)
         = (st.getSchedContext? scId).map (·.boundThread)) ∧
@@ -546,7 +546,7 @@ private theorem schedContextBind_ok_char
                              boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert
           vThreadId.val.toObjId
           (.tcb { tcb with
-            scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 })) } ∧
+            scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 })) } ∧
       mid.objects.invExt ∧
       (∀ c, mid.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c) ∧
       st' = mid.releasePlace (determineTargetCore { st with objects := ((st.objects.insert vScId.val
@@ -554,7 +554,7 @@ private theorem schedContextBind_ok_char
                              boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert
           vThreadId.val.toObjId
           (.tcb { tcb with
-            scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 })) } vThreadId.val)
+            scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 })) } vThreadId.val)
         (SchedContextId.ofObjId vScId.val) := by
   simp only [schedContextBind] at h
   cases hSc : st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
@@ -634,11 +634,11 @@ private theorem schedContextBind_read_frame
   obtain ⟨hOff, hSelf, hTgt⟩ := double_insert_read_frame st
     ({ st with objects := st.objects.insert vScId.val (KernelObject.schedContext
         { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }) })
-    { st with objects := (st.objects.insert vScId.val (KernelObject.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (KernelObject.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }) }
+    { st with objects := (st.objects.insert vScId.val (KernelObject.schedContext { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert vThreadId.val.toObjId (KernelObject.tcb { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }) }
     (SchedContextId.ofObjId vScId.val) sc
     { sc.releaseReadyHead st.machine.timer with boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) }
     vThreadId.val tcb
-    { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 }
+    { tcb with scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 }
     hObjInv hScRaw hTcbRaw rfl rfl rfl
   have hS : st'.objectsAgreeOffSchedulerLinks _ := hst ▸
     (objectsAgreeOffSchedulerLinks.of_releaseLinks (releasePlace_agree mid _ _)).trans
@@ -650,7 +650,7 @@ private theorem schedContextBind_read_frame
                              boundThreadCode := SeLe4n.ThreadId.linkCode (some vThreadId.val) })).insert
           vThreadId.val.toObjId
           (.tcb { tcb with
-            scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.toNat⟩), scBindingOwnerCode := 0 })) } vThreadId.val
+            scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SchedContextBinding.bound ⟨vScId.val.word⟩), scBindingOwnerCode := 0 })) } vThreadId.val
     · rcases releasePlace_entries_cases mid _ _ c e he with m | ⟨hs, _⟩
       · rw [hQEq c] at m; exact Or.inl m
       · exact Or.inr ⟨hs, hc.trans (hTgt _)⟩

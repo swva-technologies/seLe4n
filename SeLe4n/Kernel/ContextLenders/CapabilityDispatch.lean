@@ -48,7 +48,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
       resolveSchedContextBindNotificationCode tid
         (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = k + 1 →
-      ctx.objectLabelOf ⟨k⟩ = ctx.objectLabelOf vScId.val) :
+      ctx.objectLabelOf (SeLe4n.ObjId.ofNat k) = ctx.objectLabelOf vScId.val) :
     LendersStep ctx st st' := by
   unfold dispatchCapabilityOnly at hArm
   cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
@@ -564,7 +564,7 @@ theorem dispatchCapabilityOnlyChecked_bindLabels {ctx : LabelingContext}
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
       resolveSchedContextBindNotificationCode tid
         (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = n + 1 →
-      ctx.objectLabelOf ⟨n⟩ = ctx.objectLabelOf vScId.val) := by
+      ctx.objectLabelOf (SeLe4n.ObjId.ofNat n) = ctx.objectLabelOf vScId.val) := by
   refine ⟨fun hSy scId vScId vTid hT hV hN hR => ?_, fun hSy scId vScId n hT hV hN => ?_⟩
   · unfold dispatchCapabilityOnlyChecked at h
     rw [hSy, hT] at h

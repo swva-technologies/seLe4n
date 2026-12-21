@@ -233,7 +233,7 @@ theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgrees.of_vspaceObjectOnlyWri
 
 /-- WS-SX SX53.2 part 8: **an ASID entry write moves no bookkeeping**: it
 rewrites at most one pool object, as a pool. -/
-theorem withAsidEntry_bookkeepingKept (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
+theorem withAsidEntry_bookkeepingKept (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     SystemState.BookkeepingKept (st.withAsidEntry a w) st := by
   have hE := SystemState.withAsidEntry_eq_objects st a w
   refine ⟨by rw [hE], by rw [hE], by rw [hE], fun x => ?_,

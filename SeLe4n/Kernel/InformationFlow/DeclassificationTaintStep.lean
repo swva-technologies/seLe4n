@@ -56,7 +56,8 @@ bound TCB `t`. -/
 @[inline] def SignalTaintCase.ofCode : Nat → SignalTaintCase
   | 0 => .noObject
   | 1 => .stored
-  | n + 2 => if n % 2 = 0 then .toWaiter ⟨n / 2⟩ else .toBound ⟨n / 2⟩
+  | n + 2 => if n % 2 = 0 then .toWaiter (SeLe4n.ThreadId.ofNat (n / 2))
+      else .toBound (SeLe4n.ThreadId.ofNat (n / 2))
 
 @[simp] theorem SignalTaintCase.ofCode_code (tc : SignalTaintCase) :
     SignalTaintCase.ofCode tc.code = tc := by
@@ -66,12 +67,12 @@ bound TCB `t`. -/
   | toWaiter w =>
     show (if (2 * w.val) % 2 = 0 then _ else _) = _
     simp only [Nat.mul_mod_right, ↓reduceIte, SignalTaintCase.toWaiter.injEq]
-    cases w; simp
+    rw [Nat.mul_div_cancel_left _ (by decide)]; exact SeLe4n.ThreadId.ofNat_val w
   | toBound t =>
     show (if (2 * t.val + 1) % 2 = 0 then _ else _) = _
     simp only [Nat.mul_add_mod, Nat.one_mod, Nat.one_ne_zero, ↓reduceIte,
       SignalTaintCase.toBound.injEq]
-    cases t; simp only [SeLe4n.ThreadId.mk.injEq]; omega
+    rw [show (2 * t.val + 1) / 2 = t.val by omega]; exact SeLe4n.ThreadId.ofNat_val t
 
 /-- WS-ZA ZA2.4: the signal's taint case, from the capability it resolved. -/
 @[inline] def signalTaintCaseOfCap (st : SystemState) (cap : Capability) : SignalTaintCase :=

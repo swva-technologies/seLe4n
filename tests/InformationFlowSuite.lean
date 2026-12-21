@@ -483,7 +483,7 @@ private def runSeparationWitnessAdmissibilityChecks : IO Unit := do
       some (⟨7⟩, ⟨SeLe4n.Kernel.upperWitnessIndex 64⟩))
   expect "the harness labeling's witnesses are pinned, and its lower witness is not 1"
     (SeLe4n.Kernel.harnessLabelingContext.separatedThreads ==
-      some (⟨SeLe4n.Kernel.harnessLowerWitnessIndex⟩, ⟨SeLe4n.Kernel.harnessSeparationBoundary⟩) &&
+      some ((SeLe4n.ThreadId.ofNat SeLe4n.Kernel.harnessLowerWitnessIndex), (SeLe4n.ThreadId.ofNat SeLe4n.Kernel.harnessSeparationBoundary)) &&
      SeLe4n.Kernel.harnessLowerWitnessIndex != 1)
 
 /-- The service registry under the endpoint-label gates (WS-ZA ZA5.4 part 33).

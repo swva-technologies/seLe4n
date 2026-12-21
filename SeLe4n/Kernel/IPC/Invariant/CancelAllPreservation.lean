@@ -150,17 +150,8 @@ theorem endpointWaiterCancellable_blocked {st : SystemState} {endpointId : SeLe4
     {t : SeLe4n.ThreadId} {tcb : TCB} (h : endpointWaiterCancellable st endpointId t tcb = true) :
     tcb.ipcState ≠ .ready := by
   simp only [endpointWaiterCancellable, Bool.and_eq_true, Bool.not_eq_true',
-    Bool.and_eq_false_iff, beq_eq_false_iff_ne] at h
-  intro hR
-  have hC : tcb.ipcStateCode = 0 ∧ tcb.ipcObjectCode = 0 := by
-    unfold TCB.ipcState at hR
-    revert hR
-    cases tcb.ipcStateCode with
-    | zero => cases tcb.ipcObjectCode <;> simp [ThreadIpcState.ofCodes]
-    | succ n => rcases n with _ | _ | _ | n <;> simp [ThreadIpcState.ofCodes]
-  rcases h.2 with h' | h'
-  · exact h' hC.1
-  · exact h' hC.2
+    beq_eq_false_iff_ne] at h
+  exact fun hR => h.2 ((TCB.ipcState_eq_ready_iff tcb).mp hR)
 
 /-- The receive completion with no message, the first of the two stores a
 cancelled waiter's TCB write is read as. -/
@@ -343,7 +334,7 @@ theorem notificationWaiterCancel_preserves_ipcInvariantFull
 theorem storeUnbindNotification_preserves_ipcInvariantFull
     (st : SystemState) (notificationId : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
-    (hCode : boundNotificationCodeOf st t = notificationId.val)
+    (hCode : boundNotificationCodeOf st t = notificationId.word)
     (hIn : unbindNotificationInPlace st t = true) :
     ipcInvariantFull (storeUnbindNotification st t notificationId) := by
   have hSpec := unbindNotification_of_inPlace st t hIn
@@ -370,7 +361,7 @@ theorem finaliseScReleaseStep_keepsIpcInvariantFull :
 (`descheduleAt_preserves_ipcInvariantFull`) writes only run-queue links. -/
 theorem finaliseScDescheduleStep_keepsIpcInvariantFull :
     FinaliseScDescheduleStep (fun s => ipcInvariantFull s ∧ s.objects.invExt) := by
-  intro s t _ h _ _ _ _
+  intro s t _ h _ _ _
   exact ⟨descheduleAt_preserves_ipcInvariantFull s t _ h.1,
     (FinaliseFrame.descheduleAt s t _ h.2).invExt⟩
 
@@ -385,7 +376,7 @@ theorem finaliseUnstackStep_keepsIpcInvariantFull :
   have h1 := storeObject_reply_stackLinks_preserves_ipcInvariantFull (a' := { r with next := none }) h.2 h.1 hR
     rfl rfl hS
   have hI1 := storeObject_preserves_objects_invExt s s1 _ _ h.2 hS
-  cases hG : s1.getSchedContext? ⟨x.val⟩ with
+  cases hG : s1.getSchedContext? ⟨x.word⟩ with
   | none => rw [SystemState.updateSchedContext_eq_self_of_none hG]; exact ⟨h1, hI1⟩
   | some y =>
     rw [SystemState.updateSchedContext_eq_of_some hG]
@@ -455,7 +446,7 @@ theorem finaliseReply_armPremises {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
   have hCc : SeLe4n.ThreadId.linkIs r.callerCode c = true :=
     Lifecycle.Suspend.callerCode_of_replyRecordsCaller hX (hRecAll _ hRO)
   have hDonEq : Lifecycle.Suspend.cancelledCallerDonation? s c t =
-      replyFrameHeadHolder? s ⟨x.val⟩ := by
+      replyFrameHeadHolder? s ⟨x.word⟩ := by
     unfold Lifecycle.Suspend.cancelledCallerDonation?
     rw [hB]
     simp only [hRO, hRecAll _ hRO, if_true]
@@ -749,10 +740,10 @@ theorem finalisedSuspendMark_keepsIpcInvariantFull (s : SystemState) (t : SeLe4n
 mark. -/
 theorem finaliseSuspendStep_keepsIpcInvariantFull :
     FinaliseSuspendStep (fun s => ipcInvariantFull s ∧ s.objects.invExt) := by
-  intro s t tcb h hT hS hO _ _
+  intro s t tcb h hT hS _ _
   have hReady : ∀ x : TCB, s.getTcb? t = some x → x.ipcState = .ready := by
     intro x hx; rw [hT] at hx; cases hx
-    unfold TCB.ipcState; rw [hS, hO]; rfl
+    exact (TCB.ipcState_eq_ready_iff _).mpr hS
   have hReadyD : ∀ x : TCB, (descheduleAtPlacement s t).getTcb? t = some x →
       x.ipcState = .ready := by
     intro x hx
@@ -833,7 +824,7 @@ theorem finaliseUnheldStep_keepsFinaliseLoanBundle (s : SystemState) (x : SeLe4n
     intro X tX s' hX' hb
     obtain ⟨rid, r', hRO', hR', hN'⟩ := h.2.2 X tX s' c t hX' hb hTo
     rw [hRO] at hRO'; cases hRO'
-    rw [show (⟨x.val⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
+    rw [show (⟨x.word⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
       hX] at hR'
     cases hR'
     rw [hN] at hN'
@@ -1156,8 +1147,8 @@ theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : Nat) (st : Sy
     (fun n s _ t h _ _ hCode hIn =>
       h.of_frame (storeUnbindNotification_preserves_ipcInvariantFull s n t h.2.1 h.1 hCode hIn)
         (FinaliseFrame.storeUnbindNotification s t n h.2.1))
-    (fun s t tcb h hT hS hO hId =>
-      h.of_frame (finaliseScDescheduleStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hO hId).1
+    (fun s t tcb h hT hS hId =>
+      h.of_frame (finaliseScDescheduleStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hId).1
         (FinaliseFrame.descheduleAt s t _ h.2.1))
     (fun s s' t tcb sc x h hT hS hSc hB hOk =>
       h.of_frame (finaliseScReleaseStep_keepsIpcInvariantFull s s' t tcb sc x ⟨h.1, h.2.1⟩ hT hS
@@ -1168,8 +1159,8 @@ theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : Nat) (st : Sy
     (fun s e q t ep tcb h hT hE hC =>
       h.of_frame (finaliseEndpointCancelStep_keepsIpcInvariantFull s e q t ep tcb ⟨h.1, h.2.1⟩ hT hE
         hC).1 (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb h.2.1))
-    (fun s t tcb h hT hS hO hI hId =>
-      h.of_frame (finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hO hI hId).1
+    (fun s t tcb h hT hS hI hId =>
+      h.of_frame (finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨h.1, h.2.1⟩ hT hS hI hId).1
         (FinaliseFrame.suspend s t h.2.1))
     (fun s t h =>
       h.of_frame (finaliseReleaseStep_keepsIpcInvariantFull s t ⟨h.1, h.2.1⟩).1

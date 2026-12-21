@@ -100,7 +100,6 @@ theorem replyRecvSkipReport_eq (ctx : LabelingContext) (decoded : SyscallDecodeR
   rw [hFlow, Bool.not_true, if_neg Bool.false_ne_true,
     receiveArmHolderCode_eq ctx tid _ gate decoded _ _ st hRoot
       (by rw [receiveReplyAddr?_of_replyRecv' hRR]; rfl)]
-  rfl
 
 theorem endpointReplyRecvCheckedArmGeneralR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
@@ -269,7 +268,7 @@ theorem replyRecvBlocksFast_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧ rp.consumed.isFree = true ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.val = true ∧
+      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.word = true ∧
       receiveQueueTailCode st epId = ep.recvTailCode := by
   unfold replyRecvBlocksFast at h
   simp -iota only [Bool.and_eq_true] at h
@@ -344,7 +343,7 @@ theorem replyRecvUnheldBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.val = true ∧
+      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.word = true ∧
       receiveQueueTailCode st epId = ep.recvTailCode := by
   unfold replyRecvUnheldBlocks at h
   simp -iota only [Bool.and_eq_true] at h
@@ -405,7 +404,7 @@ theorem replyRecvUnlinkedBlocks_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧ receiveBlockAdmits rt = true ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧
-      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.val = true ∧
+      st.replyStashedAt rid rp = false ∧ replyRecordsInPlace st rid.word = true ∧
       receiveQueueTailCode st epId = ep.recvTailCode := by
   unfold replyRecvUnlinkedBlocks at h
   simp -iota only [Bool.and_eq_true] at h
@@ -469,7 +468,7 @@ theorem replyRecvBlockArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
       st.objects[tid.toObjId]? = some (.tcb rt) ∧
       enqueuesInPlace st epId tid ep.receiveQ.tail = true ∧
       st.objects[rid.toObjId]? = some (.reply rp) ∧ st.replyStashedAt rid rp = false ∧
-      replyRecordsInPlace st rid.val = true ∧
+      replyRecordsInPlace st rid.word = true ∧
       receiveQueueTailCode st epId = ep.recvTailCode := by
   have tailOf : ∀ {ep : Endpoint}, st.objects[epId]? = some (.endpoint ep) →
       receiveQueueTailCode st epId = ep.recvTailCode := fun hE => by
@@ -1289,9 +1288,8 @@ theorem replyRecvReplyLegEdges_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (hTcb : st.getObject? tid.toObjId = some (.tcb tcb))
     (hReply : decoded.replyCPtr = SeLe4n.CPtr.ofWord (SeLe4n.readRegWord rf layout.replyReg)) :
     replyRecvReplyLegEdges st tid decoded =
-      match replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps with
-      | 0 => []
-      | k + 1 => [{ sink := (⟨k + 1⟩ : SeLe4n.ThreadId).toObjId, source := tid.toObjId }] := by
+      (let k := replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps
+       if k = 0 then [] else [{ sink := (⟨k⟩ : SeLe4n.ThreadId).toObjId, source := tid.toObjId }]) := by
   have hCR : callerCspaceRoot st tid = tcb.spaceCells[0] := by
     unfold callerCspaceRoot; rw [hTcb]
   have hTcb' : st.getTcb? tid = some tcb :=
@@ -1335,7 +1333,9 @@ theorem replyRecvReplyLegEdges_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       | some r =>
         dsimp only [Option.bind_some]
         unfold Reply.caller
-        cases r.callerCode <;> rfl
+        generalize r.callerCode = k
+        unfold SeLe4n.ThreadId.ofLinkCode
+        by_cases hk : k = 0 <;> simp [hk]
 
 theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (hRR : decoded.syscallId = .replyRecv)
@@ -1366,9 +1366,9 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   · simp -iota only [replyRecvReplyLegEdges_eq st tid decoded layout rf tcb hTcb hReply]
     dsimp only
     generalize replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps = k
-    cases k <;>
+    by_cases hk : k = 0 <;>
       simp [sendTaintStep, applySyscallTaintAfter, syscallRecordsDeclassification,
-        applyOrigination, applyTaintStep,
+        applyOrigination, applyTaintStep, hk,
         joinTaintAt_toWords_of_decode _ _ hT]
   · have h := hS cap
     have hN := hN cap
@@ -1385,19 +1385,20 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       generalize boundSignalTaintCode st tid = sc
       cases st.getEndpoint? epId with
       | none =>
-        cases sc <;> cases k <;> intro _ hn <;> (try dsimp only at hn ⊢) <;>
+        by_cases hs : sc = 0 <;> by_cases hk : k = 0 <;> intro _ hn <;> (try dsimp only at hn ⊢) <;>
           simp only [notifObjOfCode] at hn <;>
           simp [receiveTaintStep, sendTaintStep, applySyscallTaintAfter,
-            syscallRecordsDeclassification, applyOrigination, 
+            syscallRecordsDeclassification, applyOrigination, hs, hk,
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ hT,
             joinTaintAt_toWords_of_decode _ _ hn]
       | some ep =>
         simp -iota only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
         dsimp only
-        cases sc <;> cases ep.sendHeadCode <;> cases k <;> intro h hn <;>
+        generalize ep.sendHeadCode = hc
+        by_cases hs : sc = 0 <;> by_cases hh : hc = 0 <;> by_cases hk : k = 0 <;> intro h hn <;>
           (try dsimp only at h hn ⊢) <;>
           simp only [threadObjOfCode, notifObjOfCode] at h hn <;>
-          simp [receiveTaintStep, sendTaintStep, SeLe4n.ThreadId.ofLinkCode,
+          simp [receiveTaintStep, sendTaintStep, SeLe4n.ThreadId.ofLinkCode, hs, hh, hk,
             applySyscallTaintAfter, syscallRecordsDeclassification, applyOrigination,
             applyTaintStep,
             joinTaintAt_toWords_of_decode _ _ hT, joinTaintAt_toWords_of_decode _ _ h,
@@ -1407,9 +1408,9 @@ theorem replyRecvTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
         replyRecvReplyLegEdges_eq st tid decoded layout rf tcb hTcb hReply]
       dsimp only
       generalize replyRecvTaintCallerCode st tid layout rf decoded.msgInfo.extraCaps = k
-      cases k <;>
+      by_cases hk : k = 0 <;>
         simp [receiveTaintStep, sendTaintStep, applySyscallTaintAfter,
-          syscallRecordsDeclassification, applyOrigination, 
+          syscallRecordsDeclassification, applyOrigination, hk,
           applyTaintStep, joinTaintAt_toWords_of_decode _ _ hT]
 
 /-- The answered caller's code is the resolution's caller where no extra
@@ -1421,7 +1422,7 @@ theorem replyRecvAnsweringCallerCode_eq (ctx : LabelingContext) (tid : SeLe4n.Th
       | some _ => 0
       | none =>
         match resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
-        | .ok (some (_, c, _, _)) => if replyRecvReplyAnswers ctx st tid c then c.val else 0
+        | .ok (some (_, c, _, _)) => if replyRecvReplyAnswers ctx st tid c then c.word else 0
         | _ => 0 := by
   unfold replyRecvAnsweringCallerCode
   rw [callerExtraCapsFailK_eq]
@@ -1429,7 +1430,7 @@ theorem replyRecvAnsweringCallerCode_eq (ctx : LabelingContext) (tid : SeLe4n.Th
   | some _ => rfl
   | none =>
     dsimp only
-    rw [resolveReplyRecvK_eq_of st tid _ _ _ _ _ (fun _ c _ _ => c.val)
+    rw [resolveReplyRecvK_eq_of st tid _ _ _ _ _ (fun _ c _ _ => c.word)
       (fun _ _ _ _ _ _ => rfl)]
     cases resolveReplyRecvReplyR st tid (SeLe4n.CPtr.ofWord w) with
     | error e => rfl
@@ -1468,7 +1469,8 @@ theorem replyRecvEntryRefusalTaint_eq_step (ctx : LabelingContext) (tid : SeLe4n
         | false => rfl
         | true =>
           simp -iota only [↓reduceIte]
-          rw [if_neg (resolveReplyRecvReplyR_caller_ne hR), replyRecvRefusalTaint_eq_step]
+          rw [if_neg ((not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mp
+            (resolveReplyRecvReplyR_caller_ne hR)), replyRecvRefusalTaint_eq_step]
           cases c with
           | mk cv =>
           congr 1

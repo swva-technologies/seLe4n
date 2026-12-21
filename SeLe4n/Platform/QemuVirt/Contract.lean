@@ -104,7 +104,7 @@ def qemuVirtUpperDomainBase : Nat := 0x7200
 def qemuVirtLowerWitnessIndex : Nat := 2
 
 theorem qemuVirtLowerWitnessIndex_admissible :
-    SeLe4n.Kernel.separationWitnessAdmissible ⟨qemuVirtLowerWitnessIndex⟩ = true := by
+    SeLe4n.Kernel.separationWitnessAdmissible (SeLe4n.ThreadId.ofNat qemuVirtLowerWitnessIndex) = true := by
   decide
 
 theorem qemuVirtLowerWitnessIndex_below_boundary :
@@ -165,7 +165,7 @@ def qemuVirtRootServerFrameSlot : Nat := 10
     and the buffer at `qemuVirtRootTaskIpcBufferVAddr`. -/
 def qemuVirtRootServerAt (frameSlot : Nat) : Option SeLe4n.Platform.RootServerReservation :=
   SeLe4n.Platform.rootServerReservationOf qemuVirtBootRamExtensions
-    ⟨qemuVirtLowerWitnessIndex⟩ qemuVirtRootTaskIpcBufferVAddr qemuVirtRootServerFirstObjId
+    (SeLe4n.ThreadId.ofNat qemuVirtLowerWitnessIndex) qemuVirtRootTaskIpcBufferVAddr qemuVirtRootServerFirstObjId
     (SeLe4n.Slot.ofNat frameSlot)
 
 /-- The QEMU `virt` platform binding. -/
@@ -218,7 +218,7 @@ theorem qemuVirt_deploymentLabeling :
 /-- The witnesses the `virt` boot declares. -/
 theorem qemuVirt_deploymentLabeling_separatedThreads :
     (SeLe4n.Platform.PlatformBinding.labeling (platform := QemuVirtPlatform)).separatedThreads =
-      some (⟨qemuVirtLowerWitnessIndex⟩, ⟨qemuVirtUpperDomainBase⟩) := by
+      some ((SeLe4n.ThreadId.ofNat qemuVirtLowerWitnessIndex), (SeLe4n.ThreadId.ofNat qemuVirtUpperDomainBase)) := by
   decide
 
 end SeLe4n.Platform.QemuVirt

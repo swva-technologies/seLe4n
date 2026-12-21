@@ -39,24 +39,24 @@ def TCB.waiterKeyEq (a b : TCB) : Prop :=
     a.replyObjectCode = b.replyObjectCode ∧ a.queueNextCode = b.queueNextCode ∧
     a.queuePrevCode = b.queuePrevCode ∧ a.timeoutBudget = b.timeoutBudget ∧
     a.queuePPrevTag = b.queuePPrevTag ∧ a.boundNotificationCode = b.boundNotificationCode ∧
-    a.tid = b.tid
+    a.tid = b.tid ∧ a.ipcReplierCode = b.ipcReplierCode
 
 namespace TCB.waiterKeyEq
 
 theorem refl (a : TCB) : TCB.waiterKeyEq a a :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem trans {a b c : TCB} (h₁ : TCB.waiterKeyEq a b) (h₂ : TCB.waiterKeyEq b c) :
     TCB.waiterKeyEq a c := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := h₁
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := h₂
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := h₁
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10⟩ := h₂
   exact ⟨a1.trans b1, a2.trans b2, a3.trans b3, a4.trans b4, a5.trans b5, a6.trans b6,
-    a7.trans b7, a8.trans b8, a9.trans b9⟩
+    a7.trans b7, a8.trans b8, a9.trans b9, a10.trans b10⟩
 
 theorem ipcState {a b : TCB} (h : TCB.waiterKeyEq a b) : a.ipcState = b.ipcState := by
-  show ThreadIpcState.ofCodes a.ipcObjectCode a.ipcStateCode =
-    ThreadIpcState.ofCodes b.ipcObjectCode b.ipcStateCode
-  rw [h.1, h.2.1]
+  show ThreadIpcState.ofCodes a.ipcObjectCode a.ipcStateCode a.ipcReplierCode =
+    ThreadIpcState.ofCodes b.ipcObjectCode b.ipcStateCode b.ipcReplierCode
+  rw [h.1, h.2.1, h.2.2.2.2.2.2.2.2.2]
 
 theorem blockingServer {a b : TCB} (h : TCB.waiterKeyEq a b) :
     a.blockingServer? = b.blockingServer? := by
@@ -73,7 +73,8 @@ theorem of_withoutRunLinks {a b : TCB} (h : a.withoutRunLinks = b.withoutRunLink
     by have e := congrArg TCB.timeoutBudget h; exact e,
     by have e := congrArg TCB.queuePPrevTag h; exact e,
     by have e := congrArg TCB.boundNotificationCode h; exact e,
-    by have e := congrArg TCB.tid h; exact e⟩
+    by have e := congrArg TCB.tid h; exact e,
+    by have e := congrArg TCB.ipcReplierCode h; exact e⟩
 
 /-- ...and so do two agreeing off their reply-waiter links. -/
 theorem of_withoutReplyLinks {a b : TCB} (h : a.withoutReplyLinks = b.withoutReplyLinks) :
@@ -86,7 +87,8 @@ theorem of_withoutReplyLinks {a b : TCB} (h : a.withoutReplyLinks = b.withoutRep
     by have e := congrArg TCB.timeoutBudget h; exact e,
     by have e := congrArg TCB.queuePPrevTag h; exact e,
     by have e := congrArg TCB.boundNotificationCode h; exact e,
-    by have e := congrArg TCB.tid h; exact e⟩
+    by have e := congrArg TCB.tid h; exact e,
+    by have e := congrArg TCB.ipcReplierCode h; exact e⟩
 
 end TCB.waiterKeyEq
 
@@ -147,8 +149,7 @@ theorem threadId_toObjId_ne {v w : SeLe4n.ThreadId} (h : v ≠ w) : w.toObjId �
   intro e
   apply h
   cases v; cases w
-  simp only [SeLe4n.ThreadId.toObjId, SeLe4n.ThreadId.toNat, SeLe4n.ObjId.ofNat,
-    SeLe4n.ObjId.mk.injEq] at e
+  simp only [SeLe4n.ThreadId.toObjId, SeLe4n.ObjId.mk.injEq] at e
   rw [e]
 
 namespace WaiterFrame
@@ -376,7 +377,7 @@ theorem finaliseReplyRevertCancel_noHead (st : SystemState) {x : SeLe4n.ObjId}
     (hNH : replyStackLinkIsHead r.next = false)
     (hF : replyCallerFinalisable st x r c t = true) :
     (∃ ep rt, t.ipcState = .blockedOnReply ep rt) ∧
-      t.replyObject = some ⟨x.val⟩ ∧
+      t.replyObject = some ⟨x.word⟩ ∧
       Lifecycle.Suspend.cancelledCallerDonation? st c t = none ∧
       finaliseReplyRevert (finaliseReplyCancel st r c t) t.blockingServer? = finaliseReplyRevert
         (SystemState.unlinkReplyWaiterOpt
@@ -532,34 +533,19 @@ theorem orphanReplyWaiter_forgets (st : SystemState) (w x : SeLe4n.ThreadId) {t 
 theorem orphanReplyWaiters_headZero {x : SeLe4n.ThreadId} {n : Nat} {s : SystemState} {tx : TCB}
     (hX : s.getTcb? x = some tx) (hH : tx.replyWaitersHeadCode = 0) :
     orphanReplyWaiters x (n + 1) s = s := by
-  show (match s.getTcb? x with
-    | some tx => match tx.replyWaitersHeadCode with
-      | 0 => s
-      | k@(_ + 1) => match s.getTcb? ⟨k⟩ with
-        | some t => if k != x.val && replyCallerServerCode t == x.val + 1 then
-            orphanReplyWaiters x n (orphanReplyWaiter s ⟨k⟩ x) else s
-        | none => s
-    | none => s) = s
-  rw [hX]; simp only [hH]
+  unfold orphanReplyWaiters
+  rw [hX]; dsimp only; rw [hH, if_pos rfl]
 
 /-- The walk at a server headed by another thread waiting on it orphans that
 thread and goes on. -/
-theorem orphanReplyWaiters_headStep {x : SeLe4n.ThreadId} {n k : Nat} {s : SystemState}
+theorem orphanReplyWaiters_headStep {x : SeLe4n.ThreadId} {n : Nat} {k : UInt64} {s : SystemState}
     {tx t : TCB} (hX : s.getTcb? x = some tx) (hH : tx.replyWaitersHeadCode = k) (hk0 : k ≠ 0)
-    (hT : s.getTcb? ⟨k⟩ = some t) (hk : k ≠ x.val) (hS : replyCallerServerCode t = x.val + 1) :
+    (hT : s.getTcb? ⟨k⟩ = some t) (hk : k ≠ x.word) (hS : replyCallerServerCode t = x.val + 1) :
     orphanReplyWaiters x (n + 1) s = orphanReplyWaiters x n (orphanReplyWaiter s ⟨k⟩ x) := by
-  have hG : (k != x.val && replyCallerServerCode t == x.val + 1) = true := by
+  have hG : (k != x.word && replyCallerServerCode t == x.val + 1) = true := by
     simp [hS, hk]
-  obtain ⟨j, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
-  show (match s.getTcb? x with
-    | some tx => match tx.replyWaitersHeadCode with
-      | 0 => s
-      | k@(_ + 1) => match s.getTcb? ⟨k⟩ with
-        | some t => if k != x.val && replyCallerServerCode t == x.val + 1 then
-            orphanReplyWaiters x n (orphanReplyWaiter s ⟨k⟩ x) else s
-        | none => s
-    | none => s) = _
-  rw [hX]; simp only [hH, hT, hG, if_true]
+  conv => lhs; unfold orphanReplyWaiters
+  rw [hX]; dsimp only; rw [hH, if_neg hk0, hT]; dsimp only; rw [if_pos hG]
 
 /-- **The orphan walk never refuses midway** (WS-ZA ZA5.4 part 25, restated for
 seL4-MCS's server finalise): from a state carrying the finalisation's invariant
@@ -601,12 +587,12 @@ theorem orphanReplyWaiters_endsAll (x : SeLe4n.ThreadId) :
     | cons w l' =>
       have hc : SeLe4n.ThreadId.ofLinkCode tx.replyWaitersHeadCode = some w := hCh.1
       have hw0 : tx.replyWaitersHeadCode ≠ 0 := fun e => by rw [e] at hc; cases hc
-      have hH : tx.replyWaitersHeadCode = w.val := by
+      have hH : tx.replyWaitersHeadCode = w.word := by
         unfold SeLe4n.ThreadId.ofLinkCode at hc; rw [if_neg hw0] at hc; cases hc; rfl
       obtain ⟨t, hT, hsw⟩ := waiterOf_iff.mp ((hMem w).mp (List.mem_cons_self ..))
       have hxw : ¬ x = w := by
         intro e; subst e; rw [hX] at hT; cases hT; exact hNx _ hX hsw
-      have hwx : w.val ≠ x.val := fun e => hxw (by cases w; cases x; simp only at e; rw [e])
+      have hwx : w.word ≠ x.word := fun e => hxw (by cases w; cases x; simp only at e; rw [e])
       have hS : replyCallerServerCode t = x.val + 1 := by
         unfold replyCallerServerCode; rw [hsw]
       rw [orphanReplyWaiters_headStep hX hH (hH ▸ hw0) hT hwx hS]

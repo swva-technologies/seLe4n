@@ -240,12 +240,11 @@ theorem cancelYieldTo_preserves_projection_of_hidden (st : SystemState) (t : SeL
   split
   · split
     · rfl
-    · rename_i k _
-      have hW := projectedObjectsWrite.updateSchedContext (ctx := ctx) (observer := observer) st
-        ⟨k + 1⟩ SchedContext.yieldCleared hInv
-        (fun x => by simp [projectKernelObject, SchedContext.yieldCleared])
-      exact (updateTcb_high_preserves_projection ctx observer _ t _ hT
-        (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)).trans hW.projection
+    · exact (updateTcb_high_preserves_projection ctx observer _ t _ hT
+        (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv)).trans
+        (projectedObjectsWrite.updateSchedContext (ctx := ctx) (observer := observer) st
+          _ SchedContext.yieldCleared hInv
+          (fun x => by simp [projectKernelObject, SchedContext.yieldCleared])).projection
   · rfl
 
 /-- A core whose queue holds only hidden threads is seen with an empty queue, so
@@ -268,6 +267,9 @@ theorem queueHiddenOn_of_lowEquivalent {st st' : SystemState} {c : CoreId}
     rw [e, h0] at hm
     cases hm
 
+-- Folded: with the candidate a link word, `whnf` of the scheduling point's
+-- state otherwise evaluates the run-queue walk over an opaque state.
+attribute [local irreducible] handleRescheduleOnCoreState in
 /-- **The suspend's tail is invisible** once its cancel and revert are: the
 deschedule and the two writes to the hidden victim, the release removal of the
 context its thread word names (labelled as the victim, read from the entry's

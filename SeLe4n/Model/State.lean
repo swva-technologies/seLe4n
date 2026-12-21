@@ -141,7 +141,7 @@ structure SchedulerState where
       seL4 stores `ksCurThread`), so a switch writes a scalar into the core's
       slot rather than a fresh `some` cell, and reading it makes no arithmetic.
       `current` and `currentOnCore` are the derived views. -/
-  currentCode : Vector Nat numCores :=
+  currentCode : Vector UInt64 numCores :=
     Vector.replicate numCores 0
   /-- M-05/WS-E6: Currently active scheduling domain. Only threads in this
       domain are eligible for selection. Default domain 0. -/
@@ -168,7 +168,7 @@ structure SchedulerState where
     SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.ReplenishQueue.empty)
   /-- WS-ZA ZA6.3: each core's release-queue head as a context code
       (`0` for an empty queue, the id of the head context otherwise). -/
-  releaseHeadCode : Vector Nat numCores := Vector.replicate numCores 0
+  releaseHeadCode : Vector UInt64 numCores := Vector.replicate numCores 0
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
   releaseCount : Vector Nat numCores := Vector.replicate numCores 0
@@ -256,7 +256,7 @@ noncomputable def replenishQueueOnCore (s : SchedulerState) (c : CoreId) :
     ({} : SchedulerState).replenishQueueOnCore c = SeLe4n.Kernel.ReplenishQueue.empty := by
   simp [replenishQueueOnCore, Vector.get]
 /-- WS-ZA ZA6.3: core `c`'s release-queue head code. -/
-def releaseHeadOnCore (s : SchedulerState) (c : CoreId) : Nat :=
+def releaseHeadOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
   s.releaseHeadCode.get c
 /-- WS-ZA ZA6.3: how many contexts core `c`'s release queue holds. -/
 def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
@@ -323,7 +323,7 @@ theorem modifyRunQueueEndsOnCore_eq (s : SchedulerState) (c : CoreId)
 def setReplenishQueueOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.ReplenishQueue) :
     SchedulerState := { s with replenishQueue := s.replenishQueue.map (·.set c.val v c.isLt) }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue head code. -/
-def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
+def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) : SchedulerState :=
   { s with releaseHeadCode := s.releaseHeadCode.set c.val v c.isLt }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue count. -/
 def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
@@ -971,27 +971,27 @@ theorem setRunQueueOnCore_setRunQueueEndsOnCore (s : SchedulerState) (c c' : Cor
 
 /-! WS-ZA ZA6.3: the release-queue head and count slots against every other
 per-core slot, and their own store-load algebra. -/
-@[simp] theorem setReleaseHeadOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).currentOnCore c' = s.currentOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).replenishQueueOnCore c' = s.replenishQueueOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).activeDomainOnCore c' = s.activeDomainOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).domainSchedule = s.domainSchedule := rfl
-@[simp] theorem setReleaseHeadOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := rfl
 @[simp] theorem setReleaseCountOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
     (s.setReleaseCountOnCore c v).currentOnCore c' = s.currentOnCore c' := rfl
@@ -1119,10 +1119,10 @@ per-core slot, and their own store-load algebra. -/
     (s.modifyRunQueueEndsOnCore c f).releaseCountOnCore c' = s.releaseCountOnCore c' := rfl
 @[simp] theorem withReschedulePending_releaseCountOnCore (s : SchedulerState) (v : PerCoreFlags) (c : CoreId) :
     ({ s with reschedulePending := v } : SchedulerState).releaseCountOnCore c = s.releaseCountOnCore c := rfl
-@[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_self (s : SchedulerState) (c : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).releaseHeadOnCore c = v := by
   simp [SchedulerState.setReleaseHeadOnCore, SchedulerState.releaseHeadOnCore]
-@[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Nat) (h : c ≠ c') :
+@[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : UInt64) (h : c ≠ c') :
     (s.setReleaseHeadOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp only [SchedulerState.setReleaseHeadOnCore, SchedulerState.releaseHeadOnCore]
   exact SeLe4n.PerCoreVector.get_set_ne _ c c' v h
@@ -1145,7 +1145,7 @@ per-core slot, and their own store-load algebra. -/
     s.setReleaseCountOnCore c (s.releaseCountOnCore c) = s := by
   unfold SchedulerState.setReleaseCountOnCore SchedulerState.releaseCountOnCore
   cases s; simp [Vector.get]
-@[simp] theorem setReleaseHeadOnCore_releaseCountOnCore' (s : SchedulerState) (c c' : CoreId) (v : Nat) :
+@[simp] theorem setReleaseHeadOnCore_releaseCountOnCore' (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
     (s.setReleaseHeadOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_releaseHeadOnCore' (s : SchedulerState) (c c' : CoreId) (v : Nat) :
     (s.setReleaseCountOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := rfl
@@ -1984,11 +1984,12 @@ theorem SystemState.withFreshPerCoreSlots_eq (st : SystemState) :
   have hR : RegisterFile.fresh = id := rfl
   have hE := SeLe4n.Kernel.RunQueueEnds.fresh_eq
   have hN : (opaqueId : Nat → Nat) = id := rfl
+  have hU : (opaqueId : UInt64 → UInt64) = id := rfl
   have hD : (opaqueId : SeLe4n.DomainId → SeLe4n.DomainId) = id := rfl
   have hO : (opaqueId : Option SeLe4n.ThreadId → Option SeLe4n.ThreadId) = id := rfl
   have hL : (opaqueId : List (SeLe4n.ThreadId × KernelError) → List (SeLe4n.ThreadId × KernelError))
       = id := rfl
-  simp only [SystemState.withFreshPerCoreSlots, hR, hE, hN, hD, hL, Vector.map_id]
+  simp only [SystemState.withFreshPerCoreSlots, hR, hE, hN, hU, hD, hL, Vector.map_id]
 
 /-- WS-ZA ZA6.32: the physical-write ledger rebuilt with its own buffer.  The
 boot's ledger is the shared initial constant (`PhysicalWriteLedger.empty`), so
@@ -2785,7 +2786,7 @@ word, the object it names and the entry, matched where they are read, so a
 compiled check builds no `Option` (`asidLookup_eq_entryWord`).  `0` for
 `ASID.invalid`, a free slot, an object that is no pool made for the slot, and
 an empty entry. -/
-@[inline] def SystemState.asidEntryWordAt (st : SystemState) (a : SeLe4n.ASID) : Nat :=
+@[inline] def SystemState.asidEntryWordAt (st : SystemState) (a : SeLe4n.ASID) : UInt64 :=
   if a = SeLe4n.ASID.invalid then 0 else
   match st.asidPools.poolAt? a.poolSlot with
   | some oid =>
@@ -2826,30 +2827,26 @@ no `Option` and passes no state to a call (`asidLookup_eq_impl`). -/
 
 /-- WS-SX SX53.2 part 4: **ASID `a` is bound to the root at `oid`**, as a
 check a compiled path reads: the entry's word compared with `oid`'s, so the
-check builds no `Option` (`asidLookup_of_asidHolds`). -/
+check builds no `Option` (`asidLookup_of_asidHolds`); the reserved id, the empty
+entry's word, is bound nowhere. -/
 @[inline] def SystemState.asidHolds (st : SystemState) (a : SeLe4n.ASID) (oid : SeLe4n.ObjId) :
     Bool :=
-  st.asidEntryWordAt a == asidEntryWord oid
+  st.asidEntryWordAt a == asidEntryWord oid && oid.word != 0
 
 theorem SystemState.asidLookup_of_asidHolds {st : SystemState} {a : SeLe4n.ASID}
     {oid : SeLe4n.ObjId} (h : st.asidHolds a oid = true) : st.asidLookup a = some oid := by
   unfold SystemState.asidHolds at h
-  rw [SystemState.asidLookup_eq_entryWord, eq_of_beq h, asidEntryRoot?_word]
+  simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at h
+  rw [SystemState.asidLookup_eq_entryWord, h.1, asidEntryRoot?_word h.2]
 
 /-- **A bound ASID holds its root**: the lookup's answer read back as the
 entry's word. -/
 theorem SystemState.asidHolds_of_asidLookup {st : SystemState} {a : SeLe4n.ASID} {oid : SeLe4n.ObjId}
     (h : st.asidLookup a = some oid) : st.asidHolds a oid = true := by
   unfold SystemState.asidHolds
-  rw [SystemState.asidLookup_eq_entryWord] at h
-  unfold asidEntryRoot? at h
-  split at h
-  · cases h
-  · next hW =>
-    cases h
-    unfold asidEntryWord
-    simp only [SeLe4n.ObjId.toNat_ofNat, beq_iff_eq]
-    omega
+  rw [SystemState.asidLookup_eq_entryWord, asidEntryRoot?_eq_some_iff] at h
+  simp only [asidEntryWord, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq]
+  exact ⟨h.2, h.2 ▸ h.1⟩
 
 /-- **Two states with one pool view bind alike.** -/
 theorem SystemState.asidLookup_congr {st st' : SystemState}
@@ -2900,7 +2897,25 @@ theorem SystemState.asidLookup_of_freshPoolMade {st st' : SystemState} {k : Nat}
   · rfl
   have hP : st'.asidPoolAt? oid = st.asidPoolAt? oid := SystemState.asidPoolAt?_of_objects_eq hO oid
   unfold SystemState.asidPoolView
-  rw [hT, AsidPoolTable.poolAt?_makePool]
+  rw [hT]
+  by_cases ho : oid.word = 0
+  · -- the reserved id `0` names no pool: the slot stays free
+    have hE : (st.asidPools.makePool k oid).poolAt? a.poolSlot = st.asidPools.poolAt? a.poolSlot := by
+      by_cases hka : k = a.poolSlot
+      · subst hka
+        rw [hFree]
+        unfold AsidPoolTable.poolAt? AsidPoolTable.poolWord AsidPoolTable.makePool
+        by_cases hj : a.poolSlot < asidPoolCount
+        · rw [dif_pos hj]
+          simp only [Vector.getElem_mk]
+          simp [ho, asidEntryRoot?, asidEntryWord]
+        · rw [dif_neg hj]; simp [asidEntryRoot?]
+      · exact AsidPoolTable.poolAt?_makePool_ne _ _ hka
+    rw [hE]
+    cases st.asidPools.poolAt? a.poolSlot with
+    | none => rfl
+    | some o => dsimp only; rw [SystemState.asidPoolAt?_of_objects_eq hO o]
+  rw [AsidPoolTable.poolAt?_makePool _ _ _ ho]
   by_cases hk : k = a.poolSlot ∧ a.poolSlot < asidPoolCount
   · rw [if_pos hk, ← hk.1, hFree]
     dsimp only
@@ -5433,25 +5448,25 @@ theorem replyStashedAt_of_linkIs (st : SystemState) (rid : SeLe4n.ReplyId)
 makes beside the receiver's own (`receiveIPC`'s `reply->replyTCB = thread`); the
 identity when `replyCode` names no reply (`0`, a receive stashing none) or no
 Reply is stored there. -/
-noncomputable def recordReplyStasher (st : SystemState) (replyCode : Nat) (receiver : SeLe4n.ThreadId) :
+noncomputable def recordReplyStasher (st : SystemState) (replyCode : UInt64) (receiver : SeLe4n.ThreadId) :
     SystemState :=
   if replyCode = 0 then st
   else
     match st.getReply? ⟨replyCode⟩ with
     | some r =>
       match storeObject (⟨replyCode⟩ : SeLe4n.ReplyId).toObjId
-          (.reply { r with stasherCode := receiver.val }) st with
+          (.reply { r with stasherCode := receiver.word }) st with
       | .ok ((), st') => st'
       | .error _ => st
     | none => st
 
 /-- **What `recordReplyStasher` does**: nothing, or the store of the Reply it
 names with that one word set. -/
-theorem recordReplyStasher_eq_or (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId) :
+theorem recordReplyStasher_eq_or (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId) :
     st.recordReplyStasher code recv = st ∨
-    ∃ (rid : SeLe4n.ReplyId) (r : SeLe4n.Kernel.Reply), (code ≠ 0 ∧ code = rid.val) ∧
+    ∃ (rid : SeLe4n.ReplyId) (r : SeLe4n.Kernel.Reply), (code ≠ 0 ∧ code = rid.word) ∧
       st.objects[rid.toObjId]? = some (.reply r) ∧
-      storeObject rid.toObjId (.reply { r with stasherCode := recv.val }) st =
+      storeObject rid.toObjId (.reply { r with stasherCode := recv.word }) st =
         .ok ((), st.recordReplyStasher code recv) := by
   unfold recordReplyStasher
   by_cases hk : code = 0
@@ -5461,34 +5476,34 @@ theorem recordReplyStasher_eq_or (st : SystemState) (code : Nat) (recv : SeLe4n.
     · next r hR =>
       refine Or.inr ⟨⟨code⟩, r, ⟨hk, rfl⟩, (getReply?_eq_some_iff _ _ _).mp hR, ?_⟩
       cases h : storeObject (⟨code⟩ : SeLe4n.ReplyId).toObjId
-          (.reply { r with stasherCode := recv.val }) st with
+          (.reply { r with stasherCode := recv.word }) st with
       | error e => unfold storeObject at h; cases h
       | ok p => obtain ⟨⟨⟩, st'⟩ := p; rfl
     · exact Or.inl rfl
 
 /-- On a present Reply the record is that Reply's store. -/
 theorem recordReplyStasher_of_reply (st : SystemState) (rid : SeLe4n.ReplyId)
-    (recv : SeLe4n.ThreadId) (h0 : rid.val ≠ 0) {r : SeLe4n.Kernel.Reply}
+    (recv : SeLe4n.ThreadId) (h0 : rid.word ≠ 0) {r : SeLe4n.Kernel.Reply}
     (hR : st.objects[rid.toObjId]? = some (.reply r)) :
-    storeObject rid.toObjId (.reply { r with stasherCode := recv.val }) st =
-      .ok ((), st.recordReplyStasher rid.val recv) := by
+    storeObject rid.toObjId (.reply { r with stasherCode := recv.word }) st =
+      .ok ((), st.recordReplyStasher rid.word recv) := by
   unfold recordReplyStasher
-  rw [if_neg h0, show (⟨rid.val⟩ : SeLe4n.ReplyId) = rid from rfl, (getReply?_eq_some_iff _ _ _).mpr hR]
+  rw [if_neg h0, show (⟨rid.word⟩ : SeLe4n.ReplyId) = rid from rfl, (getReply?_eq_some_iff _ _ _).mpr hR]
   dsimp only
-  cases h : storeObject rid.toObjId (.reply { r with stasherCode := recv.val }) st with
+  cases h : storeObject rid.toObjId (.reply { r with stasherCode := recv.word }) st with
   | error e => unfold storeObject at h; cases h
   | ok p => obtain ⟨⟨⟩, st'⟩ := p; rfl
 
 /-- …so the Reply then names its stasher. -/
 theorem recordReplyStasher_recorded (st : SystemState) (rid : SeLe4n.ReplyId)
-    (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) (h0 : rid.val ≠ 0)
+    (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) (h0 : rid.word ≠ 0)
     {r : SeLe4n.Kernel.Reply} (hR : st.objects[rid.toObjId]? = some (.reply r)) :
-    (st.recordReplyStasher rid.val recv).objects[rid.toObjId]? =
-      some (.reply { r with stasherCode := recv.val }) :=
+    (st.recordReplyStasher rid.word recv).objects[rid.toObjId]? =
+      some (.reply { r with stasherCode := recv.word }) :=
   storeObject_objects_eq st _ _ _ hObjInv (recordReplyStasher_of_reply st rid recv h0 hR)
 
 /-- The record writes no TCB: every thread reads the same. -/
-theorem recordReplyStasher_getTcb? (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher_getTcb? (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (tid : SeLe4n.ThreadId) :
     (st.recordReplyStasher code recv).getTcb? tid = st.getTcb? tid := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, hR, hS⟩
@@ -5498,14 +5513,14 @@ theorem recordReplyStasher_getTcb? (st : SystemState) (code : Nat) (recv : SeLe4
     · rw [hEq, storeObject_objects_eq st _ _ _ hObjInv hS, hR]
     · rw [storeObject_objects_ne st _ _ _ _ hEq hObjInv hS]
 
-theorem recordReplyStasher_objects_invExt (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher_objects_invExt (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) : (st.recordReplyStasher code recv).objects.invExt := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, _, hS⟩
   · rw [h]; exact hObjInv
   · exact storeObject_preserves_objects_invExt st _ _ _ hObjInv hS
 
 /-- …and every object that is no Reply stays where it is. -/
-theorem recordReplyStasher_getElem?_of_not_reply (st : SystemState) (code : Nat)
+theorem recordReplyStasher_getElem?_of_not_reply (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId}
     (hX : ∀ r, st.objects[x]? ≠ some (.reply r)) :
     (st.recordReplyStasher code recv).objects[x]? = st.objects[x]? := by
@@ -5515,7 +5530,7 @@ theorem recordReplyStasher_getElem?_of_not_reply (st : SystemState) (code : Nat)
     exact storeObject_objects_ne st _ _ _ _ hNe hObjInv hS
 
 /-- A thread's object is the same object across the record. -/
-theorem recordReplyStasher_getElem?_tcb_iff (st : SystemState) (code : Nat)
+theorem recordReplyStasher_getElem?_tcb_iff (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId} {t : TCB} :
     (st.recordReplyStasher code recv).objects[x]? = some (.tcb t) ↔
       st.objects[x]? = some (.tcb t) := by
@@ -5528,7 +5543,7 @@ theorem recordReplyStasher_getElem?_tcb_iff (st : SystemState) (code : Nat)
     · rw [storeObject_objects_ne st _ _ _ _ hEq hObjInv hS]
 
 /-- …and so does every object that is no Reply, read in either direction. -/
-theorem recordReplyStasher_getElem?_nonReply_iff (st : SystemState) (code : Nat)
+theorem recordReplyStasher_getElem?_nonReply_iff (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId} {o : KernelObject}
     (ho : ∀ r, o ≠ .reply r) :
     (st.recordReplyStasher code recv).objects[x]? = some o ↔ st.objects[x]? = some o := by
@@ -5541,7 +5556,7 @@ theorem recordReplyStasher_getElem?_nonReply_iff (st : SystemState) (code : Nat)
     · rw [storeObject_objects_ne st _ _ _ _ hEq hObjInv hS]
 
 /-- The record moves a Reply's `stasherCode` and nothing else of it. -/
-theorem recordReplyStasher_getElem?_reply (st : SystemState) (code : Nat)
+theorem recordReplyStasher_getElem?_reply (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId}
     {r' : SeLe4n.Kernel.Reply} (h : (st.recordReplyStasher code recv).objects[x]? = some (.reply r')) :
     ∃ r, st.objects[x]? = some (.reply r) ∧ ∃ k, r' = { r with stasherCode := k } := by
@@ -5555,7 +5570,7 @@ theorem recordReplyStasher_getElem?_reply (st : SystemState) (code : Nat)
       exact ⟨r', h, r'.stasherCode, rfl⟩
 
 /-- …and every Reply stays a Reply, its other fields kept. -/
-theorem recordReplyStasher_getElem?_reply_fwd (st : SystemState) (code : Nat)
+theorem recordReplyStasher_getElem?_reply_fwd (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId}
     {r : SeLe4n.Kernel.Reply} (h : st.objects[x]? = some (.reply r)) :
     ∃ k, (st.recordReplyStasher code recv).objects[x]? = some (.reply { r with stasherCode := k }) := by
@@ -5569,7 +5584,7 @@ theorem recordReplyStasher_getElem?_reply_fwd (st : SystemState) (code : Nat)
       exact ⟨r.stasherCode, by rw [h]⟩
 
 /-- Naming no Reply, the record is the identity. -/
-theorem recordReplyStasher_of_not_reply (st : SystemState) (k : Nat) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher_of_not_reply (st : SystemState) (k : UInt64) (recv : SeLe4n.ThreadId)
     (h : ∀ r, st.objects[(⟨k⟩ : SeLe4n.ReplyId).toObjId]? ≠ some (.reply r)) :
     st.recordReplyStasher k recv = st := by
   unfold recordReplyStasher
@@ -5580,7 +5595,7 @@ theorem recordReplyStasher_of_not_reply (st : SystemState) (k : Nat) (recv : SeL
   · rfl
 
 /-- The record writes no SchedContext: every context reads the same. -/
-theorem recordReplyStasher_getSchedContext? (st : SystemState) (code : Nat)
+theorem recordReplyStasher_getSchedContext? (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) (scId : SeLe4n.SchedContextId) :
     (st.recordReplyStasher code recv).getSchedContext? scId = st.getSchedContext? scId := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, hR, hS⟩
@@ -5590,7 +5605,7 @@ theorem recordReplyStasher_getSchedContext? (st : SystemState) (code : Nat)
     · rw [hEq, storeObject_objects_eq st _ _ _ hObjInv hS, hR]
     · rw [storeObject_objects_ne st _ _ _ _ hEq hObjInv hS]
 
-theorem recordReplyStasher_scheduler (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId) :
+theorem recordReplyStasher_scheduler (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId) :
     (st.recordReplyStasher code recv).scheduler = st.scheduler := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, _, hS⟩
   · rw [h]
@@ -6246,7 +6261,7 @@ theorem consumeCallerReply_kindPreservingWrite (st st' : SystemState)
 
 /-- The stash's Reply record (`recordReplyStasher`) is a `kindPreservingWrite`:
 nothing, or a Reply rewritten as a Reply. -/
-theorem recordReplyStasher_kindPreservingWrite (st : SystemState) (code : Nat)
+theorem recordReplyStasher_kindPreservingWrite (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) :
     kindPreservingWrite st (st.recordReplyStasher code recv) := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨_, r, _, hR, hS⟩
@@ -6936,6 +6951,7 @@ theorem SystemState.serviceRegistry_getElem?_insert_endpoint {st st' : SystemSta
     st'.serviceRegistry[ServiceId.ofNat e.toNat]? =
       if ep.serviceRegistered then some (ep.service.registrationAt e) else none := by
   rw [SystemState.serviceRegistry_getElem?, hO]
+  rw [SeLe4n.ServiceId.objId_ofNat_toNat]
   show (match (st.objects.insert e (.endpoint ep))[e]? with
     | some (.endpoint ep) => if ep.serviceRegistered then some (ep.service.registrationAt e) else none
     | _ => none) = _
@@ -7196,6 +7212,24 @@ theorem idPoolsPlaced.windowObjId_lt {pools : Array ObjIdPool} (h : idPoolsPlace
         simp only [Option.getD_some]
         omega
 
+/-- **A window's draw is no reserved id**: the pools' ranges start above `0`
+(`idPoolsPlaced.clear`), so every id a window draws below the pool's free count
+is nonzero, as seL4's objects never sit at the null pointer. -/
+theorem idPoolsPlaced.windowObjId_pos {pools : Array ObjIdPool} (h : idPoolsPlaced pools)
+    {untypedId : SeLe4n.ObjId} {i : Nat} (hi : i < drawableObjIds pools untypedId) :
+    0 < (windowObjId pools untypedId i).toNat := by
+  have hd := drawnObjId?_eq_windowObjId hi
+  unfold drawnObjId? at hd
+  split at hd
+  · cases hd
+  · next k _ =>
+    split at hd
+    · cases hd
+    · next p hp =>
+      have hR := p.inRange _ (ObjIdPool.peek_mem hd)
+      have hC := (h.clear k p hp).1
+      omega
+
 /-- **WS-SX SX53.1 (D87): every free id is held by no object** — what lets a
 retype window take the ids it draws without checking them. -/
 def SystemState.idPoolsFresh (st : SystemState) : Prop :=
@@ -7226,7 +7260,7 @@ no kernel write stores past the store's boot size.  It is also why no
 installed thread's id comes near `2 ^ 64 - 1`, the "no current thread"
 sentinel the hardware mirror refuses. -/
 def SystemState.objectIndexBounded (st : SystemState) : Prop :=
-  ∀ id ∈ st.objectIndex, id.toNat < maxObjects
+  ∀ id ∈ st.objectIndex, 0 < id.toNat ∧ id.toNat < maxObjects
 
 /-- **WS-SX SX53.1 (D87): the bookkeeping agrees, and the id pools are sound
 and count the table** — the 22nd conjunct of `proofLayerInvariantBundle`.
@@ -7250,6 +7284,17 @@ structure SystemState.bookkeepingAgrees (st : SystemState) : Prop
   poolsPlaced : idPoolsPlaced st.idPools
   poolsCounted : st.idPoolsCounted
   indexBounded : st.objectIndexBounded
+
+/-- **An object of a bookkept state sits at no reserved id** (seL4's objects
+are never at the null pointer): its id is indexed, and every indexed id is
+above `0` (`objectIndexBounded`). -/
+theorem SystemState.bookkeepingAgrees.word_ne_zero {st : SystemState}
+    (h : SystemState.bookkeepingAgrees st) {x : SeLe4n.ObjId} {o : KernelObject}
+    (hx : st.objects[x]? = some o) : x.word ≠ 0 := by
+  have hm := (h.index x).mpr (by rw [hx]; exact Option.some_ne_none o)
+  have hp := (h.indexBounded x hm).1
+  intro e
+  simp [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, e] at hp
 
 /-- WS-UC UC2: the boot's empty state's bookkeeping agrees: every table is empty
 (WS-UC UC3: and the object and ASID tables are boot-sized). -/
@@ -8366,12 +8411,12 @@ fallback, which would build a record, is never compiled. -/
 
 /-- **`recordReplyStasher` written in its slot**: the Reply's stasher word set
 by `storeReplyWith`, so a stash builds no Reply record. -/
-@[inline] def recordReplyStasherImpl (st : SystemState) (replyCode : Nat)
+@[inline] def recordReplyStasherImpl (st : SystemState) (replyCode : UInt64)
     (receiver : SeLe4n.ThreadId) : SystemState :=
   if replyCode = 0 then st
   else
     st.storeReplyWith (⟨replyCode⟩ : SeLe4n.ReplyId).toObjId
-      (fun (r : SeLe4n.Kernel.Reply) => { r with stasherCode := receiver.val })
+      (fun (r : SeLe4n.Kernel.Reply) => { r with stasherCode := receiver.word })
 
 @[csimp] theorem recordReplyStasher_eq_impl : @recordReplyStasher = @recordReplyStasherImpl := by
   funext st replyCode receiver
@@ -8388,7 +8433,7 @@ by `storeReplyWith`, so a stash builds no Reply record. -/
       | reply r =>
         rw [(getReply?_eq_some_iff _ _ _).mpr h]
         dsimp only
-        rw [storeObject_reply_eq_storeReplyWith h (fun (r : SeLe4n.Kernel.Reply) => { r with stasherCode := receiver.val })]
+        rw [storeObject_reply_eq_storeReplyWith h (fun (r : SeLe4n.Kernel.Reply) => { r with stasherCode := receiver.word })]
       | _ =>
         have hN : st.getReply? ⟨replyCode⟩ = none := by unfold getReply?; rw [h]
         rw [hN]; unfold storeReplyWith; rw [h]
@@ -8480,7 +8525,7 @@ the pool's array is written at `a`'s low bits (`storeAsidPoolWith`,
 `AsidPoolEntries.write`).  `ASID.invalid`, a free slot and an object that is no
 pool made for the slot are left as they are.  An assign binds with it
 (`asidEntryWord` of the root), a root's release clears with it (`0`). -/
-def withAsidEntry (st : SystemState) (a : SeLe4n.ASID) (w : Nat) : SystemState :=
+def withAsidEntry (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) : SystemState :=
   if a = SeLe4n.ASID.invalid then st else
   match st.asidPools.poolAt? a.poolSlot with
   | some oid =>
@@ -8494,7 +8539,7 @@ def withAsidEntry (st : SystemState) (a : SeLe4n.ASID) (w : Nat) : SystemState :
 
 /-- **What the entry write is**: the state as it was, or the pool object of
 `a`'s slot rewritten with `a`'s entry written. -/
-theorem withAsidEntry_cases (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
+theorem withAsidEntry_cases (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     withAsidEntry st a w = st ∨
       ∃ oid p, a ≠ SeLe4n.ASID.invalid ∧ st.asidPools.poolAt? a.poolSlot = some oid ∧
         st.asidPoolAt? oid = some p ∧ p.slot = a.poolSlot ∧
@@ -8519,26 +8564,26 @@ theorem withAsidEntry_cases (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
       · left; rw [if_neg hS]
 
 /-- **The entry write rewrites the object table alone.** -/
-theorem withAsidEntry_eq_objects (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
+theorem withAsidEntry_eq_objects (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     withAsidEntry st a w = { st with objects := (withAsidEntry st a w).objects } := by
   rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h] <;> rfl
 
-@[simp] theorem withAsidEntry_asidPools (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
+@[simp] theorem withAsidEntry_asidPools (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     (withAsidEntry st a w).asidPools = st.asidPools := by
   rw [withAsidEntry_eq_objects]
 
-@[simp] theorem withAsidEntry_objects_capacity (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
+@[simp] theorem withAsidEntry_objects_capacity (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     (withAsidEntry st a w).objects.capacity = st.objects.capacity := by
   rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
   simp [storeAsidPoolWith]
 
-@[simp] theorem withAsidEntry_objects_size (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
+@[simp] theorem withAsidEntry_objects_size (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     (withAsidEntry st a w).objects.size = st.objects.size := by
   rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
   simp [storeAsidPoolWith]
 
 /-- **The entry write keeps the object table well formed.** -/
-theorem withAsidEntry_objects_invExt {st : SystemState} (a : SeLe4n.ASID) (w : Nat)
+theorem withAsidEntry_objects_invExt {st : SystemState} (a : SeLe4n.ASID) (w : UInt64)
     (hInv : st.objects.invExt) : (withAsidEntry st a w).objects.invExt := by
   rcases withAsidEntry_cases st a w with h | ⟨_, _, _, _, _, _, h⟩ <;> rw [h]
   · exact hInv
@@ -8546,7 +8591,7 @@ theorem withAsidEntry_objects_invExt {st : SystemState} (a : SeLe4n.ASID) (w : N
 
 /-- **The entry write rewrites at most one object, a pool over a pool**: every
 other object reads as it did. -/
-theorem withAsidEntry_objects (st : SystemState) (a : SeLe4n.ASID) (w : Nat) (k : SeLe4n.ObjId) :
+theorem withAsidEntry_objects (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) (k : SeLe4n.ObjId) :
     (withAsidEntry st a w).objects[k]? = st.objects[k]? ∨
       ((∃ p, st.objects[k]? = some (.asidPool p)) ∧
         (∃ p', (withAsidEntry st a w).objects[k]? = some (.asidPool p'))) := by
@@ -8592,7 +8637,7 @@ theorem withAsidEntry_zero_poolsBindWithin (st : SystemState) (a : SeLe4n.ASID) 
   · rw [h2] at h; cases h; rw [h1]; exact ⟨p, rfl, hB⟩
 
 /-- **An object that is no pool reads as it did after the entry write.** -/
-theorem withAsidEntry_objects_of_kind {st : SystemState} (a : SeLe4n.ASID) (w : Nat)
+theorem withAsidEntry_objects_of_kind {st : SystemState} (a : SeLe4n.ASID) (w : UInt64)
     {k : SeLe4n.ObjId} {o : KernelObject} (h : st.objects[k]? = some o)
     (hK : o.objectType ≠ .asidPool := by simp [KernelObject.objectType]) :
     (withAsidEntry st a w).objects[k]? = some o := by
@@ -8602,7 +8647,7 @@ theorem withAsidEntry_objects_of_kind {st : SystemState} (a : SeLe4n.ASID) (w : 
 
 /-- **Slot `k`'s pool after the entry write**: `a`'s slot holds its array with
 `a`'s entry written, and every other slot is as it was. -/
-theorem withAsidEntry_asidPoolView (st : SystemState) (a : SeLe4n.ASID) (w : Nat) (k : Nat) :
+theorem withAsidEntry_asidPoolView (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) (k : Nat) :
     (withAsidEntry st a w).asidPoolView k =
       if k = a.poolSlot ∧ a ≠ SeLe4n.ASID.invalid then
         (st.asidPoolView k).map (·.write a w)
@@ -8660,7 +8705,7 @@ theorem withAsidEntry_asidPoolView (st : SystemState) (a : SeLe4n.ASID) (w : Nat
 
 /-- **The entry written reads back**: in a slot that holds a pool, ASID `a`'s
 entry after the write of `w` names what `w` names. -/
-theorem withAsidEntry_asidLookup_self {st : SystemState} {a : SeLe4n.ASID} (w : Nat)
+theorem withAsidEntry_asidLookup_self {st : SystemState} {a : SeLe4n.ASID} (w : UInt64)
     (hV : a ≠ SeLe4n.ASID.invalid) (hT : (st.asidPoolView a.poolSlot).isSome = true) :
     (withAsidEntry st a w).asidLookup a = asidEntryRoot? w := by
   unfold asidLookup
@@ -8670,7 +8715,7 @@ theorem withAsidEntry_asidLookup_self {st : SystemState} {a : SeLe4n.ASID} (w : 
   | some e => simp
 
 /-- **The entry write leaves every other ASID's entry as it was.** -/
-theorem withAsidEntry_asidLookup_ne {st : SystemState} {a b : SeLe4n.ASID} (w : Nat)
+theorem withAsidEntry_asidLookup_ne {st : SystemState} {a b : SeLe4n.ASID} (w : UInt64)
     (hNe : b ≠ a) :
     (withAsidEntry st a w).asidLookup b = st.asidLookup b := by
   unfold asidLookup

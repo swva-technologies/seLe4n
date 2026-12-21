@@ -33,14 +33,8 @@ theorem replyRecvPopReturned?_of_code (st : SystemState) (rid : SeLe4n.ReplyId)
         (if replyRecvPopReturnedCode st rid c = 0 then c
          else ⟨replyRecvPopReturnedCode st rid c⟩) := by
   unfold replyRecvPopReturned? replyRecvPopReturnedCode
-  split <;> try (simp; done)
-  split <;> try (simp; done)
-  split <;> try (simp; done)
-  split <;> try (simp; done)
-  split <;> try (simp; done)
-  split
-  · simp
-  · cases recipientAcceptableCode st c <;> simp
+  repeat' split
+  all_goals simp_all
 
 /-- **The reply-receive's pop is the written pop** wherever the reply's pop
 refuses nothing (`replyPopRefusal?`) and the answered caller is a thread. -/
@@ -101,7 +95,7 @@ theorem replyRecvPopDonation_written (st : SystemState) (rid : SeLe4n.ReplyId)
       exact hNoCtx (hCtxNone (by rw [hS]; rfl))
     | some hh =>
     by_cases hEq : ¬ hh = rid
-    · have hv : (hh.val == rid.val) = false := by
+    · have hv : (hh.word == rid.word) = false := by
         cases hh; cases rid; simp only [beq_eq_false_iff_ne, ne_eq]
         intro e; exact hEq (by rw [e])
       simp only [hv, Bool.false_eq_true, ↓reduceIte]
@@ -119,8 +113,9 @@ theorem replyRecvPopDonation_written (st : SystemState) (rid : SeLe4n.ReplyId)
       cases sc.boundThread <;> rfl
     unfold replyPopRefusal? at hOk
     unfold replyRecvPopDonation
-    cases hB : sc.boundThreadCode with
-    | zero =>
+    generalize hB : sc.boundThreadCode = k
+    by_cases hk : k = 0
+    · subst hk
       have hBT : sc.boundThread = none := by
         simp only [SchedContext.boundThread, hB, SeLe4n.ThreadId.ofLinkCode_zero]
       rw [hHolder, hBT] at hOk
@@ -144,15 +139,14 @@ theorem replyRecvPopDonation_written (st : SystemState) (rid : SeLe4n.ReplyId)
           simp only [hA, Bool.false_eq_true, ↓reduceIte]
           rw [severUnheld_written hRp hNx hSc hSR hK hB]
       · rw [if_neg hK] at hOk; cases hOk
-    | succ k =>
-      have hBT : sc.boundThread = some ⟨k + 1⟩ := by
-        simp only [SchedContext.boundThread, hB, SeLe4n.ThreadId.ofLinkCode]; rfl
+    · have hBT : sc.boundThread = some ⟨k⟩ := by
+        simp only [SchedContext.boundThread, hB, SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
       rw [hHolder, hBT] at hOk
       rw [hHolder, hBT]
       simp only [Option.map_some] at hOk ⊢
       obtain ⟨hv, hV⟩ := Option.isSome_iff_exists.mp
-        ((SeLe4n.ThreadId.toValid?_isSome_iff (⟨k + 1⟩ : SeLe4n.ThreadId)).mpr
-          (by simp [SeLe4n.ThreadId.isReserved]))
+        ((SeLe4n.ThreadId.toValid?_isSome_iff (⟨k⟩ : SeLe4n.ThreadId)).mpr
+          (by simp [SeLe4n.ThreadId.isReserved, hk]))
       rw [hV] at hOk
       rw [hV, hCV]
       dsimp only at hOk ⊢
@@ -163,12 +157,12 @@ theorem replyRecvPopDonation_written (st : SystemState) (rid : SeLe4n.ReplyId)
         rw [← recipientAcceptableCode_eq] at hOk ⊢
         by_cases hA : recipientAcceptableCode st c = true
         · rw [if_pos hA] at hOk
-          simp only [hA, ↓reduceIte]
-          rw [returnDonated_written ⟨k + 1⟩ c hRp hNx hSc hSR hK hOk]
+          simp only [hA, hk, ↓reduceIte]
+          rw [returnDonated_written ⟨k⟩ c hRp hNx hSc hSR hK hOk]
           rfl
         · rw [if_neg hA] at hOk
-          simp only [hA, Bool.false_eq_true, ↓reduceIte]
-          rw [keepDonated_written ⟨k + 1⟩ hRp hNx hSc hSR hK hOk]
+          simp only [hA, hk, Bool.false_eq_true, ↓reduceIte]
+          rw [keepDonated_written ⟨k⟩ hRp hNx hSc hSR hK hOk]
       · rw [if_neg hK] at hOk; cases hOk
 
 /-- **The reply-receive's pop refuses as the reply's pop does** on a caller that
@@ -336,7 +330,7 @@ theorem replyRecvPopReturned?_of_headContext_none {st : SystemState} {rid : SeLe
         | none => rfl
         | some h =>
           rw [hr] at hH
-          by_cases hv : h.val = rid.val
+          by_cases hv : h.word = rid.word
           · have : h = rid := by cases h; cases rid; simp only at hv; rw [hv]
             subst this; simp at hH
           · simp [hv]

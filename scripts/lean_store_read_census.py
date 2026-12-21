@@ -185,6 +185,10 @@ _TABLE_OPS = {
     "count": "other",
     "cap": "other",
     "hCap": "other",
+    # ...and the proof that no slot past the id words holds an object, with
+    # the predicate it states.  Proof-only, so they yield no object.
+    "hHigh": "other",
+    "HighNone": "other",
 }
 
 

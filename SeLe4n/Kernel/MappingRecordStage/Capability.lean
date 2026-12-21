@@ -453,7 +453,7 @@ theorem asidPoolAssign_mappingStage {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId
       rid ≠ rootId → st.asidLookup b = some rid := by
     intro b rid hb hne
     by_cases hba : b = a
-    · subst hba; rw [hSelf] at hb; cases hb; exact absurd rfl hne
+    · subst hba; exact absurd (hSelf _ hb) hne
     · rw [← hOther b hba]; exact hb
   have hI0 : (Architecture.withAsidBound st a rootId).objects.invExt :=
     SystemState.withAsidEntry_objects_invExt _ _ hI

@@ -2028,7 +2028,7 @@ private def withHandlerBoundSignal (st : SystemState) : SystemState :=
     { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNat 0x66,
       boundTCBCode := SeLe4n.ThreadId.linkCode (some handler) }) }
   st1.updateTcb handler fun t =>
-    { t with boundNotificationCode := ntfnHandler.val }
+    { t with boundNotificationCode := ntfnHandler.word }
 
 /-- The labelling under which the handler and its endpoint are public and its
 bound notification is kernel-trusted, so the notification's word may not flow to
@@ -2665,7 +2665,7 @@ private def stBoundSignal : SystemState :=
           { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNat 0x55,
             boundTCBCode := SeLe4n.ThreadId.linkCode (some faulter) })
       |>.withObject faulter.toObjId (.tcb { mkTcb 1121 40 none none with
-          boundNotificationCode := ntfnBound.val })
+          boundNotificationCode := ntfnBound.word })
       |>.build)
   let s := enqueueAllOnCore base c0 [(faulter, ⟨40⟩)]
   { s with scheduler := s.scheduler.setCurrentOnCore c0 (some faulter) }

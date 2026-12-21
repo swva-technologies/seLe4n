@@ -190,7 +190,7 @@ receiver woken without the message, the transfer in place, then the frame
 with the transfer's report.  The sender and the receiver enter as the words
 the transfer reads of them (`capTransferK`), read before the rendezvous. -/
 @[noinline] def performSendCapsDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (nextCode : Nat)
+    (r : SeLe4n.ThreadId) (nextCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId)
     (sv : Option Capability) (sb : SeLe4n.VAddr) (sroot : Option Capability) (count : Nat)
@@ -246,7 +246,7 @@ theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
   rw [hT]
   simp only [mapStepState]
   have hD : ∀ M : IpcMessage,
-      TCB.withMessageSlots id (fun _ => some M) (fun _ : Nat => 0) =
+      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt64 => 0) =
         holdMessage M ∘ TCB.withMessageSlots id (fun _ => none) (fun _ => 0) := fun _ => rfl
   rw [clearWokenReceiverStashPure_mapTcbInPlace _ _ _ (fun _ => rfl),
     hD, ← SystemState.mapTcbInPlace_mapTcbInPlace,

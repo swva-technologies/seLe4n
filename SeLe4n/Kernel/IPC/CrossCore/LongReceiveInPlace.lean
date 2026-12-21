@@ -390,7 +390,7 @@ theorem overflowWordsRead_spec {st : SystemState} {tid : SeLe4n.ThreadId} {n : N
 /-! ## A receive taking a blocked long caller -/
 
 theorem ipcBufferReadsAgree_storeReceiveCallReady (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) :
     ipcBufferReadsAgree (storeReceiveCallReady st endpointId s nextCode receiver rid) st := by
   unfold storeReceiveCallReady
@@ -422,7 +422,7 @@ receiver's (`deliverLongSendFrame`). The proofs'
 form: the compiled take runs `performReceiveCallLendingLong`, one body for both values of its
 lend flag. -/
 noncomputable def performReceiveCallDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge)
     (badged : Bool) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
   deliverLongSendFrame (PriorityInheritance.propagatePipChainCrossCore
@@ -597,7 +597,7 @@ built on the path a ready receiver takes. The proofs'
 form: the compiled take runs `performReceiveCallLending`, one body for both values of its
 lend flag. -/
 noncomputable def performReceiveCallDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge)
     (badged : Bool) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) : SystemState :=
   let Y := (PriorityInheritance.propagatePipChainCrossCore
@@ -916,7 +916,7 @@ receiver made ready, and the six words of the delivered frame -- read from the
 caller's saved registers before any write -- written into the receiver's saved
 registers.  No message is built, no thread is woken. -/
 @[noinline] def performReceiveCallNoLinkDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (w0 w1 w2 w3 w4 w5 : UInt64) : SystemState :=
   let X := ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
     s receiverReady).updateTcb s (TCB.inactiveAfterCall true)
@@ -1033,7 +1033,7 @@ popped, made ready and woken (none of its registers written, as seL4's
 its IPC buffer into the receiver's (`deliverLongSendFrameWords`).  No message
 is built. -/
 @[noinline] def performReceiveDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId) (core : CoreId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId) (core : CoreId)
     (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) (w0 w1 w2 w3 : UInt64) :
     SystemState :=
   let X := (wakeThread ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
@@ -1176,7 +1176,7 @@ receiver's saved registers and its overflow words copied from its IPC buffer
 into the receiver's (`deliverLongSendFrameWords`).  No message is built, no
 thread is woken. -/
 @[noinline] def performReceiveCallNoLinkDeliveredLong (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (w0 w1 w2 w3 : UInt64) : SystemState :=
   let X := ((storePopHead st endpointId false s (ThreadId.ofLinkCode nextCode)).updateTcb
@@ -1311,7 +1311,7 @@ caller popped, stored `.ready` and made `Inactive`, keeping its fault (seL4's
 ready, then the fault delivered in place from the caller's fault words
 (`deliverFaultFrame`), read before any write.  No thread is woken. -/
 @[noinline] def performFaultReceiveNoLinkDelivered (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
     (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) : SystemState :=

@@ -66,20 +66,6 @@ word with the object's (`asidPoolNamedAt_iff`), so it builds no `Option`. -/
 @[inline] def asidPoolNamedAt (st : SystemState) (slot : Nat) (pool : SeLe4n.ObjId) : Bool :=
   st.asidPools.poolWord slot == asidEntryWord pool
 
-theorem asidPoolNamedAt_iff (st : SystemState) (slot : Nat) (pool : SeLe4n.ObjId) :
-    asidPoolNamedAt st slot pool = true ↔ st.asidPools.poolAt? slot = some pool := by
-  unfold asidPoolNamedAt AsidPoolTable.poolAt? asidEntryRoot? asidEntryWord
-  generalize st.asidPools.poolWord slot = w
-  obtain ⟨n⟩ := pool
-  simp only [beq_iff_eq, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat]
-  constructor
-  · intro h; subst h; simp
-  · intro h
-    by_cases h0 : w = 0
-    · simp [h0] at h
-    · simp only [h0, if_false, Option.some.injEq, SeLe4n.ObjId.mk.injEq] at h
-      omega
-
 /-- **Whether slot `slot` of the pool table is taken**: its word names a pool
 object made for the slot (WS-SX SX53.2 part 8), read in place, so the check
 builds no `Option` (`asidPoolTaken_eq`).  A slot past the table's end is no
@@ -91,6 +77,19 @@ def asidPoolTaken (st : SystemState) (slot : Nat) : Bool :=
     | some p => decide (p.slot = slot)
     | none => false
   | none => false
+
+theorem asidPoolNamedAt_iff (st : SystemState) (slot : Nat) (pool : SeLe4n.ObjId)
+    (hT : asidPoolTaken st slot = true) :
+    asidPoolNamedAt st slot pool = true ↔ st.asidPools.poolAt? slot = some pool := by
+  have hz : st.asidPools.poolWord slot ≠ 0 := by
+    intro e
+    unfold asidPoolTaken AsidPoolTable.poolAt? asidEntryRoot? at hT
+    simp [e] at hT
+  unfold asidPoolNamedAt AsidPoolTable.poolAt? asidEntryRoot? asidEntryWord
+  generalize st.asidPools.poolWord slot = w at hz
+  obtain ⟨n⟩ := pool
+  rw [if_neg hz]
+  simp only [beq_iff_eq, Option.some.injEq, SeLe4n.ObjId.mk.injEq]
 
 /-- **A slot is taken when it holds a pool.** -/
 theorem asidPoolTaken_eq (st : SystemState) (slot : Nat) :
@@ -353,11 +352,15 @@ array written in place (`SystemState.withAsidEntry`, seL4's
 there and it is not `ASID.invalid`, and every other ASID as before. -/
 theorem withAsidBound_asidLookup_self {st : SystemState} {a : SeLe4n.ASID}
     {rootId : SeLe4n.ObjId} (hV : a ≠ SeLe4n.ASID.invalid)
-    (hT : asidPoolTaken st a.poolSlot = true) :
-    (withAsidBound st a rootId).asidLookup a = some rootId := by
-  unfold withAsidBound
+    (hT : asidPoolTaken st a.poolSlot = true) {r : SeLe4n.ObjId}
+    (h : (withAsidBound st a rootId).asidLookup a = some r) : r = rootId := by
+  unfold withAsidBound at h
   rw [SystemState.withAsidEntry_asidLookup_self _ hV (by rw [← asidPoolTaken_eq]; exact hT),
-    asidEntryRoot?_word]
+    asidEntryRoot?_eq_some_iff] at h
+  obtain ⟨-, e⟩ := h
+  cases r; cases rootId
+  simp only [asidEntryWord] at e
+  rw [e]
 
 theorem withAsidBound_asidLookup_ne {st : SystemState} {a b : SeLe4n.ASID}
     {rootId : SeLe4n.ObjId} (hNe : b ≠ a) :
@@ -486,19 +489,21 @@ theorem asidPoolAssign_ok {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId} {st st' 
     rw [hC] at h
     exact ⟨root, a, rfl, h⟩
 
-/-- **The assign's bindings**: the ASID bound to the root, every other ASID as
-before. -/
+/-- **The assign's bindings**: the ASID names the root (or nothing, were the
+root at the reserved id `0`, which no object of a bookkept state is:
+`SystemState.bookkeepingAgrees.word_ne_zero`), every other ASID as before. -/
 theorem asidPoolAssign_asidLookup {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId} {st st' : SystemState}
     {root : VSpaceRoot} {a : SeLe4n.ASID} (hInv : st.objects.invExt)
     (hC : asidPoolAssignChecks pool rootId st = .ok (root, a))
     (hS : storeObject rootId (.vspaceRoot { root with asid := a }) (withAsidBound st a rootId) =
       .ok ((), st')) :
-    st'.asidLookup a = some rootId ∧ ∀ b, b ≠ a → st'.asidLookup b = st.asidLookup b := by
+    (∀ r, st'.asidLookup a = some r → r = rootId) ∧
+      ∀ b, b ≠ a → st'.asidLookup b = st.asidLookup b := by
   obtain ⟨hObj, -, hTaken, hFree, -⟩ := asidPoolAssignChecks_ok hC
   obtain ⟨hValid, -, hSlot⟩ := asidPoolFreeAsid?_spec (asidPoolTaken_lt hTaken) hFree
   rw [storeObject_asidLookup hS (SystemState.withAsidEntry_objects_invExt _ _ hInv)
     (SystemState.asidPoolAt?_of_kind (withAsidBound_objects_of_kind a rootId hObj))]
-  exact ⟨withAsidBound_asidLookup_self hValid (hSlot ▸ hTaken),
+  exact ⟨fun _ h => withAsidBound_asidLookup_self hValid (hSlot ▸ hTaken) h,
     fun b hb => withAsidBound_asidLookup_ne hb⟩
 
 /-- **The assign rewrites one pool over a pool and one address space over an

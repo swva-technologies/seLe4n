@@ -66,12 +66,12 @@ theorem loanWrite.of_cutReplyFrameOutOrSelf (st : SystemState) (rid : SeLe4n.Rep
   · exact Or.inl e
   · refine Or.inr ⟨.reply r, .reply r', hr, hr', fun _ e => (by cases e), fun r0 s e hn => ?_⟩
     cases e
-    have hq : (cutReplyFrameOutOrSelf st rid).getReply? ⟨oid.val⟩ = some r' := by
+    have hq : (cutReplyFrameOutOrSelf st rid).getReply? ⟨oid.word⟩ = some r' := by
       rw [SystemState.getReply?_eq_some_iff]; exact hr'
     obtain ⟨rp, hp, -, hN⟩ :=
       cutReplyFrameOutOrSelf_preserves_reply_caller_and_headLink st rid hInv _ r' hq
     rw [SystemState.getReply?_eq_some_iff,
-      show (⟨oid.val⟩ : SeLe4n.ReplyId).toObjId = oid from rfl, hr] at hp
+      show (⟨oid.word⟩ : SeLe4n.ReplyId).toObjId = oid from rfl, hr] at hp
     cases hp
     rcases hN with e | ⟨a, ha, -⟩
     · exact ⟨r', rfl, e.trans hn⟩
@@ -131,14 +131,14 @@ link (`replyStackLinkIsHead`) that stands in for a walk of the whole store. -/
 theorem replyCaller_lendsNone {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} {t : TCB} (hW : lentContextHeadsLenderFrame st)
     (hX : st.getObject? x = some (.reply r)) (hT : st.getTcb? c = some t)
-    (hHd : replyStackLinkIsHead r.next = false) (hRO : t.replyObject = some ⟨x.val⟩) :
+    (hHd : replyStackLinkIsHead r.next = false) (hRO : t.replyObject = some ⟨x.word⟩) :
     ∀ (holder : SeLe4n.ThreadId) (ht : TCB) (s : SeLe4n.SchedContextId),
       st.objects[holder.toObjId]? = some (.tcb ht) → ht.schedContextBinding ≠ .donated s c := by
   intro holder ht s hH hB
   obtain ⟨rid, r', hRO', hR', hN⟩ :=
     hW holder ht s c t hH hB ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
   rw [hRO] at hRO'; cases hRO'
-  rw [show (⟨x.val⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
+  rw [show (⟨x.word⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
     hX] at hR'
   cases hR'
   rw [hN] at hHd; simp [replyStackLinkIsHead] at hHd
@@ -698,8 +698,8 @@ theorem finaliseReplyReturn_replyUnheaded {s : SystemState} {x : SeLe4n.ObjId} {
     obtain ⟨n, sc0, head?, hResN, hSc0, hHead, hTop⟩ := hArms
     rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc] at hSc0
     cases hSc0
-    have hGetR : s.getReply? ⟨x.val⟩ = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hXo
-    have hHd' : head? = some (⟨x.val⟩, r) := by
+    have hGetR : s.getReply? ⟨x.word⟩ = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hXo
+    have hHd' : head? = some (⟨x.word⟩, r) := by
       unfold donationHeadOf? at hHead
       rw [hScR] at hHead
       simp only [hGetR, hRN, bne_self_eq_false, Bool.false_eq_true, if_false,
@@ -764,25 +764,25 @@ write reads no thread and no reply. -/
 theorem finaliseUnstack_keepsLentContextHeads {s s1 : SystemState} {x : SeLe4n.ObjId}
     {sc : SchedContext} {rid : SeLe4n.ReplyId} {r : Reply} (hInv : s.objects.invExt)
     (hOwn : donationOwnerValid s) (hW : lentContextHeadsLenderFrame s)
-    (hSc : s.getSchedContext? ⟨x.val⟩ = some sc) (hB0 : sc.boundThreadCode = 0)
-    (hR : s.getReply? rid = some r) (hN : r.next = some (.head ⟨x.val⟩))
+    (hSc : s.getSchedContext? ⟨x.word⟩ = some sc) (hB0 : sc.boundThreadCode = 0)
+    (hR : s.getReply? rid = some r) (hN : r.next = some (.head ⟨x.word⟩))
     (hS : storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
     lentContextHeadsLenderFrame
-      (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }) := by
+      (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) := by
   have hRo := (SystemState.getReply?_eq_some_iff _ _ _).mp hR
   have hSco := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
-  have hX : (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x := rfl
+  have hX : (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x := rfl
   rw [hX] at hSco
   have hRX : rid.toObjId ≠ x := by intro e; rw [e, hSco] at hRo; cases hRo
   have hI1 := storeObject_preserves_objects_invExt s s1 _ _ hInv hS
   -- The context write: its own key, or nothing.
-  have hCtx : ∀ k, k ≠ x → (s1.updateSchedContext ⟨x.val⟩ fun sc =>
+  have hCtx : ∀ k, k ≠ x → (s1.updateSchedContext ⟨x.word⟩ fun sc =>
       { sc with scReply := none }).objects[k]? = s1.objects[k]? :=
     fun k hk => SystemState.updateSchedContext_objects_ne _ _ _ k (by rw [hX]; exact Ne.symm hk) hI1
-  have hAtX : ∀ tx, (s1.updateSchedContext ⟨x.val⟩ fun sc =>
+  have hAtX : ∀ tx, (s1.updateSchedContext ⟨x.word⟩ fun sc =>
       { sc with scReply := none }).objects[x]? ≠ some (.tcb tx) := by
     intro tx e
-    cases hG : s1.getSchedContext? ⟨x.val⟩ with
+    cases hG : s1.getSchedContext? ⟨x.word⟩ with
     | none =>
       rw [SystemState.updateSchedContext_eq_self_of_none hG,
         storeObject_objects_ne s s1 _ x _ (Ne.symm hRX) hInv hS, hSco] at e
@@ -792,7 +792,7 @@ theorem finaliseUnstack_keepsLentContextHeads {s s1 : SystemState} {x : SeLe4n.O
       dsimp only at e
       rw [hX, ObjectStore.getElem?_insert_self _ _ _ hI1] at e
       cases e
-  generalize s1.updateSchedContext ⟨x.val⟩ (fun sc => { sc with scReply := none }) = s2 at hCtx hAtX
+  generalize s1.updateSchedContext ⟨x.word⟩ (fun sc => { sc with scReply := none }) = s2 at hCtx hAtX
   have hOff : ∀ k, k ≠ x → k ≠ rid.toObjId → s2.objects[k]? = s.objects[k]? := fun k h1 h2 =>
     (hCtx k h1).trans (storeObject_objects_ne s s1 _ k _ h2 hInv hS)
   have back : ∀ (k : SeLe4n.ObjId) (tx : TCB), s2.objects[k]? = some (.tcb tx) →
@@ -811,7 +811,7 @@ theorem finaliseUnstack_keepsLentContextHeads {s s1 : SystemState} {x : SeLe4n.O
     rintro rfl
     rw [hRo] at hR'; cases hR'
     rw [hN] at hN'; cases hN'
-    obtain ⟨⟨sc', hSc', hBd⟩, -⟩ := hOwn holder ht ⟨x.val⟩ owner hH0 hB
+    obtain ⟨⟨sc', hSc', hBd⟩, -⟩ := hOwn holder ht ⟨x.word⟩ owner hH0 hB
     rw [hX, hSco] at hSc'; cases hSc'
     unfold SchedContext.boundThread at hBd; rw [hB0] at hBd; cases hBd
   have hNeX : rid'.toObjId ≠ x := by intro e; rw [e, hSco] at hR'; cases hR'

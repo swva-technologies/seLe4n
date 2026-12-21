@@ -131,7 +131,7 @@ theorem SystemState.serviceRegistry_names (st : SystemState) {sid : ServiceId}
   split at hs
   · rename_i hc
     cases hs
-    exact ⟨_, rfl, rfl, hc⟩
+    exact ⟨_, rfl, (SeLe4n.ServiceId.ofNat_objId_toNat sid).symm, hc⟩
   · cases hs
 
 /-- **An endpoint's registration flag names the registration its record
@@ -140,7 +140,7 @@ theorem SystemState.serviceRegistry_stored (st : SystemState) (e : SeLe4n.ObjId)
     (h : (objTableBackLinks st.objects[e]?).1.registered = true) :
     st.serviceRegistry[ServiceId.ofNat e.toNat]? =
       some ((objTableBackLinks st.objects[e]?).1.registrationAt e) := by
-  rw [SystemState.serviceRegistry_getElem?_backLinks]
+  rw [SystemState.serviceRegistry_getElem?_backLinks, SeLe4n.ServiceId.objId_ofNat_toNat]
   exact if_pos h
 
 /-- **An endpoint's registration flag names a registration of it**, under its
@@ -157,7 +157,7 @@ theorem SystemState.serviceRegistry_of_endpoint (st : SystemState) {e : SeLe4n.O
     {ep : Endpoint} (hObj : st.objects[e]? = some (.endpoint ep))
     (h : ep.serviceRegistered = true) :
     st.serviceRegistry[ServiceId.ofNat e.toNat]? = some (ep.service.registrationAt e) := by
-  rw [SystemState.serviceRegistry_getElem?]
+  rw [SystemState.serviceRegistry_getElem?, SeLe4n.ServiceId.objId_ofNat_toNat]
   show (match st.objects[e]? with
     | some (.endpoint ep) => if ep.serviceRegistered then some (ep.service.registrationAt e) else none
     | _ => none) = _

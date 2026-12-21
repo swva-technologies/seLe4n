@@ -120,7 +120,7 @@ alone, so the two commute whenever the head is not the answered thread. -/
 section Pop
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat) (κ : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (κ : Nat → Nat)
 
 theorem lookupTcb_answer_ne (Z : SystemState) (t : SeLe4n.ThreadId) (h : t ≠ r) :
     lookupTcb (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) t = lookupTcb Z t := by
@@ -274,14 +274,14 @@ variable (ws : List PhysicalWrite)
 theorem mapTcbInPlace_ledger (st : SystemState) (t : SeLe4n.ThreadId) (g : TCB → TCB) :
     (recordPhysicalWrites st ws).mapTcbInPlace t g = recordPhysicalWrites (st.mapTcbInPlace t g) ws := rfl
 
-theorem updateTcbAtCode_ledger (st : SystemState) (k : Nat) (g : TCB → TCB) :
+theorem updateTcbAtCode_ledger (st : SystemState) (k : UInt64) (g : TCB → TCB) :
     (recordPhysicalWrites st ws).updateTcbAtCode k g = recordPhysicalWrites (st.updateTcbAtCode k g) ws := by
   unfold SystemState.updateTcbAtCode; split <;> rfl
 
 theorem runLinkOn_ledger (st : SystemState) (c : CoreId) (y : SeLe4n.ThreadId) :
     (recordPhysicalWrites st ws).runLinkOn c y = st.runLinkOn c y := rfl
 
-theorem runUnlinkLinks_ledger (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : Nat) :
+theorem runUnlinkLinks_ledger (st : SystemState) (t : SeLe4n.ThreadId) (pv nx bpv bnx : UInt64) :
     (recordPhysicalWrites st ws).runUnlinkLinks t pv nx bpv bnx =
       recordPhysicalWrites (st.runUnlinkLinks t pv nx bpv bnx) ws := by
   rw [SystemState.runUnlinkLinks_eq_impl]; rfl

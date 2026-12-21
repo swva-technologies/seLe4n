@@ -46,13 +46,13 @@ noncomputable def runPrependLinks (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   st2.updateTcbAtCode bhead (fun x => { x with runBucketPrevCode := code t })
 
 /-- The code of the first thread in a queue's bucket for priority `p`. -/
-def _root_.SeLe4n.Kernel.RunQueueEnds.bucketHead (e : RunQueueEnds) (p : SeLe4n.Priority) : Nat :=
+def _root_.SeLe4n.Kernel.RunQueueEnds.bucketHead (e : RunQueueEnds) (p : SeLe4n.Priority) : UInt64 :=
   (RunQueue.endsOf e.buckets p).head
 
 /-- `runPrependLinks`'s three TCB writes, on the object table alone, given the
 queue's and the bucket's first codes. -/
 def prependLinkObjects (o : SeLe4n.Model.ObjectStore) (c : CoreId) (t : SeLe4n.ThreadId)
-    (p : SeLe4n.Priority) (qhead bhead : Nat) : SeLe4n.Model.ObjectStore :=
+    (p : SeLe4n.Priority) (qhead bhead : UInt64) : SeLe4n.Model.ObjectStore :=
   let o1 := o.mapValueAt t.toObjId (KernelObject.mapTcb fun x => { x with
     runCoreCode := c.val, runPrio := p, runPrevCode := 0, runNextCode := qhead,
     runBucketPrevCode := 0, runBucketNextCode := bhead })
@@ -447,7 +447,7 @@ theorem runEnqueueHeadAdmitted_refined {st : SystemState} {c : CoreId} {t : SeLe
             rw [if_neg (fun e => h (Fin.ext (by simp at e; omega)))]
           · rw [if_neg hx]
         rw [hL1]
-        have hoff : ∀ {k : Nat}, k = (st.scheduler.runQueueOnCore c).head ∨
+        have hoff : ∀ {k : UInt64}, k = (st.scheduler.runQueueOnCore c).head ∨
             k = (RunQueue.endsOf (st.scheduler.runQueueOnCore c).buckets p).head →
             code x = k → (st.runLinkOn c' x).queued = false := by
           intro k hk e

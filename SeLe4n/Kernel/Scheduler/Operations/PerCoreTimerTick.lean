@@ -2037,6 +2037,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_tid (st : SystemState) (c : C
 
 -- ── §7e  Composed `timerTickOnCore` invariant preservation ──
 
+set_option maxHeartbeats 1000000 in
 /-- WS-SM SM5.D.5/.6 (the headline B1 preservation): the per-core timer tick
 preserves per-core current-thread validity.  Four cases (`timerTickOnCore_cases`):
 the idle path and an unresolved current thread run the local decision on the
@@ -2431,6 +2432,7 @@ theorem timerTickBudgetOnCore_notPreempted_preserves_contextMatchesCurrentOnCore
   simp only [contextMatchesCurrentOnCore, hsch, hCur, ht']
   rw [hregs, htr]; exact h
 
+set_option maxHeartbeats 1000000 in
 /-- WS-SM SM5.I.8: the per-core timer tick preserves `contextMatchesCurrentOnCore`,
 given the prepared state satisfies it (`hPrepCtx`).  Idle path = the local decision on the prepared state; preempted
 path *re-establishes* it via `scheduleEffectiveOnCore_establishes_contextMatchesCurrentOnCore`
@@ -2544,6 +2546,7 @@ theorem timerTickOnCore_preserves_runQueueUniqueOnCore (st : SystemState) (c : C
       (hBudgetNd tid tcb st3 true hCur hTcb hB) (scheduleEffectiveOnCore_eq_state st3 c)
   · exact hR _ (hBudgetNd tid tcb st3 false hCur hTcb hB)
 
+set_option maxHeartbeats 1000000 in
 /-- WS-SM SM5.D.5/.6 (preservation): the per-core timer tick preserves per-core
 dequeue-on-dispatch consistency, given that the *prepared* state satisfies it
 (`hPrepQcc`).  The idle path is the prepared state; the preempted path
@@ -2721,6 +2724,7 @@ theorem timerTickBudgetOnCore_notPreempted_getTcb?_domain (st : SystemState) (c 
         simpa only [SystemState.getTcb?] using hCur
 
 -- composed: the tick preserves currentThreadInActiveDomain, parameterized by hPrepDom.
+set_option maxHeartbeats 1000000 in
 theorem timerTickOnCore_preserves_currentThreadInActiveDomainOnCore (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt)
     (hPrepDom : currentThreadInActiveDomainOnCore (timerTickOnCorePrepared st c) c) :

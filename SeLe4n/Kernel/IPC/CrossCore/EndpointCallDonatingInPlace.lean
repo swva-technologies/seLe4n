@@ -26,7 +26,7 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 section MessageSlots
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
 
 theorem hasSufficientBudget_msg (st : SystemState) (t : TCB) :
     hasSufficientBudget (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) t =
@@ -81,7 +81,7 @@ end MessageSlots
 /-- **The donation commutes with a delivery** to a thread other than the donor. -/
 theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : Nat → Nat) (st : SystemState) (client server : SeLe4n.ThreadId)
+    (π : UInt64 → UInt64) (st : SystemState) (client server : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hC : r ≠ client) :
     donateSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) client server scId =
       (donateSchedContextInPlace st client server scId).mapTcbInPlace r
@@ -96,12 +96,10 @@ theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     | none => rfl
     | some donor =>
       try dsimp only
-      cases donor.replyObjectCode with
-      | zero => rfl
-      | succ k =>
-        try dsimp only
-        simp only [Nat.add_one_ne_zero, ↓reduceIte]
-        cases st.getReply? ⟨k + 1⟩ with
+      by_cases hk : donor.replyObjectCode = 0
+      · simp only [hk, ↓reduceIte]
+      · simp only [hk, ↓reduceIte]
+        cases st.getReply? ⟨donor.replyObjectCode⟩ with
         | none => rfl
         | some pr =>
           try dsimp only
@@ -228,9 +226,8 @@ link in its slot whatever the cores. -/
 @[inline] def callDonationReady (st : SystemState) (caller _r : SeLe4n.ThreadId) (ct rt : TCB)
     (rid : SeLe4n.ReplyId) : Bool :=
   rt.scBindingScCode == 0 &&
-  (match ct.scBindingScCode with
-   | 0 => false
-   | k@(_ + 1) =>
+  (let k := ct.scBindingScCode
+   if k = 0 then false else
      storeLeavesIndexAndTypes st (SeLe4n.SchedContextId.toObjId ⟨k⟩) .schedContext &&
      st.objects.findsKey (SeLe4n.SchedContextId.toObjId ⟨k⟩) &&
      (match st.getSchedContext? ⟨k⟩ with
@@ -275,7 +272,7 @@ walk, each write in its slot. -/
 donation, the priority walk, then the message's frame written into the server's
 saved registers. -/
 @[noinline] def performCallDonatingDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)
@@ -290,7 +287,7 @@ saved registers. -/
 /-- A donating call carrying more than four words: held and staged as the
 specification does, out of line. -/
 @[noinline] def callDonatingStaged (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge)
@@ -303,7 +300,7 @@ specification does, out of line. -/
 /-- The checked call arm's donating rendezvous: delivered for a message of at
 most four words, staged otherwise. -/
 @[inline] def callRendezvousDonatingDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool)

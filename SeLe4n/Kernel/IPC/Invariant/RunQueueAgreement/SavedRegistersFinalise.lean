@@ -237,9 +237,9 @@ no core held it then: on the entry's states the links agree, and no step of the
 entry sets a yield-to code. -/
 theorem offCoreFree_of_yieldFromSince {e : CoreId} {st s : SystemState}
     (B : FinaliseCensusBase st) (hE : SystemState.RunQueueEntryStage st s)
-    {c : SeLe4n.SchedContextId} {sc : SchedContext} {k : Nat}
-    (hS : s.getSchedContext? c = some sc) (hC : sc.yieldFromCode = k + 1) :
-    offCoreFree e st ⟨k + 1⟩ :=
+    {c : SeLe4n.SchedContextId} {sc : SchedContext} {k : UInt64}
+    (hS : s.getSchedContext? c = some sc) (hC : sc.yieldFromCode = k ∧ k ≠ 0) :
+    offCoreFree e st ⟨k⟩ :=
   offCoreFree_of_yieldCode B.yieldNotResident
     (yieldCode_of_unset (hE.1.live B.objInv B.refined).unset
       (yieldCode_of_yieldFrom (hE.1.yield B.objInv B.refined B.yieldAgree) hS hC))
@@ -761,10 +761,10 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
       (L.of_frame (storeUnbindNotification_preserves_ipcInvariantFull s n t L.2.1 L.1 hCode hIn)
         (FinaliseFrame.storeUnbindNotification s t n L.2.1))
       (storeUnbindNotification_savedRegsKeptExcept s t n L.2.1) none
-  · intro s t tcb h hT hS hO hId
+  · intro s t tcb h hT hS hId
     have R := h.1; have L := h.2.1
     exact step h (readyEntry_stage R (descheduleAt_runQueueStage s t _))
-      (L.of_frame (finaliseScDescheduleStep_keepsIpcInvariantFull s t tcb ⟨L.1, L.2.1⟩ hT hS hO hId).1
+      (L.of_frame (finaliseScDescheduleStep_keepsIpcInvariantFull s t tcb ⟨L.1, L.2.1⟩ hT hS hId).1
         (FinaliseFrame.descheduleAt s t _ L.2.1))
       (.of_runLinks (descheduleAtPlacement_objectsAgreeOffRunLinks s t)) none
   · intro s s' t tcb sc x h hT hS hSc hB hOk
@@ -788,12 +788,12 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
         hE hC).1 (FinaliseFrame.storeEndpointBlockedCancelled s en q t ep tcb L.2.1))
       (storeEndpointBlockedCancelled_savedRegsKeptExcept s en q t ep tcb L.2.1)
       (blocked h hT (blockedOnQueueSide_notReady (endpointBlockedCancellable_parts hC).1))
-  · intro s t tcb h hT hS hO hI hId
+  · intro s t tcb h hT hS hI hId
     have R := h.1; have L := h.2.1
-    exact step h ⟨R.1.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hO hId),
+    exact step h ⟨R.1.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hId),
         R.2.trans R.1.1 (descheduleAtThenWrite_readyKeptStage s t _ finalisedSuspendMark
           fun _ h => h)⟩
-      (L.of_frame (finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨L.1, L.2.1⟩ hT hS hO hI hId).1
+      (L.of_frame (finaliseSuspendStep_keepsIpcInvariantFull s t tcb ⟨L.1, L.2.1⟩ hT hS hI hId).1
         (FinaliseFrame.suspend s t L.2.1))
       (finaliseSuspend_savedRegsKeptExcept s t L.2.1) none
   · intro s t h
@@ -819,7 +819,7 @@ theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemStat
     have hI := finaliseUnstackStep_keepsIpcInvariantFull s s1 x sc rid r ⟨L.1, L.2.1⟩ hSc hRep hR
       hN hS s₀ ⟨h₀.2.1.1, h₀.2.1.2.1⟩ hA hS₀
     exact step h (readyEntry_stage R ((storeObject_replyOver_runQueueStage hR hS).trans
-        (updateSchedContext_runQueueStage s1 ⟨x.val⟩ _)))
+        (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)))
       ⟨hI.1, hI.2, finaliseUnstack_keepsLentContextHeads L.2.1 L.1.donationOwnerValid L.2.2 hSc
         (finaliseSchedContextUnbind_released h₀.2.1.2.1 hA (hS₀ ▸ hSc)) hR hN hS⟩
       ((savedRegsKeptExcept.storeObject_replyOver L.2.1 hR hS).trans

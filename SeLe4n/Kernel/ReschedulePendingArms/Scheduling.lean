@@ -678,7 +678,7 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
         · contradiction
         · rename_i stStored hStore
           have hScRaw := (SystemState.getSchedContext?_eq_some_iff st _ sc).mp hSc
-          have hInvCl := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.toNat⟩ hObjInv
+          have hInvCl := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hObjInv
           have hInvSt := storeObject_preserves_objects_invExt _ stStored _ _ hInvCl hStore
           have hSchedSt := storeObject_scheduler_eq _ stStored _ _ hStore
           have hAtS := storeObject_objects_eq _ stStored _ _ hInvCl hStore
@@ -688,7 +688,7 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
             intro oid h
             rw [storeObject_objects_ne _ stStored vScId.val oid _ h hInvCl hStore]
             exact keyInputsEq_of_objectsAgreeOffReleaseLinks
-              (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.toNat⟩) oid
+              (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩) oid
           have hCurSt : ∀ c, stStored.scheduler.currentOnCore c = st.scheduler.currentOnCore c := by
             intro c; rw [hSchedSt]; exact SchedContextOps.purgeReplenishment_currentOnCore _ _ c
           have hResSt : stStored.machine.residentCode = st.machine.residentCode := by
@@ -706,7 +706,7 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
             · rw [h, hAtS]; rw [show vScId.val = (SchedContextId.ofObjId vScId.val).toObjId from rfl,
                 hScRaw]
             · rw [storeObject_objects_ne _ stStored vScId.val _ _ h hInvCl hStore]
-              have := SchedContextOps.purgeReplenishment_getTcb? st ⟨vScId.val.toNat⟩ t
+              have := SchedContextOps.purgeReplenishment_getTcb? st ⟨vScId.val.word⟩ t
               unfold SystemState.getTcb? at this
               exact this
           have hRqSt : ∀ c t, stStored.queuedOn c t = st.queuedOn c t := fun c t => by
@@ -745,42 +745,42 @@ theorem schedContextConfigure_stepCovers (st st' : SystemState) (vScId : SeLe4n.
             -- release-queue edit, which moves no key input, run queue, current
             -- slot or flag, so every frame fact above reads through it.
             have hAP := SystemState.releasePlace_agree stStored (determineTargetCore st boundTid)
-              ⟨vScId.val.toNat⟩
+              ⟨vScId.val.word⟩
             have hWP := SystemState.releasePlace_releaseOnlyWrite stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩
+              (determineTargetCore st boundTid) ⟨vScId.val.word⟩
             have hInvSt := SystemState.releasePlace_objects_invExt stStored
-              (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩ hInvSt
+              (determineTargetCore st boundTid) ⟨vScId.val.word⟩ hInvSt
             have hGetSt : ∀ t, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.toNat⟩).getTcb? t = st.getTcb? t := fun t => (hAP.getTcb? t).trans (hGetSt t)
+                ⟨vScId.val.word⟩).getTcb? t = st.getTcb? t := fun t => (hAP.getTcb? t).trans (hGetSt t)
             have hRqSt : ∀ c t, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.toNat⟩).queuedOn c t = st.queuedOn c t := fun c t => by
+                ⟨vScId.val.word⟩).queuedOn c t = st.queuedOn c t := fun c t => by
               unfold SystemState.queuedOn; rw [hGetSt]
             have hCurSt : ∀ c, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.toNat⟩).scheduler.currentOnCore c = st.scheduler.currentOnCore c :=
+                ⟨vScId.val.word⟩).scheduler.currentOnCore c = st.scheduler.currentOnCore c :=
               fun c => (hWP.currentOnCore c).trans (hCurSt c)
             have hResSt : (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.toNat⟩).machine.residentCode = st.machine.residentCode := by
+                ⟨vScId.val.word⟩).machine.residentCode = st.machine.residentCode := by
               rw [hWP.1]; exact hResSt
             have hBkSt : (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.toNat⟩).machine.coreRegs = st.machine.coreRegs := by
+                ⟨vScId.val.word⟩).machine.coreRegs = st.machine.coreRegs := by
               rw [hWP.1]; exact hBkSt
             have hFlSt : ∀ c, (stStored.releasePlace (determineTargetCore st boundTid)
-                ⟨vScId.val.toNat⟩).scheduler.reschedulePendingOnCore c =
+                ⟨vScId.val.word⟩).scheduler.reschedulePendingOnCore c =
                 st.scheduler.reschedulePendingOnCore c := fun c => by
               rw [hWP.2]; exact hFlSt c
             have hKeySt : ∀ t, (∀ tcb, st.getTcb? t = some tcb →
                 tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
                 schedKeyView (stStored.releasePlace (determineTargetCore st boundTid)
-                  ⟨vScId.val.toNat⟩) t = schedKeyView st t := fun t hNo =>
+                  ⟨vScId.val.word⟩) t = schedKeyView st t := fun t hNo =>
               (schedKeyView_eq_of_keyInputsEq (keyInputsEq_of_objectsAgreeOffReleaseLinks hAP) t).trans
                 (hKeySt t hNo)
             have hEligSt : ∀ t, (∀ tcb, st.getTcb? t = some tcb →
                 tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
                 budgetEligibleView (stStored.releasePlace (determineTargetCore st boundTid)
-                  ⟨vScId.val.toNat⟩) t = budgetEligibleView st t := fun t hNo =>
+                  ⟨vScId.val.word⟩) t = budgetEligibleView st t := fun t hNo =>
               (budgetEligibleView_eq_of_keyInputsEq
                 (keyInputsEq_of_objectsAgreeOffReleaseLinks hAP) t).trans (hEligSt t hNo)
-            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩ = stP
+            generalize stStored.releasePlace (determineTargetCore st boundTid) ⟨vScId.val.word⟩ = stP
               at hStep hInvSt hGetSt hRqSt hCurSt hFlSt hKeySt hEligSt hResSt hBkSt
             have hNoReader : (∀ t tcb, st.getTcb? t = some tcb →
                 tcb.schedContextBinding.scId? ≠ some (SchedContextId.ofObjId vScId.val)) →
@@ -1143,15 +1143,15 @@ theorem schedContextBindPerform_stepCovers (st : SystemState) (vScId : SeLe4n.Va
     (SystemState.rewriteObject_schedContext_getTcb? st _ _ hAdm hObjInv _).trans hT
   have hK2 :=
     (keyInputsEqExcept_updateTcb (f := fun t => { t with
-      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)) }) hInv1 (by rw [hT1]; rfl))
+      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)) }) hInv1 (by rw [hT1]; rfl))
   have hInv2 := SystemState.updateTcb_preserves_objects_invExt _ vTid.val
     (fun t => { t with
-      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)) }) hInv1
+      scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)) }) hInv1
   -- The queue stage moves the thread through its TCB run-queue links
   -- (WS-ZA ZA4.5); only the thread's own run-queue core moves.
   have hA2 : SystemState.RunCoresAgree ((st.rewriteObject vScId.val _ hAdm).updateTcb vTid.val
       fun t => { t with
-        scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)) }) st :=
+        scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)) }) st :=
     SystemState.RunCoresAgree.trans (SystemState.RunCoresAgree.updateTcb hInv1 fun _ => rfl)
       (SystemState.RunCoresAgree.rewriteObject_not_tcb hAdm hObjInv
         (fun t h => by rw [hScRaw] at h; cases h) (fun t h => by cases h))
@@ -1165,7 +1165,7 @@ theorem schedContextBindPerform_stepCovers (st : SystemState) (vScId : SeLe4n.Va
         vScId.val _ hAdm) fun t =>
           SystemState.rewriteObject_schedContext_getTcb? _ _ _ _ hObjInv t).trans
       ((tcbsKept.updateTcb _ vTid.val (fun t => { t with
-          scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)) }) hInv1).trans
+          scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)) }) hInv1).trans
         (tcbsKept.of_runLinks fun x => ?_)))
     split
     · exact SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _ x
@@ -1174,7 +1174,7 @@ theorem schedContextBindPerform_stepCovers (st : SystemState) (vScId : SeLe4n.Va
     · subst ht
       refine (schedKeyView_of_objectsAgreeOffRunLinks (st := ((st.rewriteObject vScId.val _ hAdm).updateTcb vTid.val
       fun t => { t with
-        scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.toNat⟩)) })) (fun x => ?_) _).trans ?_
+        scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode ((SchedContextBinding.bound ⟨vScId.val.word⟩)) })) (fun x => ?_) _).trans ?_
       · split
         · exact SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _ x
         · rfl
@@ -1390,7 +1390,7 @@ theorem unbindTail_stepCovers (e : CoreId) (st1 : SystemState) (vScId : SeLe4n.V
             ((st1.rewriteObject vScId.val _ hAdm).updateTcb tid fun t =>
               { t with scBindingScCode := 0, scBindingOwnerCode := 0 })
             home tid prio wasCurrent)
-          ⟨vScId.val.toNat⟩) tid (hasSufficientBudget st1 tcb))
+          ⟨vScId.val.word⟩) tid (hasSufficientBudget st1 tcb))
       tid (effectiveSchedParams st1 tcb)) := by
   have hK1 : keyInputsEq st1 (st1.rewriteObject vScId.val _ hAdm) :=
     keyInputsEq_rewriteObject hAdm hInv (by rw [hSc]; rfl)
@@ -1413,7 +1413,7 @@ theorem unbindTail_stepCovers (e : CoreId) (st1 : SystemState) (vScId : SeLe4n.V
         ((st1.rewriteObject vScId.val _ hAdm).updateTcb tid fun t =>
           { t with scBindingScCode := 0, scBindingOwnerCode := 0 })
         home tid prio wasCurrent)
-      ⟨vScId.val.toNat⟩) := (hK2.trans_offRunLinks
+      ⟨vScId.val.word⟩) := (hK2.trans_offRunLinks
       (SchedContextOps.schedContextUnbindQueueStage_objectsAgreeOffRunLinks _ _ _ _ _)
       (fun y hy => unbindQueueStage_runCoreCode_ne _ _ _ _ _ y hy)).trans_keyInputsEq
       (keyInputsEq_of_objectsAgreeOffReleaseLinks (SchedContextOps.purgeReplenishment_agree _ _))
@@ -1477,7 +1477,7 @@ theorem schedContextUnbind_stepCovers (st st' : SystemState) (vScId : SeLe4n.Val
         have hInv1 := SystemState.rewriteObject_preserves_objects_invExt st _ _ hAdm hObjInv
         have hK2 := keyInputsEq_trans hK1
           (keyInputsEq_of_objectsAgreeOffReleaseLinks (SchedContextOps.purgeReplenishment_agree
-            (st.rewriteObject vScId.val _ hAdm) ⟨vScId.val.toNat⟩))
+            (st.rewriteObject vScId.val _ hAdm) ⟨vScId.val.word⟩))
         refine ⟨stepCovers_of_frame (schedKeyView_eq_of_keyInputsEq hK2)
           (budgetEligibleView_eq_of_keyInputsEq hK2)
           (fun c _ t ht => ?_) (fun c _ => ?_) (fun c _ hF => ?_), ?_⟩

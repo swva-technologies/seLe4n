@@ -208,18 +208,18 @@ receive): the bound thread `t` taken off the receive queue of the endpoint
 /-- A notification no thread waits on, whose bound thread is blocked receiving
 on the endpoint its state names, delivers to that thread. -/
 theorem boundDeliveryTarget?_of_codes (st : SystemState) (nid : SeLe4n.ObjId) (ntfn : Notification)
-    (k : Nat) (tcb : TCB) (hN : st.getNotification? nid = some ntfn) (hK0 : ntfn.waitHeadCode = 0)
-    (hB : ntfn.boundTCBCode = k + 1)
-    (hTT : st.objects[(⟨k + 1⟩ : SeLe4n.ThreadId).toObjId]? = some (.tcb tcb))
+    (k : UInt64) (tcb : TCB) (hN : st.getNotification? nid = some ntfn) (hK0 : ntfn.waitHeadCode = 0)
+    (hB : ntfn.boundTCBCode = k) (hk : k ≠ 0)
+    (hTT : st.objects[(⟨k⟩ : SeLe4n.ThreadId).toObjId]? = some (.tcb tcb))
     (hSt : tcb.ipcStateCode = 1) :
-    boundDeliveryTarget? st nid = some (⟨k + 1⟩, ⟨tcb.ipcObjectCode⟩) := by
+    boundDeliveryTarget? st nid = some (⟨k⟩, ⟨tcb.ipcObjectCode⟩) := by
   have hBl := (blockedOnQueueSide_ipcState
     (isReceiveQ := true) (endpointId := ⟨tcb.ipcObjectCode⟩) (t := tcb)
     (by simp only [blockedOnQueueSide, ↓reduceIte, hSt, beq_self_eq_true,
       Bool.and_self])).1 rfl
-  have hTg : st.getTcb? ⟨k + 1⟩ = some tcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTT
+  have hTg : st.getTcb? ⟨k⟩ = some tcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTT
   simp only [boundDeliveryTarget?, hN, hK0, ↓reduceIte, Notification.boundTCB, hB,
-    SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, hTg, hBl]
+    SeLe4n.ThreadId.ofLinkCode, hk, hTg, hBl]
 
 /-- A signal that the wake refuses returns its own state and error. -/
 theorem sendSignalOnCore_error_state (n : SeLe4n.ObjId)
@@ -383,7 +383,7 @@ success continuation (`signalBoundK`), so no answer pair is built. -/
             match signalWokenThread? st notifId with
             | none => signalBoundK id notifId cap.signalBadge executingCore st
             | some t =>
-                signalBoundK (fun st' => maybeDonateSchedContextFast st' notifId.val t.val)
+                signalBoundK (fun st' => maybeDonateSchedContextFast st' notifId.word t.word)
                   notifId cap.signalBadge executingCore st
           else .error (.flowDenied, st)
         else .error (.flowDenied, st)
@@ -405,7 +405,7 @@ success continuation (`signalBoundK`), so no answer pair is built. -/
           (match signalWokenThread? st0 notifId with
             | none => signalBoundK id notifId cap.signalBadge executingCore st0
             | some t =>
-                signalBoundK (fun st' => maybeDonateSchedContextFast st' notifId.val t.val)
+                signalBoundK (fun st' => maybeDonateSchedContextFast st' notifId.word t.word)
                   notifId cap.signalBadge executingCore st0) := by
         intro st0
         rw [sendSignalOnCore_eq_impl]
@@ -453,20 +453,21 @@ general arm, itself written for every shape (`signalBoundK`). -/
             (boundDeliveryTarget? st notifId).isNone then
           match st.getNotification? notifId with
           | some ntfn =>
-              match ntfn.waitHeadCode with
-              | k@(_ + 1) =>
-                  if signalWakesInPlace st notifId ⟨k⟩ then
-                    .ok ((), maybeDonateSchedContextFast (performSignalWoken st notifId ⟨k⟩
-                      (ntfnSuccessorCode st ⟨k⟩) cap.signalBadge executingCore) notifId.val k)
-                  else notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
-              | 0 => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
+              let k := ntfn.waitHeadCode
+              if k = 0 then notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
+              else if signalWakesInPlace st notifId ⟨k⟩ then
+                .ok ((), maybeDonateSchedContextFast (performSignalWoken st notifId ⟨k⟩
+                  (ntfnSuccessorCode st ⟨k⟩) cap.signalBadge executingCore) notifId.word k)
+              else notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
           | none => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
         else if securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf notifId) then
           -- No waiter: a bound thread blocked receiving takes the badge.
           match st.getNotification? notifId with
           | some ntfn =>
-              match ntfn.waitHeadCode, ntfn.boundTCBCode with
-              | 0, k@(_ + 1) =>
+              let k := ntfn.boundTCBCode
+              if ntfn.waitHeadCode ≠ 0 ∨ k = 0 then
+                notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
+              else
                   match st.getTcb? ⟨k⟩ with
                   | some tcb =>
                       if tcb.ipcStateCode = 1 then
@@ -477,13 +478,12 @@ general arm, itself written for every shape (`signalBoundK`). -/
                               if r = 0 then
                                 .ok ((), maybeDonateSchedContextFast
                                   (performSignalBoundDelivered executingCore ⟨k⟩
-                                    ⟨tcb.ipcObjectCode⟩ ep tcb cap.signalBadge st) notifId.val k)
+                                    ⟨tcb.ipcObjectCode⟩ ep tcb cap.signalBadge st) notifId.word k)
                               else .error (queueRemoveRefusalError r, st)
                             else .error (.flowDenied, st)
                         | _ => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
                       else notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
                   | _ => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
-              | _, _ => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
           | none => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
         else notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
     | _ => notificationSignalCheckedArmGeneralR ctx tid executingCore cap st
@@ -504,13 +504,16 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
         obtain ⟨hFlow, hBound⟩ := hG
         split
         · next ntfn hN =>
+          generalize hKw : ntfn.waitHeadCode = k
           split
-          · next k hK =>
+          · rfl
+          · next hK =>
             split
             · next hW =>
-              have hHead : ntfn.waitHead = some ⟨k + 1⟩ := by
-                rw [← Notification.ofLinkCode_waitHeadCode, hK]; rfl
-              have hWk : signalWokenThread? st notifId = some ⟨k + 1⟩ := by
+              have hHead : ntfn.waitHead = some ⟨k⟩ := by
+                rw [← Notification.ofLinkCode_waitHeadCode, hKw]
+                simp [SeLe4n.ThreadId.ofLinkCode, hK]
+              have hWk : signalWokenThread? st notifId = some ⟨k⟩ := by
                 simp only [signalWokenThread?, hBound, hN, Option.bind_some, hHead]
               simp only [notificationSignalBoundCrossCoreDispatchChecked, hFlow,
                 ↓reduceIte, hBound, sendSignalOnCore, notificationSignalBoundOnCore,
@@ -519,14 +522,17 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
               rw [← linkCode_ntfnSuccessor?, ← signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _),
                 maybeDonateSchedContextFast_eq]
             · rfl
-          · rfl
         · rfl
       · split
         · next hFlow =>
           split
           · next ntfn hN =>
+            generalize hB : ntfn.boundTCBCode = k
             split
-            · next k hK0 hB =>
+            · rfl
+            · next hKK =>
+              have hK0 : ntfn.waitHeadCode = 0 := Classical.byContradiction fun h => hKK (Or.inl h)
+              have hk : k ≠ 0 := fun h => hKK (Or.inr h)
               split
               · next tcb hTT0 =>
                 have hTT := (SystemState.getTcb?_eq_some_iff _ _ _).mp hTT0
@@ -535,13 +541,13 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
                   split
                   · next ep hE0 =>
                     have hE := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE0
-                    have hBT := boundDeliveryTarget?_of_codes st notifId ntfn k tcb hN hK0 hB
+                    have hBT := boundDeliveryTarget?_of_codes st notifId ntfn k tcb hN hK0 hB hk
                       hTT hSt
                     split
                     · next hFlow2 =>
                       have hS := notificationSignalBoundOnCore_bound_written notifId cap.signalBadge
-                        executingCore st ⟨k + 1⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT0
-                      have hWk : signalWokenThread? st notifId = some ⟨k + 1⟩ := by
+                        executingCore st ⟨k⟩ ⟨tcb.ipcObjectCode⟩ ep tcb hBT hE hTT0
+                      have hWk : signalWokenThread? st notifId = some ⟨k⟩ := by
                         simp only [signalWokenThread?, hBT]
                       simp only [notificationSignalBoundCrossCoreDispatchChecked, hFlow, hBT,
                         hFlow2, ↓reduceIte, sendSignalOnCore, hS, donateToSignalled,
@@ -555,7 +561,6 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
                   all_goals rfl
                 · rfl
               all_goals rfl
-            all_goals rfl
           · rfl
         · rfl
   | _ => rfl
@@ -827,14 +832,14 @@ theorem notificationWaitOnCore_block_refused (nid : SeLe4n.ObjId) (waiter : SeLe
   rw [notificationWaitOnCore_eq_impl]
   unfold notificationWaitOnCoreImpl
   simp only [hN, hB, hLk, hNotW, ↓reduceIte, hG0, Bool.false_eq_true]
-  cases hC : ntfn.waitTailCode with
-  | zero => simp [hC] at hG
-  | succ k =>
-    have hTl : ntfn.waitTail = some ⟨k+1⟩ := by
-      simp [Notification.waitTail, SeLe4n.ThreadId.ofLinkCode, hC]
-    have hBad : (⟨k+1⟩ : SeLe4n.ThreadId).isReserved = true ∨ st.getTcb? ⟨k+1⟩ = none := by
-      simp only [hC] at hG
-      cases hTt : st.getTcb? ⟨k+1⟩ with
+  generalize hC : ntfn.waitTailCode = k at hG
+  by_cases hk0 : k = 0
+  · simp [hk0] at hG
+  · have hTl : ntfn.waitTail = some ⟨k⟩ := by
+      simp [Notification.waitTail, SeLe4n.ThreadId.ofLinkCode, hC, hk0]
+    have hBad : (⟨k⟩ : SeLe4n.ThreadId).isReserved = true ∨ st.getTcb? ⟨k⟩ = none := by
+      simp only [hk0, ↓reduceIte] at hG
+      cases hTt : st.getTcb? ⟨k⟩ with
       | none => exact .inr rfl
       | some tt =>
         rw [hTt, storeLeavesIndexAndTypes_of_getTcb? hTt] at hG
@@ -845,15 +850,15 @@ theorem notificationWaitOnCore_block_refused (nid : SeLe4n.ObjId) (waiter : SeLe
     · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
         storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hR,
         SystemState.getTcb?, storedState_getElem?]
-    · have hWT : waiter ≠ ⟨k+1⟩ := by intro h; rw [← h, hT] at hNone; cases hNone
-      have hWT' : waiter.toObjId ≠ (⟨k+1⟩ : SeLe4n.ThreadId).toObjId := fun h =>
+    · have hWT : waiter ≠ ⟨k⟩ := by intro h; rw [← h, hT] at hNone; cases hNone
+      have hWT' : waiter.toObjId ≠ (⟨k⟩ : SeLe4n.ThreadId).toObjId := fun h =>
         hWT (SeLe4n.ThreadId.toObjId_injective _ _ h)
-      by_cases hRk : (⟨k+1⟩ : SeLe4n.ThreadId).isReserved = true
+      by_cases hRk : (⟨k⟩ : SeLe4n.ThreadId).isReserved = true
       · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
           storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hRk,
           SystemState.getTcb?, storedState_getElem?]
       · unfold SystemState.getTcb? at hNone
-        by_cases hNK : nid = (⟨k+1⟩ : SeLe4n.ThreadId).toObjId
+        by_cases hNK : nid = (⟨k⟩ : SeLe4n.ThreadId).toObjId
         · simp [storeObject_eq_storedState, storeTcbIpcStateAndMessage_fromTcb, linkNtfnWaiter,
             storeTcbNtfnLinks, modifyTcb, relinkNtfnNext, modifyTcbOpt, lookupTcb, hRes, hRk,
             SystemState.getTcb?, storedState_getElem?, hWT', hNK]
@@ -880,7 +885,7 @@ writes the same way; every other wait takes the specification's form. -/
                   if waitConsumesInPlace st notifId tid then
                     .ok ((), maybeDonateSchedContextFast
                       (stageBadgeReturn (storeWaitConsumed st notifId tid) tid badge)
-                      notifId.val tid.val)
+                      notifId.word tid.word)
                   else .error (.objectNotFound, st)
               | none =>
                   match lookupTcb st tid with
@@ -890,7 +895,7 @@ writes the same way; every other wait takes the specification's form. -/
                       else if waitBlocksInPlace st notifId tid ntfn.waitTailCode then
                         .ok ((), maybeReturnSchedContextFast (removeRunnableOnCore
                           (storeWaitBlocked st notifId tid ntfn.waitTailCode) tid executingCore)
-                          notifId.val tid.val)
+                          notifId.word tid.word)
                       else .error (.objectNotFound, st)
                   | none => .error (.objectNotFound, st)
           | none =>
@@ -1489,9 +1494,9 @@ return `st` unchanged are the refusals the scheduling point never takes
 (`scheduleEffectiveOnCoreTotal_eq_impl`). -/
 def scheduleEffectiveOnCoreTotalImpl (st : SystemState) (c : Concurrency.CoreId) :
     SystemState :=
-  match chooseThreadEffectiveOnCoreCode st c with
-  | 0 => (idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c
-  | k@(_ + 1) =>
+  let k := chooseThreadEffectiveOnCoreCode st c
+  if k = 0 then (idleFallbackOnCore (saveOutgoingContextOnCore st c) c).clearReschedulePendingOnCore c
+  else
       let tid : SeLe4n.ThreadId := ⟨k⟩
       match st.getTcb? tid with
       | some tcb =>
@@ -1513,12 +1518,12 @@ def scheduleEffectiveOnCoreTotalImpl (st : SystemState) (c : Concurrency.CoreId)
   rw [scheduleEffectiveOnCore_eq_impl] at hne
   unfold scheduleEffectiveOnCoreImpl at hne ⊢
   unfold scheduleEffectiveOnCoreTotalImpl
+  dsimp only at hne ⊢
   generalize chooseThreadEffectiveOnCoreCode st c = k at hne ⊢
-  cases k with
-  | zero => rfl
-  | succ k =>
-    simp only at hne ⊢
-    cases hT : st.getTcb? ⟨k + 1⟩ with
+  by_cases hk0 : k = 0
+  · simp only [hk0, ↓reduceIte]
+  · simp only [hk0, ↓reduceIte] at hne ⊢
+    cases hT : st.getTcb? ⟨k⟩ with
     | none => rw [hT] at hne; exact absurd rfl (hne _)
     | some tcb =>
       rw [hT] at hne

@@ -1177,7 +1177,7 @@ private theorem FieldRefines.insert_link_update {α : Type} (f : TCB → α)
     alone.  The four conditional inserts write queue links and the removed
     thread's own link clear, so `f` carries whenever it reads none of those. -/
 theorem endpointQueueRemove_getTcb_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn : Nat),
+    (hLinkFree : ∀ (t : TCB) (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn : UInt64),
       f { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } = f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)
@@ -1385,10 +1385,11 @@ private theorem FieldRefinesBack.insert_link_update {α : Type} {f : TCB → α}
     obtain ⟨x, hx, hfx⟩ := hB.2 k₀ w hTk
     exact ⟨x, hx, hfx.trans hf⟩)
 
+set_option maxHeartbeats 400000 in
 /-- WS-OD OD1.4: the splice's backward field frame — the donation invariants
     read post-state TCBs and need the pre-state one. -/
 theorem endpointQueueRemove_getTcb_backward_upToField {α : Type} (f : TCB → α)
-    (hLinkFree : ∀ (t : TCB) (qp : Nat) (qpp : QueuePPrevTag × Nat) (qn : Nat),
+    (hLinkFree : ∀ (t : TCB) (qp : UInt64) (qpp : QueuePPrevTag × UInt64) (qn : UInt64),
       f { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } = f t)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
     (st st' : SystemState) (hInv : st.objects.invExt)

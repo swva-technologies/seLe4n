@@ -121,7 +121,7 @@ theorem registerService_preserves_registryInterfaceValid
   obtain ⟨epId, ep, hTarget, hObj, _, _, rfl⟩ := registerService_ok hStep
   intro sid reg hReg
   by_cases hk : epId = SeLe4n.ObjId.ofNat sid.toNat
-  · have hs : sid = ServiceId.ofNat epId.toNat := by rw [hk]; rfl
+  · have hs : sid = ServiceId.ofNat epId.toNat := by rw [hk, ServiceId.ofNat_objId_toNat]
     subst hs
     rw [SystemState.serviceRegistry_getElem?_insert_endpoint hObjInv rfl] at hReg
     simp only [Endpoint.serviceRegistered_withService, EndpointService.ofRegistration_registered,
@@ -142,18 +142,21 @@ theorem revokeService_preserves_registryInterfaceValid
     (hInv : registryInterfaceValid st)
     (hObjInv : st.objects.invExt) :
     registryInterfaceValid st' := by
-  obtain ⟨ep, _, _, rfl⟩ := revokeService_ok hStep
+  obtain ⟨ep, _, _, hst'⟩ := revokeService_ok hStep
+  have hO : st'.objects = st.objects.insert (SeLe4n.ObjId.ofNat sid.toNat)
+      (.endpoint (ep.withService {})) := by rw [hst']
   intro sid' reg hReg
   by_cases hk : SeLe4n.ObjId.ofNat sid.toNat = SeLe4n.ObjId.ofNat sid'.toNat
   · have hs : sid = sid' := by
-      have := congrArg SeLe4n.ObjId.toNat hk
-      exact congrArg ServiceId.ofNat this
+      have := congrArg (fun o => ServiceId.ofNat (SeLe4n.ObjId.toNat o)) hk
+      simpa only [ServiceId.ofNat_objId_toNat] using this
     subst hs
-    rw [show sid = ServiceId.ofNat (SeLe4n.ObjId.ofNat sid.toNat).toNat from rfl] at hReg
-    rw [SystemState.serviceRegistry_getElem?_insert_endpoint hObjInv rfl] at hReg
+    have hE := SystemState.serviceRegistry_getElem?_insert_endpoint hObjInv hO
+    rw [ServiceId.ofNat_objId_toNat] at hE
+    rw [hE] at hReg
     simp at hReg
-  · rw [SystemState.serviceRegistry_getElem?_insert_ne hObjInv rfl hk] at hReg
-    exact hInv sid' reg hReg
+  · rw [SystemState.serviceRegistry_getElem?_insert_ne hObjInv hO hk] at hReg
+    subst hst'; exact hInv sid' reg hReg
 
 -- ============================================================================
 -- Composed preservation

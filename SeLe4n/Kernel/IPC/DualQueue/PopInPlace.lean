@@ -51,7 +51,7 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood
 (`isReceiveQ`) or its send queue starts at the popped head's successor, given
 as its link word (`SeLe4n.ThreadId.linkCode`), so a caller holding the successor's
 link code passes it without building an `Option`. -/
-@[inline] def popEndpoint (isReceiveQ : Bool) (nextCode : Nat) :
+@[inline] def popEndpoint (isReceiveQ : Bool) (nextCode : UInt64) :
     KernelObject → KernelObject
   | .endpoint e =>
       -- the queue ends are codes in the endpoint, rewritten in its cell
@@ -101,7 +101,7 @@ unreserved TCBs. -/
 guard reads it: decoded by a match, so no `some` cell is built for a head that
 has a successor (`sendWakesInPlaceCode_eq`). -/
 @[inline] def sendWakesInPlaceCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : Nat) : Bool :=
+    (head : SeLe4n.ThreadId) (nextCode : UInt64) : Bool :=
   !head.isReserved &&
   storeLeavesIndexAndTypes st endpointId .endpoint &&
   st.objects.findsKey endpointId &&
@@ -117,7 +117,7 @@ has a successor (`sendWakesInPlaceCode_eq`). -/
        (st.getTcb? n).isSome)
 
 theorem sendWakesInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (head : SeLe4n.ThreadId) (nextCode : Nat) :
+    (head : SeLe4n.ThreadId) (nextCode : UInt64) :
     sendWakesInPlaceCode st endpointId head nextCode =
       sendWakesInPlace st endpointId head (SeLe4n.ThreadId.ofLinkCode nextCode) := by
   unfold sendWakesInPlaceCode
@@ -125,12 +125,12 @@ theorem sendWakesInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
 
 /-- A third thread `t` is not the popped head's successor, asked of the
 successor's link **code** (`queueSuccessorDiffers_eq`). -/
-@[inline] def queueSuccessorDiffers (t : SeLe4n.ThreadId) (nextCode : Nat) : Bool :=
+@[inline] def queueSuccessorDiffers (t : SeLe4n.ThreadId) (nextCode : UInt64) : Bool :=
   match nextCode with
   | 0 => true
   | c => t != (⟨c⟩ : SeLe4n.ThreadId)
 
-theorem queueSuccessorDiffers_eq (t : SeLe4n.ThreadId) (nextCode : Nat) :
+theorem queueSuccessorDiffers_eq (t : SeLe4n.ThreadId) (nextCode : UInt64) :
     queueSuccessorDiffers t nextCode =
       (match SeLe4n.ThreadId.ofLinkCode nextCode with
        | none => true
@@ -153,7 +153,7 @@ is unlinked. -/
 no `some` cell is built for a head that has a successor
 (`storePopHeadCode_eq`). -/
 @[inline] def storePopHeadCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (head : SeLe4n.ThreadId) (nextCode : Nat) : SystemState :=
+    (isReceiveQ : Bool) (head : SeLe4n.ThreadId) (nextCode : UInt64) : SystemState :=
   let s1 := st.modifyObject endpointId (popEndpoint isReceiveQ nextCode)
   let s2 := match nextCode with
     | 0 => s1
@@ -161,7 +161,7 @@ no `some` cell is built for a head that has a successor
   s2.updateTcb head tcbOffQueue
 
 theorem storePopHeadCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (head : SeLe4n.ThreadId) (nextCode : Nat) :
+    (isReceiveQ : Bool) (head : SeLe4n.ThreadId) (nextCode : UInt64) :
     storePopHeadCode st endpointId isReceiveQ head nextCode =
       storePopHead st endpointId isReceiveQ head (SeLe4n.ThreadId.ofLinkCode nextCode) := by
   rcases nextCode with _ | c <;> rfl

@@ -220,7 +220,8 @@ theorem bootFromPlatformCheckedStartedFor_irqNodesFresh
     (hStart : startInitialThreads config.initialThreads base = .ok started) :
     irqNodesFresh (irqNodeLineCount config) started.state = true := by
   unfold irqNodesFresh
-  rw [List.all_eq_true]
+  rw [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true]
+  refine ⟨by unfold irqNodeLineCount; omega, ?_⟩
   intro l hl
   have hl' : l < InterruptLineSet.capacity := by
     have := List.mem_range.mp hl; unfold irqNodeLineCount at this; omega
@@ -236,7 +237,7 @@ theorem bootFromPlatformCheckedStartedFor_irqNodesFresh
 /-- WS-ZA ZA4.6: a slot's reply-waiter link codes — the four TCB fields the
 start never writes (its flag, its `.ready` mark and its run-queue links leave
 them). -/
-def replyLinkCodes : Option ReplyView → Option (Nat × Nat × Nat × Nat) :=
+def replyLinkCodes : Option ReplyView → Option (UInt64 × UInt64 × UInt64 × Nat) :=
   Option.map fun v => (v.prevCode, v.nextCode, v.headCode, v.count)
 
 /-- WS-ZA ZA4.6: overwriting a TCB with one of the same link codes keeps every
@@ -768,6 +769,26 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsSound
   exact linkBootCapabilities_idPoolsSound config _ (config.wellFormed_objIdRangesPlaced
     (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase))
 
+/-- **A configured pool object sits at no reserved id**: every configured
+object's id is above `0` (`bootObjIdsIndexed`, part of `objIdRangesPlaced`). -/
+theorem bootPoolPairs_word_ne_zero {config : PlatformConfig}
+    (hPl : objIdRangesPlaced config = true) :
+    ∀ p ∈ bootPoolPairs config.initialObjects, p.2.word ≠ 0 := by
+  have hB : bootObjIdsIndexed config = true := by
+    unfold objIdRangesPlaced at hPl; simp only [Bool.and_eq_true] at hPl; exact hPl.2
+  unfold bootObjIdsIndexed labelledBootObjIds at hB
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hB
+  intro p hp
+  obtain ⟨e, he, hE⟩ := List.mem_filterMap.mp hp
+  unfold bootEntryPool? at hE
+  split at hE
+  · cases hE
+    have := (hB.1 e.id.toNat (List.mem_append_left _ (List.mem_map_of_mem he))).1
+    simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] at this
+    show e.id.word ≠ 0
+    intro h0; rw [h0] at this; exact absurd this (by decide)
+  · cases hE
+
 /-- **WS-SX SX53.2 (D84), part 8: the started boot's ASID pools.**  The booted
 state's pool table names the configured pool objects, each in the slot it is
 made for, a slot of the table, and every address space the configuration
@@ -798,7 +819,10 @@ theorem bootFromPlatformCheckedStartedFor_asidsPooled
   refine ⟨hT, hP.1, fun e he r hr => ?_⟩
   obtain ⟨hV, p, hp, hk⟩ := hP.2.2.1 e he r hr
   refine ⟨hV, p.2, ?_⟩
-  rw [hT, AsidPoolTable.poolAt?_withPools, ← hk, if_pos (hP.1 p hp)]
+  rw [hT, AsidPoolTable.poolAt?_withPools _ (bootPoolPairs_word_ne_zero
+    (config.wellFormed_objIdRangesPlaced
+      (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase))),
+    ← hk, if_pos (hP.1 p hp)]
   exact bootPoolPairs_lookup hP.2.1 hp
 
 /-! ### The started boot's objects and free ids fit the table -/
@@ -954,7 +978,8 @@ theorem bootFromPlatformCheckedStartedFor_objId_cases
           · simp only at hEq; subst hEq; rw [hC] at hp; cases hp
           · simp only at hEq; subst hEq; rw [hT] at hp; cases hp
   rcases hRoot with hI | hl
-  · rw [installIrqNodes_objects] at hI
+  · rw [installIrqNodes_objects (n := irqNodeLineCount config)
+      (by unfold irqNodeLineCount; omega)] at hI
     split at hI
     · next hq =>
       refine .inr (.inr (.inl ?_))
@@ -1101,13 +1126,15 @@ theorem bootFromPlatformCheckedStartedFor_objectIndexBounded
     with hl | ⟨c, rfl⟩ | hq | ⟨v, hv, rfl⟩
   · exact hLab _ hl
   · have hc := c.isLt
-    show idleThreadIdBase + c.val < maxObjects
+    have hv : (idleThreadId c).toObjId.toNat = idleThreadIdBase + c.val := idleThreadId_val c
+    rw [hv]
     unfold idleThreadIdBase maxObjects
     unfold SeLe4n.Kernel.Concurrency.numCores at hc
     omega
   · simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hq
     have := hq.2
-    unfold irqNodeIdBase InterruptLineSet.capacity at this
+    have := hq.1
+    unfold irqNodeIdBase InterruptLineSet.capacity at *
     unfold maxObjects
     omega
   · rw [hv] at hRoot
@@ -1581,11 +1608,11 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
   have hInactive : tcb.threadState = .Inactive := by
     rw [hCons]
     unfold inferThreadState threadRunningOnSomeCore threadQueuedOnSomeCore
-    have hEta : (⟨tid.toObjId.toNat⟩ : SeLe4n.ThreadId) = tid := rfl
+    have hEta : (⟨tid.toObjId.word⟩ : SeLe4n.ThreadId) = tid := rfl
     rw [hEta, hRun, hQ, hI, hIpc]
     rfl
   unfold initialThreadStartable
   rw [hT, hRun, hQ, hI]
-  simp [hInactive, hBoost, hSlice, h0]
+  simp [hInactive, hBoost, hSlice, (not_congr (SeLe4n.ThreadId.val_eq_zero_iff _)).mp h0]
 
 end SeLe4n.Platform.Boot

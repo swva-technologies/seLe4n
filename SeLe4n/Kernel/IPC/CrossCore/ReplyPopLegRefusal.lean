@@ -25,8 +25,8 @@ state off the answered caller), a reply's links (and its caller off the
 answered reply), a scheduling context whole, any other object's kind.  A sum
 of existing types, so the view adds no compiled declaration. -/
 abbrev ReplyPopView : Type :=
-  (Nat × Nat × Option ThreadIpcState) ⊕
-    ((Option ReplyStackLink × Option SeLe4n.ReplyId × Option Nat) ⊕
+  (UInt64 × UInt64 × Option ThreadIpcState) ⊕
+    ((Option ReplyStackLink × Option SeLe4n.ReplyId × Option UInt64) ⊕
       (SchedContext ⊕ KernelObjectType))
 
 /-- The view of the object at `x`, off the answered caller `c` and reply `rid`. -/

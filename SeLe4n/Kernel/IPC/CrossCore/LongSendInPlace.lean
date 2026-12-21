@@ -307,7 +307,7 @@ theorem ipcBufferReadsAgree_of_offRunLinks {X X' : SystemState}
   simp only [Option.bind_map, Function.comp_def, hv] at hx
   exact hx
 
-theorem ipcBufferViewOf_popEndpoint (isReceiveQ : Bool) (nextCode : Nat) (o : KernelObject) :
+theorem ipcBufferViewOf_popEndpoint (isReceiveQ : Bool) (nextCode : UInt64) (o : KernelObject) :
     ipcBufferViewOf (popEndpoint isReceiveQ nextCode o) = ipcBufferViewOf o := by
   cases o with
   | endpoint e => simp only [popEndpoint]; split <;> rfl
@@ -367,7 +367,7 @@ theorem ipcBufferReadsAgree_wakeThread (st : SystemState) (t : SeLe4n.ThreadId)
 
 /-- …so the receiver woken by a send reads every buffer where the send found it. -/
 theorem ipcBufferReadsAgree_sendWoken (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (nextCode : Nat) (core : Concurrency.CoreId) :
+    (r : SeLe4n.ThreadId) (nextCode : UInt64) (core : Concurrency.CoreId) :
     ipcBufferReadsAgree
       (wakeThread (storeSendRendezvousReady st endpointId r nextCode) r core).1 st := by
   unfold storeSendRendezvousReady
@@ -663,7 +663,7 @@ overflow words copied from the sender's buffer into its own
 (`deliverLongSendFrame`).  The message is built only where the receiver is,
 unexpectedly, not ready. -/
 @[noinline] def performSendDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (r : SeLe4n.ThreadId) (nextCode : Nat)
+    (r : SeLe4n.ThreadId) (nextCode : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (s : SeLe4n.ThreadId) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (core : Concurrency.CoreId) : SystemState :=

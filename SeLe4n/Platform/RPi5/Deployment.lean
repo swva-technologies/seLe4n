@@ -103,7 +103,7 @@ open SeLe4n.Platform.FFI
 -- ============================================================================
 
 /-- The root task's TCB — the labeling's lower separation witness. -/
-def rpi5RootTaskTcbId : SeLe4n.ObjId := ⟨rpi5LowerWitnessIndex⟩
+def rpi5RootTaskTcbId : SeLe4n.ObjId := (.ofNat rpi5LowerWitnessIndex)
 /-- The root task's CNode. -/
 def rpi5RootTaskCNodeId : SeLe4n.ObjId := ⟨3⟩
 /-- The root task's VSpace. -/
@@ -114,7 +114,7 @@ def rpi5InterruptNotificationId : SeLe4n.ObjId := ⟨5⟩
     the board has outside the kernel's reserved extent (`rpi5RootTaskUntypeds`).
     Ids `6, 7, …`, below the untrusted domain's boundary and the idle-thread
     slots, so the boot domain holds them. -/
-def rpi5RootTaskUntypedId (i : Nat) : SeLe4n.ObjId := ⟨6 + i⟩
+def rpi5RootTaskUntypedId (i : Nat) : SeLe4n.ObjId := (.ofNat (6 + i))
 /-- **WS-BP BP7.10**: that untyped's slot in the root task's CNode — `5 + i`,
     after the four slots every board has.  The CNode has thirty-two; every
     admissible configuration has at most two boot-domain untypeds
@@ -129,16 +129,16 @@ def rpi5RootTaskUntypedSlot (i : Nat) : SeLe4n.Slot := SeLe4n.Slot.ofNat (5 + i)
    region of the bound map — the first gigabyte's included. -/
 /-- The untrusted domain's initial TCB — the labeling's upper separation
     witness. -/
-def rpi5UntrustedTcbId : SeLe4n.ObjId := ⟨rpi5UpperDomainBase⟩
+def rpi5UntrustedTcbId : SeLe4n.ObjId := (.ofNat rpi5UpperDomainBase)
 /-- The untrusted initial thread's CNode. -/
-def rpi5UntrustedCNodeId : SeLe4n.ObjId := ⟨rpi5UpperDomainBase + 1⟩
+def rpi5UntrustedCNodeId : SeLe4n.ObjId := (.ofNat (rpi5UpperDomainBase + 1))
 /-- The untrusted initial thread's VSpace. -/
-def rpi5UntrustedVSpaceId : SeLe4n.ObjId := ⟨rpi5UpperDomainBase + 2⟩
+def rpi5UntrustedVSpaceId : SeLe4n.ObjId := (.ofNat (rpi5UpperDomainBase + 2))
 /-- **WS-SX SX53.1 (D87)**: the root task's untyped over the untrusted
     domain's part of the RAM (`upperLabelExtentsOf`), at an id of that domain's
     range, so a retype from it draws that domain's ids and carves that domain's
     memory. -/
-def rpi5UpperUntypedId : SeLe4n.ObjId := ⟨rpi5UpperDomainBase + 3⟩
+def rpi5UpperUntypedId : SeLe4n.ObjId := (.ofNat (rpi5UpperDomainBase + 3))
 /-- **WS-SX SX53.1 (D87)**: the id of the `i`-th of the root task's untypeds
     on a board with `n` untyped extents: the boot domain's `n` first
     (`rpi5RootTaskUntypedId`), then the untrusted domain's.  Irreducible: a
@@ -199,7 +199,7 @@ private theorem rpi5Variants_cases {P : BCM2712Config → Prop}
     one. -/
 def rpi5InitialThread (id cspace vspace : SeLe4n.ObjId) (guard : UInt64 := 0)
     (guardSize : UInt8 := 60) : TCB :=
-  { tid := ⟨id.val⟩
+  { tid := ⟨id.word⟩
     priority := rpi5InitialThreadPriority
     domain := ⟨0⟩
     spaceCells := SeLe4n.Model.TCB.spaceCellsOfRoot cspace guard guardSize vspace
@@ -1033,15 +1033,19 @@ private theorem labelledUntyped_inPartition (U : List (Nat × Nat)) (hU : U.leng
     left
     refine ⟨⟨?_, ?_⟩, _, labelledExtentsOf_getElem_lower U i hi hin, Nat.le_refl _,
       Nat.le_refl _⟩
-    · simp only [rpi5RootTaskUntypedId, SeLe4n.ObjId.toNat, rpi5LowerWitnessIndex]; omega
-    · simp only [rpi5RootTaskUntypedId, SeLe4n.ObjId.toNat, rpi5LowerWitnessIndex,
+    · simp only [rpi5RootTaskUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
+        UInt64.toNat_ofNat', rpi5LowerWitnessIndex]; omega
+    · simp only [rpi5RootTaskUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
+        UInt64.toNat_ofNat', rpi5LowerWitnessIndex,
         confinedObjIdRangeSize]; omega
   · rw [rpi5LabelledUntypedId_of_not_lt hin]
     right
     refine ⟨⟨?_, ?_⟩, _, labelledExtentsOf_getElem_upper U i hi hin, Nat.le_refl _,
       Nat.le_refl _⟩
-    · simp only [rpi5UpperUntypedId, SeLe4n.ObjId.toNat, rpi5UpperDomainBase]; omega
-    · simp only [rpi5UpperUntypedId, SeLe4n.ObjId.toNat, rpi5UpperDomainBase,
+    · simp only [rpi5UpperUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
+        UInt64.toNat_ofNat', rpi5UpperDomainBase]; omega
+    · simp only [rpi5UpperUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
+        UInt64.toNat_ofNat', rpi5UpperDomainBase,
         confinedObjIdRangeSize]; omega
 
 /-- **WS-SX SX53.1 (D87): the boot untypeds are labelled** on every admissible
@@ -1222,7 +1226,7 @@ private theorem rpi5BoundPlatformConfigAt_idleBoot_allCores (v : BCM2712Config)
 /-- **WS-BP BP3.4**: a configured thread is a thread of the idle stage. -/
 private theorem rpi5Deployment_tcb_idle (v : BCM2712Config) (hv : v.Admissible)
     (id : SeLe4n.ObjId) (tcb : TCB) (hMem : tcbEntry id tcb ∈ rpi5InitialObjectsFor v) :
-    (rpi5DeploymentIdleStateAt v).state.getTcb? ⟨id.val⟩ = some tcb := by
+    (rpi5DeploymentIdleStateAt v).state.getTcb? ⟨id.word⟩ = some tcb := by
   have h := bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem _ _ _
     (rpi5BoundPlatformConfigAt_idleBoot v hv) _ hMem
   exact (SystemState.getTcb?_eq_some_iff _ _ _).mpr h
@@ -1231,7 +1235,7 @@ private theorem rpi5Deployment_tcb_idle (v : BCM2712Config) (hv : v.Admissible)
     untrusted thread, in that order — its labeling's lower and upper witness. -/
 theorem rpi5_initialThreads :
     PlatformBinding.initialThreads (platform := RPi5Platform) =
-      [⟨rpi5RootTaskTcbId.val⟩, ⟨rpi5UntrustedTcbId.val⟩] := rfl
+      [⟨rpi5RootTaskTcbId.word⟩, ⟨rpi5UntrustedTcbId.word⟩] := rfl
 
 /-- **WS-BP BP7.11**: the bound configuration starts the binding's initial
     threads (it is `bindPlatformConfig`'s, by `rfl`). -/
@@ -1241,14 +1245,14 @@ theorem rpi5BoundPlatformConfigAt_initialThreads (v : BCM2712Config) :
 
 /-- **WS-BP BP7.11**: neither initial thread is an idle thread. -/
 private theorem rpi5_initialThreads_not_idle :
-    (∀ c, (⟨rpi5RootTaskTcbId.val⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) ∧
-    (∀ c, (⟨rpi5UntrustedTcbId.val⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) := by
+    (∀ c, (⟨rpi5RootTaskTcbId.word⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) ∧
+    (∀ c, (⟨rpi5UntrustedTcbId.word⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) := by
   decide
 
 /-- **WS-BP BP7.11**: the root task is startable on the idle stage. -/
 private theorem rpi5Deployment_rootTask_startable (v : BCM2712Config) (hv : v.Admissible) :
     Kernel.initialThreadStartable (rpi5DeploymentIdleStateAt v).state
-      ⟨rpi5RootTaskTcbId.val⟩ = true := by
+      ⟨rpi5RootTaskTcbId.word⟩ = true := by
   have hT := rpi5Deployment_tcb_idle v hv rpi5RootTaskTcbId
     (rpi5InitialThread rpi5RootTaskTcbId rpi5RootTaskCNodeId rpi5RootTaskVSpaceId
       (guardSize := 59))
@@ -1260,7 +1264,7 @@ private theorem rpi5Deployment_rootTask_startable (v : BCM2712Config) (hv : v.Ad
 /-- **WS-BP BP7.11**: the untrusted thread is startable on the idle stage. -/
 private theorem rpi5Deployment_untrusted_startable (v : BCM2712Config) (hv : v.Admissible) :
     Kernel.initialThreadStartable (rpi5DeploymentIdleStateAt v).state
-      ⟨rpi5UntrustedTcbId.val⟩ = true := by
+      ⟨rpi5UntrustedTcbId.word⟩ = true := by
   have hT := rpi5Deployment_tcb_idle v hv rpi5UntrustedTcbId rpi5UntrustedThread
     (List.mem_append_left _ (by simp [rpi5ConfiguredObjectsFor]))
   exact bootFromPlatformCheckedWithIdleThreads_initialThreadStartable _ _
@@ -1360,7 +1364,8 @@ theorem rpi5DeploymentBootStateAt_notificationLabelsCoherent (v : BCM2712Config)
   notificationLabelsCoherent_of_inertObjects
     (rpi5DeploymentBootStateAt v).hAllTables.objects.1
     (bootPipeline_notificationInertObjects _ _ _ _ _ _
-      (rpi5InitialObjectsFor_notificationInert v)) ctx
+      (rpi5InitialObjectsFor_notificationInert v)
+      (by first | decide | (unfold irqNodeLineCount; omega))) ctx
 
 /-- **WS-BP BP7.11 — the payoff**: on the state the hardware boot installs,
     **both initial threads are started** — queued and stored `.Ready` — the root
@@ -1370,11 +1375,11 @@ theorem rpi5DeploymentBootStateAt_notificationLabelsCoherent (v : BCM2712Config)
     separated two threads that could never originate or receive a flow. -/
 theorem rpi5DeploymentBootStateAt_initialThreadsStarted (v : BCM2712Config)
     (hv : v.Admissible) :
-    Kernel.threadStarted (rpi5DeploymentBootStateAt v).state ⟨rpi5RootTaskTcbId.val⟩ ∧
-    Kernel.threadStarted (rpi5DeploymentBootStateAt v).state ⟨rpi5UntrustedTcbId.val⟩ := by
+    Kernel.threadStarted (rpi5DeploymentBootStateAt v).state ⟨rpi5RootTaskTcbId.word⟩ ∧
+    Kernel.threadStarted (rpi5DeploymentBootStateAt v).state ⟨rpi5UntrustedTcbId.word⟩ := by
   have h := bootFromPlatformCheckedStartedFor_started _ _ _ (rpi5BoundPlatformConfigAt_boot v hv)
   have hT : (rpi5BoundPlatformConfigAt v).initialThreads =
-      [⟨rpi5RootTaskTcbId.val⟩, ⟨rpi5UntrustedTcbId.val⟩] := rpi5_initialThreads
+      [⟨rpi5RootTaskTcbId.word⟩, ⟨rpi5UntrustedTcbId.word⟩] := rpi5_initialThreads
   rw [hT] at h
   exact ⟨h _ (List.mem_cons_self ..), h _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))⟩
 
@@ -1485,7 +1490,7 @@ theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config) (hv : v.Admissible)
         rw [List.getLast?_eq_getElem?, show (rpi5BootRamExtensions v).length - 1 = i by omega,
           List.getElem?_eq_getElem hi, hEq]
       have hRS : rpi5RootServerAt v = some
-          { thread := ⟨rpi5LowerWitnessIndex⟩, base := SeLe4n.PAddr.ofNat (rootServerBaseOf ext),
+          { thread := (.ofNat rpi5LowerWitnessIndex), base := SeLe4n.PAddr.ofNat (rootServerBaseOf ext),
             bufferVAddr := rpi5RootTaskIpcBufferVAddr, firstObjId := rpi5RootServerFirstObjId,
             frameSlot := SeLe4n.Slot.ofNat rpi5RootServerFrameSlot,
             ramExtensions := rpi5BootRamExtensions v } := by

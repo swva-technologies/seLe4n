@@ -827,14 +827,14 @@ it — queued there or current there — and marked `.Inactive`
 (`descheduleAtPlacedThenOffWrite_runQueueEntryStage`).  It is no stage: the
 thread was runnable and is not after it, which is what a suspend is. -/
 theorem finaliseSuspend_runQueueEntryStage (st : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB)
-    (hT : st.getTcb? t = some tcb) (hS : tcb.ipcStateCode = 0) (hO : tcb.ipcObjectCode = 0)
+    (hT : st.getTcb? t = some tcb) (hS : tcb.ipcStateCode = 0)
     (hId : isIdleThreadId t = false) :
     SystemState.RunQueueEntryStage st
       ((descheduleAtPlacement st t).updateTcb t finalisedSuspendMark) :=
   descheduleAtPlacedThenOffWrite_runQueueEntryStage st t
     (fun _ x hx => by
       rw [hT] at hx; cases hx
-      unfold TCB.ipcState; rw [hS, hO]; rfl)
+      exact (TCB.ipcState_eq_ready_iff _).mpr hS)
     hId (fun _ _ => rfl) (fun _ h => h)
 
 /-- A scheduling context rewritten in its slot is a run-queue stage: it writes
@@ -928,7 +928,7 @@ theorem finaliseEndpointCancelStep_runQueueEntryStage (st : SystemState) :
 /-- The finalisation's suspend is a kernel entry's worth of run-queue steps. -/
 theorem finaliseSuspendStep_runQueueEntryStage (st : SystemState) :
     FinaliseSuspendStep (SystemState.RunQueueEntryStage st) :=
-  fun s t tcb h hT hS hO _ hId => h.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hO hId)
+  fun s t tcb h hT hS _ hId => h.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hId)
 
 /-- The release of the cores' holds writes no object and no queue. -/
 theorem finaliseReleaseStep_runQueueEntryStage (st : SystemState) :
@@ -1027,7 +1027,7 @@ theorem insert {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
 
 /-- A context's notification code rewritten. -/
 theorem notificationCodeWrite {st : SystemState} {s : SeLe4n.SchedContextId}
-    {sc : SchedContext} (hS : st.getSchedContext? s = some sc) (c : Nat) (hInv : st.objects.invExt) :
+    {sc : SchedContext} (hS : st.getSchedContext? s = some sc) (c : UInt64) (hInv : st.objects.invExt) :
     objectsAgreeOffNotificationLinks
       (st.updateSchedContext s (fun sc => { sc with notificationCode := c })) st :=
   .insert hInv (congrArg SystemState.objects (SystemState.updateSchedContext_eq_of_some hS _))
@@ -1035,7 +1035,7 @@ theorem notificationCodeWrite {st : SystemState} {s : SeLe4n.SchedContextId}
 
 /-- A notification's context code rewritten. -/
 theorem notificationLinkInsert {st : SystemState} {n : SeLe4n.ObjId}
-    {ntfn : Notification} (h1 : st.objects[n]? = some (.notification ntfn)) (c : Nat)
+    {ntfn : Notification} (h1 : st.objects[n]? = some (.notification ntfn)) (c : UInt64)
     (hInv : st.objects.invExt) :
     objectsAgreeOffNotificationLinks
       { st with objects := st.objects.insert n (.notification { ntfn with schedContextCode := c }) } st :=
@@ -1134,7 +1134,7 @@ theorem finaliseFinalObject_runQueueEntryStage (target : Nat) (st : SystemState)
     (fun n s _ t tcb h _ _ hT hC =>
       h.trans (notificationWaiterCancel_runQueueStage s n t tcb hT hC).entry)
     (finaliseUnbindStep_runQueueEntryStage st)
-    (fun s t _ h _ _ _ _ => h.trans (descheduleAt_runQueueStage s t _).entry)
+    (fun s t _ h _ _ _ => h.trans (descheduleAt_runQueueStage s t _).entry)
     (finaliseScReleaseStep_runQueueEntryStage st)
     (finaliseNotificationCancelStep_runQueueEntryStage st)
     (finaliseEndpointCancelStep_runQueueEntryStage st)
@@ -1142,7 +1142,7 @@ theorem finaliseFinalObject_runQueueEntryStage (target : Nat) (st : SystemState)
     (finaliseReleaseStep_runQueueEntryStage st)
     (fun _ s1 x _ _ _ h _ _ hR _ hS _ _ _ _ =>
       h.trans ((storeObject_replyOver_runQueueStage hR hS).trans
-        (updateSchedContext_runQueueStage s1 ⟨x.val⟩ _)).entry)
+        (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)).entry)
     (finaliseReplyStep_runQueueEntryStage st)
     (fun s _ _ tid _ h _ _ e => e ▸ h.trans
       (RunQueueStage.updateTcb s tid (f := TCB.stashCleared) (fun _ _ => rfl)).entry)
@@ -1254,7 +1254,7 @@ theorem pageTableMap_runQueueStage {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe
 agreement**: it rewrites one ASID pool's array in place, and a pool is no
 thread, holds no release, refill, yield or notification link, and the write
 touches neither the scheduler nor the machine. -/
-theorem withAsidEntry_runQueueStage (st : SystemState) (a : SeLe4n.ASID) (w : Nat) :
+theorem withAsidEntry_runQueueStage (st : SystemState) (a : SeLe4n.ASID) (w : UInt64) :
     RunQueueStage st (st.withAsidEntry a w) := by
   have hEq := SystemState.withAsidEntry_eq_objects st a w
   have hProj : ∀ {β : Type} (F : Option KernelObject → β),

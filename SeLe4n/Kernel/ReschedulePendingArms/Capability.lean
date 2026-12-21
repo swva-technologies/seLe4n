@@ -673,7 +673,7 @@ theorem schedContextBindNotification_keyFrame {vScId : SeLe4n.ValidObjId}
   rw [hEq]
   have k1 : capabilityKeyFrame st
       (st.updateSchedContext (SeLe4n.SchedContextId.ofObjId vScId.val)
-        (fun sc => { sc with notificationCode := n.val })) := by
+        (fun sc => { sc with notificationCode := n.word })) := by
     rw [SystemState.updateSchedContext_eq_of_some hS]
     exact capabilityKeyFrame_insert hInv (by rw [hSraw]; rfl)
   exact k1.trans (capabilityKeyFrame_insert k1.2.2 (by rw [h1]; rfl))
@@ -703,7 +703,7 @@ theorem schedContextUnbindReply_keyFrame (st : SystemState) (x : SeLe4n.ObjId)
   have hRraw := (SystemState.getReply?_eq_some_iff st rid r).mp hR
   have k1 : capabilityKeyFrame st s1 :=
     storeObject_inert_keyFrame hInv hS (by rw [hRraw]; rfl) rfl
-  cases hG : s1.getSchedContext? ⟨x.val⟩ with
+  cases hG : s1.getSchedContext? ⟨x.word⟩ with
   | none => rw [SystemState.updateSchedContext_eq_self_of_none hG]; exact k1
   | some y =>
     have hGraw := (SystemState.getSchedContext?_eq_some_iff _ _ y).mp hG

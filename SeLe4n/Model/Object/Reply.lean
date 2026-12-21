@@ -45,7 +45,7 @@ structure Reply where
   (`SeLe4n.ThreadId.linkCode`: the thread's id itself, `0` for none, seL4's
   `replyTCB`); read through the derived view `Reply.caller`, so linking a caller
   builds no cell. -/
-  callerCode : Nat                          := 0
+  callerCode : UInt64                          := 0
   prev      : Option SeLe4n.ReplyId        := none
   next      : Option ReplyStackLink         := none
   /-- **The receiver that stashed this reply last**, as a scalar code
@@ -57,7 +57,7 @@ structure Reply where
   (`SystemState.replyStashedAt`).  What makes that check exact is
   `pendingReceiveReplyWellFormed`'s third clause: every stash is recorded here.
   A carved Reply starts at `0`. -/
-  stasherCode : Nat                         := 0
+  stasherCode : UInt64                         := 0
   /-- WS-ZA ZA5.3 part 6: the target every reply capability to this object
   carries, built once with the object (`capTarget_eq`), so a reply-capability
   mint shares it instead of building one (`CapTarget.ofReplyObject`). -/
@@ -83,8 +83,8 @@ Written as `callerCode := SeLe4n.ThreadId.linkCode c`. -/
 @[reducible, inline] def caller (r : Reply) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode r.callerCode
 
-@[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c : Nat) (p : Option SeLe4n.ReplyId)
-    (n : Option ReplyStackLink) (s : Nat) (t : SeLe4n.Model.CapTarget) (ht : t = .replyCap rid)
+@[simp] theorem caller_mk (rid : SeLe4n.ReplyId) (c : UInt64) (p : Option SeLe4n.ReplyId)
+    (n : Option ReplyStackLink) (s : UInt64) (t : SeLe4n.Model.CapTarget) (ht : t = .replyCap rid)
     (ic : Option SeLe4n.ReplyId) (fc : Option ReplyStackLink) (hic : ic = some rid)
     (hfc : fc = some (.frame rid)) :
     (Reply.mk rid c p n s t ht ic fc hic hfc).caller = SeLe4n.ThreadId.ofLinkCode c :=

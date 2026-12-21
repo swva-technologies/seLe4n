@@ -86,7 +86,7 @@ local macro "transfer_off_run_links " hA:term:max h:term:max : tactic =>
 section RecordReplyStasherFrames
 open SeLe4n.Model.SystemState
 
-variable {st : SystemState} {code : Nat} {recv : SeLe4n.ThreadId}
+variable {st : SystemState} {code : UInt64} {recv : SeLe4n.ThreadId}
 
 theorem recordReplyStasher_preserves_endpointQueueNoDup (hObjInv : st.objects.invExt)
     (h : endpointQueueNoDup st) : endpointQueueNoDup (st.recordReplyStasher code recv) :=
@@ -14040,14 +14040,14 @@ theorem recordReplyStasher_preserves_pendingReceiveReplyWellFormed
     (st : SystemState) (rid : SeLe4n.ReplyId) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (hInv : pendingReceiveReplyWellFormed st)
     (hFresh : replyIdEstablishFresh st rid) :
-    pendingReceiveReplyWellFormed (st.recordReplyStasher rid.val recv) := by
+    pendingReceiveReplyWellFormed (st.recordReplyStasher rid.word recv) := by
   obtain ⟨⟨r, hR, -, hr0⟩, hUn⟩ := hFresh
   have hNo : ¬ ∃ (t : SeLe4n.ThreadId) (tcb : TCB),
       st.getTcb? t = some tcb ∧ tcb.pendingReceiveReply = some rid :=
     fun ⟨t, tcb, hT, hs⟩ => hUn t tcb hT hs
   exact storeObject_reply_preserves_pendingReceiveReplyWellFormed st _ rid r _ hObjInv hR hInv
     (fun e => absurd e hNo) (fun e => absurd e hNo)
-    (SystemState.recordReplyStasher_of_reply st rid recv (SeLe4n.ReplyId.val_ne_zero hr0)
+    (SystemState.recordReplyStasher_of_reply st rid recv (SeLe4n.ReplyId.word_ne_zero hr0)
       ((getReply?_eq_some_iff st rid r).mp hR))
 
 open SeLe4n.Model.SystemState in
@@ -14055,15 +14055,15 @@ open SeLe4n.Model.SystemState in
 theorem recordReplyStasher_establishFresh
     (st : SystemState) (rid : SeLe4n.ReplyId) (recv : SeLe4n.ThreadId) (hRecv : recv ≠ ⟨0⟩)
     (hObjInv : st.objects.invExt) (hFresh : replyIdEstablishFresh st rid) :
-    replyIdEstablishFresh (st.recordReplyStasher rid.val recv) rid ∧
-      ∃ r, (st.recordReplyStasher rid.val recv).getReply? rid = some r ∧
+    replyIdEstablishFresh (st.recordReplyStasher rid.word recv) rid ∧
+      ∃ r, (st.recordReplyStasher rid.word recv).getReply? rid = some r ∧
         SeLe4n.ThreadId.linkIs r.stasherCode recv = true := by
   obtain ⟨⟨r, hR, hC⟩, hUn⟩ := hFresh
   have hRec := SystemState.recordReplyStasher_recorded st rid recv hObjInv
-    (SeLe4n.ReplyId.val_ne_zero hC.2) ((getReply?_eq_some_iff st rid r).mp hR)
-  have hGet : (st.recordReplyStasher rid.val recv).getReply? rid =
-      some { r with stasherCode := recv.val } := (getReply?_eq_some_iff _ _ _).mpr hRec
-  have hv : recv.val ≠ 0 := fun e => hRecv (by cases recv; simp_all)
+    (SeLe4n.ReplyId.word_ne_zero hC.2) ((getReply?_eq_some_iff st rid r).mp hR)
+  have hGet : (st.recordReplyStasher rid.word recv).getReply? rid =
+      some { r with stasherCode := recv.word } := (getReply?_eq_some_iff _ _ _).mpr hRec
+  have hv : recv.word ≠ 0 := fun e => hRecv (by cases recv; simp_all)
   refine ⟨⟨⟨_, hGet, hC⟩, fun t tcb hT => ?_⟩, _, hGet, by simp [SeLe4n.ThreadId.linkIs, hv]⟩
   rw [SystemState.recordReplyStasher_getTcb? st _ recv hObjInv] at hT
   exact hUn t tcb hT
@@ -16043,7 +16043,7 @@ theorem endpointReceiveDual_preserves_pendingReceiveReplyWellFormed
                         endpointQueueEnqueue_preserves_replyIdEstablishFresh endpointId true receiver (cleanupPreReceiveDonation st receiver) st1 rid hObjInvClean hFreshClean hEnq
                       have hFresh2 : replyIdEstablishFresh st2 rid :=
                         storeTcbIpcStateAndMessage_preserves_replyIdEstablishFresh st1 st2 receiver _ none rid hObjInvEnq hFreshEnq hIpc
-                      have hCode : SeLe4n.ReplyId.linkCode replyId = rid.val := by
+                      have hCode : SeLe4n.ReplyId.linkCode replyId = rid.word := by
                         rw [hReplyId]; rfl
                       rw [hCode] at hStash hObjInv2r
                       obtain ⟨⟨hFreeR, hUnstashed⟩, hRecorded⟩ :=

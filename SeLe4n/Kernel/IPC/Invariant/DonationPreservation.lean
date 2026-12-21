@@ -587,7 +587,7 @@ structure donationReadAgreement (st st' : SystemState) : Prop where
   /-- …and with the same stasher record, which the stash clause of
   `pendingReceiveReplyWellFormed` reads; a stack rewrite keeps it
   (`replyStackRewrite.stasherCode_eq`). -/
-  replyStasherAgree : ∀ (rid : SeLe4n.ReplyId) (k : Nat),
+  replyStasherAgree : ∀ (rid : SeLe4n.ReplyId) (k : UInt64),
     (∃ r : Reply, st'.objects[rid.toObjId]? = some (.reply r) ∧ r.stasherCode = k) ↔
     (∃ r : Reply, st.objects[rid.toObjId]? = some (.reply r) ∧ r.stasherCode = k)
   /-- a SchedContext that existed still exists -/
@@ -829,7 +829,7 @@ theorem donationReadAgreement_of_tcbBindingStore
 theorem replyStasherAgree_of_objectAgree {st st' : SystemState}
     (h : ∀ (rid : SeLe4n.ReplyId) (r : Reply),
       st'.objects[rid.toObjId]? = some (.reply r) ↔ st.objects[rid.toObjId]? = some (.reply r)) :
-    ∀ (rid : SeLe4n.ReplyId) (k : Nat),
+    ∀ (rid : SeLe4n.ReplyId) (k : UInt64),
       (∃ r : Reply, st'.objects[rid.toObjId]? = some (.reply r) ∧ r.stasherCode = k) ↔
       (∃ r : Reply, st.objects[rid.toObjId]? = some (.reply r) ∧ r.stasherCode = k) :=
   fun rid _ => ⟨fun ⟨r, hr, hc⟩ => ⟨r, (h rid r).mp hr, hc⟩,
@@ -3833,9 +3833,9 @@ theorem returnDonatedSchedContext_preserves_schedContextBindingConsistent
     ((SystemState.getSchedContext?_eq_some_iff st scId scPre).mp hScPre) serverTid hScPreBound
   have hServer : st.getTcb? serverTid = some serverTcb :=
     (SystemState.getTcb?_eq_some_iff st serverTid serverTcb).mpr hServerRaw
-  have h0 : scId.val ≠ 0 := by
+  have h0 : scId.word ≠ 0 := by
     rcases hServerBinding with e | ⟨_, e⟩ <;>
-      exact SchedContextBinding.scId?_ofCodes_val_ne_zero
+      exact SchedContextBinding.scId?_ofCodes_word_ne_zero
         (show serverTcb.schedContextBinding.scId? = some scId by rw [e]; rfl)
   -- What the return's binding is, in the two forms the invariant reads it in.
   have hRetNames : ∀ s : SeLe4n.SchedContextId,

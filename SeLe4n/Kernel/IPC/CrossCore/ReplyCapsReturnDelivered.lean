@@ -290,7 +290,7 @@ theorem ipcBufferReadsAgree_replyPopWritten (st : SystemState) (rid : SeLe4n.Rep
     (c : SeLe4n.ThreadId) (home : Concurrency.CoreId) (keep : Bool) (core : Concurrency.CoreId) :
     ipcBufferReadsAgree (replyPopWritten st rid c home keep core) st := by
   unfold replyPopWritten
-  repeat' split
+  repeat' (first | split | (dsimp only; split))
   all_goals first
     | exact .refl _
     | exact (ipcBufferReadsAgree_settleReturnedContext _ _ _).trans
@@ -303,7 +303,7 @@ theorem ipcBufferReadsAgree_replyRecvPopWritten (st : SystemState) (rid : SeLe4n
     (c : SeLe4n.ThreadId) (home : Concurrency.CoreId) :
     ipcBufferReadsAgree (replyRecvPopWritten st rid c home) st := by
   unfold replyRecvPopWritten
-  repeat' split
+  repeat' (first | split | (dsimp only; split))
   all_goals first
     | exact .refl _
     | exact (ipcBufferReadsAgree_settleReturnedContext _ _ _).trans

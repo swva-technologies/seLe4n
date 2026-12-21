@@ -3452,22 +3452,21 @@ theorem suspendRescheduleOnCore_eq_state (st : SystemState) (runningCore executi
 or none in the store, it is 0, which the deboost test never reads as a
 priority: it reads none from the current code, and no priority falls below 0. -/
 @[inline] def currentEffectivePrioWord (st : SystemState) (ec : CoreId) : Nat :=
-  match st.scheduler.currentCode.get ec with
-  | 0 => 0
-  | k@(_ + 1) =>
+  let k := st.scheduler.currentCode.get ec
+  if k = 0 then 0
+  else
     match st.getTcb? ⟨k⟩ with
     | some t => t.boostedPriority.val
     | none => 0
 
 /-- WS-ZA ZA5.2: `currentDeboostedFrom` over the snapshot's current code and
 effective priority (`currentDeboostedFrom_eq_code`). -/
-def currentDeboostedFromCode (post : SystemState) (ec : CoreId) (curCode prio : Nat) :
+def currentDeboostedFromCode (post : SystemState) (ec : CoreId) (curCode : UInt64) (prio : Nat) :
     Bool :=
-  match curCode with
-  | 0 => false
-  | k@(_ + 1) =>
-    post.scheduler.currentCode.get ec == k &&
-      (match post.getTcb? ⟨k⟩ with
+  if curCode = 0 then false
+  else
+    post.scheduler.currentCode.get ec == curCode &&
+      (match post.getTcb? ⟨curCode⟩ with
        | some t => decide (t.boostedPriority.val < prio)
        | none => false)
 
@@ -3477,19 +3476,23 @@ theorem currentDeboostedFrom_eq_code (st post : SystemState) (ec : CoreId) :
         (currentEffectivePrioWord st ec) := by
   unfold currentEffectivePrio? currentEffectivePrioWord
   simp only [SchedulerState.currentOnCore]
-  cases hc : st.scheduler.currentCode.get ec with
-  | zero => rfl
-  | succ k =>
-    simp only [SeLe4n.ThreadId.ofLinkCode, Nat.succ_ne_zero, ↓reduceIte]
-    cases hT : st.getTcb? ⟨k + 1⟩ with
+  generalize st.scheduler.currentCode.get ec = k
+  by_cases hk : k = 0
+  · simp only [hk, SeLe4n.ThreadId.ofLinkCode, ↓reduceIte]; rfl
+  · simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
+    cases hT : st.getTcb? ⟨k⟩ with
     | none =>
       unfold currentDeboostedFromCode
-      cases post.getTcb? ⟨k + 1⟩ <;> simp [currentDeboostedFrom] <;> intro <;> split <;> rfl
+      cases post.getTcb? ⟨k⟩ <;> simp [currentDeboostedFrom, hk]
     | some t =>
       unfold currentDeboostedFrom currentDeboostedFromCode
-      simp only [resolveEffectivePrioDeadline_eq, TCB.boostedPriority]
-      rw [currentOnCore_beq_some, SeLe4n.ThreadId.linkIs_succ]
-      rfl
+      simp only [resolveEffectivePrioDeadline_eq, TCB.boostedPriority, hk, ↓reduceIte]
+      rw [currentOnCore_beq_some]
+      have hL : SeLe4n.ThreadId.linkIs (post.scheduler.currentCode.get ec) ⟨k⟩ =
+          (post.scheduler.currentCode.get ec == k) := by
+        by_cases h : post.scheduler.currentCode.get ec = k <;>
+          simp [SeLe4n.ThreadId.linkIs, h, hk]
+      rw [hL]; rfl
 
 -- ============================================================================
 -- §14  WS-RR RR2.17 — the `.tcbSuspend` operation preserves `ipcInvariant`

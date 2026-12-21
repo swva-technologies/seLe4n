@@ -61,9 +61,7 @@ namespace ObjIdPool
 theorem eq_of_offset_eq {b : Nat} {x y : SeLe4n.ObjId} (hx : b ≤ x.toNat) (hy : b ≤ y.toNat)
     (h : x.toNat - b = y.toNat - b) : x = y := by
   have : x.toNat = y.toNat := by omega
-  cases x; cases y
-  simp only [SeLe4n.ObjId.toNat] at this
-  subst this; rfl
+  exact SeLe4n.ObjId.ext this
 
 /-- A distinct list's last entry is not among the entries before it. -/
 theorem mem_dropLast_iff {l : List SeLe4n.ObjId} (hne : l ≠ []) (hnd : l.Nodup)
@@ -215,10 +213,11 @@ def popN (p : ObjIdPool) : Nat → ObjIdPool
   | n + 1 => (p.pop).popN n
 
 /-- The ids of `[base, base + size)` that `present` does not hold, highest
-first, so the stack's top is the lowest. -/
+first, so the stack's top is the lowest.  An id is a 64-bit word, so the range
+stops below `2 ^ 64`. -/
 def rangeFreeIds (base size : Nat) (present : SeLe4n.ObjId → Bool) : List SeLe4n.ObjId :=
-  (((List.range size).reverse.map fun i => SeLe4n.ObjId.ofNat (base + i)).filter
-    fun x => !present x)
+  (((List.range (min size (2 ^ 64 - base))).reverse.map fun i =>
+    SeLe4n.ObjId.ofNat (base + i)).filter fun x => !present x)
 
 theorem rangeFreeIds_inRange {base size : Nat} {present : SeLe4n.ObjId → Bool}
     {x : SeLe4n.ObjId} (h : x ∈ rangeFreeIds base size present) :
@@ -226,7 +225,7 @@ theorem rangeFreeIds_inRange {base size : Nat} {present : SeLe4n.ObjId → Bool}
   simp only [rangeFreeIds, List.mem_filter, List.mem_map, List.mem_reverse,
     List.mem_range] at h
   obtain ⟨⟨i, hi, rfl⟩, _⟩ := h
-  simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat]
+  rw [SeLe4n.ObjId.toNat_ofNat (by omega)]
   omega
 
 theorem rangeFreeIds_nodup (base size : Nat) (present : SeLe4n.ObjId → Bool) :
@@ -234,10 +233,12 @@ theorem rangeFreeIds_nodup (base size : Nat) (present : SeLe4n.ObjId → Bool) :
   unfold rangeFreeIds
   refine List.Pairwise.filter _ ?_
   rw [List.pairwise_map, List.pairwise_reverse]
-  refine (List.nodup_iff_pairwise_ne.mp List.nodup_range).imp ?_
-  intro a b hab h
+  refine (List.nodup_iff_pairwise_ne.mp List.nodup_range).imp_of_mem ?_
+  intro a b ha hb hab h
+  have ha := List.mem_range.mp ha
+  have hb := List.mem_range.mp hb
   have := congrArg SeLe4n.ObjId.toNat h
-  simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat] at this
+  rw [SeLe4n.ObjId.toNat_ofNat (by omega), SeLe4n.ObjId.toNat_ofNat (by omega)] at this
   omega
 
 /-- **The byte per id of `[base, base + size)`**: `1` for an id `present` does
@@ -250,8 +251,9 @@ theorem rangeMember_agrees {base size : Nat} {present : SeLe4n.ObjId → Bool}
     {x : SeLe4n.ObjId} (h1 : base ≤ x.toNat) (h2 : x.toNat < base + size) :
     (rangeMember base size present).data[x.toNat - base]? = some 1 ↔
       x ∈ rangeFreeIds base size present := by
+  have hlt : x.toNat < 2 ^ 64 := x.val_lt
   have hx : SeLe4n.ObjId.ofNat (base + (x.toNat - base)) = x := by
-    cases x; simp only [SeLe4n.ObjId.ofNat, SeLe4n.ObjId.toNat] at *; congr 1; omega
+    rw [show base + (x.toNat - base) = x.toNat by omega]; exact SeLe4n.ObjId.ofNat_toNat x
   simp only [rangeMember, List.getElem?_toArray, List.getElem?_map,
     List.getElem?_range (show x.toNat - base < size by omega), Option.map_some, hx,
     rangeFreeIds, List.mem_filter, List.mem_map, List.mem_reverse, List.mem_range]

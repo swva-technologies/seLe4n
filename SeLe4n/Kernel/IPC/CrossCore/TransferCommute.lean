@@ -38,7 +38,7 @@ structure LinkBlindWrite (G : TCB → TCB) : Prop where
 
 /-- A message-slot write is one. -/
 theorem LinkBlindWrite.withMessageSlots (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat) :
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) :
     LinkBlindWrite (TCB.withMessageSlots ρ μ π) :=
   ⟨fun _ _ _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl⟩
 

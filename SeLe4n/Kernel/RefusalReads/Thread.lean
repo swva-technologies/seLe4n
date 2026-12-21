@@ -26,14 +26,14 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- `ThreadId.ofLinkCode c` names a thread exactly when the link word is nonzero. -/
-theorem threadId_ofLinkCode_isSome (c : Nat) :
+theorem threadId_ofLinkCode_isSome (c : UInt64) :
     (SeLe4n.ThreadId.ofLinkCode c).isSome = (c != 0) := by
-  cases c <;> simp [SeLe4n.ThreadId.ofLinkCode]
+  by_cases h : c = 0 <;> simp [SeLe4n.ThreadId.ofLinkCode, h]
 
 /-- `ObjId.ofLinkCode c` names an object exactly when the link word is nonzero. -/
-theorem objId_ofLinkCode_isSome (c : Nat) :
+theorem objId_ofLinkCode_isSome (c : UInt64) :
     (SeLe4n.ObjId.ofLinkCode c).isSome = (c != 0) := by
-  cases c <;> simp [SeLe4n.ObjId.ofLinkCode]
+  by_cases h : c = 0 <;> simp [SeLe4n.ObjId.ofLinkCode, h]
 
 -- ============================================================================
 -- Space change
@@ -111,8 +111,8 @@ theorem schedContextBindNotification_of_refused {st : SystemState}
       | none => rfl
       | some ntfn =>
         simp only [hN] at h ⊢
-        have hc : (ntfnId.val == 0 || ntfn.schedContextCode != 0) = true := by
-          cases h1 : (ntfnId.val == 0) <;> cases h2 : (ntfn.schedContextCode == 0) <;>
+        have hc : (ntfnId.word == 0 || ntfn.schedContextCode != 0) = true := by
+          cases h1 : (ntfnId.word == 0) <;> cases h2 : (ntfn.schedContextCode == 0) <;>
             simp_all
         rw [hc]; rfl
 
@@ -191,7 +191,7 @@ specification. -/
     match lookupTcb st tcbId with
     | none => some .objectNotFound
     | some tcb =>
-      if notificationId.val == 0 || ntfn.boundTCBCode != 0 || tcb.boundNotificationCode != 0 ||
+      if notificationId.word == 0 || ntfn.boundTCBCode != 0 || tcb.boundNotificationCode != 0 ||
           ntfn.waitHeadCode != 0 then
         some .illegalState
       else none
@@ -213,9 +213,9 @@ theorem bindNotification_of_refusalAt {notificationId : SeLe4n.ObjId} {tcbId : S
     | none => simp only [hT, Option.some.injEq] at h ⊢; rw [h]
     | some tcb =>
       simp only [hT] at h ⊢
-      have hB : (notificationId.val == 0 || ntfn.boundTCB.isSome || tcb.boundNotification.isSome ||
+      have hB : (notificationId.word == 0 || ntfn.boundTCB.isSome || tcb.boundNotification.isSome ||
             ntfn.waitHeadCode != 0) =
-          (notificationId.val == 0 || ntfn.boundTCBCode != 0 || tcb.boundNotificationCode != 0 ||
+          (notificationId.word == 0 || ntfn.boundTCBCode != 0 || tcb.boundNotificationCode != 0 ||
             ntfn.waitHeadCode != 0) := by
         simp only [Notification.boundTCB, TCB.boundNotification, threadId_ofLinkCode_isSome,
           objId_ofLinkCode_isSome]
@@ -248,11 +248,11 @@ theorem bindNotificationInPlace_of_refusalAt_none {notificationId : SeLe4n.ObjId
   rename_i hC
   simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hC
   obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hC
+  simp only [beq_iff_eq] at h0
   have hnObj := (SystemState.getNotification?_eq_some_iff st _ ntfn).mp hN
   have htObj := (SystemState.getTcb?_eq_some_iff st tcbId tcb).mp hT'
-  have h0' : notificationId.val ≠ 0 := by simpa using h0
   unfold bindNotificationInPlace storeLeavesIndexAndTypes storeKeepsKind
-  simp [hR, h0', hN, hT', h1, h2, h3, hnObj, htObj, KernelObject.objectType]
+  simp [hR, h0, hN, hT', h1, h2, h3, hnObj, htObj, KernelObject.objectType]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -280,9 +280,9 @@ theorem unbindNotificationAdmitted_of_refusalAt_none {tcbId : SeLe4n.ThreadId}
   have hT' : st.getTcb? tcbId = some tcb := by
     unfold lookupTcb at hT; simpa [hR] using hT
   unfold unbindNotificationAdmitted boundNotificationCodeOf
-  cases hc : tcb.boundNotificationCode with
-  | zero => simp [hc] at h
-  | succ c => simp [hR, hT', hc]
+  by_cases hc : tcb.boundNotificationCode = 0
+  · simp [hc] at h
+  · simp [hR, hT', hc]
 
 theorem unbindNotification_of_refusalAt {tcbId : SeLe4n.ThreadId} {st : SystemState}
     {e : KernelError} (h : unbindNotificationRefusalAt tcbId st = some e) :
@@ -293,10 +293,9 @@ theorem unbindNotification_of_refusalAt {tcbId : SeLe4n.ThreadId} {st : SystemSt
   | none => simp only [hT, Option.some.injEq] at h ⊢; rw [h]
   | some tcb =>
     simp only [hT] at h ⊢
-    cases hc : tcb.boundNotificationCode with
-    | zero =>
-      simp only [hc, beq_self_eq_true, ↓reduceIte, Option.some.injEq] at h
+    by_cases hc : tcb.boundNotificationCode = 0
+    · simp only [hc, beq_self_eq_true, ↓reduceIte, Option.some.injEq] at h
       simp only [TCB.boundNotification, hc, SeLe4n.ObjId.ofLinkCode, ↓reduceIte, h]
-    | succ k => simp [hc] at h
+    · simp [hc] at h
 
 end SeLe4n.Kernel

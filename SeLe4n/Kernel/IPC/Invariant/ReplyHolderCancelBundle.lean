@@ -122,12 +122,9 @@ that reply stashed. -/
 theorem TCB.stashTest_eq_true_iff (t : TCB) (rid : SeLe4n.ReplyId) :
     (t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode rid) = true ↔
       (∃ ep, t.ipcState = .blockedOnReceive ep) ∧ t.pendingReceiveReply = some rid := by
-  have hs : t.ipcStateCode = t.ipcState.stateCode := by
-    unfold TCB.ipcState; rw [ThreadIpcState.stateCode_ofCodes]
   have hp : (SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode rid) = (t.pendingReceiveReply == some rid) :=
     SeLe4n.ReplyId.linkIs_eq_beq _ _
-  rw [hs, hp]
-  cases t.ipcState <;> simp [ThreadIpcState.stateCode]
+  rw [hp, Bool.and_eq_true, beq_iff_eq, beq_iff_eq, TCB.ipcStateCode_eq_one_iff]
 
 /-- The readings the reply's freedom is decided on, which the cancel moves on
 no thread but the holder. -/
@@ -149,10 +146,11 @@ theorem cancelReplyHolder_frees_reply (st : SystemState) (tid holder : SeLe4n.Th
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hBudgets : allTimeoutBudgetsNone st) (hNotRes : ¬ holder.isReserved)
     (hP : replyHolderCancelPremises st holder)
-    (hBusy : busyReplyHolderCode st tid rid = holder.val) :
+    (hBusy : busyReplyHolderCode st tid rid = holder.word) :
     ∃ r, (cancelReplyHolder st holder ec).getReply? rid = some r ∧ r.caller = none ∧
       (cancelReplyHolder st holder ec).replyStashedAt rid r = false := by
-  have hHz : holder.val ≠ 0 := fun e => hNotRes (by simp [SeLe4n.ThreadId.isReserved, e])
+  have hHz : holder.word ≠ 0 := fun e =>
+    hNotRes (by simp [SeLe4n.ThreadId.isReserved, e])
   unfold busyReplyHolderCode at hBusy
   cases hR0 : st.getReply? rid with
   | none => rw [hR0] at hBusy; exact absurd hBusy.symm hHz
@@ -168,14 +166,14 @@ theorem cancelReplyHolder_frees_reply (st : SystemState) (tid holder : SeLe4n.Th
       · simp only [hct, if_true] at hBusy; exact absurd hBusy.symm hHz
       · simp only [hct, if_false] at hBusy
         left
-        have : c.val = holder.val := hBusy
+        have : c.word = holder.word := hBusy
         cases c; cases holder; simp_all
     | none =>
       rw [hc] at hBusy
       cases hS : st.replyStashedAt rid r0
       · simp only [hS, Bool.false_eq_true, if_false] at hBusy; exact absurd hBusy.symm hHz
       · simp only [hS, if_true] at hBusy
-        by_cases hst : r0.stasherCode = tid.val
+        by_cases hst : r0.stasherCode = tid.word
         · simp only [hst, if_true] at hBusy; exact absurd hBusy.symm hHz
         · simp only [hst, if_false] at hBusy
           exact .inr ⟨rfl, rfl, by simp [SeLe4n.ThreadId.linkIs, hBusy, hHz]⟩
@@ -198,12 +196,9 @@ theorem cancelReplyHolder_frees_reply (st : SystemState) (tid holder : SeLe4n.Th
   have hF : cancelReplyHolder st holder ec =
       (Lifecycle.Suspend.suspendCancelRevert st holder tH ec).updateTcb holder
         (fun t => { t with threadState := .Inactive }) := by
-    have hcond : ¬ ((tH.ipcStateCode == 0 && tH.ipcObjectCode == 0) = true) := by
+    have hcond : ¬ ((tH.ipcStateCode == 0) = true) := by
       intro hc
-      apply hNR
-      simp only [Bool.and_eq_true, beq_iff_eq] at hc
-      exact (TCB.ipcState_eq_iff_codes tH .ready).mpr
-        ⟨by rw [hc.2]; rfl, by rw [hc.1]; rfl⟩
+      exact hNR ((TCB.ipcState_eq_ready_iff tH).mpr (beq_iff_eq.mp hc))
     unfold cancelReplyHolder
     split
     · rename_i h; rw [hL] at h; cases h
@@ -317,32 +312,32 @@ theorem resolveRecvReplyId_cancelRecvBusyReply (ctx : LabelingContext) (tid : Se
     (hBusy : recvBusyReplyHolderCode ctx tid gate decoded st ≠ 0) :
     ∃ rid, resolveRecvReplyId gate decoded (cancelRecvBusyReply ctx tid gate decoded ec st) =
       .ok (some rid) := by
-  obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hBusy
-  obtain ⟨hNR, hPk⟩ := hP ⟨k + 1⟩ (recvBusyReplyHolderCode_succ hk)
-  have hC : cancelRecvBusyReply ctx tid gate decoded ec st = cancelReplyHolder st ⟨k + 1⟩ ec := by
-    unfold cancelRecvBusyReply; rw [hk]
+  generalize hk : recvBusyReplyHolderCode ctx tid gate decoded st = k at hBusy
+  obtain ⟨hNR, hPk⟩ := hP ⟨k⟩ (recvBusyReplyHolderCode_holder hk hBusy)
+  have hC : cancelRecvBusyReply ctx tid gate decoded ec st = cancelReplyHolder st ⟨k⟩ ec := by
+    unfold cancelRecvBusyReply; rw [hk]; simp only [hBusy, ↓reduceIte]
   rw [hC]
   unfold recvBusyReplyHolderCode at hk
   unfold resolveRecvReplyId
   cases hA : receiveReplyAddr? decoded with
-  | none => simp [hA] at hk
+  | none => simp only [hA] at hk; exact absurd hk.symm hBusy
   | some replyAddr =>
   simp only [hA] at hk ⊢
-  rw [lookupReplyCap_congr_getCNode? _ _ st (cancelReplyHolder_getCNode? st ⟨k + 1⟩ ec hObjInv)]
+  rw [lookupReplyCap_congr_getCNode? _ _ st (cancelReplyHolder_getCNode? st ⟨k⟩ ec hObjInv)]
   cases hLk : lookupReplyCap { gate with capAddr := replyAddr } st with
-  | error e => rw [hLk] at hk; simp at hk
+  | error e => rw [hLk] at hk; exact absurd hk.symm hBusy
   | ok p =>
   obtain ⟨cap, rid⟩ := p
   rw [hLk] at hk
   simp only at hk ⊢
-  have hCode : busyReplyHolderCode st tid rid = k + 1 := by
+  have hCode : busyReplyHolderCode st tid rid = k := by
     split at hk
-    · omega
+    · exact absurd hk.symm hBusy
     · split at hk
       · exact hk
-      · omega
+      · exact absurd hk.symm hBusy
   obtain ⟨r, hr, hc, hs⟩ :=
-    cancelReplyHolder_frees_reply st tid ⟨k + 1⟩ ec rid hObjInv hInv hBudgets hNR hPk hCode
+    cancelReplyHolder_frees_reply st tid ⟨k⟩ ec rid hObjInv hInv hBudgets hNR hPk hCode
   exact ⟨rid, by rw [hr]; simp [hc, hs]⟩
 
 end SeLe4n.Kernel

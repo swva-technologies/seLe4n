@@ -633,7 +633,7 @@ theorem zombieDeleteRun_of_notificationCap (ec : Concurrency.CoreId) {st : Syste
   · rfl
   · next hD =>
     have hCls : zombieSlotClass st (irqNodeId line) irqNodeSlot (irqNodeId line) irqNodeSlot = 0 := by
-      have hn' : SeLe4n.ObjId.ofNat n.val = n := rfl
+      have hn' : SeLe4n.ObjId.ofNat n.val = n := SeLe4n.ObjId.ofNat_val n
       unfold zombieSlotClass slotRetireTarget
       rw [hc]
       simp only [ht]
@@ -697,7 +697,7 @@ theorem irqHandlerSetNotification_overFinal_copy (ec : Concurrency.CoreId) {line
       simp only [ht]
       split
       · right
-        rw [Nat.add_sub_cancel, show SeLe4n.ObjId.ofNat n.val = n from rfl,
+        rw [Nat.add_sub_cancel, SeLe4n.ObjId.ofNat_val n,
           show (irqNodeAddr line).cnode = irqNodeId line from rfl]
         rintro rfl
         have hON := (SystemState.getNotification?_eq_some_iff st _ ntf).mp hNt

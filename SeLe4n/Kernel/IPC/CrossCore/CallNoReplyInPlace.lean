@@ -82,7 +82,7 @@ theorem descheduleInactive_currentOnCore_ne_caller (X : SystemState)
 send rendezvous's (`storeSendRendezvousReady`), the receiver woken on its home
 core, the caller descheduled and `Inactive`, at its restart PC when `rewind`. -/
 @[noinline] def storeCallNoReplyReady (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (rewind : Bool) (nextCode : Nat) (core : CoreId) :
+    (caller r : SeLe4n.ThreadId) (rewind : Bool) (nextCode : UInt64) (core : CoreId) :
     SystemState :=
   descheduleInactive (wakeThread (storeSendRendezvousReady st endpointId r nextCode) r core).1
     caller rewind core
@@ -125,7 +125,7 @@ as its six words, read from the caller's registers before the call: the
 caller's own register file is the one the rewind writes, so no reference to it
 may be held across that write, which would copy it. -/
 @[noinline] def performCallNoReplyDelivered (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (core : CoreId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (core : CoreId)
     (w0 w1 w2 w3 w4 w5 : UInt64) : SystemState :=
   (storeCallNoReplyReady st endpointId caller r true nextCode core).mapTcbInPlace r
     (withFrameWords w0 w1 w2 w3 w4 w5)

@@ -360,7 +360,7 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
     | some X' => exact absurd ((SystemState.getUntyped?_eq_some_iff st' x X').mp hg) (hGone X')
 
 theorem objId_ofNat_succ_sub_one (x : SeLe4n.ObjId) : SeLe4n.ObjId.ofNat (x.val + 1 - 1) = x := by
-  simp [SeLe4n.ObjId.ofNat]
+  simp
 
 /-- WS-ZA ZA6.32: **clearing a line no capability's node is keeps the
 capability invariants**: of the state it changes the tree's issued lines

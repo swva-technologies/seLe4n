@@ -2539,8 +2539,8 @@ The first scheduling point of each core then selects the started thread ahead
 of that core's idle thread (priority 255 against 0). -/
 def deployment_starts_both_initial_threads : IO Unit := do
   let cores := SeLe4n.Platform.PlatformBinding.declaredCores (platform := RPi5Platform)
-  let root : SeLe4n.ThreadId := ⟨rpi5RootTaskTcbId.val⟩
-  let untrusted : SeLe4n.ThreadId := ⟨rpi5UntrustedTcbId.val⟩
+  let root : SeLe4n.ThreadId := ⟨rpi5RootTaskTcbId.word⟩
+  let untrusted : SeLe4n.ThreadId := ⟨rpi5UntrustedTcbId.word⟩
   let boot := SeLe4n.Kernel.Concurrency.bootCoreId
   for v in rpi5Variants do
     let cfg := rpi5BoundPlatformConfigAt v
@@ -2587,7 +2587,7 @@ start) — rather than skipping it; and naming none is the idle boot. -/
 def boot_refuses_unstartable_initial_threads : IO Unit := do
   let cores := SeLe4n.Platform.PlatformBinding.declaredCores (platform := RPi5Platform)
   let cfg := rpi5BoundPlatformConfigAt { ramSize := 4 * 1024 * 1024 * 1024 }
-  let root : SeLe4n.ThreadId := ⟨rpi5RootTaskTcbId.val⟩
+  let root : SeLe4n.ThreadId := ⟨rpi5RootTaskTcbId.word⟩
   let refused := fun (L : List SeLe4n.ThreadId) =>
     match SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor cores
         { cfg with initialThreads := L } with
@@ -2740,8 +2740,8 @@ def qemuVirt_deployment_boots : IO Unit := do
       qemuVirtBoundPlatformConfig with
   | .error e => throw <| IO.userError s!"the virt deployment's boot refused: {e}"
   | .ok ist =>
-      let root : SeLe4n.ThreadId := ⟨qemuVirtRootTaskTcbId.val⟩
-      let untrusted : SeLe4n.ThreadId := ⟨qemuVirtUntrustedTcbId.val⟩
+      let root : SeLe4n.ThreadId := ⟨qemuVirtRootTaskTcbId.word⟩
+      let untrusted : SeLe4n.ThreadId := ⟨qemuVirtUntrustedTcbId.word⟩
       let q0 := ist.state.queuedOn SeLe4n.Kernel.Concurrency.bootCoreId
       let q1 := ist.state.queuedOn qemuVirtUntrustedCore
       unless q0 root && !q0 untrusted && q1 untrusted && !q1 root do

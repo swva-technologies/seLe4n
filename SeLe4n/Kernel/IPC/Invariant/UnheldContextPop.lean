@@ -134,7 +134,7 @@ theorem returnUnheldSchedContext_donationReadAgreement (hObjInv : st.objects.inv
 /-- The binding the pop gives its recipient, read back off the codes it stores,
 for a context other than the reserved id `0`. -/
 theorem donationReturnBinding_stored (ot : TCB) (scId : SeLe4n.SchedContextId)
-    (newOwner? : Option SeLe4n.ThreadId) (h0 : scId.val ≠ 0) :
+    (newOwner? : Option SeLe4n.ThreadId) (h0 : scId.word ≠ 0) :
     ({ ot with
         scBindingScCode := SchedContextBinding.scCode (donationReturnBinding scId newOwner?),
         scBindingOwnerCode := SchedContextBinding.ownerCode (donationReturnBinding scId newOwner?) }

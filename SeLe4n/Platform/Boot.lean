@@ -990,7 +990,9 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word, read under its tag.
-     queuePPrevThread⟩ =>
+     queuePPrevThread,
+     -- The replier word names a thread only under the reply tag, like the object word.
+     _ipcReplierCode⟩ =>
     SeLe4n.Kernel.isIdleThreadId tid ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[0]) ||
     SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject spaceCells[1]) ||
@@ -1053,7 +1055,7 @@ def topEntriesNameIdleSlotBelow (t : TableEntries) : Nat → Bool
   | 0 => false
   | n + 1 =>
     SeLe4n.Kernel.isIdleObjId
-        ⟨(SeLe4n.Kernel.Architecture.le64At t.bytes (TableEntries.entryOffset n + 8)).toNat⟩ ||
+        ⟨SeLe4n.Kernel.Architecture.le64At t.bytes (TableEntries.entryOffset n + 8)⟩ ||
       topEntriesNameIdleSlotBelow t n
 
 /-- Entries all invalid name no idle slot: an invalid entry's object word is
@@ -1151,7 +1153,7 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
     SeLe4n.Kernel.isIdleObjId scId.toObjId ||
     -- **WS-ZA ZA6.3**: and its release-queue successor, which names a scheduling
     -- context by its id (`0` is none).
-    (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId (SeLe4n.ObjId.ofNat releaseNextCode)) ||
+    (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId ⟨releaseNextCode⟩) ||
     (SeLe4n.ThreadId.ofLinkCode boundThreadCode).any SeLe4n.Kernel.isIdleThreadId ||
     scReply.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId)
 
@@ -1969,14 +1971,15 @@ def labelledBootObjIds (config : PlatformConfig) : List Nat :=
     | some r => (List.range rootServerPages).map fun i => (r.objId i).toNat
 
 /-- **WS-SX SX53.3 part 3.7.4.13: every id the boot gives an object of its
-    configuration is an index of the object store** — below `maxObjects`: each
+    configuration is an index of the object store** — above the reserved id `0`
+    (seL4's objects never sit at the null pointer) and below `maxObjects`: each
     configured object's, the root server's and the boot VSpace root's.  The
     idle threads and the interrupt nodes sit at fixed ids below it.  Every
     object of a deployed boot therefore has an id below the bound
     (`SystemState.objectIndexBounded`). -/
 def bootObjIdsIndexed (config : PlatformConfig) : Bool :=
-  (labelledBootObjIds config).all (fun x => decide (x < maxObjects)) &&
-    config.bootVSpaceRoot.all (fun v => decide (v.id.toNat < maxObjects))
+  (labelledBootObjIds config).all (fun x => decide (0 < x ∧ x < maxObjects)) &&
+    config.bootVSpaceRoot.all (fun v => decide (0 < v.id.toNat ∧ v.id.toNat < maxObjects))
 
 /-- **WS-SX SX53.1 (D87): the seventeenth `wellFormed` conjunct — the id ranges
     are placed.**  No two ranges meet; the ranges, the idle threads, the
@@ -2761,7 +2764,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word is read only under its tag.
-     _queuePPrevThread⟩ =>
+     _queuePPrevThread, _ipcReplierCode⟩ =>
     tcb.pendingMessage.isNone && decide (tcb.ipcState = .ready) &&
     tcb.queueNext.isNone && tcb.queuePrev.isNone && tcb.queuePPrev.isNone &&
     tcb.timeoutBudget.isNone &&
@@ -4728,7 +4731,7 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The back-pointer's thread word is read only under its tag.
-     _queuePPrevThread⟩ =>
+     _queuePPrevThread, _ipcReplierCode⟩ =>
     match tcb.cpuAffinity with
     | some c => cores.contains c
     | none   => true
@@ -6464,7 +6467,8 @@ theorem idleSlotsFreshAt_of_initialObjects_below_base
   intro c
   -- Every idle slot's ObjId value is ≥ idleThreadIdBase.
   have hGe : idleThreadIdBase ≤ (idleThreadId c).toObjId.val := by
-    show idleThreadIdBase ≤ idleThreadIdBase + c.val
+    show idleThreadIdBase ≤ (idleThreadId c).val
+    rw [idleThreadId_val]
     exact Nat.le_add_right _ _
   cases hLook : (bootFromPlatform config).state.objects[(idleThreadId c).toObjId]? with
   | none => rfl
@@ -7601,7 +7605,7 @@ theorem bootFromPlatformChecked_ok_tcb_not_idle (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist)
     (oid : SeLe4n.ObjId) (tcb : TCB)
     (hObj : ist.state.objects[oid]? = some (KernelObject.tcb tcb)) :
-    isIdleThreadId ⟨oid.toNat⟩ = false := by
+    isIdleThreadId ⟨oid.word⟩ = false := by
   obtain ⟨hWf, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
   have hPlain : (bootFromPlatform config).state.objects[oid]? = some (KernelObject.tcb tcb) := by
     rcases hShape with ⟨_, rfl⟩ | ⟨entry, _, rfl⟩
@@ -7622,7 +7626,7 @@ theorem bootFromPlatformChecked_ok_tcb_not_idle (config : PlatformConfig)
   · have := idleSlotsReserved_initialObjects config
       (PlatformConfig.wellFormed_idleSlotsReserved config hWf) e hMem
     rw [hId] at this
-    exact this
+    simpa [isIdleObjId, SeLe4n.ThreadId.ofNat, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] using this
   · have hEmpty : (bootInitial config).state.objects[oid]? = none := by
       exact bootInitial_objects_getElem? _ _
     rw [hEmpty] at hBase
@@ -7661,7 +7665,7 @@ theorem bootFromPlatformChecked_ok_threadStateConsistent (config : PlatformConfi
     threadStateConsistent ist.state := by
   intro oid tcb hObj
   obtain ⟨hInactive, hReady⟩ := bootFromPlatformChecked_ok_tcb_inactive config ist h oid tcb hObj
-  obtain ⟨hRun, hQ⟩ := bootFromPlatformChecked_ok_not_running_not_queued config ist h ⟨oid.toNat⟩
+  obtain ⟨hRun, hQ⟩ := bootFromPlatformChecked_ok_not_running_not_queued config ist h ⟨oid.word⟩
   rw [hInactive]
   unfold inferThreadState
   rw [hRun, hQ, bootFromPlatformChecked_ok_tcb_not_idle config ist h oid tcb hObj, hReady]
@@ -7823,9 +7827,9 @@ theorem bootFromPlatformCheckedWithIdleThreads_threadStateConsistent (config : P
           SeLe4n.Kernel.Concurrency.allCores ist oid hFrame] at hObj
         have hStore := hPlain oid tcb hObj
         obtain ⟨hRun₁, hQ₁⟩ :=
-          bootFromPlatformChecked_ok_not_running_not_queued config ist hChecked ⟨oid.toNat⟩
+          bootFromPlatformChecked_ok_not_running_not_queued config ist hChecked ⟨oid.word⟩
         have hRun₂ : threadRunningOnSomeCore
-            (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist).state ⟨oid.toNat⟩
+            (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist).state ⟨oid.word⟩
               = false := by
           unfold threadRunningOnSomeCore runningOnSomeCore
           rw [List.any_eq_false]
@@ -7833,13 +7837,13 @@ theorem bootFromPlatformCheckedWithIdleThreads_threadStateConsistent (config : P
           rw [bootFromPlatformCheckedWithIdleThreads_currentAllNone config _ hIdleBoot c']
           simp
         have hQ₂ : threadQueuedOnSomeCore
-            (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist).state ⟨oid.toNat⟩
+            (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread ist).state ⟨oid.word⟩
               = false := by
           unfold threadQueuedOnSomeCore runnableOnSomeCore
           rw [List.any_eq_false]
           intro c' _
           rw [(bootFromPlatformCheckedWithIdleThreads_runQueueRefined config _ hIdleBoot c').queuedOn]
-          show (⟨oid.toNat⟩ : SeLe4n.ThreadId) ∉
+          show (⟨oid.word⟩ : SeLe4n.ThreadId) ∉
             (SeLe4n.Kernel.Concurrency.allCores.foldl storeIdleThread
               ist).state.scheduler.runQueueOnCore c'
           rw [← SeLe4n.Kernel.RunQueue.mem_toList_iff_mem]
@@ -8351,8 +8355,14 @@ private theorem bootEntryBind_root? {k : Nat} {a : SeLe4n.ASID} (hk : a.poolSlot
       by_cases hi : root.asid.entryIndex = a.entryIndex
       · have hEq : root.asid = a := SeLe4n.ASID.eq_of_slot_entry (hC.2.trans hk.symm) hi
         subst hEq
-        rw [AsidPoolEntries.root?_write_self, asidEntryRoot?_word] at h
-        exact .inr ⟨Option.some.inj h, root, rfl, rfl⟩
+        rw [AsidPoolEntries.root?_write_self, asidEntryRoot?_eq_some_iff] at h
+        have hId : entry.id = r := by
+          obtain ⟨-, e⟩ := h
+          rcases hI : entry.id with ⟨w⟩
+          rcases r with ⟨w'⟩
+          simp only [asidEntryWord, hI] at e
+          rw [e]
+        exact .inr ⟨hId, root, rfl, rfl⟩
       · rw [AsidPoolEntries.root?_write_ne _ _ hi] at h
         exact .inl h
     · exact .inl h
@@ -8809,10 +8819,10 @@ theorem bootFromPlatformChecked_ok_notificationBindingReciprocal (config : Platf
     simp only [notificationBindingCodes]
     have hEntry : o.bindingCodes ≠ (0, 0) → ∃ e ∈ config.initialObjects, e.id = k ∧ e.obj = o :=
       bootFromPlatformChecked_ok_boundObject_of_config config ist h k o hO
-    have hAt : ∀ e' ∈ config.initialObjects, ∀ c : Nat, e'.id.val + 1 = c + 1 →
-        ist.state.objects[(⟨c⟩ : SeLe4n.ObjId)]? = some e'.obj := by
+    have hAt : ∀ e' ∈ config.initialObjects, ∀ c : SeLe4n.ObjId, e'.id.val + 1 = c.val + 1 →
+        ist.state.objects[c]? = some e'.obj := by
       intro e' hMem' c hc
-      have hId : e'.id = ⟨c⟩ := SeLe4n.ObjId.ext (by simp only at hc ⊢; omega)
+      have hId : e'.id = c := SeLe4n.ObjId.ext (by omega)
       rw [← hId]; exact bootFromPlatformChecked_ok_objects_of_mem config ist h e' hMem'
     refine ⟨fun c hc => ?_, fun c hc => ?_⟩
     · obtain ⟨e, hMem, hId, rfl⟩ := hEntry (fun h0 => by rw [h0] at hc; cases hc)

@@ -823,7 +823,7 @@ with no `Option` built: the frame heads a SchedContext that names it back
       match st.getSchedContext? s with
       | some sc =>
         match sc.scReply with
-        | some h => h.val == rid.val
+        | some h => h.word == rid.word
         | none => false
       | none => false
     | _ => false

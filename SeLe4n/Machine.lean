@@ -1173,7 +1173,7 @@ structure MachineState where
       ZA6.31: stored as link words (`ThreadId.linkCode`, seL4's pointer with 0 for none), as `residentCode` is, so
       the switch records an owner as a scalar and builds no `some` cell;
       `MachineState.fpOwner` is the decoded view. -/
-  fpOwnerCode : _root_.Vector Nat numCores :=
+  fpOwnerCode : _root_.Vector UInt64 numCores :=
     _root_.Vector.replicate numCores 0
   /-- **PR #904 review (`v0.36.41`): the thread whose EL0 context each core's
       registers hold** — the thread the core's last context restore resumed, or
@@ -1189,7 +1189,7 @@ structure MachineState where
       resident thread, not to nobody), and a thread resident on one core is not
       resumed on another until the first has saved it
       (`Architecture.residentElsewhere`). -/
-  residentCode : _root_.Vector Nat numCores :=
+  residentCode : _root_.Vector UInt64 numCores :=
     _root_.Vector.replicate numCores 0
   /-- **WS-ZA ZA5.2: the IPC-buffer words this entry read from RAM**, as
       `entryWordCount` sixteen-byte pairs — each a physical address then the
@@ -1698,7 +1698,7 @@ def MachineState.fpOwnedOnCores (ms : MachineState) (tid : ThreadId) : List Core
   | [] => false
   | c :: cs =>
     (match ms.fpOwnerOnCore c with
-     | some t => t.val == tid.val
+     | some t => t.word == tid.word
      | none => false) || ms.fpOwnedOnCores tid cs
 
 theorem MachineState.fpOwnedOnCores_eq_any (ms : MachineState) (tid : ThreadId)
@@ -1783,7 +1783,7 @@ under its id.  Each word is tested in place, so the release builds no `some tid`
 noncomputable def MachineState.releaseThreadOnCore (ms : MachineState) (tid : ThreadId) (c : CoreId) :
     MachineState :=
   let ms1 := match ms.fpOwnerOnCore c with
-    | some t => if t.val == tid.val then ms.setFpOwnerOnCore c none else ms
+    | some t => if t.word == tid.word then ms.setFpOwnerOnCore c none else ms
     | none => ms
   if ThreadId.linkIs (ms1.residentCode.get c) tid then ms1.setResidentOnCore c none else ms1
 
@@ -1792,7 +1792,7 @@ owned and the owner table is rewritten in place. -/
 @[noinline] def MachineState.releaseFpOwnerOnCore (ms : MachineState) (tid : ThreadId)
     (c : CoreId) : MachineState :=
   match ms.fpOwnerOnCore c with
-  | some t => if t.val == tid.val then ms.setFpOwnerOnCore c none else ms
+  | some t => if t.word == tid.word then ms.setFpOwnerOnCore c none else ms
   | none => ms
 
 /-- The residency half of `releaseThreadOnCore`, out of line for the same
@@ -1867,7 +1867,7 @@ theorem MachineState.releaseThreadOnCore_fpOwnerOnCore (ms : MachineState) (tid 
     cases hO : ms.fpOwnerOnCore d with
     | none => simp [hO]
     | some t =>
-      by_cases ht : t.val = tid.val
+      by_cases ht : t.word = tid.word
       · have : t = tid := by cases t; cases tid; simp_all
         subst this; simp
       · have : t ≠ tid := fun e => ht (e ▸ rfl)
@@ -1886,10 +1886,10 @@ theorem MachineState.releaseThreadOnCore_residentOnCore (ms : MachineState) (tid
     (ms.releaseThreadOnCore tid c).residentOnCore d =
       if d = c ∧ ms.residentOnCore d = some tid then none else ms.residentOnCore d := by
   have hF : ∀ m : MachineState, (match m.fpOwnerOnCore c with
-      | some t => if t.val == tid.val then m.setFpOwnerOnCore c none else m
+      | some t => if t.word == tid.word then m.setFpOwnerOnCore c none else m
       | none => m).residentOnCore d = m.residentOnCore d ∧
       (match m.fpOwnerOnCore c with
-      | some t => if t.val == tid.val then m.setFpOwnerOnCore c none else m
+      | some t => if t.word == tid.word then m.setFpOwnerOnCore c none else m
       | none => m).residentCode = m.residentCode := by
     intro m; split
     · split <;> exact ⟨rfl, rfl⟩
@@ -1897,7 +1897,7 @@ theorem MachineState.releaseThreadOnCore_residentOnCore (ms : MachineState) (tid
   unfold MachineState.releaseThreadOnCore
   simp only []
   generalize hM : (match ms.fpOwnerOnCore c with
-      | some t => if t.val == tid.val then ms.setFpOwnerOnCore c none else ms
+      | some t => if t.word == tid.word then ms.setFpOwnerOnCore c none else ms
       | none => ms) = ms1
   obtain ⟨hR1, hC1⟩ := hF ms
   rw [hM] at hR1 hC1

@@ -98,7 +98,7 @@ theorem ipcBufferReadsAgree_storeEndpointEnqueue (st : SystemState) (epId : SeLe
     (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?))
     (fun o => by
       cases o with
-      | endpoint e => simp only [enqueueEndpoint]; split <;> rfl
+      | endpoint e => simp only [enqueueEndpoint]; split <;> split <;> rfl
       | _ => rfl)
   generalize st.modifyObject epId (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode tail?)) = s1
     at a1
@@ -117,7 +117,7 @@ the server's queue links, IPC state and pending reply code, and the reply
 object's stasher record, never a VSpace root, a buffer address or the
 machine. -/
 theorem ipcBufferReadsAgree_storeReceiveBlock (st : SystemState) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (tc rc : Nat) :
+    (tid : SeLe4n.ThreadId) (tc rc : UInt64) :
     ipcBufferReadsAgree (storeReceiveBlock st epId tid tc rc) st := by
   unfold storeReceiveBlock
   rw [storeEndpointEnqueueCode_eq]
@@ -132,7 +132,8 @@ theorem ipcBufferReadsAgree_storeReceiveBlock (st : SystemState) (epId : SeLe4n.
     at a2
   obtain ⟨s3, a3, hEq3⟩ : ∃ s3 : SystemState,
       ipcBufferReadsAgree s3 s2 ∧ storeReplyStasher s2 rc tid = s3 := by
-    rcases rc with _ | k
+    unfold storeReplyStasher
+    split
     · exact ⟨s2, .refl _, rfl⟩
     · exact ⟨_,
         ipcBufferReadsAgree_modifyObject _ _ _ (fun o => by cases o <;> rfl), rfl⟩

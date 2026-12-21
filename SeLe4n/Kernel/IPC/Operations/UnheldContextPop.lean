@@ -46,7 +46,7 @@ def returnUnheldSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
   | some sc =>
     if sc.boundThreadCode != 0 then .error .illegalState
     else
-    if scId.val == 0 then .error .illegalState
+    if scId.word == 0 then .error .illegalState
     else
     if !outerCallerAcceptable st owner owner newOwner? then .error (.invalidArgument 0)
     else
@@ -140,7 +140,7 @@ def unheldReturnCommits (st : SystemState) (scId : SeLe4n.SchedContextId)
     match st.getSchedContext? scId with
     | none => false
     | some sc =>
-      scId.val != 0 && sc.boundThreadCode == 0 &&
+      scId.word != 0 && sc.boundThreadCode == 0 &&
         outerCallerAcceptable st owner owner newOwner? &&
         donationRecipientAcceptable st owner &&
         (lookupTcb st owner).isSome
@@ -197,11 +197,11 @@ theorem returnUnheldSchedContext_ok_storeChain
   | some obj => cases obj with
     | schedContext sc =>
       simp only []
-      cases hB : sc.boundThreadCode with
-      | succ _ => simp only [bne_iff_ne, ne_eq, Nat.add_one_ne_zero, not_false_eq_true, ↓reduceIte]; intro h; cases h
-      | zero =>
-      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-      cases hZ : (scId.val == 0) with
+      by_cases hB' : sc.boundThreadCode ≠ 0
+      · simp only [bne_iff_ne, ne_eq, hB', not_false_eq_true, ↓reduceIte]; intro h; cases h
+      have hB : sc.boundThreadCode = 0 := Decidable.of_not_not hB'
+      simp only [hB, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      cases hZ : (scId.word == 0) with
       | true => simp only [↓reduceIte]; intro h; cases h
       | false =>
       simp only [Bool.false_eq_true, ↓reduceIte]
@@ -249,7 +249,7 @@ theorem returnUnheldSchedContext_ok_storeChain
 it, since the binding it would write reads `0` as none. -/
 theorem returnUnheldSchedContext_ok_scId_ne_zero {st st' : SystemState}
     {scId : SeLe4n.SchedContextId} {owner : SeLe4n.ThreadId} {newOwner? : Option SeLe4n.ThreadId}
-    (h : returnUnheldSchedContext st scId owner newOwner? = .ok st') : scId.val ≠ 0 := by
+    (h : returnUnheldSchedContext st scId owner newOwner? = .ok st') : scId.word ≠ 0 := by
   intro hz
   unfold returnUnheldSchedContext at h
   cases hS : st.getSchedContext? scId with
@@ -278,7 +278,7 @@ theorem returnUnheldSchedContextResolved_ok_of_commits {st : SystemState}
       rw [hSc] at h
       simp only [Bool.and_eq_true, beq_iff_eq] at h
       obtain ⟨⟨⟨⟨hZ, hB⟩, hOut⟩, hRcp⟩, hOw⟩ := h
-      have hZ' : (scId.val == 0) = false := by simpa using hZ
+      have hZ' : (scId.word == 0) = false := by simpa using hZ
       unfold returnUnheldSchedContext
       rw [hSc]
       simp only [hZ', hB, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hOut,
@@ -386,10 +386,10 @@ theorem severUnheldSchedContext_ok_storeChain {st st' : SystemState}
   | some obj => cases obj with
     | schedContext sc =>
       simp only []
-      cases hB : sc.boundThreadCode with
-      | succ _ => simp only [bne_iff_ne, ne_eq, Nat.add_one_ne_zero, not_false_eq_true, ↓reduceIte]; intro h; cases h
-      | zero =>
-      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      by_cases hB' : sc.boundThreadCode ≠ 0
+      · simp only [bne_iff_ne, ne_eq, hB', not_false_eq_true, ↓reduceIte]; intro h; cases h
+      have hB : sc.boundThreadCode = 0 := Decidable.of_not_not hB'
+      simp only [hB, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
       cases hHead : donationHeadOf? st scId sc with
       | error _ => intro h; cases h
       | ok head? =>

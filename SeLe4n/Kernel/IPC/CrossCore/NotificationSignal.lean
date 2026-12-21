@@ -150,7 +150,7 @@ notification's cell: `next` heads the queue. -/
 
 /-- `signalPoppedObject` with the successor given as its code, so the compiled
 wake builds no `some` cell for it. -/
-@[inline] def signalPoppedObjectCode (nextCode : Nat) : KernelObject → KernelObject
+@[inline] def signalPoppedObjectCode (nextCode : UInt64) : KernelObject → KernelObject
   | .notification n => .notification (n.withHeadPoppedCode nextCode)
   | o => o
 
@@ -441,16 +441,15 @@ waiter is blocked with no pending message, its links name the old tail and
 nothing, and the old tail's successor link names it.  Compiled as its own
 function so each update is specialised in rather than carried as a closure. -/
 @[noinline] def storeWaitBlocked (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (tailCode : Nat) : SystemState :=
+    (waiter : SeLe4n.ThreadId) (tailCode : UInt64) : SystemState :=
   let st1 := st.modifyObject notificationId (waitAppendedObject waiter)
   let st2 := st1.updateTcb waiter (fun t => (TCB.setIpcState { t with
     pendingMessage := none } (.blockedOnNotification notificationId)))
   let st3 := st2.updateTcb waiter (fun t => { t with
     ntfnPrevCode := tailCode,
     ntfnNextCode := SeLe4n.ThreadId.linkCode none })
-  match tailCode with
-  | 0 => st3
-  | k@(_ + 1) => st3.updateTcb ⟨k⟩ (fun x => { x with
+  let k := tailCode
+  if k = 0 then st3 else st3.updateTcb ⟨k⟩ (fun x => { x with
       ntfnNextCode := SeLe4n.ThreadId.linkCode (some waiter) })
 
 /-- WS-ZA ZA4.4: **the blocking path writes only its objects' slots.**  The
@@ -460,15 +459,14 @@ each lookup after a write is its lookup before; the old tail is an unreserved
 TCB (the waiter itself, when it is its own old tail), and every store changes only `objects`
 (`storeLeavesIndexAndTypes`). -/
 @[inline] def waitBlocksInPlace (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (tailCode : Nat) : Bool :=
+    (waiter : SeLe4n.ThreadId) (tailCode : UInt64) : Bool :=
   !waiter.isReserved &&
   storeLeavesIndexAndTypes st notificationId .notification &&
   st.objects.findsKey notificationId &&
   storeLeavesIndexAndTypes st waiter.toObjId .tcb &&
   st.objects.findsKey waiter.toObjId &&
-  (match tailCode with
-   | 0 => true
-   | k@(_ + 1) => let t : SeLe4n.ThreadId := ⟨k⟩
+  (if tailCode = 0 then true
+   else let t : SeLe4n.ThreadId := ⟨tailCode⟩
        !t.isReserved &&
        storeLeavesIndexAndTypes st t.toObjId .tcb && (st.getTcb? t).isSome)
 
@@ -668,13 +666,10 @@ theorem notificationWaitOnCore_block_inPlace_eq (notificationId : SeLe4n.ObjId)
   | none => intro _; rfl
   | some t =>
     intro hTail
-    have hT0 : t.val ≠ 0 := fun e => Notification.waitTail_ne_reserved ntfn (by
+    have hT0 : t.word ≠ 0 := fun e => Notification.waitTail_ne_reserved ntfn (by
       rw [hTl]; cases t; simp_all)
     dsimp only [SeLe4n.ThreadId.linkCode] at hTail ⊢
-    obtain ⟨k, hk⟩ : ∃ k, t.val = k + 1 := ⟨t.val - 1, by omega⟩
-    rw [hk] at hTail ⊢
-    have hEta : (⟨k + 1⟩ : SeLe4n.ThreadId) = t := by cases t; simp_all
-    simp only [hEta] at hTail ⊢
+    simp only [hT0, ↓reduceIte] at hTail ⊢
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hTail
     obtain ⟨⟨hResT, hLeaveT⟩, hTcbT⟩ := hTail
     by_cases hTW : t = waiter

@@ -103,9 +103,9 @@ not a divergence detector. -/
 private def threadStateConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
     -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
-        let expected := SeLe4n.Kernel.inferThreadState st ⟨oid.toNat⟩ tcb
+        let expected := SeLe4n.Kernel.inferThreadState st ⟨oid.word⟩ tcb
         (s!"threadState consistent: oid={oid} actual={reprStr tcb.threadState} expected={reprStr expected}",
          tcb.threadState == expected) :: acc
     | none => acc) []
@@ -126,9 +126,9 @@ it is what makes `assertLiveThreadStateInvariants` below meaningful. -/
 def threadInactiveFlagConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
-        let inferred := SeLe4n.Kernel.inferThreadState st ⟨oid.toNat⟩ tcb
+        let inferred := SeLe4n.Kernel.inferThreadState st ⟨oid.word⟩ tcb
         (s!"inactive flag consistent: oid={oid} stored={reprStr tcb.threadState} \
 inferred={reprStr inferred}",
          (tcb.threadState == .Inactive) == (inferred == .Inactive)) :: acc
@@ -151,7 +151,7 @@ to both the proofs and the harness. -/
 def queuePPrevAgreesWithPrevChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
         let ok : Bool :=
           match tcb.queuePPrev with
@@ -228,7 +228,7 @@ content of a failure is which thread kept a link it had no queue for. -/
 def endpointQueueLinksOnlyBlockedChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
         (s!"endpoint queue links only on blocked threads: oid={oid} \
 next={reprStr tcb.queueNext} ipcState={reprStr tcb.ipcState}",
@@ -251,12 +251,12 @@ while the frame below still names it. -/
 def replyNextLinkReciprocalChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
-    match st.getReply? ⟨oid.toNat⟩ with
+    match st.getReply? ⟨oid.word⟩ with
     | some r =>
         match r.next with
         | some (.frame above) =>
             (s!"reply next link reciprocal: oid={oid} above={above.toObjId}",
-              (st.getReply? above).any (fun a => a.prev == some ⟨oid.toNat⟩)) :: acc
+              (st.getReply? above).any (fun a => a.prev == some ⟨oid.word⟩)) :: acc
         | _ => acc
     | none => acc) []
 
@@ -276,7 +276,7 @@ def releaseNoRefillStrandedChecks (objectIds : List SeLe4n.ObjId) (st : SystemSt
     List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
     let s := SeLe4n.SchedContextId.ofObjId oid
-    if s.val == 0 then acc else
+    if s.word == 0 then acc else
     match (st.getSchedContext? s).bind st.heldReleaseKey? with
     | some t =>
         (s!"held context with a pending refill is queued: oid={oid} at={t}",
@@ -586,7 +586,7 @@ A blocked sender dispatched prematurely could cause message duplication or order
 private def blockedOnSendNotRunnableChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
     -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
         match tcb.ipcState with
         | .blockedOnSend _ =>
@@ -603,7 +603,7 @@ A blocked receiver dispatched prematurely could observe partial state. -/
 private def blockedOnReceiveNotRunnableChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
     -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
         match tcb.ipcState with
         | .blockedOnReceive _ =>
@@ -627,7 +627,7 @@ registers and IPC buffer, and the receive that takes it reads it there
 (`blockedSenderMessage`), as seL4 does. -/
 private def blockedThreadPendingMessageChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
         match tcb.ipcState with
         | .blockedOnReceive _ =>
@@ -976,7 +976,7 @@ by a TCB binding exists in the store. -/
 private def checkSchedContextStoreConsistent (st : SystemState) : Bool :=
   st.objectIds.all fun oid =>
     -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
       match tcb.schedContextBinding.scId? with
       | some scId => (st.getSchedContext? scId).isSome
@@ -988,7 +988,7 @@ any given SchedContext. Uses a simple O(n²) pairwise check. -/
 private def checkSchedContextNotDualBound (st : SystemState) : Bool :=
   -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
   let bindings := st.objectIds.filterMap fun oid =>
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
       match tcb.schedContextBinding.scId? with
       | some scId => some (oid, scId)
@@ -1019,7 +1019,7 @@ private def checkBlockingAcyclic (st : SystemState) : Bool :=
   let fuel := st.objects.size
   st.objectIds.all fun oid =>
     -- AK7-F.reader.hygiene: AL2-A typed helper adoption.
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? ⟨oid.word⟩ with
     | some tcb =>
       match tcb.schedContextBinding with
       | .donated _ owner =>
@@ -1031,7 +1031,7 @@ private def checkBlockingAcyclic (st : SystemState) : Bool :=
           | steps + 1 =>
             if current ∈ visited then false  -- cycle detected
             else
-              match st.getTcb? ⟨current.toNat⟩ with
+              match st.getTcb? ⟨current.word⟩ with
               | some tcb2 =>
                 match tcb2.schedContextBinding with
                 | .donated _ owner2 => walk owner2.toObjId (current :: visited) steps

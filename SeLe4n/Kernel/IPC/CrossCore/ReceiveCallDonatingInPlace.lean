@@ -53,7 +53,7 @@ priority walk, then the caller's inline words, read from its saved registers
 form: the compiled take runs `performReceiveCallLending`, one body for both values of its
 `donating` flag. -/
 noncomputable def performReceiveCallDonatingDelivered (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome : CoreId) (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) :
@@ -132,31 +132,29 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   unfold callDonationReady at hDR
   rw [Bool.and_eq_true, beq_iff_eq] at hDR
   obtain ⟨hRB, hDR⟩ := hDR
-  obtain ⟨k, hk⟩ : ∃ k, sTcb.scBindingScCode = k + 1 := by
-    cases h : sTcb.scBindingScCode with
-    | zero => rw [h] at hDR; cases hDR
-    | succ k => exact ⟨k, rfl⟩
+  obtain ⟨k, hk, hk0⟩ : ∃ k, sTcb.scBindingScCode = k ∧ ¬k = 0 :=
+    ⟨_, rfl, fun h => by simp only [h, ↓reduceIte, Bool.false_eq_true] at hDR⟩
   rw [hk] at hDR
-  simp only [Bool.and_eq_true] at hDR
+  simp only [hk0, ↓reduceIte, Bool.and_eq_true] at hDR
   obtain ⟨⟨hLsc, hFsc⟩, hScM⟩ := hDR
-  obtain ⟨sc, hSc⟩ : ∃ sc, st.getSchedContext? ⟨k + 1⟩ = some sc := by
-    cases h : st.getSchedContext? ⟨k + 1⟩ with
+  obtain ⟨sc, hSc⟩ : ∃ sc, st.getSchedContext? ⟨k⟩ = some sc := by
+    cases h : st.getSchedContext? ⟨k⟩ with
     | none => rw [h] at hScM; cases hScM
     | some sc => exact ⟨sc, rfl⟩
   rw [hSc] at hScM
   simp only [Bool.and_eq_true] at hScM
   obtain ⟨hBT, hOldM⟩ := hScM
-  have hScId : (⟨sTcb.scBindingScCode⟩ : SeLe4n.SchedContextId) = ⟨k + 1⟩ := by rw [hk]
+  have hScId : (⟨sTcb.scBindingScCode⟩ : SeLe4n.SchedContextId) = ⟨k⟩ := by rw [hk]
   rw [hScId]
   generalize hT' : receiveCallTakeState st endpointId s sTcb receiver rid = T at *
   have hR' := hF4 rp hRp0
   have hRpO : st.objects[rid.toObjId]? = some (.reply rp) :=
     (SystemState.getReply?_eq_some_iff _ _ _).mp hRp0
-  have hScO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext sc) :=
+  have hScO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext sc) :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
-  have hScR : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ rid.toObjId := fun h => by
+  have hScR : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ rid.toObjId := fun h => by
     rw [h, hRpO] at hScO; cases hScO
-  have hSc' : T.getSchedContext? ⟨k + 1⟩ = some sc :=
+  have hSc' : T.getSchedContext? ⟨k⟩ = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
       (hF3 _ _ (fun _ h => by cases h) (fun _ h => by cases h) hScR hScO)
   have hB : sc.boundThread = some s :=
@@ -190,10 +188,10 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
           ((SystemState.getReply?_eq_some_iff _ _ _).mp hoR))⟩,
       hF2 hOL, (hF1 _).trans hOF⟩
   obtain ⟨rt', hTr', hbr'⟩ := Option.map_eq_some_iff.mp (hBr.trans (by rw [hRTo]; rfl))
-  have hDon := donateSchedContext_eq_inPlace T s receiver ⟨k + 1⟩ sc ct' rt' rid _ hSc' hB hC' hro'
+  have hDon := donateSchedContext_eq_inPlace T s receiver ⟨k⟩ sc ct' rt' rid _ hSc' hB hC' hro'
     hR' hRpPrev hRpNext hCaller hNe hOld hTr' hRRes (hF2 hLsc) ((hF1 _).trans hFsc) (hF2 hLQ)
     ((hF1 _).trans hFQ) (hF2 hLH) ((hF1 _).trans hFH) (hF2 hLR)
-  have hDonId : callDonationSchedContext? T s receiver = some ⟨k + 1⟩ := by
+  have hDonId : callDonationSchedContext? T s receiver = some ⟨k⟩ := by
     rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
     simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRTo, hTs,
       Option.map_some]
@@ -201,7 +199,8 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
       rt.scBindingOwnerCode)) (some (SchedContextBinding.ofCodes sTcb.scBindingScCode
       sTcb.scBindingOwnerCode)) = _
     rw [hRB, hk]
-    cases sTcb.scBindingOwnerCode <;> rfl
+    by_cases ho : sTcb.scBindingOwnerCode = 0 <;>
+      simp [SchedContextBinding.ofCodes, donationOfBindings, ho, hk0, SchedContextBinding.scId?]
   obtain ⟨x, hx, hxI⟩ := Option.map_eq_some_iff.mp hIpc
   have hCall : rendezvousDequeuedCall T s = true := by
     unfold rendezvousDequeuedCall
@@ -213,7 +212,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   have hsv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hsv
   have hrv' := SeLe4n.ThreadId.toValid?_some_val_eq _ _ hrv
   have hDonE : applyRendezvousCallDonation T receiver s =
-      .ok (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k + 1⟩) ⟨k + 1⟩
+      .ok (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k⟩) ⟨k⟩
         (determineTargetCore st s) (determineTargetCore st receiver)) := by
     unfold applyRendezvousCallDonation
     simp only [hsv, hrv]
@@ -238,8 +237,8 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   · unfold applyReceiveRendezvousHandoff
     rw [applyReceiveRendezvousDonation_of_call _ _ _ hCall, hDonE]
     simp only [hCall, ↓reduceIte]
-  · obtain ⟨x1, hx1, e1⟩ := donateSchedContextInPlace_ipcStateCarried T s receiver ⟨k + 1⟩ s x hx
-    have hx2 : (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k + 1⟩) ⟨k + 1⟩
+  · obtain ⟨x1, hx1, e1⟩ := donateSchedContextInPlace_ipcStateCarried T s receiver ⟨k⟩ s x hx
+    have hx2 : (migrateSchedContextReplenishment (donateSchedContextInPlace T s receiver ⟨k⟩) ⟨k⟩
         (determineTargetCore st s) (determineTargetCore st receiver)).getTcb? s = some x1 :=
       (migrateSchedContextReplenishment_getTcb? _ _ _ _ _).trans hx1
     obtain ⟨x', hx', hxI'⟩ := propagatePipChainCrossCore_ipcStateCarried _ receiver core s x1
@@ -455,7 +454,7 @@ receiver in place between the caller's link and the receiver's priority walk
 form: the compiled take runs `performReceiveCallLendingLong`, one body for both values of its
 `donating` flag. -/
 noncomputable def performReceiveCallDonatingDeliveredLong (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) :
@@ -573,7 +572,7 @@ in place between the caller's link and the receiver's priority walk. The proofs'
 form: the compiled take runs `performFaultReceiveLending`, one body for both values of its
 `donating` flag. -/
 noncomputable def performFaultReceiveDonatingDelivered (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
     (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
@@ -688,7 +687,7 @@ compiled kernel carries each body once. -/
 delivered, lending or not**: `performReceiveCallDelivered` where `donating` is
 false, `performReceiveCallDonatingDelivered` where it is true. -/
 @[noinline] def performReceiveCallLending (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome : CoreId) (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (donating : Bool)
@@ -705,7 +704,7 @@ false, `performReceiveCallDonatingDelivered` where it is true. -/
 
 /-- The non-lending value of the linked take is `performReceiveCallDelivered`. -/
 theorem performReceiveCallLending_false (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
@@ -720,7 +719,7 @@ theorem performReceiveCallLending_false (st : SystemState) (endpointId : SeLe4n.
 /-- The lending value of the linked take is
 `performReceiveCallDonatingDelivered`. -/
 theorem performReceiveCallLending_true (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
@@ -736,7 +735,7 @@ theorem performReceiveCallLending_true (st : SystemState) (endpointId : SeLe4n.O
 not**: `performReceiveCallDeliveredLong` where `donating` is false,
 `performReceiveCallDonatingDeliveredLong` where it is true. -/
 @[noinline] def performReceiveCallLendingLong (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (donating : Bool)
@@ -750,7 +749,7 @@ not**: `performReceiveCallDeliveredLong` where `donating` is false,
 /-- The non-lending value of the linked long take is
 `performReceiveCallDeliveredLong`. -/
 theorem performReceiveCallLendingLong_false (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
@@ -765,7 +764,7 @@ theorem performReceiveCallLendingLong_false (st : SystemState) (endpointId : SeL
 /-- The lending value of the linked long take is
 `performReceiveCallDonatingDeliveredLong`. -/
 theorem performReceiveCallLendingLong_true (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
     {rr dn : Bool} {holder rs : SeLe4n.ThreadId} :
@@ -781,7 +780,7 @@ theorem performReceiveCallLendingLong_true (st : SystemState) (endpointId : SeLe
 `performFaultReceiveDelivered` where `donating` is false,
 `performFaultReceiveDonatingDelivered` where it is true. -/
 @[noinline] def performFaultReceiveLending (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : CoreId) (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat)
     (flag : Bool) (w0 w1 : UInt64) (lk : UInt64)
@@ -795,7 +794,7 @@ theorem performReceiveCallLendingLong_true (st : SystemState) (endpointId : SeLe
 
 /-- The non-lending value of the fault take is `performFaultReceiveDelivered`. -/
 theorem performFaultReceiveLending_false (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool) (w0 w1 lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
@@ -811,7 +810,7 @@ theorem performFaultReceiveLending_false (st : SystemState) (endpointId : SeLe4n
 /-- The lending value of the fault take is
 `performFaultReceiveDonatingDelivered`. -/
 theorem performFaultReceiveLending_true (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (s : SeLe4n.ThreadId) (nextCode : Nat) (receiver : SeLe4n.ThreadId)
+    (s : SeLe4n.ThreadId) (nextCode : UInt64) (receiver : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (donorHome doneeHome core : CoreId)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (k : Nat) (flag : Bool) (w0 w1 lk : UInt64)
     (ip sp lr spsr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)

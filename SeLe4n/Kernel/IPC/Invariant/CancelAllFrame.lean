@@ -98,7 +98,7 @@ theorem cancelNotificationQueue_closed (P : SystemState → Prop) (notificationI
 theorem unbindMaybeNotification_closed (P : SystemState → Prop) (notificationId : SeLe4n.ObjId)
     (hStep : ∀ (s : SystemState) (n : Notification) (t : SeLe4n.ThreadId), P s →
       s.getNotification? notificationId = some n → n.boundTCB = some t →
-      boundNotificationCodeOf s t = notificationId.val →
+      boundNotificationCodeOf s t = notificationId.word →
       unbindNotificationInPlace s t = true →
       P (storeUnbindNotification s t notificationId))
     (st : SystemState) (h : P st) : P (unbindMaybeNotification notificationId st) := by
@@ -139,7 +139,7 @@ scheduler where the state places it (`descheduleAtPlacement`) and is marked
 `.Inactive`, its message dropped (`finalisedSuspendMark`). -/
 def FinaliseSuspendStep (P : SystemState → Prop) : Prop :=
   ∀ (s : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB), P s → s.getTcb? t = some tcb →
-    tcb.ipcStateCode = 0 → tcb.ipcObjectCode = 0 →
+    tcb.ipcStateCode = 0 →
     (tcb.threadState ≠ .Inactive ∨ tcb.pendingMessage.isSome = true) →
     isIdleThreadId t = false →
     P ((descheduleAtPlacement s t).updateTcb t finalisedSuspendMark)
@@ -154,7 +154,7 @@ def FinaliseUnbindStep (P : SystemState → Prop) : Prop :=
   ∀ (notificationId : SeLe4n.ObjId) (s : SystemState) (n : Notification)
     (t : SeLe4n.ThreadId), P s →
     s.getNotification? notificationId = some n → n.boundTCB = some t →
-    boundNotificationCodeOf s t = notificationId.val →
+    boundNotificationCodeOf s t = notificationId.word →
     unbindNotificationInPlace s t = true →
     P (storeUnbindNotification s t notificationId)
 
@@ -163,7 +163,7 @@ ready holder, no core's idle thread, taken off the scheduler where the state
 places it. -/
 def FinaliseScDescheduleStep (P : SystemState → Prop) : Prop :=
   ∀ (s : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB), P s → s.getTcb? t = some tcb →
-    tcb.ipcStateCode = 0 → tcb.ipcObjectCode = 0 → isIdleThreadId t = false →
+    tcb.ipcStateCode = 0 → isIdleThreadId t = false →
     P (descheduleAtPlacement s t)
 
 /-- **The release step a scheduling context's finalisation takes**: the thread
@@ -173,8 +173,8 @@ context's own. -/
 def FinaliseScReleaseStep (P : SystemState → Prop) : Prop :=
   ∀ (s s' : SystemState) (t : SeLe4n.ThreadId) (tcb : TCB) (sc : SchedContext)
     (x : SeLe4n.ObjId), P s →
-    s.getTcb? t = some tcb → SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.val⟩ = true →
-    s.getSchedContext? ⟨x.val⟩ = some sc → SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true →
+    s.getTcb? t = some tcb → SeLe4n.SchedContextId.linkIs tcb.scBindingScCode ⟨x.word⟩ = true →
+    s.getSchedContext? ⟨x.word⟩ = some sc → SeLe4n.ThreadId.linkIs sc.boundThreadCode t = true →
     cancelBoundDonationOnCore s t { tcb with scBindingOwnerCode := 0 }
       = .ok s' → P s'
 
@@ -186,12 +186,12 @@ finalisation was admitted and `P` held), so the context is bound to no thread
 def FinaliseUnstackStep (P : SystemState → Prop) : Prop :=
   ∀ (s s1 : SystemState) (x : SeLe4n.ObjId) (sc : SchedContext) (rid : SeLe4n.ReplyId)
     (r : Reply), P s →
-    s.getSchedContext? ⟨x.val⟩ = some sc → sc.scReply = some rid → s.getReply? rid = some r →
-    r.next = some (.head ⟨x.val⟩) →
+    s.getSchedContext? ⟨x.word⟩ = some sc → sc.scReply = some rid → s.getReply? rid = some r →
+    r.next = some (.head ⟨x.word⟩) →
     storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1) →
     ∀ s₀ : SystemState, P s₀ → schedContextFinaliseAdmitted s₀ x = true →
       s = finaliseSchedContextUnbind (finaliseSchedContextDeschedule s₀ x) x →
-    P (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none })
+    P (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none })
 
 /-- **The cancel step a reply's finalisation takes**: the reply's waiting caller,
 admitted by `replyCallerFinalisable`, cancelled with the reservation it lent
@@ -219,7 +219,7 @@ def FinaliseCutStep (P : SystemState → Prop) : Prop :=
 holding the reply stashed, its stash cleared in its slot. -/
 def FinaliseUnstashStep (P : SystemState → Prop) : Prop :=
   ∀ (s s1 : SystemState) (x : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (t : TCB), P s →
-    s.getTcb? tid = some t → SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.val⟩ = true →
+    s.getTcb? tid = some t → SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨x.word⟩ = true →
     s1 = s.updateTcb tid TCB.stashCleared → P s1
 
 /-- **The orphan step a thread's finalisation takes for each caller waiting on
@@ -256,7 +256,7 @@ def FinaliseNotificationLinkStep (P : SystemState → Prop) : Prop :=
 
 /-- A held context's completion keeps what the completion keeps. -/
 theorem FinaliseYieldStep.completeHeldYield {P : SystemState → Prop} (h : FinaliseYieldStep P)
-    (s : SystemState) (held : Nat) (hs : P s) : P (completeHeldYield s held) := by
+    (s : SystemState) (held : UInt64) (hs : P s) : P (completeHeldYield s held) := by
   unfold SeLe4n.Kernel.completeHeldYield
   split
   · exact hs
@@ -282,17 +282,14 @@ theorem replyCallerFinalisable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : 
     {c : SeLe4n.ThreadId} {t : TCB} (h : replyCallerFinalisable st x r c t = true) :
     replyHeadPopCommits st x r c = true ∧ ¬ c.isReserved ∧ isIdleThreadId c = false ∧
       t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
-      (∃ ep rt, t.ipcState = .blockedOnReply ep rt) ∧ t.replyObject = some ⟨x.val⟩ ∧
+      (∃ ep rt, t.ipcState = .blockedOnReply ep rt) ∧ t.replyObject = some ⟨x.word⟩ ∧
       t.queueNext = none ∧ t.queuePrev = none ∧ t.timeoutBudget = none := by
   simp only [replyCallerFinalisable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
     beq_iff_eq, Option.isNone_iff_eq_none] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩, hBud⟩ := h
   have hIpc : ∃ ep rt, t.ipcState = .blockedOnReply ep rt := by
-    obtain ⟨k, hk⟩ : ∃ k, t.ipcStateCode = k + 4 := ⟨t.ipcStateCode - 4, by omega⟩
-    unfold TCB.ipcState ThreadIpcState.ofCodes
-    rw [hk]
-    exact ⟨_, _, rfl⟩
-  have hRO' : t.replyObject = some ⟨x.val⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
+    unfold TCB.ipcState; exact ThreadIpcState.ofCodes_of_five_le hSt
+  have hRO' : t.replyObject = some ⟨x.word⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
   · simp [TCB.queueNext, hQN]
   · simp [TCB.queuePrev, hQP]
@@ -304,17 +301,14 @@ theorem replyCallerCuttable_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Rep
     {c : SeLe4n.ThreadId} {t : TCB} (h : replyCallerCuttable st x r c t = true) :
     replyHeadNamedBack st x r = true ∧ ¬ c.isReserved ∧ isIdleThreadId c = false ∧
       t.runCoreCode = SeLe4n.Kernel.Concurrency.numCores ∧
-      (∃ ep rt, t.ipcState = .blockedOnReply ep rt) ∧ t.replyObject = some ⟨x.val⟩ ∧
+      (∃ ep rt, t.ipcState = .blockedOnReply ep rt) ∧ t.replyObject = some ⟨x.word⟩ ∧
       t.queueNext = none ∧ t.queuePrev = none ∧ t.timeoutBudget = none := by
   simp only [replyCallerCuttable, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
     beq_iff_eq, Option.isNone_iff_eq_none] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hHd, hRes⟩, hId⟩, hRun⟩, hSt⟩, hRO⟩, hQN⟩, hQP⟩, hBud⟩ := h
   have hIpc : ∃ ep rt, t.ipcState = .blockedOnReply ep rt := by
-    obtain ⟨k, hk⟩ : ∃ k, t.ipcStateCode = k + 4 := ⟨t.ipcStateCode - 4, by omega⟩
-    unfold TCB.ipcState ThreadIpcState.ofCodes
-    rw [hk]
-    exact ⟨_, _, rfl⟩
-  have hRO' : t.replyObject = some ⟨x.val⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
+    unfold TCB.ipcState; exact ThreadIpcState.ofCodes_of_five_le hSt
+  have hRO' : t.replyObject = some ⟨x.word⟩ := (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
   refine ⟨hHd, by simpa using hRes, hId, hRun, hIpc, hRO', ?_, ?_, hBud⟩
   · simp [TCB.queueNext, hQN]
   · simp [TCB.queuePrev, hQP]
@@ -339,7 +333,7 @@ theorem replyCallerCuttable_iff {st : SystemState} {x : SeLe4n.ObjId} {r : Reply
 that names it back, and is the caller's reply. -/
 theorem replyUnheldPopAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} {t : TCB} (h : replyUnheldPopAdmitted st x r c t = true) :
-    ∃ s : SeLe4n.SchedContextId, r.next = some (.head s) ∧ t.replyObject = some ⟨x.val⟩ := by
+    ∃ s : SeLe4n.SchedContextId, r.next = some (.head s) ∧ t.replyObject = some ⟨x.word⟩ := by
   unfold replyUnheldPopAdmitted at h
   split at h
   · rename_i s hN
@@ -355,7 +349,7 @@ theorem replyHeadPopCommits_head {st : SystemState} {x : SeLe4n.ObjId} {r : Repl
     {c : SeLe4n.ThreadId} {s : SeLe4n.SchedContextId} (hN : r.next = some (.head s))
     (h : replyHeadPopCommits st x r c = true) :
     ∃ (sc : SchedContext) (hd : SeLe4n.ThreadId) (ht : TCB),
-      st.getSchedContext? s = some sc ∧ sc.scReply = some ⟨x.val⟩ ∧ sc.boundThread = some hd ∧
+      st.getSchedContext? s = some sc ∧ sc.scReply = some ⟨x.word⟩ ∧ sc.boundThread = some hd ∧
       st.getTcb? hd = some ht ∧ ht.schedContextBinding = .donated s c ∧
       heldPopCommits st hd s c = true := by
   unfold replyHeadPopCommits at h
@@ -366,39 +360,32 @@ theorem replyHeadPopCommits_head {st : SystemState} {x : SeLe4n.ObjId} {r : Repl
   | some sc =>
     rw [hSc] at h
     simp only at h
-    cases hB : sc.boundThreadCode with
-    | zero => rw [hB] at h; cases h
-    | succ k =>
-      rw [hB] at h
-      simp only [Bool.and_eq_true] at h
+    by_cases hB : sc.boundThreadCode = 0
+    · simp only [hB, ↓reduceIte] at h; cases h
+    · simp only [hB, ↓reduceIte, Bool.and_eq_true] at h
       obtain ⟨⟨hR, hT⟩, hC⟩ := h
       cases hRp : sc.scReply with
       | none => rw [hRp] at hR; cases hR
       | some rid =>
         rw [hRp] at hR
-        cases hTk : st.getTcb? ⟨k + 1⟩ with
+        cases hTk : st.getTcb? ⟨sc.boundThreadCode⟩ with
         | none => rw [hTk] at hT; cases hT
         | some ht =>
           rw [hTk] at hT
           simp only [Bool.and_eq_true, beq_iff_eq] at hT hR
           obtain ⟨hS, hO⟩ := hT
-          refine ⟨sc, ⟨k + 1⟩, ht, rfl, ?_, ?_, hTk, ?_, hC⟩
+          refine ⟨sc, ⟨sc.boundThreadCode⟩, ht, rfl, ?_, ?_, hTk, ?_, hC⟩
           · obtain ⟨rv⟩ := rid
             simp only at hR
             subst hR; exact hRp
           · show SeLe4n.ThreadId.ofLinkCode sc.boundThreadCode = _
-            rw [hB]; simp [SeLe4n.ThreadId.ofLinkCode]
+            simp [SeLe4n.ThreadId.ofLinkCode, hB]
           · obtain ⟨hSv, hS0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hS
             unfold TCB.schedContextBinding SchedContextBinding.ofCodes
             simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hO
             obtain ⟨hNz, hEq⟩ := hO
-            rw [hEq] at hNz
-            obtain ⟨m, hm⟩ := Nat.exists_eq_add_one_of_ne_zero hS0
-            obtain ⟨v⟩ := s
-            simp only at hSv
-            rw [hm] at hSv; subst hSv
-            rw [hm, hEq]
-            simp only [hNz, ↓reduceIte]
+            rw [hSv] at hS0; rw [hEq] at hNz
+            simp only [hEq, hSv, hS0, hNz, ↓reduceIte]
 
 /-- **What a finalised reply's cancel hands back**: nothing, for a reply heading
 no stack; for a head reply, the context it heads, from the thread holding it on
@@ -412,26 +399,26 @@ theorem replyCallerFinalisable_cases {st : SystemState} {x : SeLe4n.ObjId} {r : 
       Lifecycle.Suspend.cancelledCallerDonation? st c t = none) ∨
     ∃ (s : SeLe4n.SchedContextId) (sc : SchedContext) (hd : SeLe4n.ThreadId) (ht : TCB),
       r.next = some (.head s) ∧ st.getSchedContext? s = some sc ∧
-      sc.scReply = some ⟨x.val⟩ ∧ sc.boundThread = some hd ∧
+      sc.scReply = some ⟨x.word⟩ ∧ sc.boundThread = some hd ∧
       st.getTcb? hd = some ht ∧ ht.schedContextBinding = .donated s c ∧
       heldPopCommits st hd s c = true ∧
       (SeLe4n.ThreadId.linkIs r.callerCode c = true →
         Lifecycle.Suspend.cancelledCallerDonation? st c t = some (s, hd)) := by
   obtain ⟨hHd, -, -, -, ⟨ep, rt, hB⟩, hRO, -, -, -⟩ := replyCallerFinalisable_parts h
-  have hGR : st.getReply? ⟨x.val⟩ = some r := by
+  have hGR : st.getReply? ⟨x.word⟩ = some r := by
     unfold SystemState.getReply?
-    rw [show (⟨x.val⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
+    rw [show (⟨x.word⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
       hX]
-  have hNoHead : replyFrameHeadContext? st ⟨x.val⟩ = none →
+  have hNoHead : replyFrameHeadContext? st ⟨x.word⟩ = none →
       Lifecycle.Suspend.cancelledCallerDonation? st c t = none := by
     intro hNH
     unfold Lifecycle.Suspend.cancelledCallerDonation?
     rw [hB]
     simp only [hRO, replyFrameHeadHolder?_of_no_head _ _ hNH, ite_self]
   have hDon : SeLe4n.ThreadId.linkIs r.callerCode c = true → Lifecycle.Suspend.cancelledCallerDonation? st c t =
-      replyFrameHeadHolder? st ⟨x.val⟩ := by
+      replyFrameHeadHolder? st ⟨x.word⟩ := by
     intro hCc
-    have hRec : Lifecycle.Suspend.replyRecordsCaller st ⟨x.val⟩ c = true := by
+    have hRec : Lifecycle.Suspend.replyRecordsCaller st ⟨x.word⟩ c = true := by
       unfold Lifecycle.Suspend.replyRecordsCaller; rw [hGR]; simp [hCc]
     unfold Lifecycle.Suspend.cancelledCallerDonation?
     rw [hB]
@@ -521,7 +508,7 @@ theorem replyStackOuterCaller_ne_headCaller {st : SystemState} {x : SeLe4n.ObjId
     {c : SeLe4n.ThreadId} {t : TCB} {s s' : SeLe4n.SchedContextId} {outer : SeLe4n.ThreadId}
     (hLink : replyCallerLinkageReciprocal st)
     (hX : st.getObject? x = some (.reply r)) (hN : r.next = some (.head s))
-    (hT : st.getTcb? c = some t) (hRO : t.replyObject = some ⟨x.val⟩)
+    (hT : st.getTcb? c = some t) (hRO : t.replyObject = some ⟨x.word⟩)
     (hRes : replyStackOuterCaller? st s' = .ok (some outer)) :
     outer ≠ c := by
   intro e
@@ -533,9 +520,9 @@ theorem replyStackOuterCaller_ne_headCaller {st : SystemState} {x : SeLe4n.ObjId
   have eT : t = tcbO := KernelObject.tcb.inj (Option.some.inj hTO)
   subst eT
   rw [hRO] at hROO
-  have eB : (⟨x.val⟩ : SeLe4n.ReplyId) = below := Option.some.inj hROO
+  have eB : (⟨x.word⟩ : SeLe4n.ReplyId) = below := Option.some.inj hROO
   subst eB
-  rw [show (⟨x.val⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
+  rw [show (⟨x.word⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
     hX] at hBo
   have eR : r = b := KernelObject.reply.inj (Option.some.inj hBo)
   subst eR
@@ -645,7 +632,7 @@ theorem finaliseSchedContextUnbind_closed (P : SystemState → Prop) (hRel : Fin
             refine hRel st s' _ t sc x h hT hS ?_ ?_ hOk
             · have hO : st.objects[x]? = some (.schedContext sc) := by rw [← hX]; simp
               unfold SystemState.getSchedContext?
-              rw [show (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x from rfl, hO]
+              rw [show (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x from rfl, hO]
             · simp only [beq_iff_eq] at hB0
               simp [SeLe4n.ThreadId.linkIs, hB0]
           · exact h
@@ -694,8 +681,8 @@ theorem finaliseSchedContextDeschedule_closed (P : SystemState → Prop)
         simp only [Bool.and_eq_true, Bool.not_eq_true'] at hA
         split
         · rename_i hG
-          simp only [Bool.and_eq_true, beq_iff_eq] at hG
-          exact hDes st _ t h hT hG.1 hG.2 hA.2.1.2
+          simp only [beq_iff_eq] at hG
+          exact hDes st _ t h hT hG hA.2.1.2
         · exact h
       · exact h
   · exact h
@@ -718,7 +705,7 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
     (hInv : st.objects.invExt) (hA : schedContextFinaliseAdmitted st x = true)
     {sc : SchedContext}
     (hSc : (finaliseSchedContextUnbind (finaliseSchedContextDeschedule st x) x).getSchedContext?
-      ⟨x.val⟩ = some sc) :
+      ⟨x.word⟩ = some sc) :
     sc.boundThreadCode = 0 := by
   have hD := finaliseSchedContextDeschedule_objectsAgreeOffRunLinks st x
   have hInv1 : (finaliseSchedContextDeschedule st x).objects.invExt :=
@@ -731,9 +718,9 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
        else
         match st.getTcb? ⟨sc0.boundThreadCode⟩ with
         | some t =>
-          SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.val⟩ &&
+          SeLe4n.SchedContextId.linkIs t.scBindingScCode ⟨x.word⟩ &&
             !isIdleThreadId ⟨sc0.boundThreadCode⟩ &&
-          ((t.ipcStateCode == 0 && t.ipcObjectCode == 0) ||
+          ((t.ipcStateCode == 0) ||
             (t.runCoreCode == SeLe4n.Kernel.Concurrency.numCores && !threadCurrentOnSomeCore st ⟨sc0.boundThreadCode⟩))
         | none => false) = true := by
     split at hA
@@ -748,7 +735,7 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
   by_cases hb : sc0.boundThreadCode = 0
   · rw [if_pos (by rw [hb]; rfl)] at hSc
     rw [SystemState.getSchedContext?_eq_some_iff] at hSc
-    rw [show (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x from rfl, hO1] at hSc
+    rw [show (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x from rfl, hO1] at hSc
     cases hSc; exact hb
   rw [if_neg (by simpa using hb)] at hSc
   rw [if_neg (by simpa using hb)] at hB
@@ -767,7 +754,7 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
   | some t' =>
   rw [hT1'] at hT1
   simp only [Option.map_some, Option.some.injEq] at hT1
-  have hS' : SeLe4n.SchedContextId.linkIs t'.scBindingScCode ⟨x.val⟩ = true := by
+  have hS' : SeLe4n.SchedContextId.linkIs t'.scBindingScCode ⟨x.word⟩ = true := by
     have e : t'.scBindingScCode = t.scBindingScCode :=
       TCB.proj_eq_of_withoutRunLinks_eq (·.scBindingScCode) hT1
     rw [e]; exact hS
@@ -783,19 +770,19 @@ theorem finaliseSchedContextUnbind_released {st : SystemState} {x : SeLe4n.ObjId
   -- The purge writes the context's release fields alone, which neither read
   -- below is about.
   obtain ⟨sc₁, hSc₁, hE⟩ := hObj.getSchedContext?_some' hSc
-  rw [SystemState.getSchedContext?_eq_some_iff, show (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x
+  rw [SystemState.getSchedContext?_eq_some_iff, show (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x
     from rfl] at hSc₁
   have hNe : tid.toObjId ≠ x := by
     intro e
     have := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT1'
     rw [e, hO1] at this; cases this
-  have hG : s1.getSchedContext? ⟨x.val⟩ = some sc0 := by
+  have hG : s1.getSchedContext? ⟨x.word⟩ = some sc0 := by
     rw [SystemState.getSchedContext?_eq_some_iff]; exact hO1
   rw [SystemState.updateTcb_objects_ne _ _ _ _ hNe
     (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv1),
     SystemState.updateSchedContext_eq_of_some hG] at hSc₁
   dsimp only at hSc₁
-  rw [show (⟨x.val⟩ : SeLe4n.SchedContextId).toObjId = x from rfl,
+  rw [show (⟨x.word⟩ : SeLe4n.SchedContextId).toObjId = x from rfl,
     ObjectStore.getElem?_insert_self _ _ _ hInv1] at hSc₁
   cases hSc₁
   exact SchedContext.proj_eq_of_withoutRelease_eq (·.boundThreadCode) hE
@@ -827,8 +814,8 @@ theorem finaliseThreadSuspend_closed (P : SystemState → Prop) (hSuspend : Fina
     · rename_i hG
       simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, bne_iff_ne, ne_eq,
         Bool.not_eq_true'] at hG
-      obtain ⟨⟨⟨hS, hO⟩, hI⟩, hId⟩ := hG
-      exact hSuspend s tid t h hT hS hO hI hId
+      obtain ⟨⟨hS, hI⟩, hId⟩ := hG
+      exact hSuspend s tid t h hT hS hI hId
     · exact h
   · exact h
 
@@ -857,10 +844,10 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
   obtain ⟨hNB, -, -, -, ⟨ep, rt, hB⟩, hRO, -, -, -⟩ := replyCallerCuttable_parts hF
   have hF0 := hF
   simp only [replyCallerCuttable, Bool.and_eq_true, beq_iff_eq] at hF0
-  have hCode : t.replyObjectCode = x.val :=
+  have hCode : t.replyObjectCode = x.word :=
     ((SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mp ((SeLe4n.ReplyId.linkIs_iff _ _).mp hF0.1.1.1.2)).2
   have hCutEq : Lifecycle.Suspend.cutCancelledCallerHead s t =
-      Lifecycle.Suspend.cutHeadFrameKeepingContext s ⟨x.val⟩ := by
+      Lifecycle.Suspend.cutHeadFrameKeepingContext s ⟨x.word⟩ := by
     unfold Lifecycle.Suspend.cutCancelledCallerHead
       Lifecycle.Suspend.cutThreadHeadFrameKeepingContext
     rw [hB]; dsimp only; rw [hRO]
@@ -871,7 +858,7 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
   obtain ⟨t1, hT1, hG⟩ := Option.map_eq_some_iff.mp hM
   simp only [Prod.mk.injEq] at hG
   obtain ⟨e1, e2, e3, e4, e5, e6⟩ := hG
-  have hGR : s.getReply? ⟨x.val⟩ = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hX
+  have hGR : s.getReply? ⟨x.word⟩ = some r := (SystemState.getReply?_eq_some_iff _ _ _).mpr hX
   obtain ⟨r1, hX1, hC1, hN1⟩ : ∃ r1 : Reply,
       (Lifecycle.Suspend.cutCancelledCallerHead s t).getObject? x = some (.reply r1) ∧
       r1.callerCode = r.callerCode ∧ replyStackLinkIsHead r1.next = false := by
@@ -887,7 +874,7 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
         | none => rw [hSc] at hNB; cases hNB
         | some sc =>
           rw [hSc] at hNB
-          have hH : replyFrameHeadContext? s ⟨x.val⟩ = some sId := by
+          have hH : replyFrameHeadContext? s ⟨x.word⟩ = some sId := by
             unfold replyFrameHeadContext?
             rw [hGR]; dsimp only; rw [hN]; dsimp only; rw [hSc]; dsimp only
             rw [if_pos hNB]
@@ -896,15 +883,15 @@ theorem finaliseCutReplyCaller_eq {s : SystemState} {x : SeLe4n.ObjId} {r : Repl
           exact ⟨{ r with next := none },
             (SystemState.getReply?_eq_some_iff _ _ _).mp hCut, rfl, rfl⟩
       | frame a =>
-        have hH : replyFrameHeadContext? s ⟨x.val⟩ = none := by
+        have hH : replyFrameHeadContext? s ⟨x.word⟩ = none := by
           unfold replyFrameHeadContext?; rw [hGR]; dsimp only; rw [hN]
-        have e : Lifecycle.Suspend.cutHeadFrameKeepingContext s ⟨x.val⟩ = s := by
+        have e : Lifecycle.Suspend.cutHeadFrameKeepingContext s ⟨x.word⟩ = s := by
           unfold Lifecycle.Suspend.cutHeadFrameKeepingContext; rw [hH]
         rw [e]; exact ⟨r, hX, rfl, by rw [hN]; rfl⟩
     | none =>
-      have hH : replyFrameHeadContext? s ⟨x.val⟩ = none := by
+      have hH : replyFrameHeadContext? s ⟨x.word⟩ = none := by
         unfold replyFrameHeadContext?; rw [hGR]; dsimp only; rw [hN]
-      have e : Lifecycle.Suspend.cutHeadFrameKeepingContext s ⟨x.val⟩ = s := by
+      have e : Lifecycle.Suspend.cutHeadFrameKeepingContext s ⟨x.word⟩ = s := by
         unfold Lifecycle.Suspend.cutHeadFrameKeepingContext; rw [hH]
       rw [e]; exact ⟨r, hX, rfl, by rw [hN]; rfl⟩
   have hHd : replyHeadPopCommits (Lifecycle.Suspend.cutCancelledCallerHead s t) x r1 c = true := by
@@ -971,14 +958,15 @@ theorem orphanReplyWaiters_closed (P : SystemState → Prop) (hOrph : FinaliseOr
   | fuel + 1, s, h => by
     unfold orphanReplyWaiters
     split
-    · split
+    · dsimp only
+      split
       · exact h
       · split
         · rename_i t hT
           split
           · rename_i hG
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hG
-            exact orphanReplyWaiters_closed P hOrph x fuel _ (hOrph s _ x t h hT hG.1 hG.2)
+            exact orphanReplyWaiters_closed P hOrph x fuel _ (hOrph s _ x t h hT (fun e => hG.1 (UInt64.toNat_inj.mp e)) hG.2)
           · exact h
         · exact h
     · exact h
@@ -995,7 +983,7 @@ theorem finaliseThreadOrphanWaiters_closed (P : SystemState → Prop) (hOrph : F
 reads `notificationUnbindAdmitted` of the thread it finds. -/
 theorem threadFinaliseAdmitted_notificationUnbind {st : SystemState} {x : SeLe4n.ObjId}
     (hA : threadFinaliseAdmitted st x = true) :
-    ∃ t, st.getTcb? ⟨x.val⟩ = some t ∧ notificationUnbindAdmitted st ⟨x.val⟩ t = true := by
+    ∃ t, st.getTcb? ⟨x.word⟩ = some t ∧ notificationUnbindAdmitted st ⟨x.word⟩ t = true := by
   unfold threadFinaliseAdmitted at hA
   rw [SystemState.getObject?_eq_getElem] at hA
   split at hA
@@ -1157,14 +1145,11 @@ theorem finaliseReplyUnstash_eq_of_stasher {st : SystemState}
   have hCode : SeLe4n.ReplyId.linkIs tcb.pendingReceiveReplyCode rid = true :=
     (SeLe4n.ReplyId.linkIs_iff _ _).mpr hP
   have hState : tcb.ipcStateCode = 1 := by
-    obtain ⟨ep, hEp⟩ := (h.1 tid tcb rid hT hP).1
-    have hs : tcb.ipcStateCode = tcb.ipcState.stateCode := by
-      unfold TCB.ipcState; rw [ThreadIpcState.stateCode_ofCodes]
-    rw [hs, hEp]; rfl
+    exact (TCB.ipcStateCode_eq_one_iff tcb).mpr (h.1 tid tcb rid hT hP).1
   simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at hS
   obtain ⟨hNz, hEq⟩ := hS
   unfold finaliseReplyUnstash
-  rw [if_neg hNz, hEq, show (⟨tid.val⟩ : SeLe4n.ThreadId) = tid from rfl, hT]
+  rw [if_neg hNz, hEq, show (⟨tid.word⟩ : SeLe4n.ThreadId) = tid from rfl, hT]
   dsimp only
   rw [if_pos (by simp only [hState, Bool.and_eq_true, beq_self_eq_true, true_and]; exact hCode)]
 
@@ -1969,7 +1954,7 @@ its slot: the endpoint's ends, the neighbours' links and the waiter's. -/
 theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
     (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (hInv : st.objects.invExt) :
     FinaliseFrame st (SeLe4n.Kernel.storeQueueRemove st endpointId isReceiveQ tid ep tcb) := by
-  have hHead : ∀ (s : SystemState) (c : Nat), s.objects.invExt →
+  have hHead : ∀ (s : SystemState) (c : UInt64), s.objects.invExt →
       FinaliseFrame s (s.modifyObject endpointId (headAdvancedEndpoint isReceiveQ c)) :=
     fun s c hI => modifyObject s endpointId _ hI (fun o => by
       cases o with
@@ -1977,7 +1962,7 @@ theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isRecei
         right; simp only [headAdvancedEndpoint]
         split <;> exact ⟨rfl, rfl, rfl, Or.inr (Or.inl rfl), by simp [KernelObject.objectType]⟩
       | _ => exact Or.inl rfl)
-  have hEnds : ∀ (s : SystemState) (h t : Nat), s.objects.invExt →
+  have hEnds : ∀ (s : SystemState) (h t : UInt64), s.objects.invExt →
       FinaliseFrame s (s.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)) :=
     fun s h t hI => modifyObject s endpointId _ hI (fun o => by
       cases o with
@@ -1994,7 +1979,7 @@ theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isRecei
     · exact hHead st _ hInv
     · exact updateTcb st _ _ hInv
     · exact .refl hInv
-  have hFin : ∀ (s2 : SystemState) (h t : Nat), FinaliseFrame st s2 →
+  have hFin : ∀ (s2 : SystemState) (h t : UInt64), FinaliseFrame st s2 →
       FinaliseFrame st ((s2.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)).updateTcb
         tid tcbOffQueue) := fun s2 h t h2 =>
     have h3 := h2.trans (hEnds s2 h t h2.invExt)
@@ -2168,8 +2153,8 @@ theorem propagatePip (st : SystemState) (s : SeLe4n.ThreadId) (ec : Concurrency.
       e | ⟨pre, post, hp, hq, -, -, -⟩
     · exact Or.inl e
     · obtain ⟨ty, p, hy, hE⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec
-        fuel hInv ⟨oid.val⟩ post hq
-      rw [show (⟨oid.val⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
+        fuel hInv ⟨oid.word⟩ post hq
+      rw [show (⟨oid.word⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
       cases hy
       refine Or.inr ⟨.tcb pre, .tcb post, hp, hq, objectLoanKept_tcb ⟨?_, fun s o hb => ?_⟩⟩
       · exact TCB.proj_eq_of_withoutRunLinks_eq (·.replyObjectCode) hE
@@ -2187,10 +2172,10 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
     FinaliseFrame st (SeLe4n.Kernel.cancelYieldTo st t) := by
   unfold SeLe4n.Kernel.cancelYieldTo
   split
-  · split
+  · rename_i tt _
+    split
     · exact .refl hInv
-    · rename_i k _
-      have h1 := updateSchedContext st ⟨k + 1⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv (fun _ => rfl)
+    · have h1 := updateSchedContext st ⟨tt.yieldToCode⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv (fun _ => rfl)
       exact h1.trans (updateTcb _ t _ h1.invExt)
   · exact .refl hInv
 
@@ -2208,11 +2193,11 @@ theorem cancelYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
     (hInv : st.objects.invExt) : FinaliseFrame st (SeLe4n.Kernel.cancelYieldFrom st s) := by
   unfold SeLe4n.Kernel.cancelYieldFrom
   split
-  · split
+  · rename_i sc _
+    split
     · exact .refl hInv
-    · rename_i k _
-      have h1 := updateSchedContext st s SeLe4n.Kernel.SchedContext.yieldCleared hInv (fun _ => rfl)
-      exact h1.trans (updateTcb _ ⟨k + 1⟩ _ h1.invExt)
+    · have h1 := updateSchedContext st s SeLe4n.Kernel.SchedContext.yieldCleared hInv (fun _ => rfl)
+      exact h1.trans (updateTcb _ ⟨sc.yieldFromCode⟩ _ h1.invExt)
   · exact .refl hInv
 
 /-- The completion of the yield a context records. -/
@@ -2220,10 +2205,10 @@ theorem completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
     (hInv : st.objects.invExt) : FinaliseFrame st (SeLe4n.Kernel.completeYieldFrom st s) := by
   unfold SeLe4n.Kernel.completeYieldFrom
   split
-  · split
+  · rename_i sc _
+    split
     · exact .refl hInv
-    · rename_i k _
-      have h1 := setConsumed (callOnly := false) st s ⟨k + 1⟩ hInv
+    · have h1 := setConsumed (callOnly := false) st s ⟨sc.yieldFromCode⟩ hInv
       exact h1.trans (cancelYieldFrom _ s h1.invExt)
   · exact .refl hInv
 
@@ -2235,10 +2220,10 @@ theorem unbindSchedContextNotification (st : SystemState) (s : SeLe4n.SchedConte
   unfold SeLe4n.Kernel.unbindSchedContextNotification
   split
   · exact .refl hInv
-  · split
+  · dsimp only
+    split
     · exact .refl hInv
-    · dsimp only
-      have h1 := updateSchedContext st s (fun c => { c with notificationCode := 0 }) hInv
+    · have h1 := updateSchedContext st s (fun c => { c with notificationCode := 0 }) hInv
         (fun _ => rfl)
       split
       · refine h1.trans (modifyObject _ _ _ h1.invExt fun o => ?_)
@@ -2494,13 +2479,13 @@ theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isRecei
     (tid : SeLe4n.ThreadId) (ep : Endpoint) (tcb : TCB) (hInv : st.objects.invExt) :
     bindingWordsKeptOrCleared st
       (SeLe4n.Kernel.storeQueueRemove st endpointId isReceiveQ tid ep tcb) := by
-  have hHead : ∀ (s : SystemState) (c : Nat), s.objects.invExt →
+  have hHead : ∀ (s : SystemState) (c : UInt64), s.objects.invExt →
       bindingWordsKeptOrCleared s (s.modifyObject endpointId (headAdvancedEndpoint isReceiveQ c)) :=
     fun s c hI => modifyObject s endpointId _ hI (fun o => by
       cases o with
       | endpoint e => simp only [headAdvancedEndpoint]; split <;> exact .inl rfl
       | _ => exact .inl rfl)
-  have hEnds : ∀ (s : SystemState) (h t : Nat), s.objects.invExt →
+  have hEnds : ∀ (s : SystemState) (h t : UInt64), s.objects.invExt →
       bindingWordsKeptOrCleared s (s.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)) :=
     fun s h t hI => modifyObject s endpointId _ hI (fun o => by
       cases o with
@@ -2531,7 +2516,7 @@ theorem storeQueueRemove (st : SystemState) (endpointId : SeLe4n.ObjId) (isRecei
     · exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv
     · exact hInv
   clear F
-  have hFin : ∀ (s2 : SystemState) (h t : Nat), s2.objects.invExt →
+  have hFin : ∀ (s2 : SystemState) (h t : UInt64), s2.objects.invExt →
       bindingWordsKeptOrCleared st s2 →
       bindingWordsKeptOrCleared st
         ((s2.modifyObject endpointId (endsSetEndpoint isReceiveQ h t)).updateTcb tid tcbOffQueue) :=
@@ -2648,8 +2633,8 @@ theorem propagatePip (st : SystemState) (s : SeLe4n.ThreadId) (ec : Concurrency.
       e | ⟨pre, post, hp, hq, -⟩
     · exact .inl (by rw [e])
     · obtain ⟨ty, p, hy, hE⟩ := PriorityInheritance.propagatePipChainCrossCore_tcb_backward st s ec
-        fuel hInv ⟨oid.val⟩ post hq
-      rw [show (⟨oid.val⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
+        fuel hInv ⟨oid.word⟩ post hq
+      rw [show (⟨oid.word⟩ : SeLe4n.ThreadId).toObjId = oid from rfl, hp] at hy
       cases hy
       rw [hp, hq]
       exact .inl (show (post.scBindingScCode, post.scBindingOwnerCode, 0, 0) =
@@ -2680,10 +2665,10 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
     bindingWordsKeptOrCleared st (SeLe4n.Kernel.cancelYieldTo st t) := by
   unfold SeLe4n.Kernel.cancelYieldTo
   split
-  · split
+  · rename_i tt _
+    split
     · exact refl _
-    · rename_i k _
-      exact (updateSchedContext st ⟨k + 1⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv).trans
+    · exact (updateSchedContext st ⟨tt.yieldToCode⟩ SeLe4n.Kernel.SchedContext.yieldCleared hInv).trans
         (updateTcb _ t _ (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv))
   · exact refl _
 
@@ -2703,11 +2688,11 @@ theorem cancelYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
     bindingWordsKeptOrCleared st (SeLe4n.Kernel.cancelYieldFrom st s) := by
   unfold SeLe4n.Kernel.cancelYieldFrom
   split
-  · split
+  · rename_i sc _
+    split
     · exact refl _
-    · rename_i k _
-      exact (updateSchedContext st s SeLe4n.Kernel.SchedContext.yieldCleared hInv).trans
-        (updateTcb _ ⟨k + 1⟩ _ (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv))
+    · exact (updateSchedContext st s SeLe4n.Kernel.SchedContext.yieldCleared hInv).trans
+        (updateTcb _ ⟨sc.yieldFromCode⟩ _ (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv))
   · exact refl _
 
 /-- The completion of the yield a context records. -/
@@ -2716,11 +2701,11 @@ theorem completeYieldFrom (st : SystemState) (s : SeLe4n.SchedContextId)
     bindingWordsKeptOrCleared st (SeLe4n.Kernel.completeYieldFrom st s) := by
   unfold SeLe4n.Kernel.completeYieldFrom
   split
-  · split
+  · rename_i sc _
+    split
     · exact refl _
-    · rename_i k _
-      exact (setConsumed (callOnly := false) st s ⟨k + 1⟩ hInv).trans (cancelYieldFrom _ s
-        (FinaliseFrame.setConsumed (callOnly := false) st s ⟨k + 1⟩ hInv).invExt)
+    · exact (setConsumed (callOnly := false) st s ⟨sc.yieldFromCode⟩ hInv).trans (cancelYieldFrom _ s
+        (FinaliseFrame.setConsumed (callOnly := false) st s ⟨sc.yieldFromCode⟩ hInv).invExt)
   · exact refl _
 
 /-- The notification unbind read from a context's end: the context's link, then
@@ -2731,10 +2716,10 @@ theorem unbindSchedContextNotification (st : SystemState) (s : SeLe4n.SchedConte
   unfold SeLe4n.Kernel.unbindSchedContextNotification
   split
   · exact refl _
-  · split
+  · dsimp only
+    split
     · exact refl _
-    · dsimp only
-      have h1 := updateSchedContext st s (fun c => { c with notificationCode := 0 }) hInv
+    · have h1 := updateSchedContext st s (fun c => { c with notificationCode := 0 }) hInv
       have i1 := SystemState.updateSchedContext_preserves_objects_invExt st s
         (fun c => { c with notificationCode := 0 }) hInv
       split
@@ -2976,11 +2961,11 @@ theorem unstack {s s1 : SystemState} {x : SeLe4n.ObjId}
     {rid : SeLe4n.ReplyId} {r : Reply} (hInv : s.objects.invExt)
     (hR : s.getReply? rid = some r)
     (hS : SeLe4n.Model.storeObject rid.toObjId (.reply { r with next := none }) s = .ok ((), s1)) :
-    FinaliseFrameAny s (s1.updateSchedContext ⟨x.val⟩ fun sc => { sc with scReply := none }) := by
+    FinaliseFrameAny s (s1.updateSchedContext ⟨x.word⟩ fun sc => { sc with scReply := none }) := by
   have f1 := storeObject hInv ((SystemState.getReply?_eq_some_iff _ _ _).mp hR)
     (finaliseWritableAny_reply r) hS rfl rfl
   refine f1.trans ?_
-  cases hG : s1.getSchedContext? ⟨x.val⟩ with
+  cases hG : s1.getSchedContext? ⟨x.word⟩ with
   | none => rw [SystemState.updateSchedContext_eq_self_of_none hG]; exact .refl f1.invExt
   | some y =>
     rw [SystemState.updateSchedContext_eq_of_some hG]
@@ -3003,7 +2988,8 @@ theorem _root_.SeLe4n.Model.TCB.ownerCleared_not_donated (t : TCB)
     (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId) :
     ({ t with scBindingOwnerCode := 0 } : TCB).schedContextBinding ≠ .donated s o := by
   unfold TCB.schedContextBinding SchedContextBinding.ofCodes
-  cases t.scBindingScCode <;> simp
+  dsimp only
+  split <;> simp
 
 /-- **The thread-side cut's unstack** (WS-ZA ZA6.34): the head reply's upward
 link cleared, then the context's head. -/
@@ -3084,7 +3070,7 @@ theorem unbindStep (st : SystemState) : FinaliseUnbindStep (FinaliseFrameAny st)
 
 /-- A context's deschedule of its holder, as the closure asks it. -/
 theorem scDescheduleStep (st : SystemState) : FinaliseScDescheduleStep (FinaliseFrameAny st) :=
-  fun s t _ h _ _ _ _ => h.trans (FinaliseFrame.descheduleAt s t _ h.invExt).any
+  fun s t _ h _ _ _ => h.trans (FinaliseFrame.descheduleAt s t _ h.invExt).any
 
 /-- A context's release of its holder, as the closure asks it. -/
 theorem scReleaseStep (st : SystemState) : FinaliseScReleaseStep (FinaliseFrameAny st) :=
@@ -3103,7 +3089,7 @@ theorem endpointCancelStep (st : SystemState) : FinaliseEndpointCancelStep (Fina
 
 /-- A finalised thread's suspend, as the closure asks it. -/
 theorem suspendStep (st : SystemState) : FinaliseSuspendStep (FinaliseFrameAny st) :=
-  fun s t _ h _ _ _ _ _ => h.trans (FinaliseFrame.suspend s t h.invExt).any
+  fun s t _ h _ _ _ _ => h.trans (FinaliseFrame.suspend s t h.invExt).any
 
 /-- The release of the cores' holds, as the closure asks it. -/
 theorem releaseStep (st : SystemState) : FinaliseReleaseStep (FinaliseFrameAny st) :=
@@ -3218,7 +3204,7 @@ theorem unbindStep (st : SystemState) : FinaliseUnbindStep (FinaliseBindingShrin
 
 theorem scDescheduleStep (st : SystemState) :
     FinaliseScDescheduleStep (FinaliseBindingShrink st) :=
-  fun s t _ h _ _ _ _ => h.step (bindingWordsKeptOrCleared.descheduleAt s t _)
+  fun s t _ h _ _ _ => h.step (bindingWordsKeptOrCleared.descheduleAt s t _)
     (FinaliseFrame.descheduleAt s t _ h.invExt).invExt
 
 theorem scReleaseStep (st : SystemState) : FinaliseScReleaseStep (FinaliseBindingShrink st) :=
@@ -3237,7 +3223,7 @@ theorem endpointCancelStep (st : SystemState) :
     (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb h.invExt).invExt
 
 theorem suspendStep (st : SystemState) : FinaliseSuspendStep (FinaliseBindingShrink st) :=
-  fun s t _ h _ _ _ _ _ => h.step (bindingWordsKeptOrCleared.suspend s t h.invExt)
+  fun s t _ h _ _ _ _ => h.step (bindingWordsKeptOrCleared.suspend s t h.invExt)
     (FinaliseFrame.suspend s t h.invExt).invExt
 
 theorem releaseStep (st : SystemState) : FinaliseReleaseStep (FinaliseBindingShrink st) :=
@@ -3363,11 +3349,11 @@ theorem finaliseFinalObject_cdt (target : Nat) (st : SystemState) :
   refine finaliseFinalObject_closed (fun s => s.cdt = st.cdt)
     (fun _ _ s _ t _ h _ _ _ _ => ?_) (fun _ s _ t tcb h _ _ _ hC' => ?_)
     (fun _ s _ t h _ _ _ _ => ?_)
-    (fun s t _ h _ _ _ _ => (hC (onlyObjectsSchedulerCoreHoldsDiffer.of_onlyObjectsSchedulerDiffer (descheduleAtPlacement_onlyObjectsSchedulerDiffer s t))).trans h)
+    (fun s t _ h _ _ _ => (hC (onlyObjectsSchedulerCoreHoldsDiffer.of_onlyObjectsSchedulerDiffer (descheduleAtPlacement_onlyObjectsSchedulerDiffer s t))).trans h)
     (fun s s' t tcb _ x h _ _ _ _ hOk => ?_)
     (fun s n t tcb _ h _ hI _ _ => (hC (hNc s t tcb n hI)).trans h)
     (fun s e q t ep tcb h _ _ _ => (hC (hQR s e q t ep tcb)).trans h)
-    (fun s t _ h _ _ _ _ _ => (hC ((hU _ t _).trans
+    (fun s t _ h _ _ _ _ => (hC ((hU _ t _).trans
       (onlyObjectsSchedulerCoreHoldsDiffer.of_onlyObjectsSchedulerDiffer (descheduleAtPlacement_onlyObjectsSchedulerDiffer s t)))).trans h)
     (fun s t h => (onlyObjectsSchedulerCoreHoldsDiffer.releaseCores s t).cdt.trans h)
     (fun s s1 x _ _ _ h _ _ _ _ hSt1 _ _ _ _ => ?_)
@@ -3402,10 +3388,10 @@ theorem finaliseFinalObject_cdt (target : Nat) (st : SystemState) :
       unfold unbindSchedContextNotification
       split
       · exact h
-      · split
+      · dsimp only
+        split
         · exact h
-        · dsimp only
-          split
+        · split
           · exact (hC ((hM _ _ _).trans (hS _ _ _))).trans h
           · exact (hC (hS _ _ _)).trans h)
     target st rfl

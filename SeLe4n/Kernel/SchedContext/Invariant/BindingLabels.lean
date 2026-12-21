@@ -106,25 +106,25 @@ after which every binding word was already there before it (a removal, a
 clear) carries it too (`bindingLabelsEqual_of_shrink`). -/
 
 /-- A thread's binding word: the context it holds, bound or lent. -/
-def threadContextView (st : SystemState) (t : SeLe4n.ThreadId) : Nat :=
+def threadContextView (st : SystemState) (t : SeLe4n.ThreadId) : UInt64 :=
   match st.getTcb? t with
   | some tcb => tcb.scBindingScCode
   | none => 0
 
 /-- A thread's owner word: the thread its lent context goes back to. -/
-def threadOwnerView (st : SystemState) (t : SeLe4n.ThreadId) : Nat :=
+def threadOwnerView (st : SystemState) (t : SeLe4n.ThreadId) : UInt64 :=
   match st.getTcb? t with
   | some tcb => tcb.scBindingOwnerCode
   | none => 0
 
 /-- A context's thread word. -/
-def contextThreadView (st : SystemState) (s : SeLe4n.SchedContextId) : Nat :=
+def contextThreadView (st : SystemState) (s : SeLe4n.SchedContextId) : UInt64 :=
   match st.getSchedContext? s with
   | some sc => sc.boundThreadCode
   | none => 0
 
 /-- A notification's context word. -/
-def notificationContextView (st : SystemState) (n : SeLe4n.ObjId) : Nat :=
+def notificationContextView (st : SystemState) (n : SeLe4n.ObjId) : UInt64 :=
   match st.getNotification? n with
   | some ntfn => ntfn.schedContextCode
   | none => 0
@@ -174,13 +174,15 @@ theorem bindingLabelsEqual_iff_views {ctx : LabelingContext} {st : SystemState} 
 before it.  A clear, a removal and a frame are shrinks; a word written to a new
 value is not, which is the case the creating sites prove from their gates. -/
 structure bindingViewsShrink (st st' : SystemState) : Prop where
-  thread : ∀ t k, threadContextView st' t = k + 1 → threadContextView st t = k + 1
+  thread : ∀ t (k : SeLe4n.SchedContextId), SeLe4n.SchedContextId.linkIs (threadContextView st' t) k = true →
+    SeLe4n.SchedContextId.linkIs (threadContextView st t) k = true
   context : ∀ s (t : SeLe4n.ThreadId), SeLe4n.ThreadId.linkIs (contextThreadView st' s) t = true →
     SeLe4n.ThreadId.linkIs (contextThreadView st s) t = true
-  notification : ∀ n k, notificationContextView st' n = k + 1 →
-    notificationContextView st n = k + 1
-  owner : ∀ t k o, threadContextView st' t = k + 1 → SeLe4n.ThreadId.linkIs (threadOwnerView st' t) o = true →
-    threadContextView st t = k + 1 ∧ SeLe4n.ThreadId.linkIs (threadOwnerView st t) o = true
+  notification : ∀ n (k : SeLe4n.SchedContextId), SeLe4n.SchedContextId.linkIs (notificationContextView st' n) k = true →
+    SeLe4n.SchedContextId.linkIs (notificationContextView st n) k = true
+  owner : ∀ t (k : SeLe4n.SchedContextId) o, SeLe4n.SchedContextId.linkIs (threadContextView st' t) k = true →
+    SeLe4n.ThreadId.linkIs (threadOwnerView st' t) o = true →
+    SeLe4n.SchedContextId.linkIs (threadContextView st t) k = true ∧ SeLe4n.ThreadId.linkIs (threadOwnerView st t) o = true
 
 namespace bindingViewsShrink
 
@@ -209,14 +211,12 @@ theorem bindingLabelsEqual_of_shrink {ctx : LabelingContext} {st st' : SystemSta
     (hInv : bindingLabelsEqual ctx st) (h : bindingViewsShrink st st') :
     bindingLabelsEqual ctx st' := by
   rw [bindingLabelsEqual_iff_views] at hInv ⊢
-  exact ⟨fun t s hV => hInv.1 t s (SeLe4n.SchedContextId.linkIs_of_eq_succ hV
-      (h.thread t _ (SeLe4n.SchedContextId.linkIs_eq_succ hV))),
+  exact ⟨fun t s hV => hInv.1 t s (h.thread t s hV),
     fun s t hV => hInv.2.1 s t (h.context s _ hV),
-    fun n s hV => hInv.2.2.1 n s (SeLe4n.SchedContextId.linkIs_of_eq_succ hV
-      (h.notification n _ (SeLe4n.SchedContextId.linkIs_eq_succ hV))),
+    fun n s hV => hInv.2.2.1 n s (h.notification n s hV),
     fun t s o hV hW =>
-      let p := h.owner t _ _ (SeLe4n.SchedContextId.linkIs_eq_succ hV) hW
-      hInv.2.2.2 t s o (SeLe4n.SchedContextId.linkIs_of_eq_succ hV p.1) p.2⟩
+      let p := h.owner t s o hV hW
+      hInv.2.2.2 t s o p.1 p.2⟩
 
 /-! ### The binding words read slot by slot
 
@@ -229,7 +229,7 @@ everywhere else and is judged at that slot alone (`bindingViewsShrink_of_slot`).
 /-- **A slot's binding words**: a thread's context and owner words, a context's
 thread word and a notification's context word, `0` where the slot holds no
 object of that kind. -/
-def objBindingWords : Option KernelObject → Nat × Nat × Nat × Nat
+def objBindingWords : Option KernelObject → UInt64 × UInt64 × UInt64 × UInt64
   | some (.tcb t) => (t.scBindingScCode, t.scBindingOwnerCode, 0, 0)
   | some (.schedContext sc) => (0, 0, sc.boundThreadCode, 0)
   | some (.notification n) => (0, 0, 0, n.schedContextCode)
@@ -266,12 +266,15 @@ theorem notificationContextView_eq_obj (st : SystemState) (n : SeLe4n.ObjId) :
 /-- **One slot's binding words shrink**: every word the slot holds after the
 step it held before it (the owner word read together with the context word). -/
 structure objBindingShrink (old new : Option KernelObject) : Prop where
-  thread : ∀ k, (objBindingWords new).1 = k + 1 → (objBindingWords old).1 = k + 1
+  thread : ∀ k : SeLe4n.SchedContextId, SeLe4n.SchedContextId.linkIs (objBindingWords new).1 k = true →
+    SeLe4n.SchedContextId.linkIs (objBindingWords old).1 k = true
   context : ∀ t : SeLe4n.ThreadId, SeLe4n.ThreadId.linkIs (objBindingWords new).2.2.1 t = true →
     SeLe4n.ThreadId.linkIs (objBindingWords old).2.2.1 t = true
-  notification : ∀ k, (objBindingWords new).2.2.2 = k + 1 → (objBindingWords old).2.2.2 = k + 1
-  owner : ∀ k o, (objBindingWords new).1 = k + 1 → SeLe4n.ThreadId.linkIs (objBindingWords new).2.1 o = true →
-    (objBindingWords old).1 = k + 1 ∧ SeLe4n.ThreadId.linkIs (objBindingWords old).2.1 o = true
+  notification : ∀ k : SeLe4n.SchedContextId, SeLe4n.SchedContextId.linkIs (objBindingWords new).2.2.2 k = true →
+    SeLe4n.SchedContextId.linkIs (objBindingWords old).2.2.2 k = true
+  owner : ∀ (k : SeLe4n.SchedContextId) o, SeLe4n.SchedContextId.linkIs (objBindingWords new).1 k = true →
+    SeLe4n.ThreadId.linkIs (objBindingWords new).2.1 o = true →
+    SeLe4n.SchedContextId.linkIs (objBindingWords old).1 k = true ∧ SeLe4n.ThreadId.linkIs (objBindingWords old).2.1 o = true
 
 namespace objBindingShrink
 
@@ -283,9 +286,10 @@ theorem of_eq {old new : Option KernelObject} (h : objBindingWords new = objBind
 /-- A slot left holding no binding word shrinks. -/
 theorem of_free {old new : Option KernelObject} (h : objBindingWords new = (0, 0, 0, 0)) :
     objBindingShrink old new :=
-  ⟨fun _ hk => (by rw [h] at hk; cases hk),
+  ⟨fun _ hk => (by rw [h] at hk; simp [SeLe4n.SchedContextId.linkIs] at hk),
    fun _ hk => (by rw [h] at hk; simp [SeLe4n.ThreadId.linkIs] at hk),
-   fun _ hk => (by rw [h] at hk; cases hk), fun _ _ hk _ => (by rw [h] at hk; cases hk)⟩
+   fun _ hk => (by rw [h] at hk; simp [SeLe4n.SchedContextId.linkIs] at hk),
+   fun _ _ hk _ => (by rw [h] at hk; simp [SeLe4n.SchedContextId.linkIs] at hk)⟩
 
 /-- **A thread record written keeping both its words, or clearing its context
 word.** -/
@@ -295,10 +299,10 @@ theorem ofTcb {old : Option KernelObject} {t t' : TCB} (hOld : old = some (.tcb 
     objBindingShrink old (some (.tcb t')) := by
   subst hOld
   rcases h with h | ⟨h1, h2⟩
-  · exact ⟨fun _ hk => (by simp only [objBindingWords, h] at hk; omega),
+  · exact ⟨fun _ hk => (by simp [objBindingWords, h, SeLe4n.SchedContextId.linkIs] at hk),
       fun _ hk => (by simp [objBindingWords, SeLe4n.ThreadId.linkIs] at hk),
-      fun _ hk => (by simp only [objBindingWords] at hk; omega),
-      fun _ _ hk _ => (by simp only [objBindingWords, h] at hk; omega)⟩
+      fun _ hk => (by simp [objBindingWords, SeLe4n.SchedContextId.linkIs] at hk),
+      fun _ _ hk _ => (by simp [objBindingWords, h, SeLe4n.SchedContextId.linkIs] at hk)⟩
   · exact of_eq (by simp only [objBindingWords, h1, h2])
 
 /-- **A thread record written keeping its binding** (`TCB.schedContextBinding`):
@@ -313,11 +317,14 @@ theorem ofTcbBinding {old : Option KernelObject} {t t' : TCB} (hOld : old = some
     simpa only [TCB.schedContextBinding, SchedContextBinding.scCode_ofCodes] using this
   refine ⟨fun _ hk => (by simp only [objBindingWords, hc] at hk ⊢; exact hk),
     fun _ hk => (by simp [objBindingWords, SeLe4n.ThreadId.linkIs] at hk),
-    fun _ hk => (by simp only [objBindingWords] at hk; omega), fun k o hk ho => ?_⟩
+    fun _ hk => (by simp [objBindingWords, SeLe4n.SchedContextId.linkIs] at hk), fun k o hk ho => ?_⟩
   simp only [objBindingWords] at hk ho ⊢
-  have hk' : t.scBindingScCode = k + 1 := hc ▸ hk
+  have hk' : SeLe4n.SchedContextId.linkIs t.scBindingScCode k = true := hc ▸ hk
+  have hnz : t'.scBindingScCode ≠ 0 := ((SeLe4n.SchedContextId.linkIs_iff _ _).1 hk).2
   have := congrArg SchedContextBinding.ownerCode h
-  simp only [TCB.schedContextBinding, hk, hk', SchedContextBinding.ownerCode_ofCodes_succ] at this
+  simp only [TCB.schedContextBinding,
+    SchedContextBinding.ownerCode_ofCodes_of_ne_zero _ hnz,
+    SchedContextBinding.ownerCode_ofCodes_of_ne_zero _ (hc ▸ hnz)] at this
   exact ⟨hk', this ▸ ho⟩
 
 /-- **A thread record written keeping its context word and clearing its owner
@@ -328,7 +335,7 @@ theorem ofTcbOwnerCleared {old : Option KernelObject} {t t' : TCB} (hOld : old =
   subst hOld
   exact ⟨fun _ hk => (by simp only [objBindingWords, h1] at hk ⊢; exact hk),
     fun _ hk => (by simp [objBindingWords, SeLe4n.ThreadId.linkIs] at hk),
-    fun _ hk => (by simp only [objBindingWords] at hk; omega),
+    fun _ hk => (by simp [objBindingWords, SeLe4n.SchedContextId.linkIs] at hk),
     fun _ _ _ ho => (by simp [objBindingWords, h2, SeLe4n.ThreadId.linkIs] at ho)⟩
 
 /-- **A notification written keeping or clearing its context word.** -/
@@ -381,14 +388,15 @@ theorem bindingViewsShrink_of_tcbBinding {st st' : SystemState}
     (hS : ∀ s sc, st'.getSchedContext? s = some sc → st.getSchedContext? s = some sc)
     (hN : ∀ n ntfn, st'.getNotification? n = some ntfn → st.getNotification? n = some ntfn) :
     bindingViewsShrink st st' := by
-  have key : ∀ t k, threadContextView st' t = k + 1 →
-      ∃ a b, st'.getTcb? t = some a ∧ st.getTcb? t = some b ∧ a.scBindingScCode = k + 1 ∧
-        b.scBindingScCode = k + 1 ∧ a.scBindingOwnerCode = b.scBindingOwnerCode := by
+  have key : ∀ t (k : SeLe4n.SchedContextId), SeLe4n.SchedContextId.linkIs (threadContextView st' t) k = true →
+      ∃ a b, st'.getTcb? t = some a ∧ st.getTcb? t = some b ∧
+        a.scBindingScCode = b.scBindingScCode ∧ SeLe4n.SchedContextId.linkIs a.scBindingScCode k = true ∧
+        a.scBindingOwnerCode = b.scBindingOwnerCode := by
     intro t k hV
     unfold threadContextView at hV
     have h := hT t
     cases h1 : st'.getTcb? t with
-    | none => rw [h1] at hV; cases hV
+    | none => rw [h1] at hV; simp [SeLe4n.SchedContextId.linkIs] at hV
     | some a =>
       rw [h1] at hV h
       cases h2 : st.getTcb? t with
@@ -398,27 +406,29 @@ theorem bindingViewsShrink_of_tcbBinding {st st' : SystemState}
         have hE := Option.some.inj h
         have hb := congrArg SchedContextBinding.scCode hE
         simp only [TCB.schedContextBinding, SchedContextBinding.scCode_ofCodes] at hb
-        have hk : b.scBindingScCode = k + 1 := hb ▸ hV
+        have hnz : a.scBindingScCode ≠ 0 := ((SeLe4n.SchedContextId.linkIs_iff _ _).1 hV).2
         have ho := congrArg SchedContextBinding.ownerCode hE
-        simp only [TCB.schedContextBinding, hV, hk, SchedContextBinding.ownerCode_ofCodes_succ] at ho
-        exact ⟨a, b, rfl, rfl, hV, hk, ho⟩
+        simp only [TCB.schedContextBinding,
+          SchedContextBinding.ownerCode_ofCodes_of_ne_zero _ hnz,
+          SchedContextBinding.ownerCode_ofCodes_of_ne_zero _ (hb ▸ hnz)] at ho
+        exact ⟨a, b, rfl, rfl, hb, hV, ho⟩
   refine ⟨fun t k hV => ?_, fun s k hV => ?_, fun n k hV => ?_, fun t k o hV hW => ?_⟩
-  · obtain ⟨a, b, -, h2, -, hk, -⟩ := key t k hV
-    unfold threadContextView; rw [h2]; exact hk
+  · obtain ⟨a, b, -, h2, hab, hk, -⟩ := key t k hV
+    unfold threadContextView; rw [h2]; dsimp only; rw [← hab]; exact hk
   · unfold contextThreadView at hV ⊢
     cases h1 : st'.getSchedContext? s with
-    | none => rw [h1] at hV; cases hV
+    | none => rw [h1] at hV; simp [SeLe4n.ThreadId.linkIs] at hV
     | some sc => rw [h1] at hV; rw [hS s sc h1]; exact hV
   · unfold notificationContextView at hV ⊢
     cases h1 : st'.getNotification? n with
-    | none => rw [h1] at hV; cases hV
+    | none => rw [h1] at hV; simp [SeLe4n.SchedContextId.linkIs] at hV
     | some ntfn => rw [h1] at hV; rw [hN n ntfn h1]; exact hV
-  · obtain ⟨a, b, h1, h2, -, hk, ho⟩ := key t k hV
+  · obtain ⟨a, b, h1, h2, hab, hk, ho⟩ := key t k hV
     unfold threadOwnerView at hW
     unfold threadContextView threadOwnerView
     rw [h1] at hW; rw [h2]
     dsimp only at hW ⊢
-    exact ⟨hk, by rw [← ho]; exact hW⟩
+    exact ⟨hab ▸ hk, by rw [← ho]; exact hW⟩
 
 /-! ### The binding words kept or cleared: the summaries' siblings
 
@@ -564,14 +574,12 @@ namespace bindingViewsGrow
 
 theorem of_shrink {ctx : LabelingContext} {st st' : SystemState} (h : bindingViewsShrink st st') :
     bindingViewsGrow ctx st st' :=
-  ⟨fun t _ hV => .inl (SeLe4n.SchedContextId.linkIs_of_eq_succ hV
-      (h.thread t _ (SeLe4n.SchedContextId.linkIs_eq_succ hV))),
+  ⟨fun t _ hV => .inl (h.thread t _ hV),
    fun s _ hV => .inl (h.context s _ hV),
-   fun n _ hV => .inl (SeLe4n.SchedContextId.linkIs_of_eq_succ hV
-      (h.notification n _ (SeLe4n.SchedContextId.linkIs_eq_succ hV))),
+   fun n _ hV => .inl (h.notification n _ hV),
    fun t _ _ hV hW =>
-     let p := h.owner t _ _ (SeLe4n.SchedContextId.linkIs_eq_succ hV) hW
-     .inl ⟨SeLe4n.SchedContextId.linkIs_of_eq_succ hV p.1, p.2⟩⟩
+     let p := h.owner t _ _ hV hW
+     .inl ⟨p.1, p.2⟩⟩
 
 theorem trans {ctx : LabelingContext} {st st' st'' : SystemState} (h1 : bindingViewsGrow ctx st st')
     (h2 : bindingViewsGrow ctx st' st'') : bindingViewsGrow ctx st st'' :=

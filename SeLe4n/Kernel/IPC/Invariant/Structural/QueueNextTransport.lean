@@ -886,7 +886,7 @@ theorem storeObject_reply_preserves_dualQueueSystemInvariant
 /-- Recording a Reply's stasher preserves `dualQueueSystemInvariant`: it is
 nothing or one Reply stored over a Reply. -/
 theorem recordReplyStasher_preserves_dualQueueSystemInvariant
-    (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId)
+    (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (hInv : dualQueueSystemInvariant st) :
     dualQueueSystemInvariant (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, r, _, hR, hS⟩

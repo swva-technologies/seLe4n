@@ -32,68 +32,69 @@ namespace SeLe4n.Kernel.ReleaseChain
 open SeLe4n
 
 /-- The link word of a scheduling context: its id (`SchedContextId.linkCode (some s)`). -/
-@[inline] def code (s : SchedContextId) : Nat := s.val
+@[inline] def code (s : SchedContextId) : UInt64 := s.word
 
-theorem code_ne_zero {s : SchedContextId} (h : s.val ≠ 0) : code s ≠ 0 := h
+theorem code_ne_zero {s : SchedContextId} (h : s.val ≠ 0) : code s ≠ 0 := by
+  simpa [code] using h
 
 /-- The context a nonzero link word names. -/
-@[inline] def decode (c : Nat) : SchedContextId := ⟨c⟩
+@[inline] def decode (c : UInt64) : SchedContextId := ⟨c⟩
 
 @[simp] theorem decode_code (s : SchedContextId) : decode (code s) = s := rfl
 
 theorem code_inj {a b : SchedContextId} (h : code a = code b) : a = b := by
   simpa using congrArg decode h
 
-theorem code_decode (c : Nat) : code (decode c) = c := rfl
+theorem code_decode (c : UInt64) : code (decode c) = c := rfl
 
 /-- The code of `l`'s first element, `e` when `l` is empty. -/
-def firstCode (e : Nat) : List SchedContextId → Nat
+def firstCode (e : UInt64) : List SchedContextId → UInt64
   | [] => e
   | x :: _ => code x
 
-@[simp] theorem firstCode_nil (e : Nat) : firstCode e [] = e := rfl
-@[simp] theorem firstCode_cons (e : Nat) (x : SchedContextId) (r : List SchedContextId) :
+@[simp] theorem firstCode_nil (e : UInt64) : firstCode e [] = e := rfl
+@[simp] theorem firstCode_cons (e : UInt64) (x : SchedContextId) (r : List SchedContextId) :
     firstCode e (x :: r) = code x := rfl
 
 /-- The code of `l`'s last element, `e` when `l` is empty. -/
-def lastCode (e : Nat) (l : List SchedContextId) : Nat := l.foldl (fun _ x => code x) e
+def lastCode (e : UInt64) (l : List SchedContextId) : UInt64 := l.foldl (fun _ x => code x) e
 
-@[simp] theorem lastCode_nil (e : Nat) : lastCode e [] = e := rfl
-@[simp] theorem lastCode_cons (e : Nat) (x : SchedContextId) (l : List SchedContextId) :
+@[simp] theorem lastCode_nil (e : UInt64) : lastCode e [] = e := rfl
+@[simp] theorem lastCode_cons (e : UInt64) (x : SchedContextId) (l : List SchedContextId) :
     lastCode e (x :: l) = lastCode (code x) l := rfl
 
-theorem lastCode_append (e : Nat) (A B : List SchedContextId) :
+theorem lastCode_append (e : UInt64) (A B : List SchedContextId) :
     lastCode e (A ++ B) = lastCode (lastCode e A) B := by
   simp [lastCode, List.foldl_append]
 
-@[simp] theorem lastCode_append_single (e : Nat) (A : List SchedContextId) (y : SchedContextId) :
+@[simp] theorem lastCode_append_single (e : UInt64) (A : List SchedContextId) (y : SchedContextId) :
     lastCode e (A ++ [y]) = code y := by
   rw [lastCode_append]; rfl
 
 /-- **A segment**: reading from code `h` along `nx` meets `l`'s members in order
 and then code `e`. -/
-def Seg (nx : SchedContextId → Nat) : Nat → Nat → List SchedContextId → Prop
+def Seg (nx : SchedContextId → UInt64) : UInt64 → UInt64 → List SchedContextId → Prop
   | h, e, [] => h = e
   | h, e, x :: r => h = code x ∧ Seg nx (nx x) e r
 
-@[simp] theorem seg_nil (nx : SchedContextId → Nat) (h e : Nat) : Seg nx h e [] ↔ h = e := Iff.rfl
+@[simp] theorem seg_nil (nx : SchedContextId → UInt64) (h e : UInt64) : Seg nx h e [] ↔ h = e := Iff.rfl
 
-@[simp] theorem seg_cons (nx : SchedContextId → Nat) (h e : Nat) (x : SchedContextId)
+@[simp] theorem seg_cons (nx : SchedContextId → UInt64) (h e : UInt64) (x : SchedContextId)
     (r : List SchedContextId) : Seg nx h e (x :: r) ↔ h = code x ∧ Seg nx (nx x) e r := Iff.rfl
 
 /-- **A chain**: the segment that ends at no context. -/
-abbrev Chain (nx : SchedContextId → Nat) (h : Nat) (l : List SchedContextId) : Prop :=
+abbrev Chain (nx : SchedContextId → UInt64) (h : UInt64) (l : List SchedContextId) : Prop :=
   Seg nx h 0 l
 
 /-- A segment starts at its first member's code. -/
-theorem Seg.head_eq {nx : SchedContextId → Nat} {h e : Nat} {l : List SchedContextId}
+theorem Seg.head_eq {nx : SchedContextId → UInt64} {h e : UInt64} {l : List SchedContextId}
     (hs : Seg nx h e l) : h = firstCode e l := by
   cases l with
   | nil => exact hs
   | cons x r => exact hs.1
 
 /-- `Seg` reads `nx` only at the members. -/
-theorem Seg.congr {nx nx' : SchedContextId → Nat} {h e : Nat} {l : List SchedContextId}
+theorem Seg.congr {nx nx' : SchedContextId → UInt64} {h e : UInt64} {l : List SchedContextId}
     (hs : Seg nx h e l) (hEq : ∀ x ∈ l, nx' x = nx x) : Seg nx' h e l := by
   induction l generalizing h with
   | nil => exact hs
@@ -103,7 +104,7 @@ theorem Seg.congr {nx nx' : SchedContextId → Nat} {h e : Nat} {l : List SchedC
     exact ih hs.2 (fun y hy => hEq y (List.mem_cons_of_mem _ hy))
 
 /-- A segment of `A ++ B` is a segment of `A` to `B`'s first code and one of `B`. -/
-theorem seg_append {nx : SchedContextId → Nat} {h e : Nat} {A B : List SchedContextId} :
+theorem seg_append {nx : SchedContextId → UInt64} {h e : UInt64} {A B : List SchedContextId} :
     Seg nx h e (A ++ B) ↔ Seg nx h (firstCode e B) A ∧ Seg nx (firstCode e B) e B := by
   induction A generalizing h with
   | nil =>
@@ -117,20 +118,20 @@ theorem seg_append {nx : SchedContextId → Nat} {h e : Nat} {A B : List SchedCo
     exact ⟨fun ⟨a, b, c⟩ => ⟨⟨a, b⟩, c⟩, fun ⟨⟨a, b⟩, c⟩ => ⟨a, b, c⟩⟩
 
 /-- A member's link names the code of its successor. -/
-theorem Seg.next_eq {nx : SchedContextId → Nat} {h e : Nat} {A B : List SchedContextId}
+theorem Seg.next_eq {nx : SchedContextId → UInt64} {h e : UInt64} {A B : List SchedContextId}
     {x : SchedContextId} (hs : Seg nx h e (A ++ x :: B)) : nx x = firstCode e B := by
   have := (seg_append.mp hs).2
   exact this.2.head_eq
 
 /-- A chain of `A ++ B` holds a chain of `B` from `B`'s first code: dropping a
 prefix is moving the head. -/
-theorem Chain.drop {nx : SchedContextId → Nat} {h : Nat} {A B : List SchedContextId}
+theorem Chain.drop {nx : SchedContextId → UInt64} {h : UInt64} {A B : List SchedContextId}
     (hc : Chain nx h (A ++ B)) : Chain nx (firstCode 0 B) B :=
   (seg_append.mp hc).2
 
 /-- **Retargeting a segment's end**: rewriting only the last member's link to
 `e'` (and keeping every other member's) makes a segment to `e'`. -/
-theorem Seg.retarget {nx nx' : SchedContextId → Nat} {h e e' : Nat} {A : List SchedContextId}
+theorem Seg.retarget {nx nx' : SchedContextId → UInt64} {h e e' : UInt64} {A : List SchedContextId}
     (hs : Seg nx h e A) (hnd : A.Nodup)
     (hMid : ∀ x ∈ A, A.getLast? ≠ some x → nx' x = nx x)
     (hLast : ∀ z, A.getLast? = some z → nx' z = e') :
@@ -159,7 +160,7 @@ theorem Seg.retarget {nx nx' : SchedContextId → Nat} {h e e' : Nat} {A : List 
         (fun z hz => hLast z (by rw [List.getLast?_cons_cons]; exact hz))
       exact this
 
-theorem lastCode_eq_getLast? (e : Nat) (A : List SchedContextId) :
+theorem lastCode_eq_getLast? (e : UInt64) (A : List SchedContextId) :
     lastCode e A = match A.getLast? with | some z => code z | none => e := by
   induction A generalizing e with
   | nil => rfl
@@ -183,7 +184,7 @@ theorem lastCode_zero_eq_zero_iff {A : List SchedContextId} (h0 : ∀ x ∈ A, x
     intro hA; subst hA; cases h
 
 /-- On a nonempty list `firstCode` does not read its default. -/
-theorem firstCode_of_ne_nil {A : List SchedContextId} (h : A ≠ []) (a b : Nat) :
+theorem firstCode_of_ne_nil {A : List SchedContextId} (h : A ≠ []) (a b : UInt64) :
     firstCode a A = firstCode b A := by
   cases A with
   | nil => exact absurd rfl h
@@ -192,7 +193,7 @@ theorem firstCode_of_ne_nil {A : List SchedContextId} (h : A ≠ []) (a b : Nat)
 /-- **Placing `y` between `A` and `B`**: `y` names `B`'s first code, `A`'s last
 member names `y`, every other member keeps its link, and the head moves to `y`
 exactly when `A` is empty. -/
-theorem chain_insert {nx nx' : SchedContextId → Nat} {h : Nat} {A B : List SchedContextId}
+theorem chain_insert {nx nx' : SchedContextId → UInt64} {h : UInt64} {A B : List SchedContextId}
     {y : SchedContextId} (hc : Chain nx h (A ++ B)) (hnd : (A ++ B).Nodup)
     (hMid : ∀ x ∈ A ++ B, A.getLast? ≠ some x → nx' x = nx x)
     (hLast : ∀ z, A.getLast? = some z → nx' z = code y)
@@ -212,7 +213,7 @@ theorem chain_insert {nx nx' : SchedContextId → Nat} {h : Nat} {A B : List Sch
 /-- **Unlinking `x` from `A ++ x :: B`**: `A`'s last member takes over `x`'s
 link, every other member keeps its own, and the head moves past `x` exactly
 when `A` is empty. -/
-theorem chain_unlink {nx nx' : SchedContextId → Nat} {h : Nat} {A B : List SchedContextId}
+theorem chain_unlink {nx nx' : SchedContextId → UInt64} {h : UInt64} {A B : List SchedContextId}
     {x : SchedContextId} (hc : Chain nx h (A ++ x :: B)) (hnd : (A ++ x :: B).Nodup)
     (hMid : ∀ z ∈ A ++ B, A.getLast? ≠ some z → nx' z = nx z)
     (hLast : ∀ z, A.getLast? = some z → nx' z = firstCode 0 B) :
@@ -237,11 +238,11 @@ queue's count is the fuel, and with at least as much fuel as the chain has
 members each walk reads the chain's list. -/
 
 /-- The contexts read from code `h` forward along `nx`, at most `fuel` of them. -/
-def walk (nx : SchedContextId → Nat) : Nat → Nat → List SchedContextId
+def walk (nx : SchedContextId → UInt64) : Nat → UInt64 → List SchedContextId
   | 0, _ => []
   | f + 1, h => if h = 0 then [] else decode h :: walk nx f (nx (decode h))
 
-theorem Chain.walk_eq {nx : SchedContextId → Nat} {h : Nat} {l : List SchedContextId}
+theorem Chain.walk_eq {nx : SchedContextId → UInt64} {h : UInt64} {l : List SchedContextId}
     (hc : Chain nx h l) (h0 : ∀ x ∈ l, x.val ≠ 0) {f : Nat} (hf : l.length ≤ f) :
     walk nx f h = l := by
   induction l generalizing h f with
@@ -260,16 +261,16 @@ theorem Chain.walk_eq {nx : SchedContextId → Nat} {h : Nat} {l : List SchedCon
 /-- The code of the member after which a context released at `t` is placed:
 the last member, read from `h`, released no later than `t` (`p` when there is
 none) — the place `ReplenishQueue.insertSorted` puts the entry. -/
-def predBefore (nx : SchedContextId → Nat) (tm : SchedContextId → Nat) (t : Nat) :
-    Nat → Nat → Nat → Nat
+def predBefore (nx : SchedContextId → UInt64) (tm : SchedContextId → Nat) (t : Nat) :
+    Nat → UInt64 → UInt64 → UInt64
   | 0, p, _ => p
   | f + 1, p, h =>
     if h = 0 then p
     else if t < tm (decode h) then p else predBefore nx tm t f h (nx (decode h))
 
-theorem Chain.predBefore_eq {nx : SchedContextId → Nat} {h : Nat} {l : List SchedContextId}
+theorem Chain.predBefore_eq {nx : SchedContextId → UInt64} {h : UInt64} {l : List SchedContextId}
     (hc : Chain nx h l) (h0 : ∀ x ∈ l, x.val ≠ 0) (tm : SchedContextId → Nat) (t : Nat) {f : Nat}
-    (hf : l.length ≤ f) (p : Nat) :
+    (hf : l.length ≤ f) (p : UInt64) :
     predBefore nx tm t f p h = lastCode p (l.takeWhile fun x => !decide (t < tm x)) := by
   induction l generalizing h f p with
   | nil =>
@@ -289,15 +290,15 @@ theorem Chain.predBefore_eq {nx : SchedContextId → Nat} {h : Nat} {l : List Sc
         exact ih hr (fun y hy => h0 y (List.mem_cons_of_mem _ hy)) (by simpa using hf) _
 
 /-- The code of `s`'s predecessor read from `h` (`p` when `s` is the first). -/
-def predOf (nx : SchedContextId → Nat) (s : SchedContextId) : Nat → Nat → Nat → Nat
+def predOf (nx : SchedContextId → UInt64) (s : SchedContextId) : Nat → UInt64 → UInt64 → UInt64
   | 0, p, _ => p
   | f + 1, p, h =>
     if h = 0 then p else if decode h = s then p else predOf nx s f h (nx (decode h))
 
-theorem Chain.predOf_eq {nx : SchedContextId → Nat} {h : Nat} {A B : List SchedContextId}
+theorem Chain.predOf_eq {nx : SchedContextId → UInt64} {h : UInt64} {A B : List SchedContextId}
     {s : SchedContextId} (hc : Chain nx h (A ++ s :: B)) (h0 : ∀ x ∈ A ++ s :: B, x.val ≠ 0)
     (hs : s ∉ A) {f : Nat}
-    (hf : (A ++ s :: B).length ≤ f) (p : Nat) : predOf nx s f p h = lastCode p A := by
+    (hf : (A ++ s :: B).length ≤ f) (p : UInt64) : predOf nx s f p h = lastCode p A := by
   induction A generalizing h f p with
   | nil =>
     cases f with

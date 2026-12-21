@@ -187,10 +187,10 @@ private def bNtfn : SeLe4n.ObjId := ⟨80⟩
 private def bNtfnObject : Bool → Notification
   | true =>
     { state := .active, hasPendingBadge := true, pendingWord := SeLe4n.Badge.ofNatMasked 7,
-      schedContextCode := bScId.val }
+      schedContextCode := bScId.word }
   | false =>
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := bScId.val }
+      schedContextCode := bScId.word }
 
 /-- A notification lending context 60, with or without a pending badge, and
 waiter 2 holding no context. -/
@@ -198,7 +198,7 @@ private def bNtfnState (pending : Bool) : SystemState :=
   bState [
     (bWaiter.toObjId, .tcb (bTcb 2)),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val }),
+      notificationCode := bNtfn.word }),
     (bNtfn, .notification (bNtfnObject pending))]
 
 private def bHolds (st : SystemState) : Bool :=
@@ -273,7 +273,7 @@ private def bCheckCallLend : Bool :=
     (⟨63⟩, .reply { replyId := ⟨63⟩, callerCode := SeLe4n.ThreadId.linkCode (some caller) }),
     (server.toObjId, .tcb (bTcb 4)),
     (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-      boundThreadCode := caller.val, isActive := true })]
+      boundThreadCode := caller.word, isActive := true })]
   match caller.toValid?, server.toValid? with
   | some cV, some sV =>
     match SeLe4n.Kernel.applyCallDonationOnCore st cV sV bootCoreId bootCoreId with
@@ -297,7 +297,7 @@ private def bCheckDestroyUnbinds : Bool :=
   let st := bState [
     (holder.toObjId, .tcb tcb), (lender.toObjId, .tcb (bTcb 6)),
     (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-      boundThreadCode := holder.val, isActive := true })]
+      boundThreadCode := holder.word, isActive := true })]
   match SeLe4n.Kernel.cancelDonationArmOnCore st holder tcb with
   | .ok st' =>
     (st'.getSchedContext? scId).any (fun sc => sc.boundThread.isNone) &&
@@ -406,16 +406,16 @@ private def bCheckReceiveReturns : Bool :=
   let st := bState [
     (bEp, .endpoint {}),
     (bWaiter.toObjId, .tcb { bTcb 2 with
-      boundNotificationCode := bNtfn.val,
+      boundNotificationCode := bNtfn.word,
       scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound bScId) }),
     (bScObj, .schedContext { SeLe4n.Kernel.SchedContext.empty bScId with
-      notificationCode := bNtfn.val, boundThreadCode := bWaiter.val }),
-    (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.val })]
+      notificationCode := bNtfn.word, boundThreadCode := bWaiter.word }),
+    (bNtfn, .notification { bNtfnObject false with boundTCBCode := bWaiter.word })]
   match SeLe4n.Testing.receiveOnCore bEp bWaiter none bootCoreId st with
   | (st', .ok _) =>
     bHolds st && bHoldsNothing st' &&
       (st'.getTcb? bWaiter).any (fun t => decide (t.ipcState = .blockedOnReceive bEp)) &&
-      (st'.getNotification? bNtfn).any (fun n => n.schedContextCode == bScId.val)
+      (st'.getNotification? bNtfn).any (fun n => n.schedContextCode == bScId.word)
   | (_, .error _) => false
 
 /-- Lender 3 called server 4 and lent it context 61 through reply 63, so its

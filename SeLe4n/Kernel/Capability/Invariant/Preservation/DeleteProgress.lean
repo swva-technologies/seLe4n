@@ -268,7 +268,9 @@ theorem zombieSlotClass_eq_one {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
     refine ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1), ?_⟩
     have ht : slotRetireTarget st cnode slot =
         (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)).val + 1 := by
-      simp only [SeLe4n.ObjId.ofNat]; omega
+      have hle := slotRetireTarget_le st cnode slot
+      simp only [SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val, UInt64.toNat_ofNat']
+      rw [Nat.mod_eq_of_lt (by omega)]; omega
     revert h
     cases st.getObject? (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)) with
     | none => intro h; cases h
@@ -372,7 +374,7 @@ theorem finaliseFinalObject_lower {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
   obtain ⟨x0, -, hT0, hn0, -⟩ := zombieSlotClass_ne_zero hQ.1 (by rw [h1]; decide)
   have hx0 : x0 = x := by
     have : x0.val = x.val := by omega
-    cases x0; cases x; cases this; rfl
+    cases x0; cases x; congr 1; exact UInt64.toNat_inj.mp this
   subst hx0
   obtain ⟨hB1, hE1⟩ := finaliseFinalObject_slots (slotRetireTarget st cnode slot) hQ.1
   have hR1 := finaliseFinalObject_preserves_reachableDeleteBundle

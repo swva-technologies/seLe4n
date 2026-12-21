@@ -206,11 +206,12 @@ theorem foldl_startInitialThread_notificationInertObjects (L : List SeLe4n.Threa
       ist.hAllTables.objects.1 h)
 
 /-- The interrupt nodes are inert. -/
-theorem installIrqNodes_notificationInertObjects (n : Nat) (ist : IntermediateState)
+theorem installIrqNodes_notificationInertObjects (n : Nat) (hn : n ≤ InterruptLineSet.capacity)
+    (ist : IntermediateState)
     (h : NotificationInertObjects ist.state) :
     NotificationInertObjects (installIrqNodes n ist).state := by
   intro k o hk
-  rw [installIrqNodes_objects] at hk
+  rw [installIrqNodes_objects hn] at hk
   split at hk
   · cases hk; rfl
   · exact h k o hk
@@ -245,7 +246,8 @@ root server and the capability links, in the order the deployments run them. -/
 theorem bootPipeline_notificationInertObjects (config : PlatformConfig)
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (threads : List SeLe4n.ThreadId)
     (n : Nat) (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
-    (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.obj = true) :
+    (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.obj = true)
+    (hn : n ≤ InterruptLineSet.capacity) :
     NotificationInertObjects
       (linkBootCapabilities config
         (installRootServer config
@@ -256,7 +258,7 @@ theorem bootPipeline_notificationInertObjects (config : PlatformConfig)
                   (installBootVSpaceRoot (bootFromPlatform config) id vsr))))))).state :=
   linkBootCapabilities_notificationInertObjects _ _ <|
   installRootServer_notificationInertObjects _ _ <|
-  installIrqNodes_notificationInertObjects _ _ <|
+  installIrqNodes_notificationInertObjects _ hn _ <|
   foldl_startInitialThread_notificationInertObjects _ _ <|
   foldl_storeIdleThread_notificationInertObjects _ _ <|
   bootEnableInterruptsOp_notificationInertObjects _ <|

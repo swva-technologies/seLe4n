@@ -508,7 +508,7 @@ theorem storeObject_confinedToCore (st st' : SystemState) (oid : SeLe4n.ObjId)
 
 /-- Recording a Reply's stasher is nothing or one `storeObject`, confined to
 every core. -/
-theorem recordReplyStasher_confinedToCore (st : SystemState) (code : Nat)
+theorem recordReplyStasher_confinedToCore (st : SystemState) (code : UInt64)
     (recv : SeLe4n.ThreadId) (c₀ : CoreId) :
     observableSlotsConfinedToCore st (st.recordReplyStasher code recv) c₀ := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, _, hS⟩

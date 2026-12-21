@@ -144,10 +144,11 @@ theorem startInitialThread_tablesAbsent (ist : IntermediateState) (tid : SeLe4n.
   · exact .inr (storesNoTable_of_tcb _ hO)
 
 /-- The interrupt nodes are CNodes. -/
-theorem installIrqNodes_tablesAbsent (n : Nat) (ist : IntermediateState)
+theorem installIrqNodes_tablesAbsent (n : Nat) (hn : n ≤ InterruptLineSet.capacity)
+    (ist : IntermediateState)
     (h : tablesAbsent ist.state) : tablesAbsent (installIrqNodes n ist).state := by
   refine tablesAbsent_of_objects h fun k o hk => ?_
-  rw [installIrqNodes_objects] at hk
+  rw [installIrqNodes_objects hn] at hk
   split at hk
   · cases hk; exact .inr ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
   · exact .inl hk
@@ -219,7 +220,8 @@ theorem bootFromPlatformCheckedStartedFor_tableFacts
   have hStarted := startInitialThreads_induct (fun i => tablesAbsent i.state)
     (fun i tid _ hP => startInitialThread_tablesAbsent i tid hP) _ _ _ hStart hBaseAbsent.1
   have hI := tableFacts_of_tablesAbsent
-    (installIrqNodes_tablesAbsent (irqNodeLineCount config) started hStarted)
+    (installIrqNodes_tablesAbsent (irqNodeLineCount config)
+      (by unfold irqNodeLineCount; omega) started hStarted)
   have hShapeI := installIrqNodes_bootStartShape
     (bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart)
     (startInitialThreads_induct bootStartShape

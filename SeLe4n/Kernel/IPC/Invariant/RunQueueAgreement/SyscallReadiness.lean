@@ -967,14 +967,14 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
       have hSpec := unbindNotification_of_inPlace s t hIn
       rw [hCode] at hSpec
       exact readyEntry_stage h (unbindNotification_runQueueStage hSpec))
-    (fun s t _ h _ _ _ _ => readyEntry_stage h (descheduleAt_runQueueStage s t _))
+    (fun s t _ h _ _ _ => readyEntry_stage h (descheduleAt_runQueueStage s t _))
     (fun _ _ _ _ _ _ h _ _ _ _ hOk => readyEntry_stage h (cancelBoundDonationOnCore_runQueueStage hOk))
     (fun s _ t tcb _ h _ hB _ _ => readyEntry_stage h (cancelIpcBlocking_runQueueStage s t tcb
       (by unfold Lifecycle.Suspend.cancelledCallerDonation?; rw [hB])))
     (fun s e q t ep tcb h hT hE hC =>
       readyEntry_stage h (storeEndpointBlockedCancelled_runQueueStage s e q t ep tcb hT hE hC))
-    (fun s t tcb h hT hS hO _ hId =>
-      ⟨h.1.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hO hId),
+    (fun s t tcb h hT hS _ hId =>
+      ⟨h.1.trans (finaliseSuspend_runQueueEntryStage s t tcb hT hS hId),
         h.2.trans h.1.1 (descheduleAtThenWrite_readyKeptStage s t _ finalisedSuspendMark
           fun _ h => h)⟩)
     (fun s t h => readyEntry_stage h (SystemState.RunQueueStage.of_frameLive
@@ -992,7 +992,7 @@ theorem finaliseFinalObject_readyEntry {S : SeLe4n.ThreadId → Prop} (target : 
       (by rw [finaliseThreadReleaseCores_scheduler])))
     (fun _ s1 x _ _ _ h _ _ hR _ hS _ _ _ _ =>
       readyEntry_stage h ((storeObject_replyOver_runQueueStage hR hS).trans
-        (updateSchedContext_runQueueStage s1 ⟨x.val⟩ _)))
+        (updateSchedContext_runQueueStage s1 ⟨x.word⟩ _)))
     (fun s _ _ c t h _ _ _ _ => readyEntry_stage h ((cancelIpcBlockingReclaimed_runQueueStage s c t).trans
       (finaliseReplyRevert_runQueueStage _ _)))
     (fun s _ _ tid _ h _ _ e => e ▸ readyEntry_stage h

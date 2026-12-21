@@ -594,7 +594,7 @@ structure FrozenSchedulerState where
       contexts' own (`SchedContext.releaseNextCode`, `releaseCoreCode`,
       `releaseAt`), which the frozen store holds verbatim.  The frozen release
       edits (`SeLe4n/Kernel/FrozenOps/ReleaseQueue.lean`) write it. -/
-  releaseHeadCode     : Vector Nat numCores := Vector.replicate numCores 0
+  releaseHeadCode     : Vector UInt64 numCores := Vector.replicate numCores 0
   /-- WS-ZA ZA6.37: how many contexts each core's release queue holds: the bound
       of every walk along its links. -/
   releaseCount        : Vector Nat numCores := Vector.replicate numCores 0

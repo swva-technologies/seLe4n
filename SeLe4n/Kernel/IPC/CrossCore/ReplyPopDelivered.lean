@@ -173,7 +173,7 @@ end ReplyPopLeg
 
 section PopWrittenMsg
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
 
 theorem severUnheldSchedContextInPlace_msg (st : SystemState) (scId : SeLe4n.SchedContextId) :
     severUnheldSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) scId =
@@ -234,18 +234,16 @@ theorem replyPopWritten_msg (st : SystemState) (rid : SeLe4n.ReplyId) (c : SeLe4
       | none => rfl
       | some h =>
         dsimp only
-        by_cases hT : (h.val == rid.val) = true
+        by_cases hT : (h.word == rid.word) = true
         · simp only [hT, ↓reduceIte]
-          cases sc.boundThreadCode with
-          | zero =>
-            dsimp only
+          by_cases hk0 : sc.boundThreadCode = 0
+          · simp only [hk0, ↓reduceIte]
             by_cases hA : recipientAcceptableCode st c = true
             · simp only [hA, ↓reduceIte]
               rw [returnUnheldSchedContextInPlace_msg, settleReturnedContext_msg]
             · simp only [hA, Bool.false_eq_true, ↓reduceIte]
               rw [severUnheldSchedContextInPlace_msg]
-          | succ k =>
-            dsimp only
+          · simp only [hk0, ↓reduceIte]
             by_cases hA : recipientAcceptableCode st c = true
             · simp only [hA, ↓reduceIte]
               exact replyDonationPopInPlace_msg r ρ μ π st c _ s home keep core
@@ -278,18 +276,16 @@ theorem replyRecvPopWritten_msg (st : SystemState) (rid : SeLe4n.ReplyId) (c : S
       | none => rfl
       | some h =>
         dsimp only
-        by_cases hT : (h.val == rid.val) = true
+        by_cases hT : (h.word == rid.word) = true
         · simp only [hT, ↓reduceIte]
-          cases sc.boundThreadCode with
-          | zero =>
-            dsimp only
+          by_cases hk0 : sc.boundThreadCode = 0
+          · simp only [hk0, ↓reduceIte]
             by_cases hA : recipientAcceptableCode st c = true
             · simp only [hA, ↓reduceIte]
               rw [returnUnheldSchedContextInPlace_msg, settleReturnedContext_msg]
             · simp only [hA, Bool.false_eq_true, ↓reduceIte]
               rw [severUnheldSchedContextInPlace_msg]
-          | succ k =>
-            dsimp only
+          · simp only [hk0, ↓reduceIte]
             by_cases hA : recipientAcceptableCode st c = true
             · simp only [hA, ↓reduceIte]
               exact popDonationSettledInPlace_msg r ρ μ π st c _ s home

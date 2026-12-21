@@ -750,6 +750,7 @@ theorem cancelRecvBusyReply_mappingStage (ctx : LabelingContext) (tid : SeLe4n.T
     (st : SystemState) :
     MappingStage st (cancelRecvBusyReply ctx tid gate decoded executingCore st) := by
   unfold cancelRecvBusyReply
+  dsimp only
   split
   · exact MappingStage.refl st
   · exact cancelReplyHolder_mappingStage _ _ _

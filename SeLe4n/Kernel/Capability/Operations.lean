@@ -2917,7 +2917,7 @@ destination slot keeps.  Equal to `.replyCap rid` in every state
 another id, gets the target built. -/
 @[noinline] def replyCapTargetIn (st : SystemState) (rid : SeLe4n.ReplyId) : CapTarget :=
   match st.getReply? rid with
-  | some r => if r.replyId.val == rid.val then r.capTarget else replyCapTargetBuilt rid
+  | some r => if r.replyId.word == rid.word then r.capTarget else replyCapTargetBuilt rid
   | none => replyCapTargetBuilt rid
 
 theorem replyCapTargetIn_eq (st : SystemState) (rid : SeLe4n.ReplyId) :

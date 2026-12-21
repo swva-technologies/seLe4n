@@ -991,7 +991,7 @@ private theorem threadId_ne_objId_beq_false
   · exfalso; apply hNe
     have : tid.toObjId = t.toObjId := by
       exact of_decide_eq_true (by rwa [ThreadId.toObjId, ThreadId.toObjId] at hb)
-    cases tid; cases t; simp_all [ThreadId.toObjId, ObjId.ofNat, ThreadId.toNat]
+    cases tid; cases t; simp_all [ThreadId.toObjId]
 
 /-- WS-H6/WS-H12b: `timerTick` preserves `timeSlicePositive`.
 Expired case: resets to `configDefaultTimeSlice` (> 0 by `hConfigTS`), inserts into queue, then schedule.

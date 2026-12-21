@@ -61,7 +61,7 @@ theorem stageDeliveredMessage_commute_kept (F : SystemState → SystemState) (X 
 section AnswerSlots
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : Nat → Nat) (κ : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (κ : Nat → Nat)
 
 theorem receiveOtherPostW_answer (rr dn : Bool) (holder rs : SeLe4n.ThreadId) (core : CoreId)
     (st : SystemState) :

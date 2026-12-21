@@ -895,7 +895,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (rf : SeLe4n.RegisterFile)
     (root? : Option Capability) (long : Bool) (len extraCaps label : Nat) (rid : SeLe4n.ReplyId)
     (c : SeLe4n.ThreadId) (badge : Option SeLe4n.Badge) (grant : Bool) (entryOk : Bool)
-    (scCode : Nat) (home : CoreId) (st : SystemState) : SystemState :=
+    (scCode : UInt64) (home : CoreId) (st : SystemState) : SystemState :=
   let capAddr := SeLe4n.CPtr.ofWord capWord
   let replyAddr := replyRecvReplyAddr rf
   let code := replyRecvAfterReplyLegCode st tid c rid grant

@@ -975,26 +975,26 @@ save epoch is sampled, so the executing core resumes nothing until that core
 has saved the thread (`Platform.FFI.ffiStallIfChanged`; the model of the wait
 is `RemoteSaveObligation`).  Recursion, so the runtime builds no list and no
 closure. -/
-def stallChangedOver (codes : Vector Nat numCores) (execCore : CoreId) :
+def stallChangedOver (codes : Vector UInt64 numCores) (execCore : CoreId) :
     List CoreId → BaseIO Unit
   | [] => pure ()
   | c :: cs => do
       if c ≠ execCore then
-        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c).toUInt64
+        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c)
       stallChangedOver codes execCore cs
 
 /-- **The remote-core stall**: every core but the executing one, in core
 order, checked against the committed state's current-thread codes `codes`.
 Run by each committing entry that can take a thread off another core, after
 its commit and its `.reschedule` SGIs and before it returns. -/
-def stallChangedCores (codes : Vector Nat numCores) (execCore : CoreId) : BaseIO Unit :=
+def stallChangedCores (codes : Vector UInt64 numCores) (execCore : CoreId) : BaseIO Unit :=
   stallChangedOver codes execCore allCores
 
-theorem stallChangedOver_eq (codes : Vector Nat numCores) (execCore : CoreId)
+theorem stallChangedOver_eq (codes : Vector UInt64 numCores) (execCore : CoreId)
     (cores : List CoreId) :
     stallChangedOver codes execCore cores =
       (cores.filter fun c => decide (c ≠ execCore)).forM fun c =>
-        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c).toUInt64 := by
+        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c) := by
   induction cores with
   | nil => rfl
   | cons c cs ih =>
@@ -1006,10 +1006,10 @@ theorem stallChangedOver_eq (codes : Vector Nat numCores) (execCore : CoreId)
 
 /-- **Every other core is checked**: the stall is one check per core but the
 executing one, each against the committed code for that core. -/
-theorem stallChangedCores_eq (codes : Vector Nat numCores) (execCore : CoreId) :
+theorem stallChangedCores_eq (codes : Vector UInt64 numCores) (execCore : CoreId) :
     stallChangedCores codes execCore =
       (allCores.filter fun c => decide (c ≠ execCore)).forM fun c =>
-        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c).toUInt64 :=
+        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c) :=
   stallChangedOver_eq codes execCore allCores
 
 /-- **The HAL's stall check of core `c`, as a specification** (WS-ZA ZA6.11;
@@ -1018,14 +1018,14 @@ executing core `e`, and the committed state runs on `c` a thread other than the
 one `c` last decided to run (`decided`, the HAL record `PER_CPU_CURRENT_THREAD`
 as thread link words: `0` none, the thread's id otherwise).  The stall pokes, waits on and samples
 the save epoch of exactly these cores. -/
-def stallsOn (decided : Vector Nat numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
+def stallsOn (decided : Vector UInt64 numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
     (c : CoreId) : Bool :=
   c != e && decided.get c != post.scheduler.currentCode.get c
 
 /-- **Every core the commit took a thread off is stalled**: core `c ≠ e` ran `t`
 (the HAL record names it; no thread is the reserved id `⟨0⟩`) and the committed
 state does not. -/
-theorem stallsOn_of_taken (decided : Vector Nat numCores) (e c : CoreId)
+theorem stallsOn_of_taken (decided : Vector UInt64 numCores) (e c : CoreId)
     (post : SeLe4n.Model.SystemState) (t : SeLe4n.ThreadId) (hc : c ≠ e)
     (ht : t ≠ ⟨0⟩) (hRec : decided.get c = SeLe4n.ThreadId.linkCode (some t))
     (hTaken : post.scheduler.currentOnCore c ≠ some t) :
@@ -1035,19 +1035,19 @@ theorem stallsOn_of_taken (decided : Vector Nat numCores) (e c : CoreId)
     intro h
     apply hTaken
     rw [SeLe4n.Model.SchedulerState.currentOnCore_eq_some_iff, ← h, hRec]
-    rcases t with ⟨_ | k⟩
-    · exact absurd rfl ht
-    · simp [SeLe4n.ThreadId.linkIs, SeLe4n.ThreadId.linkCode]
+    rcases t with ⟨w⟩
+    have hw : w ≠ 0 := fun e => ht (by rw [e])
+    simp [SeLe4n.ThreadId.linkIs, SeLe4n.ThreadId.linkCode, hw]
   simp [hc, hne]
 
 /-- A core whose committed thread is the one it decided is not stalled. -/
-theorem stallsOn_of_unchanged (decided : Vector Nat numCores) (e c : CoreId)
+theorem stallsOn_of_unchanged (decided : Vector UInt64 numCores) (e c : CoreId)
     (post : SeLe4n.Model.SystemState) (h : decided.get c = post.scheduler.currentCode.get c) :
     stallsOn decided e post c = false := by
   simp [stallsOn, h]
 
 /-- The executing core is never stalled. -/
-@[simp] theorem stallsOn_self (decided : Vector Nat numCores) (e : CoreId)
+@[simp] theorem stallsOn_self (decided : Vector UInt64 numCores) (e : CoreId)
     (post : SeLe4n.Model.SystemState) : stallsOn decided e post e = false := by
   simp [stallsOn]
 

@@ -131,7 +131,7 @@ theorem TCB.exists_of_map_withoutRunLinks_eq {a : Option TCB} {t : TCB}
 /-- A TCB rewrite that reads no run-queue field: rewriting those fields first
 changes nothing off them. -/
 def TCB.RunLinksBlind (f : TCB → TCB) : Prop :=
-  ∀ (t : TCB) (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
+  ∀ (t : TCB) (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
     (f { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
                 runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
                     replyWaiterPrevCode := rwp, replyWaiterNextCode := rwn,
@@ -428,7 +428,7 @@ theorem linkWords (x : SeLe4n.ObjId) :
 form a proof can `subst`, so every non-run field it reads off the post-state TCB
 is, by definition, the pre-state TCB's. -/
 theorem get_tcb_back {x : SeLe4n.ObjId} {t' : TCB} (hx : st'.objects[x]? = some (.tcb t')) :
-    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
       st.objects[x]? = some (.tcb t) ∧
       t' = { t with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
                     runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
@@ -440,7 +440,7 @@ theorem get_tcb_back {x : SeLe4n.ObjId} {t' : TCB} (hx : st'.objects[x]? = some 
 
 /-- The same, from `st` to `st'`. -/
 theorem get_tcb_fwd {x : SeLe4n.ObjId} {t : TCB} (hx : st.objects[x]? = some (.tcb t)) :
-    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
+    ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx rbpv rbnx rwp rwn rwh : UInt64) (rwc : Nat) (ib : UInt64) (ibd icg icgr ifs : Bool),
       st'.objects[x]? = some (.tcb t') ∧
       t = { t' with runCoreCode := rc, runPrio := rp, runPrevCode := rpv, runNextCode := rnx,
                     runBucketPrevCode := rbpv, runBucketNextCode := rbnx,
@@ -576,7 +576,7 @@ theorem mapTcbInPlace_objectsAgreeOffRunLinks (st : SystemState) (tid : SeLe4n.T
     | some o => cases o <;> simp [KernelObject.mapTcb, hg _]
   · rfl
 
-theorem updateTcbAtCode_objectsAgreeOffRunLinks (st : SystemState) (k : Nat)
+theorem updateTcbAtCode_objectsAgreeOffRunLinks (st : SystemState) (k : UInt64)
     {g : TCB → TCB} (hg : RunLinksOnly g) :
     objectsAgreeOffRunLinks (st.updateTcbAtCode k g) st := by
   unfold updateTcbAtCode; split
@@ -641,7 +641,7 @@ theorem runEnqueueOnCore_objects_invExtK (st : SystemState) (c : CoreId) (t : Se
   · exact hK
 
 theorem runUnlinkLinks_objectsAgreeOffRunLinks (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx bpv bnx : Nat) :
+    (pv nx bpv bnx : UInt64) :
     objectsAgreeOffRunLinks (st.runUnlinkLinks t pv nx bpv bnx) st := by
   unfold runUnlinkLinks
   exact .trans (mapTcbInPlace_objectsAgreeOffRunLinks _ _ (fun _ => rfl))
@@ -715,7 +715,7 @@ theorem updateTcb (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB) :
   · exact .rewriteObject _ _ _ _
   · exact .refl _
 
-theorem updateTcbAtCode (st : SystemState) (k : Nat) (g : TCB → TCB) :
+theorem updateTcbAtCode (st : SystemState) (k : UInt64) (g : TCB → TCB) :
     onlyObjectsSchedulerDiffer (st.updateTcbAtCode k g) st := by
   unfold SystemState.updateTcbAtCode; split
   · exact .refl _
@@ -764,7 +764,7 @@ theorem runEnqueueOnCore_onlyObjectsSchedulerDiffer (st : SystemState) (c : Core
   rw [(runEnqueueOnCore_onlyObjectsSchedulerDiffer st c t p).eq]
 
 theorem runUnlinkLinks_onlyObjectsSchedulerDiffer (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx bpv bnx : Nat) : onlyObjectsSchedulerDiffer (st.runUnlinkLinks t pv nx bpv bnx) st := by
+    (pv nx bpv bnx : UInt64) : onlyObjectsSchedulerDiffer (st.runUnlinkLinks t pv nx bpv bnx) st := by
   unfold runUnlinkLinks
   exact .trans (.mapTcbInPlace _ _ _) (.trans (.updateTcbAtCode _ _ _) (.trans (.updateTcbAtCode _ _ _)
     (.trans (.updateTcbAtCode _ _ _) (.updateTcbAtCode _ _ _))))
@@ -1203,7 +1203,7 @@ theorem runEnqueueAdmitted_getTcb?_isSome (st : SystemState) (c : CoreId) (t y :
       mapTcbInPlace_getTcb?_isSome]
 
 theorem runUnlinkLinks_objects_invExtK (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx bpv bnx : Nat) (hK : st.objects.invExtK) :
+    (pv nx bpv bnx : UInt64) (hK : st.objects.invExtK) :
     (st.runUnlinkLinks t pv nx bpv bnx).objects.invExtK :=
   mapTcbInPlace_objects_invExtK _ _ _ (updateTcbAtCode_objects_invExtK _ _ _
     (updateTcbAtCode_objects_invExtK _ _ _ (updateTcbAtCode_objects_invExtK _ _ _

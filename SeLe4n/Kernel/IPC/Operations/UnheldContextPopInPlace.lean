@@ -61,7 +61,7 @@ states the states on which it is the specification's). -/
             | some b => s2.modifyObject b.toObjId
                 (SystemState.mapReplyObject fun x => { x with next := rnext })
           let s4 := s3.updateTcb owner fun t =>
-            { t with scBindingScCode := scId.val, scBindingOwnerCode := outer }
+            { t with scBindingScCode := scId.word, scBindingOwnerCode := outer }
           markKeyChangeParts (markCandidacyGainFor s4 owner oe) owner op od odom
 
 /-- **The unheld pop, in place**: on a state whose checks all pass — the context
@@ -73,7 +73,7 @@ alone at keys found in place, the resolved pop succeeds with
 theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
     (owner : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (sc : SchedContext)
     (hr : SeLe4n.ReplyId) (r : Reply) (ot : TCB)
-    (h0 : scId.val ≠ 0)
+    (h0 : scId.word ≠ 0)
     (hSc : st.getSchedContext? scId = some sc) (hBT : sc.boundThreadCode = 0)
     (hHead : sc.scReply = some hr) (hR : st.getReply? hr = some r)
     (hNext : r.next = some (.head scId))
@@ -104,7 +104,7 @@ theorem returnUnheldSchedContextResolved_eq_inPlace (st : SystemState)
   have hScOw : scId.toObjId ≠ owner.toObjId := fun h => by rw [h, hOO] at hScO; cases hScO
   have hROw : hr.toObjId ≠ owner.toObjId := fun h => by rw [h, hOO] at hRO; cases hRO
   have hBNe : (sc.boundThreadCode != 0) = false := by rw [hBT]; rfl
-  have hZNe : (scId.val == 0) = false := by simpa using h0
+  have hZNe : (scId.word == 0) = false := by simpa using h0
   have hLkO : ∀ s : SystemState, s.getTcb? owner = some ot → lookupTcb s owner = some ot :=
     fun s h => by unfold lookupTcb; rw [hORes]; exact h
   unfold returnUnheldSchedContextResolved
@@ -207,7 +207,7 @@ local reply linked up to it whose caller passes the pop's checks.  Every read is
 a code, so the test builds nothing. -/
 @[inline] def unheldPopsInPlace (st : SystemState) (scId : SeLe4n.SchedContextId)
     (c : SeLe4n.ThreadId) : Bool :=
-  scId.val != 0 && !c.isReserved && storeLeavesIndexAndTypes st c.toObjId .tcb &&
+  scId.word != 0 && !c.isReserved && storeLeavesIndexAndTypes st c.toObjId .tcb &&
   storeLeavesIndexAndTypes st scId.toObjId .schedContext &&
   st.objects.findsKey scId.toObjId &&
   (match st.getTcb? c with
@@ -223,17 +223,17 @@ a code, so the test builds nothing. -/
         (match st.getReply? rid with
          | some rp =>
            (match rp.next with
-            | some (.head s) => s.val == scId.val
+            | some (.head s) => s.word == scId.word
             | _ => false) &&
            (match rp.prev with
             | none => true
             | some b =>
-              b.val != rid.val && storeLeavesIndexAndTypes st b.toObjId .reply &&
+              b.word != rid.word && storeLeavesIndexAndTypes st b.toObjId .reply &&
               st.objects.findsKey b.toObjId &&
               (match st.getReply? b with
                | some bR =>
                  (match bR.next with
-                  | some (.frame f) => f.val == rid.val
+                  | some (.frame f) => f.word == rid.word
                   | _ => false) &&
                  bR.callerCode != 0 && outerCallerAcceptableCode st c c bR.callerCode
                | none => false))
@@ -252,7 +252,7 @@ theorem unheldPopsInPlace_pop (st : SystemState) (scId : SeLe4n.SchedContextId)
   unfold unheldPopsInPlace at hG
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
   obtain ⟨⟨⟨⟨⟨⟨hZ, hCRes⟩, hLC⟩, hLsc⟩, hFsc⟩, hCm⟩, hM⟩ := hG
-  have h0 : scId.val ≠ 0 := by simpa only [bne_iff_ne, ne_eq] using hZ
+  have h0 : scId.word ≠ 0 := by simpa only [bne_iff_ne, ne_eq] using hZ
   cases hTg : st.getTcb? c with
   | none => rw [hTg] at hCm; cases hCm
   | some ct =>

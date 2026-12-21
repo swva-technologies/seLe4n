@@ -170,7 +170,7 @@ theorem bindingViewsGrow_returnBinding {ctx : LabelingContext} {st st' : SystemS
     (storeObject_objects_eq st st' _ _ hInv h)
     (fun s hs => by
       cases n? <;> simp only [donationReturnBinding, SchedContextBinding.scCode] at hs <;>
-        rw [SeLe4n.SchedContextId.eq_of_linkIs_val hs] <;> exact hT)
+        rw [SeLe4n.SchedContextId.eq_of_linkIs_word hs] <;> exact hT)
     (fun s o hs ho => by
       cases hN : n? with
       | none =>
@@ -178,7 +178,7 @@ theorem bindingViewsGrow_returnBinding {ctx : LabelingContext} {st st' : SystemS
       | some o' =>
         simp only [hN, donationReturnBinding, SchedContextBinding.scCode,
           SchedContextBinding.ownerCode] at hs ho
-        rw [SeLe4n.SchedContextId.eq_of_linkIs_val hs, SeLe4n.ThreadId.eq_of_linkIs_val ho]; exact hNew o' hN)
+        rw [SeLe4n.SchedContextId.eq_of_linkIs_word hs, SeLe4n.ThreadId.eq_of_linkIs_word ho]; exact hNew o' hN)
 
 /-- **A context's thread word written to `t`** at its slot, every other slot's
 binding words unchanged: the grow, given `t`'s label. -/
@@ -193,7 +193,7 @@ theorem bindingViewsGrow_storeReturnContext {ctx : LabelingContext} {st st' : Sy
     (fun x hx => by rw [storeObject_objects_ne st st' _ x _ hx hInv h])
     (storeObject_objects_eq st st' _ _ hInv h) (fun t' ht => by
       simp only [donationReturnSchedContext, SeLe4n.ThreadId.linkCode] at ht
-      rw [SeLe4n.ThreadId.eq_of_linkIs_val ht]; exact hT)
+      rw [SeLe4n.ThreadId.eq_of_linkIs_word ht]; exact hT)
 
 /-- **The unheld pop carries equal lending labels**, given the owner's and the
 next owner's labels. -/

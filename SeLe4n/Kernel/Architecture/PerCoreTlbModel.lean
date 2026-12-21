@@ -2950,11 +2950,11 @@ ASID's root is read as its entry's word (`SystemState.asidEntryWordAt`), so no
   if asid = SeLe4n.ASID.invalid then st else
   let w := st.asidEntryWordAt asid
   if w = 0 then st else
-    match st.getVSpaceRoot? (SeLe4n.ObjId.ofNat (w - 1)) with
+    match st.getVSpaceRoot? ⟨w⟩ with
     | none => st
     | some root =>
       if root.asid = asid then
-        match leafTranslationAt? st (SeLe4n.ObjId.ofNat (w - 1)) vaddr with
+        match leafTranslationAt? st ⟨w⟩ vaddr with
         | none => st
         | some q =>
           if tlbEntriesHoldWalked (tlbOnCore st c).entries asid vaddr q.1 q.2 then st
@@ -2972,7 +2972,7 @@ ASID's root is read as its entry's word (`SystemState.asidEntryWordAt`), so no
   by_cases hW : st.asidEntryWordAt asid = 0
   · simp only [hW, if_true]
   simp only [hW, if_false]
-  generalize SeLe4n.ObjId.ofNat (st.asidEntryWordAt asid - 1) = oid
+  generalize (⟨st.asidEntryWordAt asid⟩ : SeLe4n.ObjId) = oid
   cases hV : st.getVSpaceRoot? oid with
   | none => rfl
   | some root =>

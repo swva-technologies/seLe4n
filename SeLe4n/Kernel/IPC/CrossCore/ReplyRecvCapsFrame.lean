@@ -315,14 +315,14 @@ theorem transferView_reply_back (r : Reply) :
     ∀ o', transferView o' = some (.reply r) → o' = .reply r := by
   intro o' e; cases o' <;> simp_all [transferView, KernelObject.withoutLinks]
 
-theorem stasherTestAt_eq_view (s : SystemState) (x : SeLe4n.ThreadId) (n : Nat) :
+theorem stasherTestAt_eq_view (s : SystemState) (x : SeLe4n.ThreadId) (n : UInt64) :
     stasherTestAt s x n = (((s.getTcb? x).map TCB.withoutLinks).map
       (fun t => t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨n⟩)).getD false := by
   unfold stasherTestAt
   cases s.getTcb? x <;> rfl
 
 theorem transferFrame.stasherTestAt {s' s : SystemState} (h : transferFrame s' s)
-    (x : SeLe4n.ThreadId) (n : Nat) : stasherTestAt s' x n = stasherTestAt s x n := by
+    (x : SeLe4n.ThreadId) (n : UInt64) : stasherTestAt s' x n = stasherTestAt s x n := by
   rw [stasherTestAt_eq_view, stasherTestAt_eq_view, h.getTcb? x]
 
 /-- **The receive leg's guard carries across the reply's transfer**: the
@@ -369,15 +369,15 @@ theorem receiveGuard_of_transferFrame {s' s : SystemState} (h : transferFrame s'
           dsimp only at hs ⊢
           rw [replyStashedAt_eq_stasherTestAt] at hs ⊢
           revert hs
-          cases r.stasherCode with
-          | zero => exact id
-          | succ k => dsimp only; rw [h.stasherTestAt]; exact id
+          split
+          · exact id
+          · rw [h.stasherTestAt]; exact id
     · revert hRec
       cases rid? with
       | none => exact id
       | some rid =>
         simp only [SeLe4n.ReplyId.linkCode, replyRecordsInPlace]
-        by_cases h0 : rid.val = 0
+        by_cases h0 : rid.word = 0
         · simp only [h0, ↓reduceIte]; exact id
         · simp only [h0, ↓reduceIte, Bool.and_eq_true]
           rintro ⟨a, b⟩

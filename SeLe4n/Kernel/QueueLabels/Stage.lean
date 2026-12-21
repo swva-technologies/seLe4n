@@ -1008,7 +1008,7 @@ theorem mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId) {g : TCB → TCB}
   · rw [SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hk] at hU
     exact ⟨tcb', hU, hW⟩
 
-theorem updateTcbAtCode (st : SystemState) (k : Nat) {g : TCB → TCB} (hInv : st.objects.invExt)
+theorem updateTcbAtCode (st : SystemState) (k : UInt64) {g : TCB → TCB} (hInv : st.objects.invExt)
     (hS : ∀ x, TcbWaitsKept x (g x)) (hN : ∀ x, TcbNtfnKept x (g x) := by tcb_ntfn_kept)
     (hQ : ∀ x, TcbEndpointLinksKept x (g x) := by tcb_endpoint_links_kept) :
     QueueLabelsFrame st (st.updateTcbAtCode k g) := by
@@ -1018,7 +1018,7 @@ theorem updateTcbAtCode (st : SystemState) (k : Nat) {g : TCB → TCB} (hInv : s
   · exact mapTcbInPlace st _ hInv hS (fun x _ => hN x) fun x _ => hQ x
 
 /-- A sentinel-link thread write that keeps every thread's waits. -/
-theorem updateTcbAtLink (st : SystemState) (k : Nat) {g : TCB → TCB} (hInv : st.objects.invExt)
+theorem updateTcbAtLink (st : SystemState) (k : UInt64) {g : TCB → TCB} (hInv : st.objects.invExt)
     (hS : ∀ x, TcbWaitsKept x (g x)) (hN : ∀ x, TcbNtfnKept x (g x))
     (hQ : ∀ x, TcbEndpointLinksKept x (g x)) :
     QueueLabelsFrame st (st.updateTcbAtLink k g) := by
@@ -1032,7 +1032,7 @@ theorem linkReplyWaiter (st : SystemState) (w s : SeLe4n.ThreadId) (hInv : st.ob
     replyWaiterPrevCode := 0, replyWaiterNextCode := st.replyHeadCode s })
     fun _ => TcbWaitsKept.of_ipc rfl
   have S2 := S1.trans (updateTcbAtLink _ (st.replyHeadCode s) S1.invExt
-    (g := fun x => { x with replyWaiterPrevCode := w.val })
+    (g := fun x => { x with replyWaiterPrevCode := w.word })
     (fun _ => TcbWaitsKept.of_ipc rfl) (by tcb_ntfn_kept) (by tcb_endpoint_links_kept))
   exact S2.trans (mapTcbInPlace _ s S2.invExt fun _ => TcbWaitsKept.of_ipc rfl)
 

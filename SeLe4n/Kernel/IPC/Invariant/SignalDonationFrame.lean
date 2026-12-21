@@ -276,9 +276,10 @@ theorem scId?_of_scCode {t t' : TCB} (h : t'.scBindingScCode = t.scBindingScCode
     t'.schedContextBinding.scId? = t.schedContextBinding.scId? := by
   unfold TCB.schedContextBinding SchedContextBinding.ofCodes
   rw [h]
-  cases t.scBindingScCode with
-  | zero => rfl
-  | succ k => cases t'.scBindingOwnerCode <;> cases t.scBindingOwnerCode <;> rfl
+  by_cases h0 : t.scBindingScCode = 0
+  · simp [h0]
+  · simp only [h0, ↓reduceIte]
+    split <;> split <;> rfl
 
 /-- A step keeping every binding link keeps both projections. -/
 theorem of_bindingLinksAgree {st st' : SystemState} (h : bindingLinksAgree st st') :
@@ -436,6 +437,7 @@ theorem cancelRecvBusyReply_scIdLinksAgree (ctx : LabelingContext) (tid : SeLe4n
     (st : SystemState) (hInv : st.objects.invExt) :
     scIdLinksAgree st (cancelRecvBusyReply ctx tid gate decoded ec st) := by
   unfold cancelRecvBusyReply
+  dsimp only
   split
   · exact .refl st
   · exact cancelReplyHolder_scIdLinksAgree st _ ec hInv
@@ -457,7 +459,7 @@ from the state the completion is handed names exactly the cores the donation
 writes. -/
 
 /-- **What the guard reads of an object**: a notification's context word. -/
-def ntfnContextOf : Option KernelObject → Option Nat
+def ntfnContextOf : Option KernelObject → Option UInt64
   | some (.notification n) => some n.schedContextCode
   | _ => none
 

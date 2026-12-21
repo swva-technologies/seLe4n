@@ -228,19 +228,19 @@ crosses the entry's effects where an optional thread would be a cell. -/
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) →
     (PerCoreFlags × List CoreId × List Architecture.TlbInvalidation × (Nat × Nat) ×
       List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
-      Architecture.RestoreTarget × Nat)
+      Architecture.RestoreTarget × UInt64)
   | (a, b, c, d, e, f, g, h) => (a, b, c, d, e, f, g, SeLe4n.ThreadId.linkCode h)
 
 /-- **The local successor on the caller's code** (0 for none), as the compiled
 step reads it: the caller's presence tested on its code, so the step builds no
 `Option` for the caller (`scheduleLocalSuccessorFromCode_eq`). -/
-@[inline] def scheduleLocalSuccessorFromCode (callerCode : Nat) (post : SystemState)
+@[inline] def scheduleLocalSuccessorFromCode (callerCode : UInt64) (post : SystemState)
     (execCore : CoreId) : SystemState :=
   if callerCode != 0 && (post.scheduler.currentOnCore execCore).isNone then
     handleRescheduleOnCoreState post execCore
   else post
 
-theorem scheduleLocalSuccessorFromCode_eq (callerCode : Nat) (post : SystemState)
+theorem scheduleLocalSuccessorFromCode_eq (callerCode : UInt64) (post : SystemState)
     (execCore : CoreId) :
     scheduleLocalSuccessorFromCode callerCode post execCore =
       PriorityInheritance.scheduleLocalSuccessorFrom (SeLe4n.ThreadId.ofLinkCode callerCode)
@@ -248,7 +248,7 @@ theorem scheduleLocalSuccessorFromCode_eq (callerCode : Nat) (post : SystemState
   rw [PriorityInheritance.scheduleLocalSuccessorFrom_eq_impl]
   unfold scheduleLocalSuccessorFromCode PriorityInheritance.scheduleLocalSuccessorFromImpl
     PriorityInheritance.localSuccessorNeededFrom
-  cases callerCode <;> rfl
+  by_cases hk : callerCode = 0 <;> simp [SeLe4n.ThreadId.ofLinkCode, hk]
 
 /-- WS-ZA ZA4: **the step with its outcome as the boundary's words**: what the
 live entry reads of the outcome (`SyscallOutcome.words`) in its place, the
@@ -263,7 +263,7 @@ value-returning syscall builds neither its outcome nor its frame. -/
       PerCoreFlags × List CoreId ×
       List Architecture.TlbInvalidation × (Nat × Nat) ×
       List Architecture.ICacheInvalidation × Architecture.PhysicalWriteLedger ×
-      Architecture.RestoreTarget × Nat) × SystemState :=
+      Architecture.RestoreTarget × UInt64) × SystemState :=
   let callerCode := st.scheduler.currentCode.get execCore
   let pending0 := reschedulePendingSnapshot st
   -- WS-ZA ZA5.4: the generation alone, not the shootdown record or its queues,

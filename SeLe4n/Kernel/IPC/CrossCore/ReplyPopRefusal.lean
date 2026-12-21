@@ -30,7 +30,7 @@ noncomputable def returnUnheldRefusal? (st : SystemState) (scId : SeLe4n.SchedCo
   match st.getSchedContext? scId with
   | some sc =>
     if sc.boundThreadCode != 0 then some .illegalState
-    else if scId.val == 0 then some .illegalState
+    else if scId.word == 0 then some .illegalState
     else if !outerCallerAcceptable st owner owner newOwner? then some (.invalidArgument 0)
     else if !donationRecipientAcceptable st owner then some (.invalidArgument 0)
     else
@@ -60,7 +60,7 @@ theorem returnUnheldSchedContext_refusal (st : SystemState) (scId : SeLe4n.Sched
     by_cases h1 : (sc.boundThreadCode != 0) = true
     · rw [if_pos h1, if_pos h1]; rfl
     rw [if_neg h1, if_neg h1]
-    by_cases h0 : (scId.val == 0) = true
+    by_cases h0 : (scId.word == 0) = true
     · rw [if_pos h0, if_pos h0]; rfl
     rw [if_neg h0, if_neg h0]
     by_cases h2 : (!outerCallerAcceptable st owner owner newOwner?) = true
@@ -648,7 +648,7 @@ noncomputable def returnUnheldRefusalPre? (st : SystemState) (c : SeLe4n.ThreadI
   match st.getSchedContext? scId with
   | some sc =>
     if sc.boundThreadCode != 0 then some .illegalState
-    else if scId.val == 0 then some .illegalState
+    else if scId.word == 0 then some .illegalState
     else if !outerCallerAcceptableAfterReply st c owner owner newOwner? then some (.invalidArgument 0)
     else if !donationRecipientAcceptable st owner then some (.invalidArgument 0)
     else

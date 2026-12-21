@@ -53,7 +53,7 @@ theorem RecordsFrame.schedContextBindNotification {vScId : SeLe4n.ValidObjId}
   obtain ⟨h1, hEq⟩ := bindNotificationSchedLink_eq hS hN hInv
   rw [hEq]
   have F := RecordsFrame.updateSchedContext st (SeLe4n.SchedContextId.ofObjId vScId.val)
-    (fun sc => { sc with notificationCode := n.val }) hInv
+    (fun sc => { sc with notificationCode := n.word }) hInv
   exact F.trans (RecordsFrame.insert F.invExt (by rw [h1]; rfl))
 
 
@@ -197,7 +197,7 @@ theorem suspendThreadOnCore_target_ipcReady {st st' : SystemState}
         obtain ⟨x0, hx0, hx0I⟩ := Option.map_eq_some_iff.mp hIp
         have hNR : ¬ vtid.val.isReserved := by
           rcases vtid with ⟨⟨n⟩, hv⟩
-          simp only [SeLe4n.ThreadId.isReserved, decide_eq_true_eq]
+          simp only [SeLe4n.ThreadId.isReserved, beq_iff_eq]
           intro h; subst h; exact hv rfl
         intro x hx
         exact cancelIpcBlocking_victim_ready_of_ipcState _ vtid.val tcb x0 hI0

@@ -213,7 +213,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
     (hRtT : st.getTcb? tid = some rt) (hRt0 : rt.scBindingScCode = 0)
     (hE : st.objects[epId]? = some (.endpoint ep))
     (hS : st.objects[s.toObjId]? = some (.tcb sTcb)) (hSC : s ≠ c)
-    (hG : receiveCallDonatesPastPop st epId tid s sTcb rid scId.val = true) :
+    (hG : receiveCallDonatesPastPop st epId tid s sTcb rid scId.word = true) :
     P.objects[epId]? = some (.endpoint ep) ∧
       ∃ sTcbP, P.objects[s.toObjId]? = some (.tcb sTcbP) ∧ SenderWordsKept sTcbP sTcb ∧
         sTcbP.scBindingScCode = sTcb.scBindingScCode ∧
@@ -237,28 +237,26 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   simp only [receiveCallDonatesPastPop, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne,
     ne_eq] at hG'
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hSW, hRRes⟩, hRS⟩, hRN⟩, hLRt⟩, hFRt⟩, hRO⟩, hCall⟩, hPopNe⟩, hCtx⟩, hRidRes⟩ := hG'
-  obtain ⟨k, hk⟩ : ∃ k, sTcb.scBindingScCode = k + 1 := by
-    cases h : sTcb.scBindingScCode with
-    | zero => simp only [callerContextReady, h, Bool.false_eq_true] at hCtx
-    | succ k => exact ⟨k, rfl⟩
+  obtain ⟨k, hk, hk0⟩ : ∃ k, sTcb.scBindingScCode = k ∧ ¬k = 0 :=
+    ⟨_, rfl, fun h => by simp only [callerContextReady, h, ↓reduceIte, Bool.false_eq_true] at hCtx⟩
   have hCtx' := hCtx
   unfold callerContextReady at hCtx'
   rw [hk] at hCtx'
-  simp only [Bool.and_eq_true] at hCtx'
+  simp only [hk0, ↓reduceIte, Bool.and_eq_true] at hCtx'
   obtain ⟨⟨hLsc, hFsc⟩, hScM⟩ := hCtx'
-  obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k + 1⟩ = some scs := by
-    cases h : st.getSchedContext? ⟨k + 1⟩ with
+  obtain ⟨scs, hScs⟩ : ∃ scs, st.getSchedContext? ⟨k⟩ = some scs := by
+    cases h : st.getSchedContext? ⟨k⟩ with
     | none => rw [h] at hScM; cases hScM
     | some scs => exact ⟨scs, rfl⟩
   rw [hScs] at hScM
   simp only [Bool.and_eq_true] at hScM
-  have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext scs) :=
+  have hScsO : st.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext scs) :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScs
-  have hkc : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ c.toObjId := fun e => by
+  have hkc : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ c.toObjId := fun e => by
     rw [e, hT] at hScsO; cases hScsO
-  have hkr : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ rid.toObjId := fun e => by
+  have hkr : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ rid.toObjId := fun e => by
     rw [e, hRp] at hScsO; cases hScsO
-  have hkS : (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩) ≠ scId.toObjId := fun e => by
+  have hkS : (SeLe4n.SchedContextId.toObjId ⟨k⟩) ≠ scId.toObjId := fun e => by
     have := SeLe4n.SchedContextId.toObjId_injective _ _ e
     subst this
     rw [hk] at hPopNe
@@ -301,7 +299,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   obtain ⟨sTcb1, hS1o, e1⟩ := agreeAt_tcb (hAg _ hsc hsr) hS
   have hsT : T.objects[s.toObjId]? = some (.tcb sTcb1) := by rw [hHold _ hsc]; exact hS1o
   have hsR := returnUnheldSchedContextInPlace_tcbAt T c scId hsc hsT
-  have hkT : T.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? = some (.schedContext scs) := by
+  have hkT : T.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? = some (.schedContext scs) := by
     rw [hHold _ hkc]; exact agreeAt_of_not_tcb (hAg _ hkc hkr) (fun _ e => by cases e) hScsO
   have hkR := returnUnheldSchedContextInPlace_keepsAt T c scId hkT
     (fun _ e => by cases e) (fun _ _ => hkS) (fun _ e => by cases e)
@@ -320,11 +318,11 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
       (P.objects[x]?).map popFieldsView = (st.objects[x]?).map popFieldsView :=
     fun x hx hy => (hF.2.2.2 x).trans (popAgreeAt_of_runLinks (hView x hx hy))
   obtain ⟨tcP, hPC, _⟩ := popAgreeAt_tcb (hF.2.2.2 c.toObjId) hTC
-  obtain ⟨scP, hkP, ekP⟩ : ∃ scP, P.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? =
+  obtain ⟨scP, hkP, ekP⟩ : ∃ scP, P.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? =
       some (.schedContext scP) ∧ scP.withoutRelease = scs.withoutRelease := by
-    have e := hAgS (SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)
+    have e := hAgS (SeLe4n.SchedContextId.toObjId ⟨k⟩)
     rw [hkR] at e
-    cases e' : P.objects[(SeLe4n.SchedContextId.toObjId ⟨k + 1⟩)]? with
+    cases e' : P.objects[(SeLe4n.SchedContextId.toObjId ⟨k⟩)]? with
     | none => rw [e'] at e; cases e
     | some o =>
       rw [e'] at e
@@ -388,7 +386,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   have hPtG : P.getTcb? tid = some rtT := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hPt'
   have hPrG : P.getReply? rid = some { rp.consumed with prev := none, next := none } :=
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr'
-  have hkPG : P.getSchedContext? ⟨k + 1⟩ = some scP :=
+  have hkPG : P.getSchedContext? ⟨k⟩ = some scP :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hkP
   have hBT : scP.boundThreadCode = scs.boundThreadCode := by
     have := congrArg SchedContext.boundThreadCode ekP
@@ -406,7 +404,7 @@ theorem popUnheldSettled_callDonationGuard (st : SystemState) (c tid : SeLe4n.Th
   have hFscP := (hKP _).trans hFsc
   unfold receiveCallDonatesInPlace receiveCallTakesReplyInPlace
   rw [hPtG, hPrG, hQ, hRO', hKept.ipcState]
-  simp only [callDonationReady_eq_callerContextReady, callerContextReady, hBind, hk, hkPG, hBT,
+  simp only [callDonationReady_eq_callerContextReady, callerContextReady, hBind, hk, hk0, ↓reduceIte, hkPG, hBT,
     hSRp, hB0, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true, Bool.not_eq_true',
     bne_iff_ne, ne_eq, beq_self_eq_true, Option.isSome_some, Bool.true_and]
   and_intros
@@ -602,7 +600,7 @@ theorem popUnheldSettled_callTakeGuard (st : SystemState) (c tid : SeLe4n.Thread
     hKept.canGrantReply, Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq,
     Bool.and_true]
   have hRidRes : rid.isReserved = false := by
-    simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid]
+    simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.word_ne_zero hRid]
   and_intros
   all_goals (first | assumption | trivial)
 
@@ -760,11 +758,11 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   have hPrG : P.getReply? rid = some { rp.consumed with prev := none, next := none } :=
     (SystemState.getReply?_eq_some_iff _ _ _).mpr hPr
   have hNothing : callDonatesNothing sTcb1 t = true := by
-    unfold callDonatesNothing TCB.schedContextBinding
-    rw [hB]
-    obtain ⟨m, hm⟩ := Nat.exists_eq_add_one_of_ne_zero hScNz
-    rw [hm]
-    cases t.scBindingOwnerCode <;> rfl
+    unfold callDonatesNothing TCB.schedContextBinding SchedContextBinding.ofCodes
+    rw [hB, if_neg ((not_congr (SeLe4n.SchedContextId.val_eq_zero_iff _)).mp hScNz)]
+    by_cases ho : t.scBindingOwnerCode = 0
+    · rw [if_pos ho]
+    · rw [if_neg ho]
   have hRO' : sTcb1.replyObject = sTcb.replyObject := by simp only [TCB.replyObject, hROc]
   have hSWP := sendWakesInPlace_of_frame epId s sTcb.queueNext hKP hV hTcbP hSW
   have hLRtP := hSL hLRt
@@ -776,7 +774,7 @@ theorem keepHeldPop_callTakeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
   simp only [hNothing, hFree, hKept.canGrant, hKept.canGrantReply, Bool.and_eq_true,
     Bool.not_eq_true', bne_iff_ne, ne_eq]
   have hRidRes : rid.isReserved = false := by
-    simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.val_ne_zero hRid]
+    simp [SeLe4n.ReplyId.isReserved, SeLe4n.ReplyId.word_ne_zero hRid]
   and_intros
   all_goals (first | assumption | trivial | skip)
 

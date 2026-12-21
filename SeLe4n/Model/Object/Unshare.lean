@@ -142,7 +142,7 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
         (fun _ _ _ => Subsingleton.elim _ _) p.slotCell
       entries := p.entries.unshare }
   -- WS-SX SX53.2 part 8: a pool's record and its binding array.
-  | .asidPool p => .asidPool { slot := opaqueId p.slot, entries := p.entries.map opaqueId }
+  | .asidPool p => .asidPool { slot := opaqueId p.slot, entries := p.entries.map opaqueWord }
 
 @[csimp] theorem KernelObject.unshare_eq_impl :
     @KernelObject.unshare = @KernelObject.unshareImpl := by
@@ -167,7 +167,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       KernelObject.tcb.injEq]
     exact (TCB.with_spaceSpare t _).symm
   case asidPool p =>
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, hIdN, Vector.map_id, opaqueId]
+    have hW : opaqueWord = id := rfl
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, hW, Vector.map_id, opaqueId]
   all_goals
     simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId, opaqueWord,
       SeLe4n.PAddr.ofWord_word]

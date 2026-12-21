@@ -35,7 +35,7 @@ theorem notificationHeadsWakeable_of {st : SystemState} (hD : st.currentDequeued
   exact ⟨blockedCurrentNowhere_of_currentDequeuedUnique hD w tcb hT' hNR, tcb, hT', hNR⟩
 
 /-- A thread's two endpoint-queue link codes: the previous and the next waiter. -/
-def _root_.SeLe4n.Model.TCB.queueLinks (t : TCB) : Nat × Nat := (t.queuePrevCode, t.queueNextCode)
+def _root_.SeLe4n.Model.TCB.queueLinks (t : TCB) : UInt64 × UInt64 := (t.queuePrevCode, t.queueNextCode)
 
 /-- **A step that changes no thread's IPC blocking**: it keeps every object
 that is no TCB, every thread's IPC state and every core's current slot, and

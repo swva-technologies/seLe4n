@@ -43,10 +43,10 @@ theorem keyInputsEq_of_lookups {pre post : SystemState}
       (pre.getSchedContext? s).map (fun x => x.budgetRemaining.isPositive)) :
     keyInputsEq pre post := by
   intro oid
-  have hT' := hT (SeLe4n.ThreadId.ofNat oid.toNat)
-  have hS' := hS (SeLe4n.SchedContextId.ofNat oid.toNat)
-  have hTo : (SeLe4n.ThreadId.ofNat oid.toNat).toObjId = oid := rfl
-  have hSo : (SeLe4n.SchedContextId.ofNat oid.toNat).toObjId = oid := rfl
+  have hT' := hT ((⟨oid.word⟩ : SeLe4n.ThreadId))
+  have hS' := hS ((⟨oid.word⟩ : SeLe4n.SchedContextId))
+  have hTo : ((⟨oid.word⟩ : SeLe4n.ThreadId)).toObjId = oid := rfl
+  have hSo : ((⟨oid.word⟩ : SeLe4n.SchedContextId)).toObjId = oid := rfl
   unfold SystemState.getTcb? at hT'
   unfold SystemState.getSchedContext? at hS'
   rw [hTo] at hT'
@@ -410,7 +410,7 @@ theorem endpointQueueRemove_keyInputsEq {epId : SeLe4n.ObjId} {isRecvQ : Bool}
     {tid : SeLe4n.ThreadId} {st st' : SystemState} (hInv : st.objects.invExt)
     (h : endpointQueueRemove epId isRecvQ tid st = .ok st') :
     keyInputsEq st st' := by
-  have hLF : ∀ (t : TCB) qp (qpp : QueuePPrevTag × Nat) qn,
+  have hLF : ∀ (t : TCB) qp (qpp : QueuePPrevTag × UInt64) qn,
       tcbKeyCore { t with queuePrevCode := qp, queuePPrevTag := qpp.1, queuePPrevThread := qpp.2, queueNextCode := qn } =
         tcbKeyCore t := fun _ _ _ _ => rfl
   refine keyInputsEq_of_slots (fun a t ha => ?_) (fun a t' ha => ?_)

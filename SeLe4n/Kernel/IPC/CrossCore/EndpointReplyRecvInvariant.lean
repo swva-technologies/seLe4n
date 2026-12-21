@@ -2248,7 +2248,7 @@ theorem unheldReturnCommits_of_ok {st st' : SystemState} {scId : SeLe4n.SchedCon
   have hScG : st.getSchedContext? scId = some sc :=
     (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc
   have hEq := lookupTcb_of_contextStore_headPop hInv hSc h1 h2 owner
-  have hZ : (scId.val != 0) = true := bne_iff_ne.mpr (returnUnheldSchedContext_ok_scId_ne_zero hPop)
+  have hZ : (scId.word != 0) = true := bne_iff_ne.mpr (returnUnheldSchedContext_ok_scId_ne_zero hPop)
   unfold unheldReturnCommits
   rw [hRes]; simp only []; rw [hScG]
   simp only [hZ, hB, beq_self_eq_true, hOut, hRcp, ← hEq, hL2, Option.isSome_some, Bool.and_self]

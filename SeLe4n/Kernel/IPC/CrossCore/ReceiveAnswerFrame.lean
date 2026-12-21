@@ -446,14 +446,14 @@ theorem cleanupPreReceiveDonationMigrated_answerReadsKept (c : SeLe4n.ThreadId) 
   · exact migrateSchedContextReplenishment_answerReadsKept c _ _ _ _
   · exact .refl _
 
-theorem recordReplyStasher_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (code : Nat)
+theorem recordReplyStasher_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (code : UInt64)
     (t : SeLe4n.ThreadId) :
     answerReadsKept c Z (Z.recordReplyStasher code t) := by
   unfold SystemState.recordReplyStasher
-  rcases code with _ | k
-  · exact .refl _
-  · simp only [Nat.add_one_ne_zero, ↓reduceIte]
-    cases hR : Z.getReply? ⟨k + 1⟩ with
+  by_cases hk : code = 0
+  · simp only [hk, ↓reduceIte]; exact .refl _
+  · simp only [hk, ↓reduceIte]
+    cases hR : Z.getReply? ⟨code⟩ with
     | none => exact .refl _
     | some x =>
       dsimp only

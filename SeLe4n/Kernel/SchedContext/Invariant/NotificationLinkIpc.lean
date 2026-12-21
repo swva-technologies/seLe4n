@@ -27,7 +27,7 @@ open SeLe4n.Model
 the bundle reads a notification's state, waiters and badge, and its binding
 codes, none of them the link. -/
 theorem insertObjects_notificationSchedLink_preserves_ipcInvariantFull
-    (st : SystemState) (n : SeLe4n.ObjId) (ntfn : Notification) (code : Nat)
+    (st : SystemState) (n : SeLe4n.ObjId) (ntfn : Notification) (code : UInt64)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hPre : st.objects[n]? = some (.notification ntfn)) :
     ipcInvariantFull
@@ -95,7 +95,7 @@ theorem schedContextUnbindReply_preserves_ipcInvariantFull (st : SystemState)
   have h1 := storeObject_reply_stackLinks_preserves_ipcInvariantFull
     (a' := { r with next := none }) hObjInv hInv hR rfl rfl hS
   have hI1 := storeObject_preserves_objects_invExt st s1 _ _ hObjInv hS
-  cases hG : s1.getSchedContext? ⟨x.val⟩ with
+  cases hG : s1.getSchedContext? ⟨x.word⟩ with
   | none => rw [SystemState.updateSchedContext_eq_self_of_none hG]; exact ⟨h1, hI1⟩
   | some y =>
     rw [SystemState.updateSchedContext_eq_of_some hG]

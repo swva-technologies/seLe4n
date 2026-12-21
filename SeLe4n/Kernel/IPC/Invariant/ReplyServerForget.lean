@@ -297,7 +297,8 @@ theorem replyCallerServerCode_blocked {t : TCB} {x : SeLe4n.ThreadId}
   | none => rw [hb] at h; cases h
   | some s =>
     rw [hb] at h
-    have hsx : s = x := by cases s; cases x; simp only [Nat.add_right_cancel_iff] at h; subst h; rfl
+    have hsx : s = x := by
+      apply SeLe4n.ThreadId.ext; simpa [SeLe4n.ThreadId.val] using h
     subst hsx
     refine ⟨rfl, ?_⟩
     unfold TCB.blockingServer? at hb

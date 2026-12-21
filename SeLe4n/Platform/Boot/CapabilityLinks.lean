@@ -435,14 +435,23 @@ def bootFreeIdsInto (st : SystemState) (base : Nat) :
        else acc.push (SeLe4n.ObjId.ofNat (base + i)))
 
 theorem bootFreeIdsInto_eq (st : SystemState) (base : Nat) :
-    ∀ (i : Nat) (acc : Array SeLe4n.ObjId),
+    ∀ (i : Nat) (acc : Array SeLe4n.ObjId), i ≤ 2 ^ 64 - base →
       bootFreeIdsInto st base i acc =
         acc ++ (ObjIdPool.rangeFreeIds base i (bootIdTaken st)).toArray
-  | 0, acc => by simp [bootFreeIdsInto, ObjIdPool.rangeFreeIds]
-  | i + 1, acc => by
-    rw [bootFreeIdsInto, bootFreeIdsInto_eq st base i]
+  | 0, acc, _ => by simp [bootFreeIdsInto, ObjIdPool.rangeFreeIds]
+  | i + 1, acc, hi => by
+    rw [bootFreeIdsInto, bootFreeIdsInto_eq st base i _ (by omega)]
+    have h1 : min (i + 1) (2 ^ 64 - base) = i + 1 := Nat.min_eq_left hi
+    have h2 : min i (2 ^ 64 - base) = i := Nat.min_eq_left (by omega)
     by_cases h : bootIdTaken st (SeLe4n.ObjId.ofNat (base + i)) <;>
-      simp [h, ObjIdPool.rangeFreeIds, List.range_succ]
+      simp [h, ObjIdPool.rangeFreeIds, h1, h2, List.range_succ]
+
+/-- A range's free ids are those of the range cut at the id width. -/
+theorem rangeFreeIds_capped (base size : Nat) (present : SeLe4n.ObjId → Bool) :
+    ObjIdPool.rangeFreeIds base (min size (2 ^ 64 - base)) present =
+      ObjIdPool.rangeFreeIds base size present := by
+  unfold ObjIdPool.rangeFreeIds
+  rw [show min (min size (2 ^ 64 - base)) (2 ^ 64 - base) = min size (2 ^ 64 - base) by omega]
 
 /-- The bytes of `[base + i, base + i + n)` pushed onto `acc`, in order: `1`
 for an id the boot leaves free, `0` for one it takes (`bootIdTaken`) —
@@ -472,9 +481,10 @@ the range holds can later be returned to the stack in place
 (`ObjIdPool.push`). -/
 def bootIdPool (st : SystemState) (r : Nat × Nat) : ObjIdPool :=
   ObjIdPool.ofRangeWith r.1 r.2 (bootIdTaken st)
-    (bootFreeIdsInto st r.1 r.2 (Array.mkEmpty r.2))
+    (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2))
     (bootMemberInto st r.1 r.2 0 (ByteArray.emptyWithCapacity r.2))
-    (by rw [bootFreeIdsInto_eq, Array.mkEmpty_eq]; simp)
+    (by rw [bootFreeIdsInto_eq _ _ _ _ (Nat.min_le_right _ _), Array.mkEmpty_eq,
+          rangeFreeIds_capped]; simp)
     (by
       cases hM : bootMemberInto st r.1 r.2 0 (ByteArray.emptyWithCapacity r.2) with
       | mk d =>
@@ -516,9 +526,11 @@ theorem bootIdPools_getElem? (ranges : List (Nat × Nat)) (st : SystemState) (k 
 from** (`bootIdTaken`). -/
 theorem mem_bootIdPool_free {st : SystemState} {r : Nat × Nat} {x : SeLe4n.ObjId}
     (h : x ∈ (bootIdPool st r).free.toList) : st.objects[x]? = none := by
-  have h' : x ∈ (bootFreeIdsInto st r.1 r.2 (Array.mkEmpty r.2)).toList := h
+  have h' : x ∈ (bootFreeIdsInto st r.1 (min r.2 (2 ^ 64 - r.1)) (Array.mkEmpty r.2)).toList := h
   have hm : x ∈ ObjIdPool.rangeFreeIds r.1 r.2 (bootIdTaken st) := by
-    rw [bootFreeIdsInto_eq, Array.mkEmpty_eq] at h'; simpa using h'
+    rw [bootFreeIdsInto_eq _ _ _ _ (Nat.min_le_right _ _), Array.mkEmpty_eq,
+      rangeFreeIds_capped] at h'
+    simpa using h'
   have hT : bootIdTaken st x = false := by
     simp only [ObjIdPool.rangeFreeIds, List.mem_filter] at hm; simpa using hm.2
   simp only [bootIdTaken, Bool.or_eq_false_iff] at hT
@@ -824,7 +836,7 @@ theorem threadStateConsistent_of_agree {st st' : SystemState}
     threadStateConsistent st' := by
   intro oid tcb' hO
   obtain ⟨tcb, hT, hw⟩ := (hA oid).tcb_back hO
-  have hE : inferThreadState st' ⟨oid.toNat⟩ tcb' = inferThreadState st ⟨oid.toNat⟩ tcb := by
+  have hE : inferThreadState st' ⟨oid.word⟩ tcb' = inferThreadState st ⟨oid.word⟩ tcb := by
     unfold inferThreadState threadQueuedOnSomeCore threadRunningOnSomeCore
     rw [runnableOnSomeCore_of_agree hA, TCB.proj_eq_of_withoutLinks_eq TCB.ipcState hw]
     simp only [runningOnSomeCore, hSch]

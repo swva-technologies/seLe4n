@@ -156,7 +156,7 @@ theorem notificationLabelsAgree.bindNotification {ctx : LabelingContext} {st st'
               ⟨fun t hb => by
                   have e := (SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mp hb
                   simp only [SeLe4n.ThreadId.linkCode] at e
-                  rw [SeLe4n.ThreadId.eq_of_linkIs_val e]; exact hG,
+                  rw [SeLe4n.ThreadId.eq_of_linkIs_word e]; exact hG,
                 (H nid _ hNraw).2.1, (H nid _ hNraw).2.2⟩
             have hPre1 : st1.objects[tcbId.toObjId]? = some (.tcb tcb) := by
               rw [storeObject_objects_ne st _ nid tcbId.toObjId _ hNeIds hInv hStore1]

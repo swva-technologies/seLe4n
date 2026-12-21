@@ -640,21 +640,14 @@ theorem timerTickOnCore_stepCovers (st : SystemState) (c : CoreId)
 theorem handleRescheduleOnCoreState_reschedulePendingOnCore_self (st : SystemState) (c : CoreId) :
     (handleRescheduleOnCoreState st c).scheduler.reschedulePendingOnCore c = false := by
   unfold handleRescheduleOnCoreState rescheduleNoCandidateOnCore
-  split
-  · split <;> simp [SystemState.clearReschedulePendingOnCore]
-  · dsimp only
-    split
-    · split
-      · split
-        · simp
-        · split <;> simp [SystemState.clearReschedulePendingOnCore]
-      · split <;> simp [SystemState.clearReschedulePendingOnCore]
-    · simp [SystemState.clearReschedulePendingOnCore]
+  repeat' (first | split | (dsimp only; split))
+  all_goals simp [SystemState.clearReschedulePendingOnCore]
 
 /-- The dispatch leaves the dispatching core's flag down. -/
 theorem scheduleEffectiveOnCoreState_reschedulePendingOnCore_self (st : SystemState) (c : CoreId) :
     (scheduleEffectiveOnCoreState st c).scheduler.reschedulePendingOnCore c = false := by
   unfold scheduleEffectiveOnCoreState
+  dsimp only
   split
   · simp [SystemState.clearReschedulePendingOnCore]
   · simp

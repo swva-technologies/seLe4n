@@ -497,7 +497,7 @@ theorem LendersStep.schedContextBindNotification {ctx : LabelingContext}
   obtain ⟨h1, hEq⟩ := bindNotificationSchedLink_eq hS hN hInv
   rw [hEq]
   have F := LendersFrame.updateSchedContext st (SeLe4n.SchedContextId.ofObjId vScId.val)
-    (fun sc => { sc with notificationCode := n.val }) (fun _ => rfl) hInv
+    (fun sc => { sc with notificationCode := n.word }) (fun _ => rfl) hInv
   refine (LendersStep.of_frame F).andThen fun h' => ?_
   refine LendersStep.of_insert h' rfl (by rw [h1]; rfl) (by rw [h1]; rfl) (by rw [h1]; rfl)
     (bindingViewsGrow_of_notificationSlot (fun x hx => ?_) (by
@@ -506,7 +506,7 @@ theorem LendersStep.schedContextBindNotification {ctx : LabelingContext}
     (ObjectStore.invExt_insert _ _ _ h')
   · rw [ObjectStore.getElem?_insert_ne _ _ hx h']
   · have e : s = SeLe4n.SchedContextId.ofObjId vScId.val :=
-      SeLe4n.SchedContextId.eq_of_linkIs_val hs
+      SeLe4n.SchedContextId.eq_of_linkIs_word hs
     subst e; exact hL
 
 namespace LendersFrame
@@ -591,8 +591,8 @@ theorem schedContextConfigure {vScId : SeLe4n.ValidObjId}
         · exact absurd h (by simp)
         · rename_i stStored hStore
           have V := contextStackViewsAgree_of_objectsAgreeOffReleaseLinks
-            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.toNat⟩)
-          have Fp := purgeReplenishment st ⟨vScId.val.toNat⟩ hInv
+            (SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩)
+          have Fp := purgeReplenishment st ⟨vScId.val.word⟩ hInv
           have F1 : LendersFrame st stStored := Fp.andThen fun hI =>
             storeSchedContext_keepHead (s := SeLe4n.SchedContextId.ofObjId vScId.val) hI hStore (by
               rw [configuredSchedContext_scReply]
@@ -944,8 +944,7 @@ theorem cancelYieldTo (st : SystemState) (t : SeLe4n.ThreadId) (hInv : st.object
   split
   · split
     · exact refl hInv
-    · rename_i k _
-      exact (updateSchedContext st ⟨k + 1⟩ SchedContext.yieldCleared (fun _ => rfl) hInv).andThen
+    · exact (updateSchedContext st _ SchedContext.yieldCleared (fun _ => rfl) hInv).andThen
         fun h => updateTcb _ t _ h
   · exact refl hInv
 
@@ -1252,7 +1251,7 @@ theorem finaliseReplyUnheldPop (st : SystemState) (x : SeLe4n.ObjId) (r : Reply)
       | some rid =>
         rw [hR] at hHd
         have hx : rid.toObjId = x := by
-          have := beq_iff_eq.mp hHd; cases rid; cases x; simp_all [SeLe4n.ReplyId.toObjId]; rfl
+          have := beq_iff_eq.mp hHd; cases rid; cases x; simp_all [SeLe4n.ReplyId.toObjId]
         have hRp : st.getReply? rid = some r := by
           rw [SystemState.getReply?_eq_some_iff, hx]
           rw [SystemState.getObject?_eq_getElem] at hX; exact hX
@@ -1287,9 +1286,9 @@ theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects
     (fun a s b t h c d e f => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.storeUnbindNotification s t _ hI)
       (FinaliseBindingShrink.unbindStep _ a s b t (.refl hI) c d e f)))
-    (fun s t tcb h a b c d => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
+    (fun s t tcb h a b c => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.descheduleAt s t _ hI)
-      (FinaliseBindingShrink.scDescheduleStep _ s t tcb (.refl hI) a b c d)))
+      (FinaliseBindingShrink.scDescheduleStep _ s t tcb (.refl hI) a b c)))
     (fun s s' t tcb sc x h hT hS hSc hB hOk => h.andThen fun hI => of_frame
       (LendersFrame.of_finaliseFrame
         (FinaliseFrame.releaseStep s s s' t tcb sc x (.refl hI) hT hS hSc hB hOk)
@@ -1300,9 +1299,9 @@ theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects
     (fun s e q t ep tcb h a b c => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.storeEndpointBlockedCancelled s e q t ep tcb hI)
       (FinaliseBindingShrink.endpointCancelStep _ s e q t ep tcb (.refl hI) a b c)))
-    (fun s t tcb h a b c d e => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
+    (fun s t tcb h a b c d => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.suspend s t hI)
-      (FinaliseBindingShrink.suspendStep _ s t tcb (.refl hI) a b c d e)))
+      (FinaliseBindingShrink.suspendStep _ s t tcb (.refl hI) a b c d)))
     (fun s t h => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
       (FinaliseFrame.releaseCores s t hI) (FinaliseBindingShrink.releaseStep _ s t (.refl hI))))
     (fun s s1 _ _ _ r h _ _ hR _ hS _ _ _ _ => h.andThen fun hI => of_frame

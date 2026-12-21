@@ -425,7 +425,7 @@ def replySlotUsable (st : @& SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.
   | some cap =>
       !SeLe4n.Kernel.capTargetsReservedKernelObject cap && cap.hasRight .write &&
         match cap.target with
-        | .replyCap rid => rid.val != 0
+        | .replyCap rid => rid.word != 0
         | _ => false
 
 /-- `lookupReplyCap` in continuation form (`lookupReplyCapK_eq`): its lookup
@@ -467,7 +467,7 @@ theorem lookupReplyCapK_eq {α : Type} (gate : SyscallGate) (st : SystemState)
         · simp only [hIdle, hRight, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
             Bool.true_and]
           cases cap.target with
-          | replyCap rid => by_cases h0 : rid.val = 0 <;> simp [h0]
+          | replyCap rid => by_cases h0 : rid.word = 0 <;> simp [h0]
           | _ => rfl
         · simp only [hIdle, hRight, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
             Bool.true_and, Bool.false_and]; rfl
@@ -605,7 +605,7 @@ resolved as `resolveRecvReplyId` resolves it, is busy with another thread
 is about to cancel (the reply capability it presents is its authority over the
 reply's holder).  Every answer is read from the state the receive is handed. -/
 noncomputable def recvBusyReplyHolderCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
-    (gate : SyscallGate) (decoded : SyscallDecodeResult) (st : SystemState) : Nat :=
+    (gate : SyscallGate) (decoded : SyscallDecodeResult) (st : SystemState) : UInt64 :=
   match receiveReplyAddr? decoded with
   | none => 0
   | some replyAddr =>
@@ -624,9 +624,8 @@ was when there is none. -/
 noncomputable def cancelRecvBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (gate : SyscallGate) (decoded : SyscallDecodeResult) (executingCore : Concurrency.CoreId)
     (st : SystemState) : SystemState :=
-  match recvBusyReplyHolderCode ctx tid gate decoded st with
-  | 0 => st
-  | k@(_ + 1) => cancelReplyHolder st ⟨k⟩ executingCore
+  let k := recvBusyReplyHolderCode ctx tid gate decoded st
+  if k = 0 then st else cancelReplyHolder st ⟨k⟩ executingCore
 
 /-- **The reply object a receive's reply capability names** — the lookup
 `resolveRecvReplyId` and `recvBusyReplyHolderCode` both make, without the
@@ -642,27 +641,27 @@ noncomputable def recvReplyLookup? (gate : SyscallGate) (decoded : SyscallDecode
   | .ok (_, rid) => some rid
 
 /-- The holder a receive cancels is the one its named reply is busy with. -/
-theorem recvBusyReplyHolderCode_succ {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
-    {gate : SyscallGate} {decoded : SyscallDecodeResult} {st : SystemState} {k : Nat}
-    (h : recvBusyReplyHolderCode ctx tid gate decoded st = k + 1) :
-    busyReplyHolder? st tid (recvReplyLookup? gate decoded st) = some ⟨k + 1⟩ := by
+theorem recvBusyReplyHolderCode_holder {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {gate : SyscallGate} {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt64}
+    (h : recvBusyReplyHolderCode ctx tid gate decoded st = k) (hk : k ≠ 0) :
+    busyReplyHolder? st tid (recvReplyLookup? gate decoded st) = some ⟨k⟩ := by
   unfold recvBusyReplyHolderCode at h
   unfold recvReplyLookup?
   cases hA : receiveReplyAddr? decoded with
-  | none => simp [hA] at h
+  | none => simp only [hA] at h; exact absurd h.symm hk
   | some replyAddr =>
   simp only [hA] at h ⊢
   cases hL : lookupReplyCap { gate with capAddr := replyAddr } st with
-  | error e => rw [hL] at h; simp at h
+  | error e => rw [hL] at h; exact absurd h.symm hk
   | ok p =>
     obtain ⟨_, rid⟩ := p
     rw [hL] at h
     simp only at h ⊢
     split at h
-    · simp at h
+    · exact absurd h.symm hk
     · split at h
-      · simp [busyReplyHolder?, h, SeLe4n.ThreadId.ofLinkCode]
-      · simp at h
+      · subst h; simp [busyReplyHolder?, SeLe4n.ThreadId.ofLinkCode, hk]
+      · exact absurd h.symm hk
 
 /-- **A receive's busy-reply cancel is the identity, or a holder's cancel** —
 of a holder that is never the receiver itself. -/
@@ -674,9 +673,11 @@ theorem cancelRecvBusyReply_cases (ctx : LabelingContext) (tid : SeLe4n.ThreadId
         cancelRecvBusyReply ctx tid gate decoded executingCore st =
           cancelReplyHolder st holder executingCore := by
   unfold cancelRecvBusyReply
-  cases hC : recvBusyReplyHolderCode ctx tid gate decoded st with
-  | zero => exact Or.inl rfl
-  | succ k => exact Or.inr ⟨⟨k + 1⟩, busyReplyHolder?_ne (recvBusyReplyHolderCode_succ hC), rfl⟩
+  generalize hC : recvBusyReplyHolderCode ctx tid gate decoded st = k
+  by_cases hk : k = 0
+  · exact Or.inl (by simp only [hk, ↓reduceIte])
+  · exact Or.inr ⟨⟨k⟩, busyReplyHolder?_ne (recvBusyReplyHolderCode_holder hC hk),
+      by simp only [hk, ↓reduceIte]⟩
 
 /-- A receive whose reply resolved free names no busy holder... -/
 theorem busyReplyHolder?_of_resolveRecvReplyId_ok {gate : SyscallGate}
@@ -745,12 +746,11 @@ theorem recvBusyReplyHolderCode_eq_zero_of_resolveRecvReplyId_ok {ctx : Labeling
     {st : SystemState} {r : Option SeLe4n.ReplyId}
     (h : resolveRecvReplyId gate decoded st = .ok r) :
     recvBusyReplyHolderCode ctx tid gate decoded st = 0 := by
-  cases hC : recvBusyReplyHolderCode ctx tid gate decoded st with
-  | zero => rfl
-  | succ k =>
-    have hB := recvBusyReplyHolderCode_succ hC
-    rw [busyReplyHolder?_recvReplyLookup?_of_resolveRecvReplyId_ok tid h] at hB
-    cases hB
+  generalize hC : recvBusyReplyHolderCode ctx tid gate decoded st = k
+  refine Classical.byContradiction fun hk => ?_
+  have hB := recvBusyReplyHolderCode_holder hC hk
+  rw [busyReplyHolder?_recvReplyLookup?_of_resolveRecvReplyId_ok tid h] at hB
+  cases hB
 
 /-- `lookupReplyCap` reads only CNodes. -/
 theorem lookupReplyCap_congr_getCNode? (gate : SyscallGate) (st₁ st₂ : SystemState)
@@ -1138,12 +1138,12 @@ theorem recvBusyReplyHolderCode_eq_zero_of_replyFlowDenied {ctx : LabelingContex
       | some r =>
         rw [hR] at hA
         have hC : r.caller = some c' := hA
-        have hB : busyReplyHolderCode st tid rid' = if c' = tid then 0 else c'.val := by
+        have hB : busyReplyHolderCode st tid rid' = if c' = tid then 0 else c'.word := by
           unfold busyReplyHolderCode; rw [hR]; simp only [hC]
         rw [hB]
         by_cases hT : c' = tid
         · simp [hT]
-        · have hNz : c'.val ≠ 0 := fun e => by
+        · have hNz : c'.word ≠ 0 := fun e => by
             have h0 : c' = ⟨0⟩ := by cases c'; simp only at e; rw [e]
             exact SeLe4n.ThreadId.ofLinkCode_ne_reserved r.callerCode (h0 ▸ hC)
           simp only [hT, if_false, hNz, hF, Bool.false_eq_true]
@@ -1154,10 +1154,10 @@ theorem cancelRecvBusyReply_eq_self_of_busyReplyHolder?_none {ctx : LabelingCont
     (h : busyReplyHolder? st tid (recvReplyLookup? gate decoded st) = none) :
     cancelRecvBusyReply ctx tid gate decoded executingCore st = st := by
   unfold cancelRecvBusyReply
-  cases hC : recvBusyReplyHolderCode ctx tid gate decoded st with
-  | zero => rfl
-  | succ k =>
-    have hB := recvBusyReplyHolderCode_succ hC
+  generalize hC : recvBusyReplyHolderCode ctx tid gate decoded st = k
+  by_cases hk : k = 0
+  · simp only [hk, ↓reduceIte]
+  · have hB := recvBusyReplyHolderCode_holder hC hk
     rw [h] at hB
     cases hB
 
@@ -2632,7 +2632,9 @@ theorem resolveSchedContextBindThread_ok_authorised
             rw [hVal]
             first
               | exact hTgt
-              | exact congrArg CapTarget.object rfl
+              | (rw [hTgt]; congr 1; obtain ⟨w⟩ := tcbObjId
+                 simp [SeLe4n.ThreadId.toObjId, SeLe4n.ThreadId.ofNat, SeLe4n.ObjId.toNat,
+                   SeLe4n.ObjId.val])
         all_goals (rw [hTgt] at h; cases h)
 
 /-- **seL4-MCS's `decodeSchedContext_Bind` on a notification capability**: the
@@ -5599,7 +5601,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
       | k + 1 =>
         match validateObjIdArg scId with
         | .error e => .error e
-        | .ok vScId => schedContextBindNotification vScId ⟨k⟩ st
+        | .ok vScId => schedContextBindNotification vScId (SeLe4n.ObjId.ofNat k) st
       | 0 =>
       match resolveSchedContextBindThread tid (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st with
       | .error e => .error e
@@ -5648,7 +5650,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
       | k + 1 =>
         match validateObjIdArg scId with
         | .error e => .error e
-        | .ok vScId => SchedContextOps.schedContextUnbindNotificationObject vScId ⟨k⟩ st
+        | .ok vScId => SchedContextOps.schedContextUnbindNotificationObject vScId (SeLe4n.ObjId.ofNat k) st
       | 0 =>
       match resolveSchedContextBindThread tid
           (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st with
@@ -6666,7 +6668,7 @@ answers runs the capability-only arm `k` as it is. -/
   fun st =>
     match resolveSchedContextBindNotificationCode tid (schedContextBindArgsOf st tid xc) st with
     | n + 1 =>
-      if schedContextBindNotificationLabelAdmits ctx scId ⟨n⟩ then k st else .error .flowDenied
+      if schedContextBindNotificationLabelAdmits ctx scId (SeLe4n.ObjId.ofNat n) then k st else .error .flowDenied
     | 0 =>
       match resolveSchedContextBindThread tid (schedContextBindArgsOf st tid xc) st with
       | .error _ => k st
@@ -6688,10 +6690,10 @@ theorem schedContextBindLabelGate_admits_notification {ctx : LabelingContext} {x
     {r : Unit × SystemState} {n : Nat}
     (h : schedContextBindLabelGate ctx xc tid scId k st = .ok r)
     (hN : resolveSchedContextBindNotificationCode tid (schedContextBindArgsOf st tid xc) st = n + 1) :
-    schedContextBindNotificationLabelAdmits ctx scId ⟨n⟩ = true := by
+    schedContextBindNotificationLabelAdmits ctx scId (SeLe4n.ObjId.ofNat n) = true := by
   unfold schedContextBindLabelGate at h
   simp only [hN] at h
-  cases hA : schedContextBindNotificationLabelAdmits ctx scId ⟨n⟩ with
+  cases hA : schedContextBindNotificationLabelAdmits ctx scId (SeLe4n.ObjId.ofNat n) with
   | true => rfl
   | false => simp [hA] at h
 
@@ -6725,12 +6727,13 @@ at the capability's base, which seL4's checks found to be the capability's
 object (`Architecture.asidPoolNamedAt`), is the root's. -/
 theorem asidPoolAssignLabelAdmits_eq {ctx : LabelingContext} {st : SystemState}
     {pool rootId : SeLe4n.ObjId} (h : asidPoolAssignLabelAdmits ctx pool rootId = true)
+    (hT : Architecture.asidPoolTaken st (Architecture.asidPoolBaseOf st pool) = true)
     (hN : Architecture.asidPoolNamedAt st (Architecture.asidPoolBaseOf st pool) pool = true) :
     ctx.asidPoolLabelOf st (Architecture.asidPoolBaseOf st pool) =
       some (ctx.objectLabelOf rootId) := by
   unfold asidPoolAssignLabelAdmits at h
   unfold LabelingContext.asidPoolLabelOf
-  rw [(Architecture.asidPoolNamedAt_iff _ _ _).1 hN]
+  rw [(Architecture.asidPoolNamedAt_iff _ _ _ hT).1 hN]
   simp only [Option.map_some, Option.some.injEq]
   exact ((twoWayLabelGate_iff_eq _ _).1 h).symm
 
@@ -6805,7 +6808,7 @@ theorem asidPoolAssign_preserves_asidBindingsLabelled {ctx : LabelingContext}
   intro b o hB
   rw [hLab]
   by_cases hb : b = a
-  · subst hb; rw [hSelf] at hB; cases hB; rw [hSlot, hEq]
+  · subst hb; obtain rfl := hSelf _ hB; rw [hSlot, hEq]
   · rw [hNe b hb] at hB; exact hL b o hB
 
 /-- WS-SX SX53.2 part 5: **the checked assign arm keeps the bindings
@@ -6826,6 +6829,7 @@ theorem asidPoolAssignLabelGate_preserves_asidBindingsLabelled {ctx : LabelingCo
   obtain ⟨root, a, hC, -⟩ := Architecture.asidPoolAssign_ok hA
   exact asidPoolAssign_preserves_asidBindingsLabelled hInv hL
     (asidPoolAssignLabelAdmits_eq (asidPoolAssignLabelGate_admits h hX hR hC)
+      (Architecture.asidPoolAssignChecks_ok hC).2.2.1
       (Architecture.asidPoolAssignChecks_ok hC).2.2.2.2) hA
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -7294,7 +7298,7 @@ theorem receiveCompletesSignal_false_of_flowDenied (ctx : LabelingContext)
   | some t => rw [h] at hDeny; simp [hDeny]
 
 /-- The TCB view the completion test reads: a thread's bound-notification code. -/
-def tcbBoundNotificationCodeOf? : Option KernelObject → Option Nat
+def tcbBoundNotificationCodeOf? : Option KernelObject → Option UInt64
   | some (.tcb t) => some t.boundNotificationCode
   | _ => none
 
@@ -7484,7 +7488,7 @@ theorem receiveResolvedArm_error_of_replyFlowDenied {ctx : LabelingContext}
       (cancelRecvBusyReply ctx tid gate decoded executingCore st) = .error .replyCapInvalid := by
   have h0 := recvBusyReplyHolderCode_eq_zero_of_replyFlowDenied hRR hRes hF
   have hC : cancelRecvBusyReply ctx tid gate decoded executingCore st = st := by
-    unfold cancelRecvBusyReply; rw [h0]
+    unfold cancelRecvBusyReply; simp only [h0, ↓reduceIte]
   rw [hC]
   unfold receiveResolvedArm resolveRecvReplyId
   rw [receiveReplyAddr?_of_replyRecv' hRR]
@@ -8934,7 +8938,7 @@ theorem replyRecvAfterReplyRefusalTaint_induct (P : SystemState → Prop)
 
 /-- The sender a receive on `epId` takes, as its code (`SeLe4n.ThreadId.optCode`
 of the send queue's head), `0` where the endpoint is missing. -/
-@[inline] def receiveLegSourceCode (sA : SystemState) (epId : SeLe4n.ObjId) : Nat :=
+@[inline] def receiveLegSourceCode (sA : SystemState) (epId : SeLe4n.ObjId) : UInt64 :=
   match sA.getEndpoint? epId with
   | some ep => ep.sendHeadCode
   | none => 0
@@ -8947,22 +8951,18 @@ the server's words `wT` join the caller's where the caller no longer waits. -/
 
 /-- Whether the sender a link code names (`SeLe4n.ThreadId.linkCode`) waits to be
 received, `false` for no sender.  Read before the receive runs, as a scalar. -/
-@[inline] def senderAwaitsReceiveOfCode (sA : SystemState) (sourceCode : Nat) : Bool :=
-  match sourceCode with
-  | 0 => false
-  | k => replyRecvSenderAwaitsReceive sA ⟨k⟩
+@[inline] def senderAwaitsReceiveOfCode (sA : SystemState) (sourceCode : UInt64) : Bool :=
+  if sourceCode = 0 then false else replyRecvSenderAwaitsReceive sA ⟨sourceCode⟩
 
 /-- The receive leg's refusal step, without the plan
 (`replyRecvReceiveLegRefusalTaint`): the sender's words `wS` join the
 receiver's where the sender the code names waited before the receive
 (`awaited`) and no longer waits. -/
-@[inline] def receiveLegRefusalTaintStep (sourceCode : Nat) (awaited : Bool)
+@[inline] def receiveLegRefusalTaintStep (sourceCode : UInt64) (awaited : Bool)
     (tid : SeLe4n.ThreadId) (wS : TaintWords) (s : SystemState) : SystemState :=
-  match sourceCode with
-  | 0 => s
-  | k =>
-    if awaited && !replyRecvSenderAwaitsReceive s ⟨k⟩ then joinTaintAt s tid.toObjId wS
-    else s
+  if sourceCode = 0 then s
+  else if awaited && !replyRecvSenderAwaitsReceive s ⟨sourceCode⟩ then joinTaintAt s tid.toObjId wS
+  else s
 
 
 
@@ -9092,17 +9092,28 @@ theorem applySyscallTaint_receiveLegPlan (sA : SystemState) (tid : SeLe4n.Thread
   generalize boundSignalTaintCode sA tid = sc
   cases sA.getEndpoint? epId with
   | none =>
-    cases sc <;> intro hn _ <;>
-      simp only [notifObjOfCode] at hn <;>
-      simp [receiveTaintStep, planOriginationTags, applyOrigination, applyTaintStep,
+    intro hn _
+    simp only [notifObjOfCode] at hn
+    by_cases h0 : sc = 0
+    · simp [h0, receiveTaintStep, planOriginationTags, applyOrigination, applyTaintStep]
+    · simp [h0, receiveTaintStep, planOriginationTags, applyOrigination, applyTaintStep,
         joinTaintAt_toWords_of_decode _ _ hn]
   | some ep =>
     generalize sA.taintWordsAt (threadObjOfCode ep.sendHeadCode) = wS
     simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
-    cases sc <;> cases ep.sendHeadCode <;> intro hn h <;>
-      simp only [threadObjOfCode, notifObjOfCode] at h hn <;>
-      simp [receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags, applyOrigination,
-        applyTaintStep, joinTaintAt_toWords_of_decode _ _ h, joinTaintAt_toWords_of_decode _ _ hn]
+    generalize ep.sendHeadCode = c
+    intro hn h
+    simp only [threadObjOfCode, notifObjOfCode] at h hn
+    by_cases h0 : sc = 0 <;> by_cases h1 : c = 0
+    · simp [h0, h1, receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags,
+        applyOrigination, applyTaintStep]
+    · simp [h0, h1, receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags,
+        applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ h]
+    · simp [h0, h1, receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags,
+        applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ hn]
+    · simp [h0, h1, receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags,
+        applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ h,
+        joinTaintAt_toWords_of_decode _ _ hn]
 
 
 
@@ -9142,12 +9153,11 @@ theorem replyRecvReceiveLegRefusalTaint_eq_step (sA : SystemState) (tid : SeLe4n
     revert hS
     generalize sA.taintWordsAt (threadObjOfCode ep.sendHeadCode) = wS
     simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
-    cases ep.sendHeadCode with
-    | zero => intro _; rfl
-    | succ k =>
-      intro h
+    by_cases hk : ep.sendHeadCode = 0
+    · intro _; simp [hk, SeLe4n.ThreadId.ofLinkCode, receiveLegRefusalTaintStep]
+    · intro h
       simp only [threadObjOfCode] at h
-      simp only [SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, ↓reduceIte,
+      simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte,
         receiveLegRefusalTaintStep, senderAwaitsReceiveOfCode]
       split
       · simp [applySyscallTaint, replyRecvReceivedSenderPlan, planOriginationTags,
@@ -13093,7 +13103,7 @@ def syscallDelegates : SyscallId → Prop
           | k + 1 =>
             match validateObjIdArg scId with
             | .error e => .error e
-            | .ok vScId => SchedContextOps.schedContextUnbindNotificationObject vScId ⟨k⟩ st
+            | .ok vScId => SchedContextOps.schedContextUnbindNotificationObject vScId (SeLe4n.ObjId.ofNat k) st
           | 0 =>
             match resolveSchedContextBindThread tid
                 (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st with
@@ -13304,7 +13314,7 @@ theorem dispatchCapabilityOnly_schedContextBind_notification_eq
       (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = k + 1)
     (hSc : validateObjIdArg scId = .ok vScId) :
     (dispatchCapabilityOnly decoded cap tid executingCore).map (fun f => f st)
-      = some (schedContextBindNotification vScId ⟨k⟩ st) := by
+      = some (schedContextBindNotification vScId (SeLe4n.ObjId.ofNat k) st) := by
   unfold dispatchCapabilityOnly
   rw [hSyscall, hTarget]
   simp only [Option.map_some, hN, hSc]

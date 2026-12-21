@@ -252,7 +252,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
       | k + 1 =>
         match validateObjIdArg scId with
         | .error e => .error e
-        | .ok vScId => schedContextBindNotification vScId ⟨k⟩ st
+        | .ok vScId => schedContextBindNotification vScId (SeLe4n.ObjId.ofNat k) st
       | 0 =>
       match resolveSchedContextBindThread tid (schedContextBindArgsOf st tid xc) st with
       | .error e => .error e
@@ -280,7 +280,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
       | k + 1 =>
         match validateObjIdArg scId with
         | .error e => .error e
-        | .ok vScId => SchedContextOps.schedContextUnbindNotificationObject vScId ⟨k⟩ st
+        | .ok vScId => SchedContextOps.schedContextUnbindNotificationObject vScId (SeLe4n.ObjId.ofNat k) st
       | 0 =>
       match resolveSchedContextBindThread tid (schedContextBindArgsOf st tid xc) st with
       | .error e => .error e
@@ -1575,12 +1575,12 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                         · intro hA
                           simp only [dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, hD, hC,
                             syscallResolveCap, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
-                            hTg, hNt, hNLab, hS, Bool.false_eq_true, ↓reduceIte,
+                            hTg, hNt, hNLab, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             schedContextBindNotification_of_admitted _ _ _ hA]
                         · intro hA
                           simp only [dispatchInvocationBy, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, hD, hC,
                             syscallResolveCap, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
-                            hTg, hNt, hNLab, hS, Bool.false_eq_true, ↓reduceIte,
+                            hTg, hNt, hNLab, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             schedContextBindNotification_of_refused hA]
                     | none =>
                       cases hT : st.getTcb? (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
@@ -1676,12 +1676,12 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                         · intro hA
                           simp only [dispatchInvocationBy, resolveSchedContextBindNotificationCode, hD, hC,
                             syscallResolveCap, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
-                            hTg, hNt, hS, Bool.false_eq_true, ↓reduceIte,
+                            hTg, hNt, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             SchedContextOps.schedContextUnbindNotificationObject_of_admitted _ _ _ hA]
                         · intro hA
                           simp only [dispatchInvocationBy, resolveSchedContextBindNotificationCode, hD, hC,
                             syscallResolveCap, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, hRes, hL, hIdle, hRight,
-                            hTg, hNt, hS, Bool.false_eq_true, ↓reduceIte,
+                            hTg, hNt, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             schedContextUnbindNotificationObject_of_refused hA]
                     | none =>
                       cases hT : st.getTcb? (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with

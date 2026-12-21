@@ -30,7 +30,7 @@ open SeLe4n.Model
 theorem ofOptCode_replyCallerServerCode (t : TCB) :
     SeLe4n.ThreadId.ofOptCode (replyCallerServerCode t) = t.blockingServer? := by
   unfold replyCallerServerCode
-  cases t.blockingServer? <;> rfl
+  cases t.blockingServer? <;> simp [SeLe4n.ThreadId.ofOptCode]
 
 
 /-- A store whose key is found in place leaves every other key's object. -/

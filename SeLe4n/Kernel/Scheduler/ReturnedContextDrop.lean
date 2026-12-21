@@ -282,35 +282,31 @@ def dropReturnedContextCaller (returnable : Bool) (caller? : Option SeLe4n.Threa
 reads it, so no `Option` is built for the caller
 (`contextReturnableAtEntryOfCode_eq`). -/
 @[inline] def contextReturnableAtEntryOfCode (isReplyRecv : Bool) (st : SystemState)
-    (callerCode : Nat) : Bool :=
-  isReplyRecv &&
-    match callerCode with
-    | 0 => false
-    | k@(_ + 1) => threadOnLoanAt st ⟨k⟩
+    (callerCode : UInt64) : Bool :=
+  isReplyRecv && (if callerCode = 0 then false else threadOnLoanAt st ⟨callerCode⟩)
 
 theorem contextReturnableAtEntryOfCode_eq (isReplyRecv : Bool) (st : SystemState)
-    (callerCode : Nat) :
+    (callerCode : UInt64) :
     contextReturnableAtEntryOfCode isReplyRecv st callerCode =
       contextReturnableAtEntry isReplyRecv st (SeLe4n.ThreadId.ofLinkCode callerCode) := by
-  cases callerCode <;> rfl
+  unfold contextReturnableAtEntryOfCode contextReturnableAtEntry SeLe4n.ThreadId.ofLinkCode
+  by_cases h : callerCode = 0 <;> simp only [h, ↓reduceIte]
 
 /-- **The drop on the caller's code**, as the compiled scheduling point reads
 it: the caller as its current-thread link word (0 for none, `ThreadId.linkCode`) and
 the core's current slot compared as a code, so the step builds no `Option` for
 the caller (`dropReturnedContextCallerOfCode_eq`). -/
-@[inline] def dropReturnedContextCallerOfCode (returnable : Bool) (callerCode : Nat)
+@[inline] def dropReturnedContextCallerOfCode (returnable : Bool) (callerCode : UInt64)
     (post : SystemState) (c : CoreId) : SystemState :=
   if returnable then
-    match callerCode with
-    | 0 => post
-    | k@(_ + 1) =>
-        if post.scheduler.currentCode.get c == k && threadUnboundAt post ⟨k⟩ then
-          removeRunnableOnCore post ⟨k⟩ c
-        else post
+    if callerCode = 0 then post
+    else if post.scheduler.currentCode.get c == callerCode && threadUnboundAt post ⟨callerCode⟩ then
+      removeRunnableOnCore post ⟨callerCode⟩ c
+    else post
   else post
 
 /-- The code form is the drop of the caller its code stands for. -/
-theorem dropReturnedContextCallerOfCode_eq (returnable : Bool) (callerCode : Nat)
+theorem dropReturnedContextCallerOfCode_eq (returnable : Bool) (callerCode : UInt64)
     (post : SystemState) (c : CoreId) :
     dropReturnedContextCallerOfCode returnable callerCode post c =
       dropReturnedContextCaller returnable (SeLe4n.ThreadId.ofLinkCode callerCode) post c := by
@@ -318,16 +314,18 @@ theorem dropReturnedContextCallerOfCode_eq (returnable : Bool) (callerCode : Nat
   cases returnable with
   | false => rfl
   | true =>
-    cases callerCode with
-    | zero => rfl
-    | succ k =>
-      show (if post.scheduler.currentCode.get c == k + 1 && threadUnboundAt post ⟨k + 1⟩ then
-          removeRunnableOnCore post ⟨k + 1⟩ c else post) =
-        (if post.scheduler.currentOnCore c = some ⟨k + 1⟩ ∧ threadUnboundAt post ⟨k + 1⟩ = true then
-          removeRunnableOnCore post ⟨k + 1⟩ c else post)
+    by_cases hk : callerCode = 0
+    · subst hk; rfl
+    · simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte]
+      show (if post.scheduler.currentCode.get c == callerCode && threadUnboundAt post ⟨callerCode⟩ then
+          removeRunnableOnCore post ⟨callerCode⟩ c else post) =
+        (if post.scheduler.currentOnCore c = some ⟨callerCode⟩ ∧
+            threadUnboundAt post ⟨callerCode⟩ = true then
+          removeRunnableOnCore post ⟨callerCode⟩ c else post)
       simp only [SchedulerState.currentOnCore_eq_some_iff]
-      by_cases hC : post.scheduler.currentCode.get c = k + 1 <;>
-        by_cases hU : threadUnboundAt post ⟨k + 1⟩ = true <;> simp [hC, hU, SeLe4n.ThreadId.linkIs]
+      by_cases hC : post.scheduler.currentCode.get c = callerCode <;>
+        by_cases hU : threadUnboundAt post ⟨callerCode⟩ = true <;>
+          simp [hC, hU, hk, SeLe4n.ThreadId.linkIs]
 
 /-- A closed gate drops nothing. -/
 theorem dropReturnedContextCaller_of_not_returnable (caller? : Option SeLe4n.ThreadId)

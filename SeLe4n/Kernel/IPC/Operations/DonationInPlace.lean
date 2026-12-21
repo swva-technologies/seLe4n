@@ -141,7 +141,7 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
   have hScR : scId.toObjId ≠ rid.toObjId := fun h => by rw [h, hRO'] at hScO; cases hScO
   have hScC : scId.toObjId ≠ client.toObjId := fun h => by rw [h, hCO] at hScO; cases hScO
   have hRC : rid.toObjId ≠ client.toObjId := fun h => by rw [h, hCO] at hRO'; cases hRO'
-  have hk : donor.replyObjectCode ≠ 0 ∧ donor.replyObjectCode = rid.val :=
+  have hk : donor.replyObjectCode ≠ 0 ∧ donor.replyObjectCode = rid.word :=
     (SeLe4n.ReplyId.ofLinkCode_eq_some_iff _ _).mp hRO
   have hBNe : (sc.boundThread != some client) = false := by rw [hB]; exact bne_self_eq_false _
   have hHNe : (sc.scReply == some rid) = false := by
@@ -165,7 +165,7 @@ theorem donateSchedContext_eq_inPlace (st : SystemState) (client server : SeLe4n
     (fun o h => by obtain ⟨oR, hOR⟩ := (hOld o h).1; rw [hOR]; rfl)
     (by unfold lookupTcb; rw [hSRes]; simp only [Bool.false_eq_true, ↓reduceIte, hS]; rfl)]
   dsimp only
-  rw [show (⟨rid.val⟩ : SeLe4n.ReplyId) = rid from rfl, hR, hS]
+  rw [show (⟨rid.word⟩ : SeLe4n.ReplyId) = rid from rfl, hR, hS]
   dsimp only
   simp only [SeLe4n.reuseSome_eq, ReplyStackLink.reuseHead_eq, ReplyStackLink.reuseFrame_eq]
   -- The context's store.

@@ -78,7 +78,7 @@ theorem mapTcbInPlace_handoffReadsKept (st : SystemState) (t : SeLe4n.ThreadId) 
     | some o => cases o <;> simp only [Option.map_some, KernelObject.mapTcb, hg]
   · rfl
 
-theorem updateTcbAtCode_handoffReadsKept (st : SystemState) (k : Nat) {g : TCB → TCB}
+theorem updateTcbAtCode_handoffReadsKept (st : SystemState) (k : UInt64) {g : TCB → TCB}
     (hg : ∀ x, handoffView (.tcb (g x)) = handoffView (.tcb x)) :
     handoffReadsKept (st.updateTcbAtCode k g) st := by
   unfold SystemState.updateTcbAtCode

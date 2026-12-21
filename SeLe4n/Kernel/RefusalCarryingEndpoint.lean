@@ -629,7 +629,7 @@ then the receiver's frame with the transfer's report, its words read from the
 caller's saved registers `rf`, which the take leaves unwritten.  One body for
 both kinds of call, so the transfer's word reads are compiled once. -/
 @[noinline] def performCallTakeCapsLending (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
@@ -1045,7 +1045,7 @@ theorem receiveTakeCapsTransferLong_delivered (st : SystemState) (endpointId : S
 delivered**: as `performCallTakeCapsLending`, the receiver's frame carrying the
 overflow words past the inline registers. -/
 @[noinline] def performCallTakeCapsLendingLong (st : SystemState)
-    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : Nat)
+    (endpointId : SeLe4n.ObjId) (s : SeLe4n.ThreadId) (nextCode : UInt64)
     (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId)
     (donorHome doneeHome core : Concurrency.CoreId) (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool)
@@ -1616,7 +1616,7 @@ theorem sendRendezvous_eq_delivered (st : SystemState) (endpointId : SeLe4n.ObjI
   rw [wakeThread_msg _ _ _ _ _ _ _, wakeThread_msg _ _ _ _ _ _ _]
   dsimp only
   have hD : ∀ M : IpcMessage,
-      TCB.withMessageSlots id (fun _ => some M) (fun _ : Nat => 0) =
+      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt64 => 0) =
         holdMessage M ∘ TCB.withMessageSlots id (fun _ => none) (fun _ => 0) := fun _ => rfl
   rw [clearWokenReceiverStashPure_mapTcbInPlace _ _ _ (fun _ => rfl),
     hD, ← SystemState.mapTcbInPlace_mapTcbInPlace,
@@ -1655,7 +1655,7 @@ theorem sendRendezvous_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n.
   rw [wakeThread_msg _ _ _ _ _ _ _, wakeThread_msg _ _ _ _ _ _ _]
   dsimp only
   have hD : ∀ M : IpcMessage,
-      TCB.withMessageSlots id (fun _ => some M) (fun _ : Nat => 0) =
+      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt64 => 0) =
         holdMessage M ∘ TCB.withMessageSlots id (fun _ => none) (fun _ => 0) := fun _ => rfl
   rw [clearWokenReceiverStashPure_mapTcbInPlace _ _ _ (fun _ => rfl),
     hD, ← SystemState.mapTcbInPlace_mapTcbInPlace, Architecture.stageWokenDelivery_some]
@@ -1664,7 +1664,7 @@ theorem sendRendezvous_eq_deliveredLong (st : SystemState) (endpointId : SeLe4n.
 enqueued (`enqueueAdmits`) and every write stays in place
 (`enqueuesInPlace`), the send queue's tail read as its code. -/
 @[inline] def sendBlocksFast (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (sender : SeLe4n.ThreadId) (tailCode : Nat) : Bool :=
+    (sender : SeLe4n.ThreadId) (tailCode : UInt64) : Bool :=
   match st.getTcb? sender with
   | some t => enqueueAdmits t && enqueuesInPlaceCode st endpointId sender tailCode
   | none => false
@@ -1947,7 +1947,7 @@ theorem endpointSendCheckedArmR_eq (ctx : LabelingContext)
 arm: the head of the receive queue of the endpoint its capability names
 (`senderTaintEdges`), as its code (`SeLe4n.ThreadId.optCode`), so the value
 held across the arm is a word, not an `Option` cell. -/
-@[inline] def sendTaintHeadCode (st : SystemState) (cap : Capability) : Nat :=
+@[inline] def sendTaintHeadCode (st : SystemState) (cap : Capability) : UInt64 :=
   match cap.target with
   | .object epId =>
       match st.getEndpoint? epId with
@@ -1981,10 +1981,11 @@ theorem sendTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
           applyOrigination, applyTaintStep]
       | some ep =>
         simp only [Option.bind_some, ← Endpoint.ofLinkCode_recvHeadCode]
-        cases ep.recvHeadCode <;>
+        generalize ep.recvHeadCode = k
+        by_cases hk : k = 0 <;>
           simp [sendTaintStep, SeLe4n.ThreadId.ofLinkCode, applySyscallTaintAfter,
             syscallRecordsDeclassification, applyOrigination, applyTaintStep,
-            joinTaintAt_toWords_of_decode _ _ hT]
+            joinTaintAt_toWords_of_decode _ _ hT, hk]
     | _ =>
       simp [sendTaintHeadCode, sendTaintStep, applySyscallTaintAfter,
         syscallRecordsDeclassification, applyOrigination, applyTaintStep]
@@ -2837,10 +2838,11 @@ theorem replyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
           syscallRecordsDeclassification, applyOrigination, applyTaintStep]
       | some r =>
         simp only [Option.bind_some, Reply.caller]
-        cases r.callerCode <;>
+        generalize r.callerCode = k
+        by_cases hk : k = 0 <;>
           simp [sendTaintStep, SeLe4n.ThreadId.ofLinkCode, ThreadId.linkCode, applySyscallTaintAfter,
             syscallRecordsDeclassification, applyOrigination, applyTaintStep,
-            joinTaintAt_toWords_of_decode _ _ hT]
+            joinTaintAt_toWords_of_decode _ _ hT, hk]
     | _ =>
       simp [replyTaintCaller?, sendTaintStep, applySyscallTaintAfter,
         syscallRecordsDeclassification, applyOrigination, applyTaintStep]
@@ -2884,7 +2886,7 @@ theorem endpointReplyCrossCoreDispatch_serverReserved (replier c : SeLe4n.Thread
     (endpointReplyCrossCoreDispatch replier c msg core st keep).2 =
       .error (if c.isReserved then .objectNotFound else .invalidArgument 0) := by
   have hS0 : s = SeLe4n.ThreadId.sentinel := by
-    cases s; simp only [SeLe4n.ThreadId.isReserved, decide_eq_true_eq] at hS; subst hS; rfl
+    cases s; simp only [SeLe4n.ThreadId.isReserved, beq_iff_eq] at hS; subst hS; rfl
   have hRec : recordedReplyServer? st c = some s := by
     simp only [recordedReplyServer?, hT, hIpc]
   unfold endpointReplyCrossCoreDispatch
@@ -5271,7 +5273,7 @@ theorem dispatchReplyLongCheckedR_eq (ctx : LabelingContext)
 
 /-- WS-ZA ZA4.7: the tail of an endpoint's receive queue, as its code
 (`SeLe4n.ThreadId.optCode`): read without building an `Option`. -/
-@[inline] def receiveQueueTailCode (st : SystemState) (endpointId : SeLe4n.ObjId) : Nat :=
+@[inline] def receiveQueueTailCode (st : SystemState) (endpointId : SeLe4n.ObjId) : UInt64 :=
   match st.getEndpoint? endpointId with
   | some ep => ep.recvTailCode
   | none => 0
@@ -5280,7 +5282,7 @@ theorem dispatchReplyLongCheckedR_eq (ctx : LabelingContext)
 waiting, the receiver may block (`receiveBlockAdmits`) and every write stays
 in place (`receiveBlocksInPlace`). -/
 @[inline] def receiveBlocksFast (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (replyCode : Nat) : Bool :=
+    (receiver : SeLe4n.ThreadId) (replyCode : UInt64) : Bool :=
   match st.getEndpoint? endpointId with
   | some ep =>
       ep.sendQ.head.isNone &&
@@ -5298,7 +5300,7 @@ succeeds is this (`receiveBlock_ok_eq`), and so is the clean-up, written in
 place (`cleanupPreReceiveDonationMigratedW`): the receive's refusal rules out
 a clean-up that refuses, so no state is kept for one. -/
 @[inline] def receiveBlockW (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (replyCode : Nat) (core : Concurrency.CoreId) : SystemState :=
+    (receiver : SeLe4n.ThreadId) (replyCode : UInt64) (core : Concurrency.CoreId) : SystemState :=
   let stC := cleanupPreReceiveDonationMigratedW st receiver
   removeRunnableOnCore
     (storeReceiveBlock stC endpointId receiver (receiveQueueTailCode stC endpointId) replyCode)
@@ -5361,7 +5363,7 @@ write right, naming a reply object that is free of callers and not already
 stashed.  The reply object goes to `onOk` as its code (`SeLe4n.ReplyId.linkCode`),
 a refusal to `onErr`, so no `Except` or `some` cell is built. -/
 @[inline] def recvReplyCapK {α : Type} (st : SystemState) (cap? : Option Capability)
-    (onErr : KernelError → α) (onOk : Nat → α) : α :=
+    (onErr : KernelError → α) (onOk : UInt64 → α) : α :=
   match cap? with
   | none => onErr (.failedLookup false (.missingCapability 0))
   | some cap =>
@@ -5371,10 +5373,10 @@ a refusal to `onErr`, so no `Except` or `some` cell is built. -/
       else
         match cap.target with
         | .replyCap rid =>
-            if rid.val = 0 then onErr (.failedLookup false (.missingCapability 0)) else
+            if rid.word = 0 then onErr (.failedLookup false (.missingCapability 0)) else
             match st.getReply? rid with
             | some r =>
-                if r.caller.isNone && !st.replyStashedAt rid r then onOk rid.val
+                if r.caller.isNone && !st.replyStashedAt rid r then onOk rid.word
                 else onErr .replyCapInvalid
             | none => onErr .replyCapInvalid
         | _ => onErr (.failedLookup false (.missingCapability 0))
@@ -5384,7 +5386,7 @@ a refusal to `onErr`, so no `Except` or `some` cell is built. -/
 `lookupSlotFromK`, as the operand is, so the entry builds no gate,
 slot reference or result cell for the receive's reply capability.  WS-ZA ZA4.7. -/
 @[inline] def resolveRecvReplyRootK {α : Type} (st : SystemState) (root? : Option Capability)
-    (canReply : Bool) (replyAddr : SeLe4n.CPtr) (onErr : KernelError → α) (onOk : Nat → α) : α :=
+    (canReply : Bool) (replyAddr : SeLe4n.CPtr) (onErr : KernelError → α) (onOk : UInt64 → α) : α :=
   if !canReply then onOk 0 else
   match root? with
   | none => onErr (.failedLookup false .invalidRoot)
@@ -5398,12 +5400,12 @@ slot reference or result cell for the receive's reply capability.  WS-ZA ZA4.7. 
 /-- `resolveRecvReplyRootK` at the caller's own CSpace root, read from the state
 it resolves in. -/
 @[inline] def resolveRecvReplyK {α : Type} (st : SystemState) (tid : SeLe4n.ThreadId)
-    (canReply : Bool) (replyAddr : SeLe4n.CPtr) (onErr : KernelError → α) (onOk : Nat → α) : α :=
+    (canReply : Bool) (replyAddr : SeLe4n.CPtr) (onErr : KernelError → α) (onOk : UInt64 → α) : α :=
   resolveRecvReplyRootK st (callerCspaceRoot st tid) canReply replyAddr onErr onOk
 
 theorem resolveRecvReplyRootK_eq {α : Type} (st : SystemState) (tid : SeLe4n.ThreadId)
     (root? : Option Capability)
-    (canReply : Bool) (replyAddr : SeLe4n.CPtr) (onErr : KernelError → α) (onOk : Nat → α) :
+    (canReply : Bool) (replyAddr : SeLe4n.CPtr) (onErr : KernelError → α) (onOk : UInt64 → α) :
     resolveRecvReplyRootK st root? canReply replyAddr onErr onOk =
       match resolveRecvReplyIdRootR st tid root? canReply replyAddr with
       | .error e => onErr e
@@ -5433,9 +5435,9 @@ theorem resolveRecvReplyRootK_eq {α : Type} (st : SystemState) (tid : SeLe4n.Th
             cases cap.target <;> try rfl
             rename_i rid
             simp only
-            by_cases hR0 : rid.val = 0
-            · simp only [hR0, ↓reduceIte]
-            simp only [hR0, ↓reduceIte]
+            by_cases hR0 : rid.word = 0
+            · simp only [SeLe4n.ReplyId.val_eq_zero_iff, hR0, ↓reduceIte]
+            simp only [SeLe4n.ReplyId.val_eq_zero_iff, hR0, ↓reduceIte]
             cases st.getReply? rid with
             | none => rfl
             | some r =>
@@ -5444,7 +5446,7 @@ theorem resolveRecvReplyRootK_eq {α : Type} (st : SystemState) (tid : SeLe4n.Th
           · simp only [hIdle, hRight, ↓reduceIte, Bool.false_eq_true, Bool.not_false] <;> rfl
 
 theorem resolveRecvReplyK_eq {α : Type} (st : SystemState) (tid : SeLe4n.ThreadId)
-    (canReply : Bool) (replyAddr : SeLe4n.CPtr) (onErr : KernelError → α) (onOk : Nat → α) :
+    (canReply : Bool) (replyAddr : SeLe4n.CPtr) (onErr : KernelError → α) (onOk : UInt64 → α) :
     resolveRecvReplyK st tid canReply replyAddr onErr onOk =
       match resolveRecvReplyIdR st tid canReply replyAddr with
       | .error e => onErr e
@@ -5456,7 +5458,7 @@ specification the rendezvous is stated over.  No kernel entry runs it: every
 take is written in place (`endpointReceiveTakePerform`, proven equal where it
 succeeds by `endpointReceiveTakeR_of_ok`). -/
 noncomputable def endpointReceiveDualWithCapsOnCoreCode (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (replyCode : UInt64) (executingCore : Concurrency.CoreId)
     (st : SystemState) :
     SystemState × Except KernelError
       (SeLe4n.ThreadId × CapTransferSummary × Option (Concurrency.CoreId × Concurrency.SgiKind)) :=
@@ -5467,7 +5469,7 @@ WithCaps receive, the rendezvous hand-off, then the receiver's message staged
 (the woken plain sender is only made ready: seL4 writes none of its
 registers). -/
 noncomputable def endpointReceiveRendezvousR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
       match endpointReceiveDualWithCapsOnCoreCode epId tid replyCode
       executingCore st with
@@ -5486,7 +5488,7 @@ the leg's words (`receiveRendezvousHandoffG`): on a reply-receive's leg (`rr`)
 the holder of the context the reply's pop returned (`dn`) is taken off its core
 and the chain walks from the reply's recorded server `rs`. -/
 noncomputable def endpointReceiveRendezvousGR (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
       match endpointReceiveDualWithCapsOnCoreCode epId tid replyCode
@@ -5502,7 +5504,7 @@ noncomputable def endpointReceiveRendezvousGR (rr dn : Bool) (holder rs : SeLe4n
 
 /-- On a plain receive the general rendezvous is the receive's. -/
 theorem endpointReceiveRendezvousGR_false (dn : Bool) (holder rs : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (executingCore : Concurrency.CoreId) :
     endpointReceiveRendezvousGR false dn holder rs epId tid replyCode executingCore =
       endpointReceiveRendezvousR epId tid replyCode executingCore := rfl
@@ -5544,7 +5546,7 @@ call lends its SchedContext to the receiver, `callLendsNothing`), and a caller l
 `Inactive` (`performReceiveCallNoLinkDelivered`). -/
 @[inline] def endpointReceiveTakeShortG {β : Type} (done : SystemState → β)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
     (st : SystemState) (s : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat) : β :=
   if senderNotCaller sTcb then
     let f := Architecture.regMessageFrameW SeLe4n.arm64DefaultLayout sTcb.registerContext
@@ -5588,7 +5590,7 @@ sender's state decides its handling -- made ready
 the IPC buffers. -/
 @[inline] def endpointReceiveTakeLongG {β : Type} (done : SystemState → β)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
     (st : SystemState) (s : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat) : β :=
   let rf := sTcb.registerContext
   if senderNotCaller sTcb then
@@ -5635,7 +5637,7 @@ is woken, a caller linked to the reply is linked, one linked to none is left
 sender's registers, past four words its overflow words are copied. -/
 @[inline] def endpointReceiveTakeCapsG {β : Type} (done : SystemState → β)
     (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
     (st : SystemState) (s : SeLe4n.ThreadId) (sTcb : TCB) (len : Nat) : β :=
   if senderNotCaller sTcb then
     if decide (len ≤ 4) || !overflowWordsRead st s then
@@ -5798,7 +5800,7 @@ overflow words copied between the IPC buffers (`receiveTakeLong_delivered_ok`,
 Any other rendezvous goes through the specification
 (`endpointReceiveTakeR_of_ok`). -/
 @[inline] def endpointReceiveTakeG {β : Type} (done : SystemState → β)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (executingCore : Concurrency.CoreId) (rr dn : Bool) (holder rs : SeLe4n.ThreadId) (st : SystemState) : β :=
     match st.getEndpoint? epId with
     | some ep =>
@@ -5882,7 +5884,7 @@ Any other rendezvous goes through the specification
 theorem endpointReceiveTakeG_rel {β₁ β₂ : Type} (R : β₁ → β₂ → Prop)
     (d₁ : SystemState → β₁) (d₂ : SystemState → β₂)
     (hd : ∀ s, R (d₁ s) (d₂ s))
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (executingCore : Concurrency.CoreId) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
     (st : SystemState) :
     R (endpointReceiveTakeG d₁ epId tid replyCode executingCore rr dn holder rs st)
@@ -5896,7 +5898,7 @@ theorem endpointReceiveTakeG_rel {β₁ β₂ : Type} (R : β₁ → β₂ → P
 /-- **A rendezvous that succeeds ran a receive that succeeded**: the
 specification's WithCaps receive succeeds only where its bare receive did. -/
 theorem endpointReceiveRendezvousR_ok_dual {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
-    {replyCode : Nat} {executingCore : Concurrency.CoreId} {st S : SystemState} {u : Unit}
+    {replyCode : UInt64} {executingCore : Concurrency.CoreId} {st S : SystemState} {u : Unit}
     {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
     (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st = .ok (u, S)) :
     ∃ S0 d0 sgi0, endpointReceiveDualOnCore epId tid (SeLe4n.ReplyId.ofLinkCode replyCode)
@@ -5948,7 +5950,7 @@ theorem receiveDual_ok_receiverTcb {st S : SystemState} {endpointId : SeLe4n.Obj
 written block** (`receiveBlockW`): the WithCaps receive installs nothing, the
 hand-off finds no caller dequeued and the receiver's frame is not written,
 since it is left blocked. -/
-theorem receiveBlockW_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {replyCode : Nat}
+theorem receiveBlockW_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {replyCode : UInt64}
     {core : Concurrency.CoreId} {st s : SystemState} {u : Unit} {ep : Endpoint}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = none)
     {rr dn : Bool} {holder rs : SeLe4n.ThreadId}
@@ -5996,7 +5998,7 @@ theorem receiveBlockW_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {reply
 
 /-- The take as a refusal-carrying step: every arm answers its written state. -/
 noncomputable def endpointReceiveTakeR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st => endpointReceiveTakeG (fun s => .ok ((), s)) epId tid replyCode executingCore false false
     tid tid st
 
@@ -6005,7 +6007,7 @@ whatever handling the sender's state selects, each written arm of
 `endpointReceiveTakeShortG` writes the state the specification's rendezvous
 does, for any sender holding a short frame (`BlockedSenderShort`). -/
 theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
-    {replyCode : Nat} {executingCore : Concurrency.CoreId} {st : SystemState} {ep : Endpoint}
+    {replyCode : UInt64} {executingCore : Concurrency.CoreId} {st : SystemState} {ep : Endpoint}
     {s : SeLe4n.ThreadId} {sTcb : TCB} {len : Nat} {u : Unit} {S : SystemState}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
     (hT : st.getTcb? s = some sTcb) (hS : BlockedSenderShort st epId s sTcb len)
@@ -6100,7 +6102,7 @@ theorem endpointReceiveTakeShortG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
 as `endpointReceiveTakeShortG_of_ok`, for a sender whose frame routes as a long
 send or call and whose overflow slots all read. -/
 theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
-    {replyCode : Nat} {executingCore : Concurrency.CoreId} {st : SystemState} {ep : Endpoint}
+    {replyCode : UInt64} {executingCore : Concurrency.CoreId} {st : SystemState} {ep : Endpoint}
     {s : SeLe4n.ThreadId} {sTcb : TCB} {capAddr : SeLe4n.CPtr} {mi : MessageInfo} {u : Unit}
     {S : SystemState}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
@@ -6205,7 +6207,7 @@ theorem endpointReceiveTakeLongG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
 
 /-- **A rendezvous on a receiver that is no thread never succeeds**
 (`receiveDual_ok_receiverTcb`): the take's arms that find none answer anything. -/
-theorem receiveTake_noReceiver {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {replyCode : Nat}
+theorem receiveTake_noReceiver {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {replyCode : UInt64}
     {core : Concurrency.CoreId} {st S : SystemState} {u : Unit} {ep : Endpoint}
     {s : SeLe4n.ThreadId}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
@@ -6222,7 +6224,7 @@ specification succeeds**: for a sender whose frame routes as a
 capability-carrying send or call of either kind (`sid`), not delivering a
 fault. -/
 theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
-    {replyCode : Nat} {executingCore : Concurrency.CoreId} {st : SystemState} {ep : Endpoint}
+    {replyCode : UInt64} {executingCore : Concurrency.CoreId} {st : SystemState} {ep : Endpoint}
     {s : SeLe4n.ThreadId} {sTcb : TCB} {sid : SyscallId} {capAddr : SeLe4n.CPtr}
     {mi : MessageInfo} {u : Unit} {S : SystemState}
     (hEp : st.getEndpoint? epId = some ep) (hH : ep.sendQ.head = some s)
@@ -6421,7 +6423,7 @@ theorem endpointReceiveTakeCapsG_of_ok {epId : SeLe4n.ObjId} {tid : SeLe4n.Threa
 words `rr dn holder rs`, a rendezvous that succeeds is the take's written
 state. -/
 theorem endpointReceiveTakeG_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) (u : Unit)
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (st : SystemState) (u : Unit)
     (s : SystemState) (rr dn : Bool) (holder rs : SeLe4n.ThreadId)
     (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st = .ok (u, s)) :
     endpointReceiveTakeG (fun s => (Except.ok ((), s) : Except (KernelError × SystemState)
@@ -6589,7 +6591,7 @@ theorem endpointReceiveTakeG_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
 /-- The plain receive's take answers its rendezvous (`endpointReceiveTakeG_of_ok`
 at the plain receive's words). -/
 theorem endpointReceiveTakeR_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) (u : Unit)
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (st : SystemState) (u : Unit)
     (s : SystemState)
     (h : endpointReceiveRendezvousR epId tid replyCode executingCore st = .ok (u, s)) :
     endpointReceiveTakeR epId tid replyCode executingCore st = .ok (u, s) :=
@@ -6601,7 +6603,7 @@ it may be (`receiveBlocksFast`), the rendezvous otherwise
 (`endpointReceiveRendezvousR`), every refusal carrying the state it was handed.  A
 specification form: the arms run `endpointReceiveLegC`, its refusal read first
 (`endpointReceiveLegC_eq`). -/
-noncomputable def endpointReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+noncomputable def endpointReceiveLegR (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
     if receiveBlocksFast st epId tid replyCode then
@@ -6683,13 +6685,13 @@ theorem endpointReceiveLegR_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
 Out of line, so the whole take is
 compiled once for every receive arm and the returned leg. -/
 @[noinline] def endpointReceiveTakePerform (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (rr dn : Bool)
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (rr dn : Bool)
     (holder rs : SeLe4n.ThreadId) (st : SystemState) : SystemState :=
   endpointReceiveTakeG (fun s => s) epId tid replyCode executingCore rr dn holder rs st
 
 /-- **The leg, written**: the block in place where it may be, else the take. -/
 @[inline] def endpointReceiveLegW (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) : SystemState :=
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (st : SystemState) : SystemState :=
   if receiveBlocksFast st epId tid replyCode then
     removeRunnableOnCore
       (storeReceiveBlock st epId tid (receiveQueueTailCode st epId) replyCode) tid executingCore
@@ -6697,7 +6699,7 @@ compiled once for every receive arm and the returned leg. -/
 
 /-- Where the leg succeeds, the state it answers is the written leg's. -/
 theorem endpointReceiveLegR_ok_state (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (st : SystemState) :
     ∀ u s, endpointReceiveLegR epId tid replyCode executingCore st = .ok (u, s) →
       s = endpointReceiveLegW epId tid replyCode executingCore st := by
   unfold endpointReceiveLegR endpointReceiveLegW
@@ -6719,7 +6721,7 @@ theorem endpointReceiveLegR_ok_state (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadI
 state it is handed, carrying that state, and otherwise answers the written leg,
 on any state. -/
 theorem endpointReceiveLegR_checked (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (st : SystemState) :
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (st : SystemState) :
     endpointReceiveLegR epId tid replyCode executingCore st =
       match receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofLinkCode replyCode) st with
       | none => .ok ((), endpointReceiveLegW epId tid replyCode executingCore st)
@@ -6745,13 +6747,13 @@ theorem endpointReceiveLegR_checked (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
 /-- The leg's refusal, read on the state it is handed, the reply object given
 as its code.  Out of line with words: a query. -/
 @[noinline] def receiveLegRefusalCode? (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (st : SystemState) (unbound : Bool := false) : Option KernelError :=
+    (replyCode : UInt64) (st : SystemState) (unbound : Bool := false) : Option KernelError :=
   if replyCode = 0 then receiveLegRefusal? epId tid none st unbound
   else receiveLegRefusal? epId tid (some ⟨replyCode⟩) st unbound
 
 /-- The code-taking reader is the leg's refusal at the reply the code links. -/
 theorem receiveLegRefusalCode?_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (st : SystemState) (unbound : Bool) :
+    (replyCode : UInt64) (st : SystemState) (unbound : Bool) :
     receiveLegRefusalCode? epId tid replyCode st unbound =
       receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
   unfold receiveLegRefusalCode? SeLe4n.ReplyId.ofLinkCode
@@ -6762,7 +6764,7 @@ be (it never refuses); otherwise the leg's refusal read first
 (`receiveLegRefusalCode?`), then the take written, which answers the state alone
 (`endpointReceiveTakePerform`), so no arm holds the state it was handed across
 the write (`endpointReceiveLegC_eq`). -/
-@[inline] def endpointReceiveLegC (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+@[inline] def endpointReceiveLegC (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (executingCore : Concurrency.CoreId) : RefusalCarrying Unit :=
   fun st =>
     if receiveBlocksFast st epId tid replyCode then
@@ -6774,7 +6776,7 @@ the write (`endpointReceiveLegC_eq`). -/
         tid tid st)
       | some e => .error (e, st)
 
-theorem endpointReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+theorem endpointReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (executingCore : Concurrency.CoreId) (st : SystemState) :
     endpointReceiveLegC epId tid replyCode executingCore st =
       endpointReceiveLegR epId tid replyCode executingCore st := by
@@ -6792,7 +6794,7 @@ the in-place block reads neither of, and keeps the endpoint, so the guard and
 the receive queue's tail read on the state the arm is handed are the ones the
 block reads after the return. -/
 theorem receiveReturnSchedContext_receiveBlocksFast (blocks : Bool) (st : SystemState)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (h : receiveBlocksFast st epId tid replyCode = true) :
     receiveBlocksFast (receiveReturnSchedContext blocks st tid) epId tid replyCode = true ∧
       receiveQueueTailCode (receiveReturnSchedContext blocks st tid) epId =
@@ -6827,8 +6829,8 @@ theorem receiveReturnSchedContext_receiveBlocksFast (blocks : Bool) (st : System
 /-- The in-place block after the return, the receive queue's tail read before
 it: out of line, so its two arguments are evaluated in order and the state is
 handed to the return alone. -/
-@[noinline] def receiveBlockAfterReturn (tailCode : Nat) (st : SystemState)
-    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : Nat)
+@[noinline] def receiveBlockAfterReturn (tailCode : UInt64) (st : SystemState)
+    (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (replyCode : UInt64)
     (executingCore : Concurrency.CoreId) : SystemState :=
   removeRunnableOnCore (storeReceiveBlock st epId tid tailCode replyCode) tid executingCore
 
@@ -6837,7 +6839,7 @@ leg's refusal on the state the return leaves is the one read off the state the
 arm is handed, the receiver read as holding no context where the return fires
 (`receiveLegRefusal?_returned`).  Out of line: it reads, and writes nothing. -/
 @[noinline] def receiveReturnedLegRefusal? (blocks : Bool) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (replyCode : Nat) (st : SystemState) : Option KernelError :=
+    (tid : SeLe4n.ThreadId) (replyCode : UInt64) (st : SystemState) : Option KernelError :=
   receiveLegRefusalCode? epId tid replyCode st (receiveReturnFires blocks st tid)
 
 /-- **The return and the receive leg, written**: run only once the leg's
@@ -6846,10 +6848,10 @@ the leg it runs (`endpointReceiveLegR`, the whole rendezvous of
 `endpointReceiveTakeR`) is otherwise compiled a second time at every site that
 inlines the receive arm.  It takes words and the state and returns the state. -/
 @[noinline] def endpointReceiveReturnedRendezvousPerform (blocks : Bool) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (replyCode : UInt64) (executingCore : Concurrency.CoreId)
     (st : SystemState) : SystemState :=
   endpointReceiveLegW epId tid replyCode executingCore
-    (receiveReturnSchedContextFast blocks st tid.val)
+    (receiveReturnSchedContextFast blocks st tid.word)
 
 /-- The receive leg on the returned state, checks first: the refusal read on
 the state the arm is handed (`receiveReturnedLegRefusal?`), then the return and
@@ -6857,7 +6859,7 @@ the leg written (`endpointReceiveReturnedRendezvousPerform`); a refusal carries
 the state the arm was handed, so the return is not committed
 (`endpointReceiveReturnedRendezvousR_eq`). -/
 @[inline] def endpointReceiveReturnedRendezvousR (blocks : Bool) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (replyCode : UInt64) (executingCore : Concurrency.CoreId)
     (st : SystemState) : Except (KernelError × SystemState) (Unit × SystemState) :=
   match receiveReturnedLegRefusal? blocks epId tid replyCode st with
   | none => .ok ((), endpointReceiveReturnedRendezvousPerform blocks epId tid replyCode executingCore st)
@@ -6866,11 +6868,11 @@ the state the arm was handed, so the return is not committed
 /-- **The checked returned leg is the leg on the returned state**, a refusal
 carrying the state the arm was handed, on any state. -/
 theorem endpointReceiveReturnedRendezvousR_eq (blocks : Bool) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (replyCode : UInt64) (executingCore : Concurrency.CoreId)
     (st : SystemState) :
     endpointReceiveReturnedRendezvousR blocks epId tid replyCode executingCore st =
       match endpointReceiveLegR epId tid replyCode executingCore
-          (receiveReturnSchedContextFast blocks st tid.val) with
+          (receiveReturnSchedContextFast blocks st tid.word) with
       | .error (e, _) => .error (e, st)
       | r => r := by
   rw [endpointReceiveLegR_checked, receiveReturnSchedContextFast_eq, receiveLegRefusal?_returned]
@@ -6888,20 +6890,20 @@ otherwise the leg runs on the returned state, and a refusal there carries the
 state the arm was handed, so the return is not committed
 (`endpointReceiveReturnedRendezvousR`, `endpointReceiveReturnedLegR_eq`). -/
 @[inline] def endpointReceiveReturnedLegR (blocks : Bool) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId) :
+    (tid : SeLe4n.ThreadId) (replyCode : UInt64) (executingCore : Concurrency.CoreId) :
     RefusalCarrying Unit :=
   fun st =>
     if receiveBlocksFast st epId tid replyCode then
       .ok ((), receiveBlockAfterReturn (receiveQueueTailCode st epId)
-        (receiveReturnSchedContextFast blocks st tid.val) epId tid replyCode executingCore)
+        (receiveReturnSchedContextFast blocks st tid.word) epId tid replyCode executingCore)
     else endpointReceiveReturnedRendezvousR blocks epId tid replyCode executingCore st
 
 theorem endpointReceiveReturnedLegR_eq (blocks : Bool) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (replyCode : UInt64) (executingCore : Concurrency.CoreId)
     (st : SystemState) :
     endpointReceiveReturnedLegR blocks epId tid replyCode executingCore st =
       match endpointReceiveLegR epId tid replyCode executingCore
-          (receiveReturnSchedContextFast blocks st tid.val) with
+          (receiveReturnSchedContextFast blocks st tid.word) with
       | .error (e, _) => .error (e, st)
       | r => r := by
   unfold endpointReceiveReturnedLegR
@@ -6918,7 +6920,7 @@ theorem endpointReceiveReturnedLegR_eq (blocks : Bool) (epId : SeLe4n.ObjId)
 rendezvous at the words `rr dn holder rs` succeeds, its state is the one the
 take writes. -/
 theorem endpointReceiveTakePerform_of_ok (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (rr dn : Bool)
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (rr dn : Bool)
     (holder rs : SeLe4n.ThreadId) (st : SystemState) (u : Unit) (s : SystemState)
     (h : endpointReceiveRendezvousGR rr dn holder rs epId tid replyCode executingCore st =
       .ok (u, s)) :
@@ -6958,10 +6960,10 @@ receiver's context, then the take, at the reply leg's words (whether the pop
 returned a context, its holder, the recorded server).  Out of line: it takes
 words and the state and returns the state. -/
 @[noinline] def replyRecvReceiveLegPerform (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
-    (replyCode : Nat) (executingCore : Concurrency.CoreId) (dn : Bool)
+    (replyCode : UInt64) (executingCore : Concurrency.CoreId) (dn : Bool)
     (holder rs : SeLe4n.ThreadId) (stA : SystemState) : SystemState :=
   endpointReceiveTakePerform epId tid replyCode executingCore true dn holder rs
-    (receiveReturnSchedContextFast true stA tid.val)
+    (receiveReturnSchedContextFast true stA tid.word)
 
 /-- **The reply-receive's receive leg, checks first, staged**: the leg's
 refusal read on the state it is handed (`replyRecvReceiveLegRefusal?`), a
@@ -6975,9 +6977,9 @@ part of the receive's specification (`replyRecvReceiveLegC_eq`). -/
     match replyRecvReceiveLegRefusal? epId tid rid stA with
     | some e =>
         .error (e, replyRecvNothingReceived recordedServer executingCore returnedSc?
-          (receiveReturnSchedContextFast true stA tid.val))
+          (receiveReturnSchedContextFast true stA tid.word))
     | none =>
-        .ok ((), replyRecvReceiveLegPerform epId tid rid.val executingCore returnedSc?.isSome
+        .ok ((), replyRecvReceiveLegPerform epId tid rid.word executingCore returnedSc?.isSome
           (replyRecvReturnedHolder returnedSc? tid) recordedServer stA)
 
 /-- **The compiled reply-receive leg is the specification's leg, staged**, on
@@ -7025,13 +7027,14 @@ theorem replyRecvReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
       congr 2
       apply endpointReceiveTakePerform_of_ok (u := ())
       unfold endpointReceiveRendezvousGR endpointReceiveDualWithCapsOnCoreCode
-      by_cases h0 : rid.val = 0
-      · have hN : SeLe4n.ReplyId.ofLinkCode rid.val = none := by
+      by_cases h0 : rid.word = 0
+      · have hN : SeLe4n.ReplyId.ofLinkCode rid.word = none := by
           simp [SeLe4n.ReplyId.ofLinkCode, h0]
-        rw [hN, endpointReceiveDualWithCapsOnCore_reserved_ok h0 hD]
+        rw [hN, endpointReceiveDualWithCapsOnCore_reserved_ok
+          ((SeLe4n.ReplyId.val_eq_zero_iff _).mpr h0) hD]
         dsimp only
         rw [hB]
-      · have hS : SeLe4n.ReplyId.ofLinkCode rid.val = some rid :=
+      · have hS : SeLe4n.ReplyId.ofLinkCode rid.word = some rid :=
           SeLe4n.ReplyId.ofLinkCode_linkCode (some rid) (by
             intro e; apply h0; cases e; rfl)
         rw [hS, hD]
@@ -7051,7 +7054,7 @@ code: the blocking receive written in place when it may be
 (`receiveBlocksFast`), the rendezvous otherwise (`endpointReceiveTakeR`).
 Inlined, so its result is matched by the caller rather than built. -/
 @[inline] def endpointReceiveResolvedR (ctx : LabelingContext) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (replyCode : Nat) (executingCore : Concurrency.CoreId) :
+    (tid : SeLe4n.ThreadId) (replyCode : UInt64) (executingCore : Concurrency.CoreId) :
     RefusalCarrying Unit :=
   fun st =>
     -- seL4-MCS `receiveIPC`: an active bound notification is completed, as a
@@ -7127,7 +7130,7 @@ theorem endpointReceiveReplyResolvedR_eq (ctx : LabelingContext) (decoded : Sysc
 write right, a reply capability naming a real reply (not the reserved id `0`,
 which `lookupReplyCap` refuses) (`busyReplyHolderCode`). -/
 @[inline] def replySlotBusyHolderCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (cap? : Option Capability) : Nat :=
+    (cap? : Option Capability) : UInt64 :=
   match cap? with
   | none => 0
   | some cap =>
@@ -7135,12 +7138,12 @@ which `lookupReplyCap` refuses) (`busyReplyHolderCode`). -/
     else if !cap.hasRight .write then 0
     else
       match cap.target with
-      | .replyCap rid => if rid.val = 0 then 0 else busyReplyHolderCode st tid rid
+      | .replyCap rid => if rid.word = 0 then 0 else busyReplyHolderCode st tid rid
       | _ => 0
 
 /-- A holder code the receiver may flow to, else `0`. -/
-@[inline] def receiveHolderFlowCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (h : Nat) :
-    Nat :=
+@[inline] def receiveHolderFlowCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (h : UInt64) :
+    UInt64 :=
   if h = 0 then 0
   else if securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨h⟩) then h
   else 0
@@ -7151,7 +7154,7 @@ and the reply capability's address, the reply slot resolved at `root?` through
 `lookupSlotFromK` (`receiveArmHolderCode_eq`).  Out of line with the state
 borrowed: a query, it builds nothing. -/
 @[noinline] def receiveArmHolderCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (canReply : Bool)
-    (replyAddr : SeLe4n.CPtr) (root? : Option Capability) (st : @& SystemState) : Nat :=
+    (replyAddr : SeLe4n.CPtr) (root? : Option Capability) (st : @& SystemState) : UInt64 :=
   if !canReply then 0 else
   match root? with
   | none => 0
@@ -7191,9 +7194,9 @@ theorem receiveArmHolderCode_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
           · simp only [hIdle, hRight, ↓reduceIte, Bool.false_eq_true, Bool.not_true]
             cases cap.target <;> try rfl
             rename_i r
-            by_cases h0 : r.val = 0
-            · simp only [h0, ↓reduceIte]; rfl
-            · simp only [h0, ↓reduceIte]; rfl
+            by_cases h0 : r.word = 0
+            · simp only [SeLe4n.ReplyId.val_eq_zero_iff, h0, ↓reduceIte]; rfl
+            · simp only [SeLe4n.ReplyId.val_eq_zero_iff, h0, ↓reduceIte]; rfl
           · simp only [hIdle, hRight, ↓reduceIte, Bool.false_eq_true, Bool.not_false] <;> rfl
 
 /-- **The compiled busy-reply cancel of a receive** (`cancelRecvBusyReply`): the
@@ -7201,9 +7204,8 @@ holder `receiveArmHolderCode` names cancelled in place. -/
 @[inline] def cancelReceiveArmBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (canReply : Bool)
     (replyAddr : SeLe4n.CPtr) (executingCore : Concurrency.CoreId) (root? : Option Capability)
     (st : SystemState) : SystemState :=
-  match receiveArmHolderCode ctx tid canReply replyAddr root? st with
-  | 0 => st
-  | k@(_ + 1) => cancelReplyHolder st ⟨k⟩ executingCore
+  let k := receiveArmHolderCode ctx tid canReply replyAddr root? st
+  if k = 0 then st else cancelReplyHolder st ⟨k⟩ executingCore
 
 /-- **The state a receive arm's refusal reports** (WS-SX SX4): its busy reply's
 cancel, once its endpoint and its flow gate pass; the state it was handed
@@ -7260,7 +7262,6 @@ theorem endpointReceiveCheckedArmR_eq_resolved (ctx : LabelingContext)
       (callerCspaceRoot st tid) st = cancelRecvBusyReply ctx tid gate decoded executingCore st := by
     unfold cancelReceiveArmBusyReply cancelRecvBusyReply
     rw [receiveArmHolderCode_eq ctx tid _ gate decoded canReply replyAddr st hRoot hNames]
-    rfl
   simp only [endpointReceiveCheckedArmR, hTgt, hFlow, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte]
   rw [hCancel]
@@ -7291,7 +7292,6 @@ theorem endpointReceiveCheckedArmR_eq (ctx : LabelingContext)
       (callerCspaceRoot st tid) st = cancelRecvBusyReply ctx tid gate decoded executingCore st := by
     unfold cancelReceiveArmBusyReply cancelRecvBusyReply
     rw [receiveArmHolderCode_eq ctx tid _ gate decoded canReply replyAddr st hRoot hNames]
-    rfl
   cases hTgt : cap.target with
   | object epId =>
     by_cases hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId)
@@ -7313,7 +7313,7 @@ theorem endpointReceiveCheckedArmR_eq (ctx : LabelingContext)
 /-- The sender whose content a receive takes, read from the pre-state before
 the arm: the head of the send queue of the endpoint its capability names
 (`receiverTaintEdges`), as its code (`SeLe4n.ThreadId.optCode`). -/
-@[inline] def receiveTaintSourceCode (st : SystemState) (cap : Capability) : Nat :=
+@[inline] def receiveTaintSourceCode (st : SystemState) (cap : Capability) : UInt64 :=
   match cap.target with
   | .object epId =>
       match st.getEndpoint? epId with
@@ -7325,7 +7325,7 @@ the arm: the head of the send queue of the endpoint its capability names
 code: `boundSignalTaintCode` when the capability names an object, whose plan
 lists the edge (`receiverTaintEdges`), `0` otherwise. -/
 @[inline] def receiveTaintSignalCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (cap : Capability) : Nat :=
+    (cap : Capability) : UInt64 :=
   match cap.target with
   | .object _ => boundSignalTaintCode st tid
   | _ => 0
@@ -7360,17 +7360,18 @@ theorem receiveTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       generalize boundSignalTaintCode st tid = sc
       cases st.getEndpoint? epId with
       | none =>
-        cases sc <;> intro _ hn <;>
+        by_cases hs : sc = 0 <;> intro _ hn <;>
           simp only [notifObjOfCode] at hn <;>
           simp [receiveTaintStep, applySyscallTaintAfter, syscallRecordsDeclassification,
-            applyOrigination, applyTaintStep,
+            applyOrigination, applyTaintStep, hs,
             joinTaintAt_toWords_of_decode _ _ hn]
       | some ep =>
         simp only [Option.bind_some, ← Endpoint.ofLinkCode_sendHeadCode]
-        cases sc <;> cases ep.sendHeadCode <;> intro h hn <;>
+        generalize ep.sendHeadCode = hc
+        by_cases hs : sc = 0 <;> by_cases hh : hc = 0 <;> intro h hn <;>
           simp only [threadObjOfCode, notifObjOfCode] at h hn <;>
           simp [receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, applySyscallTaintAfter,
-            syscallRecordsDeclassification, applyOrigination, 
+            syscallRecordsDeclassification, applyOrigination, hs, hh,
             applyTaintStep, joinTaintAt_toWords_of_decode _ _ h,
             joinTaintAt_toWords_of_decode _ _ hn]
     | _ =>

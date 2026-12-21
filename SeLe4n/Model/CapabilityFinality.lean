@@ -44,45 +44,42 @@ open CapDerivationTree
 `Capability.namedObject` compared with `o` by word, building no `Option`.  The
 audit-trail capability names nothing; an interrupt-handler capability names its
 line's interrupt node. -/
-@[inline] def Capability.namesObjectWord (c : Capability) (o : Nat) : Bool :=
+@[inline] def Capability.namesObjectWord (c : Capability) (o : UInt64) : Bool :=
   match c.target with
-  | .object x => x.val == o
-  | .cnodeSlotWord word => (SeLe4n.Model.CapTarget.wordCnode word).val == o
-  | .replyCap r => r.toNat == o
+  | .object x => x.word == o
+  | .cnodeSlotWord word => (SeLe4n.Model.CapTarget.wordCnode word).word == o
+  | .replyCap r => r.word == o
   | .auditTrail _ => false
   | .schedControl _ => false
   | .irqControl _ => false
   | .asidControl _ => false
-  | .asidPool p => p.val == o
+  | .asidPool p => p.word == o
   | .serviceRegistry _ => false
-  | .irqHandler l => (irqNodeId l).val == o
+  | .irqHandler l => (irqNodeId l).word == o
 
 theorem Capability.namesObjectWord_iff (c : Capability) (o : SeLe4n.ObjId) :
-    c.namesObjectWord o.val = true ↔ c.namedObject = some o := by
+    c.namesObjectWord o.word = true ↔ c.namedObject = some o := by
+  have hw : ∀ x : SeLe4n.ObjId, (x.word == o.word) = true ↔ some x = some o := by
+    intro x; cases x; cases o; simp
   unfold Capability.namesObjectWord Capability.namedObject
   cases c.target with
-  | object x => cases x; cases o; simp
-  | cnodeSlotWord w =>
-    cases o; simp only [beq_iff_eq, Option.some.injEq]
-    exact ⟨fun h => by rw [← h], fun h => by rw [h]⟩
-  | replyCap r =>
-    cases o
-    simp only [SeLe4n.ReplyId.toObjId, SeLe4n.ObjId.ofNat, Option.some.injEq, SeLe4n.ObjId.mk.injEq,
-      beq_iff_eq]
+  | object x => exact hw x
+  | cnodeSlotWord w => exact hw _
+  | replyCap r => exact hw r.toObjId
   | auditTrail _ => simp
   | schedControl _ => simp
   | irqControl _ => simp
   | asidControl _ => simp
-  | asidPool p => cases p; cases o; simp
+  | asidPool p => exact hw p
   | serviceRegistry _ => simp
-  | irqHandler l => cases o; simp [irqNodeId, SeLe4n.ObjId.ofNat]
+  | irqHandler l => exact hw _
 
 namespace SystemState
 
 /-- **Whether link `f` of slot `r` names a slot whose capability names the
 object word `o`**: the link's object word, zero for no link, then the slot the
 two words name, read in place. -/
-@[inline] def linkNamesObject (st : SystemState) (r : SlotRef) (f : LinkField) (o : Nat) : Bool :=
+@[inline] def linkNamesObject (st : SystemState) (r : SlotRef) (f : LinkField) (o : UInt64) : Bool :=
   let c := st.slotLinkNodeWord r.cnode r.slot f
   c != 0 &&
     match st.slotCapAt ⟨SeLe4n.ObjId.ofNat (c - 1),
@@ -92,7 +89,7 @@ two words name, read in place. -/
 
 /-- **No neighbour of `r` names the object word `o`**: neither its parent, its
 first child, nor its previous or next sibling. -/
-@[inline] def linksMissObject (st : SystemState) (r : SlotRef) (o : Nat) : Bool :=
+@[inline] def linksMissObject (st : SystemState) (r : SlotRef) (o : UInt64) : Bool :=
   !st.linkNamesObject r .parent o && !st.linkNamesObject r .firstChild o &&
     !st.linkNamesObject r .prev o && !st.linkNamesObject r .next o
 
@@ -106,16 +103,16 @@ def capIsFinal (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : 
   | none => true
   | some c =>
     match c.target with
-    | .object x => st.linksMissObject ⟨cnode, slot⟩ x.val
-    | .cnodeSlotWord word => st.linksMissObject ⟨cnode, slot⟩ (SeLe4n.Model.CapTarget.wordCnode word).val
-    | .replyCap rp => st.linksMissObject ⟨cnode, slot⟩ rp.toNat
+    | .object x => st.linksMissObject ⟨cnode, slot⟩ x.word
+    | .cnodeSlotWord word => st.linksMissObject ⟨cnode, slot⟩ (SeLe4n.Model.CapTarget.wordCnode word).word
+    | .replyCap rp => st.linksMissObject ⟨cnode, slot⟩ rp.word
     | .auditTrail _ => true
     | .schedControl _ => true
     | .irqControl _ => true
     | .asidControl _ => true
-    | .asidPool p => st.linksMissObject ⟨cnode, slot⟩ p.val
+    | .asidPool p => st.linksMissObject ⟨cnode, slot⟩ p.word
     | .serviceRegistry _ => true
-    | .irqHandler l => st.linksMissObject ⟨cnode, slot⟩ (irqNodeId l).val
+    | .irqHandler l => st.linksMissObject ⟨cnode, slot⟩ (irqNodeId l).word
 
 /-- **The specification of finality**: no other slot holds a capability naming
 the object the capability in slot `r` names. -/
@@ -123,7 +120,7 @@ def capFinalSpec (st : SystemState) (r : SlotRef) : Prop :=
   ∀ o, namesAt st.slotCapAt r o → ∀ r', r' ≠ r → ¬ namesAt st.slotCapAt r' o
 
 theorem linkNamesObject_iff (st : SystemState) (r : SlotRef) (f : LinkField) (o : SeLe4n.ObjId) :
-    st.linkNamesObject r f o.val = true ↔
+    st.linkNamesObject r f o.word = true ↔
       ∃ x, st.slotLinkAt r f = some x ∧ namesAt st.slotCapAt x o := by
   rw [slotLinkAt_eq_decode]
   unfold linkNamesObject decodeLink
@@ -137,7 +134,7 @@ theorem linkNamesObject_iff (st : SystemState) (r : SlotRef) (f : LinkField) (o 
     | some k => simp [Capability.namesObjectWord_iff, hc]
 
 theorem linksMissObject_iff (st : SystemState) (r : SlotRef) (o : SeLe4n.ObjId) :
-    st.linksMissObject r o.val = true ↔
+    st.linksMissObject r o.word = true ↔
       ∀ f x, st.slotLinkAt r f = some x → ¬ namesAt st.slotCapAt x o := by
   unfold linksMissObject
   simp only [Bool.and_eq_true, Bool.not_eq_true', ← Bool.not_eq_true, linkNamesObject_iff]

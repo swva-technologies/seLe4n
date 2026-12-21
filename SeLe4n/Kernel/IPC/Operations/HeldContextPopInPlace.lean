@@ -25,7 +25,7 @@ open SeLe4n.Model SeLe4n.Kernel.RobinHood SeLe4n.Kernel.Concurrency
 the caller one frame below the popped head being `k`: a holder that owns the
 context (`own = 0`) keeps owning it, as seL4 writes nothing to it; a holder
 that has it on loan owes it to the caller below. -/
-@[inline] def heldPopOwnerCode (own k : Nat) : Nat :=
+@[inline] def heldPopOwnerCode (own k : UInt64) : UInt64 :=
   if own == 0 then 0 else k
 
 /-- **The held pop, in place** (seL4-MCS's `reply_pop` where the recipient
@@ -64,20 +64,16 @@ which it is the specification's). -/
             | some b => s2.modifyObject b.toObjId
                 (SystemState.mapReplyObject fun x => { x with next := rnext })
           s3.updateTcb holder fun t =>
-            { t with scBindingScCode := scId.val, scBindingOwnerCode := kept }
+            { t with scBindingScCode := scId.word, scBindingOwnerCode := kept }
 
 /-- The binding the held pop writes, as codes: on a holder whose context code
 names `scId`, `heldPopOwner?` at the caller `k` is the caller `heldPopOwnerCode`
 reads. -/
-theorem heldPopOwner?_ofCodes (scId : SeLe4n.SchedContextId) (own k : Nat) (h0 : scId.val ≠ 0) :
-    heldPopOwner? (SchedContextBinding.ofCodes scId.val own) (SeLe4n.ThreadId.ofLinkCode k) =
+theorem heldPopOwner?_ofCodes (scId : SeLe4n.SchedContextId) (own k : UInt64) (h0 : scId.word ≠ 0) :
+    heldPopOwner? (SchedContextBinding.ofCodes scId.word own) (SeLe4n.ThreadId.ofLinkCode k) =
       SeLe4n.ThreadId.ofLinkCode (heldPopOwnerCode own k) := by
-  obtain ⟨m, hm⟩ := Nat.exists_eq_add_one_of_ne_zero h0
-  unfold heldPopOwner? heldPopOwnerCode
-  rw [hm]
-  show (if (if own = 0 then SchedContextBinding.bound ⟨m + 1⟩ else .donated ⟨m + 1⟩ ⟨own⟩).isDonated
-      then _ else _) = _
-  by_cases h : own = 0 <;> simp [h]
+  unfold heldPopOwner? heldPopOwnerCode SchedContextBinding.ofCodes
+  by_cases h : own = 0 <;> simp [h, h0, SchedContextBinding.isDonated, SeLe4n.ThreadId.ofLinkCode]
 
 /-- **The held pop, in place**: on a state whose checks all pass — the context
 held by `holder` and heading a stack at `hr`, the frame below (if any) linked up
@@ -121,8 +117,8 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
   have hLkH : ∀ s : SystemState, s.getTcb? holder = some ht → lookupTcb s holder = some ht :=
     fun s h => by unfold lookupTcb; rw [hHRes]; exact h
   obtain ⟨hHB, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hHB'
-  have h0 : scId.val ≠ 0 := hHB ▸ h0
-  have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes scId.val
+  have h0 : scId.word ≠ 0 := hHB ▸ h0
+  have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes scId.word
       ht.scBindingOwnerCode := by
     unfold TCB.schedContextBinding; rw [hHB]
   have hScQ : (ht.schedContextBinding.scId? != some scId) = false := by
@@ -222,7 +218,7 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
 /-- The owner code `holder` holds (`0` where it is not stored): the code
 `heldPopOwnerCode` reads, so the gate asks the pop's outer check of the caller
 the pop records, as the specification does (`heldPopOuter?`). -/
-@[inline] def heldHolderOwnerCode (st : SystemState) (holder : SeLe4n.ThreadId) : Nat :=
+@[inline] def heldHolderOwnerCode (st : SystemState) (holder : SeLe4n.ThreadId) : UInt64 :=
   match st.getTcb? holder with
   | some ht => ht.scBindingOwnerCode
   | none => 0
@@ -251,17 +247,17 @@ a code, so the test builds nothing. -/
         (match st.getReply? rid with
          | some rp =>
            (match rp.next with
-            | some (.head s) => s.val == scId.val
+            | some (.head s) => s.word == scId.word
             | _ => false) &&
            (match rp.prev with
             | none => true
             | some b =>
-              b.val != rid.val && storeLeavesIndexAndTypes st b.toObjId .reply &&
+              b.word != rid.word && storeLeavesIndexAndTypes st b.toObjId .reply &&
               st.objects.findsKey b.toObjId &&
               (match st.getReply? b with
                | some bR =>
                  (match bR.next with
-                  | some (.frame f) => f.val == rid.val
+                  | some (.frame f) => f.word == rid.word
                   | _ => false) &&
                  bR.callerCode != 0 && outerCallerAcceptableCode st holder holder
                    (heldPopOwnerCode (heldHolderOwnerCode st holder) bR.callerCode)
@@ -394,10 +390,10 @@ theorem keptPopsInPlace_pop (st : SystemState) (holder : SeLe4n.ThreadId)
   obtain ⟨sc, rid, rp, ht, hScg, hB, hHd, hRg, hN, hBelow, hOuterC, hHRes, hTg, hHB, hLsc, hFsc,
     hLR, hFR, hLH⟩ := keptPopsInPlace_spec st holder scId hG
   obtain ⟨hHBv, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hHB
-  have h0 : scId.val ≠ 0 := hHBv ▸ h0
+  have h0 : scId.word ≠ 0 := hHBv ▸ h0
   have hOuter : outerCallerAcceptable st holder holder
       (heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode (popOuterCode st rp))) = true := by
-    have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes scId.val
+    have hBind : ht.schedContextBinding = SchedContextBinding.ofCodes scId.word
         ht.scBindingOwnerCode := by
       unfold TCB.schedContextBinding; rw [hHBv]
     rw [heldPopOuter?_of_getTcb hTg, hBind, heldPopOwner?_ofCodes _ _ _ h0,

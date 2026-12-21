@@ -2219,7 +2219,7 @@ theorem decodeSchedContextConfigureArgsChecked_eq_by (layout : SyscallRegisterLa
   generalize msgRegOfFileThen layout regs w = g
   cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;> cases g 4 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure, 
-      UInt64.lt_iff_toNat_lt, UInt64.ofNat_toNat, word_toNat_eq_zero_iff]
+      UInt64.lt_iff_toNat_lt, UInt64.ofNat_toNat]
 
 /-- `decodeCSpaceCopyArgs` over a reader: the two slots' four words, then the
 rights word, the fifth (overflow slot 0 of the caller's IPC buffer, at the

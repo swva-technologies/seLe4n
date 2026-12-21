@@ -179,7 +179,7 @@ theorem wakeThread_replyViews_eq (st : SystemState) (tid : ThreadId) (c : CoreId
     (wakeThread st tid c).1.replyViews = st.replyViews :=
   enqueueRunnableOnCore_replyViews_eq st _ tid hInv hS
 
-theorem runUnlinkLinks_replyViews_eq (st : SystemState) (t : ThreadId) (pv nx bpv bnx : Nat) :
+theorem runUnlinkLinks_replyViews_eq (st : SystemState) (t : ThreadId) (pv nx bpv bnx : UInt64) :
     (st.runUnlinkLinks t pv nx bpv bnx).replyViews = st.replyViews := by
   unfold runUnlinkLinks; dsimp only
   rw [mapTcbInPlace_replyViews_eq _ _ ?h1, updateTcbAtCode_replyViews_eq _ _ ?h2,
@@ -244,7 +244,7 @@ theorem linkReply_replyViews_eq {st st' : SystemState} {rid : ReplyId} {c : Thre
 
 /-- Recording a Reply's stasher keeps the views: it stores one Reply over a
 Reply, and a Reply has no reply-waiter view. -/
-theorem recordReplyStasher_replyViews_eq (st : SystemState) (code : Nat) (recv : ThreadId)
+theorem recordReplyStasher_replyViews_eq (st : SystemState) (code : UInt64) (recv : ThreadId)
     (hInv : st.objects.invExt) : (st.recordReplyStasher code recv).replyViews = st.replyViews := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, hR, hS⟩
   · rw [h]

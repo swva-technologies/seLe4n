@@ -320,7 +320,7 @@ theorem endpointEnqueue_alias_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     rw [ObjectStore.modify_of_getElem? hE]
   have hNotV : ∀ o, st.objects[endpointId]? = some o → o.objectType =
       (enqueueEndpoint isReceiveQ tid (ThreadId.linkCode (some tid)) (.endpoint ep)).objectType := by
-    intro o ho; rw [hE] at ho; cases ho; simp only [enqueueEndpoint]; split <;> rfl
+    intro o ho; rw [hE] at ho; cases ho; simp only [enqueueEndpoint]; split <;> split <;> rfl
   have hF1 : ∀ k, S1.objects.findsKey k = st.objects.findsKey k := fun k => by
     rw [hS1]; exact ObjectStore.findsKey_insert_of_findsKey k _ hFE
   have hG1 : ∀ k, endpointId ≠ k → S1.objects[k]? = st.objects[k]? := fun k hk => by
@@ -537,31 +537,27 @@ theorem endpointSendDualOnCore_block_refused (st : SystemState)
       · simp only [hRdy, decide_false, ne_eq, not_false_eq_true, ↓reduceIte, Bool.false_eq_true]
 /-- `sendNextWritable` asked of the successor's link **code**: a code names no
 reserved thread, so only its TCB is asked for (`sendNextWritableCode_eq`). -/
-@[inline] def sendNextWritableCode (st : SystemState) (nextCode : Nat) : Bool :=
-  match nextCode with
-  | 0 => true
-  | c => (st.getTcb? (⟨c⟩ : SeLe4n.ThreadId)).isSome
+@[inline] def sendNextWritableCode (st : SystemState) (nextCode : UInt64) : Bool :=
+  if nextCode = 0 then true else (st.getTcb? (⟨nextCode⟩ : SeLe4n.ThreadId)).isSome
 
-theorem sendNextWritableCode_eq (st : SystemState) (nextCode : Nat) :
+theorem sendNextWritableCode_eq (st : SystemState) (nextCode : UInt64) :
     sendNextWritableCode st nextCode =
       sendNextWritable st (SeLe4n.ThreadId.ofLinkCode nextCode) := by
-  rcases nextCode with _ | c
-  · rfl
+  by_cases h : nextCode = 0
+  · subst h; rfl
   · simp [sendNextWritableCode, sendNextWritable, SeLe4n.ThreadId.ofLinkCode,
-      SeLe4n.ThreadId.isReserved]
+      SeLe4n.ThreadId.isReserved, h]
 
 /-- `sendTailWritable` asked of the tail's link **code** (`sendTailWritableCode_eq`). -/
-@[inline] def sendTailWritableCode (st : SystemState) (tailCode : Nat) : Bool :=
-  match tailCode with
-  | 0 => true
-  | c => (st.getTcb? (⟨c⟩ : SeLe4n.ThreadId)).isSome
+@[inline] def sendTailWritableCode (st : SystemState) (tailCode : UInt64) : Bool :=
+  if tailCode = 0 then true else (st.getTcb? (⟨tailCode⟩ : SeLe4n.ThreadId)).isSome
 
-theorem sendTailWritableCode_eq (st : SystemState) (tailCode : Nat) :
+theorem sendTailWritableCode_eq (st : SystemState) (tailCode : UInt64) :
     sendTailWritableCode st tailCode =
       sendTailWritable st (SeLe4n.ThreadId.ofLinkCode tailCode) := by
-  rcases tailCode with _ | c
-  · rfl
+  by_cases h : tailCode = 0
+  · subst h; rfl
   · simp [sendTailWritableCode, sendTailWritable, SeLe4n.ThreadId.ofLinkCode,
-      SeLe4n.ThreadId.isReserved]
+      SeLe4n.ThreadId.isReserved, h]
 
 end SeLe4n.Kernel

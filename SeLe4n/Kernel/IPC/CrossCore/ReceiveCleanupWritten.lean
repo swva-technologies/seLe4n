@@ -91,7 +91,7 @@ where a read the specification refuses on finds nothing. -/
     | some ht =>
       let kept := heldPopOwnerCode ht.scBindingOwnerCode 0
       (st.updateSchedContext scId fun s => { s with scReply := none }).updateTcb holder
-        fun t => { t with scBindingScCode := scId.val, scBindingOwnerCode := kept }
+        fun t => { t with scBindingScCode := scId.word, scBindingOwnerCode := kept }
 
 /-- **A held pop of a context heading no stack that succeeds is the written
 one** (`keepDonatedSchedContextNoStack`). -/
@@ -117,9 +117,9 @@ theorem keepDonatedSchedContextResolved_ok_noStack {st s : SystemState}
     (show SchedContextBinding.scId? (SchedContextBinding.ofCodes ht.scBindingScCode
       ht.scBindingOwnerCode) = some scId from hG)
   obtain ⟨hc, h0⟩ := (SeLe4n.SchedContextId.linkIs_iff _ _).mp hb
-  have h0' : scId.val ≠ 0 := hc ▸ h0
+  have h0' : scId.word ≠ 0 := hc ▸ h0
   have hBind : ht.schedContextBinding =
-      SchedContextBinding.ofCodes scId.val ht.scBindingOwnerCode := by
+      SchedContextBinding.ofCodes scId.word ht.scBindingOwnerCode := by
     unfold TCB.schedContextBinding; rw [hc]
   rw [hBind, show (none : Option SeLe4n.ThreadId) = SeLe4n.ThreadId.ofLinkCode 0 from rfl,
     heldPopOwner?_ofCodes _ _ _ h0'] at hS3
@@ -265,7 +265,7 @@ nothing. -/
         let s1 := st.updateSchedContext scId fun s =>
           { s with boundThreadCode := SeLe4n.ThreadId.linkCode (some owner), scReply := none }
         let s4 := s1.updateTcb owner fun t =>
-          { t with scBindingScCode := scId.val, scBindingOwnerCode := 0 }
+          { t with scBindingScCode := scId.word, scBindingOwnerCode := 0 }
         let s5 := s4.updateTcb holder fun t =>
           { t with scBindingScCode := 0, scBindingOwnerCode := 0 }
         markKeyChangeParts (markCandidacyGainFor (markKeyChangeParts
@@ -343,7 +343,7 @@ theorem returnDonatedSchedContextResolved_ok_noStack {st s : SystemState}
       SystemState.updateTcb_eq_of_some hO1g]
     simp only []
     generalize hT3 : ({ S1 with objects := S1.objects.insert owner.toObjId (.tcb
-      { ot with scBindingScCode := scId.val, scBindingOwnerCode := 0 }) } : SystemState) = T3
+      { ot with scBindingScCode := scId.word, scBindingOwnerCode := 0 }) } : SystemState) = T3
     have hX : T3.objects[holder.toObjId]? = some (.tcb ht) := by
       rw [← hT3, ObjectStore.getElem?_insert', if_neg (fun e => hOH (eq_of_beq e))]
       exact (hO1 _ hScH).trans hHT

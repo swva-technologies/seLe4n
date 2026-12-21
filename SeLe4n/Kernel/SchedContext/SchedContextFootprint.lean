@@ -392,15 +392,15 @@ theorem schedContextUnbind_replenishQueueOnCore_ne_of_link (st st' : SystemState
         (hf : sc'.releaseCoreCode = sc.releaseCoreCode) (hA : S0.rewriteAdmissible vScId.val
           (.schedContext sc')),
         (S0.rewriteObject vScId.val (.schedContext sc') hA).releaseCoreOf
-          ⟨vScId.val.toNat⟩ ≠ some c := fun S0 hO sc' hf hA => by
-      rw [SystemState.releaseCoreOf_rewrite_of_objects S0 st hO vScId.val ⟨vScId.val.toNat⟩ rfl
+          ⟨vScId.val.word⟩ ≠ some c := fun S0 hO sc' hf hA => by
+      rw [SystemState.releaseCoreOf_rewrite_of_objects S0 st hO vScId.val ⟨vScId.val.word⟩ rfl
         sc sc' hSc hObjInv hf hA]
       exact hne
     have hLink2 : ∀ (S0 : SystemState) (hO : S0.objects = st.objects) (sc' : SchedContext)
         (hf : sc'.releaseCoreCode = sc.releaseCoreCode) (hA : S0.rewriteAdmissible vScId.val
           (.schedContext sc')) (t : SeLe4n.ThreadId) (f : TCB → TCB),
         ((S0.rewriteObject vScId.val (.schedContext sc') hA).updateTcb t f).releaseCoreOf
-          ⟨vScId.val.toNat⟩ ≠ some c := fun S0 hO sc' hf hA t f => by
+          ⟨vScId.val.word⟩ ≠ some c := fun S0 hO sc' hf hA t f => by
       rw [SystemState.releaseCoreOf_updateTcb _ _ _
         (SystemState.rewriteObject_preserves_objects_invExt _ _ _ _ (hO ▸ hObjInv))]
       exact hLink S0 hO sc' hf hA

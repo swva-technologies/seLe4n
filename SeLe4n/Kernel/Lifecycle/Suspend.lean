@@ -912,11 +912,11 @@ theorem replyRecordsCaller_of_linkage {st : SystemState} (hLink : replyCallerLin
 word. -/
 theorem callerCode_of_replyRecordsCaller {st : SystemState} {x : SeLe4n.ObjId} {r : Reply}
     {c : SeLe4n.ThreadId} (hX : st.getObject? x = some (.reply r))
-    (h : replyRecordsCaller st ⟨x.val⟩ c = true) : SeLe4n.ThreadId.linkIs r.callerCode c = true := by
+    (h : replyRecordsCaller st ⟨x.word⟩ c = true) : SeLe4n.ThreadId.linkIs r.callerCode c = true := by
   obtain ⟨r', hR', hC⟩ := (replyRecordsCaller_eq_true_iff st _ c).mp h
-  have hGR : st.getReply? ⟨x.val⟩ = some r := by
+  have hGR : st.getReply? ⟨x.word⟩ = some r := by
     unfold SystemState.getReply?
-    rw [show (⟨x.val⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
+    rw [show (⟨x.word⟩ : SeLe4n.ReplyId).toObjId = x from rfl, ← SystemState.getObject?_eq_getElem,
       hX]
   rw [hGR] at hR'
   cases hR'
@@ -1161,7 +1161,7 @@ noncomputable def cancelIpcBlocking (st : SystemState) (tid : SeLe4n.ThreadId)
 the splice, the restore, the consume and the reply-waiter unlink of
 `cancelIpcBlocking`'s reply arm, read from the caller's reply code and its
 server's code, each object written in its slot. -/
-@[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : Nat)
+@[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : UInt64)
     (serverCode : Nat) : SystemState :=
   let st1 := if code = 0 then st else cutReplyFrameOutOrSelfInPlace st ⟨code⟩
   let st2 := restoreToReadyCancelled st1 c
@@ -1275,9 +1275,9 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
             match st2.getSchedContext? s0 with
             | none => st2
             | some sc =>
-              match sc.boundThreadCode with
-              | 0 => st2
-              | h@(_ + 1) =>
+              let h := sc.boundThreadCode
+              if h = 0 then st2
+              else
                 let holder : SeLe4n.ThreadId := ⟨h⟩
                 match st2.getTcb? holder with
                 | none => st2
@@ -1332,12 +1332,12 @@ across a write (`cutHeadFrameKeepingContext_eq_impl`). -/
               cases st2.getSchedContext? s0 with
               | none => rfl
               | some sc =>
-                simp only [Option.bind_some, SchedContext.boundThread]
-                cases sc.boundThreadCode with
-                | zero => rfl
-                | succ h =>
-                  simp only [SeLe4n.ThreadId.ofLinkCode, Nat.add_one_ne_zero, ↓reduceIte]
-                  cases hT : st2.getTcb? ⟨h + 1⟩ with
+                simp only [Option.bind_some, SchedContext.boundThread, SeLe4n.ThreadId.ofLinkCode]
+                generalize sc.boundThreadCode = h
+                by_cases hh : h = 0
+                · simp only [hh, ↓reduceIte]
+                · simp only [hh, ↓reduceIte]
+                  cases hT : st2.getTcb? ⟨h⟩ with
                   | none => rfl
                   | some ht =>
                     dsimp only

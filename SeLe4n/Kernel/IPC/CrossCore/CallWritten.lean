@@ -31,7 +31,7 @@ open SeLe4n.Model
 /-- An object rewrite that rewrites endpoints to endpoints and leaves every
 other object as it is keeps every reply object and scheduling context. -/
 theorem modifyObject_popEndpoint_objects (X : SystemState) (k : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (c : Nat) (x : SeLe4n.ObjId)
+    (isReceiveQ : Bool) (c : UInt64) (x : SeLe4n.ObjId)
     (hx : ∀ e, X.objects[x]? ≠ some (.endpoint e)) :
     (X.modifyObject k (popEndpoint isReceiveQ c)).objects[x]? = X.objects[x]? := by
   unfold SystemState.modifyObject
@@ -1004,7 +1004,7 @@ theorem callDonationSchedContext?_eq_code {st : SystemState} {caller r : SeLe4n.
     {rt : TCB} (hT : st.getTcb? r = some rt) (hRR : r.isReserved = false)
     (hCR : caller.isReserved = false) :
     callDonationSchedContext? st caller r =
-      if rt.scBindingScCode == 0 && (callerScId st caller).val != 0 then
+      if rt.scBindingScCode == 0 && (callerScId st caller).word != 0 then
         some (callerScId st caller) else none := by
   rw [callDonationSchedContext?_eq_bindings]
   unfold callerScId
@@ -1023,9 +1023,10 @@ theorem callDonationSchedContext?_eq_code {st : SystemState} {caller r : SeLe4n.
     generalize rt.scBindingOwnerCode = oa
     generalize ct.scBindingScCode = b
     generalize ct.scBindingOwnerCode = ob
-    rcases a with _ | a <;> rcases b with _ | b <;>
+    by_cases ha : a = 0 <;> by_cases hb : b = 0 <;>
       by_cases h1 : oa = 0 <;> by_cases h2 : ob = 0 <;>
-      simp [SchedContextBinding.ofCodes, donationOfBindings, SchedContextBinding.scId?, h1, h2]
+      simp [SchedContextBinding.ofCodes, donationOfBindings, SchedContextBinding.scId?, ha, hb,
+        h1, h2]
 
 /-- The call rendezvous, delivered, for a caller other than the server. -/
 theorem callRendezvousDelivered_eq_of_ne (st : SystemState) (endpointId : SeLe4n.ObjId)
@@ -1080,7 +1081,7 @@ message of at most four words. -/
     (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) : SystemState :=
-  if rt.scBindingScCode == 0 && (callerScId st caller).val != 0 then
+  if rt.scBindingScCode == 0 && (callerScId st caller).word != 0 then
     callRendezvousDonatingDelivered st endpointId caller r rt.queueNextCode rid
       (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) layout rf
       len badgeWord badged core
@@ -1141,7 +1142,7 @@ migration and the priority walk, then the inline words written into the
 server's saved registers and the rest copied from the caller's IPC buffer into
 the server's, word by word, as seL4's `copyMRs` does. -/
 @[noinline] def performCallDonatingDeliveredLong (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (caller r : SeLe4n.ThreadId) (nextCode : Nat) (rid : SeLe4n.ReplyId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
     (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) : SystemState :=
@@ -1187,7 +1188,7 @@ one, the plain one otherwise, each delivered word by word. -/
     (caller r : SeLe4n.ThreadId) (rt : TCB) (rid : SeLe4n.ReplyId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) : SystemState :=
-  if rt.scBindingScCode == 0 && (callerScId st caller).val != 0 then
+  if rt.scBindingScCode == 0 && (callerScId st caller).word != 0 then
     performCallDonatingDeliveredLong st endpointId caller r rt.queueNextCode rid
       (callerScId st caller) (determineTargetCore st caller) (determineTargetCore st r) layout rf
       len badgeWord badged core

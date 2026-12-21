@@ -1574,7 +1574,7 @@ def frozenSchedContextConfigure (scId : SeLe4n.ObjId)
           -- the record is stored, and a bound context placed on its thread's
           -- home core's queue by its refills (`frozenReleasePlace`, the live
           -- `releasePlace`) before the propagation reads the stored state.
-          let scIdTyped : SeLe4n.SchedContextId := ⟨scId.toNat⟩
+          let scIdTyped : SeLe4n.SchedContextId := ⟨scId.word⟩
           match frozenWithObjectStored (frozenPurgeReplenishment st scIdTyped) scId
               (.schedContext updated) with
           | .ok stStored =>
@@ -1617,7 +1617,7 @@ def frozenSchedContextBind (scId : SeLe4n.ObjId) (threadId : SeLe4n.ThreadId)
           -- holder.
           match tcb.schedContextBinding with
           | .unbound =>
-            let scIdTyped : SeLe4n.SchedContextId := ⟨scId.toNat⟩
+            let scIdTyped : SeLe4n.SchedContextId := ⟨scId.word⟩
             let updatedSc := { sc with boundThreadCode := SeLe4n.ThreadId.linkCode (some threadId) }
             let updatedTcb := { tcb with
               scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (SeLe4n.Kernel.SchedContextBinding.bound scIdTyped), scBindingOwnerCode := 0 }
@@ -1653,14 +1653,14 @@ def frozenSchedContextBindNotification (scId ntfnId : SeLe4n.ObjId) : FrozenKern
       if sc.notificationCode != 0 then .error .illegalState else
       match st.getObject? ntfnId with
       | some (.notification n) =>
-        if scId.val == 0 || ntfnId.val == 0 || n.schedContextCode != 0 then
+        if scId.word == 0 || ntfnId.word == 0 || n.schedContextCode != 0 then
           .error .illegalState else
         match frozenWithObjectStored st scId
-            (.schedContext { sc with notificationCode := ntfnId.toNat }) with
+            (.schedContext { sc with notificationCode := ntfnId.word }) with
         | .error e => .error e
         | .ok st1 =>
           match frozenWithObjectStored st1 ntfnId
-              (.notification { n with schedContextCode := scId.toNat }) with
+              (.notification { n with schedContextCode := scId.word }) with
           | .ok st2 => .ok ((), st2)
           | .error e => .error e
       | _ => .error .objectNotFound
@@ -1675,9 +1675,8 @@ def frozenUnbindSchedContextNotification (st : FrozenSystemState) (scId : SeLe4n
     Except KernelError FrozenSystemState :=
   match st.getObject? scId with
   | some (.schedContext sc) =>
-    match sc.notificationCode with
-    | 0 => .ok st
-    | k@(_ + 1) =>
+    let k := sc.notificationCode
+    if k = 0 then .ok st else
       let ntfnId : SeLe4n.ObjId := ⟨k⟩
       let ntfn? := match st.getObject? ntfnId with
         | some (.notification n) => if SeLe4n.ObjId.linkIs n.schedContextCode scId then some n else none
@@ -2101,9 +2100,8 @@ def frozenSuspendThread (tid : SeLe4n.ThreadId) : FrozenKernel Unit :=
           | some s => frozenRevertPriorityInheritance stR s
           | none => stR
         let cleared : Except KernelError FrozenSystemState :=
-          match tcb.yieldToCode with
-          | 0 => .ok stP
-          | k@(_ + 1) =>
+          let k := tcb.yieldToCode
+          if k = 0 then .ok stP else
             let scId : SeLe4n.SchedContextId := ⟨k⟩
             match stP.getObject? scId.toObjId with
             | some (.schedContext sc) =>

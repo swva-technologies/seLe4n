@@ -72,12 +72,21 @@ def idleThreadIdBase : Nat := 0x7002
 def idleThreadId (c : CoreId) : SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofNat (idleThreadIdBase + c.val)
 
+/-- An idle thread's id fits a word: the base and the core count are small. -/
+theorem idleThreadIdNat_lt (c : CoreId) : idleThreadIdBase + c.val < 2 ^ 64 := by
+  have := c.isLt
+  have h : SeLe4n.Kernel.Concurrency.numCores < 2 ^ 32 := by decide
+  unfold idleThreadIdBase; omega
+
+/-- An idle thread's id, as a number. -/
+theorem idleThreadId_val (c : CoreId) : (idleThreadId c).val = idleThreadIdBase + c.val :=
+  SeLe4n.ThreadId.val_ofNat (idleThreadIdNat_lt c)
+
 /-- **WS-SM SM4.G**: `idleThreadId` is injective in the core. -/
 theorem idleThreadId_injective {c₁ c₂ : CoreId}
     (h : idleThreadId c₁ = idleThreadId c₂) : c₁ = c₂ := by
-  unfold idleThreadId at h
-  have hv : idleThreadIdBase + c₁.val = idleThreadIdBase + c₂.val :=
-    SeLe4n.ThreadId.ofNat_injective h
+  have hv := congrArg SeLe4n.ThreadId.val h
+  rw [idleThreadId_val, idleThreadId_val] at hv
   exact Fin.ext (Nat.add_left_cancel hv)
 
 /-- **WS-SM SM4.G**: distinct cores get distinct idle-thread ids. -/
@@ -90,24 +99,15 @@ link word that names it. -/
 @[simp] theorem idleThreadId_ne_reserved (c : CoreId) : idleThreadId c ≠ ⟨0⟩ := by
   intro h
   have := congrArg SeLe4n.ThreadId.val h
-  simp only [idleThreadId, SeLe4n.ThreadId.ofNat, idleThreadIdBase] at this
+  rw [idleThreadId_val] at this
+  simp only [SeLe4n.ThreadId.val_mk, UInt64.toNat_zero, idleThreadIdBase] at this
   omega
 
 /-- **WS-SM SM4.G**: distinct cores get distinct idle-thread `ObjId`s
     (the object-store key form of `idleThreadId_ne`). -/
 theorem idleThreadId_toObjId_ne {c₁ c₂ : CoreId}
-    (h : c₁ ≠ c₂) : (idleThreadId c₁).toObjId ≠ (idleThreadId c₂).toObjId := by
-  intro hEq
-  apply idleThreadId_ne h
-  -- toObjId is `ObjId.ofNat ∘ toNat`; recover the ThreadId equality.
-  have : (idleThreadId c₁).toNat = (idleThreadId c₂).toNat := by
-    have h1 : (idleThreadId c₁).toObjId.val = (idleThreadId c₁).toNat := rfl
-    have h2 : (idleThreadId c₂).toObjId.val = (idleThreadId c₂).toNat := rfl
-    rw [← h1, ← h2, hEq]
-  calc idleThreadId c₁ = SeLe4n.ThreadId.ofNat (idleThreadId c₁).toNat :=
-          (SeLe4n.ThreadId.ofNat_toNat _).symm
-    _ = SeLe4n.ThreadId.ofNat (idleThreadId c₂).toNat := by rw [this]
-    _ = idleThreadId c₂ := SeLe4n.ThreadId.ofNat_toNat _
+    (h : c₁ ≠ c₂) : (idleThreadId c₁).toObjId ≠ (idleThreadId c₂).toObjId :=
+  fun hEq => idleThreadId_ne h (SeLe4n.ThreadId.toObjId_injective _ _ hEq)
 
 /-- **WS-RR RR5.4** (audit): is `tid` some core's idle thread?  Decides
     membership in the idle id range `[idleThreadIdBase, idleThreadIdBase + numCores)`,
@@ -125,7 +125,7 @@ def isIdleThreadId (tid : SeLe4n.ThreadId) : Bool :=
 /-- **WS-RR RR5.4** (audit): every per-core idle id is recognised. -/
 theorem isIdleThreadId_idleThreadId (c : CoreId) : isIdleThreadId (idleThreadId c) = true := by
   have hc := c.isLt
-  simp only [isIdleThreadId, idleThreadId, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.ofNat,
+  simp only [isIdleThreadId, SeLe4n.ThreadId.toNat, idleThreadId_val,
     Bool.and_eq_true, decide_eq_true_eq]
   omega
 
@@ -139,6 +139,7 @@ theorem isIdleThreadId_iff (tid : SeLe4n.ThreadId) :
     simp only [isIdleThreadId, SeLe4n.ThreadId.toNat, Bool.and_eq_true, decide_eq_true_eq] at h
     refine ⟨⟨tid.val - idleThreadIdBase, by omega⟩, ?_⟩
     apply SeLe4n.ThreadId.ext
+    rw [idleThreadId_val]
     show tid.val = idleThreadIdBase + (tid.val - idleThreadIdBase)
     omega
   · rintro ⟨c, rfl⟩
@@ -153,8 +154,11 @@ def isIdleObjId (oid : SeLe4n.ObjId) : Bool :=
 
 /-- **WS-RR RR5.13**: every idle thread's object slot is recognised. -/
 theorem isIdleObjId_idleThreadId_toObjId (c : CoreId) :
-    isIdleObjId (idleThreadId c).toObjId = true :=
-  isIdleThreadId_idleThreadId c
+    isIdleObjId (idleThreadId c).toObjId = true := by
+  unfold isIdleObjId
+  rw [show (idleThreadId c).toObjId.toNat = (idleThreadId c).val from rfl,
+    SeLe4n.ThreadId.ofNat_val]
+  exact isIdleThreadId_idleThreadId c
 
 /-- WS-ZA ZA6.32: **an object the kernel keeps for itself** — a per-core idle
     TCB, or an interrupt node (seL4's `irq_node` slots, which no capability in
@@ -207,7 +211,7 @@ theorem capTargetsReservedKernelObject_irqNode (cap : SeLe4n.Model.Capability) {
     (hNames : cap.target = .object (SeLe4n.Model.irqNodeId line) ∨
       ∃ s, cap.target = .cnodeSlot (SeLe4n.Model.irqNodeId line) s) :
     capTargetsReservedKernelObject cap = true := by
-  have hN := SeLe4n.Model.isIrqNodeObjId_irqNodeId (count := SeLe4n.InterruptLineSet.capacity) hLine
+  have hN := SeLe4n.Model.isIrqNodeObjId_irqNodeId (count := SeLe4n.InterruptLineSet.capacity) hLine (by decide)
   rcases hNames with h | ⟨s, h⟩ <;>
     simp [capTargetsReservedKernelObject, h, isReservedKernelObjId, hN,
       SeLe4n.Model.CapTarget.cnodeSlot]

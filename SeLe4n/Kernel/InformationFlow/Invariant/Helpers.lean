@@ -242,7 +242,7 @@ theorem mapSelf (st : SystemState) (s : SeLe4n.SchedContextId) (g : SchedContext
   rw [SystemState.objects_mapSchedContextInPlace, if_neg (by simpa using fun e => hx e.symm)]
 
 /-- Any context's release successor rewritten in its slot. -/
-theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : Nat) :
+theorem mapNext (st : SystemState) (s y : SeLe4n.SchedContextId) (n : UInt64) :
     releaseWriteAt s (st.mapSchedContextInPlace y (SchedContext.withReleaseNext n)) st := by
   intro x _
   rw [SystemState.objects_mapSchedContextInPlace]
@@ -391,7 +391,7 @@ theorem projectState_of_objects_only (ctx : LabelingContext) (observer : IfObser
 rewrites the pool object the table names for the ASID's slot, which the
 observer cannot see (`asidPoolObservable`), and nothing else. -/
 theorem projectState_withAsidEntry_hidden (ctx : LabelingContext) (observer : IfObserver)
-    {st : SystemState} {a : SeLe4n.ASID} {w : Nat}
+    {st : SystemState} {a : SeLe4n.ASID} {w : UInt64}
     (hHid : asidPoolObservable ctx observer st a.poolSlot = false) :
     projectState ctx observer (st.withAsidEntry a w) = projectState ctx observer st := by
   rcases SystemState.withAsidEntry_cases st a w with h | ⟨oid, p, -, hT, -, -, h⟩
@@ -913,7 +913,7 @@ nothing or one store of the Reply with its `stasherCode` set, which
 Reply is low-visible. -/
 theorem recordReplyStasher_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) (code : Nat) (recv : SeLe4n.ThreadId)
+    (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) :
     projectState ctx observer (st.recordReplyStasher code recv) = projectState ctx observer st := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, hRead, hS⟩

@@ -159,7 +159,7 @@ observer that can see that context, and erased (`0`) for one that cannot.  The
 empty word (`0`) answers `false`: erasing it changes nothing, and "the word is
 hidden" then holds of every unbound thread, which the old-word side of each
 binding store needs. -/
-def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool :=
+def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
   match SeLe4n.SchedContextId.ofLinkCode k with
   | some s => objectObservable ctx observer s.toObjId
   | none => false
@@ -167,7 +167,7 @@ def scWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool
 /-- WS-SX SX9.1 (D34): a word naming a thread is shown to an observer that can
 see that thread, and erased (`0`) for one that cannot; the empty word answers
 `false`, as for `scWordShown`. -/
-def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : Bool :=
+def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : UInt64) : Bool :=
   match SeLe4n.ThreadId.ofLinkCode k with
   | some t => threadObservable ctx observer t
   | none => false
@@ -180,25 +180,25 @@ def threadWordShown (ctx : LabelingContext) (observer : IfObserver) (k : Nat) : 
 
 /-- A context word is the context's id itself, so a nonzero id is shown
 exactly when its context is observable. -/
-theorem scWordShown_val (ctx : LabelingContext) (observer : IfObserver)
-    (s : SeLe4n.SchedContextId) (h : s.val ≠ 0) :
-    scWordShown ctx observer s.val = objectObservable ctx observer s.toObjId := by
-  simp [scWordShown, SeLe4n.SchedContextId.ofLinkCode_val s h]
+theorem scWordShown_word (ctx : LabelingContext) (observer : IfObserver)
+    (s : SeLe4n.SchedContextId) (h : s.word ≠ 0) :
+    scWordShown ctx observer s.word = objectObservable ctx observer s.toObjId := by
+  simp [scWordShown, SeLe4n.SchedContextId.ofLinkCode_word s h]
 
 /-- A context's own word is hidden from an observer that cannot see the
 context (the reserved id's word is `0`, hidden from everyone). -/
 theorem scWordShown_val_of_hidden {ctx : LabelingContext} {observer : IfObserver}
     {s : SeLe4n.SchedContextId} (h : objectObservable ctx observer s.toObjId = false) :
-    scWordShown ctx observer s.val = false := by
-  by_cases h0 : s.val = 0
+    scWordShown ctx observer s.word = false := by
+  by_cases h0 : s.word = 0
   · rw [h0]; rfl
-  · rw [scWordShown_val _ _ _ h0]; exact h
+  · rw [scWordShown_word _ _ _ h0]; exact h
 
 /-- A thread word is the thread's id itself (`SeLe4n.ThreadId.linkCode`), so a
 nonzero id is shown exactly when its thread is observable. -/
-theorem threadWordShown_val (ctx : LabelingContext) (observer : IfObserver)
-    (t : SeLe4n.ThreadId) (h : t.val ≠ 0) :
-    threadWordShown ctx observer t.val = threadObservable ctx observer t := by
+theorem threadWordShown_word (ctx : LabelingContext) (observer : IfObserver)
+    (t : SeLe4n.ThreadId) (h : t.word ≠ 0) :
+    threadWordShown ctx observer t.word = threadObservable ctx observer t := by
   simp [threadWordShown, SeLe4n.ThreadId.ofLinkCode, h]
 
 /-- A hidden thread's bound or lent context is hidden. -/
@@ -657,7 +657,7 @@ theorem projectKernelObject_reply_stackLinks_invariant
 arm erases `stasherCode`, so the stash's record on the Reply is unobservable
 through it whatever the Reply's label. -/
 theorem projectKernelObject_reply_stasher_invariant
-    (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply) (k : Nat) :
+    (ctx : LabelingContext) (observer : IfObserver) (r : SeLe4n.Kernel.Reply) (k : UInt64) :
     projectKernelObject ctx observer (.reply { r with stasherCode := k })
       = projectKernelObject ctx observer (.reply r) := by
   simp [projectKernelObject]
@@ -679,7 +679,7 @@ TCB's SchedContext binding — `projectKernelObject` strips the field (AI4-A), s
 donation hand-off is invisible to any observer, not merely to a high one. -/
 theorem projectKernelObject_tcb_schedContextBinding_invariant
     (ctx : LabelingContext) (observer : IfObserver) (t : TCB)
-    (c o : Nat) (hC : scWordShown ctx observer c = false)
+    (c o : UInt64) (hC : scWordShown ctx observer c = false)
     (hT : scWordShown ctx observer t.scBindingScCode = false) :
     projectKernelObject ctx observer (.tcb { t with scBindingScCode := c, scBindingOwnerCode := o })
       = projectKernelObject ctx observer (.tcb t) := by
@@ -986,13 +986,13 @@ sees nothing of slot `k` before (free) or after, and every other slot reads as
 it did. -/
 theorem projectAsidPools_makePool_hidden (ctx : LabelingContext) (observer : IfObserver)
     {st st' : SystemState} {k : Nat} {oid : SeLe4n.ObjId}
-    (hHid : objectObservable ctx observer oid = false)
+    (hHid : objectObservable ctx observer oid = false) (ho : oid.word ≠ 0)
     (hFree : st.asidPools.poolAt? k = none)
     (h : st'.asidPools = st.asidPools.makePool k oid) :
     projectAsidPools ctx observer st' = projectAsidPools ctx observer st := by
   funext j
   unfold projectAsidPools asidPoolObservable
-  rw [h, AsidPoolTable.poolAt?_makePool]
+  rw [h, AsidPoolTable.poolAt?_makePool _ _ _ ho]
   by_cases hk : k = j
   · subst hk; rw [hFree]
     by_cases hj : k < asidPoolCount <;> simp [hj, hHid]
@@ -1063,7 +1063,8 @@ theorem idPoolsLabelled_deployment {d : DeploymentLabeling} {ranges : List (Nat 
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hx
   have h := hC _ (hE k p hp) x.toNat hx.1 hx.2
   simp only [deploymentLabelingContext_objectLabelOf]
-  rw [h]; simp [SeLe4n.ObjId.toNat_ofNat]
+  have hb : p.base < 2 ^ 64 := Nat.lt_of_le_of_lt hx.1 x.word.toNat_lt
+  rw [h, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val_ofNat hb]
 
 /-- **Returning a hidden id keeps the free ids the observer sees**: the pool it
 goes back to holds it, so is hidden when the ranges are labelled. -/

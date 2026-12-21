@@ -158,10 +158,10 @@ theorem handleRescheduleOnCoreState_savedRegsKeptExcept (st : SystemState) (c : 
     savedRegsKeptExcept (fun t => st.scheduler.currentOnCore c = some t) st
       (handleRescheduleOnCoreState st c) := by
   unfold handleRescheduleOnCoreState
+  dsimp only
   split
   · exact rescheduleNoCandidateOnCore_savedRegsKeptExcept st c hInv
-  · dsimp only
-    split
+  · split
     · split
       · split
         · exact ((preemptCurrentOnCore_savedRegsKeptExcept st c _ hInv).trans (.of_runLinks (SystemState.runRemoveOnCore_objectsAgreeOffRunLinks _ c _))).trans
@@ -248,10 +248,10 @@ theorem handleRescheduleOnCoreState_savedRegsKept_of_match (st : SystemState) (c
     (hInv : st.objects.invExt) (hM : contextMatchesCurrentOnCore st c) :
     savedRegsKeptExcept (fun _ => False) st (handleRescheduleOnCoreState st c) := by
   unfold handleRescheduleOnCoreState
+  dsimp only
   split
   · exact rescheduleNoCandidateOnCore_savedRegsKept_of_match st c hInv hM
-  · dsimp only
-    split
+  · split
     · split
       · split
         · exact ((show savedRegsKeptExcept (fun _ => False) st (preemptCurrentOnCore st c _) from
@@ -522,10 +522,10 @@ theorem schedContextConfigure_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop}
       split at h
       · have hO := (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hSc
         simp only [SeLe4n.SchedContextId.toObjId_ofObjId] at hO
-        have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.toNat⟩
+        have hA := SchedContextOps.purgeReplenishment_agree st ⟨vScId.val.word⟩
         have k1 : savedRegsKeptExcept W st
-            (SchedContextOps.purgeReplenishment st ⟨vScId.val.toNat⟩) := .of_releaseLinks hA
-        have hI1 := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.toNat⟩ hInv
+            (SchedContextOps.purgeReplenishment st ⟨vScId.val.word⟩) := .of_releaseLinks hA
+        have hI1 := SchedContextOps.purgeReplenishment_objects_invExt st ⟨vScId.val.word⟩ hInv
         split at h
         · cases h
         · rename_i st0 hS
@@ -538,9 +538,9 @@ theorem schedContextConfigure_savedRegsKeptExcept {W : SeLe4n.ThreadId → Prop}
           · cases h; exact k2
           · rename_i boundTid _
             have k3 := k2.trans (.of_releaseLinks (SystemState.releasePlace_agree st0
-              (determineTargetCore st boundTid) ⟨vScId.val.toNat⟩))
+              (determineTargetCore st boundTid) ⟨vScId.val.word⟩))
             have hI3 := SystemState.releasePlace_objects_invExt st0 (determineTargetCore st boundTid)
-              ⟨vScId.val.toNat⟩ hI2
+              ⟨vScId.val.word⟩ hI2
             split at h
             · rename_i boundTcb hBound _
               cases h

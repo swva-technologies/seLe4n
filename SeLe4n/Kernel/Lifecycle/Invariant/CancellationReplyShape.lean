@@ -881,7 +881,7 @@ theorem returnDonationToCancelledCaller_leaves_donated_at_depth_two
     (hDon : Lifecycle.Suspend.cancelledCallerDonation? st v tcbV = some (scId, holder))
     (hGetV : st.getTcb? v = some tcbV)
     (hRes : replyStackOuterCaller? st scId = .ok (some outer))
-    (h0 : scId.val ≠ 0)
+    (h0 : scId.word ≠ 0)
     (hPop : returnDonatedSchedContext st holder scId v (some outer) = .ok st') :
     Lifecycle.Suspend.returnDonationToCancelledCaller st v tcbV = st' ∧
     ∃ vTcb, st'.getTcb? v = some vTcb ∧

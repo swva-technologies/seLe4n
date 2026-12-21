@@ -138,7 +138,7 @@ theorem getTcb?_none_of_popAgree {s s' : SystemState} {p : SeLe4n.ThreadId}
 
 theorem stasherTestAt_of_popAgree {s s' : SystemState} {x : SeLe4n.ThreadId}
     (h : (s'.objects[x.toObjId]?).map popFieldsView = (s.objects[x.toObjId]?).map popFieldsView)
-    (n : Nat) : stasherTestAt s' x n = stasherTestAt s x n := by
+    (n : UInt64) : stasherTestAt s' x n = stasherTestAt s x n := by
   unfold stasherTestAt
   cases hg : s.getTcb? x with
   | none => rw [getTcb?_none_of_popAgree h hg]

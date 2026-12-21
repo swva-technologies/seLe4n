@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.InformationFlow.ArmOperationNonInterference
 import SeLe4n.Kernel.Lifecycle.Operations.RetypeWindowAdmission
 import SeLe4n.Kernel.Architecture.AsidControlMakePool
+import SeLe4n.Kernel.MappingRecordStage.Retype
 
 /-!
 # The retype arm, stated over its operation
@@ -317,11 +318,18 @@ theorem asidControlMakePool_preserves_projection {st st' : SystemState}
     unfold Architecture.asidControlPoolObjId; rw [hU]
     exact windowObjId_hidden hLabelled hUH (by omega)
   have hTbl := (Architecture.asidPoolWindow_poolMade hReady hW).1
-  generalize untypedRetypeWindowResult parent dst (.asidPool k) 1 st = W at hP hTbl ⊢
+  have hMade := (Architecture.asidPoolWindow_poolMade hReady hW).2.2.1
+  have hBk := untypedRetypeWindowResult_preserves_bookkeepingAgrees hReady hW
+  generalize untypedRetypeWindowResult parent dst (.asidPool k) 1 st = W at hP hTbl hMade hBk ⊢
+  -- the pool's id holds the made pool, so it is no reserved id
+  have ho : (Architecture.asidControlPoolObjId st parent).word ≠ 0 := by
+    cases hx : W.objects[Architecture.asidControlPoolObjId st parent]? with
+    | none => rw [SystemState.asidPoolAt?_of_none hx] at hMade; cases hMade
+    | some o => exact hBk.word_ne_zero hx
   have hA : projectAsidPools ctx observer
       (Architecture.withAsidPoolMade W k (Architecture.asidControlPoolObjId st parent)) =
       projectAsidPools ctx observer W :=
-    projectAsidPools_makePool_hidden ctx observer hOid (by rw [hTbl]; exact hFree) rfl
+    projectAsidPools_makePool_hidden ctx observer hOid ho (by rw [hTbl]; exact hFree) rfl
   refine Eq.trans ?_ hP
   unfold projectState
   rw [hA]
