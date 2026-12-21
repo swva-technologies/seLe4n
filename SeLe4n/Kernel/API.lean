@@ -394,13 +394,13 @@ reply authority `.write`, or of another kind) answers `missingCapability 0`,
 the fault `lookupReply` raises for a capability that is not a reply capability.
 The receive raises `CapFault(replyCPtr, inRecvPhase)` with it, so the failure
 is never an error frame. -/
-def lookupReplyCap (gate : SyscallGate) (st : SystemState) :
+@[inline] def lookupReplyCap (gate : SyscallGate) (st : SystemState) :
     Except LookupFault (Capability × SeLe4n.ReplyId) :=
   match syscallLookupCap { gate with requiredRight := some .write } st with
   | .error e => .error e.capFaultLookup
   | .ok (rcap, _) =>
       match rcap.target with
-      | .replyCap rid => if rid.val = 0 then .error (.missingCapability 0) else .ok (rcap, rid)
+      | .replyCap rid => if rid.word = 0 then .error (.missingCapability 0) else .ok (rcap, rid)
       | _ => .error (.missingCapability 0)
 
 /-- `lookupReplyCap` reads the gate's caller, root and address alone: the
@@ -8833,7 +8833,7 @@ theorem replyRecvReplyLegEdges_of_answering {ctx : LabelingContext}
             | replyCap r0 =>
               rw [hTg] at hL
               dsimp only at hL
-              by_cases h0 : r0.val = 0
+              by_cases h0 : r0.word = 0
               · rw [if_pos h0] at hL; cases hL
               rw [if_neg h0] at hL
               simp only [Except.ok.injEq, Prod.mk.injEq] at hL

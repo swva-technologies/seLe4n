@@ -1625,7 +1625,7 @@ theorem timeoutBlockedThreads_runQueueWindowStage {p : SchedPoint}
         match st'.getTcb? tid with
         | some tcb =>
           match tcbBlockingInfo tcb with
-          | some (epId, isReceiveQ) =>
+          | some ⟨epId, isReceiveQ⟩ =>
             match timeoutThread epId isReceiveQ tid ec st' with
             | .ok r => (r.1, errs, sgis ++ r.2.toList)
             | .error e => (st', errs ++ [(tid, e)], sgis)

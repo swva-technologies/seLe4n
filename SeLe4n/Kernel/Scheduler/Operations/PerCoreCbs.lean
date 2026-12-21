@@ -1355,7 +1355,7 @@ theorem timeoutBlockedThreads_replenishQueueOnCore (st : SystemState)
         match acc.1.getTcb? tid with
         | some tcb =>
           match tcbBlockingInfo tcb with
-          | some (epId, isReceiveQ) =>
+          | some ⟨epId, isReceiveQ⟩ =>
             match timeoutThread epId isReceiveQ tid execCore acc.1 with
             | .ok r => (r.1, acc.2.1, acc.2.2 ++ r.2.toList)
             | .error e => (acc.1, acc.2.1 ++ [(tid, e)], acc.2.2)

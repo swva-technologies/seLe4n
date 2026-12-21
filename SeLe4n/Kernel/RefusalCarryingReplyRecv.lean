@@ -258,7 +258,7 @@ itself, as the slot holds it, so an arm that answers the caller through the
         match cap.target with
         | .replyCap rid =>
             -- `lookupReplyCap` refuses the reserved reply id `0`.
-            if rid.val = 0 then onErr (.failedLookup false (.missingCapability 0)) else
+            if rid.word = 0 then onErr (.failedLookup false (.missingCapability 0)) else
             match replyRecvAnsweredCaller? st rid answers with
             | some c => onOk cap rid c cap.badge (cap.rights.mem .grant)
             | none => onNone ()

@@ -593,6 +593,69 @@ def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe4n.ThreadId) :
       | _ => st
   | none => st
 
+/-- `removeFromNotificationWaitQueue` read over link words: the thread's own
+links and the notification's head and tail as the words they are stored as, so
+no `some` cell is built for a neighbour. -/
+def removeFromNotificationWaitQueueImpl (st : SystemState) (tid : SeLe4n.ThreadId) :
+    SystemState :=
+  match st.getTcb? tid with
+  | some tcb =>
+      match tcb.ipcState with
+      | .blockedOnNotification oid =>
+          match st.getNotificationWitnessed? oid with
+          | some ⟨notif, hN⟩ =>
+              let pc := tcb.ntfnPrevCode
+              let nc := tcb.ntfnNextCode
+              let isHead := SeLe4n.ThreadId.linkIs notif.waitHeadCode tid
+              let hc := if isHead then nc else notif.waitHeadCode
+              let notif' : Notification := { notif with
+                waitHeadCode := hc
+                waitTailCode := if nc ≠ 0 then notif.waitTailCode else if isHead then 0 else pc
+                state := if notif.state = .waiting ∧ hc = 0 then .idle else notif.state }
+              let st1 := st.rewriteObject oid (.notification notif')
+                (SystemState.rewriteAdmissible_notification hN notif')
+              unlinkNtfnNeighboursW (clearNtfnLinks st1 tid) (if isHead then 0 else pc) nc
+          | none => st
+      | _ => st
+  | none => st
+
+@[csimp] theorem removeFromNotificationWaitQueue_eq_impl :
+    @removeFromNotificationWaitQueue = @removeFromNotificationWaitQueueImpl := by
+  funext st tid
+  unfold removeFromNotificationWaitQueue removeFromNotificationWaitQueueImpl
+  split
+  · rename_i tcb _
+    split
+    · rename_i oid _
+      split
+      · rename_i notif hN _
+        have hIs : (notif.waitHead = some tid) ↔
+            SeLe4n.ThreadId.linkIs notif.waitHeadCode tid = true :=
+          SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _
+        rw [← unlinkNtfnNeighbours_ofLinkCode]
+        cases hb : SeLe4n.ThreadId.linkIs notif.waitHeadCode tid
+        · have hF : ¬ notif.waitHead = some tid := by rw [hIs, hb]; simp
+          have hnx : tcb.ntfnNext.isSome = decide (tcb.ntfnNextCode ≠ 0) := by
+            simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
+          have hnn : tcb.ntfnNext.isNone = decide (tcb.ntfnNextCode = 0) := by
+            simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
+          simp only [hF, Bool.false_eq_true, ↓reduceIte, TCB.ofLinkCode_ntfnPrevCode,
+            TCB.ofLinkCode_ntfnNextCode, Notification.linkCode_waitHead]
+          rw [hnx]
+          by_cases hn : tcb.ntfnNextCode = 0 <;>
+            simp [hn, Option.isNone_iff_eq_none, ← Notification.ofLinkCode_waitHeadCode]
+        · have hT : notif.waitHead = some tid := hIs.mpr hb
+          have hnx : tcb.ntfnNext.isSome = decide (tcb.ntfnNextCode ≠ 0) := by
+            simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
+          have hnn : tcb.ntfnNext.isNone = decide (tcb.ntfnNextCode = 0) := by
+            simp only [TCB.ntfnNext, SeLe4n.ThreadId.ofLinkCode]; split <;> simp_all
+          simp only [hT, ↓reduceIte, SeLe4n.ThreadId.ofLinkCode_zero,
+            TCB.ofLinkCode_ntfnNextCode, TCB.linkCode_ntfnNext, hnx, hnn]
+          by_cases hn : tcb.ntfnNextCode = 0 <;> simp [hn]
+      · rfl
+    all_goals rfl
+  · rfl
+
 /-- WS-UC UC3: the unlink never shrinks the object store. -/
 @[simp] theorem le_removeFromNotificationWaitQueue_objects_capacity {n : Nat} (st : SystemState)
     (tid : SeLe4n.ThreadId) (h : n ≤ st.objects.capacity) :

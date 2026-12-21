@@ -1128,13 +1128,13 @@ theorem storeTcbIpcStateAndMessage_fromTcb_eq_state (st : SystemState) (tid : Se
   rw [SystemState.storeObject_eq_withObjectStored]
 
 /-- WS-ZA ZA4.4: a thread's two notification-queue links, written together. -/
-def storeTcbNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] def storeTcbNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId)
     (prev next : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
   modifyTcb st tid (fun tcb => { tcb with
     ntfnPrevCode := SeLe4n.ThreadId.linkCode prev, ntfnNextCode := SeLe4n.ThreadId.linkCode next })
 
 /-- WS-ZA ZA4.4: `modifyTcb` at an optional thread; no thread, no write. -/
-@[specialize] def modifyTcbOpt (st : SystemState) (target? : Option SeLe4n.ThreadId) (f : TCB → TCB) :
+@[inline] def modifyTcbOpt (st : SystemState) (target? : Option SeLe4n.ThreadId) (f : TCB → TCB) :
     Except KernelError SystemState :=
   match target? with
   | none => .ok st
@@ -1142,7 +1142,7 @@ def storeTcbNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId)
 
 /-- WS-ZA ZA4.4: point a queue neighbour's successor link at `next`.  No
 neighbour, no write: an empty notification queue has no tail to link from. -/
-def relinkNtfnNext (st : SystemState) (target? next : Option SeLe4n.ThreadId) :
+@[inline] def relinkNtfnNext (st : SystemState) (target? next : Option SeLe4n.ThreadId) :
     Except KernelError SystemState :=
   modifyTcbOpt st target? (fun tcb => { tcb with ntfnNextCode := SeLe4n.ThreadId.linkCode next })
 
@@ -1192,6 +1192,24 @@ def unlinkNtfnNeighbours (st : SystemState) (prev next : Option SeLe4n.ThreadId)
   | some n => st2.updateTcb n (fun t => { t with
       ntfnPrevCode := SeLe4n.ThreadId.linkCode prev })
   | none => st2
+
+/-- `unlinkNtfnNeighbours` over the neighbours' link words (`0` for none), so a
+caller holding the words builds no `some` cell for them. -/
+@[inline] def unlinkNtfnNeighboursW (st : SystemState) (prevCode nextCode : UInt64) :
+    SystemState :=
+  let st2 := if prevCode = 0 then st else st.updateTcb ⟨prevCode⟩ (fun t => { t with
+      ntfnNextCode := nextCode })
+  if nextCode = 0 then st2 else st2.updateTcb ⟨nextCode⟩ (fun t => { t with
+    ntfnPrevCode := prevCode })
+
+/-- The word form is the unlink of the neighbours the words name. -/
+theorem unlinkNtfnNeighbours_ofLinkCode (st : SystemState) (prevCode nextCode : UInt64) :
+    unlinkNtfnNeighbours st (SeLe4n.ThreadId.ofLinkCode prevCode)
+        (SeLe4n.ThreadId.ofLinkCode nextCode) =
+      unlinkNtfnNeighboursW st prevCode nextCode := by
+  unfold unlinkNtfnNeighbours unlinkNtfnNeighboursW
+  by_cases hp : prevCode = 0 <;> by_cases hn : nextCode = 0 <;>
+    simp only [hp, hn, SeLe4n.ThreadId.ofLinkCode, ↓reduceIte] <;> rfl
 
 /-- WS-ZA ZA4.4: a thread leaving its notification queue keeps no queue links. -/
 def clearNtfnLinks (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
@@ -6313,7 +6331,7 @@ fairness the pop would have delivered, never safety.
 
 Shared by the reply path (HP4) and the cancellation path (HP5), so "which context
 does this frame head" has one answer rather than one per caller. -/
-def replyFrameHeadContext? (st : SystemState) (rid : SeLe4n.ReplyId) :
+@[inline] def replyFrameHeadContext? (st : SystemState) (rid : SeLe4n.ReplyId) :
     Option SeLe4n.SchedContextId :=
   match st.getReply? rid with
   | none => none
@@ -6503,7 +6521,7 @@ context and its holder itself at the state it runs on.  That is what keeps the
 hypothesis: both are reads of the pop's own state.  The alternative -- passing
 the resolved pair -- would make them pre-state reads again and put the guard
 back to work, which is the shape HP4 exists to retire. -/
-def replyFrameHeadHolder? (st : SystemState) (rid : SeLe4n.ReplyId) :
+@[inline] def replyFrameHeadHolder? (st : SystemState) (rid : SeLe4n.ReplyId) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match replyFrameHeadContext? st rid with
   | none => none
@@ -10584,7 +10602,7 @@ old tail (seL4's `tcbEPAppend`).  The waiter's own links are written after the
 park wrote its state, so the record the park read cannot overwrite them; the old
 tail's successor link then points at the waiter.  No tail, no relink: the waiter
 is the queue's head, which the park already recorded in the notification. -/
-def linkNtfnWaiter (st : SystemState) (waiter : SeLe4n.ThreadId)
+@[inline] def linkNtfnWaiter (st : SystemState) (waiter : SeLe4n.ThreadId)
     (tail : Option SeLe4n.ThreadId) : Except KernelError SystemState :=
   match storeTcbNtfnLinks st waiter tail none with
   | .error e => .error e

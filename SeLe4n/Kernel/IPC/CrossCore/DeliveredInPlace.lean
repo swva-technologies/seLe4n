@@ -534,4 +534,15 @@ theorem signalWoken_eq_perform (st : SystemState) (notificationId : SeLe4n.ObjId
   unfold performSignalWoken
   rw [storeSignalWoken, detachNtfnHead_eq_code _ _ _ hNext, signalPoppedObject_eq_code]
 
+
+/-- The wake read off the waiter's own successor link, as its code: the
+specification's wake with `ntfnSuccessor?`. -/
+theorem performSignalWoken_successorCode (st : SystemState) (notificationId : SeLe4n.ObjId)
+    (waiter : SeLe4n.ThreadId) (badge : SeLe4n.Badge) (core : CoreId) :
+    performSignalWoken st notificationId waiter (ntfnSuccessorCode st waiter) badge core =
+      (wakeThread (storeSignalWoken st notificationId waiter (ntfnSuccessor? st waiter) badge)
+        waiter core).1 := by
+  rw [← linkCode_ntfnSuccessor?,
+    signalWoken_eq_perform _ _ _ _ _ _ (ntfnSuccessor?_ne_reserved _ _)]
+
 end SeLe4n.Kernel

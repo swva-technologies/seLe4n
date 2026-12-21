@@ -931,7 +931,7 @@ theorem timeoutBlockedThreads_mappingStage (st : SystemState) (scId : SeLe4n.Sch
         match st'.getTcb? tid with
         | some tcb =>
           match tcbBlockingInfo tcb with
-          | some (epId, isReceiveQ) =>
+          | some ⟨epId, isReceiveQ⟩ =>
             match timeoutThread epId isReceiveQ tid ec st' with
             | .ok r => (r.1, errs, sgis ++ r.2.toList)
             | .error e => (st', errs ++ [(tid, e)], sgis)

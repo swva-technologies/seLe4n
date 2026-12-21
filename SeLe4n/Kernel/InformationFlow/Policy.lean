@@ -537,6 +537,75 @@ cells being reused. -/
   SecurityLabel.ofCode
     (if n < m.bytes.size then m.bytes.get! n else if n < m.split then m.mid else m.tail)
 
+private theorem usize_lt_size (b : ByteArray) (i : USize) (h : i < b.usize) :
+    i.toNat < b.size := by
+  have h1 : i.toNat < b.usize.toNat := h
+  have h2 : b.usize.toNat ≤ b.size := by
+    simp only [ByteArray.usize, Nat.toUSize]
+    exact Nat.mod_le _ _
+  omega
+
+private theorem toNat_of_toUSize_roundtrip (k : UInt64) (h : k.toUSize.toUInt64 = k) :
+    k.toUSize.toNat = k.toNat := by
+  rw [← h]; simp
+
+/-- The label at the id word `k`: `apply` at `k.toNat`, compiled as a word read
+(`applyW_eq_impl`), so a label lookup by id makes no number. -/
+def applyW (m : LabelMap) (k : UInt64) : SecurityLabel := m.apply k.toNat
+
+/-- The read the word form cannot address, out of line: an index past what a
+`USize` holds, or a table or split bound past `2 ^ 63 - 1`. -/
+@[noinline] def applyCold (m : LabelMap) (k : UInt64) : SecurityLabel := m.apply k.toNat
+
+/-- `applyW` in words: the table byte at `k` where the table holds it, else the
+split test on words; `applyCold` for what neither addresses. -/
+@[noinline] def applyWImpl (m : LabelMap) (k : UInt64) : SecurityLabel :=
+  let i := k.toUSize
+  if h : i.toUInt64 = k ∧ i < m.bytes.usize then
+    SecurityLabel.ofCode (m.bytes.uget i (usize_lt_size m.bytes i h.2))
+  else if m.bytes.size < 9223372036854775807 ∧ m.split < 9223372036854775807 ∧
+      m.bytes.size.toUInt64 ≤ k then
+    SecurityLabel.ofCode (if k < m.split.toUInt64 then m.mid else m.tail)
+  else m.applyCold k
+
+@[csimp] theorem applyW_eq_impl : @applyW = @applyWImpl := by
+  funext m k
+  unfold applyW applyWImpl applyCold
+  dsimp only
+  by_cases h : k.toUSize.toUInt64 = k ∧ k.toUSize < m.bytes.usize
+  · rw [dif_pos h]
+    have hk := toNat_of_toUSize_roundtrip k h.1
+    have hlt := usize_lt_size m.bytes _ h.2
+    rw [hk] at hlt
+    unfold apply
+    rw [if_pos hlt]
+    congr 1
+    cases m with
+    | mk b s mi ta =>
+      cases b with
+      | mk d =>
+        simp only [ByteArray.size] at hlt
+        simp [ByteArray.uget, ByteArray.get!, getElem!_def, hk, Array.getElem?_eq_getElem hlt]
+  · rw [dif_neg h]
+    by_cases h' : m.bytes.size < 9223372036854775807 ∧ m.split < 9223372036854775807 ∧
+        m.bytes.size.toUInt64 ≤ k
+    · rw [if_pos h']
+      obtain ⟨hs, hsp, hle⟩ := h'
+      have hs' : m.bytes.size < 2 ^ 64 := by omega
+      have hsp' : m.split < 2 ^ 64 := by omega
+      have hle' : m.bytes.size ≤ k.toNat := by
+        have := UInt64.le_iff_toNat_le.mp hle
+        rwa [Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hs'] at this
+      unfold apply
+      rw [if_neg (by omega)]
+      congr 1
+      have hc : (k < m.split.toUInt64) ↔ k.toNat < m.split := by
+        rw [UInt64.lt_iff_toNat_lt, Nat.toUInt64_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hsp']
+      by_cases h2 : k.toNat < m.split
+      · rw [if_pos h2, if_pos (hc.mpr h2)]
+      · rw [if_neg h2, if_neg (fun e => h2 (hc.mp e))]
+    · rw [if_neg h']
+
 /-- The same label at every index. -/
 def const (l : SecurityLabel) : LabelMap := ⟨ByteArray.empty, 0, l.code, l.code⟩
 
@@ -812,15 +881,15 @@ namespace LabelingContext
 
 /-- An object's label. -/
 @[inline] def objectLabelOf (ctx : LabelingContext) (oid : SeLe4n.ObjId) : SecurityLabel :=
-  ctx.objectLabels.apply oid.toNat
+  ctx.objectLabels.applyW oid.word
 
 /-- A thread's label. -/
 @[inline] def threadLabelOf (ctx : LabelingContext) (tid : SeLe4n.ThreadId) : SecurityLabel :=
-  ctx.threadLabels.apply tid.toNat
+  ctx.threadLabels.applyW tid.word
 
 /-- An endpoint's flow label. -/
 @[inline] def endpointLabelOf (ctx : LabelingContext) (oid : SeLe4n.ObjId) : SecurityLabel :=
-  ctx.endpointLabels.apply oid.toNat
+  ctx.endpointLabels.applyW oid.word
 
 /-- The declassification policy: the legacy pairs `declassMask` admits. -/
 def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=

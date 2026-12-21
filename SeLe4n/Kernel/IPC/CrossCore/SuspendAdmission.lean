@@ -72,8 +72,8 @@ def suspendTeardownState (st : SystemState) (tid : SeLe4n.ThreadId)
       let n : SeLe4n.ObjId := ⟨tcb.ipcObjectCode⟩
       match st.getNotification? n with
       | some ntfn =>
-        storeNotificationBlockedCancelled st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid)
-          tcb.ntfnPrev tcb.ntfnNext
+        storeNotificationBlockedCancelledW st n tid (SeLe4n.ThreadId.linkIs ntfn.waitHeadCode tid)
+          tcb.ntfnPrevCode tcb.ntfnNextCode
       | none => suspendCancelRevert st tid tcb executingCore
     else suspendCancelRevert st tid tcb executingCore
   | none => st
@@ -191,7 +191,8 @@ theorem suspendThreadOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidT
           have hNS : tcb.blockingServer? = none := by simp [TCB.blockingServer?, hB]
           simp only [hNS, hHead]
           rw [cancelIpcKeepingContexts_of_not_reply _ _ _ (by rw [hB]; intro _ _ h; cases h)]
-          exact (cancelIpcBlocking_notification_inPlace hN hT hB).symm
+          exact ((cancelIpcBlocking_notification_inPlace hN hT hB).trans
+            (storeNotificationBlockedCancelled_tcb _ _ _ _ _)).symm
       · simp only [hc, ↓reduceIte]; exact hGen
     unfold suspendThreadOnCore suspendPerform
     cases hS : tcb.blockingServer? with

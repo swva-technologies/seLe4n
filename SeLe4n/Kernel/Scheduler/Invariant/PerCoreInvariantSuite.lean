@@ -2766,7 +2766,7 @@ theorem timeoutBlockedThreads_preserves_schedulerInvariantStructuralRegNodup_smp
           match st'.getTcb? tid with
           | some tcb =>
             match tcbBlockingInfo tcb with
-            | some (epId, isReceiveQ) =>
+            | some ⟨epId, isReceiveQ⟩ =>
               match timeoutThread epId isReceiveQ tid execCore st' with
               | .ok r => (r.1, errs, sgis ++ r.2.toList)
               | .error e => (st', errs ++ [(tid, e)], sgis)
@@ -3162,7 +3162,7 @@ theorem timeoutBlockedThreads_preserves_runQueueSafetyOnCore (st : SystemState)
           match st'.getTcb? tid with
           | some tcb =>
             match tcbBlockingInfo tcb with
-            | some (epId, isReceiveQ) =>
+            | some ⟨epId, isReceiveQ⟩ =>
               match timeoutThread epId isReceiveQ tid execCore st' with
               | .ok r => (r.1, errs, sgis ++ r.2.toList)
               | .error e => (st', errs ++ [(tid, e)], sgis)
@@ -3520,7 +3520,7 @@ theorem timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive (st : System
           match st'.getTcb? tid with
           | some tcb =>
             match tcbBlockingInfo tcb with
-            | some (epId, isReceiveQ) =>
+            | some ⟨epId, isReceiveQ⟩ =>
               match timeoutThread epId isReceiveQ tid execCore st' with
               | .ok r => (r.1, errs, sgis ++ r.2.toList)
               | .error e => (st', errs ++ [(tid, e)], sgis)

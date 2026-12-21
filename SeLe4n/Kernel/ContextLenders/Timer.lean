@@ -499,7 +499,7 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
         match st'.getTcb? tid with
         | some tcb =>
           match tcbBlockingInfo tcb with
-          | some (epId, isReceiveQ) =>
+          | some ⟨epId, isReceiveQ⟩ =>
             match _root_.SeLe4n.Kernel.timeoutThread epId isReceiveQ tid ec st' with
             | .ok r => (r.1, errs, sgis ++ r.2.toList)
             | .error e => (st', errs ++ [(tid, e)], sgis)

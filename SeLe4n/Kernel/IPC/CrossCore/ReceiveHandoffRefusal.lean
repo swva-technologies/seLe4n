@@ -503,6 +503,34 @@ dequeued thread off a reply, and the hand-off refuses nothing. -/
       | none => none
   | none => none
 
+/-- `handoffRefusal?` with the reply object as its code (`0` for none). -/
+@[inline] def handoffRefusalW? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (replyCode : UInt64) (st : SystemState) (unbound : Bool := false) :
+    Option KernelError :=
+  match st.getEndpoint? endpointId with
+  | some ep =>
+      match ep.sendQ.head with
+      | some sender =>
+          match lookupTcb st sender with
+          | some senderTcb =>
+              if ipcStateIsCall senderTcb.ipcState &&
+                  (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyCode != 0 &&
+                  sender != receiver then
+                linkedDonationRefusal? st sender receiver ⟨replyCode⟩ unbound
+              else none
+          | none => none
+      | none => none
+  | none => none
+
+theorem handoffRefusalW?_eq (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+    (replyCode : UInt64) (st : SystemState) (unbound : Bool) :
+    handoffRefusalW? endpointId receiver replyCode st unbound =
+      handoffRefusal? endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
+  unfold handoffRefusalW? handoffRefusal?
+  by_cases h : replyCode = 0
+  · simp [h]
+  · simp [h, SeLe4n.ReplyId.ofLinkCode]
+
 /-- A thread stored with an IPC state looks up with it. -/
 theorem lookupTcb_storedState_self {s : SystemState} {t : SeLe4n.ThreadId} {x y : TCB}
     (h : lookupTcb (storedState t.toObjId (.tcb x) s) t = some y) : y = x := by

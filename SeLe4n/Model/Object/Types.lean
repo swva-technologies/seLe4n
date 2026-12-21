@@ -1465,6 +1465,30 @@ inductive ThreadIpcState where
 
 namespace ThreadIpcState
 
+/-- Equality of two IPC states as a test of their tags and words, inline, so
+that a comparison with a constant state (`tcb.ipcState = .ready`) compiles to a
+test of the stored words and builds no state view (`decEqInline`). -/
+@[inline] def beqW : ThreadIpcState → ThreadIpcState → Bool
+  | .ready, .ready => true
+  | .blockedOnSend x, .blockedOnSend y => decide (x = y)
+  | .blockedOnReceive x, .blockedOnReceive y => decide (x = y)
+  | .blockedOnNotification x, .blockedOnNotification y => decide (x = y)
+  | .blockedOnReply x r, .blockedOnReply y s => decide (x = y) && decide (r = s)
+  | .blockedOnCall x, .blockedOnCall y => decide (x = y)
+  | _, _ => false
+
+theorem beqW_iff (a b : ThreadIpcState) : beqW a b = true ↔ a = b := by
+  cases a <;> cases b <;> simp [beqW]
+
+/-- The derived equality decided by `beqW`, inline (`instDecidableEq_eq_inline`). -/
+@[inline] def decEqInline (a b : ThreadIpcState) : Decidable (a = b) :=
+  if h : beqW a b = true then isTrue ((beqW_iff a b).mp h)
+  else isFalse (fun e => h ((beqW_iff a b).mpr e))
+
+@[csimp] theorem instDecidableEq_eq_inline :
+    @instDecidableEqThreadIpcState = @decEqInline := by
+  funext a b; exact Subsingleton.elim _ _
+
 /-! WS-ZA ZA4.7: a thread's IPC state as three scalar words, the form the TCB
 stores it in (`TCB.ipcObjectCode`, `TCB.ipcStateCode`, `TCB.ipcReplierCode`),
 as seL4's `thread_state` holds a state type, a blocking object and a reply

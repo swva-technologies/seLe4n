@@ -288,8 +288,8 @@ answer was carried across every join of the arm only to be dropped. -/
         match ntfn.waitHead with
         | some waiter =>
             if signalWakesInPlace st notificationId waiter then
-              .ok ((), k (wakeThread (storeSignalWoken st notificationId waiter
-                (ntfnSuccessor? st waiter) badge) waiter executingCore).1)
+              .ok ((), k (performSignalWoken st notificationId waiter (ntfnSuccessorCode st waiter) badge
+                executingCore))
             else .error (.objectNotFound, st)
         | none => .ok ((), k (storeSignalPending st notificationId badge))
     | none =>
@@ -310,7 +310,8 @@ theorem signalOnCoreK_eq (k : SystemState → SystemState) (notificationId : SeL
       dsimp only
       cases ntfn.waitHead with
       | none => rfl
-      | some waiter => dsimp only; split <;> rfl
+      | some waiter =>
+          dsimp only; simp only [performSignalWoken_successorCode]; split <;> rfl
 
 /-- **The compiled bound signal, as a refusal-carrying step** (see
 `signalOnCoreK`).  A delivery to the bound thread takes it off the endpoint's

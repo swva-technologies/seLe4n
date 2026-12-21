@@ -546,6 +546,15 @@ def refillSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
 -- Z6-E: Timeout blocked threads on budget expiry
 -- ============================================================================
 
+/-- The endpoint a thread is blocked on and whether it waits in the receive
+queue: `tcbBlockingInfo`'s answer.  Its own structure rather than a pair, so the
+endpoint id is a plain word field and is never boxed. -/
+structure IpcBlocking where
+  /-- The endpoint the thread is blocked on. -/
+  endpoint : SeLe4n.ObjId
+  /-- Whether the thread waits in the endpoint's receive queue. -/
+  receiveQ : Bool
+
 /-- Z6-E: Helper to determine if a TCB's IPC state is a blocking state
 that should be timed out, and returns the endpoint ID and queue type.
 
@@ -554,12 +563,12 @@ preservation proofs (`timeoutBlockedThreads_preserves_objects_invExt`, which fol
 over `tcbBlockingInfo`'s `Option` result) can `cases` on it as an opaque
 `Option (ObjId × Bool)` rather than splitting it into `ipcState` constructor
 cases. -/
-def tcbBlockingInfo (tcb : TCB) : Option (SeLe4n.ObjId × Bool) :=
+def tcbBlockingInfo (tcb : TCB) : Option IpcBlocking :=
   match tcb.ipcState with
-  | .blockedOnSend epId => some (epId, false)      -- sendQ
-  | .blockedOnReceive epId => some (epId, true)     -- receiveQ
-  | .blockedOnCall epId => some (epId, false)       -- sendQ (Call uses sendQ)
-  | .blockedOnReply epId _ => some (epId, false)    -- not in queue but still blocked
+  | .blockedOnSend epId => some ⟨epId, false⟩      -- sendQ
+  | .blockedOnReceive epId => some ⟨epId, true⟩     -- receiveQ
+  | .blockedOnCall epId => some ⟨epId, false⟩       -- sendQ (Call uses sendQ)
+  | .blockedOnReply epId _ => some ⟨epId, false⟩    -- not in queue but still blocked
   | _ => none
 
 /-- The one timeout step of `timeoutBlockedThreads`: a thread blocked in IPC is
@@ -576,7 +585,7 @@ def timeoutBlockedThreadStep (execCore : CoreId)
   match st'.getTcb? tid with
   | some tcb =>
     match tcbBlockingInfo tcb with
-    | some (epId, isReceiveQ) =>
+    | some ⟨epId, isReceiveQ⟩ =>
       match timeoutThread epId isReceiveQ tid execCore st' with
       | .ok r => (r.1, errs, sgis ++ r.2.toList)
       | .error e => (st', errs ++ [(tid, e)], sgis)

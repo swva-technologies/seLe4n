@@ -1372,7 +1372,7 @@ SchedContext the caller donated.  After PR #822 review `6J-lYm` the reply-cap
 holder (`replier`) may be a *delegate* (a copied/minted reply cap), so the
 SchedContext donation **return** and the priority-inheritance **reversion** must be
 keyed on this recorded server, not on `replier`. -/
-def recordedReplyServer? (st : SystemState) (target : SeLe4n.ThreadId) :
+@[inline] def recordedReplyServer? (st : SystemState) (target : SeLe4n.ThreadId) :
     Option SeLe4n.ThreadId :=
   match st.getTcb? target with
   | some tcb =>

@@ -5436,8 +5436,8 @@ theorem resolveRecvReplyRootK_eq {α : Type} (st : SystemState) (tid : SeLe4n.Th
             rename_i rid
             simp only
             by_cases hR0 : rid.word = 0
-            · simp only [SeLe4n.ReplyId.val_eq_zero_iff, hR0, ↓reduceIte]
-            simp only [SeLe4n.ReplyId.val_eq_zero_iff, hR0, ↓reduceIte]
+            · simp only [hR0, ↓reduceIte]
+            simp only [hR0, ↓reduceIte]
             cases st.getReply? rid with
             | none => rfl
             | some r =>
@@ -6748,16 +6748,18 @@ theorem endpointReceiveLegR_checked (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
 as its code.  Out of line with words: a query. -/
 @[noinline] def receiveLegRefusalCode? (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (replyCode : UInt64) (st : SystemState) (unbound : Bool := false) : Option KernelError :=
-  if replyCode = 0 then receiveLegRefusal? epId tid none st unbound
-  else receiveLegRefusal? epId tid (some ⟨replyCode⟩) st unbound
+  match dualReceiveRefusalW? epId tid replyCode st unbound with
+  | some e => some e
+  | none => handoffRefusalW? epId tid replyCode st unbound
 
 /-- The code-taking reader is the leg's refusal at the reply the code links. -/
 theorem receiveLegRefusalCode?_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (replyCode : UInt64) (st : SystemState) (unbound : Bool) :
     receiveLegRefusalCode? epId tid replyCode st unbound =
       receiveLegRefusal? epId tid (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
-  unfold receiveLegRefusalCode? SeLe4n.ReplyId.ofLinkCode
-  split <;> rfl
+  unfold receiveLegRefusalCode? receiveLegRefusal?
+  rw [dualReceiveRefusalW?_eq, handoffRefusalW?_eq]
+  rfl
 
 /-- **The compiled leg, checks first**: the block written in place where it may
 be (it never refuses); otherwise the leg's refusal read first
@@ -7195,8 +7197,8 @@ theorem receiveArmHolderCode_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
             cases cap.target <;> try rfl
             rename_i r
             by_cases h0 : r.word = 0
-            · simp only [SeLe4n.ReplyId.val_eq_zero_iff, h0, ↓reduceIte]; rfl
-            · simp only [SeLe4n.ReplyId.val_eq_zero_iff, h0, ↓reduceIte]; rfl
+            · simp only [h0, ↓reduceIte]; rfl
+            · simp only [h0, ↓reduceIte]; rfl
           · simp only [hIdle, hRight, ↓reduceIte, Bool.false_eq_true, Bool.not_false] <;> rfl
 
 /-- **The compiled busy-reply cancel of a receive** (`cancelRecvBusyReply`): the

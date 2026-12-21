@@ -1428,6 +1428,10 @@ def nonExecutedTransitionsPlain : List Name :=
   -- equal to the code form the block paths run (`storeEndpointEnqueueCode_eq`),
   -- which decodes the tail by a match and builds no cell for it.
   , `SeLe4n.Kernel.storeEndpointEnqueue
+  -- The cancelled waiter's store over `Option` neighbours, proven equal to the
+  -- word form every cancellation runs
+  -- (`storeNotificationBlockedCancelled_ofLinkCode`).
+  , `SeLe4n.Kernel.storeNotificationBlockedCancelled
   -- WS-ZA ZA6.34: the send rendezvous's store statement over an `Option`
   -- successor, proven equal to the code form the general send runs
   -- (`storeSendRendezvousCode_eq`).

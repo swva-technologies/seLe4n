@@ -244,7 +244,7 @@ theorem resolveReplyRecvK_eq_of {α : Type} (st : SystemState) (tid : SeLe4n.Thr
       cases hT : cap.target
       all_goals try rfl
       rename_i rid
-      by_cases h0 : rid.val = 0
+      by_cases h0 : rid.word = 0
       · simp only [h0, ↓reduceIte]
       simp only [h0, ↓reduceIte]
       unfold replyRecvAnsweredCaller?

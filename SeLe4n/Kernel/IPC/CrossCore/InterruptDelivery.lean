@@ -76,8 +76,8 @@ handed to `k`; a refused signal leaves the state as it was. -/
       match ntfn.waitHead with
       | some waiter =>
           if signalWakesInPlace st notificationId waiter then
-            k (wakeThread (storeSignalWoken st notificationId waiter
-              (ntfnSuccessor? st waiter) badge) waiter executingCore).1
+            k (performSignalWoken st notificationId waiter (ntfnSuccessorCode st waiter) badge
+                executingCore)
           else st
       | none => k (storeSignalPending st notificationId badge)
   | none => st
@@ -132,7 +132,8 @@ theorem signalBoundS_eq (k : SystemState → SystemState) (notificationId : SeLe
           dsimp only
           cases ntfn.waitHead with
           | none => rfl
-          | some w => dsimp only; split <;> rfl
+          | some w =>
+              dsimp only; simp only [performSignalWoken_successorCode]; split <;> rfl
 
 /-- `interruptSignal` written: the bound-aware signal (`signalBoundS`) with the
 woken thread's donation handed in as the success continuation, as the

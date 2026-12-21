@@ -835,7 +835,7 @@ pop's state, which is what the labelled pop's owner obligation reads
 (`contextLendersLabelsEqual` names the frame's caller).  What keeps the *write*
 safe besides is HP4.6's `donationRecipientAcceptable`, which refuses a recipient
 already holding a binding. -/
-def cancelledCallerDonation? (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
+@[inline] def cancelledCallerDonation? (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) :=
   match tcb.ipcState with
   | .blockedOnReply _ _ =>
@@ -2493,6 +2493,15 @@ open SeLe4n.Kernel
 -- qualified reference.
 export SeLe4n.Kernel (runningCoreOf?)
 
+/-- A core's current thread and its effective priority, as `currentEffectivePrio?`
+snapshots them.  Its own structure rather than a pair, so the thread id is a
+plain word field and is never boxed. -/
+structure PrioSnapshot where
+  /-- The thread current on the core. -/
+  thread : SeLe4n.ThreadId
+  /-- Its effective run-queue priority. -/
+  prio : Nat
+
 /-- WS-SM SM6.E (PR #831 review 2): snapshot of core `ec`'s current thread and
 its *effective* run-queue priority (`resolveEffectivePrioDeadline`), taken at
 suspend entry.  `none` when the core is idle or its current slot does not
@@ -2502,11 +2511,11 @@ value (`currentDeboostedFrom`) detects a disinheritance of the core's own
 running thread — the one case no `.reschedule` SGI can cover (SGIs poke only
 *remote* cores). -/
 def currentEffectivePrio? (st : SystemState) (ec : CoreId)
-    : Option (SeLe4n.ThreadId × Nat) :=
+    : Option PrioSnapshot :=
   match st.scheduler.currentOnCore ec with
   | some curTid =>
     match st.getTcb? curTid with
-    | some curTcb => some (curTid, (resolveEffectivePrioDeadline st curTcb).1.val)
+    | some curTcb => some ⟨curTid, (resolveEffectivePrioDeadline st curTcb).1.val⟩
     | none => none
   | none => none
 
@@ -2518,9 +2527,9 @@ deboosted current's base and its old donation must preempt now, not at the
 next timer tick.  A raise (or an unchanged priority) triggers nothing — the
 running choice can only outrank strictly more than before. -/
 def currentDeboostedFrom (post : SystemState) (ec : CoreId)
-    (snapshot : Option (SeLe4n.ThreadId × Nat)) : Bool :=
+    (snapshot : Option PrioSnapshot) : Bool :=
   match snapshot with
-  | some (curTid, prePrio) =>
+  | some ⟨curTid, prePrio⟩ =>
     (post.scheduler.currentOnCore ec == some curTid)
       && (match post.getTcb? curTid with
           | some curTcb =>
