@@ -724,7 +724,7 @@ private def runBootValidationParityChecks : IO Unit := do
     { tid := t, priority := ⟨10⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩,
       ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := .Inactive }
   let entryAt (id : Nat) (tcb : TCB) : SeLe4n.Platform.Boot.ObjectEntry :=
-    { id := ⟨id⟩, obj := .tcb tcb,
+    { id := (.ofNat id), obj := .tcb tcb,
       hSlots := fun _ h => KernelObject.noConfusion h,
       hMappings := fun _ h => KernelObject.noConfusion h }
   let idle0Tid : SeLe4n.ThreadId := idleThreadId ⟨0, by decide⟩
@@ -793,7 +793,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- boot-safety check.  The reservation now reads the payload, and the
   -- boot-safety check requires all three links empty.
   let linkedTo (t : SeLe4n.ThreadId) : TCB :=
-    { tcbWithTid ⟨9⟩ with queuePPrevTag := .tcbNext, queuePPrevThread := t.val }
+    { tcbWithTid ⟨9⟩ with queuePPrevTag := .tcbNext, queuePPrevThread := t.word }
   assertBool "NEGATIVE: a boot TCB whose queuePPrev names an idle thread references the slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.tcb (linkedTo idle0Tid)) == true)
   assertBool "a queuePPrev naming an ordinary thread does not reference the slot"
@@ -958,7 +958,7 @@ control — two roots on two pool pages — is accepted, so the refusals are abo
 the pages and not about configuring a root at all. -/
 private def poolRootEntry (id asid : Nat) (base : Option SeLe4n.PAddr) :
     SeLe4n.Platform.Boot.ObjectEntry :=
-  { id := ⟨id⟩
+  { id := (.ofNat id)
     obj := .vspaceRoot { asid := SeLe4n.ASID.ofNat asid,
                          tableBaseWord := (base.map (·.word)).getD 0,
                          tableBased := base.isSome }
@@ -1163,12 +1163,12 @@ private def runObjectBudgetChecks : IO Unit := do
   -- A config filled to the old ceiling: every other conjunct holds, and the
   -- boot root plus the idle threads would take it past the cap.
   let filler (n : Nat) : List SeLe4n.Platform.Boot.ObjectEntry :=
-    (List.range n).map fun i =>
+    (List.range n).map fun (i : Nat) =>
       -- from 2 up, stepping over the idle threads and the interrupt nodes, so
       -- every id stays an index of the store (`bootObjIdsIndexed`)
-      { id := ⟨if 2 + i < SeLe4n.Kernel.idleThreadIdBase then 2 + i
+      { id := .ofNat (if 2 + i < SeLe4n.Kernel.idleThreadIdBase then 2 + i
                else 2 + i + (SeLe4n.Model.irqNodeIdBase + SeLe4n.InterruptLineSet.capacity -
-                 SeLe4n.Kernel.idleThreadIdBase)⟩,
+                 SeLe4n.Kernel.idleThreadIdBase)),
         obj := .notification { state := .idle, 
                                hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero },
         hSlots := fun _ h => KernelObject.noConfusion h,

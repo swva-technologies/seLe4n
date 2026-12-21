@@ -41,12 +41,12 @@ private def rootCap : Capability :=
     cnodeGuardSize := 61 }
 
 private def frameCap (id : Nat) : Capability :=
-  { target := .object ⟨id⟩, rights := AccessRightSet.ofList [.read, .write] }
+  { target := .object (.ofNat id), rights := AccessRightSet.ofList [.read, .write] }
 
 /-- A thread whose CSpace root is `rootCap` and VSpace root is object 100. -/
 private def mkTcb (tid : Nat) (state : ThreadState := .Ready)
     (bufferSlot : Option Capability := none) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨10⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩,
     spaceCells := #v[some rootCap,
       TCB.spaceCellOf ⟨100⟩ TCB.vspaceRootRights, bufferSlot, none],
     ipcBuffer := SeLe4n.VAddr.ofNat 0, threadState := state }

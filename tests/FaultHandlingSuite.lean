@@ -303,7 +303,7 @@ private def rootCnode : CNode :=
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId)
     (fh : Option SeLe4n.CPtr) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
     ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     spaceCells := (SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot).set 3
       (fh.bind fun p => rootCnode.lookupCells (SeLe4n.Slot.ofNat p.toNat)),
@@ -806,7 +806,7 @@ handler endpoint is `publicLabel` (low): the **global lattice** denies the
 flow, so no endpoint override can rescue it. -/
 private def latticeDenyingCtx : LabelingContext :=
   { permissiveCtx with
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩;
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := (.ofNat n);
       if tid == faulter then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
 
 /-- The two label functions disagree, and only `endpointLabelOf` denies: the
@@ -816,7 +816,7 @@ calls it `publicLabel` (high → low: **denied**).  A delivery here would mean t
 fault path consults a label no other endpoint-keyed gate uses. -/
 private def endpointLabelDenyingCtx : LabelingContext :=
   { permissiveCtx with
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩;
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := (.ofNat n);
       if tid == faulter then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
     objectLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted
     endpointLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.publicLabel }
@@ -826,7 +826,7 @@ private def endpointLabelDenyingCtx : LabelingContext :=
 reading `objectLabelOf`, so this arm has to deliver. -/
 private def objectLabelDenyingCtx : LabelingContext :=
   { permissiveCtx with
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩;
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := (.ofNat n);
       if tid == faulter then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
     objectLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.publicLabel
     endpointLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted }
@@ -2035,11 +2035,11 @@ bound notification is kernel-trusted, so the notification's word may not flow to
 the handler while the handler's answer still flows to its caller. -/
 private def handlerSignalDeniedCtx : LabelingContext :=
   { entryLabeling with
-    objectLabels := entryLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+    objectLabels := entryLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
       if o = ntfnHandler then SecurityLabel.kernelTrusted else entryLabeling.objectLabelOf o
-    endpointLabels := entryLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let e : SeLe4n.ObjId := ⟨n⟩;
+    endpointLabels := entryLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let e : SeLe4n.ObjId := (.ofNat n);
       if e = epHandler then SecurityLabel.publicLabel else entryLabeling.endpointLabelOf e
-    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩;
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n);
       if t = handler then SecurityLabel.publicLabel else entryLabeling.threadLabelOf t }
 
 /-- seL4-MCS `handleReplyRecv`: the reply (`doReplyTransfer`) answers the caller,
@@ -2682,7 +2682,7 @@ private def boundSignalWait (ctx : LabelingContext) :
 its word may not flow to it. -/
 private def boundSignalDeniedCtx : LabelingContext :=
   { SeLe4n.Kernel.harnessLabelingContext with
-    objectLabels := SeLe4n.Kernel.harnessLabelingContext.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+    objectLabels := SeLe4n.Kernel.harnessLabelingContext.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
       if o = ntfnBound then SecurityLabel.kernelTrusted
       else SeLe4n.Kernel.harnessLabelingContext.objectLabelOf o }
 

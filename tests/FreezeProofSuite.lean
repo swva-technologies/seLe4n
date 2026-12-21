@@ -67,11 +67,11 @@ private def fp004_overwrite : IO Unit := do
 private def fp005_largeLookup : IO Unit := do
   let mut rt : RHTable ObjId Nat := RHTable.empty 32
   for i in List.range 10 do
-    rt := rt.insert ⟨i⟩ (i * 100)
+    rt := rt.insert (.ofNat i) (i * 100)
   let fm := freezeMap SeLe4n.ObjId.val (fun _ _ => SeLe4n.ObjId.ext) rt
   let mut allMatch := true
   for i in List.range 10 do
-    if rt.get? ⟨i⟩ != fm.get? ⟨i⟩ then allMatch := false
+    if rt.get? (.ofNat i) != fm.get? (.ofNat i) then allMatch := false
   expect "all 10 entries match" allMatch
   expect "missing key 99" (fm.get? ⟨99⟩ == none)
 
@@ -129,7 +129,7 @@ private def fp010_cnodeRadixSingle : IO Unit := do
 /-- FP-011: CNode radix — multiple slots all preserved -/
 private def fp011_cnodeRadixMulti : IO Unit := do
   let mkCap (n : Nat) : Capability :=
-    { target := .object ⟨n⟩
+    { target := .object (.ofNat n)
       rights := AccessRightSet.ofList [.read] }
   let cn : CNode :=
     CNode.ofList 4

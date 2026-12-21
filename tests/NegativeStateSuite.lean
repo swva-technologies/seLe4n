@@ -995,7 +995,7 @@ witness below computes it beside the live predicate, so the assertion is known t
 discriminate rather than merely to pass. -/
 private def retiredPairingAcceptingAnyMissingBackPointer (st : SystemState) : Bool :=
   st.objectIds.foldr (fun oid acc =>
-    match st.getTcb? ⟨oid.toNat⟩ with
+    match st.getTcb? (.ofNat (oid.toNat)) with
     | some tcb =>
         (match tcb.queuePPrev with
          | none => true
@@ -2284,7 +2284,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
   -- need says so: more than a write at the next free id asks.
   expectCond "heap" "a child id past the store's capacity needs the grown array"
     (SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification ⟨155⟩ <
-      SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification ⟨4 * roomy.objects.capacity⟩)
+      SeLe4n.Kernel.CarveRequest.heapBytes roomy .notification (.ofNat (4 * roomy.objects.capacity)))
 
 /-- A heap refusal's payload is the issuing untyped's own bytes left (seL4's
 `memoryLeft`) and does not read the kernel heap's free bytes: after one carve
@@ -2366,7 +2366,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
   let pad := SeLe4n.Model.maxObjects - 1 - presized.size
   let padded : SystemState := { base with
     objects := (List.range pad).foldl
-      (fun t i => t.insert ⟨0x1_0000 + i⟩ (.notification { state := .idle })) presized }
+      (fun t (i : Nat) => t.insert (.ofNat (0x1_0000 + i)) (.notification { state := .idle })) presized }
   expectCond "capacity" "the padded store is one short of capacity"
     (padded.objects.size == SeLe4n.Model.maxObjects - 1)
   -- WS-UC UC3: filling a boot-sized store to maxObjects - 1 never grew it.
@@ -2513,7 +2513,7 @@ def runWSH16LifecycleChecks : IO Unit := do
       |>.buildChecked)
   let carveAt (req : SeLe4n.Kernel.CarveRequest) (child dstSlot : Nat) (s : SystemState) :
       Option SystemState :=
-    match SeLe4n.Kernel.untypedRetypeObject (carveRefusalSlot 0) ⟨child⟩ (carveRefusalSlot dstSlot)
+    match SeLe4n.Kernel.untypedRetypeObject (carveRefusalSlot 0) (.ofNat (child)) (carveRefusalSlot dstSlot)
         req s with
     | .ok ((), s') => some s'
     | .error _ => none

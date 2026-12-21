@@ -281,7 +281,7 @@ private def sendMsgE : IpcMessage :=
 -- `.Inactive` default: a context returned to a thread is settled only while its
 -- holder is active (`settleReturnedContext`, seL4's `schedContext_resume`).
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff, threadState := .Ready }
 
 /-- The 4-thread / 4-core IPC workload: two client/server pairs, one per core
@@ -1344,7 +1344,7 @@ private def highLabel : SecurityLabel := { confidentiality := .high, integrity :
 /-- Call gate is `caller → endpoint`; DENY = HIGH caller (client A) → LOW endpoint. -/
 private def callDeniedCtx : LabelingContext :=
   { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == clientA then highLabel else lowLabel
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == clientA then highLabel else lowLabel
     endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
 /-- Everything public ⇒ every flow permitted (reflexive `securityFlowsTo`). -/
 private def allPublicCtx : LabelingContext :=
@@ -1353,7 +1353,7 @@ private def allPublicCtx : LabelingContext :=
 /-- Reply gate is `replier → target`; DENY = HIGH replier (server B) → LOW target. -/
 private def replyDeniedCtx : LabelingContext :=
   { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == serverB then highLabel else lowLabel
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == serverB then highLabel else lowLabel
     endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
 
 private def runFlowCheckedChecks : IO Unit := do
@@ -1522,7 +1522,7 @@ private def runLiveApiChecks : IO Unit := do
   | .ok (_, stRecv) =>
     let apiDeniedCtx : LabelingContext :=
       { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel
-        threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == apiCaller then highLabel else lowLabel
+        threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == apiCaller then highLabel else lowLabel
         endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel
         -- The separation the labelling has, declared, as the entry requires of a
         -- deployed context (`isInsecureDefaultContext`).

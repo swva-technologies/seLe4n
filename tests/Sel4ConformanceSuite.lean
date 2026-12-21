@@ -172,7 +172,7 @@ open SeLe4n.Kernel
 open SeLe4n.Kernel.Concurrency
 
 private def bTcb (tid : Nat) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨10⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := ⟨10⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := .Ready }
 
@@ -216,9 +216,9 @@ only at its own label (the two-way gate), so the lend is seL4's, unchecked
 (WS-SX SX22). -/
 private def bLendersAbove : LabelingContext :=
   { defaultLabelingContext with
-    objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+    objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
       if o = bNtfn ∨ o = bScObj then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩;
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n);
       if t = bWaiter then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
 
 /-- Waiter 2 blocks on the notification, then a signal wakes it. -/
@@ -310,18 +310,18 @@ private def bEp : SeLe4n.ObjId := ⟨90⟩
 
 private def bScAt (obj : Nat) (bound : Option SeLe4n.ThreadId) (head : Option SeLe4n.ReplyId) :
     SeLe4n.ObjId × KernelObject :=
-  let scId := SeLe4n.SchedContextId.ofObjId ⟨obj⟩
-  (⟨obj⟩, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
+  let scId := SeLe4n.SchedContextId.ofObjId (.ofNat obj)
+  ((.ofNat obj), .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
     boundThreadCode := SeLe4n.ThreadId.linkCode bound, scReply := head, isActive := true })
 
 private def bBinding (st : SystemState) (t : SeLe4n.ThreadId) : Option SeLe4n.SchedContextId :=
   (st.getTcb? t).bind (fun x => x.schedContextBinding.scId?)
 
 private def bBoundTo (st : SystemState) (obj : Nat) : Option SeLe4n.ThreadId :=
-  (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId ⟨obj⟩)).bind (·.boundThread)
+  (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId (.ofNat obj))).bind (·.boundThread)
 
 private def bHeadOf (st : SystemState) (obj : Nat) : Option SeLe4n.ReplyId :=
-  (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId ⟨obj⟩)).bind (·.scReply)
+  (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId (.ofNat obj))).bind (·.scReply)
 
 /-- Caller 7, holding context 65 of its own, called server 8 and lent it
 context 64 through reply 93.  The reply pops the head; seL4's `reply_pop`
@@ -453,9 +453,9 @@ private def bCheckBindLender : Bool :=
 cross-label fixture for the label-gate rows. -/
 private def bLabelObj : SeLe4n.ObjId := ⟨90⟩
 private def bCrossCtx : LabelingContext :=
-  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
     threadLabels := SeLe4n.Kernel.LabelMap.const <| SecurityLabel.kernelTrusted
-    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted }
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o = bLabelObj then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted }
 /-- Every thread public, every object secret: a lower sender on a higher
 endpoint, which the lattice alone permits. -/
 private def bUpCtx : LabelingContext :=

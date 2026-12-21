@@ -274,7 +274,7 @@ private def replyMsg2 : IpcMessage :=
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) (ipc : ThreadIpcState) : TCB :=
   (TCB.setIpcState
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff } ipc)
 
 private def replyLocal711 : SeLe4n.ReplyId := ⟨711⟩

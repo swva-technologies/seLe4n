@@ -60,7 +60,7 @@ private def rt004_overwrite : IO Unit := do
 /-- RT-005: Multiple distinct slots — insert 4 slots, verify all -/
 private def rt005_multipleSlots : IO Unit := do
   let mkCap (n : Nat) : Capability :=
-    { target := .object ⟨n⟩, rights := AccessRightSet.ofList [.read] }
+    { target := .object (.ofNat n), rights := AccessRightSet.ofList [.read] }
   let t := (CNodeRadix.empty 4)
     |>.insert (SeLe4n.Slot.ofNat 0) (mkCap 0)
     |>.insert (SeLe4n.Slot.ofNat 3) (mkCap 3)
@@ -85,7 +85,7 @@ private def rt006_parameterPreservation : IO Unit := do
 /-- RT-007: toList completeness and noDup -/
 private def rt007_toList : IO Unit := do
   let mkCap (n : Nat) : Capability :=
-    { target := .object ⟨n⟩, rights := AccessRightSet.ofList [.read] }
+    { target := .object (.ofNat n), rights := AccessRightSet.ofList [.read] }
   let t := (CNodeRadix.empty 3)
     |>.insert (SeLe4n.Slot.ofNat 1) (mkCap 10)
     |>.insert (SeLe4n.Slot.ofNat 4) (mkCap 40)
@@ -107,7 +107,7 @@ private def rt007_toList : IO Unit := do
 /-- RT-008: Fold — sum all capability target ObjIds -/
 private def rt008_fold : IO Unit := do
   let mkCap (n : Nat) : Capability :=
-    { target := .object ⟨n⟩, rights := AccessRightSet.ofList [.read] }
+    { target := .object (.ofNat n), rights := AccessRightSet.ofList [.read] }
   let t := (CNodeRadix.empty 3)
     |>.insert (SeLe4n.Slot.ofNat 0) (mkCap 10)
     |>.insert (SeLe4n.Slot.ofNat 2) (mkCap 20)

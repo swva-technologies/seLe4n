@@ -49,7 +49,7 @@ def probeThreadIds (threadCount : Nat) : List SeLe4n.ObjId :=
 /-- WS-F7/D2a-D2c: Probe base state now includes an endpoint, a notification
 object, and a CNode with per-thread capability slots for expanded coverage. -/
 def probeBaseState (threadCount : Nat) : SystemState :=
-  let threadEntries := (List.range threadCount).map fun n =>
+  let threadEntries := (List.range threadCount).map fun (n : Nat) =>
     let tid := n + 1
     (SeLe4n.ObjId.ofNat tid, KernelObject.tcb {
       tid := SeLe4n.ThreadId.ofNat tid, priority := SeLe4n.Priority.ofNat 0, domain := default,
@@ -57,7 +57,7 @@ def probeBaseState (threadCount : Nat) : SystemState :=
       })
   -- WS-F7/D2c: CNode with one slot per thread targeting the endpoint
   let cnodeSlots : List (SeLe4n.Slot × Capability) :=
-    (List.range threadCount).map fun n =>
+    (List.range threadCount).map fun (n : Nat) =>
       (SeLe4n.Slot.ofNat n, ({ target := .object probeEndpointId, rights := AccessRightSet.ofList [.read, .write] } : Capability))
   let cnodeObj : KernelObject := .cnode (CNode.ofList 8 cnodeSlots)
   let allEntries :=
@@ -67,7 +67,7 @@ def probeBaseState (threadCount : Nat) : SystemState :=
     (probeCNodeId, cnodeObj) ::
     threadEntries
   let runnableThreads : List SeLe4n.ThreadId :=
-    (List.range threadCount).map fun n => ⟨n + 1⟩
+    (List.range threadCount).map fun (n : Nat) => (.ofNat (n + 1))
   let base : SystemState := { (default : SystemState) with
     objects := SeLe4n.Model.ObjectStore.ofList allEntries
     objectIndexGhost := SeLe4n.Erased.mk (allEntries.map Prod.fst)

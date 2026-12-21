@@ -62,7 +62,7 @@ private def buildAbiState
     let ipcBufferVA : SeLe4n.VAddr := (SeLe4n.VAddr.ofNat (0x20_000))
     let ipcBufferPA : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (0x40_000))
     -- Encode each overflow u64 into bytes at the correct physical offset
-    let words : List (SeLe4n.PAddr × UInt64) := (List.range overflowRegs.size).map fun i =>
+    let words : List (SeLe4n.PAddr × UInt64) := (List.range overflowRegs.size).map fun (i : Nat) =>
       (SeLe4n.PAddr.ofNat (ipcBufferPA.toNat +
         (SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferOverflowBaseWord + i) * 8),
        overflowRegs[i]!)

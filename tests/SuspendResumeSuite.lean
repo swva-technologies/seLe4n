@@ -33,7 +33,7 @@ private def expect (label : String) (cond : Bool) : IO Unit := do
 /-- Helper: construct a test TCB with given state. -/
 private def mkTcb (tid : Nat) (state : ThreadState := .Ready)
     (prio : Nat := 10) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩,
     spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 0),
     threadState := state }
 
@@ -1420,7 +1420,7 @@ private def yieldToContext (bound : Nat) (yieldFrom : Nat := 0) (scId : Nat := 5
     SeLe4n.Kernel.SchedContext :=
   { scId := SeLe4n.SchedContextId.ofNat scId, budget := ⟨1000⟩, period := ⟨10000⟩,
     budgetRemaining := ⟨1000⟩,
-    consumed := 7, boundThreadCode := bound, yieldFromCode := yieldFrom }
+    consumed := 7, boundThreadCode := .ofNat bound, yieldFromCode := .ofNat yieldFrom }
 
 /-- A caller current on the boot core (thread `caller`, MCP `mcp`), the target
 thread 2 ready and queued there at priority `targetPrio` (state `targetState`),
@@ -1430,19 +1430,19 @@ private def yieldToState (caller : Nat) (mcp : Nat := 0xFF) (targetPrio : Nat :=
     (targetState : ThreadState := .Ready) (bound : Nat := 2) (linked : Bool := false)
     (callerYieldTo : Nat := 0) (scId : Nat := 50) : SystemState :=
   let callerTcb := { mkTcb caller .Running 10 with
-    maxControlledPriority := ⟨mcp⟩, yieldToCode := callerYieldTo }
+    maxControlledPriority := ⟨mcp⟩, yieldToCode := .ofNat callerYieldTo }
   let target := { mkTcb 2 targetState targetPrio with
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode
       (.bound (SeLe4n.SchedContextId.ofNat scId)) }
   let b0 := SeLe4n.Testing.BootstrapBuilder.empty.withObject ⟨2⟩ (.tcb target)
-  let b1 := b0.withObject ⟨caller⟩ (.tcb callerTcb)
+  let b1 := b0.withObject (.ofNat caller) (.tcb callerTcb)
   let b2 := if linked && caller != 1 then
-      b1.withObject ⟨1⟩ (.tcb { mkTcb 1 .Ready 10 with yieldToCode := scId })
+      b1.withObject ⟨1⟩ (.tcb { mkTcb 1 .Ready 10 with yieldToCode := .ofNat scId })
     else b1
-  let b3 := b2.withObject ⟨scId⟩
+  let b3 := b2.withObject (.ofNat scId)
     (.schedContext (yieldToContext bound (if linked then 1 else 0) scId))
   let queue : List SeLe4n.ThreadId := if targetState == .Ready then [⟨2⟩] else []
-  ((b3.withRunnable queue).withCurrent (some ⟨caller⟩)).build
+  ((b3.withRunnable queue).withCurrent (some (.ofNat caller))).build
 
 private def yieldToOn (st : SystemState) : Except KernelError SystemState :=
   SeLe4n.Kernel.SchedContextOps.schedContextYieldToOnCore (SeLe4n.SchedContextId.ofNat 50)

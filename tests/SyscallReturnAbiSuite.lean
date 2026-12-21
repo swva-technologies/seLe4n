@@ -1620,7 +1620,7 @@ private def cnodeMintWordLines : List String :=
   match SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMintArgs stub with
   | .error _ => ["cnodeMintWord refused"]
   | .ok a =>
-    (List.range 6).map fun i =>
+    (List.range 6).map fun (i : Nat) =>
       let v := i + 1
       let owner :=
         if a.destIndex.toNat == v then "destIndex"
@@ -1655,7 +1655,7 @@ private def errorPayloadLayoutLine (name : String) (fields : List String)
     | some (_, n) => n
     | none => if w != other.getD i 0 then "wasSource" else s!"const {w.toNat}"
   s!"errorPayload {name} length {len}" ++
-    String.join ((List.range len).map fun i => s!" mr{i} {owner i}")
+    String.join ((List.range len).map fun (i : Nat) => s!" mr{i} {owner i}")
 
 private def errorPayloadLayoutLines : List String :=
   [ errorPayloadLayoutLine "invalidCapability" ["capNumber"]
@@ -1727,14 +1727,14 @@ first hop (high → low), the policy authorizes it, and the second hop (the
 notification to its low waiter) is an ordinary flow — one record. -/
 private def declassLabeling : LabelingContext :=
   { trustedLabeling with
-      threadLabels := trustedLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩;
+      threadLabels := trustedLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n);
         if t = peerTid then declassHigh
         else if t = callerTid then declassLow
         else trustedLabeling.threadLabelOf t,
-      objectLabels := trustedLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+      objectLabels := trustedLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if o = ntfnId ∨ o = callerTid.toObjId then declassLow
         else trustedLabeling.objectLabelOf o,
-      endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+      endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if o = ntfnId then declassLow else trustedLabeling.endpointLabelOf o,
       declassMask := SeLe4n.Kernel.legacyMaskOf (fun s d =>
         decide (s = embedLegacyLabel declassHigh) && decide (d = embedLegacyLabel declassLow)) }
@@ -2081,7 +2081,7 @@ back, when `holds`, and the context serves no thread otherwise.  The context is
 private def withNotificationContext (st : SystemState) (holder : SeLe4n.ThreadId)
     (holds : Bool) : SystemState :=
   let sc : SchedContext := { SeLe4n.Kernel.SchedContext.empty ntfnScId with
-    boundThreadCode := if holds then holder.val else 0,
+    boundThreadCode := if holds then holder.word else 0,
     notificationCode := ntfnId.word, isActive := true }
   let st1 := { st with objects := st.objects.insert ntfnScId.toObjId (.schedContext sc) }
   let bindNtfn (n : Notification) : Notification :=
@@ -2091,7 +2091,7 @@ private def withNotificationContext (st : SystemState) (holder : SeLe4n.ThreadId
     | none => st1
   st2.updateTcb holder fun t => { t with
     boundNotificationCode := ntfnId.word,
-    scBindingScCode := if holds then ntfnScId.val else 0, scBindingOwnerCode := 0 }
+    scBindingScCode := if holds then ntfnScId.word else 0, scBindingOwnerCode := 0 }
 
 /-- `st` with `tid` holding context `s` of its own, the context naming it back. -/
 private def withOwnContext (st : SystemState) (tid : SeLe4n.ThreadId)

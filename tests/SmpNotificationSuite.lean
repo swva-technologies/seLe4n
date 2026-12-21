@@ -181,7 +181,7 @@ private def badge1 : SeLe4n.Badge := SeLe4n.Badge.ofNatMasked 3
 private def badge2 : SeLe4n.Badge := SeLe4n.Badge.ofNatMasked 5
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot vsRoot, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- The 4-core notification workload: an idle notification + an endpoint (for the
@@ -664,7 +664,7 @@ private def runCheckedDispatchChecks : IO Unit := do
       -- DENIED signaler→notification (high signaller → low notification): fail-closed.
       let sigDeniedCtx : LabelingContext :=
         { objectLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel
-          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == signallerT then highLabel else lowLabel
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == signallerT then highLabel else lowLabel
           endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
       let (stD1, resD1) :=
         notificationSignalBoundCrossCoreDispatchChecked sigDeniedCtx nId signallerT badge1 bootCoreId stBound
@@ -675,8 +675,8 @@ private def runCheckedDispatchChecks : IO Unit := do
       -- DENIED notification→receiver (review #3): signaler→notification permitted, but
       -- the badge must NOT reach a LOW bound receiver.  Notification HIGH, receiver LOW.
       let recvDeniedCtx : LabelingContext :=
-        { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩; if o == nId then highLabel else lowLabel
-          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := ⟨n⟩; if t == boundT then lowLabel else highLabel
+        { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n); if o == nId then highLabel else lowLabel
+          threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let t : SeLe4n.ThreadId := (.ofNat n); if t == boundT then lowLabel else highLabel
           endpointLabels := SeLe4n.Kernel.LabelMap.const <| lowLabel }
       let (stD2, resD2) :=
         notificationSignalBoundCrossCoreDispatchChecked recvDeniedCtx nId signallerT badge1 bootCoreId stBound

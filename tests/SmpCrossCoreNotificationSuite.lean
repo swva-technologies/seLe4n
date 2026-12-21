@@ -340,7 +340,7 @@ private def waiterRemoteTid : SeLe4n.ThreadId := ⟨503⟩
 private def badge : SeLe4n.Badge := SeLe4n.Badge.ofNatMasked 7
 
 private def mkTcb (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { tid := ⟨tid⟩, priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+  { tid := (.ofNat tid), priority := ⟨prio⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf cnRoot ⟨310⟩, ipcBuffer := SeLe4n.VAddr.ofNat 4096,
     cpuAffinity := aff }
 
 /-- Notification (idle, no waiters) + unbound signaller + unbound (local) waiter
@@ -806,10 +806,10 @@ private def highLabel : SeLe4n.Kernel.SecurityLabel :=
   { confidentiality := .high, integrity := .trusted }
 
 private def boundDeliveryLabeling : SeLe4n.Kernel.LabelingContext :=
-  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩;
+  { objectLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n);
       if oid = epId ∨ oid = boundTid.toObjId ∨ oid = nId then highLabel else lowLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := ⟨n⟩; if tid = boundTid then highLabel else lowLabel
-    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := ⟨n⟩; if oid = epId then highLabel else lowLabel }
+    threadLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let tid : SeLe4n.ThreadId := (.ofNat n); if tid = boundTid then highLabel else lowLabel
+    endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = epId then highLabel else lowLabel }
 
 /-- The low observer for `boundDeliveryLabeling`: it is cleared for the public
 domain and therefore for none of the three objects the bound delivery writes. -/

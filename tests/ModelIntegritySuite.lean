@@ -885,7 +885,7 @@ def replyCallerLinkage_holds_at_call_rendezvous_boundary : IO Unit := do
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let rid    : SeLe4n.ReplyId := ⟨707⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := ⟨n⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -926,7 +926,7 @@ def direct_reply_consumes_caller_link_single_use : IO Unit := do
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let rid    : SeLe4n.ReplyId := ⟨707⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := ⟨n⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -967,7 +967,7 @@ def call_without_reply_object_links_nothing_no_unanswerable_block : IO Unit := d
   let caller : SeLe4n.ThreadId := ⟨2⟩
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let mkReadyTcb (n : Nat) : TCB :=
-    { tid := ⟨n⟩, priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
+    { tid := (.ofNat n), priority := ⟨0⟩, domain := ⟨0⟩, spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨0⟩ ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0 }
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject epId (.endpoint {})
@@ -2212,20 +2212,20 @@ def capTarget_copyOver_writes_in_place_across_shapes : IO Unit := do
       let b ← targetAddr r
       expect s!"copyOver {k}→{j} keeps the spare's cell" (a == b)
       expect s!"copyOver {k}→{j} answers the source" (r == src)
-  let pairOf (c s : Nat) : CapTarget := .cnodeSlot ⟨c⟩ (SeLe4n.Slot.ofNat s)
+  let pairOf (c s : Nat) : CapTarget := .cnodeSlot (.ofNat c) (SeLe4n.Slot.ofNat s)
   let t ← (fun n => CapTarget.ofTagWord 0 (n % 1000 + 9)) <$> IO.monoNanosNow
   let src := pairOf (seed % 1000 + 40) 17
   let a ← targetAddr t
   let r := t.copyOver src
   expect "object → CNode slot copy keeps the spare's cell" (a == (← targetAddr r))
   expect "object → CNode slot copy names the source's CNode and slot"
-    (CapTarget.wordCnode r.word == ⟨seed % 1000 + 40⟩ && CapTarget.wordSlot r.word == SeLe4n.Slot.ofNat 17)
+    (CapTarget.wordCnode r.word == (.ofNat (seed % 1000 + 40)) && CapTarget.wordSlot r.word == SeLe4n.Slot.ofNat 17)
   let t2 := pairOf (seed % 1000 + 50) 3
   let src2 := CapTarget.ofTagWord 0 (seed % 1000 + 60)
   let a2 ← targetAddr t2
   let r2 := t2.copyOver src2
   expect "CNode slot → object copy keeps the spare's cell" (a2 == (← targetAddr r2))
-  expect "CNode slot → object copy names the source's object" (r2 == .object ⟨seed % 1000 + 60⟩)
+  expect "CNode slot → object copy names the source's object" (r2 == .object (.ofNat (seed % 1000 + 60)))
 
 end SeLe4n.Testing.ModelIntegritySuite
 

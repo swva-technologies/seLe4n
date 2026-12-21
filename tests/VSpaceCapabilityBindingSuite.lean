@@ -2371,7 +2371,7 @@ private def runAsidPoolAssignChecks : IO Unit := do
   let harness := SeLe4n.Kernel.harnessLabelingContext
   let poolObj := SeLe4n.Testing.BootstrapBuilder.builderAsidPoolId assignPoolSlot
   let split : SeLe4n.Kernel.LabelingContext :=
-    { harness with objectLabels := harness.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := ⟨n⟩;
+    { harness with objectLabels := harness.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if poolObj = o then SecurityLabel.kernelTrusted else harness.objectLabelOf o }
   assertBool "CONTROL: the table names the capability's pool object at its slot"
     (st.asidPools.poolAt? assignPoolSlot == some poolObj)
@@ -2925,12 +2925,12 @@ private def decodeBindSchedContext (scSlot : Nat) : SyscallDecodeResult :=
 /-- The scheduling-context code of the thread at `oid` (its id plus one, `0`
 when unbound). -/
 private def scCodeOf (st : SystemState) (oid : Nat) : Option Nat :=
-  (st.getTcb? ⟨oid⟩).map (·.scBindingScCode)
+  (st.getTcb? (.ofNat oid)).map (·.scBindingScCode.toNat)
 
 /-- The thread at `oid` in the scheduler state `ts`, the state its IPC block
 leaves it in. -/
 private def stageThreadState (st : SystemState) (oid : Nat) (ts : ThreadState) : SystemState :=
-  st.updateTcb ⟨oid⟩ fun t => { t with threadState := ts }
+  st.updateTcb (.ofNat oid) fun t => { t with threadState := ts }
 
 /-- A kernel step's state, its result dropped. -/
 private def kernelState {α : Type} (r : Except KernelError (α × SystemState)) :
@@ -3173,7 +3173,7 @@ private def runThreadFinaliseChecks : IO Unit := do
         let queueOf (s : SystemState) := (s.getEndpoint? epId).map fun ep =>
           if isRecv then ep.receiveQ else ep.sendQ
         let blockedAt (s : SystemState) (oid : Nat) :=
-          (s.getTcb? ⟨oid⟩).map (·.ipcState) == some blocked
+          (s.getTcb? (.ofNat oid)).map (·.ipcState) == some blocked
         assertBool s!"setup: the three carved threads wait {name} on the carved endpoint in carve order"
           (queueOf st == some { head := some ⟨960⟩, tail := some ⟨962⟩ } &&
             blockedAt st 960 && blockedAt st 961 && blockedAt st 962)
@@ -3250,7 +3250,7 @@ private def runThreadFinaliseChecks : IO Unit := do
 
 /-- The reply at `oid`, if one is stored there. -/
 private def replyAt (st : SystemState) (oid : Nat) : Option SeLe4n.Kernel.Reply :=
-  st.getReply? ⟨oid⟩
+  st.getReply? (.ofNat oid)
 
 /-- Stage the carved thread at `960` as a caller blocked, after a call on the
 endpoint at `ep`, on the carved reply at `rid`, whose server is `server?`: no
@@ -3259,10 +3259,10 @@ a later row), so the call's two writes are the kernel's own — the caller's
 `.blockedOnReply` state, then `linkCallerReply`'s two links. -/
 private def stageCallerOn (st : SystemState) (caller ep rid : Nat)
     (server? : Option SeLe4n.ThreadId) : Option SystemState :=
-  let st1 := st.updateTcb ⟨caller⟩ fun t =>
+  let st1 := st.updateTcb (.ofNat caller) fun t =>
     { (t.setIpcState (.blockedOnReply (SeLe4n.ObjId.ofNat ep) server?)) with
         threadState := .BlockedCall }
-  match SystemState.linkCallerReply ⟨caller⟩ ⟨rid⟩ st1 with
+  match SystemState.linkCallerReply (.ofNat caller) (.ofNat rid) st1 with
   | .ok ((), st2) => some st2
   | .error _ => none
 
@@ -3278,24 +3278,24 @@ private def stageWaitersOn (st : SystemState) (sv : SeLe4n.ThreadId) :
   | [] => some st
   | (c, r) :: rest =>
     match stageCallerOn st c 0 r (some sv) with
-    | some st1 => stageWaitersOn (SystemState.linkReplyWaiter st1 ⟨c⟩ sv) sv rest
+    | some st1 => stageWaitersOn (SystemState.linkReplyWaiter st1 (.ofNat c) sv) sv rest
     | none => none
 
 /-- The caller at `oid` ended as `reply_remove` ends it: `.Inactive`, holding
 no reply, and on no server's queue. -/
 private def waiterEnded (st : SystemState) (oid : Nat) : Bool :=
-  (st.getTcb? ⟨oid⟩).map (fun t => t.threadState == .Inactive && t.replyObjectCode == 0 &&
+  (st.getTcb? (.ofNat oid)).map (fun t => t.threadState == .Inactive && t.replyObjectCode == 0 &&
     t.ipcStateCode == 0 && t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true
 
 /-- The caller at `oid` orphaned as seL4 MCS leaves a caller whose server is
 finalised: still blocked on its reply `rid` (`replyTCB` intact), recording no
 server, and on no server's queue. -/
 private def waiterOrphaned (st : SystemState) (oid rid : Nat) : Bool :=
-  (st.getTcb? ⟨oid⟩).map (fun t => (match t.ipcState with
+  (st.getTcb? (.ofNat oid)).map (fun t => (match t.ipcState with
       | .blockedOnReply _ none => true
-      | _ => false) && t.replyObjectCode == rid &&
+      | _ => false) && t.replyObjectCode.toNat == rid &&
     t.replyWaiterNextCode == 0 && t.replyWaiterPrevCode == 0) == some true &&
-  (replyAt st rid).map (·.callerCode) == some oid
+  (replyAt st rid).map (·.callerCode.toNat) == some oid
 
 /-- The caller at `960` staged on the reply at `961`, after a call on no
 endpoint the scenario carves. -/
