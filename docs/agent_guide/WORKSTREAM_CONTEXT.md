@@ -2663,7 +2663,9 @@ code may assume:
   and epochs are proof-only ghosts, a mapping's epoch is its leaf entry's
   second word, and physical addresses are capped at 48 bits (the descriptor's
   output-address field).  Rights, addresses, epochs and table slots are
-  machine words.  A scheduling context names its
+  machine words, and so are a capability's free index, the carve's fit and
+  placement, and ASIDs (16-bit, checked below `2^16` before conversion;
+  `v0.37.173`).  A scheduling context names its
   one bound thread (`SchedContext.boundThread`); there is no per-context thread
   index.
 - **Kernel entry is serialised by one global ticket lock** (SM5.I, v0.32.142,
