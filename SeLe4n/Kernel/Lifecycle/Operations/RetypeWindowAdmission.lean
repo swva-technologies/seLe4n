@@ -581,6 +581,7 @@ theorem storeInsertGrowHeapBytes_le_window
   | false =>
     have h := SeLe4n.Model.ObjectStore.capacity_le_of_fits_eq_false hF
     unfold SeLe4n.Model.ObjectStore.grownCapacity
+    rw [SeLe4n.Model.ObjectStore.slotIndex_eq]
     simp only [SeLe4n.Model.ObjectStore.capacity, SeLe4n.Model.ObjectStore.size] at h hS hC
     unfold SeLe4n.ObjId.toNat at hB
     simp only [Bool.false_eq_true, if_false]

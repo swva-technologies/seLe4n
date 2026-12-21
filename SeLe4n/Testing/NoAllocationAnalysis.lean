@@ -127,7 +127,8 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `Bool.toUInt64
   | `UInt8.ofNat | `UInt8.ofNatLT | `UInt16.ofNat | `UInt32.ofNat | `UInt64.ofNat
   | `UInt64.ofNatLT | `USize.ofNat | `UInt8.toUInt64 | `UInt32.toUInt64
-  | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt64.toUSize | `UInt8.toNat | `UInt32.toNat
+  | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt64.toUSize | `USize.toUInt64 | `UInt8.toNat
+  | `UInt32.toNat
   -- reads
   | `Array.getInternal | `Array.getInternalBorrowed | `Array.uget | `Array.size
   | `Array.usize | `Array.isEmpty._redArg

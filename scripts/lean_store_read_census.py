@@ -189,6 +189,16 @@ _TABLE_OPS = {
     # the predicate it states.  Proof-only, so they yield no object.
     "hHigh": "other",
     "HighNone": "other",
+    # The compiled forms that index the slots by the id's machine word, the
+    # out-of-line slot number they fall back to, and the slot-number forms
+    # their proofs go through.
+    "getImpl": "read",
+    "mapValueAtSlot": "write",
+    "insertNoResizeSlot": "write",
+    "eraseSlot": "write",
+    "fitsImpl": "other",
+    "belowCapacity": "other",
+    "slotIndex": "other",
 }
 
 

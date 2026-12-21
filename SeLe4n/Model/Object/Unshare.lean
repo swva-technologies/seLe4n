@@ -107,14 +107,14 @@ page table's slot
 cell, are rebuilt the same way. -/
 def KernelObject.unshareImpl : KernelObject → KernelObject
   | .tcb t => .tcb { t with
-      tid := opaqueId t.tid
+      tid := ⟨opaqueWord t.tid.word⟩
       spaceCells := t.spaceCells.map unshareSpaceCell
       spaceLinks := t.spaceLinks.map opaqueId
       registerContext := { t.registerContext with x0 := opaqueWord t.registerContext.x0 }
       fpContext := { t.fpContext with v0Lo := opaqueWord t.fpContext.v0Lo }
       spaceSpare := Quot.lift (fun a => Squash.mk (a.map unshareSpareCell))
         (fun _ _ _ => Subsingleton.elim _ _) t.spaceSpare }
-  | .endpoint e => .endpoint { e with sendHeadCode := opaqueId e.sendHeadCode }
+  | .endpoint e => .endpoint { e with sendHeadCode := opaqueWord e.sendHeadCode }
   | .notification n => .notification { n with state := opaqueId n.state }
   | .cnode c => .cnode { c with
       cells := c.cells.map unshareSlotCell
@@ -133,8 +133,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       asid := opaqueId v.asid
       topEntries := v.topEntries.unshare }
   | .untyped u => .untyped { u with regionBase := SeLe4n.PAddr.ofWord (opaqueWord u.regionBase.word) }
-  | .schedContext sc => .schedContext { sc with scId := opaqueId sc.scId }
-  | .reply r => .reply { r with replyId := opaqueId r.replyId }
+  | .schedContext sc => .schedContext { sc with scId := ⟨opaqueWord sc.scId.word⟩ }
+  | .reply r => .reply { r with replyId := ⟨opaqueWord r.replyId.word⟩ }
   | .frame f => .frame { f with base := SeLe4n.PAddr.ofWord (opaqueWord f.base.word) }
   | .pageTable p => .pageTable { p with
       base := SeLe4n.PAddr.ofWord (opaqueWord p.base.word)
@@ -163,7 +163,7 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       SeLe4n.PAddr.ofWord_word, TableEntries.unshare, PageTableObject.with_slotCell]
   case tcb t =>
     have hS : unshareSpaceCell = id := funext unshareSpaceCell_eq
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, hS, hIdN, Vector.map_id, opaqueId,
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, hS, hIdN, Vector.map_id,
       KernelObject.tcb.injEq]
     exact (TCB.with_spaceSpare t _).symm
   case asidPool p =>
