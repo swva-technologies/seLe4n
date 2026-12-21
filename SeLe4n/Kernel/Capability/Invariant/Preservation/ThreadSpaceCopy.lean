@@ -188,7 +188,11 @@ theorem threadSlotFilled_preserves_capabilityInvariantBundle
     by_cases h : k = tid.toObjId
     · rw [h, hAt, hPre]; rfl
     · rw [hNe _ (Ne.symm h)]
-  have hLinks1 : cdtLinksAgree st1 := cdtLinksAgree_of_eq hLinks hCdt1 hL1
+  have hLinks1 : cdtLinksAgree st1 := cdtLinksAgree_of_eq hLinks hCdt1 hL1 fun r => by
+    unfold SystemState.slotInObject
+    by_cases h : r.cnode = tid.toObjId
+    · rw [h, hAt, hPre]; simp [KernelObject.hasSlot]
+    · rw [hNe _ (Ne.symm h)]
   have hAcyc1 : st1.cdt.edgeWellFounded := by
     unfold cdtAcyclicity at hAcyc; rw [hCdt1]; exact hAcyc
   have hShape1 : SystemState.CapTreeShape

@@ -669,46 +669,6 @@ theorem startInitialThreads_bootSlotsListed (rs : List SlotRef) (L : List SeLe4n
       (startInitialThreadOnCore_slotCapAt_ne_none i.state tid i.hAllTables.objects.1 r hr))
     L ist ist' h hL
 
-/-- **WS-BP BP7.11**: the started stage leaves a state of linked boot shape:
-the starts keep the boot shape, and the linking takes it to the linked one
-(`linkBootCapabilities_bootLinkedShape`). -/
-theorem bootFromPlatformCheckedStartedFor_bootLinkedShape
-    (cores : List SeLe4n.Kernel.Concurrency.CoreId)
-    (config : PlatformConfig) (ist : IntermediateState)
-    (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
-    bootLinkedShape ist := by
-  obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
-  have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
-  have hSole := startInitialThreads_untypedsSole _ _ _ hStart
-    ⟨bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase,
-      bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedsUncarved cores config base hBase⟩
-  obtain ⟨hListed0, hLive0, hUnique0, hUncarved0, hNamedU0⟩ := installIrqNodes_linkInputs hFresh _
-    (startInitialThreads_bootSlotsListed _ _ _ _ hStart
-      (bootFromPlatformCheckedWithIdleThreadsFor_bootSlotsListed cores config base hBase))
-    (startInitialThreads_capabilitiesLive _ _ _ hStart
-      (bootFromPlatformCheckedWithIdleThreadsFor_ok_capabilitiesLive cores config base hBase))
-    hSole.1 hSole.2
-    (startInitialThreads_untypedNamed _ _ _ hStart
-      (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedNamed cores config base hBase))
-  obtain ⟨hListed, hLive, hUnique, hUncarved, hNamedU⟩ :=
-    installRootServer_linkInputs config _ hListed0 hLive0 hUnique0 hUncarved0 hNamedU0
-  exact linkBootCapabilities_bootLinkedShape config _
-    (installRootServer_bootStartShape config _
-      (installIrqNodes_bootStartShape hFresh (startInitialThreads_induct bootStartShape
-        (fun ist tid hs hP => startInitialThread_preserves_bootStartShape ist tid hs hP)
-        _ _ _ hStart
-        (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase))))
-    hListed hLive hUnique hUncarved hNamedU
-    (installRootServer_capTargetKindBacked config _
-      (installIrqNodes_capTargetKindBacked hFresh (startInitialThreads_capTargetKindBacked _ _ _ hStart
-        (bootFromPlatformCheckedWithIdleThreadsFor_ok_capTargetKindBacked cores config base hBase))))
-    (installRootServer_cnodeCapGeometry config _
-      (installIrqNodes_cnodeCapGeometry hFresh
-        (startInitialThreads_capabilitiesLive _ _ _ hStart
-          (bootFromPlatformCheckedWithIdleThreadsFor_ok_capabilitiesLive cores config base hBase))
-        (startInitialThreads_cnodeCapGeometry _ _ _ hStart
-          (bootFromPlatformCheckedWithIdleThreadsFor_ok_cnodeCapGeometry cores config base hBase))))
-
 /-- **The started boot keeps the object index within `maxObjects`**: the starts
 and the linking keep the index, and the node install adds one entry per line,
 at most `InterruptLineSet.capacity`, which the idle boot left room for
@@ -1139,6 +1099,49 @@ theorem bootFromPlatformCheckedStartedFor_objectIndexBounded
     omega
   · rw [hv] at hRoot
     simpa using hRoot
+
+/-- **WS-BP BP7.11**: the started stage leaves a state of linked boot shape:
+the starts keep the boot shape, and the linking takes it to the linked one
+(`linkBootCapabilities_bootLinkedShape`). -/
+theorem bootFromPlatformCheckedStartedFor_bootLinkedShape
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId)
+    (config : PlatformConfig) (ist : IntermediateState)
+    (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    bootLinkedShape ist := by
+  have hZ := SystemState.nullFree_of_indexed ist.hLifecycleConsistent
+    (bootFromPlatformCheckedStartedFor_objectIndexBounded cores config ist h)
+  obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
+  have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
+  have hSole := startInitialThreads_untypedsSole _ _ _ hStart
+    ⟨bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedCapUnique cores config base hBase,
+      bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedsUncarved cores config base hBase⟩
+  obtain ⟨hListed0, hLive0, hUnique0, hUncarved0, hNamedU0⟩ := installIrqNodes_linkInputs hFresh _
+    (startInitialThreads_bootSlotsListed _ _ _ _ hStart
+      (bootFromPlatformCheckedWithIdleThreadsFor_bootSlotsListed cores config base hBase))
+    (startInitialThreads_capabilitiesLive _ _ _ hStart
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_capabilitiesLive cores config base hBase))
+    hSole.1 hSole.2
+    (startInitialThreads_untypedNamed _ _ _ hStart
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_untypedNamed cores config base hBase))
+  obtain ⟨hListed, hLive, hUnique, hUncarved, hNamedU⟩ :=
+    installRootServer_linkInputs config _ hListed0 hLive0 hUnique0 hUncarved0 hNamedU0
+  exact linkBootCapabilities_bootLinkedShape config _
+    (installRootServer_bootStartShape config _
+      (installIrqNodes_bootStartShape hFresh (startInitialThreads_induct bootStartShape
+        (fun ist tid hs hP => startInitialThread_preserves_bootStartShape ist tid hs hP)
+        _ _ _ hStart
+        (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase))))
+    hListed hLive hUnique hUncarved hNamedU
+    (installRootServer_capTargetKindBacked config _
+      (installIrqNodes_capTargetKindBacked hFresh (startInitialThreads_capTargetKindBacked _ _ _ hStart
+        (bootFromPlatformCheckedWithIdleThreadsFor_ok_capTargetKindBacked cores config base hBase))))
+    (installRootServer_cnodeCapGeometry config _
+      (installIrqNodes_cnodeCapGeometry hFresh
+        (startInitialThreads_capabilitiesLive _ _ _ hStart
+          (bootFromPlatformCheckedWithIdleThreadsFor_ok_capabilitiesLive cores config base hBase))
+        (startInitialThreads_cnodeCapGeometry _ _ _ hStart
+          (bootFromPlatformCheckedWithIdleThreadsFor_ok_cnodeCapGeometry cores config base hBase))))
+    hZ
 
 /-- **WS-SX SX53.1 (D87): every boot untyped draws from a pool** — where ranges
 are configured, each boot untyped's id lies in the range of one of the started

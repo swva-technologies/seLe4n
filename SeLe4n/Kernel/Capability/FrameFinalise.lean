@@ -2489,8 +2489,8 @@ child has left the tree. -/
       let fc := st.slotLinkNodeWord src srcSlot .firstChild
       if fc = 0 then done st
       else
-        let cc := SeLe4n.ObjId.ofNat (fc - 1)
-        let cs := SeLe4n.Slot.ofNat (st.slotLinkSlotWord src srcSlot .firstChild - 1)
+        let cc := (⟨fc⟩ : SeLe4n.ObjId)
+        let cs := (⟨st.slotLinkSlotWord src srcSlot .firstChild⟩ : SeLe4n.Slot)
         if cspaceDeleteAdmitted ⟨cc, cs⟩ st then
           let st1 := cspaceDeletePerformAt cc cs st
           if deletePreemptAfter (units + 1) st1 then deletePreemptionExit done stopped revoking src srcSlot zc zs st1
@@ -2554,8 +2554,8 @@ child has left the tree. -/
       else deleteLoopK done stopped illegal ec src srcSlot revoking zc zs (units + 1) 3 0 0 cnode slot 0 st1
     else if revoking then
       let fc := st.slotLinkNodeWord src srcSlot .firstChild
-      if fc ≠ 0 ∧ SeLe4n.ObjId.ofNat (fc - 1) = zc ∧
-          SeLe4n.Slot.ofNat (st.slotLinkSlotWord src srcSlot .firstChild - 1) = zs then illegal st
+      if fc ≠ 0 ∧ (⟨fc⟩ : SeLe4n.ObjId) = zc ∧
+          (⟨st.slotLinkSlotWord src srcSlot .firstChild⟩ : SeLe4n.Slot) = zs then illegal st
       else if deletePreemptAfter (units + 1) st then deletePreemptionExit done stopped revoking src srcSlot zc zs st
       else deleteLoopK done stopped illegal ec src srcSlot revoking zc zs (units + 1) 3 0 0 cnode slot 0 st
     else done st

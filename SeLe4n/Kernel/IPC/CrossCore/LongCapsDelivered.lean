@@ -61,7 +61,7 @@ theorem KeepsWordReads.mapValueAt {B s : SystemState} (h : KeepsWordReads B s) (
   · rfl
 
 theorem KeepsWordReads.setSlotLinkWords {B s : SystemState} (h : KeepsWordReads B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     KeepsWordReads B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]

@@ -105,14 +105,26 @@ theorem cdtCompleteness.slotInObject {st : SystemState} (h : cdtCompleteness st)
 
 /-- **WS-ZA ZA5.3: the slot links encode the derivation tree** (`LinksAgree`):
 each slot's parent, first-child, next and previous links are what the tree says
-they are, so the tree's executable reads can walk the links instead. -/
+they are, so the tree's executable reads can walk the links instead.  The links
+store the target's id word itself, 0 meaning no link, so no slot a link can
+name sits at id 0 (`SystemState.nullFree`, seL4's null pointer). -/
 def cdtLinksAgree (st : SystemState) : Prop :=
-  LinksAgree st.slotLinkAt st.cdt
+  LinksAgree st.slotLinkAt st.cdt ∧ st.nullFree
 
-/-- A step that keeps the tree and every slot's links keeps the agreement. -/
+/-- The links agree with the tree. -/
+theorem cdtLinksAgree.agree {st : SystemState} (h : cdtLinksAgree st) :
+    LinksAgree st.slotLinkAt st.cdt := h.1
+
+/-- No slot a link can name sits at id 0. -/
+theorem cdtLinksAgree.nullFree {st : SystemState} (h : cdtLinksAgree st) : st.nullFree := h.2
+
+/-- A step that keeps the tree, every slot's links and which slots exist keeps
+the agreement. -/
 theorem cdtLinksAgree_of_eq {st st' : SystemState} (h : cdtLinksAgree st)
-    (hCdt : st'.cdt = st.cdt) (hL : st'.slotLinkAt = st.slotLinkAt) : cdtLinksAgree st' := by
-  unfold cdtLinksAgree at h ⊢; rw [hCdt, hL]; exact h
+    (hCdt : st'.cdt = st.cdt) (hL : st'.slotLinkAt = st.slotLinkAt)
+    (hS : ∀ r, st'.slotInObject r ↔ st.slotInObject r) : cdtLinksAgree st' := by
+  refine ⟨?_, SystemState.nullFree_of_slotInObject_iff h.2 hS⟩
+  rw [hCdt, hL]; exact h.1
 
 /-- A slot the tree names lies in an object that exists. -/
 theorem cdtCompleteness.present {st : SystemState} (h : cdtCompleteness st)
@@ -734,7 +746,7 @@ parent, first-child, `prev` and `next` links reach it
 (`SystemState.capIsFinal_iff_of_shape`). -/
 theorem capIsFinal_iff_capFinalSpec {st : SystemState} (h : capabilityInvariantBundle st)
     (r : SlotRef) : st.capIsFinal r.cnode r.slot = true ↔ st.capFinalSpec r :=
-  SystemState.capIsFinal_iff_of_shape h.linksAgree h.treeShape h.cdtCompleteness.slotCapAt
+  SystemState.capIsFinal_iff_of_shape h.linksAgree.1 h.treeShape h.cdtCompleteness.slotCapAt
     h.cdtAcyclicity r
 
 /-! ## AN4-F.4 (CAP-M04) — `RetypeTarget` precondition subtype

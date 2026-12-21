@@ -471,7 +471,7 @@ structure FrozenCNode where
   /-- WS-ZA ZA5.3 part 4 (PR #956 review): the slots' derivation links, the
       live CNode's `links` words forwarded verbatim by `freezeCNode`, so the
       frozen state keeps the tree's executable reading beside `cdt`. -/
-  links      : Array Nat := #[]
+  links      : WordArray := default
   deriving Repr
 
 /-- Q5-B: Frozen VSpaceRoot — the runtime root's fields forwarded.  WS-SX

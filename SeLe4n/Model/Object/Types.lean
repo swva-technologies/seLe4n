@@ -17,6 +17,7 @@ import SeLe4n.Kernel.SchedContext.Types
 import SeLe4n.Model.GhostMap
 import SeLe4n.Model.Erased
 import SeLe4n.Model.Object.SlotOccupancy
+import SeLe4n.Model.WordArray
 import SeLe4n.Kernel.InformationFlow.Taint
 
 namespace SeLe4n.Model
@@ -2113,8 +2114,10 @@ structure TCB where
   /-- The derivation links of the four slots, `slotLinkWords` words per slot in
       the layout of a CNode's `links` (parent, first child, next and previous
       sibling, each an object word and a slot word, a word of 0 meaning no
-      link). -/
-  spaceLinks : Vector Nat (slotLinkWords * 4) := Vector.replicate _ 0
+      link), unboxed (`WordArray`).  The default is made at its full size by
+      the carve's zero fill (`WordArray.zerosW`). -/
+  spaceLinks : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)} :=
+    ⟨WordArray.zerosW 256 256, WordArray.zerosW_spaceLinks_size⟩
   ipcBuffer : SeLe4n.VAddr
   /-- WS-ZA ZA4.7: the object word of the thread's IPC state, read with
       `ipcStateCode` through `TCB.ipcState` and written with it through
@@ -5009,16 +5012,18 @@ structure CNode where
   radixWidth : Nat          -- width of slot index in bits (2^radixWidth slots)
   cells      : Array (Option Capability)
   cells_size : cells.size = 2 ^ radixWidth
-  /-- A slot number is a 64-bit word, so no CNode is wider than `2 ^ 64` slots
-  (seL4's radix is below the word width too): every cell is some slot's. -/
-  radixWidth_le : radixWidth ≤ 64
+  /-- No CNode is wider than `2 ^ 57` slots (seL4 bounds the radix below the
+  word width too): every cell is some slot word's, and a CNode's link bytes
+  (64 per slot) are counted by a word. -/
+  radixWidth_le : radixWidth ≤ 57
   /-- WS-ZA ZA5.3 part 4: each slot's derivation links (seL4's mapping-database
   words in `cte_t`), `slotLinkWords` words per slot: parent, first child, next
   and previous sibling, each a CNode word and a slot word, a word of 0 meaning
-  no link and any other word `n` the object or slot `n - 1`.  Words, not
-  records, so a link is written in place and no entry is shared. -/
-  links      : Array Nat
-  links_size : links.size = slotLinkWords * 2 ^ radixWidth
+  no link and any other the object's id (seL4's null pointer; no object sits at
+  id 0), with the slot word beside it.  Unboxed words (`WordArray`), so a link
+  is written in place and nothing is allocated. -/
+  links      : WordArray
+  links_size : links.bytes.size = 8 * (slotLinkWords * 2 ^ radixWidth)
   /-- WS-ZA ZA5.4 part 26: **the occupied slots, linked through the slots**:
   two words per slot, its next and its previous occupied slot (`0` for none,
   `j + 1` for slot `j`), written in place when a slot is filled or emptied, so
@@ -5039,7 +5044,7 @@ structure CNode where
 /-- Every slot below a CNode's width is a slot word. -/
 theorem CNode.lt_word_of_lt_slots (cn : CNode) {i : Nat} (h : i < 2 ^ cn.radixWidth) :
     i < 2 ^ 64 :=
-  Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) cn.radixWidth_le)
+  Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by have := cn.radixWidth_le; omega))
 
 /-- Every cell index of a CNode is a slot word. -/
 theorem CNode.lt_word_of_lt_cells (cn : CNode) {i : Nat} (h : i < cn.cells.size) :
@@ -5067,13 +5072,13 @@ def spareCellsFor (rw : Nat) : Array (Option Capability) :=
 slot at or past it holds nothing. -/
 def CNode.ofSlots (radix : Nat)
     (xs : List (SeLe4n.Slot × Capability)) : CNode :=
-  let radixWidth := min radix 64
+  let radixWidth := min radix 57
   { radixWidth := radixWidth
     cells := slotArrayOf radixWidth xs
     cells_size := slotArrayOf_size _ _
     radixWidth_le := Nat.min_le_right _ _
-    links := Array.replicate (slotLinkWords * 2 ^ radixWidth) 0
-    links_size := Array.size_replicate
+    links := WordArray.zeros (slotLinkWords * 2 ^ radixWidth)
+    links_size := WordArray.bytes_size_zeros _
     occ := SlotOccupancy.buildWords (slotArrayOf radixWidth xs) (slotArrayOf radixWidth xs).size
       (Array.replicate (2 * 2 ^ radixWidth) 0) 0
     occ_size := by rw [SlotOccupancy.size_buildWords, Array.size_replicate]
@@ -5085,20 +5090,14 @@ def CNode.ofSlots (radix : Nat)
 /-- The built CNode's radix: the one asked for, no wider than a slot word
 reaches. -/
 @[simp] theorem CNode.ofSlots_radixWidth (rw : Nat) (xs : List (SeLe4n.Slot × Capability)) :
-    (CNode.ofSlots rw xs).radixWidth = min rw 64 := rfl
+    (CNode.ofSlots rw xs).radixWidth = min rw 57 := rfl
 
 /-- The built CNode's slot map: what `xs` gives each slot below `2 ^ rw`, and
 nothing past. -/
 theorem CNode.slots_ofSlots (rw : Nat) (xs : List (SeLe4n.Slot × Capability)) (s : SeLe4n.Slot) :
     (CNode.ofSlots rw xs).slots.get? s =
-      if s.toNat < 2 ^ rw then slotListGet xs s else none := by
-  rw [show (CNode.ofSlots rw xs).slots.get? s = _ from slotArrayGet_slotArrayOf (min rw 64) xs s]
-  have hs : s.toNat < 2 ^ 64 := s.val_lt
-  by_cases h : rw ≤ 64
-  · rw [Nat.min_eq_left h]
-  · rw [Nat.min_eq_right (by omega)]
-    have : s.toNat < 2 ^ rw := Nat.lt_of_lt_of_le hs (Nat.pow_le_pow_right (by decide) (by omega))
-    simp [hs, this]
+      if s.toNat < 2 ^ min rw 57 then slotListGet xs s else none :=
+  slotArrayGet_slotArrayOf (min rw 57) xs s
 
 /-- Maximum CSpace address width (matching ARM64 word size). -/
 def maxCSpaceDepth : Nat := 64

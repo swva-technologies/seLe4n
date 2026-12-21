@@ -55,7 +55,7 @@ theorem storeObject_absent_preserves_capabilityBundleOffLinks
     (hLinks : ∀ s f, o.linkAt s f = none)
     (hUnnamed : ∀ (oid : SeLe4n.ObjId) (o' : KernelObject) (slot : SeLe4n.Slot) (cap : Capability),
       st.objects[oid]? = some o' → o'.slotCap slot = some cap → cap.target ≠ .object k)
-    (hCaps : ∀ s, o.slotCap s = none) :
+    (hCaps : ∀ s, o.slotCap s = none) (hK0 : k.word ≠ 0) :
     capabilityBundleOffLinks st' ∧ cdtLinksAgree st' := by
   obtain ⟨_, hComp, hAcyc, hDep, hObjInv, hRCPV⟩ := h
   have hCdt := storeObject_cdt_eq st st' k o hStore
@@ -69,7 +69,10 @@ theorem storeObject_absent_preserves_capabilityBundleOffLinks
     · rw [hNe _ e]
   refine ⟨⟨cspaceLookupSound_holds st', ?_, cdtAcyclicity_of_cdt_eq st st' hAcyc hCdt, ?_,
     storeObject_preserves_objects_invExt st st' k o hObjInv hStore, ?_⟩,
-    cdtLinksAgree_of_eq hLinksAgree hCdt hLinkAt⟩
+    ⟨by rw [hCdt, hLinkAt]; exact hLinksAgree.1, fun r ⟨o', ho, hs⟩ => by
+      by_cases e : r.cnode = k
+      · rw [e]; exact hK0
+      · rw [hNe _ e] at ho; exact hLinksAgree.2 r ⟨o', ho, hs⟩⟩⟩
   · intro ref hM
     rw [hCdt] at hM
     obtain ⟨o0, hO, hL⟩ := hComp ref hM
@@ -230,7 +233,7 @@ theorem untypedStage_authority_noUntypedBelow
       rw [SystemState.getUntyped?_eq_bind, hUt]; rfl
     exact hInv.treeShape.notFullLeaf authority cap _ ut id hSrc hT hUtSt hNotFull r hr hru
   · have hNil : st.cdt.childrenOf authority = [] := by
-      rw [hasCdtChildren_eq_tree hInv.2.2.2.2.2.2.1] at hC; simpa using hC
+      rw [hasCdtChildren_eq_tree hInv.2.2.2.2.2.2.1.1] at hC; simpa using hC
     exact CapDerivationTree.CdtChildReachable.not_of_childless hNil hr
 
 /-- **The carve's untyped stage (`UntypedStage`) preserves the capability bundle** when the object it
@@ -274,6 +277,7 @@ theorem untypedStage_preserves_capabilityInvariantBundle
     exact capabilityInvariantBundle_objectCapsBacked hInv oid o' slot c childId hO hL hT hChild
   obtain ⟨hBCh, hLCh⟩ := storeObject_absent_preserves_capabilityBundleOffLinks hBUt hLUt hChildUt
     hStCh hLinks hUnnamed hCaps
+    (untypedStage_childId_ne_zero authority untypedId childId newObj allocSize st st' hStep)
   have hShapeCh := untypedStage_stores_shape hInv.treeShape hObjInv hUt hChild hNe
     (untypedStage_childId_notIrqNode authority untypedId childId newObj allocSize st st' hStep)
     hAlloc hStUt hStCh hCaps hKids
@@ -479,7 +483,7 @@ theorem CarveRequest.object_radix_le (untypedId childId : SeLe4n.ObjId)
     ∀ cn, req.object untypedId childId ut idx = .cnode cn → cn.radixWidth ≤ 64 := by
   intro cn hO
   cases req <;> simp only [CarveRequest.object, KernelObject.cnode.injEq, reduceCtorEq] at hO
-  case cnode r hr => subst hO; exact CNode.radixWidth_le _
+  case cnode r hr => subst hO; exact Nat.le_trans (CNode.radixWidth_le _) (by decide)
 
 /-- **A carve names nothing new in the slots, and its object is in the store**:
 the untyped's record and the carved object hold no capability, and the free-index
@@ -569,7 +573,8 @@ theorem CarveRequest.object_linkAt (untypedId childId : SeLe4n.ObjId) (ut : Unty
   case cnode r _ =>
     exact CNode.linkAt_of_linksClear (by simp [CNode.linksClear, carvedCNode, CNode.ofSlots]) s f
   case tcb dom core =>
-    exact TCB.spaceLinkAt_of_spaceLinksClear (by simp [TCB.spaceLinksClear, carvedTcb]) s f
+    exact TCB.spaceLinkAt_of_spaceLinksClear
+      (by simp [TCB.spaceLinksClear, carvedTcb, WordArray.zerosW_eq 256 (n := 32) (count := 256) rfl]) s f
   all_goals rfl
 
 /-- A carved untyped records no child: it is the parent's next child, carved

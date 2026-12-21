@@ -72,7 +72,7 @@ theorem KeepsBindings.mapValueAt {B s : SystemState} (h : KeepsBindings B s) (k 
   · exact h tid tcb' hO
 
 theorem KeepsBindings.setSlotLinkWords {B s : SystemState} (h : KeepsBindings B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     KeepsBindings B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -177,7 +177,7 @@ theorem CarriesThreads.mapValueAt {B s : SystemState} (h : CarriesThreads B s) (
   · exact ⟨t1, hg, e1⟩
 
 theorem CarriesThreads.setSlotLinkWords {B s : SystemState} (h : CarriesThreads B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     CarriesThreads B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]

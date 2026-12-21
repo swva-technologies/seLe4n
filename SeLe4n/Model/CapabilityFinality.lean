@@ -82,8 +82,7 @@ two words name, read in place. -/
 @[inline] def linkNamesObject (st : SystemState) (r : SlotRef) (f : LinkField) (o : UInt64) : Bool :=
   let c := st.slotLinkNodeWord r.cnode r.slot f
   c != 0 &&
-    match st.slotCapAt ⟨SeLe4n.ObjId.ofNat (c - 1),
-        SeLe4n.Slot.ofNat (st.slotLinkSlotWord r.cnode r.slot f - 1)⟩ with
+    match st.slotCapAt ⟨⟨c⟩, ⟨st.slotLinkSlotWord r.cnode r.slot f⟩⟩ with
     | some k => k.namesObjectWord o
     | none => false
 
@@ -128,8 +127,8 @@ theorem linkNamesObject_iff (st : SystemState) (r : SlotRef) (f : LinkField) (o 
   · simp [hc]
   · simp only [hc, if_false, Option.some.injEq, exists_eq_left']
     unfold namesAt
-    cases h : st.slotCapAt ⟨SeLe4n.ObjId.ofNat (st.slotLinkNodeWord r.cnode r.slot f - 1),
-        SeLe4n.Slot.ofNat (st.slotLinkSlotWord r.cnode r.slot f - 1)⟩ with
+    cases h : st.slotCapAt ⟨⟨st.slotLinkNodeWord r.cnode r.slot f⟩,
+        ⟨st.slotLinkSlotWord r.cnode r.slot f⟩⟩ with
     | none => simp
     | some k => simp [Capability.namesObjectWord_iff, hc]
 

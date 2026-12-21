@@ -648,7 +648,7 @@ theorem mapValueAt (h : answerReadsKept c Z s) (k : SeLe4n.ObjId) (F : KernelObj
   · rfl
 
 theorem setSlotLinkWords (h : answerReadsKept c Z s) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField)
-    (x w : Nat) : answerReadsKept c Z (s.setSlotLinkWords o sl f x w) := by
+    (x w : UInt64) : answerReadsKept c Z (s.setSlotLinkWords o sl f x w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _, SystemState.modifyObject_eq_mapValueAt _ _ _]
   exact h.mapValueAt o _ (fun o' _ => by cases o' <;> rfl)
 

@@ -338,7 +338,7 @@ theorem installIrqNodes_cnodeCapGeometry {n : Nat} {ist : IntermediateState}
 
 /-- An empty node has the boot shape. -/
 theorem irqNodeCNode_bootObjectShape : bootObjectShape (.cnode irqNodeCNode) :=
-  bootSafeObject_bootObjectShape (bootSafeObjectCheck_sound _ (by decide))
+  bootSafeObject_bootObjectShape (bootSafeObjectCheck_sound _ (by decide +kernel))
     (fun _ h => nomatch h)
 
 /-- **The install keeps the boot shape**: it adds empty nodes where nothing was,

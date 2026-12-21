@@ -757,10 +757,10 @@ theorem slotCapAt_ne_none_of_firstChild {st : SystemState}
     {src : SeLe4n.ObjId} {srcSlot : SeLe4n.Slot} {zc : SeLe4n.ObjId} {zs : SeLe4n.Slot}
     (hB : capabilityInvariantBundle st)
     (h : st.slotLinkNodeWord src srcSlot .firstChild ≠ 0 ∧
-      SeLe4n.ObjId.ofNat (st.slotLinkNodeWord src srcSlot .firstChild - 1) = zc ∧
-      SeLe4n.Slot.ofNat (st.slotLinkSlotWord src srcSlot .firstChild - 1) = zs) :
+      (⟨st.slotLinkNodeWord src srcSlot .firstChild⟩ : SeLe4n.ObjId) = zc ∧
+      (⟨st.slotLinkSlotWord src srcSlot .firstChild⟩ : SeLe4n.Slot) = zs) :
     st.slotCapAt ⟨zc, zs⟩ ≠ none := by
-  have hHead := hB.linksAgree.firstChild ⟨src, srcSlot⟩
+  have hHead := hB.linksAgree.1.firstChild ⟨src, srcSlot⟩
   rw [slotLinkAt_eq_decodeLink] at hHead
   obtain ⟨h0, h1, h2⟩ := h
   simp only [decodeLink, h0, if_false, h1, h2] at hHead
@@ -1045,7 +1045,7 @@ theorem cspaceRevokeCdtFinalising_ok_childless (ec : Concurrency.CoreId) (addr :
       addr.cnode addr.slot 0 st hRun
       (deleteLoop_legal ec addr.cnode addr.slot true addr.cnode addr.slot 0 3 0 0 addr.cnode
         addr.slot 0 hInv (fun h => by cases h) (fun h => by cases h)).1 rfl
-    have hHead := hB.linksAgree.firstChild ⟨addr.cnode, addr.slot⟩
+    have hHead := hB.linksAgree.1.firstChild ⟨addr.cnode, addr.slot⟩
     rw [slotLinkAt_eq_decodeLink] at hHead
     unfold cspaceRevokePerformAt at hHead
     rw [h0] at hHead

@@ -109,7 +109,7 @@ def transferView : KernelObject → Option KernelObject
   | .cnode _ => none
   | o => some o.withoutLinks
 
-theorem transferView_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) :
+theorem transferView_setLinkWords (o : KernelObject) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
     transferView (o.setLinkWords s f c w) = transferView o := by
   cases o <;> rfl
 
@@ -151,7 +151,7 @@ theorem transferFrame_modifyObject (s : SystemState) (k : SeLe4n.ObjId)
   exact transferFrame_mapValueAt s k F hF
 
 theorem transferFrame_setSlotLinkWords (s : SystemState) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot)
-    (f : LinkField) (c w : Nat) :
+    (f : LinkField) (c w : UInt64) :
     transferFrame (s.setSlotLinkWords o sl f c w) s := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _]
   exact transferFrame_modifyObject s o _ (fun x => transferView_setLinkWords x _ _ _ _)
@@ -160,7 +160,7 @@ theorem transferFrame_linkAddChild (s : SystemState) (p c : SlotRef) :
     transferFrame (s.linkAddChild p c) s := by
   unfold SystemState.linkAddChild
   dsimp only
-  have step : ∀ (t : SystemState) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : Nat),
+  have step : ∀ (t : SystemState) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64),
       transferFrame t s → transferFrame (t.setSlotLinkWords o sl f c w) s :=
     fun t o sl f c w h => (transferFrame_setSlotLinkWords t o sl f c w).trans h
   split

@@ -1149,8 +1149,7 @@ code reads the array. -/
 theorem lookup_ofNat_eq_cells (node : CNode) (i : Nat) (h : i < node.cells.size) :
     node.lookup (SeLe4n.Slot.ofNat i) = node.cells[i] := by
   rw [lookup_eq_lookupCells]
-  have hw : i < 2 ^ 64 := Nat.lt_of_lt_of_le (node.cells_size ▸ h)
-    (Nat.pow_le_pow_right (by decide) node.radixWidth_le)
+  have hw : i < 2 ^ 64 := node.lt_word_of_lt_cells h
   simp [lookupCells, slotArrayGet, SeLe4n.Slot.toNat_ofNat hw, h]
 
 /-- WS-ZA ZA5.3: a fold over the occupied entries of the slot array, in slot
@@ -2085,8 +2084,8 @@ information-flow projection reads a CNode through this, so the links, like the
 derivation tree they encode, are never observable. -/
 def withoutLinks (node : CNode) : CNode :=
   { node with
-    links := Array.replicate (slotLinkWords * 2 ^ node.radixWidth) 0
-    links_size := Array.size_replicate }
+    links := WordArray.zeros (slotLinkWords * 2 ^ node.radixWidth)
+    links_size := WordArray.bytes_size_zeros _ }
 
 @[simp] theorem slots_withoutLinks (node : CNode) : node.withoutLinks.slots = node.slots := rfl
 

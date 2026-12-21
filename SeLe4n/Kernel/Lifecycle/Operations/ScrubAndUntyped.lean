@@ -565,9 +565,10 @@ proofs of a carve read it here, not off the carve's own checks. -/
 def carveIdFresh (st : SystemState) (authority : CSpaceAddr) (childId : SeLe4n.ObjId) : Prop :=
   st.objects[childId]? = none ∧
     isIrqNodeObjId InterruptLineSet.capacity childId = false ∧
-    ∀ (cap : Capability) (untypedId : SeLe4n.ObjId) (ut : UntypedObject),
+    (∀ (cap : Capability) (untypedId : SeLe4n.ObjId) (ut : UntypedObject),
       SystemState.lookupSlotCap st authority = some cap → cap.target = .object untypedId →
-      st.getUntyped? untypedId = some ut → childrenNameNone childId ut.children = true
+      st.getUntyped? untypedId = some ut → childrenNameNone childId ut.children = true) ∧
+    childId.word ≠ 0
 
 /-- WS-SX SX53.1: **the untyped stage of a carve** — what a carve does to the
 untyped and the invoked capability before it scrubs and installs: the authority
@@ -628,6 +629,19 @@ theorem untypedStage_childId_fresh
     st.objects[childId]?.isSome = false := by
   obtain ⟨_, _, _, _, _, ⟨hF, _⟩, _⟩ := hOk
   rw [hF]; rfl
+
+/-- **The stage's child is at no null id**: seL4 places no object at the null
+pointer, and a carve's id is drawn from a pool placed above 0. -/
+theorem untypedStage_childId_ne_zero
+    (authority : CSpaceAddr)
+    (untypedId childId : SeLe4n.ObjId)
+    (newObj : KernelObject)
+    (allocSize : Nat)
+    (st st' : SystemState)
+    (hOk : UntypedStage authority untypedId childId newObj allocSize st st') :
+    childId.word ≠ 0 := by
+  obtain ⟨_, _, _, _, _, ⟨_, _, _, h0⟩, _⟩ := hOk
+  exact h0
 
 /-- WS-ZA ZA6.32: **the stage's child is no interrupt node**: a fresh child id
 is none of the nodes' reserved ids. -/
@@ -973,16 +987,30 @@ noncomputable def carvedCNode (radixBits : Nat) : CNode :=
 theorem slotArrayOf_nil (rw : Nat) : slotArrayOf rw [] = Array.replicate (2 ^ rw) none := by
   apply Array.ext <;> simp [slotArrayOf]
 
+/-- The byte count of a carved CNode's link words, as the word shift the carve
+computes it: 64 bytes (eight words) per slot. -/
+theorem carveLinkBytes_toNat (rw : Nat) (h : rw ≤ 57) :
+    ((64 : UInt64) <<< rw.toUInt64).toNat = 8 * (slotLinkWords * 2 ^ rw) := by
+  have hr : rw.toUInt64.toNat = rw := by
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  rw [UInt64.toNat_shiftLeft, hr, Nat.mod_eq_of_lt (by omega : rw < 64), Nat.shiftLeft_eq]
+  have : 2 ^ rw ≤ 2 ^ 57 := Nat.pow_le_pow_right (by decide) h
+  show 64 * 2 ^ rw % 2 ^ 64 = 8 * (8 * 2 ^ rw)
+  rw [Nat.mod_eq_of_lt (by omega)]; omega
+
 /-- The compiled carve: the empty slots written as one replicated array, so no
 per-slot function is built or called (`carvedCNode_eq_impl`). -/
 def carvedCNodeImpl (radixBits : Nat) : CNode :=
-  let radixWidth := min radixBits 64
+  let radixWidth := min radixBits 57
   { radixWidth := radixWidth
     cells := Array.replicate (2 ^ radixWidth) none
     cells_size := Array.size_replicate
     radixWidth_le := Nat.min_le_right _ _
-    links := Array.replicate (slotLinkWords * 2 ^ radixWidth) 0
-    links_size := Array.size_replicate
+    links := WordArray.zerosW (8 * (slotLinkWords * 2 ^ radixWidth))
+      ((64 : UInt64) <<< radixWidth.toUInt64)
+    links_size := by
+      rw [WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _))]
+      exact WordArray.bytes_size_zeros _
     occ := SlotOccupancy.buildWords (Array.replicate (2 ^ radixWidth) none)
       (Array.replicate (2 ^ radixWidth) (none : Option Capability)).size
       (Array.replicate (2 * 2 ^ radixWidth) 0) 0
@@ -996,7 +1024,8 @@ def carvedCNodeImpl (radixBits : Nat) : CNode :=
 @[csimp] theorem carvedCNode_eq_impl : @carvedCNode = @carvedCNodeImpl := by
   funext rw
   unfold carvedCNode CNode.ofSlots carvedCNodeImpl
-  simp only [slotArrayOf_nil]
+  simp only [slotArrayOf_nil,
+    WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ 57))]
 
 /-- **WS-BP BP7.1 slice 4 (`v0.36.8`), every kind since WS-ZA ZA5.4 part 14:
 what a carve can make.**

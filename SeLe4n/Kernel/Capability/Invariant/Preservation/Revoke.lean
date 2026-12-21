@@ -312,14 +312,20 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
       · rw [hP] at hK; exact absurd rfl hK
     | _ => trivial
   have hL : cdtLinksAgree st' := by
-    refine cdtLinksAgree_of_named h.2.2.2.2.2.2.1 hCdt (fun r f hm => ?_) (fun r f hm => ?_)
+    refine cdtLinksAgree_of_named h.2.2.2.2.2.2.1 hCdt (fun r f hm => ?_) (fun r f hm => ?_) ?_
     · rw [SystemState.slotLinkAt_def, SystemState.slotLinkAt_def, hNamedKey r hm]
-    · have hNone := LinksAgree.none_of_not_mentions h.2.2.2.2.2.2.1 hm f
+    · have hNone := LinksAgree.none_of_not_mentions h.2.2.2.2.2.2.1.1 hm f
       rcases hKey r.cnode with e | ⟨-, hn | ⟨U, hU⟩ | ⟨p, hP⟩⟩
       · rw [SystemState.slotLinkAt_def, e, ← SystemState.slotLinkAt_def]; exact hNone
       · rw [SystemState.slotLinkAt_def, hn]
       · rw [SystemState.slotLinkAt_def, hU]; rfl
       · rw [SystemState.slotLinkAt_def, hP]; rfl
+    · rintro r ⟨o, ho, hs⟩
+      rcases hKey r.cnode with e | ⟨-, hn | ⟨U, hU⟩ | ⟨p, hP⟩⟩
+      · exact h.2.2.2.2.2.2.1.2 r ⟨o, e ▸ ho, hs⟩
+      · rw [hn] at ho; cases ho
+      · rw [hU] at ho; cases ho; exact hs.elim
+      · rw [hP] at ho; cases ho; exact hs.elim
   refine ⟨cspaceLookupSound_holds st', hComp', ?_, fun oid o' slot cap hO' hL' => by
       have hS : st.slotCapAt ⟨oid, slot⟩ = some cap := by
         rw [← hCap, SystemState.slotCapAt_of_object (r := ⟨oid, slot⟩) hO']; exact hL'
@@ -371,7 +377,7 @@ theorem capabilityInvariantBundle_withIrqLineCleared (st : SystemState) (l : Nat
     capabilityInvariantBundle { st with cdt := st.cdt.withIrqLineIssued l false } := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
   refine ⟨?_, fun r hm => h2 r hm, h3, fun c cn hc => h4 c cn hc, h5, ?_,
-      SystemState.CapTreeShape.linksAgree_withIrqLineIssued.mpr h7,
+      ⟨SystemState.CapTreeShape.linksAgree_withIrqLineIssued.mpr h7.1, h7.2⟩,
       SystemState.CapTreeShape.withIrqLineCleared h8 _ hN⟩
   · exact h1
   · exact h6

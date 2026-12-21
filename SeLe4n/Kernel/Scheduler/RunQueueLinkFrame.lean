@@ -199,7 +199,7 @@ theorem KernelObject.slots_eq_of_withoutRunLinks_eq {o o' : KernelObject}
     refine ⟨funext fun s => ?_, ?_, fun _ => .rfl⟩
     · show t'.spaceSlotCap s = t.spaceSlotCap s
       unfold TCB.spaceSlotCap; rw [hc]
-    · show t'.spaceLinks.toArray = t.spaceLinks.toArray
+    · show t'.spaceLinks.1 = t.spaceLinks.1
       rw [hl]
 
 end SeLe4n.Model

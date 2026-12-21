@@ -99,7 +99,7 @@ theorem withCdt_runQueueStage (st : SystemState) (cdt : CapDerivationTree) :
 /-- One slot-link write rewrites a CNode, which holds no run-queue state, or a
 thread's slot-link words, which are not run-queue state. -/
 theorem _root_.SeLe4n.Model.SystemState.RunQueueStage.setSlotLinkWords (st : SystemState)
-    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : SeLe4n.Model.LinkField) (c w : Nat) :
+    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : SeLe4n.Model.LinkField) (c w : UInt64) :
     RunQueueStage st (st.setSlotLinkWords o s f c w) := by
   cases hcn : st.objects[o]? with
   | none =>

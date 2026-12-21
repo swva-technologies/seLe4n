@@ -83,7 +83,7 @@ tree has a preorder in which the slots naming one object are one contiguous
 run. -/
 def BootLinks.Sound (st₀ : SystemState) (a : BootLinks) : Prop :=
   linkReach { st₀ with cdt := a.st.cdt } a.st ∧
-  LinksAgree a.st.slotLinkAt a.st.cdt ∧
+  (LinksAgree a.st.slotLinkAt a.st.cdt ∧ a.st.nullFree) ∧
   (∀ x, a.st.cdt.mentions x ↔ x ∈ a.done) ∧
   (∀ x ∈ a.done, st₀.slotCapAt x ≠ none) ∧
   a.st.cdt.edgeWellFounded ∧
@@ -97,7 +97,8 @@ def BootLinks.Sound (st₀ : SystemState) (a : BootLinks) : Prop :=
     ∀ o, SlotList.Chunked (SystemState.namesAt st₀.slotCapAt · o) P
 
 theorem BootLinks.Sound.start {st₀ : SystemState} (hE : st₀.cdt = CapDerivationTree.empty)
-    (hL : LinksAgree st₀.slotLinkAt st₀.cdt) : BootLinks.Sound st₀ ⟨st₀, none, [], []⟩ := by
+    (hL : LinksAgree st₀.slotLinkAt st₀.cdt ∧ st₀.nullFree) :
+    BootLinks.Sound st₀ ⟨st₀, none, [], []⟩ := by
   refine ⟨linkReach.refl _, hL, fun x => ?_, fun _ h => (by cases h), ?_, ?_,
     fun _ h => (by cases h), fun p c h => ?_, fun _ h => (by cases h), fun _ h => (by cases h),
     [], ?_, fun _ => SlotList.Chunked.of_none fun _ h => by cases h⟩
@@ -688,13 +689,17 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     (hUncarved : ∀ u U, ist.state.getUntyped? u = some U → U.children = [])
     (hNamedU : ∀ r u, SystemState.namesAt ist.state.slotCapAt r u → ist.state.getUntyped? u ≠ none →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u)
-    (hKinds : capTargetKindBacked ist.state) (hGeom : cnodeCapGeometry ist.state) :
+    (hKinds : capTargetKindBacked ist.state) (hGeom : cnodeCapGeometry ist.state)
+    (hZ : (linkBootCapabilities config ist).state.nullFree) :
     bootLinkedShape (linkBootCapabilities config ist) := by
   obtain ⟨hShape, ⟨hCdt, hF⟩, ⟨hA1, hA3, hA4⟩, hUnt, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩,
     hBindings, hMaps⟩ := h
   have hInv₀ := ist.hAllTables.objects.1
   have hE : ist.state.cdt = CapDerivationTree.empty := hCdt
-  have hL₀ := cdtLinksAgree_of_bootEmpty hCdt fun oid obj hO => (hShape oid obj hO).2
+  have hZ₀ : ist.state.nullFree := fun r hr =>
+    hZ r ((((linkBootSlots_reach ist.state (bootLinkOrder config ist.state)).agree
+      hInv₀).slotInObject_iff r).2 hr)
+  have hL₀ := cdtLinksAgree_of_bootEmpty hCdt (fun oid obj hO => (hShape oid obj hO).2) hZ₀
   have hStart := BootLinks.Sound.start hE hL₀
   have hDone := (BootLinks.Sound.foldl_done hInv₀ (bootLinkOrder config ist.state)
     hStart).2

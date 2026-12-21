@@ -6356,8 +6356,9 @@ theorem readyIdleThread_bootObjectShape (c : SeLe4n.Kernel.Concurrency.CoreId) :
     bootObjectShape (.tcb (readyIdleThread c)) := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      (bootSpaceSlotsSafe_of_check rfl rfl).1, rfl, rfl⟩
-  · rfl
+      (bootSpaceSlotsSafe_of_check rfl (by simp [TCB.spaceLinksClear, readyIdleThread,
+        createIdleThread])).1, rfl, rfl⟩
+  · simp [TCB.spaceLinksClear, readyIdleThread, createIdleThread]
 
 -- ============================================================================
 -- V4-A4b: Boot-safe object bridge — connect boot state objects to bootSafe
@@ -6622,10 +6623,10 @@ def bootDerivationTreeSound (st : SystemState) : Prop :=
 theorem cdtLinksAgree_of_bootEmpty {st : SystemState}
     (hCdt : st.cdt = (default : SystemState).cdt)
     (hClear : ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
-      st.objects[oid]? = some obj → bootObjectLinksClear obj) :
+      st.objects[oid]? = some obj → bootObjectLinksClear obj) (hZ : st.nullFree) :
     cdtLinksAgree st := by
-  refine LinksAgree.of_empty (by rw [hCdt]; exact CapDerivationTree.empty_edges)
-    (by rw [hCdt]; exact CapDerivationTree.empty_rootChains) fun r f => ?_
+  refine ⟨LinksAgree.of_empty (by rw [hCdt]; exact CapDerivationTree.empty_edges)
+    (by rw [hCdt]; exact CapDerivationTree.empty_rootChains) fun r f => ?_, hZ⟩
   rw [SystemState.slotLinkAt_def]
   cases hO : st.objects[r.cnode]? with
   | none => rfl
@@ -9666,7 +9667,8 @@ theorem emptyBoot_bootLinkedShape :
   · rw [hE] at hMem; exact absurd hMem (SeLe4n.Kernel.RunQueue.not_mem_empty _)
   · refine ⟨fun ref h => absurd h (CapDerivationTree.empty_not_mentions ref),
       CapDerivationTree.empty_edgeWellFounded,
-      cdtLinksAgree_of_bootEmpty rfl (fun oid _ h => (by rw [hO] at h; cases h)), ?_,
+      cdtLinksAgree_of_bootEmpty (st := (bootFromPlatform { initialObjects := [] }).state) rfl (fun oid _ h => (by rw [hO] at h; cases h))
+        (fun r ⟨_, h, _⟩ => by rw [hO] at h; cases h), ?_,
       fun oid cn slot cap hObj _ => (by rw [hO] at hObj; cases hObj),
       fun oid cn slot cap hObj _ => (by rw [hO] at hObj; cases hObj)⟩
     exact ⟨fun r hr => absurd (emptyBoot_slotCapAt_none r) hr,

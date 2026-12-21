@@ -147,7 +147,8 @@ theorem cspaceInsertSlot_preserves_capabilityBundleOffCoverage
         st st' addr.cnode preCn addr.slot cap hDepthPre hObjInv hPre hStore hCapGeo,
       storeObject_preserves_objects_invExt st st' addr.cnode _ hObjInv hStore,
       cdtLinksAgree_of_eq hLinks (storeObject_cdt_eq st st' addr.cnode _ hStore)
-        (SystemState.slotLinkAt_storeObject_cnode hObjInv hPre (CNode.insert_links ..) hStore)⟩
+        (SystemState.slotLinkAt_storeObject_cnode hObjInv hPre (CNode.insert_links ..) hStore)
+        (SystemState.slotInObject_storeObject_cnode hObjInv hPre (CNode.insert_radixWidth ..) hStore)⟩
   exact ⟨⟨cspaceLookupSound_holds st',
     hComp', hAcyclic', hDepth', hObjInv',
     cspaceInsertSlot_preserves_capTargetKindBacked st st' addr cap hRCPV hObjInv hCapBacked hStep⟩,
@@ -394,7 +395,8 @@ theorem cdt_addEdge_after_insert (st st1 : SystemState) (src dst : SlotRef)
         fun h => hDstFresh (.inl ⟨e, hCdt ▸ he, Or.inr h⟩)⟩
   · -- The insert keeps every link; the new edge's child was outside the tree.
     have hL1 : cdtLinksAgree st1 := cdtLinksAgree_of_eq hLinks hCdt
-      (SystemState.slotLinkAt_storeObject_cnode hObjInv hPre (CNode.insert_links ..) hStore)
+      (cspaceInsertSlot_links st st1 dst cap hObjInv hIns).1
+      (cspaceInsertSlot_links st st1 dst cap hObjInv hIns).2
     exact SystemState.cdtAddChild_agree
       (storeObject_preserves_objects_invExt st st1 dst.cnode _ hObjInv hStore) hL1
       (fun _ hM => hComp1.slotInObject hM) op (slotInObject_of_occupied hSrcPost)
@@ -564,7 +566,7 @@ theorem childrenOf_eq_nil_of_untypedDeriveRefused {st : SystemState} {src : Slot
   | none => exact absurd hU hut
   | some U =>
     simp only [hU] at hR
-    rw [hasCdtChildren_eq_tree hL] at hR
+    rw [hasCdtChildren_eq_tree hL.1] at hR
     simpa using hR
 
 /-- **Installing a copy of the source's capability and recording its derivation

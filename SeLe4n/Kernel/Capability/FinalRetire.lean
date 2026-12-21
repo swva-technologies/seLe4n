@@ -295,8 +295,8 @@ def recorderAbove (st : SystemState) (x : SeLe4n.ObjId) :
     let pc := st.slotLinkNodeWord cnode slot .parent
     if pc = 0 then 0
     else
-      let pn := SeLe4n.ObjId.ofNat (pc - 1)
-      let ps := SeLe4n.Slot.ofNat (st.slotLinkSlotWord cnode slot .parent - 1)
+      let pn : SeLe4n.ObjId := ⟨pc⟩
+      let ps : SeLe4n.Slot := ⟨st.slotLinkSlotWord cnode slot .parent⟩
       match st.slotCapAt ⟨pn, ps⟩ with
       | some k =>
         match k.target with

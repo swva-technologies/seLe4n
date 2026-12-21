@@ -336,7 +336,7 @@ def projectKernelObject (ctx : LabelingContext) (observer : IfObserver) (obj : K
                        -- The derivation links of the thread's three space slots
                        -- are cleared, as a CNode's are: the tree they encode is
                        -- not projected.  The space capabilities stay visible.
-                       spaceLinks := Vector.replicate _ 0,
+                       spaceLinks := ⟨WordArray.zeros 32, WordArray.bytes_size_zeros _⟩,
                        -- WS-ZA ZA5.11: the taint words are provenance about
                        -- the content the thread holds, recorded for the
                        -- downgrade detector, not observable state — erased as

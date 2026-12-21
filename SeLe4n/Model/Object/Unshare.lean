@@ -109,7 +109,7 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
   | .tcb t => .tcb { t with
       tid := ⟨opaqueWord t.tid.word⟩
       spaceCells := t.spaceCells.map unshareSpaceCell
-      spaceLinks := t.spaceLinks.map opaqueId
+      spaceLinks := ⟨t.spaceLinks.1.unshare, by rw [WordArray.unshare_eq]; exact t.spaceLinks.2⟩
       registerContext := { t.registerContext with x0 := opaqueWord t.registerContext.x0 }
       fpContext := { t.fpContext with v0Lo := opaqueWord t.fpContext.v0Lo }
       spaceSpare := Quot.lift (fun a => Squash.mk (a.map unshareSpareCell))
@@ -119,8 +119,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
   | .cnode c => .cnode { c with
       cells := c.cells.map unshareSlotCell
       cells_size := by rw [Array.size_map]; exact c.cells_size
-      links := c.links.map opaqueId
-      links_size := by rw [Array.size_map]; exact c.links_size
+      links := c.links.unshare
+      links_size := by rw [WordArray.unshare_eq]; exact c.links_size
       occ := c.occ.map opaqueId
       occ_size := by rw [Array.size_map]; exact c.occ_size
       occ_agree := by
@@ -152,8 +152,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
   cases o
   case cnode c =>
     have hC : unshareSlotCell = id := funext unshareSlotCell_eq
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, hC, hIdN, Array.map_id, 
-      KernelObject.cnode.injEq]
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, hC, hIdN, Array.map_id,
+      WordArray.unshare_eq, KernelObject.cnode.injEq]
     exact CNode.ext_of_fields rfl rfl rfl rfl rfl
   case vspaceRoot v =>
     simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId,
@@ -163,8 +163,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       SeLe4n.PAddr.ofWord_word, TableEntries.unshare, PageTableObject.with_slotCell]
   case tcb t =>
     have hS : unshareSpaceCell = id := funext unshareSpaceCell_eq
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, hS, hIdN, Vector.map_id,
-      KernelObject.tcb.injEq]
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, hS, Vector.map_id,
+      WordArray.unshare_eq, KernelObject.tcb.injEq]
     exact (TCB.with_spaceSpare t _).symm
   case asidPool p =>
     have hW : opaqueWord = id := rfl

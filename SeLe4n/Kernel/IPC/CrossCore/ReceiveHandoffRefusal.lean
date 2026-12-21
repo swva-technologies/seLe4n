@@ -123,7 +123,7 @@ theorem mapValueAt (h : handoffReadsKept s Z) (k : SeLe4n.ObjId) (F : KernelObje
   · rfl
 
 theorem setSlotLinkWords (h : handoffReadsKept s Z) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot)
-    (f : LinkField) (x w : Nat) : handoffReadsKept (s.setSlotLinkWords o sl f x w) Z := by
+    (f : LinkField) (x w : UInt64) : handoffReadsKept (s.setSlotLinkWords o sl f x w) Z := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _, SystemState.modifyObject_eq_mapValueAt _ _ _]
   exact h.mapValueAt o _ (fun o' _ => by cases o' <;> rfl)
 
