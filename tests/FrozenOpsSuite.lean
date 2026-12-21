@@ -489,7 +489,7 @@ private def fo009_vspaceLookup : IO Unit := do
   -- WS-SX SX53.2 part 8: ASID 1's binding lives in the pool object slot 0 names.
   let pool : AsidPool :=
     { slot := 0,
-      entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize) ⟨1⟩ (asidEntryWord ⟨20⟩) }
+      entries := AsidPoolEntries.write (AsidPoolTable.freshPool asidPoolSize (by decide)) ⟨1⟩ (asidEntryWord ⟨20⟩) }
   let fst := { mkFrozenState [(⟨20⟩, .vspaceRoot vsr), (⟨21⟩, .asidPool pool),
       (⟨22⟩, .pageTable leaf)] with
     asidPools := AsidPoolTable.withPools [(0, ⟨21⟩)] }

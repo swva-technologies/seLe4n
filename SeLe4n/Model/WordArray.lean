@@ -473,5 +473,187 @@ value) and writes nothing otherwise (`unshare_eq`). -/
         split <;> simp_all
       · simp [Array.setIfInBounds_eq_of_size_le (Nat.le_of_not_lt h)]
 
+/-- Equal words have equal bytes. -/
+theorem ofBytes_inj {b0 b1 b2 b3 b4 b5 b6 b7 c0 c1 c2 c3 c4 c5 c6 c7 : UInt8}
+    (h : ofBytes b0 b1 b2 b3 b4 b5 b6 b7 = ofBytes c0 c1 c2 c3 c4 c5 c6 c7) :
+    b0 = c0 ∧ b1 = c1 ∧ b2 = c2 ∧ b3 = c3 ∧ b4 = c4 ∧ b5 = c5 ∧ b6 = c6 ∧ b7 = c7 := by
+  have e := congrArg UInt64.toNat h
+  rw [ofBytes_toNat, ofBytes_toNat] at e
+  have l0 := b0.toNat_lt; have l1 := b1.toNat_lt; have l2 := b2.toNat_lt; have l3 := b3.toNat_lt
+  have l4 := b4.toNat_lt; have l5 := b5.toNat_lt; have l6 := b6.toNat_lt; have l7 := b7.toNat_lt
+  have m0 := c0.toNat_lt; have m1 := c1.toNat_lt; have m2 := c2.toNat_lt; have m3 := c3.toNat_lt
+  have m4 := c4.toNat_lt; have m5 := c5.toNat_lt; have m6 := c6.toNat_lt; have m7 := c7.toNat_lt
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> apply UInt8.toNat_inj.mp <;> omega
+
+/-- The bytes of a word read equal in two arrays are equal. -/
+theorem get!_eq_of_get_eq {a b : WordArray} {i : Nat} (h : a.get i = b.get i) {k : Nat}
+    (hk : k < 8) : a.bytes.get! (8 * i + k) = b.bytes.get! (8 * i + k) := by
+  unfold get at h
+  have := ofBytes_inj h
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩ := this
+  match k, hk with
+  | 0, _ => exact h0
+  | 1, _ => exact h1
+  | 2, _ => exact h2
+  | 3, _ => exact h3
+  | 4, _ => exact h4
+  | 5, _ => exact h5
+  | 6, _ => exact h6
+  | 7, _ => exact h7
+
+/-- **Two word arrays of `8 n` bytes that read the same `n` words are equal.** -/
+theorem ext_words {a b : WordArray} {n : Nat} (ha : a.bytes.size = 8 * n)
+    (hb : b.bytes.size = 8 * n) (h : ∀ i, i < n → a.get i = b.get i) : a = b := by
+  cases a with | mk a => cases b with | mk b =>
+  cases a with | mk da => cases b with | mk db =>
+  simp only [ByteArray.size] at ha hb
+  congr 1; congr 1
+  apply Array.ext (by rw [ha, hb])
+  intro j h1 h2
+  have hq : j / 8 < n := by omega
+  have e := get!_eq_of_get_eq (h (j / 8) hq) (k := j % 8) (Nat.mod_lt _ (by decide))
+  rw [Nat.div_add_mod] at e
+  simpa [ByteArray.get!, getElem!_def, h1, h2] using e
+
 end WordArray
+
+/-- **`n` words held unboxed**: a byte array of exactly `8 n` bytes, read and
+written in place at a `Fin n` index.  Unlike `Vector UInt64 n`, whose elements
+are boxed objects (a write boxes the word), a write here stores eight bytes. -/
+structure WordVec (n : Nat) where
+  arr : WordArray
+  size_eq : arr.bytes.size = 8 * n
+  /-- Every index is a word. -/
+  bound : n ≤ 2 ^ 64
+
+namespace WordVec
+
+variable {n : Nat}
+
+/-- Word `i`, read in place. -/
+@[noinline, irreducible] def get (v : WordVec n) (i : Fin n) : UInt64 :=
+  v.arr.getRecW 0 3 0 0 (by decide) (by decide) (by decide) (by decide) i.val.toUInt64
+
+theorem toUInt64_toNat_of_lt {i : Nat} (h : i < 2 ^ 64) : i.toUInt64.toNat = i := by
+  rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt h
+
+theorem get_eq (v : WordVec n) (i : Fin n) : v.get i = v.arr.get i.val := by
+  unfold get; rw [WordArray.getRecW_eq]; unfold WordArray.getRec
+  have := i.isLt; have := v.bound
+  rw [toUInt64_toNat_of_lt (by omega)]; simp
+
+/-- Write word `i` in place. -/
+@[noinline, irreducible] def set (v : WordVec n) (i : Nat) (x : UInt64) (_h : i < n) : WordVec n :=
+  ⟨v.arr.setRecW 0 3 0 0 (by decide) (by decide) (by decide) (by decide) i.toUInt64 x, by
+    rw [WordArray.setRecW_eq]; unfold WordArray.setRec; rw [WordArray.bytes_size_set]
+    exact v.size_eq, v.bound⟩
+
+theorem set_arr (v : WordVec n) (i : Nat) (x : UInt64) (h : i < n) :
+    (v.set i x h).arr = v.arr.set i x := by
+  unfold set; dsimp only; rw [WordArray.setRecW_eq]; unfold WordArray.setRec
+  have := v.bound
+  rw [toUInt64_toNat_of_lt (by omega)]; simp
+
+@[simp] theorem get_set_eq (v : WordVec n) (i : Fin n) (x : UInt64) :
+    (v.set i.val x i.isLt).get i = x := by
+  rw [get_eq, set_arr]
+  exact WordArray.get_set_self _ (by unfold WordArray.size; rw [v.size_eq]; omega) _
+
+theorem get_set_ne (v : WordVec n) (i j : Fin n) (x : UInt64) (h : i ≠ j) :
+    (v.set i.val x i.isLt).get j = v.get j := by
+  rw [get_eq, get_eq, set_arr]
+  exact WordArray.get_set_ne _ (Fin.val_ne_of_ne h) _
+
+theorem ext {v w : WordVec n} (h : ∀ i : Fin n, v.get i = w.get i) : v = w := by
+  cases v with | mk a ha _ => cases w with | mk b hb _ =>
+  have : a = b := WordArray.ext_words ha hb (fun i hi => by
+    have := h ⟨i, hi⟩; rwa [get_eq, get_eq] at this)
+  subst this; rfl
+
+/-- Writing a word back unchanged is the identity. -/
+@[simp] theorem set_get_self (v : WordVec n) (i : Fin n) : v.set i.val (v.get i) i.isLt = v :=
+  ext fun j => by
+    by_cases h : i = j
+    · subst h; exact get_set_eq _ _ _
+    · exact get_set_ne _ _ _ _ h
+
+/-- The words, each read through `f`, as a vector (a proof view). -/
+def map {α : Type} (f : UInt64 → α) (v : WordVec n) : Vector α n := Vector.ofFn fun i => f (v.get i)
+
+@[simp] theorem get_map {α : Type} (f : UInt64 → α) (v : WordVec n) (i : Fin n) :
+    (v.map f).get i = f (v.get i) := by
+  simp [map, Vector.get]
+
+@[simp] theorem getElem_map {α : Type} (f : UInt64 → α) (v : WordVec n) (i : Nat) (h : i < n) :
+    (v.map f)[i] = f (v.get ⟨i, h⟩) := by
+  simp [map]
+
+/-- `n` zero words. -/
+def zero (n : Nat) (h : n ≤ 2 ^ 64) : WordVec n := ⟨WordArray.zeros n, WordArray.bytes_size_zeros n, h⟩
+
+@[simp] theorem get_zero (m : Nat) (h : m ≤ 2 ^ 64) (i : Fin m) : (zero m h).get i = 0 := by
+  rw [get_eq]; exact WordArray.get_zeros _ _
+
+/-- A fresh copy that shares nothing (`WordArray.unshare`). -/
+@[inline] def unshare (v : WordVec n) : WordVec n :=
+  ⟨v.arr.unshare, by rw [WordArray.unshare_eq]; exact v.size_eq, v.bound⟩
+
+@[simp] theorem unshare_eq (v : WordVec n) : v.unshare = v := by
+  cases v; simp [unshare, WordArray.unshare_eq]
+
+instance : GetElem (WordVec n) Nat UInt64 (fun _ i => i < n) where
+  getElem v i h := v.get ⟨i, h⟩
+
+@[simp] theorem getElem_eq_get (v : WordVec n) (i : Nat) (h : i < n) : v[i] = v.get ⟨i, h⟩ := rfl
+
+/-- Write word `i` when it lies in the vector, else leave every word
+(`Array.setIfInBounds`). -/
+@[inline] def setD (v : WordVec n) (i : Nat) (x : UInt64) : WordVec n :=
+  if h : i < n then v.set i x h else v
+
+theorem get_setD (v : WordVec n) (i : Nat) (x : UInt64) (j : Fin n) :
+    (v.setD i x).get j = if i = j.val then x else v.get j := by
+  unfold setD
+  split
+  · rename_i h
+    by_cases hij : i = j.val
+    · subst hij; rw [if_pos rfl]; exact get_set_eq v j x
+    · rw [if_neg hij]; exact get_set_ne v ⟨i, h⟩ j x (fun e => hij (congrArg Fin.val e))
+  · rename_i h; rw [if_neg (fun e => h (by rw [e]; exact j.isLt))]
+
+/-- The words `f` names, written one by one over zeros (boot and test tables). -/
+def ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 64) : WordVec n :=
+  (List.finRange n).foldl (fun v i => v.set i.val (f i) i.isLt) (zero n h)
+
+private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
+    ∀ (l : List (Fin n)) (v : WordVec n),
+      (l.foldl (fun v k => v.set k.val (f k) k.isLt) v).get i = if i ∈ l then f i else v.get i := by
+  intro l
+  induction l with
+  | nil => intro v; simp
+  | cons x xs ih =>
+    intro v
+    rw [List.foldl_cons, ih]
+    by_cases hx : i ∈ xs
+    · rw [if_pos hx, if_pos (List.mem_cons_of_mem _ hx)]
+    · rw [if_neg hx]
+      by_cases hix : x = i
+      · subst hix; rw [if_pos List.mem_cons_self]; exact get_set_eq v x (f x)
+      · have hn : i ∉ x :: xs := fun hm => by
+          rcases List.mem_cons.mp hm with e | e
+          · exact hix e.symm
+          · exact hx e
+        rw [if_neg hn]; exact get_set_ne v x i (f x) hix
+
+@[simp] theorem get_ofFn (f : Fin n → UInt64) (h : n ≤ 2 ^ 64) (i : Fin n) :
+    (ofFn f h).get i = f i := by
+  unfold ofFn; rw [get_foldl_set, if_pos (List.mem_finRange i)]
+
+instance : Repr (WordVec n) := ⟨fun v _ => repr v.arr⟩
+instance : DecidableEq (WordVec n) := fun a b =>
+  if h : a.arr = b.arr then isTrue (by cases a; cases b; simp only at h; subst h; rfl)
+  else isFalse (fun e => h (e ▸ rfl))
+
+end WordVec
+
 end SeLe4n

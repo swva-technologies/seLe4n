@@ -1159,7 +1159,7 @@ noncomputable def CarveRequest.object (untypedId childId : SeLe4n.ObjId) (ut : U
   | .reply => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
   | .schedContext _ =>
       .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
-  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize }
+  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -1190,7 +1190,7 @@ def CarveRequest.objectImpl (untypedId childId : SeLe4n.ObjId) (ut : UntypedObje
   | .reply => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
   | .schedContext _ =>
       .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
-  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize }
+  | .asidPool k => .asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }
 
 @[csimp] theorem CarveRequest.object_eq_impl :
     @CarveRequest.object = @CarveRequest.objectImpl := by

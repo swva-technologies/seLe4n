@@ -141,8 +141,8 @@ structure SchedulerState where
       seL4 stores `ksCurThread`), so a switch writes a scalar into the core's
       slot rather than a fresh `some` cell, and reading it makes no arithmetic.
       `current` and `currentOnCore` are the derived views. -/
-  currentCode : Vector UInt64 numCores :=
-    Vector.replicate numCores 0
+  currentCode : SeLe4n.WordVec numCores :=
+    SeLe4n.WordVec.zero numCores (by decide)
   /-- M-05/WS-E6: Currently active scheduling domain. Only threads in this
       domain are eligible for selection. Default domain 0. -/
   activeDomain : Vector SeLe4n.DomainId numCores := Vector.replicate numCores ⟨0⟩
@@ -168,7 +168,7 @@ structure SchedulerState where
     SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.ReplenishQueue.empty)
   /-- WS-ZA ZA6.3: each core's release-queue head as a context code
       (`0` for an empty queue, the id of the head context otherwise). -/
-  releaseHeadCode : Vector UInt64 numCores := Vector.replicate numCores 0
+  releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (by decide)
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
   releaseCount : Vector Nat numCores := Vector.replicate numCores 0
@@ -236,8 +236,7 @@ theorem currentOnCore_eq_some_iff (s : SchedulerState) (c : CoreId) (t : SeLe4n.
 
 theorem current_get (s : SchedulerState) (c : CoreId) :
     s.current.get c = s.currentOnCore c := by
-  simp only [current, currentOnCore, Vector.get, Vector.toArray_map, Array.getElem_map]
-  rfl
+  simp only [current, currentOnCore, SeLe4n.WordVec.get_map]
 /-- Per-core run queue of `s` on core `c`: ghost state (WS-ZA ZA4.5), read by
 proofs only; the kernel reads the threads' run-queue links and the core's ends. -/
 noncomputable def runQueueOnCore (s : SchedulerState) (c : CoreId) : SeLe4n.Kernel.RunQueue :=
@@ -388,13 +387,13 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
     (hRH   : ∀ c : CoreId, s₁.releaseHeadOnCore c = s₂.releaseHeadOnCore c)
     (hRC   : ∀ c : CoreId, s₁.releaseCountOnCore c = s₂.releaseCountOnCore c) :
     s₁ = s₂ := by
-  have h1 : s₁.currentCode = s₂.currentCode := PerCoreVector.ext fun c => by
+  have h1 : s₁.currentCode = s₂.currentCode := SeLe4n.WordVec.ext fun c => by
     have h := congrArg SeLe4n.ThreadId.linkCode (hCur c)
     simpa only [currentOnCore, SeLe4n.ThreadId.linkCode_ofLinkCode] using h
   have h2 : s₁.runQueue = s₂.runQueue := SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRQ c)
   have h3 : s₁.replenishQueue = s₂.replenishQueue :=
     SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRepl c)
-  have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := PerCoreVector.ext fun c => hRH c
+  have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := SeLe4n.WordVec.ext fun c => hRH c
   have hCounts : s₁.releaseCount = s₂.releaseCount := PerCoreVector.ext fun c => hRC c
   have h4 : s₁.activeDomain = s₂.activeDomain := PerCoreVector.ext fun c => hAD c
   have h5 : s₁.domainTimeRemaining = s₂.domainTimeRemaining := PerCoreVector.ext fun c => hDTR c
@@ -456,7 +455,7 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
 @[simp] theorem setCurrentOnCore_currentOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Option SeLe4n.ThreadId) (h : c ≠ c') :
     (s.setCurrentOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp only [SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore]
-  rw [SeLe4n.PerCoreVector.get_set_ne s.currentCode c c' _ h]
+  rw [SeLe4n.WordVec.get_set_ne s.currentCode c c' _ h]
 @[simp] theorem setRunQueueOnCore_runQueueOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.RunQueue) (h : c ≠ c') :
     (s.setRunQueueOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := by
   simp only [SchedulerState.setRunQueueOnCore, SchedulerState.runQueueOnCore, SeLe4n.Erased.out_map]
@@ -1125,13 +1124,13 @@ per-core slot, and their own store-load algebra. -/
 @[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : UInt64) (h : c ≠ c') :
     (s.setReleaseHeadOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp only [SchedulerState.setReleaseHeadOnCore, SchedulerState.releaseHeadOnCore]
-  exact SeLe4n.PerCoreVector.get_set_ne _ c c' v h
+  exact SeLe4n.WordVec.get_set_ne _ c c' v h
 
 /-- Writing a core's slot back unchanged is the identity. -/
 @[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_get (s : SchedulerState) (c : CoreId) :
     s.setReleaseHeadOnCore c (s.releaseHeadOnCore c) = s := by
   unfold SchedulerState.setReleaseHeadOnCore SchedulerState.releaseHeadOnCore
-  cases s; simp [Vector.get]
+  cases s; simp only [SeLe4n.WordVec.set_get_self]
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
     (s.setReleaseCountOnCore c v).releaseCountOnCore c = v := by
   simp [SchedulerState.setReleaseCountOnCore, SchedulerState.releaseCountOnCore]
@@ -1967,15 +1966,15 @@ def SystemState.withFreshPerCoreSlots (st : SystemState) : SystemState :=
   { st with
     machine := { st.machine with
       coreRegs := st.machine.coreRegs.map RegisterFile.fresh
-      fpOwnerCode := st.machine.fpOwnerCode.map opaqueId
-      residentCode := st.machine.residentCode.map opaqueId }
+      fpOwnerCode := st.machine.fpOwnerCode.unshare
+      residentCode := st.machine.residentCode.unshare }
     scheduler := { st.scheduler with
       runQueueEnds := st.scheduler.runQueueEnds.map SeLe4n.Kernel.RunQueueEnds.fresh
-      currentCode := st.scheduler.currentCode.map opaqueId
+      currentCode := st.scheduler.currentCode.unshare
       activeDomain := st.scheduler.activeDomain.map opaqueId
       domainTimeRemaining := st.scheduler.domainTimeRemaining.map opaqueId
       domainScheduleIndex := st.scheduler.domainScheduleIndex.map opaqueId
-      releaseHeadCode := st.scheduler.releaseHeadCode.map opaqueId
+      releaseHeadCode := st.scheduler.releaseHeadCode.unshare
       releaseCount := st.scheduler.releaseCount.map opaqueId
       lastTimeoutErrors := st.scheduler.lastTimeoutErrors.map opaqueId } }
 
@@ -1984,12 +1983,12 @@ theorem SystemState.withFreshPerCoreSlots_eq (st : SystemState) :
   have hR : RegisterFile.fresh = id := rfl
   have hE := SeLe4n.Kernel.RunQueueEnds.fresh_eq
   have hN : (opaqueId : Nat → Nat) = id := rfl
-  have hU : (opaqueId : UInt64 → UInt64) = id := rfl
   have hD : (opaqueId : SeLe4n.DomainId → SeLe4n.DomainId) = id := rfl
   have hO : (opaqueId : Option SeLe4n.ThreadId → Option SeLe4n.ThreadId) = id := rfl
   have hL : (opaqueId : List (SeLe4n.ThreadId × KernelError) → List (SeLe4n.ThreadId × KernelError))
       = id := rfl
-  simp only [SystemState.withFreshPerCoreSlots, hR, hE, hN, hU, hD, hL, Vector.map_id]
+  simp only [SystemState.withFreshPerCoreSlots, hR, hE, hN, hD, hL, Vector.map_id,
+    SeLe4n.WordVec.unshare_eq]
 
 /-- WS-ZA ZA6.32: the physical-write ledger rebuilt with its own buffer.  The
 boot's ledger is the shared initial constant (`PhysicalWriteLedger.empty`), so
@@ -2171,8 +2170,8 @@ theorem default_state_perCoreInitialized (c : CoreId) :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     first
     | exact PerCoreVector.replicate_get _ _ c
-    | (show SeLe4n.ThreadId.ofLinkCode ((Vector.replicate numCores 0).get c) = none
-       rw [PerCoreVector.replicate_get]; rfl)
+    | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec.zero numCores (by decide)).get c) = none
+       rw [SeLe4n.WordVec.get_zero]; rfl)
     | (simp only [SchedulerState.runQueueOnCore]
        show (SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.RunQueue.empty)).out.get c = _
        rw [SeLe4n.Erased.out_mk]; exact PerCoreVector.replicate_get _ _ c)
@@ -2889,7 +2888,7 @@ theorem SystemState.asidLookup_of_freshPoolMade {st st' : SystemState} {k : Nat}
     {oid : SeLe4n.ObjId} (hFree : st.asidPools.poolAt? k = none)
     (hT : st'.asidPools = st.asidPools.makePool k oid) (hO : st'.objects = st.objects)
     (hMade : st.asidPoolAt? oid =
-      some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize }) :
+      some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }) :
     st'.asidLookup = st.asidLookup := by
   funext a
   unfold SystemState.asidLookup
@@ -2907,8 +2906,7 @@ theorem SystemState.asidLookup_of_freshPoolMade {st st' : SystemState} {k : Nat}
         unfold AsidPoolTable.poolAt? AsidPoolTable.poolWord AsidPoolTable.makePool
         by_cases hj : a.poolSlot < asidPoolCount
         · rw [dif_pos hj]
-          simp only [Vector.getElem_mk]
-          simp [ho, asidEntryRoot?, asidEntryWord]
+          simp [SeLe4n.WordVec.get_setD, ho, asidEntryRoot?, asidEntryWord]
         · rw [dif_neg hj]; simp [asidEntryRoot?]
       · exact AsidPoolTable.poolAt?_makePool_ne _ _ hka
     rw [hE]

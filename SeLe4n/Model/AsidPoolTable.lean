@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 import SeLe4n.Prelude
+import SeLe4n.Model.WordArray
 
 /-!
 # The ASID pool table and its pools' binding arrays
@@ -32,11 +33,11 @@ entry: it is never bound (seL4's `asidInvalid`).
 namespace SeLe4n.Model
 
 /-- **A pool's binding array**: one word per low-ASID entry. -/
-abbrev AsidPoolEntries := Vector UInt64 asidPoolSize
+abbrev AsidPoolEntries := SeLe4n.WordVec asidPoolSize
 
 /-- **The kernel's ASID pool table**, seL4's `armKSASIDTable`: slot `k` holds
 the word naming the pool object made there, or `0`. -/
-abbrev AsidPoolTable := Vector UInt64 asidPoolCount
+abbrev AsidPoolTable := SeLe4n.WordVec asidPoolCount
 
 /-- **The word an entry naming the root at `oid` holds**: the id itself, so
 `0`, the reserved id, means an empty entry. -/
@@ -96,9 +97,10 @@ syscall.  The size is a parameter, so the body is not closed, and
 every pool owns its array (`ObjectStore.emptyFresh`'s shape).  Every pool object is
 built through it: the boot's and MakePool's carve. -/
 @[noinline, never_extract]
-def freshPool (size : Nat) : Vector UInt64 size := Vector.replicate size 0
+def freshPool (size : Nat) (h : size ≤ 2 ^ 64) : SeLe4n.WordVec size := SeLe4n.WordVec.zero size h
 
-@[simp] theorem freshPool_eq (size : Nat) : freshPool size = Vector.replicate size 0 := rfl
+@[simp] theorem freshPool_eq (size : Nat) (h : size ≤ 2 ^ 64) :
+    freshPool size h = SeLe4n.WordVec.zero size h := rfl
 
 /-- **The word in slot `k`**: `0` for a slot that holds no pool and for a slot
 past the table, read in place. -/
@@ -122,10 +124,10 @@ theorem poolAt?_lt {t : AsidPoolTable} {k : Nat} {o : SeLe4n.ObjId} (h : t.poolA
 before it installs an address space (seL4's boot creates ASID pool `0` before
 it assigns the initial thread's address space its ASID). -/
 def withPools (pools : List (Nat × SeLe4n.ObjId)) : AsidPoolTable :=
-  Vector.ofFn fun k =>
+  SeLe4n.WordVec.ofFn (fun k =>
     match pools.lookup k.val with
     | some oid => asidEntryWord oid
-    | none => 0
+    | none => 0) (by decide)
 
 /-- The empty table: no slot holds a pool. -/
 def empty : AsidPoolTable := withPools []
@@ -149,7 +151,7 @@ theorem poolAt?_withPools (pools : List (Nat × SeLe4n.ObjId))
     (withPools pools).poolAt? k = if k < asidPoolCount then pools.lookup k else none := by
   unfold poolAt? poolWord withPools
   by_cases h : k < asidPoolCount
-  · rw [dif_pos h, if_pos h, Vector.getElem_ofFn]
+  · rw [dif_pos h, if_pos h, SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_ofFn]
     cases hl : pools.lookup k with
     | none => simp
     | some oid =>
@@ -162,7 +164,7 @@ theorem poolAt?_withPools (pools : List (Nat × SeLe4n.ObjId))
 which writes a uniquely held table in place).  A slot past the table is left as
 it is. -/
 @[inline] def makePool (t : AsidPoolTable) (k : Nat) (oid : SeLe4n.ObjId) : AsidPoolTable :=
-  ⟨t.toArray.setIfInBounds k (asidEntryWord oid), by simp⟩
+  t.setD k (asidEntryWord oid)
 
 /-- **The slots after a pool is made in `k`**: slot `k`, when in the table,
 names the pool, and every other slot is as it was. -/
@@ -172,10 +174,10 @@ theorem poolAt?_makePool (t : AsidPoolTable) (k j : Nat) {oid : SeLe4n.ObjId} (h
   unfold poolAt? poolWord makePool
   by_cases hj : j < asidPoolCount
   · rw [dif_pos hj, dif_pos hj]
-    simp only [Vector.getElem_mk]
+    simp only [SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_setD]
     by_cases h : k = j
     · subst h; simp [hj, ho]
-    · simp [h, hj]
+    · simp [h]
   · rw [dif_neg hj, dif_neg hj]; simp [hj]
 
 /-- A slot other than the made one is as it was. -/
@@ -184,8 +186,7 @@ theorem poolAt?_makePool_ne (t : AsidPoolTable) {k j : Nat} (oid : SeLe4n.ObjId)
   unfold poolAt? poolWord makePool
   by_cases hj : j < asidPoolCount
   · rw [dif_pos hj, dif_pos hj]
-    simp only [Vector.getElem_mk]
-    rw [Array.getElem_setIfInBounds_ne _ h]; rfl
+    simp only [SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_setD, if_neg h]
   · rw [dif_neg hj, dif_neg hj]
 
 end AsidPoolTable
@@ -196,19 +197,24 @@ entry. -/
   asidEntryRoot? (e[a.entryIndex]'a.entryIndex_lt)
 
 /-- **Write the word `w` into ASID `a`'s entry**, at an index proved in bounds
-(`Vector.set`, which writes a uniquely held array in place). -/
+(`WordVec.set`, which writes a uniquely held word array in place). -/
 @[inline] def AsidPoolEntries.write (e : AsidPoolEntries) (a : SeLe4n.ASID) (w : UInt64) :
     AsidPoolEntries :=
   e.set a.entryIndex w a.entryIndex_lt
 
 @[simp] theorem AsidPoolEntries.root?_write_self (e : AsidPoolEntries) (a : SeLe4n.ASID) (w : UInt64) :
     (e.write a w).root? a = asidEntryRoot? w := by
-  unfold AsidPoolEntries.root? AsidPoolEntries.write; rw [Vector.getElem_set_self]
+  unfold AsidPoolEntries.root? AsidPoolEntries.write
+  rw [SeLe4n.WordVec.getElem_eq_get]
+  exact congrArg asidEntryRoot? (SeLe4n.WordVec.get_set_eq e ⟨a.entryIndex, a.entryIndex_lt⟩ w)
 
 /-- A write leaves every other entry of its array as it was. -/
 theorem AsidPoolEntries.root?_write_ne (e : AsidPoolEntries) {a b : SeLe4n.ASID} (w : UInt64)
     (h : a.entryIndex ≠ b.entryIndex) : (e.write a w).root? b = e.root? b := by
-  unfold AsidPoolEntries.root? AsidPoolEntries.write; rw [Vector.getElem_set_ne _ _ h]
+  unfold AsidPoolEntries.root? AsidPoolEntries.write
+  rw [SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.getElem_eq_get]
+  exact congrArg asidEntryRoot? (SeLe4n.WordVec.get_set_ne e ⟨a.entryIndex, a.entryIndex_lt⟩
+    ⟨b.entryIndex, b.entryIndex_lt⟩ w (fun hab => h (Fin.mk.inj hab)))
 
 /-- **A cleared entry names nothing**: after `a`'s entry is written `0`, an
 entry that names a root named it before. -/
@@ -216,12 +222,16 @@ theorem AsidPoolEntries.root?_of_write_zero (e : AsidPoolEntries) (a b : SeLe4n.
     {r : SeLe4n.ObjId} (h : (e.write a 0).root? b = some r) : e.root? b = some r := by
   by_cases hi : a.entryIndex = b.entryIndex
   · unfold AsidPoolEntries.root? AsidPoolEntries.write at h
-    rw [Vector.getElem_set, if_pos hi] at h
+    rw [SeLe4n.WordVec.getElem_eq_get] at h
+    have he : (⟨b.entryIndex, b.entryIndex_lt⟩ : Fin asidPoolSize) = ⟨a.entryIndex, a.entryIndex_lt⟩ :=
+      Fin.ext hi.symm
+    rw [he] at h
+    erw [SeLe4n.WordVec.get_set_eq e ⟨a.entryIndex, a.entryIndex_lt⟩ 0] at h
     cases h
   · rwa [AsidPoolEntries.root?_write_ne _ _ hi] at h
 
 @[simp] theorem AsidPoolEntries.root?_fresh (a : SeLe4n.ASID) :
-    AsidPoolEntries.root? (AsidPoolTable.freshPool asidPoolSize) a = none := by
+    AsidPoolEntries.root? (AsidPoolTable.freshPool asidPoolSize (by decide)) a = none := by
   simp [AsidPoolEntries.root?, asidEntryRoot?]
 
 end SeLe4n.Model

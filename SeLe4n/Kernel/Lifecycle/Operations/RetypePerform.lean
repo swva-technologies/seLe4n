@@ -293,7 +293,7 @@ theorem CarveRequest.sizeWordW_toNat {k n : Nat} (h : CarveRequest.sizeW k n < 2
   | 6 => (KernelObject.notification ({ state := .idle } : Notification)).unshareFresh
   | 7 => .cnode (carvedCNode (min n maxCSpaceDepth))
   | 8 => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
-  | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize }
+  | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize (by decide) }
   | _ => .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
 
 /-- `CarveRequest.scrubAt` of the words. -/

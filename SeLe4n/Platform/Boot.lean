@@ -260,7 +260,7 @@ def bootEntryBind (k : Nat) (e : AsidPoolEntries) (entry : ObjectEntry) : AsidPo
     fresh array (`AsidPoolTable.freshPool`) with each configured address space
     of a valid ASID of slot `k` written into its ASID's entry. -/
 def bootPoolEntries (objs : List ObjectEntry) (k : Nat) : AsidPoolEntries :=
-  objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize)
+  objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (by decide))
 
 /-- **The configured pool object of slot `k` at `id`** over the objects
     `objs`: it binds exactly `objs`' address spaces of slot `k`
@@ -1120,7 +1120,8 @@ def pageTableReferencesReservedIdleSlot (p : PageTableObject) : Bool :=
 def asidPoolReferencesReservedIdleSlot (p : AsidPool) : Bool :=
   match p with
   | ⟨_slot, entries⟩ =>
-    entries.toArray.any fun w => (asidEntryRoot? w).any SeLe4n.Kernel.isIdleObjId
+    (List.finRange asidPoolSize).any fun i =>
+      (asidEntryRoot? (entries.get i)).any SeLe4n.Kernel.isIdleObjId
 
 /-- PR #889 review round 8 (the round-6 check, pinned by arity): a boot
     **untyped** whose allocation record names an idle slot as a child, or whose
@@ -2082,7 +2083,7 @@ theorem bootPoolsBound_withBootAsidPools (objs : List ObjectEntry)
     intro k
     unfold bootPoolEntries withBootAsidPools
     rw [List.foldl_append]
-    generalize objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize) = acc
+    generalize objs.foldl (bootEntryBind k) (AsidPoolTable.freshPool asidPoolSize (by decide)) = acc
     induction pools generalizing acc with
     | nil => rfl
     | cons p ps ih => exact ih acc
@@ -8403,9 +8404,9 @@ theorem asid_poolSlot_lt (a : SeLe4n.ASID) : a.poolSlot < asidPoolCount := by
 
 /-- A boot pool past the table binds nothing: no ASID's pool lies there. -/
 theorem bootPoolEntries_of_ge {objs : List ObjectEntry} {k : Nat} (hk : asidPoolCount ≤ k) :
-    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize := by
+    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize (by decide) := by
   unfold bootPoolEntries
-  generalize AsidPoolTable.freshPool asidPoolSize = e0
+  generalize AsidPoolTable.freshPool asidPoolSize (by decide) = e0
   induction objs generalizing e0 with
   | nil => rfl
   | cons x xs ih =>
@@ -8429,12 +8430,11 @@ theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k
   intro hAny
   by_cases hk : k < asidPoolCount
   case neg =>
-    rw [bootPoolEntries_of_ge (by omega), Array.any_eq_true] at hAny
-    obtain ⟨i, hi, hW⟩ := hAny
+    rw [bootPoolEntries_of_ge (by omega), List.any_eq_true] at hAny
+    obtain ⟨i, -, hW⟩ := hAny
     simp [AsidPoolTable.freshPool, asidEntryRoot?] at hW
-  rw [Array.any_eq_true] at hAny
-  obtain ⟨i, hi, hW⟩ := hAny
-  have hi' : i < asidPoolSize := by simpa using hi
+  rw [List.any_eq_true] at hAny
+  obtain ⟨⟨i, hi'⟩, -, hW⟩ := hAny
   have hN : k * asidPoolSize + i < 65536 := by
     show k * 512 + i < 65536
     have : k < 128 := hk
@@ -8447,7 +8447,7 @@ theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k
   have hIdx : (SeLe4n.ASID.ofNat (k * asidPoolSize + i)).entryIndex = i := by
     rw [SeLe4n.ASID.entryIndex_eq, SeLe4n.ASID.val_ofNat hN]
     rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hi']
-  cases hR : asidEntryRoot? (bootPoolEntries objs k).toArray[i] with
+  cases hR : asidEntryRoot? ((bootPoolEntries objs k).get ⟨i, hi'⟩) with
   | none => rw [hR] at hW; cases hW
   | some r =>
     rw [hR] at hW
@@ -8455,7 +8455,8 @@ theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k
       unfold AsidPoolEntries.root?
       rw [← hR]
       congr 1
-      simp only [Vector.getElem_toArray, hIdx]
+      rw [SeLe4n.WordVec.getElem_eq_get]
+      exact congrArg _ (Fin.ext hIdx)
     obtain ⟨e, he, hId, -⟩ := bootPoolEntries_root? hSlot hRoot
     have := List.all_eq_true.mp h e he
     rw [hId] at this
@@ -9574,7 +9575,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       rw [hSch]
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => by rw [hSch]; exact PerCoreVector.replicate_get _ _ c)
+    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ _ c)
     (fun c => by rw [hSch]; exact PerCoreVector.replicate_get _ _ c)
     (fun c s => by
       unfold SystemState.releaseQueuedOn SystemState.getSchedContext?

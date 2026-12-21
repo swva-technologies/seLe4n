@@ -668,7 +668,7 @@ theorem default_releaseQueueRefined : (default : SystemState).releaseQueueRefine
     (fun c => by
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => PerCoreVector.replicate_get _ _ c)
+    (fun c => SeLe4n.WordVec.get_zero _ _ c)
     (fun c => PerCoreVector.replicate_get _ _ c)
     (fun c s => by
       have h : (default : SystemState).objects[s.toObjId]? = none :=
@@ -2782,7 +2782,7 @@ theorem releasePlace_noRefillStranded {st : SystemState} (h : st.releaseNoRefill
 counts. -/
 def _root_.SeLe4n.Model.SchedulerState.releaseSlots (sch : SchedulerState) :
     SeLe4n.Erased (Vector SeLe4n.Kernel.ReplenishQueue SeLe4n.Kernel.Concurrency.numCores) ×
-      Vector UInt64 SeLe4n.Kernel.Concurrency.numCores × Vector Nat SeLe4n.Kernel.Concurrency.numCores :=
+      SeLe4n.WordVec SeLe4n.Kernel.Concurrency.numCores × Vector Nat SeLe4n.Kernel.Concurrency.numCores :=
   (sch.replenishQueue, sch.releaseHeadCode, sch.releaseCount)
 
 /-- WS-ZA ZA6.3: `st'` holds `st`'s release queues exactly — every context's

@@ -132,7 +132,7 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   -- reads
   | `Array.getInternal | `Array.getInternalBorrowed | `Array.uget | `Array.size
   | `Array.usize | `Array.isEmpty._redArg
-  | `ByteArray.get! | `ByteArray.uget | `ByteArray.size | `String.getUTF8Byte | `String.utf8ByteSize
+  | `ByteArray.get! | `ByteArray.uget | `ByteArray.size | `ByteArray.usize | `String.getUTF8Byte | `String.utf8ByteSize
   | `List.isEmpty._redArg | `List.lengthTR._redArg
   | `List.drop._redArg | `List.elem._at_.Lean.Meta.Occurrences.contains.spec_0
   | `ST.Prim.Ref.get | `ST.Prim.Ref.set | `ST.Prim.Ref.take

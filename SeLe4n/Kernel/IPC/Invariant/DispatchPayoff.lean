@@ -1959,7 +1959,7 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
     fun c => (default_state_perCoreInitialized c).2.2.1
   refine ⟨witnessReachable3.allTimeoutBudgetsNone, ⟨?_, ?_⟩, fun c s t hMem => ?_,
     fun c s t hMem => ?_, SystemState.releaseQueueRefined_of_empty
-      (fun c => by rw [hQ c]; rfl) (fun c => PerCoreVector.replicate_get _ _ c)
+      (fun c => by rw [hQ c]; rfl) (fun c => SeLe4n.WordVec.get_zero _ _ c)
       (fun c => PerCoreVector.replicate_get _ _ c) (fun c s => ?_)⟩
   · intro tid tcb hLk scId hB
     rw [witnessSt3_lookup] at hLk

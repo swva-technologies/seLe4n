@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Prelude
+import SeLe4n.Model.WordArray
 import SeLe4n.Kernel.Concurrency.Types
 
 namespace SeLe4n
@@ -1173,8 +1174,8 @@ structure MachineState where
       ZA6.31: stored as link words (`ThreadId.linkCode`, seL4's pointer with 0 for none), as `residentCode` is, so
       the switch records an owner as a scalar and builds no `some` cell;
       `MachineState.fpOwner` is the decoded view. -/
-  fpOwnerCode : _root_.Vector UInt64 numCores :=
-    _root_.Vector.replicate numCores 0
+  fpOwnerCode : WordVec numCores :=
+    WordVec.zero numCores (by decide)
   /-- **PR #904 review (`v0.36.41`): the thread whose EL0 context each core's
       registers hold** — the thread the core's last context restore resumed, or
       `none` for a core resuming its idle loop or nothing.  Written by
@@ -1189,8 +1190,8 @@ structure MachineState where
       resident thread, not to nobody), and a thread resident on one core is not
       resumed on another until the first has saved it
       (`Architecture.residentElsewhere`). -/
-  residentCode : _root_.Vector UInt64 numCores :=
-    _root_.Vector.replicate numCores 0
+  residentCode : WordVec numCores :=
+    WordVec.zero numCores (by decide)
   /-- **WS-ZA ZA5.2: the IPC-buffer words this entry read from RAM**, as
       `entryWordCount` sixteen-byte pairs — each a physical address then the
       word there, little-endian (`IpcBufferRead.pairAddr`, `pairWord`) — which
@@ -1629,13 +1630,13 @@ def MachineState.fpOwner (ms : MachineState) : _root_.Vector (Option ThreadId) n
     (c : CoreId) (t? : Option ThreadId) (h : t? ≠ some ⟨0⟩) :
     (ms.setFpOwnerOnCore c t?).fpOwnerOnCore c = t? := by
   simp only [MachineState.fpOwnerOnCore, MachineState.setFpOwnerOnCore]
-  rw [SeLe4n.PerCoreVector.get_set_eq ms.fpOwnerCode c _, ThreadId.ofLinkCode_linkCode _ h]
+  rw [SeLe4n.WordVec.get_set_eq ms.fpOwnerCode c _, ThreadId.ofLinkCode_linkCode _ h]
 
 @[simp] theorem MachineState.fpOwnerOnCore_setFpOwnerOnCore_ne (ms : MachineState)
     (c c' : CoreId) (t? : Option ThreadId) (h : c ≠ c') :
     (ms.setFpOwnerOnCore c t?).fpOwnerOnCore c' = ms.fpOwnerOnCore c' := by
   simp only [MachineState.fpOwnerOnCore, MachineState.setFpOwnerOnCore]
-  rw [SeLe4n.PerCoreVector.get_set_ne ms.fpOwnerCode c c' _ h]
+  rw [SeLe4n.WordVec.get_set_ne ms.fpOwnerCode c c' _ h]
 
 /-- **PR #904 review (`v0.36.41`)**: the thread whose EL0 context core `c`'s
 registers hold. -/
@@ -1651,20 +1652,20 @@ registers hold. -/
     (c : CoreId) (t? : Option ThreadId) (h : t? ≠ some ⟨0⟩) :
     (ms.setResidentOnCore c t?).residentOnCore c = t? := by
   simp only [MachineState.residentOnCore, MachineState.setResidentOnCore]
-  rw [SeLe4n.PerCoreVector.get_set_eq ms.residentCode c _, ThreadId.ofLinkCode_linkCode _ h]
+  rw [SeLe4n.WordVec.get_set_eq ms.residentCode c _, ThreadId.ofLinkCode_linkCode _ h]
 
 /-- The resident recorded, as it reads back: the reserved id reads as none. -/
 theorem MachineState.residentOnCore_setResidentOnCore_self_norm (ms : MachineState)
     (c : CoreId) (t? : Option ThreadId) :
     (ms.setResidentOnCore c t?).residentOnCore c = ThreadId.linkNorm t? := by
   simp only [MachineState.residentOnCore, MachineState.setResidentOnCore, ThreadId.linkNorm]
-  rw [SeLe4n.PerCoreVector.get_set_eq ms.residentCode c _]
+  rw [SeLe4n.WordVec.get_set_eq ms.residentCode c _]
 
 @[simp] theorem MachineState.residentOnCore_setResidentOnCore_ne (ms : MachineState)
     (c c' : CoreId) (t? : Option ThreadId) (h : c ≠ c') :
     (ms.setResidentOnCore c t?).residentOnCore c' = ms.residentOnCore c' := by
   simp only [MachineState.residentOnCore, MachineState.setResidentOnCore]
-  rw [SeLe4n.PerCoreVector.get_set_ne ms.residentCode c c' _ h]
+  rw [SeLe4n.WordVec.get_set_ne ms.residentCode c c' _ h]
 
 /-- A residency write touches nothing but the residency table. -/
 @[simp] theorem MachineState.setResidentOnCore_coreRegs (ms : MachineState) (c : CoreId)

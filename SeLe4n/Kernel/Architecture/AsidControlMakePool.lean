@@ -404,7 +404,7 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
       st.objects[asidControlPoolObjId st parent]? = none ∧
       (untypedRetypeWindowResult parent dst (.asidPool k) 1 st).asidPoolAt?
         (asidControlPoolObjId st parent) =
-        some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize } ∧
+        some { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) } ∧
       ∀ o, o ≠ asidControlPoolObjId st parent →
         (untypedRetypeWindowResult parent dst (.asidPool k) 1 st).asidPoolAt? o = st.asidPoolAt? o := by
   obtain ⟨U, ut0, cap0, a0, hU, C, F⟩ :=

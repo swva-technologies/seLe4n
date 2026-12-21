@@ -945,11 +945,7 @@ def runDescheduleOnCoreImpl (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId
         SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore, Bool.or_false,
         SeLe4n.ThreadId.linkCode_ofLinkCode, ← hc]
       have h1 : st'.scheduler.currentCode.set c.val (st'.scheduler.currentCode.get c) c.isLt =
-          st'.scheduler.currentCode := by
-        apply Vector.ext; intro i hi
-        by_cases hic : c.val = i
-        · subst hic; simp [Vector.get]
-        · simp [hic]
+          st'.scheduler.currentCode := SeLe4n.WordVec.set_get_self _ _
       have h2 : st'.scheduler.reschedulePending.set c (st'.scheduler.reschedulePending.get c) =
           st'.scheduler.reschedulePending := by
         apply PerCoreFlags.ext; intro c'

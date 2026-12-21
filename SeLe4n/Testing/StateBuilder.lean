@@ -144,7 +144,7 @@ def builderAsidPoolObjects (objects : List (SeLe4n.ObjId × KernelObject)) :
       { slot := k
         entries := roots.foldl (fun e (a, oid) =>
             if a.poolSlot = k then e.write a (asidEntryWord oid) else e)
-          (AsidPoolTable.freshPool asidPoolSize) })
+          (AsidPoolTable.freshPool asidPoolSize (by decide)) })
 
 /-- The pool table naming each pool object among the objects in its slot. -/
 def builderAsidPools (objects : List (SeLe4n.ObjId × KernelObject)) : AsidPoolTable :=
@@ -161,7 +161,7 @@ def withAsidPoolSlots (st : SystemState) (slots : List Nat) : SystemState :=
   slots.foldl (fun st k =>
     if (st.asidPools.poolAt? k).isSome || asidPoolCount ≤ k then st else
       let oid := builderAsidPoolId k
-      match storeObject oid (.asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize })
+      match storeObject oid (.asidPool { slot := k, entries := AsidPoolTable.freshPool asidPoolSize (by decide) })
           st with
       | .ok ((), st') => { st' with asidPools := st'.asidPools.makePool k oid }
       | .error _ => st) st

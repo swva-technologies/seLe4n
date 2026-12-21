@@ -48,8 +48,7 @@ theorem of_defaultCodes {st : SystemState}
     (h : st.machine.residentCode = (default : SystemState).machine.residentCode) :
     st.residentsHaveTcbs :=
   of_noResidents fun d => by
-    simp [MachineState.residentOnCore, h, CurrentNotResidentElsewhere.default_residentCode,
-      SeLe4n.PerCoreVector.get_eq_getElem]
+    simp [MachineState.residentOnCore, h, CurrentNotResidentElsewhere.default_residentCode]
 
 /-- **It carries across a step that keeps every residency record and every
 TCB.** -/
