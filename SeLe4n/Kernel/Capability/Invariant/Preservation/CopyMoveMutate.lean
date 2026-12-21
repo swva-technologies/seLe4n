@@ -533,8 +533,7 @@ theorem cspaceMutate_preserves_capTargetKindBacked
             have hMidNe : ∀ oid, oid ≠ addr.cnode → stMid.objects[oid]? = st.objects[oid]? :=
               fun oid h => storeObject_objects_ne st stMid addr.cnode oid _ h hObjInv hStore
             have hKind : ∀ t, capTargetKindBackedAt st t → capTargetKindBackedAt st' t :=
-              fun t h => capTargetKindBackedAt_congr (SystemState.getReply?_frame hRefObj)
-                (fun cn => by unfold SystemState.getCNode?; rw [hRefObj]) t
+              fun t h => capTargetKindBackedAt_congr (SystemState.getReply?_frame hRefObj) t
                 (capTargetKindBackedAt_storeObject_cnode hObjInv hPre hStore t h)
             have hPreLook : preCn.lookup addr.slot = some cap := by
               have hLk := (cspaceLookupSlot_ok_iff_lookupSlotCap st addr cap).1 hLookup2

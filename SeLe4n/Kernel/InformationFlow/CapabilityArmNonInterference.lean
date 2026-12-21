@@ -287,7 +287,7 @@ theorem irqControlGet_preserves_projection {st st' : SystemState}
   rw [irqControlGet_eq_signalThenInsert] at hStep
   split at hStep
   · cases hStep
-  · cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf line)
+  · cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) with
     | error e => rw [hI] at hStep; cases hStep
     | ok p =>

@@ -1281,8 +1281,8 @@ theorem syscallResolveCap_ok_not_reserved
 
 /-- WS-ZA ZA6.32: **no resolved capability reaches an interrupt node.**  A
 line's node is kernel-reserved as the idle threads are
-(`capTargetsReservedKernelObject_irqNode`), so a capability naming the node, or
-a slot of it, resolves `.invalidCapability` at the one resolution every invoked
+(`capTargetsReservedKernelObject_irqNode`), so a capability naming the node
+resolves `.invalidCapability` at the one resolution every invoked
 capability passes through: the node's slot is written only by
 `seL4_IRQHandler_SetNotification` and `seL4_IRQHandler_Clear`, through the
 handler capability, as seL4's `irq_node` slots are. -/
@@ -1290,12 +1290,10 @@ theorem syscallResolveCap_ok_not_irqNode
     (gate : SyscallGate) (st : SystemState) (cap : Capability) (st' : SystemState)
     (hOk : syscallResolveCap gate st = .ok (cap, st')) {line : Nat}
     (hLine : line < SeLe4n.InterruptLineSet.capacity) :
-    cap.target ≠ .object (irqNodeId line) ∧
-      ∀ s, cap.target ≠ .cnodeSlot (irqNodeId line) s := by
+    cap.target ≠ .object (irqNodeId line) := by
   have hR := syscallResolveCap_ok_not_reserved gate st cap st' hOk
-  refine ⟨fun h => ?_, fun s h => ?_⟩
-  · rw [capTargetsReservedKernelObject_irqNode cap hLine (.inl h)] at hR; cases hR
-  · rw [capTargetsReservedKernelObject_irqNode cap hLine (.inr ⟨s, h⟩)] at hR; cases hR
+  intro h
+  rw [capTargetsReservedKernelObject_irqNode cap hLine h] at hR; cases hR
 
 /-- PR #870 round 5: a full-lookup success is a resolve success — the rights
 gate only filters, never resolves.  What lets `syscallResolveCap`-based
@@ -1565,7 +1563,6 @@ borrowed: every arm calls the one copy, and the arm keeps its state unshared. -/
       sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery
   | .irqHandler _ =>
       sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
-  | .cnodeSlotWord _ => false
 
 /-- **The answer to a capability of the right type without the syscall's
 right.**  seL4's `decodeInvocation` refuses an endpoint or notification
@@ -5559,7 +5556,8 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
   -- handed, period after period.
   | .schedContextConfigure =>
     some <| match cap.target with
-    | .schedControl core =>
+    | .schedControl coreW =>
+      let core := coreW.toNat
       fun st =>
       -- WS-SX SX6.4: the context is extra capability 0, read before any word
       -- (seL4-MCS's `decodeSchedControl_ConfigureFlags` refuses a message that
@@ -5697,7 +5695,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
   -- (`Architecture.irqHandlerAck`, seL4's `invokeIRQHandler_AckIRQ`).
   | .irqHandlerAck =>
     some <| match cap.target with
-    | .irqHandler line => Architecture.irqHandlerAck line
+    | .irqHandler line => Architecture.irqHandlerAck line.toNat
     | _ => fun _ => .error (.invalidCapability 0)
   -- WS-ZA ZA6.32: seL4's `seL4_IRQControl_Get` — the interrupt-control
   -- capability issues line MR0's handler capability into the slot the CNode
@@ -5738,14 +5736,14 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
   | .irqHandlerSetNotification =>
     some <| match cap.target with
     | .irqHandler line => fun st =>
-        irqHandlerSetNotificationFromCap tid executingCore line
+        irqHandlerSetNotificationFromCap tid executingCore line.toNat
           (irqHandlerSetNotificationArgsOf st tid decoded.msgInfo.extraCaps) st
     | _ => fun _ => .error (.invalidCapability 0)
   -- WS-ZA ZA6.32: seL4's `seL4_IRQHandler_Clear` — no arguments; the line's
   -- node slot emptied (`irqHandlerClear`).
   | .irqHandlerClear =>
     some <| match cap.target with
-    | .irqHandler line => irqHandlerClear executingCore line
+    | .irqHandler line => irqHandlerClear executingCore line.toNat
     | _ => fun _ => .error (.invalidCapability 0)
   -- WS-SM SM6.B: bind a notification to the capability-target TCB (seL4
   -- BindNotification).  Cap target = the TCB; the notification is the
@@ -6195,7 +6193,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
       rcases hXc : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with _ | scCPtr
       · simp only [hXc] at hStep; cases hStep
       simp only [hXc] at hStep
-      cases hVal : resolveSchedControlConfigureTarget tid core scCPtr decoded.msgInfo.length st with
+      cases hVal : resolveSchedControlConfigureTarget tid core.toNat scCPtr decoded.msgInfo.length st with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vScId =>
           simp only [hVal] at hStep
@@ -6351,7 +6349,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
   case irqHandlerSetNotification =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
-      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line _ st st' hStep
+      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line.toNat _ st st' hStep
       exact irqHandlerSetNotification_preserves_ipcInvariantFull hObjInv hInv
         hPack.lentContextsHeadedByLender hPack.schedContextLinks hS
     all_goals try cases hStep
@@ -10216,7 +10214,7 @@ the policy-checked revoke `revokeServiceChecked` at the endpoint extra
 capability 0 names (WS-SX SX6.7, `serviceEndpointArm`). -/
 theorem dispatchWithCapChecked_serviceRevoke_eq
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64)
     (hSyscall : decoded.syscallId = .serviceRevoke) (hTarget : cap.target = .serviceRegistry code) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
     serviceEndpointArm .serviceRevoke tid decoded.msgInfo.extraCaps
@@ -10229,7 +10227,7 @@ theorem dispatchWithCapChecked_serviceRevoke_eq
 `lookupServiceChecked`, at the endpoint extra capability 0 names. -/
 theorem dispatchWithCapChecked_serviceQuery_eq
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64)
     (hSyscall : decoded.syscallId = .serviceQuery) (hTarget : cap.target = .serviceRegistry code) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
       serviceEndpointArm .serviceQuery tid decoded.msgInfo.extraCaps
@@ -10252,7 +10250,7 @@ to the caller's.  The refusal reads labels only, so it says nothing about the
 registry or the endpoint. -/
 theorem dispatchWithCapChecked_serviceQuery_refuses_unreadable_endpoint
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (epCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
     (epId : SeLe4n.ObjId) (st : SystemState)
     (hSyscall : decoded.syscallId = .serviceQuery) (hTarget : cap.target = .serviceRegistry code)
     (hRes : resolveServiceEndpoint .serviceQuery tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
@@ -10266,7 +10264,7 @@ theorem dispatchWithCapChecked_serviceQuery_refuses_unreadable_endpoint
 what it records. -/
 theorem dispatchWithCapChecked_serviceRevoke_refuses_unwritable_endpoint
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (epCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
     (epId : SeLe4n.ObjId) (st : SystemState)
     (hSyscall : decoded.syscallId = .serviceRevoke) (hTarget : cap.target = .serviceRegistry code)
     (hRes : resolveServiceEndpoint .serviceRevoke tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
@@ -10282,7 +10280,7 @@ under the endpoint's own id), never named by a caller-supplied word: the arm
 reads no message register. -/
 theorem dispatchWithCapChecked_serviceRevoke_removes_recorded_registration
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (epCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
     (epId : SeLe4n.ObjId) (st : SystemState)
     (ep : Endpoint)
     (hSyscall : decoded.syscallId = .serviceRevoke) (hTarget : cap.target = .serviceRegistry code)
@@ -10302,7 +10300,7 @@ registration was already revoked.  An endpoint capability therefore cannot
 reach another endpoint's registration. -/
 theorem dispatchWithCapChecked_serviceRevoke_objectNotFound_of_unrecorded
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (epCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
     (epId : SeLe4n.ObjId) (st : SystemState)
     (hSyscall : decoded.syscallId = .serviceRevoke) (hTarget : cap.target = .serviceRegistry code)
     (hRes : resolveServiceEndpoint .serviceRevoke tid decoded.msgInfo.extraCaps st = .ok (epCap, epId))
@@ -10323,7 +10321,7 @@ the endpoint's own label (`objectLabelOf`), so a caller cannot record a
 service on an endpoint above it whatever service id it would be given. -/
 theorem dispatchWithCapChecked_serviceRegister_refuses_unwritable_endpoint
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (epCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (epCap : Capability)
     (epId : SeLe4n.ObjId) (st : SystemState)
     (args : Architecture.SyscallArgDecode.ServiceRegisterArgs)
     (hSyscall : decoded.syscallId = .serviceRegister) (hTarget : cap.target = .serviceRegistry code)
@@ -11072,7 +11070,7 @@ consumed `hLookup` — the decorative-hypothesis defect class SM8.D's
 review history records). -/
 theorem dispatchArm_serviceQuery_matches_returnShape
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (cap : Capability) (code : Nat) (epCap : Capability) (epId : SeLe4n.ObjId)
+    (cap : Capability) (code : UInt64) (epCap : Capability) (epId : SeLe4n.ObjId)
     (st st' : SystemState) (reg : ServiceRegistration) (tcb : TCB)
     (hSyscall : decoded.syscallId = .serviceQuery)
     (hTarget : cap.target = .serviceRegistry code)
@@ -11107,7 +11105,7 @@ theorem dispatchArm_auditRead_matches_returnShape
     (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
     (st st' : SystemState) (w : Nat) (tcb : TCB)
     (hSyscall : decoded.syscallId = .auditRead)
-    {code : Nat} (hTarget : cap.target = .auditTrail code)
+    {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
     (hOp : decodeAuditReadOp args.opcode args.index args.chunk = some op)
@@ -11137,7 +11135,7 @@ theorem dispatchArm_auditDrain_matches_returnShape
     (args : Architecture.SyscallArgDecode.AuditDrainArgs)
     (st st' : SystemState) (n : Nat) (tcb : TCB)
     (hSyscall : decoded.syscallId = .auditDrain)
-    {code : Nat} (hTarget : cap.target = .auditTrail code)
+    {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args)
     (hDrain : auditDrainVisiblePrefix (liftLegacyContext ctx)
@@ -11851,7 +11849,7 @@ Checked dispatch only — `.declassify` is the one syscall with no unchecked twi
 declassification" would mean "every downgrade authorized". -/
 theorem dispatchWithCapChecked_declassify_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (targetCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
     (targetId : SeLe4n.ObjId) (st : SystemState)
     (hSyscall : decoded.syscallId = .declassify)
     (hTarget : cap.target = .auditTrail code)
@@ -11870,7 +11868,7 @@ arm refuses too — the fail-closed default, stated where an operator reading th
 dispatch would look for it. -/
 theorem dispatchWithCapChecked_declassify_default_denied
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (targetCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
     (targetId : SeLe4n.ObjId) (st : SystemState)
     (hSyscall : decoded.syscallId = .declassify)
     (hTarget : cap.target = .auditTrail code)
@@ -11912,7 +11910,7 @@ per-core routing gate and the cross-core inventory both consume this equation
 as their tie to the dispatch. -/
 theorem dispatchWithCapChecked_declassifySignal_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (ntfnCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
     (notifId : SeLe4n.ObjId) (st : SystemState)
     (hSyscall : decoded.syscallId = .declassifySignal)
     (hTarget : cap.target = .auditTrail code)
@@ -11972,7 +11970,7 @@ trail either — an arm that appended there would
 falsify this while the transition's own theorem stayed true. -/
 theorem dispatchWithCapChecked_declassifySignal_default_no_downgrade
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : Nat) (ntfnCap : Capability)
+    (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
     (notifId : SeLe4n.ObjId)
     (st st' : SystemState)
     (hSyscall : decoded.syscallId = .declassifySignal)
@@ -12020,7 +12018,7 @@ theorem dispatchWithCapChecked_auditRead_delegates
     (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
     (st : SystemState)
     (hSyscall : decoded.syscallId = .auditRead)
-    {code : Nat} (hTarget : cap.target = .auditTrail code)
+    {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
     (hOp : decodeAuditReadOp args.opcode args.index args.chunk = some op) :
@@ -12041,7 +12039,7 @@ theorem dispatchWithCapChecked_auditDrain_delegates
     (gate : SyscallGate) (cap : Capability)
     (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState)
     (hSyscall : decoded.syscallId = .auditDrain)
-    {code : Nat} (hTarget : cap.target = .auditTrail code)
+    {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
@@ -12081,7 +12079,7 @@ theorem dispatchWithCapChecked_audit_insufficient_right_denied
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (st : SystemState)
     (hSyscall : decoded.syscallId = .auditRead ∨ decoded.syscallId = .auditDrain)
-    {code : Nat} (hTarget : cap.target = .auditTrail code)
+    {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = false) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .illegalAuthority := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
@@ -12353,7 +12351,7 @@ theorem dispatchWithCapChecked_auditDrain_default_denied
     (gate : SyscallGate) (cap : Capability)
     (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState)
     (hSyscall : decoded.syscallId = .auditDrain)
-    {code : Nat} (hTarget : cap.target = .auditTrail code)
+    {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args)
     (hDefault : ctx.auditMonitorClearance = none) :
@@ -12377,7 +12375,7 @@ theorem dispatchWithCapChecked_auditRead_default_denied
     (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
     (st : SystemState)
     (hSyscall : decoded.syscallId = .auditRead)
-    {code : Nat} (hTarget : cap.target = .auditTrail code)
+    {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
     (hOp : decodeAuditReadOp args.opcode args.index args.chunk = some op)
@@ -12465,7 +12463,7 @@ theorem unconfiguredDeployment_has_no_audit_reader
     dispatchWithCapChecked ctx decoded tid executingCore gate
         { target := .object oid, rights := AccessRightSet.ofList AccessRight.all, } st = .error (.invalidCapability 0) ∧
     (∀ (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
-        (badge : Option SeLe4n.Badge) (child : Capability) (code : Nat),
+        (badge : Option SeLe4n.Badge) (child : Capability) (code : UInt64),
       mintDerivedCap parent rights kind badge = .ok child → child.target = .auditTrail code →
         parent.val.target = .auditTrail code) ∧
     auditDrainVisiblePrefix (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx)
@@ -12891,7 +12889,7 @@ def syscallDelegates : SyscallId → Prop
   -- unchecked one fails closed (`dispatchWithCap_declassify_denied`).
   | .declassify =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability) (code : Nat) (targetCap : Capability)
+        (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
         (targetId : SeLe4n.ObjId) (st : SystemState),
         decoded.syscallId = .declassify →
         cap.target = .auditTrail code →
@@ -12904,7 +12902,7 @@ def syscallDelegates : SyscallId → Prop
   -- arm that ran anything after the transition would not satisfy this.
   | .declassifySignal =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability) (code : Nat) (ntfnCap : Capability)
+        (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
         (notifId : SeLe4n.ObjId) (st : SystemState),
         decoded.syscallId = .declassifySignal →
         cap.target = .auditTrail code →
@@ -12923,7 +12921,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability)
         (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
-        (st : SystemState) (code : Nat),
+        (st : SystemState) (code : UInt64),
         decoded.syscallId = .auditRead →
         cap.target = .auditTrail code →
         cap.admitsRight gate.requiredRight = true →
@@ -12938,7 +12936,7 @@ def syscallDelegates : SyscallId → Prop
   | .auditDrain =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability)
-        (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState) (code : Nat),
+        (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState) (code : UInt64),
         decoded.syscallId = .auditDrain →
         cap.target = .auditTrail code →
         cap.admitsRight gate.requiredRight = true →
@@ -13059,15 +13057,16 @@ def syscallDelegates : SyscallId → Prop
   -- capability names.
   | .irqHandlerAck =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability) (line : Nat),
+        (gate : SyscallGate) (cap : Capability) (line : UInt64),
         decoded.syscallId = .irqHandlerAck →
         cap.target = .irqHandler line →
-        dispatchWithCapChecked ctx decoded tid executingCore gate cap = Architecture.irqHandlerAck line
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap =
+          Architecture.irqHandlerAck line.toNat
   -- WS-ZA ZA6.32: the issue arm IS the issue from the invoked interrupt-control
   -- capability's slot.
   | .irqControlGet =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability) (code : Nat),
+        (gate : SyscallGate) (cap : Capability) (code : UInt64),
         decoded.syscallId = .irqControlGet →
         cap.target = .irqControl code →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap =
@@ -13077,19 +13076,20 @@ def syscallDelegates : SyscallId → Prop
   -- WS-ZA ZA6.32: the bind arm IS the bind of the line the capability names.
   | .irqHandlerSetNotification =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability) (line : Nat),
+        (gate : SyscallGate) (cap : Capability) (line : UInt64),
         decoded.syscallId = .irqHandlerSetNotification →
         cap.target = .irqHandler line →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap = fun st =>
-          irqHandlerSetNotificationFromCap tid executingCore line
+          irqHandlerSetNotificationFromCap tid executingCore line.toNat
             (irqHandlerSetNotificationArgsOf st tid decoded.msgInfo.extraCaps) st
   -- WS-ZA ZA6.32: the clear arm IS the clear of the line the capability names.
   | .irqHandlerClear =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability) (line : Nat),
+        (gate : SyscallGate) (cap : Capability) (line : UInt64),
         decoded.syscallId = .irqHandlerClear →
         cap.target = .irqHandler line →
-        dispatchWithCapChecked ctx decoded tid executingCore gate cap = irqHandlerClear executingCore line
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap =
+          irqHandlerClear executingCore line.toNat
   -- WS-SX SX8.3: the unbind-object arm IS the bind's reading of extra
   -- capability 0, then the notification or the thread unbind-object.
   | .schedContextUnbindObject =>

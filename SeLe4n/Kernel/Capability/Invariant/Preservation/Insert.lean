@@ -84,11 +84,6 @@ theorem cspaceInsertSlot_preserves_capTargetKindBacked
         by_cases hc : rid.toObjId = addr.cnode
         · rw [hc, hPre] at hR; exact absurd rfl hR
         · rw [hNe rid.toObjId hc]; exact hR)
-      (fun cn hC => by
-        simp only [SystemState.getCNode?] at hC ⊢
-        by_cases hc : cn = addr.cnode
-        · rw [hc, hSelf]; simp
-        · rw [hNe cn hc]; exact hC)
   intro oid cn slot cap' hObj hLook
   by_cases hc : oid = addr.cnode
   · subst hc
@@ -179,14 +174,7 @@ theorem cspaceDeleteSlotCore_preserves_capTargetKindBacked
     · rw [hc, hMidSelf, hPre]
       cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.removeSlotCap]
     · rw [hMidNe rid.toObjId hc]
-  have hGetCNode : ∀ cn : SeLe4n.ObjId, st.getCNode? cn ≠ none → st'.getCNode? cn ≠ none := by
-    intro cn hC
-    simp only [SystemState.getCNode?] at hC ⊢
-    by_cases hc : cn = addr.cnode
-    · rw [hc, hMidSelf]; rw [hc, hPre] at hC
-      cases o <;> simp_all [KernelObject.holdsSlots, KernelObject.removeSlotCap]
-    · rw [hMidNe cn hc]; exact hC
-  have hKind := capTargetKindBackedAt_mono (fun rid h => by rw [hGetReply]; exact h) hGetCNode
+  have hKind := capTargetKindBackedAt_mono (fun rid h => by rw [hGetReply]; exact h)
   intro oid o' slot cap' hObj hLook
   by_cases hc : oid = addr.cnode
   · subst hc
@@ -309,7 +297,6 @@ theorem mintReplyCap_preserves_capabilityBundleOffCoverage
               exact cspaceInsertSlot_preserves_capabilityBundleOffCoverage st st' dst _ hInv.offCoverage
                 (by show st.getReply? _ ≠ none; rw [hRep]; simp)
                 (cnodeCapGeometryAt_of_noGuard rfl rfl (fun _ _ h => by cases h)) hInsert
-      | cnodeSlotWord _ => simp [hSrc, hTgt] at hStep
       | replyCap rid => simp [hSrc, hTgt] at hStep
       | auditTrail _ => simp [hSrc, hTgt] at hStep
       | schedControl _ => simp [hSrc, hTgt] at hStep

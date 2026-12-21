@@ -285,7 +285,7 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
   | .ok _ => IO.println "[SRG-003] unexpected success with unknown interface"
 
   -- SRG-004: Register with invalid endpoint (non-object target)
-  let srgInvalidCap : Capability := { target := .cnodeSlot ⟨10⟩ (SeLe4n.Slot.ofNat 0), rights := .singleton .write }
+  let srgInvalidCap : Capability := { target := .irqHandler 10, rights := .singleton .write }
   match SeLe4n.Kernel.registerInterface srgIface st1 with
   | .error _ => IO.println "[SRG-004] skipped (interface already tested)"
   | .ok (_, stIface4) =>

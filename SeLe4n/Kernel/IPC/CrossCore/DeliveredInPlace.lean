@@ -367,7 +367,7 @@ on this path and never hoisted ahead of the length test (WS-ZA ZA4.7). -/
     (badge : Option SeLe4n.Badge)
     (core : Concurrency.CoreId) : SystemState :=
   Architecture.stageWokenDelivery
-    (performCallRendezvous st endpointId caller r (ThreadId.ofLinkCode nextCode) rid
+    (performCallRendezvousCode st endpointId caller r nextCode rid
       { registers := Architecture.regMessageBody layout rf len, badge := badge } core)
     (some r) 0
 

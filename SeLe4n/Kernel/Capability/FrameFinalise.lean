@@ -1423,10 +1423,6 @@ theorem cspaceDeleteTeardownAt_eq_frame_of (ec : Concurrency.CoreId) (cnode : Se
   | some cap =>
     dsimp only
     cases hT : cap.target with
-    | cnodeSlotWord _ =>
-      refine cspaceDeleteTeardownAt_of_nothing ec cnode slot st ?_ ?_
-      · simp [slotPageTables, hL, capabilityPageTable, hT]
-      · cases hM : cap.mapping <;> simp [slotMappedPages, hL, capabilityMappedPage, hT, hM]
     | replyCap _ =>
       refine cspaceDeleteTeardownAt_of_nothing ec cnode slot st ?_ ?_
       · simp [slotPageTables, hL, capabilityPageTable, hT]

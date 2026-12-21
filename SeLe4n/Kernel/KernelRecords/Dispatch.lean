@@ -380,7 +380,7 @@ theorem dispatchCapabilityOnly_recordsStage
       rcases hXc : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with _ | scCPtr
       · simp only [hXc] at hStep; cases hStep
       simp only [hXc] at hStep
-      cases hVal : resolveSchedControlConfigureTarget tid core scCPtr decoded.msgInfo.length st with
+      cases hVal : resolveSchedControlConfigureTarget tid core.toNat scCPtr decoded.msgInfo.length st with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vScId =>
           simp only [hVal] at hStep
@@ -515,7 +515,7 @@ theorem dispatchCapabilityOnly_recordsStage
   case irqHandlerSetNotification =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
-      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line _ st st' hStep
+      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line.toNat _ st st' hStep
       exact fun h => irqHandlerSetNotification_kernelRecordsSound ⟨h, P.deletes⟩ hS
     all_goals try cases hStep
   case irqHandlerClear =>

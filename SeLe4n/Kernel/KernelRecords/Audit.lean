@@ -78,7 +78,7 @@ theorem irqControlGet {control dst : CSpaceAddr} {line : Nat} {st st' : SystemSt
   | none =>
     rw [hR] at h
     simp only at h
-    cases hI : _root_.SeLe4n.Kernel.cspaceInsertSlot dst (Capability.irqHandlerOf line)
+    cases hI : _root_.SeLe4n.Kernel.cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) with
     | error e => rw [hI] at h; cases h
     | ok pr =>

@@ -512,21 +512,14 @@ theorem startInitialThreadOnCore_capTargetKindBacked (st : SystemState) (tid : S
     rw [SystemState.slotCapAt_of_object hO]; exact hc
   rw [startInitialThreadOnCore_slotCapAt_of_ne_none st tid hInv ⟨oid, slot⟩
     (by rw [hS]; exact Option.some_ne_none _)] at hS
-  refine capTargetKindBackedAt_mono (fun rid hR => ?_) (fun cn hC => ?_) _ (h.slotCapAt hS)
-  · unfold SystemState.getReply? at hR ⊢
-    cases e : st.objects[rid.toObjId]? with
-    | none => rw [e] at hR; exact absurd rfl hR
-    | some o0 =>
-      cases o0 with
-      | reply r => rw [hKeep _ _ e (fun _ h => by cases h)]; simp
-      | _ => rw [e] at hR; exact absurd rfl hR
-  · unfold SystemState.getCNode? at hC ⊢
-    cases e : st.objects[cn]? with
-    | none => rw [e] at hC; exact absurd rfl hC
-    | some o0 =>
-      cases o0 with
-      | cnode c0 => rw [hKeep _ _ e (fun _ h => by cases h)]; simp
-      | _ => rw [e] at hC; exact absurd rfl hC
+  refine capTargetKindBackedAt_mono (fun rid hR => ?_) _ (h.slotCapAt hS)
+  unfold SystemState.getReply? at hR ⊢
+  cases e : st.objects[rid.toObjId]? with
+  | none => rw [e] at hR; exact absurd rfl hR
+  | some o0 =>
+    cases o0 with
+    | reply r => rw [hKeep _ _ e (fun _ h => by cases h)]; simp
+    | _ => rw [e] at hR; exact absurd rfl hR
 
 /-- The starts keep every capability's target kind backed. -/
 theorem startInitialThreads_capTargetKindBacked (L : List SeLe4n.ThreadId)

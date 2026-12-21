@@ -237,7 +237,7 @@ def rpi5InitialCNode (slots : List (SeLe4n.Slot × Capability)) : CNode :=
     context's budget and period. -/
 def schedControlBootSlots (base : Nat) : List (SeLe4n.Slot × Capability) :=
   (List.range SeLe4n.Kernel.Concurrency.numCores).map fun c =>
-    (SeLe4n.Slot.ofNat (base + c), Capability.schedControlOf c)
+    (SeLe4n.Slot.ofNat (base + c), Capability.schedControlOf (UInt64.ofNat c))
 
 /-- The first of the root task's scheduling-control slots: the CNode's top
     four, above the untypeds'. -/

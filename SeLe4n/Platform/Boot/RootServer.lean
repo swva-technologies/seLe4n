@@ -1771,20 +1771,8 @@ theorem installRootServer_capTargetKindBacked (config : PlatformConfig) (ist : I
   have hS : (installRootServer config ist).state.slotCapAt ⟨oid, slot⟩ = some c := by
     rw [SystemState.slotCapAt_of_object hO]; exact hc
   rcases installRootServer_slotCapAt_some config ist _ c hS with h' | ⟨-, o', ho, -⟩
-  · refine SeLe4n.Kernel.capTargetKindBackedAt_mono
-      (installRootServer_getReply?_ne_none config ist) (fun cn hC => ?_) _ (h.slotCapAt h')
-    obtain ⟨c0, hc0⟩ := Option.ne_none_iff_exists'.mp hC
-    rcases installRootServer_installed config ist with e | ⟨r, t, cn', vs, -, hT, hC', hV, hI, hO'⟩
-    · rw [e, hc0]; exact fun h => nomatch h
-    rw [SystemState.getCNode?_eq_some_iff] at hc0
-    have := installRootServer_objects_ne_none config ist cn (by rw [hc0]; exact fun h => nomatch h)
-    rcases installRootServer_keyCases hT hC' hV hI hO' cn with
-      e | ⟨e0, -⟩ | ⟨e0, -⟩ | ⟨e0, e⟩ | ⟨e0, -⟩
-    · unfold SystemState.getCNode?; rw [e, hc0]; exact fun h => nomatch h
-    · rw [e0] at hc0; cases hc0
-    · rw [e0] at hc0; cases hc0
-    · unfold SystemState.getCNode?; rw [e]; exact fun h => nomatch h
-    · rw [e0] at hc0; cases hc0
+  · exact SeLe4n.Kernel.capTargetKindBackedAt_mono
+      (installRootServer_getReply?_ne_none config ist) _ (h.slotCapAt h')
   · rw [ho]; trivial
 
 /-- The stage keeps every capability's CNode geometry: the ones it adds carry

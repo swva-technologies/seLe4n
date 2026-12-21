@@ -126,10 +126,9 @@ objects through capability slot contents. -/
 def capTargetObservable (ctx : LabelingContext) (observer : IfObserver) (target : CapTarget) : Bool :=
   match target with
   | .object oid => objectObservable ctx observer oid
-  | .cnodeSlotWord word => objectObservable ctx observer (SeLe4n.Model.CapTarget.wordCnode word)
   -- WS-SM SM6.D: a reply cap now references a `Reply` object by `ReplyId`; the
   -- slot reveals that object's identity, so it is observable iff the reply
-  -- object is — consistent with the `.object`/`.cnodeSlot` arms above.
+  -- object is — consistent with the `.object` arm above.
   | .replyCap rid => objectObservable ctx observer rid.toObjId
   -- WS-SM SM9.A.9: an audit-trail capability names no object, so there is no
   -- entity whose identity a slot holding it could leak.  Observable to every
@@ -152,7 +151,7 @@ def capTargetObservable (ctx : LabelingContext) (observer : IfObserver) (target 
   | .asidControl _ => true
   | .asidPool p => objectObservable ctx observer p
   | .serviceRegistry _ => true
-  | .irqHandler l => objectObservable ctx observer (irqNodeId l)
+  | .irqHandler l => objectObservable ctx observer (irqNodeIdW l)
 
 /-- WS-SX SX9.1 (D34): a word naming a scheduling context is shown to an
 observer that can see that context, and erased (`0`) for one that cannot.  The

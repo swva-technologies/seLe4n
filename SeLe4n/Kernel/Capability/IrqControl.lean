@@ -67,7 +67,7 @@ addressable empty slot of a CNode, seL4's `ensureEmptySlot`). -/
 child of the interrupt-control capability's slot `control` (`cteInsert`). -/
 noncomputable def irqControlGetPerform (control dst : CSpaceAddr) (line : Nat) (st : SystemState) :
     SystemState :=
-  cspaceInstallPerform control dst (Capability.irqHandlerOf line) .mint
+  cspaceInstallPerform control dst (Capability.irqHandlerOf (UInt64.ofNat line)) .mint
     (Architecture.setIrqLineSignal st line true)
 
 /-- `irqControlGetPerform` as compiled: the handler capability written over the
@@ -76,7 +76,7 @@ the issue builds neither a capability nor its target. -/
 @[inline] def irqControlGetPerformImpl (control dst : CSpaceAddr) (line : Nat)
     (st : SystemState) : SystemState :=
   ((Architecture.setIrqLineSignal st line true).storeCNodeWith dst.cnode
-    (·.insertIrqHandlerCap dst.slot line (AccessRightSet.ofList [.write]))).cdtAddChild
+    (·.insertIrqHandlerCap dst.slot (UInt64.ofNat line) (AccessRightSet.ofList [.write]))).cdtAddChild
     control dst .mint
 
 @[csimp] theorem irqControlGetPerform_eq_impl :
@@ -136,7 +136,7 @@ theorem irqControlGet_eq_signalThenInsert (control dst : CSpaceAddr) (line : Nat
       match irqControlLineRefusal st line with
       | some e => .error e
       | none =>
-        match cspaceInsertSlot dst (Capability.irqHandlerOf line)
+        match cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
             (Architecture.setIrqLineSignal st line true) with
         | .error e => .error e
         | .ok ((), st') => .ok ((), st'.cdtAddChild control dst .mint) := by

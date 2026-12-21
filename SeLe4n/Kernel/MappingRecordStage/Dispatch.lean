@@ -116,7 +116,7 @@ theorem irqControlGet_mappingStage {control dst : CSpaceAddr} {line : Nat}
   | none =>
     rw [hR] at h
     simp only at h
-    cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf line)
+    cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) with
     | error e => rw [hI] at h; cases h
     | ok pr =>
@@ -327,7 +327,7 @@ theorem dispatchCapabilityOnly_mappingStage
       rcases hXc : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with _ | scCPtr
       · simp only [hXc] at hStep; cases hStep
       simp only [hXc] at hStep
-      cases hVal : resolveSchedControlConfigureTarget tid core scCPtr decoded.msgInfo.length st with
+      cases hVal : resolveSchedControlConfigureTarget tid core.toNat scCPtr decoded.msgInfo.length st with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vScId =>
           simp only [hVal] at hStep
@@ -474,7 +474,7 @@ theorem dispatchCapabilityOnly_mappingStage
   case irqHandlerSetNotification =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
-      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line _ st st' hStep
+      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line.toNat _ st st' hStep
       exact irqHandlerSetNotification_mappingStage P hS
     all_goals try cases hStep
   case irqHandlerClear =>

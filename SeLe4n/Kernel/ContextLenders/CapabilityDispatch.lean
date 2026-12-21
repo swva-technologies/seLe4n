@@ -168,7 +168,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
       rcases hXc : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with _ | scCPtr
       · simp only [hXc] at hStep; cases hStep
       simp only [hXc] at hStep
-      cases hVal : resolveSchedControlConfigureTarget tid core scCPtr decoded.msgInfo.length st with
+      cases hVal : resolveSchedControlConfigureTarget tid core.toNat scCPtr decoded.msgInfo.length st with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vScId =>
           simp only [hVal] at hStep
@@ -294,7 +294,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
       rw [Architecture.irqHandlerAck_ok hStep]
-      have hO := Architecture.setInterruptLineMask_objects st line false
+      have hO := Architecture.setInterruptLineMask_objects st line.toNat false
       exact .of_frame ⟨(chainObjectsKept.of_objects_eq hO).linksShrink, hO ▸ hInv⟩
     all_goals try cases hStep
   case irqControlGet =>
@@ -304,7 +304,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
   case irqHandlerSetNotification =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line =>
-      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line _ st st' hStep
+      obtain ⟨_, _, _, hS⟩ := irqHandlerSetNotificationFromCap_ok tid executingCore line.toNat _ st st' hStep
       exact LendersStep.irqHandlerSetNotification hInv hS
     all_goals try cases hStep
   case irqHandlerClear =>

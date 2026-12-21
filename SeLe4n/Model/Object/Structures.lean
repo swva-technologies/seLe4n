@@ -1689,7 +1689,7 @@ theorem insertObjectCap_eq_insert (node : CNode) (slot : SeLe4n.Slot) (id : SeLe
 (the capability `seL4_IRQControl_Get` issues), written over the slot's own record
 and its target (`Capability.overwriteIrqHandler`), so neither is allocated when
 the slot kept one. -/
-@[inline] def insertIrqHandlerCap (node : CNode) (slot : SeLe4n.Slot) (line : Nat)
+@[inline] def insertIrqHandlerCap (node : CNode) (slot : SeLe4n.Slot) (line : UInt64)
     (rights : AccessRightSet) : CNode :=
   if h : slot.toNat < node.cells.size then
     Quot.lift (fun a => node.insertCellWith slot
@@ -1700,7 +1700,7 @@ the slot kept one. -/
       (fun a b _ => by dsimp only; rw [insertCellWith_eq, insertCellWith_eq]) node.spare
   else node.unchanged
 
-theorem insertIrqHandlerCap_eq_insert (node : CNode) (slot : SeLe4n.Slot) (line : Nat)
+theorem insertIrqHandlerCap_eq_insert (node : CNode) (slot : SeLe4n.Slot) (line : UInt64)
     (rights : AccessRightSet) :
     node.insertIrqHandlerCap slot line rights =
       node.insert slot

@@ -50,7 +50,6 @@ ZA6.35).  Every other target is passed through. -/
   | .asidControl code => .asidControl (opaqueId code)
   | .asidPool pool => .asidPool (opaqueId pool)
   | .serviceRegistry code => .serviceRegistry (opaqueId code)
-  | t => t
 
 theorem unshareTarget_eq (t : CapTarget) : unshareTarget t = t := by
   cases t <;> rfl

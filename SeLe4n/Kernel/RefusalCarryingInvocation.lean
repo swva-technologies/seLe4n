@@ -317,7 +317,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
     | _ => .error (.invalidCapability 0)
   | .irqHandlerAck =>
     match cap.target with
-    | .irqHandler line => Architecture.irqHandlerAck line st
+    | .irqHandler line => Architecture.irqHandlerAck line.toNat st
     | _ => .error (.invalidCapability 0)
   | .irqControlGet =>
     match cap.target with
@@ -328,12 +328,12 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
   | .irqHandlerSetNotification =>
     match cap.target with
     | .irqHandler line =>
-        irqHandlerSetNotificationFromCap tid executingCore line
+        irqHandlerSetNotificationFromCap tid executingCore line.toNat
           (irqHandlerSetNotificationArgsOf st tid xc) st
     | _ => .error (.invalidCapability 0)
   | .irqHandlerClear =>
     match cap.target with
-    | .irqHandler line => irqHandlerClear executingCore line st
+    | .irqHandler line => irqHandlerClear executingCore line.toNat st
     | _ => .error (.invalidCapability 0)
   | .tcbBindNotification =>
     match cap.target with
@@ -912,7 +912,8 @@ refusal is read where it is, never rebuilt. -/
   -- before the write, so the mask is written in place.
   | .irqHandlerAck =>
     match cap.target with
-    | .irqHandler line =>
+    | .irqHandler lineW =>
+        let line := lineW.toNat
         RefusalCarrying.ofCheckedExact (Architecture.deviceInterruptLine st line)
           (fun st => Architecture.setInterruptLineMask st line false)
           (fun _ => .invalidIrq) st
@@ -947,7 +948,8 @@ refusal is read where it is, never rebuilt. -/
   -- place (`irqHandlerSetNotificationBindAt`).
   | .irqHandlerSetNotification =>
     match cap.target with
-    | .irqHandler line =>
+    | .irqHandler lineW =>
+        let line := lineW.toNat
       -- WS-SX SX6.4: the notification is extra capability 0, read in
       -- continuation form, so no `Option` is built.
       callerExtraCapAddrK st tid xc 0 (fun _ => .error (.truncatedMessage, st)) fun ntfnCPtr =>
@@ -964,7 +966,8 @@ refusal is read where it is, never rebuilt. -/
   -- the zombie delete every slot delete is (`zombieDeleteRun`).
   | .irqHandlerClear =>
     match cap.target with
-    | .irqHandler line =>
+    | .irqHandler lineW =>
+        let line := lineW.toNat
         RefusalCarrying.ofCheckedRunRefusing (cnodeInvoked (irqNodeAddr line).cnode st)
           (fun st => zombieDeleteRunR executingCore (irqNodeAddr line).cnode (irqNodeAddr line).slot st)
           (fun _ => .objectNotFound) st
@@ -2342,19 +2345,19 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
     all_goals (left; rfl)
   case irqHandlerClear =>
     cases target
-    case irqHandler line =>
+    case irqHandler lineW =>
       dsimp only
       apply RefusalCarrying.ofCheckedRunRefusing_agrees
       · intro hA
-        have hF : cspaceDeleteFinalisingAdmitted (irqNodeAddr line) st = true :=
+        have hF : cspaceDeleteFinalisingAdmitted (irqNodeAddr lineW.toNat) st = true :=
           cspaceDeleteFinalisingAdmitted_of_cnodeInvoked hA
-        have hA' : cnodeInvoked (irqNodeId line) st = true := hA
+        have hA' : cnodeInvoked (irqNodeId lineW.toNat) st = true := hA
         simp only [dispatchInvocationBy, irqHandlerClear, hA', Bool.not_true, Bool.false_eq_true,
           ↓reduceIte, cspaceDeleteSlotZombie_of_admitted hF]
         unfold zombieDeleteRunR; rw [zombieDeleteRunK_eq]
         exact RefusalCarrying.agrees_deleteRun _ _ rfl
       · intro hA
-        have hA' : cnodeInvoked (irqNodeId line) st = false := hA
+        have hA' : cnodeInvoked (irqNodeId lineW.toNat) st = false := hA
         simp only [dispatchInvocationBy, irqHandlerClear, hA', Bool.not_false, ↓reduceIte]
     all_goals (left; rfl)
   case cspaceDelete =>
@@ -2496,7 +2499,8 @@ register file `regs` through `layout` and then the overflow word `w`
     (w : UInt64) (tid : SeLe4n.ThreadId) (xc len : Nat) (cap : Capability) (st : SystemState) :
     Except KernelError (Unit × SystemState) :=
   match cap.target with
-  | .schedControl core =>
+  | .schedControl coreW =>
+    let core := coreW.toNat
     match callerExtraCapAddr? st tid xc 0 with
     | none => .error .truncatedMessage
     | some scCPtr =>
@@ -2545,7 +2549,8 @@ core among them; a refused configure answers the refusal read in place
     RefusalCarrying Unit :=
   fun st =>
   match cap.target with
-  | .schedControl core =>
+  | .schedControl coreW =>
+    let core := coreW.toNat
     callerExtraCapAddrK st tid xc 0 (fun _ => .error (.truncatedMessage, st)) fun scCPtr =>
     resolveSchedControlConfigureTargetK tid core scCPtr len st
       (fun e => .error (e, st))
@@ -2571,8 +2576,9 @@ theorem dispatchConfigureByR_eq (layout : SyscallRegisterLayout) (regs : Registe
   unfold dispatchConfigureByR
   simp only [RefusalCarrying.ofKernel, dispatchConfigureBy]
   cases cap.target with
-  | schedControl core =>
+  | schedControl coreW =>
     dsimp only
+    generalize coreW.toNat = core
     rw [callerExtraCapAddrK_eq]
     cases callerExtraCapAddr? st tid xc 0 with
     | none => rfl

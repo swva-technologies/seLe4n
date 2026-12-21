@@ -86,13 +86,12 @@ as seL4's `sameObjectAs` compares two `ASIDPoolCap`s' `capASIDPool`. -/
 def Capability.namedObject (c : Capability) : Option SeLe4n.ObjId :=
   match c.target with
   | .object o => some o
-  | .cnodeSlotWord word => some (SeLe4n.Model.CapTarget.wordCnode word)
   | .replyCap r => some r.toObjId
   | .auditTrail _ => none
   | .schedControl _ => none
   | .irqControl _ => none
   | .serviceRegistry _ => none
-  | .irqHandler l => some (irqNodeId l)
+  | .irqHandler l => some (irqNodeIdW l)
   | .asidControl _ => none
   | .asidPool p => some p
 

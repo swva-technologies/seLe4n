@@ -254,7 +254,7 @@ extra capability 0's: the downgrade into the object that capability names
 resolution, then the arm on the capability it resolved to. -/
 theorem auditedArmSpec_declassify_trail (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (xc : Nat) (cap : Capability) (st : SystemState) (code : Nat)
+    (xc : Nat) (cap : Capability) (st : SystemState) (code : UInt64)
     (hT : cap.target = .auditTrail code) :
     auditedArmSpec ctx .declassify capAddr regs tid executingCore xc cap st =
       match resolveDeclassifyTarget tid xc st with
@@ -650,7 +650,7 @@ arguments (`truncationMinimum`), read off the message-info word
 /-- A call `auditTruncated` does not refuse, on the trail with its right, is
 long enough. -/
 theorem auditTruncated_false_le {sid : SyscallId} {regs : SeLe4n.RegisterFile} {cap : Capability}
-    {code : Nat} (hTr : auditTruncated sid regs cap = false) (hT : cap.target = .auditTrail code)
+    {code : UInt64} (hTr : auditTruncated sid regs cap = false) (hT : cap.target = .auditTrail code)
     (hRight : cap.admitsRight (syscallRequiredRight sid) = true) :
     Architecture.SyscallArgDecode.truncationMinimum sid ≤ routedLength regs := by
   unfold auditTruncated at hTr
@@ -799,7 +799,7 @@ clearance, its domination, the running subject, the flow, or a trail entry the
 subject does not see (`auditDrainVisiblePrefix`). -/
 theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (cap : Capability) (st : SystemState) (code : Nat) (hT : cap.target = .auditTrail code)
+    (cap : Capability) (st : SystemState) (code : UInt64) (hT : cap.target = .auditTrail code)
     (hTr : auditTruncated .auditDrain regs cap = false)
     (hA : auditDrainAdmitted ctx st executingCore cap = false) :
     auditedArmSpec ctx .auditDrain capAddr regs tid executingCore 0 cap st =
@@ -2609,7 +2609,7 @@ arm (`auditReadTrailR_eq`). -/
 enough for its arguments. -/
 theorem auditReadTrailR_eq (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (cap : Capability) (st : SystemState) {code : Nat} (hT : cap.target = .auditTrail code)
+    (cap : Capability) (st : SystemState) {code : UInt64} (hT : cap.target = .auditTrail code)
     (hTr : auditTruncated .auditRead regs cap = false) :
     auditReadTrailR ctx regs tid executingCore cap st =
       auditGeneralR ctx .auditRead regs capAddr tid executingCore cap st := by
@@ -2752,7 +2752,7 @@ deliveries staged (`auditedArmSpec_declassifySignal_trail`). -/
 notification's resolution, then the arm on the capability it resolved to. -/
 theorem auditedArmSpec_declassifySignal_trail (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (xc : Nat) (cap : Capability) (st : SystemState) (code : Nat)
+    (xc : Nat) (cap : Capability) (st : SystemState) (code : UInt64)
     (hT : cap.target = .auditTrail code) :
     auditedArmSpec ctx .declassifySignal capAddr regs tid executingCore xc cap st =
       match resolveDeclassifySignalTarget tid xc st with

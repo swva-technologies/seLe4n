@@ -183,7 +183,6 @@ theorem isIdleObjId_idleThreadId_toObjId (c : CoreId) :
 def capTargetsReservedKernelObject (cap : SeLe4n.Model.Capability) : Bool :=
   match cap.target with
   | .object oid => isReservedKernelObjId oid
-  | .cnodeSlotWord word => isReservedKernelObjId (SeLe4n.Model.CapTarget.wordCnode word)
   | .replyCap _ => false
   | .auditTrail _ => false
   | .schedControl _ => false
@@ -201,20 +200,16 @@ theorem capTargetsReservedKernelObject_object (oid : SeLe4n.ObjId)
       isReservedKernelObjId oid := rfl
 
 /-- WS-ZA ZA6.32: **no capability reaches an interrupt node** — a capability
-    naming line `line`'s node, as the object or as a CNode to index into, is a
-    reserved one, which the one resolution every invoked capability passes
+    naming line `line`'s node is a reserved one, which the one resolution every invoked capability passes
     through refuses (`syscallResolveCap_ok_not_reserved`), the boot refuses in a
     configuration (`cnodeReferencesReservedIdleSlot`), and retype never creates
     (the carve's node-id refusal). -/
 theorem capTargetsReservedKernelObject_irqNode (cap : SeLe4n.Model.Capability) {line : Nat}
     (hLine : line < SeLe4n.InterruptLineSet.capacity)
-    (hNames : cap.target = .object (SeLe4n.Model.irqNodeId line) ∨
-      ∃ s, cap.target = .cnodeSlot (SeLe4n.Model.irqNodeId line) s) :
+    (hNames : cap.target = .object (SeLe4n.Model.irqNodeId line)) :
     capTargetsReservedKernelObject cap = true := by
   have hN := SeLe4n.Model.isIrqNodeObjId_irqNodeId (count := SeLe4n.InterruptLineSet.capacity) hLine (by decide)
-  rcases hNames with h | ⟨s, h⟩ <;>
-    simp [capTargetsReservedKernelObject, h, isReservedKernelObjId, hN,
-      SeLe4n.Model.CapTarget.cnodeSlot]
+  simp [capTargetsReservedKernelObject, hNames, isReservedKernelObjId, hN]
 
 /-- **WS-RR RR5.13**: a slot the recogniser rejects is no core's idle slot. -/
 theorem idleThreadId_toObjId_ne_of_not_isIdleObjId (oid : SeLe4n.ObjId)

@@ -1047,7 +1047,8 @@ theorem callRendezvousDelivered_eq_of_ne (st : SystemState) (endpointId : SeLe4n
     rw [← TCB.linkCode_queueNext]
     exact (stageWokenDelivery_performCallRendezvous _ _ _ _ _ _ _ _ _ _ _ _
        hNe hSz (TCB.queueNext_ne_reserved _)).symm
-  · unfold callRendezvousStaged; rfl
+  · unfold callRendezvousStaged
+    rw [performCallRendezvousCode_eq, TCB.ofLinkCode_queueNextCode]
 
 /-- The donating call rendezvous, delivered, for a caller other than the
 server. -/
@@ -1071,7 +1072,7 @@ theorem callRendezvousDonatingDelivered_eq_of_ne (st : SystemState) (endpointId 
     exact (stageWokenDelivery_performCallDonating _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
        hNe hSz (TCB.queueNext_ne_reserved _)).symm
   · unfold callDonatingStaged
-    rw [TCB.ofLinkCode_queueNextCode]
+    rw [performCallDonatingCode_eq, TCB.ofLinkCode_queueNextCode]
 
 /-- **The checked call arm's linking rendezvous, written in place**: the
 donating rendezvous where the server holds no context and the caller runs on

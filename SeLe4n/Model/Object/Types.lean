@@ -353,11 +353,6 @@ the reader, `.write` for the drain — so a monitoring deployment can hand out a
 read-only audit capability that cannot drain. -/
 inductive CapTarget where
   | object (id : SeLe4n.ObjId)
-  /-- Slot `slot` of CNode `cnode`, held as the one word of the pair
-      (`SeLe4n.pairWords`, built by `CapTarget.cnodeSlot`) so that every
-      constructor is one word and a copy writes any target over any other in
-      place (WS-UC UC4, `CapTarget.copyOver`). -/
-  | cnodeSlotWord (word : Nat)
   | replyCap (replyId : SeLe4n.ReplyId)
   /-- WS-SM SM9.A.9: the declassification audit trail.  It names nothing — the
       trail is a singleton `SystemState` component, not an object in the store —
@@ -366,19 +361,19 @@ inductive CapTarget where
       it is there so the compiled kernel holds the target as a cell, which the
       slot's record owns and the next capability written there writes over
       (`CapTarget.copyOver`), as it holds every other target. -/
-  | auditTrail (code : Nat)
+  | auditTrail (code : UInt64)
   /-- WS-ZA ZA6.4: core `core`'s scheduling control, seL4-MCS's `SchedControl`
       capability: the one authority to configure a scheduling context's budget
       and period (`seL4_SchedControl_ConfigureFlags`).  One per core, created at
       boot and held by the root task; a scheduling-context capability binds,
       unbinds and names the context to configure, and configures nothing. -/
-  | schedControl (core : Nat)
+  | schedControl (core : UInt64)
   /-- WS-ZA ZA6.32: seL4's `IRQControl` capability: the one authority to issue
       an interrupt handler capability (`seL4_IRQControl_Get`).  It names nothing,
       as seL4's does: one is created at boot and held by the root task.  WS-ZA
       ZA6.35: its one word is the reserved code (`CapTarget.authorityCode`), as
       the audit trail's is. -/
-  | irqControl (code : Nat)
+  | irqControl (code : UInt64)
   /-- WS-ZA ZA6.32: the handler capability of interrupt line `irq`, seL4's
       `IRQHandler` capability: the authority to acknowledge the line
       (`seL4_IRQHandler_Ack`), which re-enables it at the interrupt controller
@@ -387,7 +382,7 @@ inductive CapTarget where
       `seL4_IRQHandler_Clear`).  Fieldless beyond the line, as seL4's is: it
       names no object.  The notification the line signals is the capability in
       the line's IRQ node slot (`SystemState.irqNodeAddr`), seL4's `irq_node`. -/
-  | irqHandler (irq : Nat)
+  | irqHandler (irq : UInt64)
   /-- WS-SX SX6.7: the service registry, the target of `serviceRegister`,
       `serviceRevoke` and `serviceQuery`.  The registry has no seL4
       counterpart; giving it a capability type of its own means no message
@@ -397,12 +392,12 @@ inductive CapTarget where
       names is its extra capability 0 — so its one word is the reserved code
       (`CapTarget.authorityCode`), as the audit trail's is.  Rights are the
       second gate: `.write` to register and revoke, `.read` to query. -/
-  | serviceRegistry (code : Nat)
+  | serviceRegistry (code : UInt64)
   /-- WS-SX SX53.2 (D84): seL4's `ASIDControl` capability: the one authority to
       make an ASID pool (`seL4_ARM_ASIDControl_MakePool`).  It names nothing, as
       seL4's does: one is created at boot and held by the root task, and its one
       word is the reserved code (`CapTarget.authorityCode`). -/
-  | asidControl (code : Nat)
+  | asidControl (code : UInt64)
   /-- WS-SX SX53.2 (D84): seL4's `ASIDPool` capability, naming the ASID pool
       object `pool` (seL4's `capASIDPool`): the authority to bind one of the
       pool's ASIDs to an address space (`seL4_ARM_ASIDPool_Assign`).  WS-SX
@@ -420,54 +415,51 @@ inductive CapTarget where
     the H-06/WS-E3 sentinel convention. -/
 instance : Inhabited CapTarget := ⟨.object SeLe4n.ObjId.sentinel⟩
 
-/-- WS-UC UC4: **a target's constructor, as a number** (`0` object, `1` CNode
-slot, `2` reply, `3` audit trail, `4` scheduling control, `5` IRQ control, `6`
-IRQ handler, `7` service registry, `8` ASID control, `9` ASID pool). -/
+/-- WS-UC UC4: **a target's constructor, as a number** (`0` object, `1` reply,
+`2` audit trail, `3` scheduling control, `4` IRQ control, `5` IRQ handler, `6`
+service registry, `7` ASID control, `8` ASID pool). -/
 def CapTarget.tag : CapTarget → Nat
   | .object _ => 0
-  | .cnodeSlotWord _ => 1
-  | .replyCap _ => 2
-  | .auditTrail _ => 3
-  | .schedControl _ => 4
-  | .irqControl _ => 5
-  | .irqHandler _ => 6
-  | .serviceRegistry _ => 7
-  | .asidControl _ => 8
-  | .asidPool _ => 9
+  | .replyCap _ => 1
+  | .auditTrail _ => 2
+  | .schedControl _ => 3
+  | .irqControl _ => 4
+  | .irqHandler _ => 5
+  | .serviceRegistry _ => 6
+  | .asidControl _ => 7
+  | .asidPool _ => 8
 
 /-- WS-UC UC4: `CapTarget.tag`, out of line: `CapTarget.over` branches on it
 without the compiler seeing which constructor each branch holds. -/
 @[noinline] def CapTarget.tagOf (t : CapTarget) : Nat := t.tag
 
-/-- WS-UC UC4: **a target's one word**: every constructor carries one number
-(an object id, a reply id, a paired CNode slot, a code, a core or a line), so
-compiled this is the cell's one field. -/
-def CapTarget.word : CapTarget → Nat
-  | .object id => id.val
-  | .cnodeSlotWord w => w
-  | .replyCap rid => rid.val
+/-- WS-UC UC4: **a target's one word**: every constructor carries one machine
+word (an object id, a reply id, a code, a core or a line), so every target is
+the same cell and compiled this is the cell's one field. -/
+def CapTarget.word : CapTarget → UInt64
+  | .object id => id.word
+  | .replyCap rid => rid.word
   | .auditTrail code => code
   | .schedControl core => core
   | .irqControl code => code
   | .irqHandler line => line
   | .serviceRegistry code => code
   | .asidControl code => code
-  | .asidPool pool => pool.val
+  | .asidPool pool => pool.word
 
 /-- WS-UC UC4: **the target of constructor `k` carrying word `w`**, the inverse
 of `tag` and `word` (`ofTagWord_tag_word`); a `k` past the last constructor
 names an IRQ handler. -/
-@[inline] def CapTarget.ofTagWord (k w : Nat) : CapTarget :=
+@[inline] def CapTarget.ofTagWord (k : Nat) (w : UInt64) : CapTarget :=
   match k with
-  | 0 => .object (SeLe4n.ObjId.ofNat w)
-  | 1 => .cnodeSlotWord w
-  | 2 => .replyCap (SeLe4n.ReplyId.ofNat w)
-  | 3 => .auditTrail w
-  | 4 => .schedControl w
-  | 5 => .irqControl w
-  | 7 => .serviceRegistry w
-  | 8 => .asidControl w
-  | 9 => .asidPool (SeLe4n.ObjId.ofNat w)
+  | 0 => .object ⟨w⟩
+  | 1 => .replyCap ⟨w⟩
+  | 2 => .auditTrail w
+  | 3 => .schedControl w
+  | 4 => .irqControl w
+  | 6 => .serviceRegistry w
+  | 7 => .asidControl w
+  | 8 => .asidPool ⟨w⟩
   | _ => .irqHandler w
 
 @[simp] theorem CapTarget.ofTagWord_tag_word (t : CapTarget) :
@@ -485,45 +477,10 @@ instance : DecidableEq CapTarget := fun a b =>
   else
     isFalse fun e => h ⟨congrArg CapTarget.tag e, congrArg CapTarget.word e⟩
 
-/-- WS-UC UC4: **the target naming slot `slot` of CNode `cnode`**, the word of
-the pair.  Injective (`cnodeSlot_inj`), and every `.cnodeSlotWord` is one
-(`cnodeSlotWord_eq_cnodeSlot`). -/
-def CapTarget.cnodeSlot (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : CapTarget :=
-  .cnodeSlotWord (SeLe4n.pairWords cnode.val slot.val)
-
-/-- The CNode a slot target's word names. -/
-def CapTarget.wordCnode (word : Nat) : SeLe4n.ObjId := SeLe4n.ObjId.ofNat (SeLe4n.unpairWord word).1
-
-/-- The slot a slot target's word names. -/
-def CapTarget.wordSlot (word : Nat) : SeLe4n.Slot := SeLe4n.Slot.ofNat (SeLe4n.unpairWord word).2
-
-@[simp] theorem CapTarget.wordCnode_pair (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    CapTarget.wordCnode (SeLe4n.pairWords cnode.val slot.val) = cnode := by
-  simp [CapTarget.wordCnode, SeLe4n.unpairWord_pairWords]
-
-@[simp] theorem CapTarget.wordSlot_pair (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    CapTarget.wordSlot (SeLe4n.pairWords cnode.val slot.val) = slot := by
-  simp [CapTarget.wordSlot, SeLe4n.unpairWord_pairWords]
-
-theorem CapTarget.cnodeSlotWord_eq_cnodeSlot (word : Nat)
-    (h : (SeLe4n.unpairWord word).1 < 2 ^ 64) (h' : (SeLe4n.unpairWord word).2 < 2 ^ 64) :
-    CapTarget.cnodeSlotWord word = .cnodeSlot (CapTarget.wordCnode word) (CapTarget.wordSlot word) := by
-  simp [CapTarget.cnodeSlot, CapTarget.wordCnode, CapTarget.wordSlot,
-    SeLe4n.ObjId.val_ofNat h, SeLe4n.Slot.val_ofNat h', SeLe4n.pairWords_unpairWord]
-
-@[simp] theorem CapTarget.cnodeSlot_inj {c c' : SeLe4n.ObjId} {s s' : SeLe4n.Slot} :
-    CapTarget.cnodeSlot c s = .cnodeSlot c' s' ↔ c = c' ∧ s = s' := by
-  constructor
-  · intro h
-    have h' := congrArg (fun t => match t with
-      | .cnodeSlotWord w => (CapTarget.wordCnode w, CapTarget.wordSlot w) | _ => (c, s)) h
-    simpa [CapTarget.cnodeSlot] using h'
-  · rintro ⟨rfl, rfl⟩; rfl
-
 /-- WS-ZA ZA6.35: the word an audit-trail or interrupt-control target holds.  It
 carries no meaning (no check reads it); the boot writes it and a copy or mint
 carries it over. -/
-def CapTarget.authorityCode : Nat := 0
+def CapTarget.authorityCode : UInt64 := 0
 
 /-- Architecture-neutral address of a capability slot inside a CNode object.
 
@@ -1037,7 +994,7 @@ null object reference with the empty rights set.
 **Callers:** Sensitive entry points (`cspaceInvoke`, `cspaceMint`,
 `cspaceCopy`) should reject null capabilities at the ABI boundary by
 combining `isNull cap = false` with the usual access-right checks. A null
-capability carrying bits in the target's `cnodeSlot`/`replyCap` arms is
+capability carrying bits in the target's `replyCap` arm is
 treated as non-null so that structural capability pointers survive the
 check. -/
 @[inline] def isNull (cap : Capability) : Bool :=
@@ -1109,12 +1066,12 @@ theorem auditTrail_capabilities_not_null :
 /-- WS-ZA ZA6.4: **core `core`'s scheduling-control capability**, as the boot
 hands it to the root task: the `.write` right a configure requires
 (`syscallRequiredRight .schedContextConfigure`) and nothing else. -/
-def schedControlOf (core : Nat) : Capability :=
+def schedControlOf (core : UInt64) : Capability :=
   { target := .schedControl core, rights := AccessRightSet.ofList [.write] }
 
 /-- WS-ZA ZA6.4: a scheduling-control capability is non-null, so it survives the
 null-capability gate at every entry point that runs it. -/
-theorem schedControlOf_not_null (core : Nat) : (Capability.schedControlOf core).isNull = false := by
+theorem schedControlOf_not_null (core : UInt64) : (Capability.schedControlOf core).isNull = false := by
   rfl
 
 /-- WS-ZA ZA6.32: **the interrupt-control capability**, as the boot hands it to
@@ -1154,11 +1111,11 @@ def asidPoolOf (pool : SeLe4n.ObjId) : Capability :=
 /-- WS-ZA ZA6.32: **interrupt line `irq`'s handler capability**, as
 `seL4_IRQControl_Get` issues it: the `.write` right the handler invocations
 require (`syscallRequiredRight .irqHandlerAck`) and nothing else. -/
-def irqHandlerOf (irq : Nat) : Capability :=
+def irqHandlerOf (irq : UInt64) : Capability :=
   { target := .irqHandler irq, rights := AccessRightSet.ofList [.write] }
 
 /-- WS-ZA ZA6.32: an interrupt-handler capability is non-null. -/
-theorem irqHandlerOf_not_null (irq : Nat) : (Capability.irqHandlerOf irq).isNull = false := by
+theorem irqHandlerOf_not_null (irq : UInt64) : (Capability.irqHandlerOf irq).isNull = false := by
   rfl
 
 /-- AK7-I (F-M07 / MEDIUM): Fail-closed gate helper for capability-using
@@ -1752,37 +1709,34 @@ def slotLinkWords : Nat := 8
 
 /-- WS-ZA ZA6.32: the target naming line `line`'s interrupt handler, built fresh,
 out of line. -/
-@[noinline] def CapTarget.ofIrqHandler (line : Nat) : CapTarget := .irqHandler line
+@[noinline] def CapTarget.ofIrqHandler (line : UInt64) : CapTarget := .irqHandler line
 
 /-- WS-ZA ZA6.35: the target naming reply `rid`, built fresh, out of line. -/
 @[noinline] def CapTarget.ofReplyCap (rid : SeLe4n.ReplyId) : CapTarget := .replyCap rid
 
 /-- WS-ZA ZA6.35: core `core`'s scheduling-control target, built fresh, out of
 line. -/
-@[noinline] def CapTarget.ofSchedControl (core : Nat) : CapTarget := .schedControl core
+@[noinline] def CapTarget.ofSchedControl (core : UInt64) : CapTarget := .schedControl core
 
 /-- WS-ZA ZA6.35: the audit-trail target of word `code`, built fresh, out of
 line. -/
-@[noinline] def CapTarget.ofAuditTrail (code : Nat) : CapTarget := .auditTrail code
+@[noinline] def CapTarget.ofAuditTrail (code : UInt64) : CapTarget := .auditTrail code
 
 /-- WS-ZA ZA6.35: the interrupt-control target of word `code`, built fresh, out
 of line. -/
-@[noinline] def CapTarget.ofIrqControl (code : Nat) : CapTarget := .irqControl code
+@[noinline] def CapTarget.ofIrqControl (code : UInt64) : CapTarget := .irqControl code
 
 /-- WS-SX SX6.7: the service-registry target of word `code`, built fresh, out
 of line. -/
-@[noinline] def CapTarget.ofServiceRegistry (code : Nat) : CapTarget := .serviceRegistry code
+@[noinline] def CapTarget.ofServiceRegistry (code : UInt64) : CapTarget := .serviceRegistry code
 
 /-- WS-SX SX53.2: the ASID-control target of word `code`, built fresh, out of
 line. -/
-@[noinline] def CapTarget.ofAsidControl (code : Nat) : CapTarget := .asidControl code
+@[noinline] def CapTarget.ofAsidControl (code : UInt64) : CapTarget := .asidControl code
 
 /-- WS-SX SX53.2: the target naming ASID pool object `pool`, built fresh, out
 of line. -/
 @[noinline] def CapTarget.ofAsidPool (pool : SeLe4n.ObjId) : CapTarget := .asidPool pool
-
-/-- WS-UC UC4: the target naming slot `word`'s pair, built fresh, out of line. -/
-@[noinline] def CapTarget.ofCnodeSlotWord (word : Nat) : CapTarget := .cnodeSlotWord word
 
 @[simp] theorem CapTarget.tagOf_eq (t : CapTarget) : t.tagOf = t.tag := rfl
 
@@ -1796,75 +1750,60 @@ matched.  So each branch here first tests `t`'s constructor number out of line
 that one constructor, the rest refuted by the test: every branch matches `t`
 and builds the new target in its cell, allocating nothing.  Equal to
 `ofTagWord k w` (`over_eq`). -/
-@[noinline] def CapTarget.over (t : CapTarget) (k w : Nat) : CapTarget :=
+@[noinline] def CapTarget.over (t : CapTarget) (k : Nat) (w : UInt64) : CapTarget :=
   if h0 : t.tagOf = 0 then
     match t, h0 with
     | .object _, _ => CapTarget.ofTagWord k w
-    | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .replyCap _, h | .auditTrail _, h | .schedControl _, h | .irqControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h1 : t.tagOf = 1 then
     match t, h1 with
-    | .cnodeSlotWord _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .replyCap _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .auditTrail _, h | .schedControl _, h | .irqControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h2 : t.tagOf = 2 then
     match t, h2 with
-    | .replyCap _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .auditTrail _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .auditTrail _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .schedControl _, h | .irqControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h3 : t.tagOf = 3 then
     match t, h3 with
-    | .auditTrail _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .schedControl _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .schedControl _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .irqControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h4 : t.tagOf = 4 then
     match t, h4 with
-    | .schedControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .irqControl _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
+    | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h5 : t.tagOf = 5 then
     match t, h5 with
-    | .irqControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .schedControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .irqHandler _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
+    | .irqControl _, h | .serviceRegistry _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h6 : t.tagOf = 6 then
     match t, h6 with
-    | .irqHandler _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .schedControl _, h | .irqControl _, h | .serviceRegistry _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .serviceRegistry _, _ => CapTarget.ofTagWord k w
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
+    | .irqControl _, h | .irqHandler _, h | .asidControl _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else if h7 : t.tagOf = 7 then
     match t, h7 with
-    | .serviceRegistry _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .schedControl _, h | .irqControl _, h | .irqHandler _, h | .asidControl _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
-  else if h8 : t.tagOf = 8 then
-    match t, h8 with
     | .asidControl _, _ => CapTarget.ofTagWord k w
-    | .object _, h | .cnodeSlotWord _, h | .replyCap _, h | .auditTrail _, h
-    | .schedControl _, h | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h
-    | .asidPool _, h => absurd h (by simp [CapTarget.tag])
+    | .object _, h | .replyCap _, h | .auditTrail _, h | .schedControl _, h
+    | .irqControl _, h | .irqHandler _, h | .serviceRegistry _, h | .asidPool _, h => absurd h (by simp [CapTarget.tag])
   else
-    match t, h0, h1, h2, h3, h4, h5, h6, h7, h8 with
-    | .asidPool _, _, _, _, _, _, _, _, _, _ => CapTarget.ofTagWord k w
-    | .object _, h, _, _, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .cnodeSlotWord _, _, h, _, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .replyCap _, _, _, h, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .auditTrail _, _, _, _, h, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .schedControl _, _, _, _, _, h, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .irqControl _, _, _, _, _, _, h, _, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .irqHandler _, _, _, _, _, _, _, h, _, _ => absurd (by simp [CapTarget.tag]) h
-    | .serviceRegistry _, _, _, _, _, _, _, _, h, _ => absurd (by simp [CapTarget.tag]) h
-    | .asidControl _, _, _, _, _, _, _, _, _, h => absurd (by simp [CapTarget.tag]) h
+    match t, h0, h1, h2, h3, h4, h5, h6, h7 with
+    | .asidPool _, _, _, _, _, _, _, _, _ => CapTarget.ofTagWord k w
+    | .object _, h, _, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .replyCap _, _, h, _, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .auditTrail _, _, _, h, _, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .schedControl _, _, _, _, h, _, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .irqControl _, _, _, _, _, h, _, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .irqHandler _, _, _, _, _, _, h, _, _ => absurd (by simp [CapTarget.tag]) h
+    | .serviceRegistry _, _, _, _, _, _, _, h, _ => absurd (by simp [CapTarget.tag]) h
+    | .asidControl _, _, _, _, _, _, _, _, h => absurd (by simp [CapTarget.tag]) h
 
-theorem CapTarget.over_eq (t : CapTarget) (k w : Nat) :
+theorem CapTarget.over_eq (t : CapTarget) (k : Nat) (w : UInt64) :
     t.over k w = CapTarget.ofTagWord k w := by
   unfold CapTarget.over
   cases t <;> simp [CapTarget.tag]
@@ -1872,7 +1811,7 @@ theorem CapTarget.over_eq (t : CapTarget) (k w : Nat) :
 /-- WS-ZA ZA5.4: the target naming object `id`, written over `t` in `t`'s cell
 (`CapTarget.over`), whatever `t` names. -/
 @[inline] def CapTarget.objectOver (t : CapTarget) (id : SeLe4n.ObjId) : CapTarget :=
-  t.over 0 id.val
+  t.over 0 id.word
 
 theorem CapTarget.objectOver_eq (t : CapTarget) (id : SeLe4n.ObjId) :
     t.objectOver id = .object id := by
@@ -1880,17 +1819,17 @@ theorem CapTarget.objectOver_eq (t : CapTarget) (id : SeLe4n.ObjId) :
 
 /-- WS-ZA ZA6.32: the target naming line `line`'s interrupt handler, written
 over `t` in `t`'s cell (`CapTarget.over`), whatever `t` names. -/
-@[inline] def CapTarget.irqHandlerOver (t : CapTarget) (line : Nat) : CapTarget :=
-  t.over 6 line
+@[inline] def CapTarget.irqHandlerOver (t : CapTarget) (line : UInt64) : CapTarget :=
+  t.over 5 line
 
-theorem CapTarget.irqHandlerOver_eq (t : CapTarget) (line : Nat) :
+theorem CapTarget.irqHandlerOver_eq (t : CapTarget) (line : UInt64) :
     t.irqHandlerOver line = .irqHandler line := by
   simp [CapTarget.irqHandlerOver, CapTarget.over_eq, CapTarget.ofTagWord]
 
 /-- WS-SX SX53.2 part 8, part 9: the target naming ASID pool object `pool`,
 written over `t` in `t`'s cell (`CapTarget.over`). -/
 @[inline] def CapTarget.asidPoolOver (t : CapTarget) (pool : SeLe4n.ObjId) : CapTarget :=
-  t.over 9 pool.val
+  t.over 8 pool.word
 
 theorem CapTarget.asidPoolOver_eq (t : CapTarget) (pool : SeLe4n.ObjId) :
     t.asidPoolOver pool = .asidPool pool := by
@@ -1967,7 +1906,7 @@ theorem Capability.overwriteObject_eq (r : Capability) (id : SeLe4n.ObjId)
 else, written over the record `r` (a slot's spare) and its target
 (`CapTarget.irqHandlerOver`), as `overwriteObject` writes an object's, so
 `seL4_IRQControl_Get` builds neither (`overwriteIrqHandler_eq`). -/
-@[noinline] def Capability.overwriteIrqHandler (r : Capability) (line : Nat)
+@[noinline] def Capability.overwriteIrqHandler (r : Capability) (line : UInt64)
     (rights : AccessRightSet) : Capability :=
   match r with
   | ⟨t, rr, _, _, _, _, _, _, _, _, _⟩ =>
@@ -1976,10 +1915,10 @@ else, written over the record `r` (a slot's spare) and its target
 
 /-- WS-ZA ZA6.32: the handler capability of line `line` with `rights`, built fresh
 out of line. -/
-@[noinline] def Capability.ofIrqHandler (line : Nat) (rights : AccessRightSet) : Capability :=
+@[noinline] def Capability.ofIrqHandler (line : UInt64) (rights : AccessRightSet) : Capability :=
   ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩
 
-theorem Capability.overwriteIrqHandler_eq (r : Capability) (line : Nat)
+theorem Capability.overwriteIrqHandler_eq (r : Capability) (line : UInt64)
     (rights : AccessRightSet) :
     r.overwriteIrqHandler line rights =
       ⟨.irqHandler line, rights, SeLe4n.Badge.zero, false, default, default, 0, false, 0, 0, 0⟩ := by
@@ -2016,8 +1955,8 @@ theorem Capability.overwriteAsidPool_eq (r : Capability) (pool : SeLe4n.ObjId)
 
 /-- WS-UC UC4: **the target `t`, in a cell of its own**: each constructor
 rebuilt out of line (`ofObject`, `ofReplyCap`, `ofSchedControl`, `ofIrqHandler`,
-`ofAuditTrail`, `ofIrqControl`, `ofServiceRegistry`, `ofAsidControl`, `ofAsidPool`,
-`ofCnodeSlotWord`), so the record that holds the
+`ofAuditTrail`, `ofIrqControl`, `ofServiceRegistry`, `ofAsidControl`, `ofAsidPool`),
+so the record that holds the
 result shares no cell with whatever holds `t` (a source slot's record, a reply
 object's own target).  Equal to `t` (`fresh_eq`). -/
 @[noinline] def CapTarget.fresh (t : CapTarget) : CapTarget :=
@@ -2031,7 +1970,6 @@ object's own target).  Equal to `t` (`fresh_eq`). -/
   | .serviceRegistry code => CapTarget.ofServiceRegistry code
   | .asidControl code => CapTarget.ofAsidControl code
   | .asidPool pool => CapTarget.ofAsidPool pool
-  | .cnodeSlotWord word => CapTarget.ofCnodeSlotWord word
 
 theorem CapTarget.fresh_eq (t : CapTarget) : t.fresh = t := by
   cases t <;> rfl
@@ -6502,6 +6440,14 @@ def irqNodeIdBase : Nat := 0x7006
 
 /-- **Line `line`'s interrupt node**, seL4's `interrupt_irq_node line`. -/
 @[inline] def irqNodeId (line : Nat) : SeLe4n.ObjId := SeLe4n.ObjId.ofNat (irqNodeIdBase + line)
+
+/-- **Line word `line`'s interrupt node**, by word arithmetic, so a handler
+capability's line names its node without a `Nat` (`irqNodeIdW_eq`). -/
+@[inline] def irqNodeIdW (line : UInt64) : SeLe4n.ObjId := ⟨0x7006 + line⟩
+
+theorem irqNodeIdW_eq (line : UInt64) : irqNodeIdW line = irqNodeId line.toNat := by
+  simp only [irqNodeIdW, irqNodeId, SeLe4n.ObjId.ofNat, irqNodeIdBase]
+  congr 1
 
 /-- **Whether `oid` is an interrupt node's id**, on a board of `count` lines:
 the reserved range `[irqNodeIdBase, irqNodeIdBase + count)`. -/

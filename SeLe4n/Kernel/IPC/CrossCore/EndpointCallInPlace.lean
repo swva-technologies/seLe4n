@@ -250,6 +250,28 @@ its core and queued on the receiver's reply waiters. -/
     (fun t => { t with pendingReceiveReplyCode := 0 })
   (removeRunnableOnCore s7 caller core).linkReplyWaiter caller r
 
+/-- `storeCallRendezvous` behind the successor's link word, so a caller holding
+the word builds no `some` cell for it (`storeCallRendezvousCode_eq`). -/
+@[noinline] def storeCallRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
+  let s2 := (storePopHeadCode st endpointId true r nextCode).updateTcb r (callReceiverTcb msg)
+  let s3 := enqueueRunnableOnCore s2 (determineTargetCore s2 r) r
+  let s5 := (s3.updateTcb caller (callCallerTcb endpointId r)).modifyObject rid.toObjId
+    (replyWithCaller caller)
+  let s7 := (s5.updateTcb caller (fun t => { t with replyObjectCode := SeLe4n.ReplyId.linkCode (some rid) })).updateTcb r
+    (fun t => { t with pendingReceiveReplyCode := 0 })
+  (removeRunnableOnCore s7 caller core).linkReplyWaiter caller r
+
+theorem storeCallRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) :
+    storeCallRendezvousCode st endpointId caller r nextCode rid msg core =
+      storeCallRendezvous st endpointId caller r (SeLe4n.ThreadId.ofLinkCode nextCode) rid msg
+        core := by
+  unfold storeCallRendezvousCode storeCallRendezvous
+  rw [storePopHeadCode_eq]
+
 /-- **The call rendezvous takes its slots and the caller's reply in place**:
 `callWakesInPlace` without its donation test — the send rendezvous's slots, the
 caller a third unreserved thread holding no reply object, the reply object
@@ -306,5 +328,22 @@ call dispatch commits on a rendezvous that donates nothing. -/
     (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
   (PriorityInheritance.propagatePipChainCrossCore
     (storeCallRendezvous st endpointId caller r next rid msg core) r core).1
+
+/-- `performCallRendezvous` behind the successor's link word
+(`performCallRendezvousCode_eq`). -/
+@[noinline] def performCallRendezvousCode (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
+  (PriorityInheritance.propagatePipChainCrossCore
+    (storeCallRendezvousCode st endpointId caller r nextCode rid msg core) r core).1
+
+theorem performCallRendezvousCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) :
+    performCallRendezvousCode st endpointId caller r nextCode rid msg core =
+      performCallRendezvous st endpointId caller r (SeLe4n.ThreadId.ofLinkCode nextCode) rid msg
+        core := by
+  unfold performCallRendezvousCode performCallRendezvous
+  rw [storeCallRendezvousCode_eq]
 
 end SeLe4n.Kernel

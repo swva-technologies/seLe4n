@@ -470,8 +470,7 @@ theorem capTargetKindBacked_of_objectsAgreeOffTaint
     capTargetKindBacked { st with objects := O } := by
   intro oid o slot cap hO hS
   obtain ⟨o0, w, h0, rfl⟩ := objectsAgreeOffTaint.some_back_eq hA hO
-  exact capTargetKindBackedAt_congr (objectsAgreeOffTaint.getReply?_eq hA)
-    (objectsAgreeOffTaint.getCNode?_eq hA) _
+  exact capTargetKindBackedAt_congr (objectsAgreeOffTaint.getReply?_eq hA) _
     (h oid o0 slot cap h0 (by rw [← KernelObject.slotCap_withTaintWords o0 w]; exact hS))
 
 theorem cdtLinksAgree_of_objectsAgreeOffTaint

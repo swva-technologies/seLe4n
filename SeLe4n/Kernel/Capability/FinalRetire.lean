@@ -474,8 +474,8 @@ theorem retirableAs_eq_true {st : SystemState} {x : SeLe4n.ObjId} {k : KernelObj
 the node is in the board's reserved range, so its retire is the line's
 (`retireIrqNode`, seL4's `deletedIRQHandler`), which writes no object, and the
 node is retirable. -/
-@[inline] def retirableIrqNode (st : SystemState) (l : Nat) : Bool :=
-  isIrqNodeObjId InterruptLineSet.capacity (irqNodeId l) && retirableKind st (irqNodeId l)
+@[inline] def retirableIrqNode (st : SystemState) (l : UInt64) : Bool :=
+  isIrqNodeObjId InterruptLineSet.capacity (irqNodeIdW l) && retirableKind st (irqNodeIdW l)
 
 /-- **The object the capability in slot `slot` of `cnode` takes with it**, as a
 word (`x + 1`, or `0` for none), read before the slot is emptied: the
@@ -500,7 +500,6 @@ own capability, after the finalisation has detached or unmapped what it held
     | .object x => if retirableKind st x && st.capIsFinal cnode slot then x.val + 1 else 0
     | .replyCap r =>
       if retirableAs st r.toObjId .reply && st.capIsFinal cnode slot then r.toObjId.val + 1 else 0
-    | .cnodeSlotWord word => if retirableAs st (SeLe4n.Model.CapTarget.wordCnode word) .cnode && st.capIsFinal cnode slot then (SeLe4n.Model.CapTarget.wordCnode word).val + 1 else 0
     | .auditTrail _ => 0
     | .schedControl _ => 0
     | .irqControl _ => 0
@@ -508,7 +507,7 @@ own capability, after the finalisation has detached or unmapped what it held
     | .asidPool p => if retirableAs st p .asidPool && st.capIsFinal cnode slot then p.val + 1 else 0
     | .serviceRegistry _ => 0
     | .irqHandler l =>
-      if retirableIrqNode st l && st.capIsFinal cnode slot then (irqNodeId l).val + 1
+      if retirableIrqNode st l && st.capIsFinal cnode slot then (irqNodeIdW l).val + 1
       else 0
   | none => 0
 
@@ -541,7 +540,6 @@ nothing**: the check a delete's fast path asks of the capability it read
   match cap.target with
   | .object x => !(retirableKind st x && st.capIsFinal cnode slot)
   | .replyCap r => !(retirableAs st r.toObjId .reply && st.capIsFinal cnode slot)
-  | .cnodeSlotWord word => !(retirableAs st (SeLe4n.Model.CapTarget.wordCnode word) .cnode && st.capIsFinal cnode slot)
   | .auditTrail _ => true
   | .schedControl _ => true
   | .irqControl _ => true
@@ -559,7 +557,6 @@ theorem slotRetireTarget_eq_zero_iff {st : SystemState} {cnode : SeLe4n.ObjId}
   cases cap.target with
   | object x => cases retirableKind st x <;> cases st.capIsFinal cnode slot <;> simp
   | replyCap r => cases retirableAs st r.toObjId .reply <;> cases st.capIsFinal cnode slot <;> simp
-  | cnodeSlotWord w => cases retirableAs st (SeLe4n.Model.CapTarget.wordCnode w) .cnode <;> cases st.capIsFinal cnode slot <;> simp
   | auditTrail _ => simp
   | schedControl _ => simp
   | irqControl _ => simp
@@ -611,13 +608,6 @@ theorem slotRetireTarget_kind {st : SystemState} {cnode : SeLe4n.ObjId} {slot : 
       · next hc =>
         rw [if_pos hc]; simp only [retirableAs_eq_true, Bool.and_eq_true] at hc
         exact ⟨c, rfl, hc.2, .inr (.inl (by rw [hId]; exact hc.1.2))⟩
-      · exact absurd rfl hT
-    | cnodeSlotWord w =>
-      rw [hTg] at hT; dsimp only at hT ⊢
-      split at hT
-      · next hc =>
-        rw [if_pos hc]; simp only [retirableAs_eq_true, Bool.and_eq_true] at hc
-        exact ⟨c, rfl, hc.2, .inr (.inr (.inl (by rw [hId]; exact hc.1.2)))⟩
       · exact absurd rfl hT
     | asidPool p =>
       rw [hTg] at hT; dsimp only at hT ⊢

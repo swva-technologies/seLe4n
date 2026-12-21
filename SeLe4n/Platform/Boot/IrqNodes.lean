@@ -304,15 +304,11 @@ theorem installIrqNodes_capTargetKindBacked {n : Nat} {ist : IntermediateState}
   have hS : (installIrqNodes n ist).state.slotCapAt ⟨oid, slot⟩ = some c := by
     rw [SystemState.slotCapAt_of_object hO]; exact hc
   rw [installIrqNodes_slotCapAt hFresh] at hS
-  refine SeLe4n.Kernel.capTargetKindBackedAt_mono (fun rid hR => ?_) (fun cn hC => ?_) _ (h.slotCapAt hS)
-  · unfold SystemState.getReply? at hR ⊢
-    cases e : ist.state.objects[rid.toObjId]? with
-    | none => rw [e] at hR; exact absurd rfl hR
-    | some o0 => rw [installIrqNodes_objects_of_some hFresh e]; rw [e] at hR; exact hR
-  · unfold SystemState.getCNode? at hC ⊢
-    cases e : ist.state.objects[cn]? with
-    | none => rw [e] at hC; exact absurd rfl hC
-    | some o0 => rw [installIrqNodes_objects_of_some hFresh e]; rw [e] at hC; exact hC
+  refine SeLe4n.Kernel.capTargetKindBackedAt_mono (fun rid hR => ?_) _ (h.slotCapAt hS)
+  unfold SystemState.getReply? at hR ⊢
+  cases e : ist.state.objects[rid.toObjId]? with
+  | none => rw [e] at hR; exact absurd rfl hR
+  | some o0 => rw [installIrqNodes_objects_of_some hFresh e]; rw [e] at hR; exact hR
 
 /-- **The install keeps every capability's CNode geometry**: its capabilities
 are the ones the state held, and a node it adds sits where nothing was, so no

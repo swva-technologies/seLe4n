@@ -268,6 +268,27 @@ walk, each write in its slot. -/
       (donateSchedContextInPlace (storeCallRendezvous st endpointId caller r next rid msg core)
         caller r scId) scId donorHome doneeHome) r core).1
 
+/-- `performCallDonating` behind the successor's link word
+(`performCallDonatingCode_eq`). -/
+@[noinline] def performCallDonatingCode (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) : SystemState :=
+  (PriorityInheritance.propagatePipChainCrossCore
+    (migrateSchedContextReplenishment
+      (donateSchedContextInPlace (storeCallRendezvousCode st endpointId caller r nextCode rid msg
+        core) caller r scId) scId donorHome doneeHome) r core).1
+
+theorem performCallDonatingCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (caller r : SeLe4n.ThreadId) (nextCode : UInt64) (rid : SeLe4n.ReplyId)
+    (scId : SeLe4n.SchedContextId) (donorHome doneeHome : Concurrency.CoreId)
+    (msg : IpcMessage) (core : Concurrency.CoreId) :
+    performCallDonatingCode st endpointId caller r nextCode rid scId donorHome doneeHome msg core =
+      performCallDonating st endpointId caller r (SeLe4n.ThreadId.ofLinkCode nextCode) rid scId
+        donorHome doneeHome msg core := by
+  unfold performCallDonatingCode performCallDonating
+  rw [storeCallRendezvousCode_eq]
+
 /-- **The donating call, delivered**: the server woken without the message, the
 donation, the priority walk, then the message's frame written into the server's
 saved registers. -/
@@ -293,7 +314,7 @@ specification does, out of line. -/
     (badge : Option SeLe4n.Badge)
     (core : Concurrency.CoreId) : SystemState :=
   Architecture.stageWokenDelivery
-    (performCallDonating st endpointId caller r (ThreadId.ofLinkCode nextCode) rid scId donorHome
+    (performCallDonatingCode st endpointId caller r nextCode rid scId donorHome
       doneeHome { registers := Architecture.regMessageBody layout rf len, badge := badge } core)
     (some r) 0
 

@@ -424,10 +424,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.irqMaskWordAt", 2),
   ("bignum", "SeLe4n.irqMaskWordPast", 2),
   ("bignum", "SeLe4n.tick", 2),
-  ("bignum", "SeLe4n.triNumImpl", 3),
-  ("bignum", "SeLe4n.triRoot", 1),
-  ("bignum", "SeLe4n.triRootFrom", 2),
-  ("bignum", "SeLe4n.unpairWord", 2),
   ("bignum", "_private.Init.Data.Fin.Fold.0.Fin.foldl.loop._at_.SeLe4n.Kernel.SchedContextOps.admissionUtilizationFrom.spec_0", 6),
   ("bignum", "_private.Init.Data.Fin.Fold.0.Fin.foldl.loop._at_.SeLe4n.Kernel.recorderInStore.spec_0", 2),
   ("boxedWord", "List.mapM.loop._at_.SeLe4n.Kernel.senderExtraCapAddrs.spec_0", 2),
@@ -643,7 +639,6 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Model.spareCellsFor", 1),
   ("fresh", "SeLe4n.Model.storeObjectImpl", 7),
   ("fresh", "SeLe4n.Platform.FFI.syscallCapFaultOfW", 6),
-  ("fresh", "SeLe4n.unpairWord", 1),
   ("fresh", "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1", 1),
   ("indirect", "SeLe4n.Model.spareCellsFor", 1)
 ]

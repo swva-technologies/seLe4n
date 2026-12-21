@@ -1424,7 +1424,7 @@ and proves it preserved by every transition that creates or moves a
 capability; a MakePool's projection theorem takes it as a premise
 (`asidControlMakePool_preserves_projection`). -/
 def asidControlConfined (ctx : LabelingContext) (st : SystemState) : Prop :=
-  ∀ (ref : SlotRef) (cap : Capability) (code : Nat), st.lookupSlotCap ref = some cap →
+  ∀ (ref : SlotRef) (cap : Capability) (code : UInt64), st.lookupSlotCap ref = some cap →
     cap.target = .asidControl code →
     ∀ (k : Nat) (oid : SeLe4n.ObjId), st.asidPools.poolAt? k = some oid →
       ctx.objectLabelOf oid = ctx.objectLabelOf ref.cnode

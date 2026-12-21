@@ -661,12 +661,6 @@ theorem capabilityBundleOffLinks_of_frame {st st' : SystemState}
     obtain ⟨o, hO, hE⟩ := SystemState.slotCap_back_of_slots (hCn oid) (hTcb oid) hO'
       (by rw [hLook]; exact Option.some_ne_none _)
     exact capTargetKindBackedAt_mono hReply
-      (fun cn hC => by
-        cases e : st.getCNode? cn with
-        | none => exact absurd e hC
-        | some c =>
-          have := hCnodeFwd cn c ((SystemState.getCNode?_eq_some_iff st cn c).mp e)
-          rw [(SystemState.getCNode?_eq_some_iff st' cn c).mpr this]; simp)
       _ (hRCPV oid o slot cap hO (by rw [hE]; exact hLook))
 
 theorem capabilityInvariantBundle_of_frame {st st' : SystemState}
@@ -726,8 +720,6 @@ theorem capTargetKindBacked_of_agree {st st' : SystemState}
     capTargetKindBacked st' := fun oid o' slot cap hO hL => by
   obtain ⟨o, hc, hS, -⟩ := hA.obj_slots_back hO
   exact capTargetKindBackedAt_mono (fun rid h => by rw [hA.getReply? rid]; exact h)
-    (fun cn h => by
-      rw [← Option.isSome_iff_ne_none, hA.getCNode?_isSome]; exact Option.isSome_iff_ne_none.mpr h)
     _ (h oid o slot cap hc (by rw [← hS]; exact hL))
 
 /-- A step that keeps the tree and changes objects only in their CNodes' links

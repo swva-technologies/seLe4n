@@ -165,7 +165,7 @@ theorem threadSlotFilled_preserves_capabilityInvariantBundle
     by_cases h : cn = tid.toObjId
     · rw [h, hAt, hPre]
     · rw [hNe _ (Ne.symm h)]
-  have hKind := capTargetKindBackedAt_congr hReply hCNode
+  have hKind := capTargetKindBackedAt_congr hReply
   have hGeoT := cnodeCapGeometryAt_congr hCNode
   have hDepth1 : cnodeCapGeometry st1 := by
     intro oid o s cap' hO hL

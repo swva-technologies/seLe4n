@@ -5556,7 +5556,7 @@ derivation edge recorded. -/
 theorem irqControlGet_ok {control dst : CSpaceAddr} {line : Nat} {st st' : SystemState}
     (h : irqControlGet control dst line st = .ok ((), st')) :
     irqControlLineRefusal st line = none ∧
-    ∃ stI, cspaceInsertSlot dst (Capability.irqHandlerOf line)
+    ∃ stI, cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) = .ok ((), stI) ∧
       st' = stI.cdtAddChild control dst .mint := by
   rw [irqControlGet_eq_signalThenInsert] at h
@@ -5565,7 +5565,7 @@ theorem irqControlGet_ok {control dst : CSpaceAddr} {line : Nat} {st st' : Syste
   | none =>
     rw [hR] at h
     simp only at h
-    cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf line)
+    cases hI : cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
         (Architecture.setIrqLineSignal st line true) with
     | error e => rw [hI] at h; cases h
     | ok r =>

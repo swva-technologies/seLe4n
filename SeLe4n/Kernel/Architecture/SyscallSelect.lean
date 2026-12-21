@@ -52,7 +52,6 @@ inductive CapType where
   | irqControl
   | irqHandler
   | serviceRegistry
-  | cnodeSlot
   /-- WS-SX SX53.2 (D84): seL4's `ASIDControl` capability. -/
   | asidControl
   /-- WS-SX SX53.2 (D84): seL4's `ASIDPool` capability. -/
@@ -69,7 +68,6 @@ inductive CapType where
   | .irqControl _ => .irqControl
   | .irqHandler _ => .irqHandler
   | .serviceRegistry _ => .serviceRegistry
-  | .cnodeSlotWord _ => .cnodeSlot
   | .asidControl _ => .asidControl
   | .asidPool _ => .asidPool
 
@@ -116,7 +114,6 @@ def labelledOperationTakes (sid : SyscallId) : CapType → Bool
   | .irqControl => sid == .irqControlGet
   | .irqHandler => sid == .irqHandlerAck || sid == .irqHandlerSetNotification ||
       sid == .irqHandlerClear
-  | .cnodeSlot => false
   -- WS-SX SX53.2 part 3: a pool capability takes `seL4_ARM_ASIDPool_Assign`.
   | .asidPool => sid == .asidPoolAssign
   -- WS-SX SX53.2 part 6: the ASID-control capability takes
@@ -127,13 +124,13 @@ def labelledOperationTakes (sid : SyscallId) : CapType → Bool
 operation is `base` (`.send` or `.call`): an endpoint is sent to and a
 notification signalled, whatever the label, which is message data the
 receiver reads; a reply
-capability is replied through; a failed lookup, an empty slot and a slot
-capability select `base`, whose gate refuses them; every other type is decoded
+capability is replied through; a failed lookup and an empty slot select
+`base`, whose gate refuses them; every other type is decoded
 by the label. -/
 def invocationOperation (base : SyscallId) (ty : Option CapType) (label : Nat) :
     Option SyscallId :=
   match ty with
-  | none | some .cnodeSlot => some base
+  | none => some base
   | some .replyCap => some .reply
   | some (.object (some .endpoint)) => some base
   | some (.object (some .notification)) => some .notificationSignal
@@ -274,7 +271,7 @@ def labelCode (t : CapType) (label : Nat) : Nat :=
 /-- `invocationOperation`'s code. -/
 def invocationCode (base : SyscallId) (ty : Option CapType) (label : Nat) : Nat :=
   match ty with
-  | none | some .cnodeSlot => base.toNat
+  | none => base.toNat
   | some .replyCap => SyscallId.reply.toNat
   | some (.object (some .endpoint)) => base.toNat
   | some (.object (some .notification)) => SyscallId.notificationSignal.toNat
@@ -371,7 +368,6 @@ def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord capWord infoWor
           | .irqControl _ => selectionCodeImpl sys (some .irqControl) label
           | .irqHandler _ => selectionCodeImpl sys (some .irqHandler) label
           | .serviceRegistry _ => selectionCodeImpl sys (some .serviceRegistry) label
-          | .cnodeSlotWord _ => selectionCodeImpl sys (some .cnodeSlot) label
           | .asidControl _ => selectionCodeImpl sys (some .asidControl) label
           | .asidPool _ => selectionCodeImpl sys (some .asidPool) label)
 

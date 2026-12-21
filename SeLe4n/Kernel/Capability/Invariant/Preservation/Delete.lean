@@ -396,13 +396,7 @@ theorem cspaceRevoke_preserves_capTargetKindBacked
             by_cases hc : rid.toObjId = addr.cnode
             · rw [hc, hMidSelf, hPre]
             · rw [hMidNe rid.toObjId hc]
-          have hGetCNode : ∀ cn : SeLe4n.ObjId, st.getCNode? cn ≠ none → stMid.getCNode? cn ≠ none := by
-            intro cn hC
-            simp only [SystemState.getCNode?] at hC ⊢
-            by_cases hc : cn = addr.cnode
-            · rw [hc, hMidSelf]; simp
-            · rw [hMidNe cn hc]; exact hC
-          have hKind := capTargetKindBackedAt_mono (fun rid h => by rw [hGetReply]; exact h) hGetCNode
+          have hKind := capTargetKindBackedAt_mono (fun rid h => by rw [hGetReply]; exact h)
           intro oid cn slot cap' hObj hLook
           by_cases hc : oid = addr.cnode
           · subst hc

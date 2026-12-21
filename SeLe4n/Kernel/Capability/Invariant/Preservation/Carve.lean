@@ -90,16 +90,12 @@ theorem storeObject_absent_preserves_capabilityBundleOffLinks
     have e : oid ≠ k := fun e => by
       rw [e, hSelf] at hO; cases hO; rw [hCaps] at hL; cases hL
     rw [hNe _ e] at hO
-    refine capTargetKindBackedAt_mono (fun rid hR => ?_) (fun cn hC => ?_) _
+    refine capTargetKindBackedAt_mono (fun rid hR => ?_) _
       (hRCPV oid o' slot cap hO hL)
-    · unfold SystemState.getReply? at hR ⊢
-      by_cases e' : rid.toObjId = k
-      · rw [e', hAbsent] at hR; exact absurd rfl hR
-      · rw [hNe _ e']; exact hR
-    · unfold SystemState.getCNode? at hC ⊢
-      by_cases e' : cn = k
-      · rw [e', hAbsent] at hC; exact absurd rfl hC
-      · rw [hNe _ e']; exact hC
+    unfold SystemState.getReply? at hR ⊢
+    by_cases e' : rid.toObjId = k
+    · rw [e', hAbsent] at hR; exact absurd rfl hR
+    · rw [hNe _ e']; exact hR
 
 /-- Storing an object holding no capability at an id that held nothing keeps
 every slot's capability. -/

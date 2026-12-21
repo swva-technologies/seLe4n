@@ -1421,7 +1421,7 @@ capability exists in a deployment exactly where the boot/CSpace layer put one â€
 which is why an unconfigured deployment has no audit reader at all. -/
 theorem mintDerivedCap_no_audit_forgery
     (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
-    (badge : Option SeLe4n.Badge) (child : Capability) {code : Nat}
+    (badge : Option SeLe4n.Badge) (child : Capability) {code : UInt64}
     (hMint : mintDerivedCap parent rights kind badge = .ok child)
     (hChild : child.target = .auditTrail code) :
     parent.val.target = .auditTrail code := by

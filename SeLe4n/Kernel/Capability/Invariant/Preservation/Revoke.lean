@@ -300,16 +300,6 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
       · exact absurd ⟨cap, hS, by unfold Capability.namedObject; rw [hTg]; exact congrArg some hxo⟩ (hx ⟨oid, slot⟩)
       · rw [hU] at hK; exact absurd rfl hK
       · rw [hP] at hK; exact absurd rfl hK
-    | cnodeSlotWord w =>
-      rw [hTg] at hK
-      change st.getCNode? (CapTarget.wordCnode w) ≠ none at hK
-      show st'.getCNode? (CapTarget.wordCnode w) ≠ none
-      unfold SystemState.getCNode? at hK ⊢
-      rcases hW (CapTarget.wordCnode w) with e | ⟨hxo, -, -⟩ | ⟨U, -, -, hU, -⟩ | ⟨_, _, _, -, -, -, hP, -, -⟩
-      · rwa [e]
-      · exact absurd ⟨cap, hS, by unfold Capability.namedObject; rw [hTg]; exact congrArg some hxo⟩ (hx ⟨oid, slot⟩)
-      · rw [hU] at hK; exact absurd rfl hK
-      · rw [hP] at hK; exact absurd rfl hK
     | _ => trivial
   have hL : cdtLinksAgree st' := by
     refine cdtLinksAgree_of_named h.2.2.2.2.2.2.1 hCdt (fun r f hm => ?_) (fun r f hm => ?_) ?_
@@ -422,15 +412,6 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
         exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg, objId_ofNat_succ_sub_one], hc.2⟩
       · exact absurd rfl hT
     | replyCap r =>
-      rw [hTg] at hT
-      dsimp only at hT ⊢
-      split at hT
-      · next hc =>
-        rw [if_pos hc]
-        simp only [Bool.and_eq_true] at hc
-        exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg, objId_ofNat_succ_sub_one], hc.2⟩
-      · exact absurd rfl hT
-    | cnodeSlotWord _ =>
       rw [hTg] at hT
       dsimp only at hT ⊢
       split at hT

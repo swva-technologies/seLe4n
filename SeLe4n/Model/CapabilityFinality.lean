@@ -47,7 +47,6 @@ line's interrupt node. -/
 @[inline] def Capability.namesObjectWord (c : Capability) (o : UInt64) : Bool :=
   match c.target with
   | .object x => x.word == o
-  | .cnodeSlotWord word => (SeLe4n.Model.CapTarget.wordCnode word).word == o
   | .replyCap r => r.word == o
   | .auditTrail _ => false
   | .schedControl _ => false
@@ -55,7 +54,7 @@ line's interrupt node. -/
   | .asidControl _ => false
   | .asidPool p => p.word == o
   | .serviceRegistry _ => false
-  | .irqHandler l => (irqNodeId l).word == o
+  | .irqHandler l => (irqNodeIdW l).word == o
 
 theorem Capability.namesObjectWord_iff (c : Capability) (o : SeLe4n.ObjId) :
     c.namesObjectWord o.word = true ↔ c.namedObject = some o := by
@@ -64,7 +63,6 @@ theorem Capability.namesObjectWord_iff (c : Capability) (o : SeLe4n.ObjId) :
   unfold Capability.namesObjectWord Capability.namedObject
   cases c.target with
   | object x => exact hw x
-  | cnodeSlotWord w => exact hw _
   | replyCap r => exact hw r.toObjId
   | auditTrail _ => simp
   | schedControl _ => simp
@@ -103,7 +101,6 @@ def capIsFinal (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : 
   | some c =>
     match c.target with
     | .object x => st.linksMissObject ⟨cnode, slot⟩ x.word
-    | .cnodeSlotWord word => st.linksMissObject ⟨cnode, slot⟩ (SeLe4n.Model.CapTarget.wordCnode word).word
     | .replyCap rp => st.linksMissObject ⟨cnode, slot⟩ rp.word
     | .auditTrail _ => true
     | .schedControl _ => true
@@ -111,7 +108,7 @@ def capIsFinal (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : 
     | .asidControl _ => true
     | .asidPool p => st.linksMissObject ⟨cnode, slot⟩ p.word
     | .serviceRegistry _ => true
-    | .irqHandler l => st.linksMissObject ⟨cnode, slot⟩ (irqNodeId l).word
+    | .irqHandler l => st.linksMissObject ⟨cnode, slot⟩ (irqNodeIdW l).word
 
 /-- **The specification of finality**: no other slot holds a capability naming
 the object the capability in slot `r` names. -/
@@ -163,7 +160,6 @@ theorem capIsFinal_eq_true_iff_links (st : SystemState) (r : SlotRef) :
     unfold Capability.namedObject
     cases c.target with
     | object x => simpa using linksMissObject_iff st r x
-    | cnodeSlotWord w => simpa using linksMissObject_iff st r (CapTarget.wordCnode w)
     | replyCap rp => simpa using linksMissObject_iff st r rp.toObjId
     | auditTrail _ => simp
     | schedControl _ => simp
@@ -171,7 +167,7 @@ theorem capIsFinal_eq_true_iff_links (st : SystemState) (r : SlotRef) :
     | asidControl _ => simp
     | asidPool p => simpa using linksMissObject_iff st r p
     | serviceRegistry _ => simp
-    | irqHandler l => simpa using linksMissObject_iff st r (irqNodeId l)
+    | irqHandler l => simpa using linksMissObject_iff st r (irqNodeIdW l)
 
 /-- A descent followed by a descent is a descent. -/
 theorem desc_trans {ch : SlotRef → List SlotRef} {a b c : SlotRef} (h₁ : Desc ch a b)
