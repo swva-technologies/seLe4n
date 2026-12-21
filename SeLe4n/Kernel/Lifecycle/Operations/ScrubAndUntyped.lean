@@ -220,6 +220,13 @@ theorem objectIdInAddressSpace_extent (ms : MachineState) (childId : SeLe4n.ObjI
   rw [Nat.succ_mul] at hTy
   exact hTy
 
+/-- `retypeFreeIndex` as the capability's word: its free index word, or 0.
+The index read in words, so the carve's checks and its bytes-left payload share
+one read. -/
+@[inline] def retypeFreeIndexWord (st : SystemState) (authority : CSpaceAddr) (cap : Capability) :
+    UInt64 :=
+  if hasCdtChildren st authority then cap.freeIndexWord else 0
+
 /-- WS-ZA ZA5.4 part 41: **the free index a carve through `authority` starts
 from** — seL4's `decodeUntypedInvocation`: a capability with no derivation child
 (`hasCdtChildren`, seL4's `ensureNoChildren`) is treated as reset, so the carve
@@ -227,7 +234,15 @@ starts at 0; one with a child starts at its own free index (`capFreeIndex`).  Th
 carve then rounds it up to its boundary (`alignedCarveIndex`). -/
 @[inline] def retypeFreeIndex (st : SystemState) (authority : CSpaceAddr) (cap : Capability) :
     Nat :=
-  if hasCdtChildren st authority then cap.freeIndex else 0
+  (retypeFreeIndexWord st authority cap).toNat
+
+@[simp] theorem retypeFreeIndexWord_toNat (st : SystemState) (authority : CSpaceAddr) (cap : Capability) :
+    (retypeFreeIndexWord st authority cap).toNat = retypeFreeIndex st authority cap := rfl
+
+/-- The free index a carve starts from, read as its cases. -/
+theorem retypeFreeIndex_eq_ite (st : SystemState) (authority : CSpaceAddr) (cap : Capability) :
+    retypeFreeIndex st authority cap = if hasCdtChildren st authority then cap.freeIndex else 0 := by
+  unfold retypeFreeIndex retypeFreeIndexWord; split <;> rfl
 
 /-- WS-ZA ZA5.4 part 41: **the reset's refusal, asked by the carve** — a carve
 through a capability with no derivation child resets the untyped (seL4 resets
@@ -247,7 +262,7 @@ theorem retypeFreeIndex_cases {st : SystemState} {authority : CSpaceAddr} {cap :
     (hasCdtChildren st authority = false ∧ ut.children = [] ∧
       retypeFreeIndex st authority cap = 0) := by
   unfold retypeResetAdmitted at h
-  unfold retypeFreeIndex
+  rw [retypeFreeIndex_eq_ite]
   cases hC : hasCdtChildren st authority
   · rw [hC, Bool.false_or] at h
     exact Or.inr ⟨rfl, List.isEmpty_iff.mp h, rfl⟩
@@ -663,9 +678,20 @@ about which memory the child owns. -/
 def untypedNextChild (ut : UntypedObject) (idx : Nat) (parentId : SeLe4n.ObjId)
     (sizeBits : Nat) : UntypedObject :=
   { regionBase := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
-    regionSize := 2 ^ sizeBits
+    regionSizeWord := 1 <<< sizeBits.toUInt64
     isDevice := ut.isDevice
     parent := some parentId }
+
+/-- **The child's size is `2 ^ sizeBits`**, below the word's width. -/
+theorem untypedNextChild_regionSize (ut : UntypedObject) (idx : Nat) (parentId : SeLe4n.ObjId)
+    {sizeBits : Nat} (h : sizeBits < 64) :
+    (untypedNextChild ut idx parentId sizeBits).regionSize = 2 ^ sizeBits := by
+  show ((1 : UInt64) <<< sizeBits.toUInt64).toNat = 2 ^ sizeBits
+  rw [UInt64.toNat_shiftLeft]
+  have h1 : (sizeBits.toUInt64).toNat % 64 = sizeBits := by
+    rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; omega
+  rw [h1, UInt64.toNat_one, Nat.one_shiftLeft]
+  exact Nat.mod_eq_of_lt (Nat.pow_lt_pow_right (by decide) h)
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -1259,6 +1285,11 @@ words and builds no slot reference. -/
 theorem untypedRetypeDstRefusal_eq (dst : CSpaceAddr) (st : SystemState) :
     untypedRetypeDstRefusal dst st = cspaceDstRefusal dst st := rfl
 
+/-- The bytes an untyped has left past free index word `idx`: its size less
+the index, and none when the index lies past it. -/
+@[inline] def untypedMemoryLeftAt (ut : UntypedObject) (idx : UInt64) : UInt64 :=
+  if idx ≤ ut.regionSizeWord then ut.regionSizeWord - idx else 0
+
 /-- **The bytes an untyped has left for a retype** through the capability
 `utCap` in slot `src`: its region past the free index the carve starts from
 (`retypeFreeIndex`) — seL4's `memoryLeft`, the payload of
@@ -1269,7 +1300,28 @@ untyped holds, never the kernel heap's free bytes, which every security label
 shares and the information-flow projection omits. -/
 @[inline] def untypedMemoryLeft (st : SystemState) (src : CSpaceAddr)
     (utCap : Capability) (ut : UntypedObject) : UInt64 :=
-  (ut.regionSize - retypeFreeIndex st src utCap).toUInt64
+  untypedMemoryLeftAt ut (retypeFreeIndexWord st src utCap)
+
+/-- The bytes left at the free index the carve reads are `untypedMemoryLeft`. -/
+@[simp] theorem untypedMemoryLeftAt_retypeFreeIndexWord (st : SystemState) (src : CSpaceAddr)
+    (utCap : Capability) (ut : UntypedObject) :
+    untypedMemoryLeftAt ut (retypeFreeIndexWord st src utCap) = untypedMemoryLeft st src utCap ut :=
+  rfl
+
+/-- **The bytes left are the region past the free index**, read in words: the
+region size less the free index, and none when the index lies past it. -/
+theorem untypedMemoryLeft_toNat (st : SystemState) (src : CSpaceAddr)
+    (utCap : Capability) (ut : UntypedObject) :
+    (untypedMemoryLeft st src utCap ut).toNat = ut.regionSize - retypeFreeIndex st src utCap := by
+  unfold untypedMemoryLeft untypedMemoryLeftAt
+  rw [← retypeFreeIndexWord_toNat]
+  split
+  · rename_i h
+    rw [UInt64.toNat_sub_of_le _ _ h]; rfl
+  · rename_i h
+    have h' : ut.regionSize < (retypeFreeIndexWord st src utCap).toNat := by
+      have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp h); exact this
+    show 0 = _; omega
 
 /-- **The refusal `untypedRetypeObject` answers**, read from the checks'
 results in the specification's order, without building the request or
@@ -1302,10 +1354,13 @@ one). -/
           else if !objectIdInAddressSpace st.machine childId then .addressOutOfBounds
           else if size < objectTypeAllocSize ty then .untypedAllocSizeTooSmall
           else if !retypeResetAdmitted st src ut then .revocationRequired
-          else if !ut.canAllocate (alignedCarveIndex ty size ut (retypeFreeIndex st src utCap)) size then
-            .untypedRegionExhausted (untypedMemoryLeft st src utCap ut)
-          else if !heapOk then .untypedRegionExhausted (untypedMemoryLeft st src utCap ut)
-          else .illegalState
+          else
+            -- The free index read once, for the check and for the bytes left.
+            let idx := retypeFreeIndexWord st src utCap
+            if !ut.canAllocate (alignedCarveIndex ty size ut idx.toNat) size then
+              .untypedRegionExhausted (untypedMemoryLeftAt ut idx)
+            else if !heapOk then .untypedRegionExhausted (untypedMemoryLeftAt ut idx)
+            else .illegalState
     | _ => .invalidCapability 0
 
 /-- **WS-BP BP7.1 (`v0.36.5`, generalized at slice 4, `v0.36.8`): carve one object
@@ -1876,6 +1931,7 @@ theorem untypedNextChild_of_retype_ok
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionBase.toNat +
         (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionSize ≤
       ut.regionBase.toNat + ut.regionSize ∧
+    (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionSize = 2 ^ b ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionBase.toNat % 2 ^ b = 0 ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionBase.toNat % SeLe4n.pageBytes = 0 ∧
     (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).isDevice = ut.isDevice ∧
@@ -1908,9 +1964,16 @@ theorem untypedNextChild_of_retype_ok
   -- The carve lies below the untyped's end, under `2 ^ 64`: its address does not wrap.
   have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀))).toNat =
       ut₀.regionBase.toNat + alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
-  refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl⟩
+  -- The child's size `2 ^ b` fits in the parent's word, so it is its word.
+  have hb64 : b < 64 := by
+    have hlt : 2 ^ b < 2 ^ 64 := by have := ut₀.regionSize_lt; omega
+    exact (Nat.pow_lt_pow_iff_right (by decide)).mp hlt
+  have hSzC := untypedNextChild_regionSize ut₀
+    (alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀)) untypedId hb64
+  refine ⟨?_, ?_, hSzC, ?_, ?_, rfl, rfl, rfl⟩
   · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
-  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · rw [hSzC]
+    simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
   · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
     exact hAligned
   · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
@@ -2056,9 +2119,10 @@ theorem untypedRetypeObject_ok_untyped
         cn'.withoutLinks = (cn.insert dst.slot (untypedCapability childId)).withoutLinks := by
   obtain ⟨untypedId, ut, utCap, st1, hObj, hLk, hRt, hAt, -, hCn⟩ :=
     untypedRetypeObject_ok_carved src dst childId (.untyped b) st st' hObjInv hIdFresh hStep
-  obtain ⟨hLo, hHi, hSzAl, hAl, hDev, hPar, -⟩ :=
+  obtain ⟨hLo, hHi, hSz, hSzAl, hAl, hDev, hPar, -⟩ :=
     untypedNextChild_of_retype_ok st st1 src untypedId childId ut utCap b hObj hLk
       (hRegions _ _ hObj) hRt
+  rw [hSz] at hHi
   exact ⟨untypedId, ut, alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st src utCap), hObj, hAt (by intro _ h; simp [CarveRequest.object] at h)
       (by intro _ h; simp [CarveRequest.object] at h),
     hLo, hHi, hSzAl, hAl, hDev, hPar, hCn⟩

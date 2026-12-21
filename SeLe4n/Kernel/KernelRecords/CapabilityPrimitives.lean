@@ -81,7 +81,7 @@ theorem untypedSourceSetFull (st : SystemState) (src : CSpaceAddr) (cap : Capabi
   unfold _root_.SeLe4n.Kernel.untypedSourceSetFull
   split
   · split
-    · exact setCapFreeIndex st src _ hInv
+    · rw [setCapFreeIndexWord_eq]; exact setCapFreeIndex st src _ hInv
     · exact refl hInv
   · exact refl hInv
 

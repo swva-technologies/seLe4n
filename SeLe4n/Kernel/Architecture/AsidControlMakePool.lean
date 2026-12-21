@@ -126,6 +126,15 @@ theorem asidControlPoolSlot_free {st : SystemState} (h : asidControlPoolSlot st 
   simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hS
   unfold AsidPoolTable.poolAt? asidControlPoolSlot; rw [hS.2]; rfl
 
+/-- `asidPoolBytes` as the machine word an untyped's size is compared with. -/
+@[inline] def asidPoolBytesWord : UInt64 := 4096
+
+/-- An untyped whose size word is `asidPoolBytesWord` is `asidPoolBytes` long. -/
+theorem regionSize_eq_of_asidPoolBytesWord {ut : UntypedObject}
+    (h : ut.regionSizeWord = asidPoolBytesWord) : ut.regionSize = asidPoolBytes := by
+  show ut.regionSizeWord.toNat = _
+  rw [h]; rfl
+
 /-- **Whether the capability names an untyped MakePool can take**: a
 non-device untyped of exactly `asidPoolBytes` (seL4's `cap_untyped_cap`,
 `capBlockSize == seL4_ASIDPoolBits`, not `capIsDevice`). -/
@@ -133,7 +142,7 @@ non-device untyped of exactly `asidPoolBytes` (seL4's `cap_untyped_cap`,
   match cap.target with
   | .object u =>
     match st.getUntyped? u with
-    | some ut => ut.regionSize == asidPoolBytes && !ut.isDevice
+    | some ut => ut.regionSizeWord == asidPoolBytesWord && !ut.isDevice
     | none => false
   | _ => false
 
@@ -284,7 +293,7 @@ theorem asidControlMakePoolChecks_ok {parent : CSpaceAddr} {rootCap? : Option Ca
                     Bool.not_true] at hU
                   simp only [Except.ok.injEq, Prod.mk.injEq] at h
                   obtain ⟨rfl, rfl⟩ := h
-                  exact ⟨cap, u, ut, rfl, hT, hG, hU.1, hU.2, by simpa using hC, rfl,
+                  exact ⟨cap, u, ut, rfl, hT, hG, regionSize_eq_of_asidPoolBytesWord hU.1, hU.2, by simpa using hC, rfl,
                     (cspaceDstRefusal_eq_ok_iff _ _).1 hR, rfl,
                     by simpa [asidTableHasFreeSlot] using hF, hW⟩
               | _ => all_goals (rw [hT] at hU; cases hU)

@@ -4779,7 +4779,7 @@ def bootAffinitiesDeclared
     other field (the carve state, the children, the parent, the device flag)
     kept. -/
 def untypedWithoutExtent (ut : UntypedObject) : UntypedObject :=
-  { ut with regionBase := SeLe4n.PAddr.ofNat 0, regionSize := 0 }
+  { ut with regionBase := SeLe4n.PAddr.ofNat 0, regionSizeWord := 0 }
 
 /-- **WS-BP BP7.10**: a kernel object with its untyped extent forgotten, and
     every other object unchanged. -/

@@ -207,7 +207,7 @@ private def f2UntypedState : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject f2UntypedObjId (.untyped {
       regionBase := (SeLe4n.PAddr.ofNat 0x10000)
-      regionSize := 256
+      regionSizeWord := 256
       children := []
       isDevice := false
     })
@@ -235,7 +235,7 @@ private def f2DeviceState : SystemState :=
   (BootstrapBuilder.empty
     |>.withObject f2DeviceUntypedId (.untyped {
       regionBase := (SeLe4n.PAddr.ofNat 0x20000)
-      regionSize := 4096
+      regionSizeWord := 4096
       children := []
       isDevice := true
     })
@@ -950,7 +950,7 @@ private def runUntypedF2NegativeChecks : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject f2UntypedObjId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10001)  -- deliberately misaligned (not 4KB-aligned)
-        regionSize := 8192
+        regionSizeWord := 8192
         children := []
         isDevice := false
       })
@@ -2238,7 +2238,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
   let roomy : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject utId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSize := 0x4000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSizeWord := 0x4000 })
       |>.withObject cnId (.cnode (CNode.ofList 2 [
           (SeLe4n.Slot.ofNat 0, { target := .object utId, rights := AccessRightSet.ofList [.read, .write, .retype] })
         ]))
@@ -2300,7 +2300,7 @@ def runRetypeHeapPayloadChecks : IO Unit := do
   let roomy : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject utId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSize := 0x4000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSizeWord := 0x4000 })
       |>.withObject cnId (.cnode (CNode.ofList 3 [
           (SeLe4n.Slot.ofNat 0, { target := .object utId, rights := AccessRightSet.ofList [.read, .write, .retype] })
         ]))
@@ -2349,7 +2349,7 @@ def runObjectStoreCapacityBoundaryChecks : IO Unit := do
   let base : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject utId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSize := 0x4000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSizeWord := 0x4000 })
       |>.withObject cnId (.cnode (CNode.ofList 2 [
           (SeLe4n.Slot.ofNat 0, { target := .object utId, rights := AccessRightSet.ofList [.read, .write, .retype] })
         ]))
@@ -2456,7 +2456,7 @@ def runWSH16LifecycleChecks : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject h16TargetId (.endpoint {})
       |>.withObject carveRefusalUtId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSize := 0x2000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSizeWord := 0x2000 })
       |>.withObject carveRefusalCnId (.cnode (CNode.ofList 2 [
           (SeLe4n.Slot.ofNat 0, { target := .object carveRefusalUtId, rights := AccessRightSet.ofList [.read, .write, .retype] }),
           (SeLe4n.Slot.ofNat 1, { target := .object carveRefusalUtId, rights := AccessRightSet.ofList [.read, .write] }),
@@ -2504,7 +2504,7 @@ def runWSH16LifecycleChecks : IO Unit := do
   let misalignedCarveState : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject carveRefusalUtId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSize := 0x4000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSizeWord := 0x4000 })
       |>.withObject carveRefusalCnId (.cnode (CNode.ofList 3 [
           (SeLe4n.Slot.ofNat 0, { target := .object carveRefusalUtId, rights := AccessRightSet.ofList [.read, .write, .retype] })
         ]))
@@ -2551,7 +2551,7 @@ def runWSH16LifecycleChecks : IO Unit := do
   let smallFirstState : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject carveRefusalUtId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSize := 0x10000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x40000, regionSizeWord := 0x10000 })
       |>.withObject carveRefusalCnId (.cnode (CNode.ofList 3 [
           (SeLe4n.Slot.ofNat 0, { target := .object carveRefusalUtId, rights := AccessRightSet.ofList [.read, .write, .retype] })
         ]))
@@ -2578,7 +2578,7 @@ def runWSH16LifecycleChecks : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject fullRegionUntypedId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10000)
-        regionSize := 16
+        regionSizeWord := 16
         children := []
         isDevice := false
       })
@@ -2620,7 +2620,7 @@ def runWSH16LifecycleChecks : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject deviceUntypedId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x20000)
-        regionSize := 8192
+        regionSizeWord := 8192
         children := []
         isDevice := true     -- device untyped
       })
@@ -3877,7 +3877,7 @@ private def runS2HLifecycleErrorTests : IO Unit := do
     (BootstrapBuilder.empty
       |>.withObject exhaustedUntypedId (.untyped {
         regionBase := (SeLe4n.PAddr.ofNat 0x10000)
-        regionSize := 16
+        regionSizeWord := 16
         children := []
         isDevice := false
       })
@@ -4723,18 +4723,18 @@ private def runUntypedRetireSpliceChecks : IO Unit := do
           [(SeLe4n.Slot.ofNat 0, { target := .object u1, rights := rw })]))
       |>.withObject u0 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x100000)
-          regionSize := 0x4000
+          regionSizeWord := 0x4000
           children := [{ objId := u1, offset := 0x1000, size := 0x1000 }] })
       |>.withObject u1 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x101000)
-          regionSize := 0x1000
+          regionSizeWord := 0x1000
           parent := some u0
           children := [{ objId := epId, offset := 0, size := 0x100 },
             { objId := u2, offset := 0x200, size := 0x200 }] })
       |>.withObject epId (.endpoint {})
       |>.withObject u2 (.untyped {
           regionBase := (SeLe4n.PAddr.ofNat 0x101200)
-          regionSize := 0x200
+          regionSizeWord := 0x200
           parent := some u1 })
       |>.buildChecked)
   let addr : SeLe4n.Kernel.CSpaceAddr := { cnode := cnId, slot := SeLe4n.Slot.ofNat 0 }

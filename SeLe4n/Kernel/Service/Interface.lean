@@ -105,7 +105,7 @@ it keeps less the target, which is the endpoint. -/
     capRights := reg.endpointCap.rights, capBadgeWord := reg.endpointCap.badgeWord,
     capBadged := reg.endpointCap.badged, capMapAsid := reg.endpointCap.mapAsid,
     capMapVaddr := reg.endpointCap.mapVaddr, capMapEpoch := reg.endpointCap.mapEpoch,
-    capMapped := reg.endpointCap.mapped, capFreeIndex := reg.endpointCap.freeIndex }
+    capMapped := reg.endpointCap.mapped, capFreeIndex := reg.endpointCap.freeIndexWord }
 
 /-- **The registration a service record holds on the endpoint `e`**: its words,
 the kept capability naming `e`. -/
@@ -117,7 +117,7 @@ the kept capability naming `e`. -/
                      badgeWord := sv.capBadgeWord, badged := sv.capBadged,
                      mapAsid := sv.capMapAsid, mapVaddr := sv.capMapVaddr,
                      mapEpoch := sv.capMapEpoch, mapped := sv.capMapped,
-                     freeIndex := sv.capFreeIndex } }
+                     freeIndexWord := sv.capFreeIndex } }
 
 @[simp] theorem ofRegistration_registered (reg : ServiceRegistration) :
     (ofRegistration reg).registered = true := rfl

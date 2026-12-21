@@ -2540,7 +2540,7 @@ private def sd061_every_kind_is_carved : IO Unit := do
   let builder : SeLe4n.Testing.BootstrapBuilder := {
     objects := [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
-      (utObj, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSize := 0x10000 }),
+      (utObj, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x10000 }),
       (frObj, .frame { base := SeLe4n.PAddr.ofNat 0x20000 }),
       (cnId, .cnode (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat 0, capTo utObj [.read, .write, .retype]),
              (SeLe4n.Slot.ofNat 1, capTo cnId [.read, .write]),
@@ -2617,7 +2617,7 @@ private def carveAnswerIgnoresUntypedRights : IO Unit := do
   let builder : SeLe4n.Testing.BootstrapBuilder := {
     objects := [
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
-      (utObj, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSize := 0x10000 }),
+      (utObj, .untyped { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x10000 }),
       (epObj, .endpoint {}),
       (cnId, .cnode (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat 0, capTo utObj [.read, .write, .retype]),
              (SeLe4n.Slot.ofNat 1, capTo cnId [.read, .write]),

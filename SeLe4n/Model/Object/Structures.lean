@@ -1587,12 +1587,12 @@ passing `cap` as a literal never builds it. -/
     (h : slot.toNat < node.cells.size) (a : Array (Option Capability)) : CNode :=
   node.insertCellWith slot
     ⟨cap.target, cap.rights, cap.badgeWord, cap.badged, cap.mapAsid, cap.mapVaddr, cap.mapEpoch,
-      cap.mapped, cap.freeIndex, cap.cnodeGuard, cap.cnodeGuardSize⟩
+      cap.mapped, cap.freeIndexWord, cap.cnodeGuard, cap.cnodeGuardSize⟩
     (fun r => Capability.overwrite r cap.target cap.rights cap.badgeWord cap.badged cap.mapAsid
-      cap.mapVaddr cap.mapEpoch cap.mapped cap.freeIndex cap.cnodeGuard cap.cnodeGuardSize)
+      cap.mapVaddr cap.mapEpoch cap.mapped cap.freeIndexWord cap.cnodeGuard cap.cnodeGuardSize)
     (fun _ => Capability.overwrite_eq _ _ _ _ _ _ _ _ _ _ _ _)
     (fun _ => Capability.ofFields cap.target cap.rights cap.badgeWord cap.badged cap.mapAsid
-      cap.mapVaddr cap.mapEpoch cap.mapped cap.freeIndex cap.cnodeGuard cap.cnodeGuardSize)
+      cap.mapVaddr cap.mapEpoch cap.mapped cap.freeIndexWord cap.cnodeGuard cap.cnodeGuardSize)
       (Capability.ofFields_eq _ _ _ _ _ _ _ _ _ _ _)
     h a
 
@@ -1718,15 +1718,15 @@ written in place, and the fields go straight into the slot's own record (mint,
 copy).  The fields are a literal here, not a match on a record argument, so the
 capability is never built. -/
 def insertFields (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget) (rights : AccessRightSet)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : Nat) (guard : UInt64) (guardSize : UInt8) : CNode :=
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64) (guard : UInt64) (guardSize : UInt8) : CNode :=
   node.insertCell slot
     ⟨target, rights, badgeWord, badged, default, default, 0, false, freeIndex, guard, guardSize⟩
 
 theorem insertFields_eq_insert (node : CNode) (slot : SeLe4n.Slot) (target : CapTarget)
-    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : Nat)
+    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool) (freeIndex : UInt64)
     (guard : UInt64) (guardSize : UInt8) :
     node.insertFields slot target rights badgeWord badged freeIndex guard guardSize =
-      node.insert slot (((Capability.ofWords target rights badgeWord badged none).withFreeIndex
+      node.insert slot (((Capability.ofWords target rights badgeWord badged none).withFreeIndexWord
         freeIndex).withCNodeGuard guard guardSize) :=
   insertCell_eq_insert _ _ _
 
@@ -1899,6 +1899,31 @@ def setFreeIndexCells (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) : CNode :=
     occ_agree := by
       obtain ⟨L, hL⟩ := node.occ_agree
       exact ⟨L, hL.congr (occupied_modify _ _ _ (fun o => by cases o <;> rfl))⟩ }
+
+/-- The slot entry with its capability holding free index word `w`. -/
+@[inline] def cellWithFreeIndexWord (w : UInt64) : Option Capability → Option Capability
+  | some c => some (c.withFreeIndexWord w)
+  | none => none
+
+theorem cellWithFreeIndexWord_eq (w : UInt64) :
+    cellWithFreeIndexWord w = cellWithFreeIndex w.toNat := by
+  funext o; cases o <;> simp [cellWithFreeIndexWord, cellWithFreeIndex,
+    Capability.withFreeIndex_toNat]
+
+/-- `setFreeIndexCells` at a word: the word is written as it is, with no
+conversion through its view (`setFreeIndexCellsWord_eq`). -/
+def setFreeIndexCellsWord (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) : CNode :=
+  { node with
+    cells := node.cells.modify slot.toNat (cellWithFreeIndexWord w)
+    cells_size := by rw [Array.size_modify]; exact node.cells_size
+    occ_agree := by
+      obtain ⟨L, hL⟩ := node.occ_agree
+      exact ⟨L, hL.congr (occupied_modify _ _ _ (fun o => by cases o <;> rfl))⟩ }
+
+theorem setFreeIndexCellsWord_eq (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) :
+    node.setFreeIndexCellsWord slot w = node.setFreeIndexCells slot w.toNat := by
+  unfold setFreeIndexCellsWord setFreeIndexCells
+  simp only [cellWithFreeIndexWord_eq]
 
 theorem setFreeIndexCells_eq (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) :
     node.setFreeIndexCells slot idx = node.setFreeIndex slot idx := by

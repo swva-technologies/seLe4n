@@ -701,13 +701,19 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
         reset := ?_, index := ?_, kids := ?_, slots := ?_, fresh := ?_,
         grow := F.grow.trans g }
     · unfold retypeResetAdmitted; rw [hC']; rfl
-    · unfold retypeFreeIndex; rw [hC']
+    · rw [retypeFreeIndex_eq_ite, hC']
       simp only [ite_true, Capability.withFreeIndex_freeIndex]
       have hA : ((ut.allocated (a0 + j * req.size) (ids j) req.size).regionBase.toNat
           + a0) % carveAlignment req.objectType req.size = 0 := by
         show (ut.regionBase.toNat + a0) % _ = 0
         rw [F.base]; exact C.aligned
       rw [show a0 + j * req.size + req.size = a0 + (j + 1) * req.size by rw [Nat.succ_mul]; omega]
+      have hLt : a0 + (j + 1) * req.size < 2 ^ 64 := by
+        have h1 := C.fits
+        have h2 := ut0.regionSize_lt
+        have h3 : (j + 1) * req.size ≤ count * req.size := Nat.mul_le_mul_right _ hj
+        omega
+      rw [Nat.mod_eq_of_lt hLt]
       exact alignedCarveIndex_window req _ hA (j + 1)
     · intro m hm hmc
       show childrenNameNone _ ({ objId := ids j, offset := _, size := _ } ::

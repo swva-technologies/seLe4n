@@ -197,9 +197,11 @@ bytes, which every security label shares.
         | some e => some e
         | none =>
           if !retypeResetAdmitted st src ut then some .revocationRequired
-          else if !ut.canAllocate (alignedCarveIndex ty size ut (retypeFreeIndex st src utCap))
-              (count * size) then
-            some (.untypedRegionExhausted (untypedMemoryLeft st src utCap ut))
+          else
+          -- The free index read once, for the check and for the bytes left.
+          let idx := retypeFreeIndexWord st src utCap
+          if !ut.canAllocate (alignedCarveIndex ty size ut idx.toNat) (count * size) then
+            some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
           else if ut.isDevice && !ty.deviceBackable then some .untypedDeviceRestriction
           else if size < objectTypeAllocSize ty then some .untypedAllocSizeTooSmall
           else if drawableObjIds st.idPools untypedId < count then
@@ -209,7 +211,7 @@ bytes, which every security label shares.
             | some e => some e
             | none =>
               if !heapOk then
-                some (.untypedRegionExhausted (untypedMemoryLeft st src utCap ut))
+                some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
               else none
     | _ => some (.invalidCapability 0)
 

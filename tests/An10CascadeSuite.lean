@@ -134,7 +134,7 @@ def an10_b_getNotification_populated : IO Bool := do
 /-- AN10-B.7 — `getUntyped?` round-trips. -/
 def an10_b_getUntyped_populated : IO Bool := do
   let id : ObjId := ObjId.ofNat 500
-  let ut : UntypedObject := { regionBase := PAddr.ofNat 0, regionSize := 4096 }
+  let ut : UntypedObject := { regionBase := PAddr.ofNat 0, regionSizeWord := 4096 }
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert id (.untyped ut) }
   return st.getUntyped? id |>.isSome

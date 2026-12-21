@@ -73,7 +73,7 @@ theorem cspaceInsertSlot {addr : CSpaceAddr} {cap : Capability} {st st' : System
 theorem untypedSourceSetFull (st : SystemState) (src : CSpaceAddr) (cap : Capability)
     (hInv : st.objects.invExt) :
     chainObjectsKept st (_root_.SeLe4n.Kernel.untypedSourceSetFull st src cap) := by
-  unfold _root_.SeLe4n.Kernel.untypedSourceSetFull _root_.SeLe4n.Kernel.setCapFreeIndex
+  unfold _root_.SeLe4n.Kernel.untypedSourceSetFull _root_.SeLe4n.Kernel.setCapFreeIndexWord
   split
   · split
     · exact storeCNodeWith st _ _ hInv

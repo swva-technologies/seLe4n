@@ -162,6 +162,7 @@ theorem untypedSourceSetFull_cnodeSlotsKept {src : CSpaceAddr} {cap : Capability
     | none => exact .refl _
     | some ut =>
       dsimp only
+      rw [setCapFreeIndexWord_eq]
       exact setCapFreeIndex_cnodeSlotsKept hInv fun c hc =>
         ⟨oid, (hNames c hc).trans hT, by rw [hUt]; rfl⟩
   | _ => exact .refl _

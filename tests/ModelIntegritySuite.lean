@@ -1051,7 +1051,7 @@ def reply_cap_end_to_end_carve_mint_link : IO Unit := do
   let st0 : SystemState :=
     (SeLe4n.Testing.BootstrapBuilder.empty
       |>.withObject utId (.untyped
-          { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSize := 0x1000 })
+          { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x1000 })
       |>.withObject caller.toObjId (.tcb callerTcb)
       |>.withObject cnId mkCn
       |>.build)
@@ -1161,7 +1161,7 @@ getTcb? fails. -/
 def getUntyped_discriminates_variants : IO Unit := do
   let id : ObjId := ⟨60⟩
   let tid : ThreadId := ⟨60⟩
-  let ut : UntypedObject := { regionBase := (SeLe4n.PAddr.ofNat 0), regionSize := 4096 }
+  let ut : UntypedObject := { regionBase := (SeLe4n.PAddr.ofNat 0), regionSizeWord := 4096 }
   let base : SystemState := default
   let st : SystemState :=
     { base with objects := base.objects.insert id (.untyped ut) }
@@ -1536,13 +1536,13 @@ and verifies the pairwise disjointness predicate semantics hold. -/
 def ak8a_02_disjoint_untypeds_satisfy_predicate : IO Unit := do
   let ut1 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
-    regionSize := 0x1000
+    regionSizeWord := 0x1000
     children := []
     isDevice := false
   }
   let ut2 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x4000
-    regionSize := 0x2000
+    regionSizeWord := 0x2000
     children := []
     isDevice := false
   }
@@ -1557,13 +1557,13 @@ violated (audit §C-M01 concern). -/
 def ak8a_03_overlapping_untypeds_violate_predicate : IO Unit := do
   let ut1 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
-    regionSize := 0x3000   -- ends at 0x4000
+    regionSizeWord := 0x3000   -- ends at 0x4000
     children := []
     isDevice := false
   }
   let ut2 : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x2000   -- starts inside ut1
-    regionSize := 0x2000
+    regionSizeWord := 0x2000
     children := []
     isDevice := false
   }
@@ -1579,13 +1579,13 @@ def ak8a_04_parent_child_containment_allowed : IO Unit := do
   let childId : ObjId := ⟨42⟩
   let parent : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
-    regionSize := 0x4000
+    regionSizeWord := 0x4000
     children := [{ objId := childId, offset := 0, size := 0x1000 }]
     isDevice := false
   }
   let child : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000   -- parent.regionBase + offset(=0)
-    regionSize := 0x1000
+    regionSizeWord := 0x1000
     children := []
     isDevice := false
   }
@@ -1606,7 +1606,7 @@ def ak8a_05_allocate_children_extends : IO Unit := do
   let existingChild : UntypedChild := { objId := ⟨10⟩, offset := 0, size := 0x100 }
   let utPre : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
-    regionSize := 0x2000
+    regionSizeWord := 0x2000
     children := [existingChild]
     isDevice := false
   }
@@ -1624,7 +1624,7 @@ change the parent's `regionBase` or `regionSize`. -/
 def ak8a_06_allocate_preserves_region : IO Unit := do
   let utPre : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000
-    regionSize := 0x2000
+    regionSizeWord := 0x2000
     children := []
     isDevice := false
   }
@@ -1651,11 +1651,11 @@ def ak8a_07_empty_config_disjoint : IO Unit := do
     whose well-formedness witness is discharged by `empty_wellFormed`. -/
 def an2f3_01_empty_wellFormed : IO Unit := do
   let base : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x1000
-  let size : Nat := 4096
+  let size : UInt64 := 4096
   let uv : UntypedObjectValid := UntypedObjectValid.empty base size
   -- The underlying UntypedObject has the expected structure
   expect "UntypedObjectValid.empty regionBase matches" (uv.toUntyped.regionBase == base)
-  expect "UntypedObjectValid.empty regionSize matches" (uv.toUntyped.regionSize == size)
+  expect "UntypedObjectValid.empty regionSize matches" (uv.toUntyped.regionSize == size.toNat)
   expect "UntypedObjectValid.empty no children" (uv.toUntyped.children.isEmpty)
 
 /-- AN2-F.3: The `CoeHead UntypedObjectValid UntypedObject` instance
@@ -2060,12 +2060,12 @@ def an6f_cxm05_crossSubsystemInvariant_positive : IO Unit := do
 def an6c1_untypedObject_parent_field_default : IO Unit := do
   let ut : UntypedObject :=
     { regionBase := SeLe4n.PAddr.ofNat 0x10000,
-      regionSize := 4096 }
+      regionSizeWord := 4096 }
   expect "parent defaults to none" (ut.parent.isNone)
   -- Explicitly-set parent field roundtrips.
   let utChild : UntypedObject :=
     { regionBase := SeLe4n.PAddr.ofNat 0x11000,
-      regionSize := 4096,
+      regionSizeWord := 4096,
       parent := some (SeLe4n.ObjId.ofNat 42) }
   match utChild.parent with
   | none => expect "parent should be set" false
@@ -2102,12 +2102,12 @@ def an6c3_untypedAncestorChain_walks_synthetic_chain : IO Unit := do
   let childId := SeLe4n.ObjId.ofNat 200
   let parentUt : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1000,
-    regionSize := 0x2000,
+    regionSizeWord := 0x2000,
     parent := none
   }
   let childUt : UntypedObject := {
     regionBase := SeLe4n.PAddr.ofNat 0x1100,
-    regionSize := 0x100,
+    regionSizeWord := 0x100,
     parent := some parentId
   }
   let builder0 := SeLe4n.Testing.BootstrapBuilder.empty
@@ -2148,7 +2148,7 @@ the carve preserves for every other kind is
 `untypedStage_carve_preserves_untypedRegionsDisjoint`. -/
 def carved_child_untyped_region_at_parent_free_index : IO Unit := do
   let _ := @SeLe4n.Kernel.Architecture.untypedStage_carve_preserves_untypedRegionsDisjoint
-  let parent : UntypedObject := { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSize := 0x10000 }
+  let parent : UntypedObject := { regionBase := SeLe4n.PAddr.ofNat 0x100000, regionSizeWord := 0x10000 }
   for idx in [0, 0x1000, 0x8000] do
     match (SeLe4n.Kernel.CarveRequest.untyped 12).object ⟨500⟩ ⟨501⟩ parent idx with
     | SeLe4n.Model.KernelObject.untyped ut =>

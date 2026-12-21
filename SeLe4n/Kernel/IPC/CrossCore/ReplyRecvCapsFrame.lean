@@ -210,10 +210,10 @@ theorem transferFrame_transferInstallPerform (scn : SeLe4n.ObjId) (ssl : SeLe4n.
     transferFrame (transferInstallPerform scn ssl dcn dsl cap s) s := by
   unfold transferInstallPerform
   have f1 := transferFrame_storeCNodeWith s dcn
-    (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndex
+    (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndexWord
       cap.cnodeGuard cap.cnodeGuardSize)
   have f2 := transferFrame_cdtAddChild (s.storeCNodeWith dcn
-    (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndex
+    (·.insertFields dsl cap.target cap.rights cap.badgeWord cap.badged cap.freeIndexWord
       cap.cnodeGuard cap.cnodeGuardSize)) ⟨scn, ssl⟩ ⟨dcn, dsl⟩ .ipcTransfer
   have f12 := f2.trans f1
   refine untypedSourceSetFull_of (P := fun t => transferFrame t s) f12 (fun idx => ?_)

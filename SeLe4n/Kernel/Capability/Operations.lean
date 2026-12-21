@@ -1313,8 +1313,8 @@ capability's own otherwise. -/
 as `updateCapData` takes it for `kind`. -/
 @[inline] def mintedCap (parent : Capability) (rights : AccessRightSet) (kind : CapDataKind)
     (badge : Option SeLe4n.Badge) : Capability :=
-  ((Capability.ofParts parent.target rights (mintedBadge kind parent badge)).withFreeIndex
-    parent.freeIndex).withCNodeGuard (mintedGuard kind parent (SeLe4n.Badge.ofOption badge).word)
+  ((Capability.ofParts parent.target rights (mintedBadge kind parent badge)).withFreeIndexWord
+    parent.freeIndexWord).withCNodeGuard (mintedGuard kind parent (SeLe4n.Badge.ofOption badge).word)
     (mintedGuardSize kind parent (SeLe4n.Badge.ofOption badge).word)
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -1551,6 +1551,21 @@ capability (`CNode.setFreeIndexCells`), so nothing is built. -/
       (·.setFreeIndex addr.slot idx) := funext fun c => CNode.setFreeIndexCells_eq _ _ _
   rw [hF]
 
+/-- `setCapFreeIndex` at a word, written as it is (`setCapFreeIndexWord_eq`):
+the write that sets an untyped source full passes the untyped's size word. -/
+@[inline] def setCapFreeIndexWord (st : SystemState) (addr : CSpaceAddr) (w : UInt64) :
+    SystemState :=
+  st.storeCNodeWith addr.cnode (·.setFreeIndexCellsWord addr.slot w)
+
+theorem setCapFreeIndexWord_eq (st : SystemState) (addr : CSpaceAddr) (w : UInt64) :
+    setCapFreeIndexWord st addr w = setCapFreeIndex st addr w.toNat := by
+  rw [setCapFreeIndex_eq_impl]
+  unfold setCapFreeIndexWord setCapFreeIndexImpl
+  have hF : (fun c : CNode => c.setFreeIndexCellsWord addr.slot w) =
+      (·.setFreeIndexCells addr.slot w.toNat) :=
+    funext fun c => CNode.setFreeIndexCellsWord_eq _ _ _
+  rw [hF]
+
 /-- A free-index write on a CNode is the CNode's store. -/
 theorem setCapFreeIndex_eq_storeObject {st : SystemState} {addr : CSpaceAddr} {idx : Nat}
     {cn : CNode} (h : st.objects[addr.cnode]? = some (.cnode cn)) :
@@ -1688,7 +1703,7 @@ derivation read from `src`; one naming anything else leaves the state as it is. 
   match cap.target with
   | .object oid =>
       match st.getUntyped? oid with
-      | some ut => setCapFreeIndex st src ut.regionSize
+      | some ut => setCapFreeIndexWord st src ut.regionSizeWord
       | none => st
   | _ => st
 
@@ -1700,7 +1715,7 @@ theorem untypedSourceSetFull_of {P : SystemState → Prop} {st : SystemState} {s
   unfold untypedSourceSetFull
   split
   · split
-    · exact h1 _
+    · rw [setCapFreeIndexWord_eq]; exact h1 _
     · exact h0
   · exact h0
 
@@ -2734,8 +2749,8 @@ theorem mintedCap_capDataKind (st : SystemState) (parent : Capability) (rights :
       ((Capability.ofWords parent.target rights
           (if capDataCode st parent = 1 then SeLe4n.Badge.ofOption badge
            else SeLe4n.Badge.ofOption parent.badge)
-          (if capDataCode st parent = 1 then badge.isSome else parent.badge.isSome) none).withFreeIndex
-        parent.freeIndex).withCNodeGuard
+          (if capDataCode st parent = 1 then badge.isSome else parent.badge.isSome) none).withFreeIndexWord
+        parent.freeIndexWord).withCNodeGuard
         (if capDataCode st parent = 2 then capDataGuard (SeLe4n.Badge.ofOption badge).word
          else parent.cnodeGuard)
         (if capDataCode st parent = 2 then capDataGuardSize (SeLe4n.Badge.ofOption badge).word
@@ -2786,7 +2801,7 @@ capability, its cell nor a kind (WS-ZA ZA5.3 part 6). -/
         ((st.storeCNodeWith dst.cnode
           (·.insertFields dst.slot parent.target rights
             (if c = 1 then badgeWord else SeLe4n.Badge.ofOption parent.badge)
-            (if c = 1 then badged else parent.badge.isSome) parent.freeIndex
+            (if c = 1 then badged else parent.badge.isSome) parent.freeIndexWord
             (if c = 2 then capDataGuard badgeWord.word else parent.cnodeGuard)
             (if c = 2 then capDataGuardSize badgeWord.word else parent.cnodeGuardSize))).cdtAddChild
           src dst .mint) src parent
@@ -2993,7 +3008,7 @@ capability first (WS-ZA ZA5.3 part 6). -/
       untypedSourceSetFull
         ((st.storeCNodeWith dst.cnode
           (·.insertFields dst.slot cap.target (cap.rights.maskBy mask) cap.badgeWord
-            cap.badged cap.freeIndex cap.cnodeGuard cap.cnodeGuardSize)).cdtAddChild
+            cap.badged cap.freeIndexWord cap.cnodeGuard cap.cnodeGuardSize)).cdtAddChild
           src dst .copy) src cap
   | none => st
 
