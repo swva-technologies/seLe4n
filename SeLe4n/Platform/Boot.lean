@@ -8383,6 +8383,30 @@ theorem bootPoolEntries_root? {objs : List ObjectEntry} {k : Nat} {a : SeLe4n.AS
   · rw [AsidPoolEntries.root?_fresh] at h0; cases h0
   · exact h0
 
+/-- An ASID's pool slot lies in the table (its number is below 16 bits). -/
+theorem asid_poolSlot_lt (a : SeLe4n.ASID) : a.poolSlot < asidPoolCount := by
+  rw [SeLe4n.ASID.poolSlot_eq]
+  have := a.val_lt
+  show a.val / 512 < 128
+  omega
+
+/-- A boot pool past the table binds nothing: no ASID's pool lies there. -/
+theorem bootPoolEntries_of_ge {objs : List ObjectEntry} {k : Nat} (hk : asidPoolCount ≤ k) :
+    bootPoolEntries objs k = AsidPoolTable.freshPool asidPoolSize := by
+  unfold bootPoolEntries
+  generalize AsidPoolTable.freshPool asidPoolSize = e0
+  induction objs generalizing e0 with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.foldl_cons]
+    have : bootEntryBind k e0 x = e0 := by
+      unfold bootEntryBind
+      split
+      · rename_i r _
+        rw [if_neg (fun h => absurd h.2 (by have := asid_poolSlot_lt r.asid; omega))]
+      · rfl
+    rw [this]; exact ih e0
+
 /-- WS-SX SX53.2 part 8: **a boot pool names no reserved idle slot** when no
     configured object is one: each entry it binds names a configured address
     space (`bootPoolEntries_root?`). -/
@@ -8392,21 +8416,31 @@ theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k
   unfold asidPoolReferencesReservedIdleSlot
   rw [Bool.eq_false_iff]
   intro hAny
+  by_cases hk : k < asidPoolCount
+  case neg =>
+    rw [bootPoolEntries_of_ge (by omega), Array.any_eq_true] at hAny
+    obtain ⟨i, hi, hW⟩ := hAny
+    simp [AsidPoolTable.freshPool, asidEntryRoot?] at hW
   rw [Array.any_eq_true] at hAny
   obtain ⟨i, hi, hW⟩ := hAny
   have hi' : i < asidPoolSize := by simpa using hi
-  have hSlot : (SeLe4n.ASID.mk (k * asidPoolSize + i)).poolSlot = k := by
-    show (k * asidPoolSize + i) / asidPoolSize = k
+  have hN : k * asidPoolSize + i < 65536 := by
+    show k * 512 + i < 65536
+    have : k < 128 := hk
+    have : i < 512 := hi'
+    omega
+  have hSlot : (SeLe4n.ASID.ofNat (k * asidPoolSize + i)).poolSlot = k := by
+    rw [SeLe4n.ASID.poolSlot_eq, SeLe4n.ASID.val_ofNat hN]
     rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by decide : 0 < asidPoolSize),
       Nat.div_eq_of_lt hi', Nat.zero_add]
-  have hIdx : (SeLe4n.ASID.mk (k * asidPoolSize + i)).entryIndex = i := by
-    show (k * asidPoolSize + i) % asidPoolSize = i
+  have hIdx : (SeLe4n.ASID.ofNat (k * asidPoolSize + i)).entryIndex = i := by
+    rw [SeLe4n.ASID.entryIndex_eq, SeLe4n.ASID.val_ofNat hN]
     rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hi']
   cases hR : asidEntryRoot? (bootPoolEntries objs k).toArray[i] with
   | none => rw [hR] at hW; cases hW
   | some r =>
     rw [hR] at hW
-    have hRoot : (bootPoolEntries objs k).root? (SeLe4n.ASID.mk (k * asidPoolSize + i)) = some r := by
+    have hRoot : (bootPoolEntries objs k).root? (SeLe4n.ASID.ofNat (k * asidPoolSize + i)) = some r := by
       unfold AsidPoolEntries.root?
       rw [← hR]
       congr 1

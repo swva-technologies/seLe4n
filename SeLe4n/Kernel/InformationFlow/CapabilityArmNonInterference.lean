@@ -439,8 +439,9 @@ theorem asidPoolAssign_preserves_projection {st st' : SystemState} {pool : SeLe4
     (hStep : Architecture.asidPoolAssign pool rootId st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨root, a, hC, hS⟩ := Architecture.asidPoolAssign_ok hStep
-  obtain ⟨-, -, -, hFree, hN⟩ := Architecture.asidPoolAssignChecks_ok hC
-  obtain ⟨-, -, hSlot⟩ := Architecture.asidPoolFreeAsid?_spec hFree
+  obtain ⟨-, -, hTaken, hFree, hN⟩ := Architecture.asidPoolAssignChecks_ok hC
+  obtain ⟨-, -, hSlot⟩ :=
+    Architecture.asidPoolFreeAsid?_spec (Architecture.asidPoolTaken_lt hTaken) hFree
   have hSlotHigh : asidPoolObservable ctx observer st a.poolSlot = false := by
     unfold asidPoolObservable
     rw [hSlot, (Architecture.asidPoolNamedAt_iff _ _ _).1 hN]

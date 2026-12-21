@@ -959,7 +959,7 @@ the pages and not about configuring a root at all. -/
 private def poolRootEntry (id asid : Nat) (base : Option SeLe4n.PAddr) :
     SeLe4n.Platform.Boot.ObjectEntry :=
   { id := ⟨id⟩
-    obj := .vspaceRoot { asid := ⟨asid⟩,
+    obj := .vspaceRoot { asid := SeLe4n.ASID.ofNat asid,
                          tableBaseWord := (base.map (·.word)).getD 0,
                          tableBased := base.isSome }
     hSlots := fun _ h => nomatch h

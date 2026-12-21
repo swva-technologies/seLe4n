@@ -52,21 +52,25 @@ free to mean an empty entry. -/
 
 /-- **An ASID's entry in its pool**, its low bits (seL4's
 `asid & mask asidLowBits`). -/
-@[inline] def _root_.SeLe4n.ASID.entryIndex (a : SeLe4n.ASID) : Nat := a.val % asidPoolSize
+@[inline] def _root_.SeLe4n.ASID.entryIndex (a : SeLe4n.ASID) : Nat := (a.word &&& 511).toNat
 
-theorem _root_.SeLe4n.ASID.entryIndex_lt (a : SeLe4n.ASID) : a.entryIndex < asidPoolSize :=
-  Nat.mod_lt _ (by decide)
+/-- The entry is the ASID's number modulo a pool's size. -/
+theorem _root_.SeLe4n.ASID.entryIndex_eq (a : SeLe4n.ASID) :
+    a.entryIndex = a.val % asidPoolSize := by
+  unfold SeLe4n.ASID.entryIndex SeLe4n.ASID.val asidPoolSize asidLowBits
+  rw [UInt16.toNat_and, show (511 : UInt16).toNat = 2 ^ 9 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+
+theorem _root_.SeLe4n.ASID.entryIndex_lt (a : SeLe4n.ASID) : a.entryIndex < asidPoolSize := by
+  rw [SeLe4n.ASID.entryIndex_eq]; exact Nat.mod_lt _ (by decide)
 
 /-- Two ASIDs with the same pool slot and the same entry are the same ASID. -/
 theorem _root_.SeLe4n.ASID.eq_of_slot_entry {a b : SeLe4n.ASID} (hS : a.poolSlot = b.poolSlot)
     (hE : a.entryIndex = b.entryIndex) : a = b := by
   have ha := Nat.div_add_mod a.val asidPoolSize
   have hb := Nat.div_add_mod b.val asidPoolSize
-  unfold SeLe4n.ASID.poolSlot at hS
-  unfold SeLe4n.ASID.entryIndex at hE
-  cases a; cases b
-  simp only [SeLe4n.ASID.mk.injEq]
-  dsimp only at ha hb hS hE
+  rw [SeLe4n.ASID.poolSlot_eq, SeLe4n.ASID.poolSlot_eq] at hS
+  rw [SeLe4n.ASID.entryIndex_eq, SeLe4n.ASID.entryIndex_eq] at hE
+  apply SeLe4n.ASID.ext
   rw [← ha, ← hb, hS, hE]
 
 
@@ -94,6 +98,14 @@ past the table, read in place. -/
 /-- **The pool object slot `k` names**, `none` for a free slot. -/
 @[inline] def poolAt? (t : AsidPoolTable) (k : Nat) : Option SeLe4n.ObjId :=
   asidEntryRoot? (t.poolWord k)
+
+/-- A slot that names a pool lies in the table. -/
+theorem poolAt?_lt {t : AsidPoolTable} {k : Nat} {o : SeLe4n.ObjId} (h : t.poolAt? k = some o) :
+    k < asidPoolCount := by
+  unfold poolAt? poolWord at h
+  split at h
+  · assumption
+  · simp [asidEntryRoot?] at h
 
 /-- **The table with the pool object `oid` in slot `k` for each `(k, oid)`
 `pools` lists**, every other slot free.  The boot builds its table this way

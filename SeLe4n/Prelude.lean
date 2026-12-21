@@ -1388,27 +1388,43 @@ instance : ToString Badge where
 
 end Badge
 
-/-- Address-space identifier. -/
+/-- Address-space identifier: the 16-bit ASID the hardware tags its TLB
+entries with (ARMv8 `TCR_EL1.AS = 1`), held as that word, so the pool and
+entry an ASID names are read with word shifts and masks. -/
 structure ASID where
-  val : Nat
+  word : UInt16
 deriving DecidableEq, Repr, Inhabited
 
 /-- WS-G1: Hash instance for HashMap/HashSet keying. Delegates to Nat hash.
     BEq is already provided by DecidableEq via instBEqOfDecidableEq. -/
 @[inline] instance : Hashable ASID where
-  hash a := hash a.val
+  hash a := hash a.word
 
 namespace ASID
 
-/-- Constructor helper kept explicit for migration ergonomics. -/
-@[inline] def ofNat (n : Nat) : ASID := ⟨n⟩
+/-- The ASID's number, the `Nat` view of its word. -/
+@[inline] def val (asid : ASID) : Nat := asid.word.toNat
+
+/-- The ASID numbered `n` below `2 ^ 16` (higher bits are dropped: a caller
+handing in an untrusted number checks its range first). -/
+@[inline] def ofNat (n : Nat) : ASID := ⟨UInt16.ofNat n⟩
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (asid : ASID) : Nat := asid.val
 
-/-- U2-G/U-H08: An ASID is valid for a given config if it lies within [0, maxASID).
-    ARM64 uses 16-bit ASIDs (maxASID = 65536). -/
-@[inline] def isValidForConfig (asid : ASID) (maxASID : Nat) : Bool := asid.val < maxASID
+theorem val_lt (asid : ASID) : asid.val < 65536 := asid.word.toNat_lt
+
+@[simp] theorem val_ofNat {n : Nat} (h : n < 65536) : (ofNat n).val = n := by
+  unfold val ofNat; exact UInt16.toNat_ofNat_of_lt' h
+
+@[simp] theorem val_mk (w : UInt16) : (ASID.mk w).val = w.toNat := rfl
+
+/-- U2-G/U-H08: **a number names an ASID for a given config** when it lies
+within [0, maxASID) and within the 16-bit ASID space (ARM64's maxASID is
+65536), checked on the number a register carries, before it becomes an
+`ASID`, so no high bits are dropped from an untrusted one. -/
+@[inline] def numberValid (n : Nat) (maxASID : Nat) : Bool :=
+  decide (n < maxASID) && decide (n < 65536)
 
 instance : ToString ASID where
   toString asid := toString asid.toNat
@@ -1451,7 +1467,12 @@ theorem asidPoolCount_mul_asidPoolSize : asidPoolCount * asidPoolSize = 65536 :=
 
 /-- **The pool-table slot an ASID's pool takes**, its high bits
 (seL4's `asid >> asidLowBits`). -/
-def ASID.poolSlot (asid : ASID) : Nat := asid.val / asidPoolSize
+def ASID.poolSlot (asid : ASID) : Nat := (asid.word >>> 9).toNat
+
+/-- The pool slot is the ASID's number over a pool's size. -/
+theorem ASID.poolSlot_eq (asid : ASID) : asid.poolSlot = asid.val / asidPoolSize := by
+  unfold ASID.poolSlot ASID.val asidPoolSize asidLowBits
+  rw [UInt16.toNat_shiftRight, Nat.shiftRight_eq_div_pow]; rfl
 
 /-- Virtual-memory address in the abstract model.
 
@@ -2300,15 +2321,29 @@ theorem Badge.ofNatMasked_toNat (b : Badge) (_h : b.valid) :
 theorem Badge.val_injective {a b : Badge} (h : a.val = b.val) : a = b := by
   cases a; cases b; simp only [Badge.val] at h; rw [UInt64.toNat_inj.mp h]
 
-/-- WS-H14d: ASID roundtrip — project then reconstruct. -/
-theorem ASID.ofNat_toNat (asid : ASID) : ASID.ofNat asid.toNat = asid := rfl
+/-- A 16-bit word below its top steps up by one as its number does. -/
+theorem word16_succ_toNat {i : UInt16} (h : i.toNat < 65535) : (i + 1).toNat = i.toNat + 1 := by
+  rw [UInt16.toNat_add, UInt16.toNat_one]; exact Nat.mod_eq_of_lt (by show _ < 65536; omega)
 
-/-- WS-H14d: ASID injectivity. -/
-theorem ASID.ofNat_injective {n₁ n₂ : Nat} (h : ASID.ofNat n₁ = ASID.ofNat n₂) : n₁ = n₂ := by
-  cases h; rfl
+/-- A number below `2 ^ 16` is its 16-bit word's number. -/
+theorem word16_toNat_ofNat {i : Nat} (h : i < 65536) : (UInt16.ofNat i).toNat = i :=
+  UInt16.toNat_ofNat_of_lt' h
+
+/-- The word of `i + 1` is the word of `i` plus one. -/
+theorem word16_ofNat_succ (i : Nat) : UInt16.ofNat i + 1 = UInt16.ofNat (i + 1) := by
+  rw [UInt16.ofNat_add]; rfl
+
+/-- WS-H14d: ASID roundtrip — project then reconstruct. -/
+theorem ASID.ofNat_toNat (asid : ASID) : ASID.ofNat asid.toNat = asid := by
+  cases asid; simp [ASID.ofNat, ASID.toNat, ASID.val]
+
+/-- WS-H14d: ASID injectivity, over the 16-bit ASID numbers. -/
+theorem ASID.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 65536) (h₂ : n₂ < 65536)
+    (h : ASID.ofNat n₁ = ASID.ofNat n₂) : n₁ = n₂ := by
+  rw [← ASID.val_ofNat h₁, ← ASID.val_ofNat h₂, h]
 /-- WS-H14d: ASID extensionality. -/
 theorem ASID.ext {a b : ASID} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp_all
+  cases a; cases b; simp only [ASID.val] at h; rw [UInt16.toNat_inj.mp h]
 
 /-- WS-H14d: VAddr roundtrip — construct then project. -/
 theorem VAddr.toNat_ofNat (n : Nat) (h : n < 2 ^ 64) : (VAddr.ofNat n).toNat = n :=

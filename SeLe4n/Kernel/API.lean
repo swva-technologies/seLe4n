@@ -6793,8 +6793,9 @@ theorem asidPoolAssign_preserves_asidBindingsLabelled {ctx : LabelingContext}
     (h : Architecture.asidPoolAssign pool rootId st = .ok ((), st')) :
     asidBindingsLabelled ctx st' := by
   obtain ⟨root, a, hC, hS⟩ := Architecture.asidPoolAssign_ok h
-  obtain ⟨-, -, -, hFree, -⟩ := Architecture.asidPoolAssignChecks_ok hC
-  obtain ⟨-, -, hSlot⟩ := Architecture.asidPoolFreeAsid?_spec hFree
+  obtain ⟨-, -, hTaken, hFree, -⟩ := Architecture.asidPoolAssignChecks_ok hC
+  obtain ⟨-, -, hSlot⟩ :=
+    Architecture.asidPoolFreeAsid?_spec (Architecture.asidPoolTaken_lt hTaken) hFree
   obtain ⟨hSelf, hNe⟩ := Architecture.asidPoolAssign_asidLookup hInv hC hS
   -- The assign writes the root and the pool object, never the table.
   have hT : st'.asidPools = st.asidPools :=

@@ -109,7 +109,22 @@ theorem asidPoolTaken_eq (st : SystemState) (slot : Nat) :
 
 /-- **The `i`th entry of pool `slot`**: the ASID `slot * asidPoolSize + i`. -/
 def asidPoolEntry (slot i : Nat) : SeLe4n.ASID :=
-  SeLe4n.ASID.ofNat (slot * asidPoolSize + i)
+  ⟨UInt16.ofNat slot * 512 + UInt16.ofNat i⟩
+
+/-- The entry is the ASID numbered `slot * asidPoolSize + i` (in the 16-bit
+ASID space, so the word's arithmetic is the number's). -/
+theorem asidPoolEntry_eq (slot i : Nat) :
+    asidPoolEntry slot i = SeLe4n.ASID.ofNat (slot * asidPoolSize + i) := by
+  unfold asidPoolEntry SeLe4n.ASID.ofNat
+  rw [UInt16.ofNat_add, UInt16.ofNat_mul]; rfl
+
+/-- A taken slot lies in the table. -/
+theorem asidPoolTaken_lt {st : SystemState} {slot : Nat} (h : asidPoolTaken st slot = true) :
+    slot < asidPoolCount := by
+  unfold asidPoolTaken at h
+  split at h
+  · rename_i o hO; exact AsidPoolTable.poolAt?_lt hO
+  · cases h
 
 /-- **Whether an ASID is free to assign**: not `ASID.invalid` (seL4 skips the
 first entry of the pool at `0`) and bound to no root: its entry's word is the
@@ -127,7 +142,7 @@ def asidPoolFreeAsid? (st : SystemState) (slot : Nat) : Option SeLe4n.ASID :=
 them, as a loop on two counters — no list of indices and no closure is built,
 so a trip allocates nothing.  `asidPoolFreeAsid?` is compiled as this
 (`asidPoolFreeAsid?_eq_loop`). -/
-def asidPoolFreeAsidLoop (st : SystemState) (slot : Nat) : Nat → Nat → Option SeLe4n.ASID
+noncomputable def asidPoolFreeAsidLoop (st : SystemState) (slot : Nat) : Nat → Nat → Option SeLe4n.ASID
   | _, 0 => none
   | i, n + 1 =>
     if asidFreeToAssign st (asidPoolEntry slot i) then some (asidPoolEntry slot i)
@@ -145,12 +160,12 @@ theorem asidPoolFreeAsidLoop_eq (st : SystemState) (slot : Nat) :
     split <;> rfl
 
 /-- The loop over the whole pool, from entry `0`. -/
-def asidPoolFreeAsidImpl (st : SystemState) (slot : Nat) : Option SeLe4n.ASID :=
+noncomputable def asidPoolFreeAsidImpl (st : SystemState) (slot : Nat) : Option SeLe4n.ASID :=
   asidPoolFreeAsidLoop st slot 0 asidPoolSize
 
 /-- **The free-entry scan is the loop**, for every state and slot, so the
 compiler runs the loop in its place. -/
-@[csimp] theorem asidPoolFreeAsid?_eq_loop : @asidPoolFreeAsid? = @asidPoolFreeAsidImpl := by
+theorem asidPoolFreeAsid?_eq_loop : @asidPoolFreeAsid? = @asidPoolFreeAsidImpl := by
   funext st slot
   unfold asidPoolFreeAsidImpl
   unfold asidPoolFreeAsid?
@@ -159,7 +174,7 @@ compiler runs the loop in its place. -/
 /-- **What the first free entry is**: an ASID of the pool's own slot, not
 `ASID.invalid`, bound to no root. -/
 theorem asidPoolFreeAsid?_spec {st : SystemState} {slot : Nat} {a : SeLe4n.ASID}
-    (h : asidPoolFreeAsid? st slot = some a) :
+    (hSlot : slot < asidPoolCount) (h : asidPoolFreeAsid? st slot = some a) :
     a ≠ SeLe4n.ASID.invalid ∧ st.asidLookup a = none ∧ a.poolSlot = slot := by
   obtain ⟨i, hi, hf⟩ := List.exists_of_findSome?_eq_some h
   have hLt : i < asidPoolSize := List.mem_range.mp hi
@@ -170,12 +185,110 @@ theorem asidPoolFreeAsid?_spec {st : SystemState} {slot : Nat} {a : SeLe4n.ASID}
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hF
     refine ⟨hF.1, ?_, ?_⟩
     · rw [SystemState.asidLookup_eq_entryWord, hF.2]; rfl
-    unfold SeLe4n.ASID.poolSlot asidPoolEntry SeLe4n.ASID.ofNat
     have hPos : 0 < asidPoolSize := by decide
-    simp only
+    have hN : slot * asidPoolSize + i < 65536 := by
+      have : slot * asidPoolSize + i < asidPoolCount * asidPoolSize := by
+        have := Nat.mul_le_mul_right asidPoolSize (Nat.succ_le_of_lt hSlot)
+        rw [Nat.succ_mul] at this; omega
+      rw [asidPoolCount_mul_asidPoolSize] at this; exact this
+    rw [asidPoolEntry_eq, SeLe4n.ASID.poolSlot_eq, SeLe4n.ASID.val_ofNat hN]
     rw [Nat.add_comm, Nat.add_mul_div_right _ _ hPos, Nat.div_eq_of_lt hLt, Nat.zero_add]
   · rw [if_neg hF] at hf
     cases hf
+
+/-- **The first free entry's index, as a word**: entries `i`, `i + 1`, … of
+pool `slot`, `n` of them; `asidPoolSize` when none is free.  A word, not an
+`Option`, so the assign's admission and its write read the ASID without
+building a cell (`asidPoolFreeAsid?_eq_index`). -/
+noncomputable def asidPoolFreeIndexLoop (st : SystemState) (slot : Nat) : Nat → Nat → Nat
+  | _, 0 => asidPoolSize
+  | i, n + 1 =>
+    if asidFreeToAssign st (asidPoolEntry slot i) then i
+    else asidPoolFreeIndexLoop st slot (i + 1) n
+
+/-- The scan's answer is the entry at the index loop's word, when it is in the
+pool. -/
+theorem asidPoolFreeAsidLoop_eq_index (st : SystemState) (slot : Nat) :
+    ∀ (n i : Nat), i + n ≤ asidPoolSize →
+      asidPoolFreeAsidLoop st slot i n =
+        if asidPoolFreeIndexLoop st slot i n < asidPoolSize then
+          some (asidPoolEntry slot (asidPoolFreeIndexLoop st slot i n))
+        else none
+  | 0, _, _ => by simp [asidPoolFreeAsidLoop, asidPoolFreeIndexLoop]
+  | n + 1, i, h => by
+    simp only [asidPoolFreeAsidLoop, asidPoolFreeIndexLoop]
+    by_cases hF : asidFreeToAssign st (asidPoolEntry slot i) = true
+    · simp only [hF, ↓reduceIte]
+      rw [if_pos (by omega)]
+    · simp only [hF, Bool.false_eq_true, ↓reduceIte]
+      exact asidPoolFreeAsidLoop_eq_index st slot n (i + 1) (by omega)
+
+/-- **The first free entry's index of pool `slot`** over the whole pool. -/
+noncomputable def asidPoolFreeIndex (st : SystemState) (slot : Nat) : Nat :=
+  asidPoolFreeIndexLoop st slot 0 asidPoolSize
+
+/-- **The first free entry is the entry at the index**, when the index is in
+the pool, and there is none otherwise. -/
+theorem asidPoolFreeAsid?_eq_index (st : SystemState) (slot : Nat) :
+    asidPoolFreeAsid? st slot =
+      if asidPoolFreeIndex st slot < asidPoolSize then
+        some (asidPoolEntry slot (asidPoolFreeIndex st slot))
+      else none := by
+  rw [asidPoolFreeAsid?_eq_loop]
+  exact asidPoolFreeAsidLoop_eq_index st slot _ 0 (by omega)
+
+/-- **The free-entry scan as compiled**: entries `i`, `i + 1`, … of pool
+`slot` to the pool's end, the counter a 16-bit word, so a trip does no `Nat`
+arithmetic (`asidPoolFreeIndexWordLoop_eq`). -/
+def asidPoolFreeIndexWordLoop (st : SystemState) (slot : Nat) (i : UInt16) : UInt16 :=
+  if h : i < 512 then
+    if asidFreeToAssign st (asidPoolEntry slot i.toNat) then i
+    else asidPoolFreeIndexWordLoop st slot (i + 1)
+  else 512
+  termination_by 512 - i.toNat
+  decreasing_by
+    have h1 : i.toNat < 512 := UInt16.lt_iff_toNat_lt.mp h
+    rw [SeLe4n.word16_succ_toNat (by omega)]; omega
+
+/-- The word loop from entry `i` is the loop over the rest of the pool. -/
+theorem asidPoolFreeIndexWordLoop_eq (st : SystemState) (slot : Nat) :
+    ∀ (n i : Nat), i + n = asidPoolSize →
+      (asidPoolFreeIndexWordLoop st slot (UInt16.ofNat i)).toNat = asidPoolFreeIndexLoop st slot i n
+  | 0, i, h => by
+    have hi : i = 512 := h
+    subst hi
+    unfold asidPoolFreeIndexWordLoop; rfl
+  | n + 1, i, h => by
+    have h' : i + (n + 1) = 512 := h
+    have hN : (UInt16.ofNat i).toNat = i := SeLe4n.word16_toNat_ofNat (by omega)
+    have hw : UInt16.ofNat i < 512 := by
+      rw [UInt16.lt_iff_toNat_lt, hN]; show i < 512; omega
+    unfold asidPoolFreeIndexWordLoop
+    rw [dif_pos hw, hN]
+    simp only [asidPoolFreeIndexLoop]
+    split
+    · exact hN
+    · rw [SeLe4n.word16_ofNat_succ]
+      exact asidPoolFreeIndexWordLoop_eq st slot n (i + 1) (by show _ = 512; omega)
+
+/-- The first free entry's index, read off the word loop. -/
+def asidPoolFreeIndexW (st : SystemState) (slot : Nat) : Nat :=
+  (asidPoolFreeIndexWordLoop st slot 0).toNat
+
+@[csimp] theorem asidPoolFreeIndex_eq_word : @asidPoolFreeIndex = @asidPoolFreeIndexW := by
+  funext st slot
+  exact (asidPoolFreeIndexWordLoop_eq st slot asidPoolSize 0 (Nat.zero_add _)).symm
+
+/-- **The free-entry scan as compiled**: the entry at the index word, when it
+is in the pool. -/
+@[inline] def asidPoolFreeAsidByIndex (st : SystemState) (slot : Nat) : Option SeLe4n.ASID :=
+  if asidPoolFreeIndex st slot < asidPoolSize then
+    some (asidPoolEntry slot (asidPoolFreeIndex st slot))
+  else none
+
+@[csimp] theorem asidPoolFreeAsid?_eq_byIndex : @asidPoolFreeAsid? = @asidPoolFreeAsidByIndex := by
+  funext st slot
+  exact asidPoolFreeAsid?_eq_index st slot
 
 /-- **seL4's checks of an assign, in its order**, answering the root and the
 ASID it is given: the root capability names a VSpace root with no ASID
@@ -295,46 +408,6 @@ theorem withAsidBound_objects_of_kind {st : SystemState} (a : SeLe4n.ASID) (root
       (st := withAsidBound st a rootId) (withAsidBound_objects_of_kind a rootId hObj)
       (fun r => { r with asid := a })
 
-/-- **The first free entry's index, as a word**: entries `i`, `i + 1`, … of
-pool `slot`, `n` of them; `asidPoolSize` when none is free.  A word, not an
-`Option`, so the assign's admission and its write read the ASID without
-building a cell (`asidPoolFreeAsid?_eq_index`). -/
-def asidPoolFreeIndexLoop (st : SystemState) (slot : Nat) : Nat → Nat → Nat
-  | _, 0 => asidPoolSize
-  | i, n + 1 =>
-    if asidFreeToAssign st (asidPoolEntry slot i) then i
-    else asidPoolFreeIndexLoop st slot (i + 1) n
-
-/-- The scan's answer is the entry at the index loop's word, when it is in the
-pool. -/
-theorem asidPoolFreeAsidLoop_eq_index (st : SystemState) (slot : Nat) :
-    ∀ (n i : Nat), i + n ≤ asidPoolSize →
-      asidPoolFreeAsidLoop st slot i n =
-        if asidPoolFreeIndexLoop st slot i n < asidPoolSize then
-          some (asidPoolEntry slot (asidPoolFreeIndexLoop st slot i n))
-        else none
-  | 0, _, _ => by simp [asidPoolFreeAsidLoop, asidPoolFreeIndexLoop]
-  | n + 1, i, h => by
-    simp only [asidPoolFreeAsidLoop, asidPoolFreeIndexLoop]
-    by_cases hF : asidFreeToAssign st (asidPoolEntry slot i) = true
-    · simp only [hF, ↓reduceIte]
-      rw [if_pos (by omega)]
-    · simp only [hF, Bool.false_eq_true, ↓reduceIte]
-      exact asidPoolFreeAsidLoop_eq_index st slot n (i + 1) (by omega)
-
-/-- **The first free entry's index of pool `slot`** over the whole pool. -/
-def asidPoolFreeIndex (st : SystemState) (slot : Nat) : Nat :=
-  asidPoolFreeIndexLoop st slot 0 asidPoolSize
-
-/-- **The first free entry is the entry at the index**, when the index is in
-the pool, and there is none otherwise. -/
-theorem asidPoolFreeAsid?_eq_index (st : SystemState) (slot : Nat) :
-    asidPoolFreeAsid? st slot =
-      if asidPoolFreeIndex st slot < asidPoolSize then
-        some (asidPoolEntry slot (asidPoolFreeIndex st slot))
-      else none := by
-  rw [asidPoolFreeAsid?_eq_loop]
-  exact asidPoolFreeAsidLoop_eq_index st slot _ 0 (by omega)
 
 /-- **The assign's checks, as a word**: they pass (`asidPoolAssignChecks_of_admitted`),
 read in place before any write, so a refusal hands back the state it was given
@@ -422,7 +495,7 @@ theorem asidPoolAssign_asidLookup {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId} 
       .ok ((), st')) :
     st'.asidLookup a = some rootId ∧ ∀ b, b ≠ a → st'.asidLookup b = st.asidLookup b := by
   obtain ⟨hObj, -, hTaken, hFree, -⟩ := asidPoolAssignChecks_ok hC
-  obtain ⟨hValid, -, hSlot⟩ := asidPoolFreeAsid?_spec hFree
+  obtain ⟨hValid, -, hSlot⟩ := asidPoolFreeAsid?_spec (asidPoolTaken_lt hTaken) hFree
   rw [storeObject_asidLookup hS (SystemState.withAsidEntry_objects_invExt _ _ hInv)
     (SystemState.asidPoolAt?_of_kind (withAsidBound_objects_of_kind a rootId hObj))]
   exact ⟨withAsidBound_asidLookup_self hValid (hSlot ▸ hTaken),

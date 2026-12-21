@@ -430,7 +430,8 @@ theorem retireCarvedObject_preserves_bookkeepingAgrees (st : SystemState) (id : 
       unfold withAsidReleased
       split
       · exact hB2
-      · exact hB2.of_objects_ghosts rfl
+      · generalize withObjectErased _ id = st2 at hB2 ⊢
+        exact hB2.of_objects_ghosts rfl
           ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
   · unfold retireCarvedObject
     rw [if_neg hG]

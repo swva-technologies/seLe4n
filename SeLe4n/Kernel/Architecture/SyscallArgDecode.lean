@@ -572,9 +572,9 @@ def decodeVSpaceUnifyInstructionArgs (decoded : SyscallDecodeResult) (maxASID : 
   let r1 ← requireMsgReg decoded.msgRegs 1
   -- U2-G/U-H08: Validate ASID within platform-configured range
   -- AH3-C (L-14): Parameterized — callers pass `st.machine.maxASID`
-  let asid := ASID.ofNat r0.val
-  if !asid.isValidForConfig maxASID then .error .asidNotBound
+  if !ASID.numberValid r0.val maxASID then .error .asidNotBound
   else
+  let asid := ASID.ofNat r0.val
   -- AE4-B (U-26/ARCH-03): Validate VAddr canonical for consistency with
   -- decodeVSpaceMapArgs. Non-canonical addresses fault on ARM64 hardware;
   -- rejecting at decode provides defense-in-depth.
@@ -809,9 +809,9 @@ theorem decodeUntypedRetypeArgs_error_of_insufficient_regs (d : SyscallDecodeRes
 theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (maxASID : Nat) (hLen : truncationMinimum .vspaceUnifyInstruction ≤ d.msgInfo.length) :
     (∃ e, decodeVSpaceUnifyInstructionArgs d maxASID = .error e) ↔
     (d.msgRegs.size < 2 ∨
-     (∃ (h : 1 < d.msgRegs.size), (ASID.ofNat (d.msgRegs[0]'(by omega)).val).isValidForConfig maxASID = false) ∨
+     (∃ (h : 1 < d.msgRegs.size), ASID.numberValid (d.msgRegs[0]'(by omega)).val maxASID = false) ∨
      (∃ (h : 1 < d.msgRegs.size),
-       (ASID.ofNat (d.msgRegs[0]'(by omega)).val).isValidForConfig maxASID = true ∧
+       ASID.numberValid (d.msgRegs[0]'(by omega)).val maxASID = true ∧
        (VAddr.ofWord (d.msgRegs[1]'(by omega)).word).isCanonical = false)) := by
   have hL := requireMessageLength_of_le hLen
   constructor
@@ -823,9 +823,9 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
         requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
         dif_pos (show 1 < d.msgRegs.size by omega)] at he
       -- Branch on ASID validity
-      by_cases hAsid : (ASID.ofNat d.msgRegs[0].val).isValidForConfig maxASID = true
+      by_cases hAsid : ASID.numberValid d.msgRegs[0].val maxASID = true
       · -- ASID valid
-        have hAsidBool : (!(ASID.ofNat d.msgRegs[0].val).isValidForConfig maxASID) = false := by
+        have hAsidBool : (!ASID.numberValid d.msgRegs[0].val maxASID) = false := by
           rw [hAsid]; rfl
         simp only [hAsidBool, Bool.false_eq_true, ↓reduceIte] at he
         -- Branch on VAddr canonicity
@@ -844,7 +844,7 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
       · -- ASID invalid
         right; left
         exact ⟨h1, by
-          cases hc : (ASID.ofNat d.msgRegs[0].val).isValidForConfig maxASID
+          cases hc : ASID.numberValid d.msgRegs[0].val maxASID
           · rfl
           · exact absurd hc hAsid⟩
   · intro h
@@ -861,7 +861,7 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
         simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind,
           requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
           dif_pos (show 1 < d.msgRegs.size by omega)]
-        have : (!(ASID.ofNat d.msgRegs[0].val).isValidForConfig maxASID) = true := by
+        have : (!ASID.numberValid d.msgRegs[0].val maxASID) = true := by
           rw [hAsid]; rfl
         simp [this]⟩
     | .inr (.inr ⟨h1, hAsidOk, hVAddr⟩) =>
@@ -869,7 +869,7 @@ theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (ma
         simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind,
           requireMsgReg, dif_pos (show 0 < d.msgRegs.size by omega),
           dif_pos (show 1 < d.msgRegs.size by omega)]
-        have hAsidTrue : (!(ASID.ofNat d.msgRegs[0].val).isValidForConfig maxASID) = false := by
+        have hAsidTrue : (!ASID.numberValid d.msgRegs[0].val maxASID) = false := by
           rw [hAsidOk]; rfl
         have hVAddrFalse : (!(VAddr.ofWord d.msgRegs[1].word).isCanonical) = true := by
           rw [hVAddr]; rfl
@@ -1038,14 +1038,18 @@ theorem decodePageMapArgs_roundtrip (args : PageMapArgs) :
     U2-G: Requires ASID is valid for the platform-configured maxASID.
     AE4-B: Requires VAddr is canonical. -/
 theorem decodeVSpaceUnifyInstructionArgs_roundtrip (args : VSpaceUnifyInstructionArgs) (maxASID : Nat)
-    (hAsid : args.asid.isValidForConfig maxASID = true)
-    (hVAddr : args.vaddr.isCanonical = true) (hAsidWord : args.asid.toNat < 2 ^ 64) :
+    (hAsid : args.asid.toNat < maxASID)
+    (hVAddr : args.vaddr.isCanonical = true) :
     decodeVSpaceUnifyInstructionArgs (stubDecoded (encodeVSpaceUnifyInstructionArgs args)) maxASID = .ok args := by
   rcases args with ⟨a, v⟩
-  simp only at hAsidWord
+  have hAsidWord : a.toNat < 2 ^ 64 := Nat.lt_trans a.val_lt (by decide)
+  have hValid : ASID.numberValid a.toNat maxASID = true := by
+    simp only [ASID.numberValid, Bool.and_eq_true, decide_eq_true_eq]
+    exact ⟨hAsid, a.val_lt⟩
+  simp only at hAsid
   simp [RegValue.val_ofNat_of_lt hAsidWord, requireMessageLength, truncationMinimum, decodeVSpaceUnifyInstructionArgs, encodeVSpaceUnifyInstructionArgs, stubDecoded,
     bind, Except.bind, requireMsgReg, ASID.ofNat_toNat,
-    pure, Except.pure, hAsid, hVAddr]
+    pure, Except.pure, hValid, hVAddr]
 
 -- ============================================================================
 -- WS-Q1-D: Service argument structures
@@ -1527,8 +1531,7 @@ theorem decode_layer2_roundtrip_all (maxASID : Nat) :
       args.nodeOffset < windowWordBound → args.numObjects < windowWordBound →
       decodeUntypedRetypeArgs (stubDecoded (encodeUntypedRetypeArgs args)) = .ok args) ∧
     (∀ args, decodePageMapArgs (stubDecoded (encodePageMapArgs args)) = .ok args) ∧
-    (∀ args, args.asid.isValidForConfig maxASID = true → args.vaddr.isCanonical = true →
-      args.asid.toNat < 2 ^ 64 →
+    (∀ args, args.asid.toNat < maxASID → args.vaddr.isCanonical = true →
       decodeVSpaceUnifyInstructionArgs (stubDecoded (encodeVSpaceUnifyInstructionArgs args)) maxASID = .ok args) ∧
     (∀ args,
       args.methodCount ≤ serviceMaxMethodCount →
@@ -1546,7 +1549,7 @@ theorem decode_layer2_roundtrip_all (maxASID : Nat) :
    decodeCSpaceDeleteArgs_roundtrip,
    decodeUntypedRetypeArgs_roundtrip,
    decodePageMapArgs_roundtrip,
-   fun args hA hV hW => decodeVSpaceUnifyInstructionArgs_roundtrip args maxASID hA hV hW,
+   fun args hA hV => decodeVSpaceUnifyInstructionArgs_roundtrip args maxASID hA hV,
    fun args hMc hMms hMrs hI => decodeServiceRegisterArgs_roundtrip args hMc hMms hMrs hI,
    decodeNotificationWaitArgs_roundtrip,
    decodeSchedContextConfigureArgs_roundtrip,
@@ -2084,9 +2087,9 @@ theorem decodeCSpaceDeleteArgs_eq_by (layout : SyscallRegisterLayout) (regs : Re
 
 /-- The VSpace decodes' range tests, read on the word (`wordLtNat`): an ASID
 below the configured bound, an address below the canonical bound. -/
-theorem asid_isValidForConfig_ofWord (w : UInt64) (maxASID : Nat) :
-    (ASID.ofNat w.toNat).isValidForConfig maxASID = wordLtNat w maxASID := by
-  rw [wordLtNat_eq_decide]; rfl
+theorem asid_numberValid_ofWord (w : UInt64) (maxASID : Nat) :
+    ASID.numberValid w.toNat maxASID = (wordLtNat w maxASID && wordLtNat w 65536) := by
+  rw [wordLtNat_eq_decide, wordLtNat_eq_decide]; rfl
 
 theorem vaddr_isCanonical_ofWord (w : UInt64) :
     (VAddr.ofWord w).isCanonical = wordLtNat w VAddr.canonicalBound := by
@@ -2117,7 +2120,7 @@ theorem decodePageMapArgs_eq_by (layout : SyscallRegisterLayout) (regs : Registe
     : Except KernelError VSpaceUnifyInstructionArgs := do
   let r0 ← get 0
   let r1 ← get 1
-  if !wordLtNat r0 maxASID then .error .asidNotBound
+  if !(wordLtNat r0 maxASID && wordLtNat r0 65536) then .error .asidNotBound
   else
   let asid := ASID.ofNat r0.toNat
   if !wordLtNat r1 VAddr.canonicalBound then .error .addressOutOfBounds
@@ -2140,7 +2143,7 @@ theorem decodeVSpaceUnifyInstructionArgs_eq_by (layout : SyscallRegisterLayout) 
   cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure, 
       
-      asid_isValidForConfig_ofWord, vaddr_isCanonical_ofWord]
+      asid_numberValid_ofWord, vaddr_isCanonical_ofWord]
 
 /-- WS-ZA ZA5.2: message register `i`'s word for a call whose one overflow word
 `w` follows the layout's registers: the file's registers, then `w`, refusing any

@@ -456,7 +456,7 @@ private def buildParameterizedTopology
   let vspaceRoots : List (SeLe4n.ObjId × KernelObject) :=
     (List.range asidCount).map fun i =>
       let oid : SeLe4n.ObjId := ⟨3000 + i⟩
-      (oid, .vspaceRoot { asid := ⟨i + 1⟩ })
+      (oid, .vspaceRoot { asid := SeLe4n.ASID.ofNat (i + 1) })
   let allObjects := threads ++ [(⟨2000⟩, cnodeObj)] ++ vspaceRoots
   let runnableThreads : List SeLe4n.ThreadId :=
     (List.range threadCount).map fun i => ⟨1000 + i⟩

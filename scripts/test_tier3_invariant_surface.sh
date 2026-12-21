@@ -7418,7 +7418,7 @@ run_check "INVARIANT" rg -n '^def upperUntypedId : SeLe4n\.ObjId := ⟨upperDoma
 run_check "INVARIANT" rg -n '^def asidLowBits : Nat := 9$' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n '^def asidHighBits : Nat := 7$' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n '^def asidPoolCount : Nat := 2 \^ asidHighBits$' SeLe4n/Prelude.lean
-run_check "INVARIANT" rg -n '^def ASID\.poolSlot \(asid : ASID\) : Nat := asid\.val / asidPoolSize$' SeLe4n/Prelude.lean
+run_check "INVARIANT" rg -n '^def ASID\.poolSlot \(asid : ASID\) : Nat := \(asid\.word >>> 9\)\.toNat$' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n '^def invalid : ASID := ⟨0⟩$' SeLe4n/Prelude.lean
 run_check "INVARIANT" rg -n '^  asidPools : AsidPoolTable := AsidPoolTable\.empty$' SeLe4n/Model/State.lean
 run_check "INVARIANT" rg -n '^  \| asidControl \(code : Nat\)$' SeLe4n/Model/Object/Types.lean
@@ -7508,7 +7508,7 @@ run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_asidBind
 run_check "INVARIANT" rg -n '^theorem asidPoolAssign_preserves_asidBindingsLabelled($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 # The free-entry scan the compiled assign runs is a loop with no closure, equal
 # to the spec for every state and slot (an unconditional `@[csimp]`).
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem asidPoolFreeAsid\?_eq_loop : @asidPoolFreeAsid\? = @asidPoolFreeAsidImpl := by$' SeLe4n/Kernel/Architecture/AsidPoolAssign.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem asidPoolFreeAsid\?_eq_byIndex : @asidPoolFreeAsid\? = @asidPoolFreeAsidByIndex := by$' SeLe4n/Kernel/Architecture/AsidPoolAssign.lean
 run_check "INVARIANT" rg -n -U '^    if asidFreeToAssign st \(asidPoolEntry slot i\) then some \(asidPoolEntry slot i\)\n    else asidPoolFreeAsidLoop st slot \(i \+ 1\) n$' SeLe4n/Kernel/Architecture/AsidPoolAssign.lean
 # An unassigned root is read as seL4 reads it: the map arms refuse it
 # `invalidCapability 1`, `TCB_SetSpace` refuses it, and a thread on it
@@ -7544,7 +7544,7 @@ run_check "INVARIANT" rg -n '^      assertBool "and its delete owes no ASID inva
 # is restated over the pool objects' labels); the exerciser,
 # the initialiser, makes a pool, is refused `RevokeFirst` and
 # `InvalidCapability 1`, and deletes the control capability before the windows.
-run_check "INVARIANT" rg -n -U '^def asidControlPoolSlot \(st : SystemState\) : Nat :=\n  asidFreeSlotLoop st 0 asidPoolCount$' SeLe4n/Kernel/Architecture/AsidControlMakePool.lean
+run_check "INVARIANT" rg -n -U '^(noncomputable )?def asidControlPoolSlot \(st : SystemState\) : Nat :=\n  asidFreeSlotLoop st 0 asidPoolCount$' SeLe4n/Kernel/Architecture/AsidControlMakePool.lean
 run_check "INVARIANT" rg -n -U '^def asidControlConfined \(ctx : LabelingContext\) \(st : SystemState\) : Prop :=\n  ∀ \(ref : SlotRef\) \(cap : Capability\) \(code : Nat\), st\.lookupSlotCap ref = some cap →\n    cap\.target = \.asidControl code →\n    ∀ \(k : Nat\) \(oid : SeLe4n\.ObjId\), st\.asidPools\.poolAt\? k = some oid →\n      ctx\.objectLabelOf oid = ctx\.objectLabelOf ref\.cnode$' SeLe4n/Kernel/InformationFlow/Policy.lean
 run_check "INVARIANT" rg -n -U '^    \(hHidden : ∀ dst, Architecture\.asidControlDstSlot rootCap\? index depth st = \.ok dst →\n      untypedRetypeWindowHidden ctx observer st parent dst\)$' SeLe4n/Kernel/InformationFlow/RetypeNonInterference.lean
 # The boot's bindings carry their roots' labels through the twentieth wellFormed

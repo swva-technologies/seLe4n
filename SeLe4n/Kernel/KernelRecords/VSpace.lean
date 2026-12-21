@@ -241,8 +241,9 @@ written, a pool over a pool. -/
 theorem asidPoolAssign {pool : SeLe4n.ObjId} {rootId : SeLe4n.ObjId} {st st' : SystemState}
     (h : Architecture.asidPoolAssign pool rootId st = .ok ((), st')) : RecordsStage st st' := by
   obtain ⟨root, a, hC, hS⟩ := Architecture.asidPoolAssign_ok h
-  obtain ⟨hObj, hUn, -, hFree, -⟩ := Architecture.asidPoolAssignChecks_ok hC
-  obtain ⟨hValid, -, -⟩ := Architecture.asidPoolFreeAsid?_spec hFree
+  obtain ⟨hObj, hUn, hTaken, hFree, -⟩ := Architecture.asidPoolAssignChecks_ok hC
+  obtain ⟨hValid, -, -⟩ :=
+    Architecture.asidPoolFreeAsid?_spec (Architecture.asidPoolTaken_lt hTaken) hFree
   intro hK
   have hI := KernelRecords.objects_invExt hK
   have hL := Architecture.asidPoolAssign_asidLookup hI hC hS
