@@ -31,7 +31,9 @@ From the configuration's reservation (`RootServerReservation`, placed by the
   root task's address space on the walk to the buffer address
   (`PageTableObject.installedAt`);
 * the address space with those three table slots, the buffer's translation and
-  its mapping epoch 0, as `.pageTableMap` and `.vspaceMap` would leave it;
+  its mapping epoch 1, as `.pageTableMap`, `.vspaceMap` and the epoch tag would
+  leave it (seL4's `create_ipcbuf_frame_cap` hands the root task a mapped
+  frame capability, so its unmap and remap work through it);
 * in the root CNode, the frame's capability recording that mapping, then the
   three tables' capabilities (seL4's `create_it_pt_cap`);
 * in the thread, the frame's capability derived into the buffer slot
@@ -68,9 +70,8 @@ open SeLe4n.Kernel.RobinHood
 def rootServerBufferPerms : PagePermissions :=
   { read := true, write := true, execute := false, user := true, cacheable := true }
 
-/-- The buffer frame: the reservation's first page, mapped once, so its next
-    mapping takes epoch 1 (`tagFrameMapping` hands the current epoch and
-    advances it).  WS-SX SX43 (D72): that mapping is writable, so the frame's
+/-- The buffer frame: the reservation's first page, mapped once under epoch 1,
+    the counter's value (`tagFrameMapping` hands out the next epoch, 2).  WS-SX SX43 (D72): that mapping is writable, so the frame's
     mode is write, as the map would have left it. -/
 def rootServerFrame (r : RootServerReservation) : FrameObject :=
   { base := r.pageAddr 0, mapEpoch := 1, writeMode := true }
@@ -80,9 +81,9 @@ def rootServerFrame (r : RootServerReservation) : FrameObject :=
     3.3: at levels 1 and 2 the entry the walk takes holds the next level's table,
     its descriptor and its object, as `.pageTableMap` writes the parent's entry
     (seL4's `create_it_pt_cap` stores the PDE).  WS-SX SX53.3 part 3.5.2: at
-    level 3 the buffer's leaf entry holds the buffer page's descriptor and a
-    zero second word, as the frame map writes it (seL4's `map_it_frame_cap`
-    stores the PTE).  Every other entry is invalid. -/
+    level 3 the buffer's leaf entry holds the buffer page's descriptor and the
+    mapping's epoch 1, as the frame map and its epoch tag write it (seL4's
+    `map_it_frame_cap` stores the PTE).  Every other entry is invalid. -/
 def rootServerTable (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) :
     PageTableObject :=
   let t := ({ base := r.pageAddr l } : PageTableObject).installedAt vsId l
@@ -92,7 +93,7 @@ def rootServerTable (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) 
       (tableDescriptorWord (r.pageAddr (l + 1))) (tableEntryObjectWord (r.objId (l + 1)))
   else
     t.withEntry (leafEntryIndex r.bufferVAddr)
-      (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms) 0
+      (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms) 1
 
 /-- The level-`l` table sits on the reservation's page `l`. -/
 theorem rootServerTable_base (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) :
@@ -102,7 +103,15 @@ theorem rootServerTable_base (r : RootServerReservation) (vsId : SeLe4n.ObjId) (
 
 /-- The table slot of level `l` on the walk to the buffer address. -/
 def rootServerTableSlot (r : RootServerReservation) (l : Nat) : PageTableSlot :=
-  ⟨l, PageTableSlot.indexOf l r.bufferVAddr, r.objId l⟩
+  PageTableSlot.ofNat l (PageTableSlot.indexOf l r.bufferVAddr) (r.objId l)
+
+@[simp] theorem rootServerTableSlot_index (r : RootServerReservation) (l : Nat) :
+    (rootServerTableSlot r l).index = PageTableSlot.indexOf l r.bufferVAddr :=
+  PageTableSlot.index_ofNat _ _ (PageTableSlot.indexOf_lt _ _)
+
+theorem rootServerTableSlot_level (r : RootServerReservation) {l : Nat} (h : l < 2 ^ 64) :
+    (rootServerTableSlot r l).level = l :=
+  PageTableSlot.level_ofNat _ _ h
 
 /-- The root task's address space with its three tables linked: the three table
     slots after its own, and (WS-SX SX53.3 part 3.3) the top-level entry the walk
@@ -116,17 +125,28 @@ def rootServerTableLinks (r : RootServerReservation) (vs : VSpaceRoot) : VSpaceR
 
 /-- The root task's address space once the stage has run: its three tables
     linked (`rootServerTableLinks`), the buffer's translation, and its mapping
-    epoch 0. -/
+    epoch 1 (in the proof-only epoch view; the leaf entry holds the word). -/
 def rootServerVSpace (r : RootServerReservation) (vs : VSpaceRoot) : VSpaceRoot :=
-  { rootServerTableLinks r vs with
-    mappings := vs.mappings.insert r.bufferVAddr (r.pageAddr 0, rootServerBufferPerms)
-    mappingEpochs := vs.mappingEpochs.insert r.bufferVAddr 0 }
+  ((rootServerTableLinks r vs).withMappings
+    (·.insert r.bufferVAddr (r.pageAddr 0, rootServerBufferPerms))).withEpochs
+    (·.insert r.bufferVAddr 1)
+
+theorem rootServerVSpace_mappings (r : RootServerReservation) (vs : VSpaceRoot) :
+    (rootServerVSpace r vs).mappings =
+      vs.mappings.insert r.bufferVAddr (r.pageAddr 0, rootServerBufferPerms) := by
+  simp only [rootServerVSpace, VSpaceRoot.mappings_withEpochs, VSpaceRoot.mappings_withMappings]
+  rfl
+
+theorem rootServerVSpace_mappingEpochs (r : RootServerReservation) (vs : VSpaceRoot) :
+    (rootServerVSpace r vs).mappingEpochs = vs.mappingEpochs.insert r.bufferVAddr 1 := by
+  simp only [rootServerVSpace, VSpaceRoot.mappingEpochs_withEpochs]
+  rfl
 
 /-- The frame's capability in the root CNode: a carved frame's
     (`frameCapability`), recording the buffer's mapping in address space `asid`
-    under epoch 0. -/
+    under epoch 1, the frame's last (`rootServerFrame`'s `mapEpoch`). -/
 def rootServerFrameCap (r : RootServerReservation) (asid : SeLe4n.ASID) : Capability :=
-  (frameCapability (r.objId 0)).setMapped asid r.bufferVAddr 0
+  (frameCapability (r.objId 0)).setMapped asid r.bufferVAddr 1
 
 /-- The thread's buffer-slot capability: the frame's, derived — its mapping
     record cleared, as seL4's AArch64 `Arch_deriveCap` clears a frame
@@ -160,44 +180,44 @@ def rootServerInstallable (st : SystemState) (r : RootServerReservation) (t : TC
     (List.range rootServerPages).all (fun i =>
       decide ((r.cnodeSlot i).toNat < cn.cells.size) && (cn.lookup (r.cnodeSlot i)).isNone &&
         (st.getObject? (r.objId i)).isNone) &&
-    vs.tableBase.isSome && vs.tables.isEmpty && (vs.mappings[r.bufferVAddr]?).isNone &&
+    vs.tableBase.isSome && vs.tables.isEmpty &&
     decide (t.cspaceRoot ≠ r.thread.toObjId) && decide (t.vspaceRoot ≠ r.thread.toObjId) &&
     decide (t.cspaceRoot ≠ t.vspaceRoot) &&
     (List.range rootServerPages).all (fun i => decide ((r.pageAddr i).toNat % SeLe4n.pageBytes = 0) &&
       !isIrqNodeObjId InterruptLineSet.capacity (r.objId i)) &&
-    decide ((r.pageAddr 0).toNat < 2 ^ 52) && r.bufferVAddr.isCanonical &&
+    decide ((r.pageAddr 0).toNat < 2 ^ 48) && r.bufferVAddr.isCanonical &&
+    -- WS-SX words row: the buffer's address is a page's base, as `mapPage`
+    -- asks of every mapping (`canonicalAddressInvariant`).
+    decide (r.bufferVAddr.toNat % SeLe4n.pageBytes = 0) &&
     -- WS-SX SX53.2 part 3: the address space is named — an ASID other than
     -- `ASID.invalid` — since a root no ASID names holds no mapping epoch and
     -- no table (`asidBindingsConsistent`), and the stage writes both into it.
     decide (vs.asid ≠ SeLe4n.ASID.invalid)
 
+/-- An object the stage installs: its id and the object.  Unlike a
+    configuration's `ObjectEntry`, it carries no proof that an address space
+    maps nothing: the stage's address space maps the buffer. -/
+structure RootServerEntry where
+  id : SeLe4n.ObjId
+  obj : KernelObject
+
 /-- The entries the stage installs, in order: the frame, the three tables, the
     address space, the root CNode and the thread. -/
 def rootServerEntries (r : RootServerReservation) (tid : SeLe4n.ObjId) (t : TCB) (cn : CNode)
-    (vs : VSpaceRoot) (hvs : vs.mappings.invExt) : List ObjectEntry :=
-  [ { id := r.objId 0, obj := .frame (rootServerFrame r)
-      hSlots := fun _ h => (nomatch h), hMappings := fun _ h => (nomatch h) }
-  , { id := r.objId 1, obj := .pageTable (rootServerTable r t.vspaceRoot 1)
-      hSlots := fun _ h => (nomatch h), hMappings := fun _ h => (nomatch h) }
-  , { id := r.objId 2, obj := .pageTable (rootServerTable r t.vspaceRoot 2)
-      hSlots := fun _ h => (nomatch h), hMappings := fun _ h => (nomatch h) }
-  , { id := r.objId 3, obj := .pageTable (rootServerTable r t.vspaceRoot 3)
-      hSlots := fun _ h => (nomatch h), hMappings := fun _ h => (nomatch h) }
-  , { id := t.vspaceRoot, obj := .vspaceRoot (rootServerVSpace r vs)
-      hSlots := fun _ h => (nomatch h)
-      hMappings := fun _ h => by
-        cases h; exact RHTable.insert_preserves_invExt _ _ _ hvs }
-  , { id := t.cspaceRoot, obj := .cnode (rootServerCNode r vs.asid cn)
-      hSlots := fun _ h => by cases h; exact CNode.slotsUnique_holds _
-      hMappings := fun _ h => (nomatch h) }
-  , { id := tid, obj := .tcb (rootServerThread r t)
-      hSlots := fun _ h => (nomatch h), hMappings := fun _ h => (nomatch h) } ]
+    (vs : VSpaceRoot) : List RootServerEntry :=
+  [ ⟨r.objId 0, .frame (rootServerFrame r)⟩
+  , ⟨r.objId 1, .pageTable (rootServerTable r t.vspaceRoot 1)⟩
+  , ⟨r.objId 2, .pageTable (rootServerTable r t.vspaceRoot 2)⟩
+  , ⟨r.objId 3, .pageTable (rootServerTable r t.vspaceRoot 3)⟩
+  , ⟨t.vspaceRoot, .vspaceRoot (rootServerVSpace r vs)⟩
+  , ⟨t.cspaceRoot, .cnode (rootServerCNode r vs.asid cn)⟩
+  , ⟨tid, .tcb (rootServerThread r t)⟩ ]
 
 /-- Install entries with the builder's `createObject` — no ASID registration,
     since the one address space among them is already registered under its
     ASID. -/
-def createEntries (objs : List ObjectEntry) (ist : IntermediateState) : IntermediateState :=
-  objs.foldl (fun i e => createObject i e.id e.obj e.hSlots e.hMappings) ist
+def createEntries (objs : List RootServerEntry) (ist : IntermediateState) : IntermediateState :=
+  objs.foldl (fun i e => createObject i e.id e.obj) ist
 
 /-- The physical writes the stage owes, read off the state it built: the four
     pages scrubbed (seL4 zeroes the rootserver region), then the table
@@ -209,7 +229,8 @@ def rootServerWrites (st : SystemState) (r : RootServerReservation) (vs : VSpace
   (slotStore? st vs 1 (PageTableSlot.indexOf 1 r.bufferVAddr)).toList ++
   (slotStore? st vs 2 (PageTableSlot.indexOf 2 r.bufferVAddr)).toList ++
   (slotStore? st vs 3 (PageTableSlot.indexOf 3 r.bufferVAddr)).toList ++
-  (mappingStore? st vs r.bufferVAddr).toList
+  (descriptorStore? st vs r.bufferVAddr
+    (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms)).toList
 
 /-- Record physical writes on an intermediate state: the ledger alone moves. -/
 def recordBootPhysicalWrites (ist : IntermediateState) (ws : List PhysicalWrite) :
@@ -217,7 +238,6 @@ def recordBootPhysicalWrites (ist : IntermediateState) (ws : List PhysicalWrite)
   state := recordPhysicalWrites ist.state ws
   hAllTables := ist.hAllTables
   hPerObjectSlots := ist.hPerObjectSlots
-  hPerObjectMappings := ist.hPerObjectMappings
   hLifecycleConsistent := ist.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
     ist.hLifecycleConsistent.types
 
@@ -228,7 +248,6 @@ def drainBootPhysicalWrites (ist : IntermediateState) : IntermediateState where
   state := clearPhysicalWrites ist.state
   hAllTables := ist.hAllTables
   hPerObjectSlots := ist.hPerObjectSlots
-  hPerObjectMappings := ist.hPerObjectMappings
   hLifecycleConsistent := ist.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
     ist.hLifecycleConsistent.types
 
@@ -240,12 +259,11 @@ def installRootServerAt (r : RootServerReservation) (ist : IntermediateState) :
   | some t =>
     match ist.state.getCNode? t.cspaceRoot with
     | some cn =>
-      match hV : ist.state.getVSpaceRoot? t.vspaceRoot with
+      match ist.state.getVSpaceRoot? t.vspaceRoot with
       | some vs =>
         if rootServerInstallable ist.state r t cn vs then
           let built := createEntries
-            (rootServerEntries r r.thread.toObjId t cn vs
-              (ist.hPerObjectMappings _ vs ((SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hV))) ist
+            (rootServerEntries r r.thread.toObjId t cn vs) ist
           recordBootPhysicalWrites built (rootServerWrites built.state r (rootServerVSpace r vs))
         else ist
       | none => ist
@@ -264,30 +282,30 @@ def installRootServer (config : PlatformConfig) (ist : IntermediateState) : Inte
 -- ============================================================================
 
 @[simp] theorem createObject_objects (ist : IntermediateState) (id : SeLe4n.ObjId)
-    (obj : KernelObject) (h1 h2) :
-    (createObject ist id obj h1 h2).state.objects = ist.state.objects.insert id obj := rfl
+    (obj : KernelObject) :
+    (createObject ist id obj).state.objects = ist.state.objects.insert id obj := rfl
 
 /-- What the installs keep away from their ids. -/
-theorem createEntries_objects_ne (objs : List ObjectEntry) (ist : IntermediateState)
+theorem createEntries_objects_ne (objs : List RootServerEntry) (ist : IntermediateState)
     (oid : SeLe4n.ObjId) (h : ∀ e ∈ objs, e.id ≠ oid) :
     (createEntries objs ist).state.objects[oid]? = ist.state.objects[oid]? := by
   induction objs generalizing ist with
   | nil => rfl
   | cons e rest ih =>
-      show (createEntries rest (createObject ist e.id e.obj e.hSlots e.hMappings)).state.objects[oid]? = _
+      show (createEntries rest (createObject ist e.id e.obj)).state.objects[oid]? = _
       rw [ih _ (fun e' hMem => h e' (List.mem_cons_of_mem _ hMem)), createObject_objects]
       exact ObjectStore.getElem?_insert_ne _ _ (Ne.symm (h e List.mem_cons_self))
         ist.hAllTables.objects.1
 
 /-- What the installs store at their ids, when the ids are distinct. -/
-theorem createEntries_objects_of_mem (objs : List ObjectEntry) (ist : IntermediateState)
-    (hUniq : objs.Pairwise (fun a b => a.id ≠ b.id)) (e : ObjectEntry) (hMem : e ∈ objs) :
+theorem createEntries_objects_of_mem (objs : List RootServerEntry) (ist : IntermediateState)
+    (hUniq : objs.Pairwise (fun a b => a.id ≠ b.id)) (e : RootServerEntry) (hMem : e ∈ objs) :
     (createEntries objs ist).state.objects[e.id]? = some e.obj := by
   induction objs generalizing ist with
   | nil => cases hMem
   | cons x rest ih =>
       rw [List.pairwise_cons] at hUniq
-      show (createEntries rest (createObject ist x.id x.obj x.hSlots x.hMappings)).state.objects[e.id]? = _
+      show (createEntries rest (createObject ist x.id x.obj)).state.objects[e.id]? = _
       rcases List.mem_cons.mp hMem with rfl | hRest
       · rw [createEntries_objects_ne _ _ _ (fun e' hE' => (hUniq.1 e' hE').symm),
           createObject_objects]
@@ -296,13 +314,13 @@ theorem createEntries_objects_of_mem (objs : List ObjectEntry) (ist : Intermedia
 
 /-- A field every `createObject` keeps, the installs keep. -/
 theorem createEntries_frame {α : Type} (proj : SystemState → α)
-    (hStep : ∀ (ist : IntermediateState) id obj h1 h2,
-      proj (createObject ist id obj h1 h2).state = proj ist.state)
-    (objs : List ObjectEntry) (ist : IntermediateState) :
+    (hStep : ∀ (ist : IntermediateState) id obj,
+      proj (createObject ist id obj).state = proj ist.state)
+    (objs : List RootServerEntry) (ist : IntermediateState) :
     proj (createEntries objs ist).state = proj ist.state := by
   induction objs generalizing ist with
   | nil => rfl
-  | cons e rest ih => exact (ih _).trans (hStep _ _ _ _ _)
+  | cons e rest ih => exact (ih _).trans (hStep _ _ _)
 
 /-- The installable check, read clause by clause. -/
 theorem rootServerInstallable_spec {st : SystemState} {r : RootServerReservation} {t : TCB}
@@ -310,20 +328,21 @@ theorem rootServerInstallable_spec {st : SystemState} {r : RootServerReservation
     t.spaceCells[2] = none ∧
     (∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size ∧
       cn.lookup (r.cnodeSlot i) = none ∧ st.objects[r.objId i]? = none) ∧
-    vs.tableBase.isSome = true ∧ vs.tables = [] ∧ vs.mappings[r.bufferVAddr]? = none ∧
+    vs.tableBase.isSome = true ∧ vs.tables = [] ∧
     t.cspaceRoot ≠ r.thread.toObjId ∧ t.vspaceRoot ≠ r.thread.toObjId ∧
     t.cspaceRoot ≠ t.vspaceRoot ∧
     (∀ i, i < rootServerPages → (r.pageAddr i).toNat % SeLe4n.pageBytes = 0 ∧
       isIrqNodeObjId InterruptLineSet.capacity (r.objId i) = false) ∧
-    (r.pageAddr 0).toNat < 2 ^ 52 ∧ r.bufferVAddr.isCanonical = true ∧
+    (r.pageAddr 0).toNat < 2 ^ 48 ∧
+    (r.bufferVAddr.isCanonical = true ∧ r.bufferVAddr.toNat % SeLe4n.pageBytes = 0) ∧
     vs.asid ≠ SeLe4n.ASID.invalid := by
   unfold rootServerInstallable at h
   simp only [Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩, h8⟩, h9⟩, hBound⟩, hCanon⟩, hNamed⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h6⟩, h7⟩, h8⟩, h9⟩, hBound⟩, hCanon⟩, hAlign⟩, hNamed⟩ := h
   refine ⟨Option.isNone_iff_eq_none.mp h1, fun i hi => ?_, h3, List.isEmpty_iff.mp h4,
-    Option.isNone_iff_eq_none.mp h5, of_decide_eq_true h6, of_decide_eq_true h7,
-    of_decide_eq_true h8, fun i hi => ?_, of_decide_eq_true hBound, hCanon,
-    of_decide_eq_true hNamed⟩
+    of_decide_eq_true h6, of_decide_eq_true h7,
+    of_decide_eq_true h8, fun i hi => ?_, of_decide_eq_true hBound,
+    ⟨hCanon, of_decide_eq_true hAlign⟩, of_decide_eq_true hNamed⟩
   · have := List.all_eq_true.mp h2 i (List.mem_range.mpr hi)
     simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at this
     exact ⟨this.1.1, this.1.2, this.2⟩
@@ -347,13 +366,13 @@ def rootServerObjects (r : RootServerReservation) (t : TCB) (cn : CNode) (vs : V
 
 /-- The stage's entries have distinct ids, over a state that can take them. -/
 theorem rootServerEntries_pairwise {ist : IntermediateState} {r : RootServerReservation}
-    {t : TCB} {cn : CNode} {vs : VSpaceRoot} (hvs : vs.mappings.invExt)
+    {t : TCB} {cn : CNode} {vs : VSpaceRoot}
     (hT : ist.state.objects[r.thread.toObjId]? = some (.tcb t))
     (hC : ist.state.objects[t.cspaceRoot]? = some (.cnode cn))
     (hV : ist.state.objects[t.vspaceRoot]? = some (.vspaceRoot vs))
     (hI : rootServerInstallable ist.state r t cn vs = true) :
-    (rootServerEntries r r.thread.toObjId t cn vs hvs).Pairwise (fun a b => a.id ≠ b.id) := by
-  obtain ⟨-, hS, -, -, -, hCT, hVT, hCV, -⟩ := rootServerInstallable_spec hI
+    (rootServerEntries r r.thread.toObjId t cn vs).Pairwise (fun a b => a.id ≠ b.id) := by
+  obtain ⟨-, hS, -, -, hCT, hVT, hCV, -⟩ := rootServerInstallable_spec hI
   have hFresh : ∀ i, i < rootServerPages → ∀ k o, ist.state.objects[k]? = some o →
       r.objId i ≠ k := fun i hi k o hk e => by
     rw [← e, (hS i hi).2.2] at hk; cases hk
@@ -384,7 +403,7 @@ theorem rootServer_ids_ne {st : SystemState} {r : RootServerReservation} {t : TC
       r.objId i ≠ t.vspaceRoot) ∧
     t.cspaceRoot ≠ r.thread.toObjId ∧ t.vspaceRoot ≠ r.thread.toObjId ∧
     t.vspaceRoot ≠ t.cspaceRoot := by
-  obtain ⟨-, hS, -, -, -, hCT, hVT, hCV, -⟩ := rootServerInstallable_spec hI
+  obtain ⟨-, hS, -, -, hCT, hVT, hCV, -⟩ := rootServerInstallable_spec hI
   refine ⟨fun i hi => ⟨fun e => ?_, fun e => ?_, fun e => ?_⟩, hCT, hVT, fun e => hCV e.symm⟩
   · rw [← e, (hS i hi).2.2] at hT; cases hT
   · rw [← e, (hS i hi).2.2] at hC; cases hC
@@ -455,18 +474,18 @@ theorem rootServerObjects_other {r : RootServerReservation} {t : TCB} {cn : CNod
 
 /-- The installs store `rootServerObjects`. -/
 theorem createEntries_rootServerEntries_objects {ist : IntermediateState}
-    {r : RootServerReservation} {t : TCB} {cn : CNode} {vs : VSpaceRoot} (hvs : vs.mappings.invExt)
+    {r : RootServerReservation} {t : TCB} {cn : CNode} {vs : VSpaceRoot}
     (hT : ist.state.objects[r.thread.toObjId]? = some (.tcb t))
     (hC : ist.state.objects[t.cspaceRoot]? = some (.cnode cn))
     (hV : ist.state.objects[t.vspaceRoot]? = some (.vspaceRoot vs))
     (hI : rootServerInstallable ist.state r t cn vs = true) (k : SeLe4n.ObjId) :
-    (createEntries (rootServerEntries r r.thread.toObjId t cn vs hvs) ist).state.objects[k]? =
+    (createEntries (rootServerEntries r r.thread.toObjId t cn vs) ist).state.objects[k]? =
       rootServerObjects r t cn vs (fun k => ist.state.objects[k]?) k := by
-  have hP := rootServerEntries_pairwise hvs hT hC hV hI
-  have hMem := fun (e : ObjectEntry) (he : e ∈ rootServerEntries r r.thread.toObjId t cn vs hvs) =>
+  have hP := rootServerEntries_pairwise hT hC hV hI
+  have hMem := fun (e : RootServerEntry) (he : e ∈ rootServerEntries r r.thread.toObjId t cn vs) =>
     createEntries_objects_of_mem _ ist hP e he
   have hAt := fun (i : Nat) (hi : i < 7) =>
-    hMem _ (List.getElem_mem (l := rootServerEntries r r.thread.toObjId t cn vs hvs) (n := i)
+    hMem _ (List.getElem_mem (l := rootServerEntries r r.thread.toObjId t cn vs) (n := i)
       (by simpa [rootServerEntries] using hi))
   unfold rootServerObjects
   split
@@ -496,15 +515,15 @@ theorem createEntries_rootServerEntries_objects {ist : IntermediateState}
     record `rootServerWrites` of the state it built. -/
 theorem installRootServerAt_cases (r : RootServerReservation) (ist : IntermediateState) :
     installRootServerAt r ist = ist ∨
-    ∃ (t : TCB) (cn : CNode) (vs : VSpaceRoot) (hvs : vs.mappings.invExt),
+    ∃ (t : TCB) (cn : CNode) (vs : VSpaceRoot),
       ist.state.objects[r.thread.toObjId]? = some (.tcb t) ∧
       ist.state.objects[t.cspaceRoot]? = some (.cnode cn) ∧
       ist.state.objects[t.vspaceRoot]? = some (.vspaceRoot vs) ∧
       rootServerInstallable ist.state r t cn vs = true ∧
       installRootServerAt r ist =
-        recordBootPhysicalWrites (createEntries (rootServerEntries r r.thread.toObjId t cn vs hvs) ist)
+        recordBootPhysicalWrites (createEntries (rootServerEntries r r.thread.toObjId t cn vs) ist)
           (rootServerWrites
-            (createEntries (rootServerEntries r r.thread.toObjId t cn vs hvs) ist).state r
+            (createEntries (rootServerEntries r r.thread.toObjId t cn vs) ist).state r
             (rootServerVSpace r vs)) := by
   unfold installRootServerAt
   split
@@ -516,7 +535,7 @@ theorem installRootServerAt_cases (r : RootServerReservation) (ist : Intermediat
         split
         · next hI =>
           have hV' := (SystemState.getVSpaceRoot?_eq_some_iff _ _ _).1 hV
-          exact .inr ⟨t, cn, vs, ist.hPerObjectMappings _ vs hV',
+          exact .inr ⟨t, cn, vs,
             (SystemState.getTcb?_eq_some_iff _ _ _).1 hT,
             (SystemState.getCNode?_eq_some_iff _ _ _).1 hC, hV', hI, rfl⟩
         · exact .inl rfl
@@ -527,8 +546,8 @@ theorem installRootServerAt_cases (r : RootServerReservation) (ist : Intermediat
 /-- A field every object install and the ledger's record keep, the stage
     keeps. -/
 theorem installRootServer_frame {α : Type} (proj : SystemState → α)
-    (hStep : ∀ (ist : IntermediateState) id obj h1 h2,
-      proj (createObject ist id obj h1 h2).state = proj ist.state)
+    (hStep : ∀ (ist : IntermediateState) id obj,
+      proj (createObject ist id obj).state = proj ist.state)
     (hRec : ∀ st ws, proj (recordPhysicalWrites st ws) = proj st)
     (config : PlatformConfig) (ist : IntermediateState) :
     proj (installRootServer config ist).state = proj ist.state := by
@@ -536,31 +555,31 @@ theorem installRootServer_frame {α : Type} (proj : SystemState → α)
   split
   · rfl
   · next r _ =>
-    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hvs, -, -, -, -, e⟩
+    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, -, -, -, -, e⟩
     · rw [e]
     · rw [e]
       exact (hRec _ _).trans (createEntries_frame proj hStep _ _)
 
 @[simp] theorem installRootServer_machine (config : PlatformConfig) (ist : IntermediateState) :
     (installRootServer config ist).state.machine = ist.state.machine :=
-  installRootServer_frame (·.machine) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist
+  installRootServer_frame (·.machine) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist
 
 @[simp] theorem installRootServer_scheduler (config : PlatformConfig) (ist : IntermediateState) :
     (installRootServer config ist).state.scheduler = ist.state.scheduler :=
-  installRootServer_frame (·.scheduler) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist
+  installRootServer_frame (·.scheduler) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist
 
 @[simp] theorem installRootServer_cdt (config : PlatformConfig) (ist : IntermediateState) :
     (installRootServer config ist).state.cdt = ist.state.cdt :=
-  installRootServer_frame (·.cdt) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist
+  installRootServer_frame (·.cdt) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist
 
 @[simp] theorem installRootServer_asidPools (config : PlatformConfig) (ist : IntermediateState) :
     (installRootServer config ist).state.asidPools = ist.state.asidPools :=
-  installRootServer_frame (·.asidPools) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist
+  installRootServer_frame (·.asidPools) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist
 
 @[simp] theorem installRootServer_interfaceRegistry (config : PlatformConfig)
     (ist : IntermediateState) :
     (installRootServer config ist).state.interfaceRegistry = ist.state.interfaceRegistry :=
-  installRootServer_frame (·.interfaceRegistry) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist
+  installRootServer_frame (·.interfaceRegistry) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist
 
 @[simp] theorem recordBootPhysicalWrites_objects (ist : IntermediateState) (ws : List PhysicalWrite) :
     (recordBootPhysicalWrites ist ws).state.objects = ist.state.objects := rfl
@@ -586,9 +605,9 @@ theorem installRootServer_objects_cases (config : PlatformConfig) (ist : Interme
   split
   · exact .inl rfl
   · next r hr =>
-    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hvs, hT, hC, hV, hI, e⟩
+    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hT, hC, hV, hI, e⟩
     · rw [e]; exact .inl rfl
-    · rw [e, recordBootPhysicalWrites_objects, createEntries_rootServerEntries_objects hvs hT hC hV hI]
+    · rw [e, recordBootPhysicalWrites_objects, createEntries_rootServerEntries_objects hT hC hV hI]
       obtain ⟨-, hS, -⟩ := rootServerInstallable_spec hI
       have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
         fun i hi => (hS i hi).2.2
@@ -801,16 +820,16 @@ theorem installRootServer_slotCapAt_cases (config : PlatformConfig) (ist : Inter
   split
   · exact .inl rfl
   · next r hr =>
-    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hvs, hT, hC, hV, hI, e⟩
+    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hT, hC, hV, hI, e⟩
     · rw [e]; exact .inl rfl
     · rw [e]
-      have hO := createEntries_rootServerEntries_objects hvs hT hC hV hI
+      have hO := createEntries_rootServerEntries_objects hT hC hV hI
       obtain ⟨-, hS, -⟩ := rootServerInstallable_spec hI
       have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
         fun i hi => (hS i hi).2.2
       have hRefs : rootServerSlotRefs config
-          (recordBootPhysicalWrites (createEntries (rootServerEntries r r.thread.toObjId t cn vs hvs) ist)
-            (rootServerWrites (createEntries (rootServerEntries r r.thread.toObjId t cn vs hvs) ist).state r
+          (recordBootPhysicalWrites (createEntries (rootServerEntries r r.thread.toObjId t cn vs) ist)
+            (rootServerWrites (createEntries (rootServerEntries r r.thread.toObjId t cn vs) ist).state r
               (rootServerVSpace r vs))).state =
           (List.range rootServerPages).map (fun i => ⟨t.cspaceRoot, r.cnodeSlot i⟩) ++
             [⟨r.thread.toObjId, TCB.ipcBufferSlot⟩] := by
@@ -893,21 +912,21 @@ theorem installRootServer_installed (config : PlatformConfig) (ist : Intermediat
   split
   · exact .inl rfl
   · next r hr =>
-    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hvs, hT, hC, hV, hI, e⟩
+    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hT, hC, hV, hI, e⟩
     · exact .inl e
     · refine .inr ⟨r, t, cn, vs, hr, hT, hC, hV, hI, fun k => ?_⟩
-      rw [e, recordBootPhysicalWrites_objects, createEntries_rootServerEntries_objects hvs hT hC hV hI]
+      rw [e, recordBootPhysicalWrites_objects, createEntries_rootServerEntries_objects hT hC hV hI]
 
 /-- The stage keeps the quiescent fields: it writes objects and the ledger. -/
 theorem installRootServer_bootQuiescentFields (config : PlatformConfig) (ist : IntermediateState)
     (h : bootQuiescentFields ist.state) : bootQuiescentFields (installRootServer config ist).state := by
   obtain ⟨h0, h1, h2, h3, h4, h5⟩ := h
   exact ⟨(installRootServer_cdt config ist).trans h0,
-    (installRootServer_frame (·.tlb) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h1,
-    (installRootServer_frame (·.tlbShootdown) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h2,
-    (installRootServer_frame (·.perCoreTlb) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h3,
-    (installRootServer_frame (·.perCoreICache) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h4,
-    (installRootServer_frame (·.declassificationAuditLog) (fun _ _ _ _ _ => rfl) (fun _ _ => rfl)
+    (installRootServer_frame (·.tlb) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h1,
+    (installRootServer_frame (·.tlbShootdown) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h2,
+    (installRootServer_frame (·.perCoreTlb) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h3,
+    (installRootServer_frame (·.perCoreICache) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h4,
+    (installRootServer_frame (·.declassificationAuditLog) (fun _ _ _ => rfl) (fun _ _ => rfl)
       config ist).trans h5⟩
 
 /-- The buffer frame has the boot shape: a whole page of RAM. -/
@@ -934,21 +953,15 @@ theorem rootServerTable_bootObjectShape {r : RootServerReservation} {vsId : SeLe
     translation is read-write and never executable, to a page below the LPA
     bound, at a canonical address, and both tables keep their room. -/
 theorem rootServerVSpace_mappingsSafe {r : RootServerReservation} {vs : VSpaceRoot}
-    (hS : SeLe4n.Platform.RPi5.VSpaceBoot.bootVSpaceRootMappingsSafe vs) (hvs : vs.mappings.invExt)
-    (hP : (r.pageAddr 0).toNat < 2 ^ 52) (hC : r.bufferVAddr.isCanonical = true) :
+    (hS : SeLe4n.Platform.RPi5.VSpaceBoot.bootVSpaceRootMappingsSafe vs)
+    (hP : (r.pageAddr 0).toNat < 2 ^ 48)
+    (hC : r.bufferVAddr.isCanonical = true ∧ r.bufferVAddr.toNat % SeLe4n.pageBytes = 0) :
     SeLe4n.Platform.RPi5.VSpaceBoot.bootVSpaceRootMappingsSafe (rootServerVSpace r vs) := by
-  obtain ⟨hM, hLt, hCap, hE⟩ := hS
-  have hK := RHTable.insert_preserves_invExtK vs.mappings r.bufferVAddr
-    (r.pageAddr 0, rootServerBufferPerms) ⟨hvs, hLt, hCap⟩
-  refine ⟨fun v p perms hm => ?_, hK.2.1, hK.2.2, RHTable.insert_preserves_invExtK _ _ _ hE⟩
-  change (vs.mappings.insert r.bufferVAddr (r.pageAddr 0, rootServerBufferPerms)).get? v = _ at hm
-  by_cases hv : r.bufferVAddr = v
-  · subst hv
-    rw [RHTable.get_after_insert_eq _ _ _ hvs] at hm
-    cases hm
-    exact ⟨by decide, hP, hC⟩
-  · rw [RHTable.get_after_insert_ne _ _ _ _ (fun h => hv (eq_of_beq h)) hvs] at hm
-    exact hM v p perms hm
+  intro v p perms hm
+  rw [rootServerVSpace_mappings, SeLe4n.GhostMap.getElem?_eq_get?, SeLe4n.GhostMap.get?_insert] at hm
+  split at hm
+  · next hv => subst hv; cases hm; exact ⟨by decide, hP, hC.1, hC.2⟩
+  · exact hS v p perms hm
 
 /-- **The root CNode keeps its shape**: the four capabilities it gains carry no
     badge and none is a reply capability. -/
@@ -1008,16 +1021,6 @@ theorem rootServerThread_bootTcbShape {r : RootServerReservation} {t : TCB} (h :
 
 @[simp] theorem rootServerThread_spaceLinksClear (r : RootServerReservation) (t : TCB) :
     (rootServerThread r t).spaceLinksClear = t.spaceLinksClear := rfl
-
-/-- The root CNode, after the stage, holds the mapped frame's capability in the
-    reservation's first slot. -/
-theorem rootServerCNode_lookup_frame (r : RootServerReservation) (asid : SeLe4n.ASID) (cn : CNode)
-    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size) :
-    (rootServerCNode r asid cn).lookup (r.cnodeSlot 0) = some (rootServerFrameCap r asid) := by
-  rw [rootServerCNode_lookup r asid cn hIn,
-    if_neg (fun h => absurd (r.cnodeSlot_injective h) (by decide)),
-    if_neg (fun h => absurd (r.cnodeSlot_injective h) (by decide)),
-    if_neg (fun h => absurd (r.cnodeSlot_injective h) (by decide)), if_pos rfl]
 
 /-- Every key the stage does not write holds what the old store held. -/
 theorem rootServerObjects_cases (r : RootServerReservation) (t : TCB) (cn : CNode) (vs : VSpaceRoot)
@@ -1093,12 +1096,11 @@ theorem installRootServer_objectShape {config : PlatformConfig} {ist : Intermedi
       ist.state.objects[oid]? = some obj → bootObjectShape obj) :
     ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
       (installRootServer config ist).state.objects[oid]? = some obj → bootObjectShape obj := by
-  obtain ⟨-, hS, -, -, -, -, -, -, hAl, hP, hCan, -⟩ := rootServerInstallable_spec hI
+  obtain ⟨-, hS, -, -, -, -, -, hAl, hP, hCan, -⟩ := rootServerInstallable_spec hI
   have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
     fun i hi => (hS i hi).2.2
   have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size :=
     fun i hi => (hS i hi).1
-  have hvs := ist.hPerObjectMappings _ vs hV
   intro oid obj hObj
   rw [hO] at hObj; unfold rootServerObjects at hObj
   split at hObj
@@ -1113,7 +1115,7 @@ theorem installRootServer_objectShape {config : PlatformConfig} {ist : Intermedi
   · rename_i h4; cases hObj
     have hs := ((hShape _ _ hV).1.2.2.2.2.1 vs rfl)
     exact ⟨⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e),
-      fun _ e => (by cases e), fun x e => by cases e; exact rootServerVSpace_mappingsSafe hs hvs hP hCan,
+      fun _ e => (by cases e), fun x e => by cases e; exact rootServerVSpace_mappingsSafe hs hP hCan,
       fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e),
       fun _ e => (by cases e)⟩, fun _ e => (by cases e), fun _ e => (by cases e)⟩
   split at hObj
@@ -1138,6 +1140,189 @@ theorem installRootServer_objectShape {config : PlatformConfig} {ist : Intermedi
   · exact hShape oid obj hObj
 
 
+/-- A table recorded by the stage is recorded at its own slot. -/
+theorem rootServerTable_installedIn (r : RootServerReservation) (vsId : SeLe4n.ObjId) (l : Nat) :
+    (rootServerTable r vsId l).installedIn =
+      some (PageTableInstall.ofNat vsId l (PageTableSlot.indexOf l r.bufferVAddr)) := by
+  unfold rootServerTable
+  split <;> simp [PageTableObject.withEntry, PageTableObject.installedAt, PageTableObject.installedIn,
+    PageTableInstall.ofNat]
+
+/-- **The stage's leaf table**: its one written entry, the buffer's, holds the
+buffer page's descriptor and epoch `1`; every other entry is invalid. -/
+theorem rootServerTable_three_entry (r : RootServerReservation) (vsId : SeLe4n.ObjId) (j : Nat) :
+    (rootServerTable r vsId 3).entries.entryIs j
+      (if leafEntryIndex r.bufferVAddr % 512 = j % 512 then
+        userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms else 0)
+      (if leafEntryIndex r.bufferVAddr % 512 = j % 512 then 1 else 0) := by
+  unfold rootServerTable
+  rw [if_neg (by decide), entries_withEntry]
+  by_cases hj : leafEntryIndex r.bufferVAddr % 512 = j % 512
+  · rw [if_pos hj, if_pos hj]
+    have h := TableEntries.writeEntry_entryIs_self
+      (({ base := r.pageAddr 3 } : PageTableObject).installedAt vsId 3
+        (PageTableSlot.indexOf 3 r.bufferVAddr)).entries (leafEntryIndex r.bufferVAddr)
+      (userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms) 1
+    unfold TableEntries.entryIs at h ⊢
+    rwa [show TableEntries.entryOffset (leafEntryIndex r.bufferVAddr) = TableEntries.entryOffset j by
+      unfold TableEntries.entryOffset; rw [hj]] at h
+  · rw [if_neg hj, if_neg hj]
+    exact (TableEntries.entryIs_writeEntry_ne (TableEntries.fresh ()) (j' := j) _ _ 0 0 hj).2
+      (TableEntries.fresh_entryIs () j)
+
+section RootServerObjects
+
+variable {st st' : SystemState} {r : RootServerReservation} {t : TCB} {cn : CNode}
+  {vs : VSpaceRoot}
+
+/-- **Every table the state held, the stage keeps**: its four ids held
+nothing, and the address space, CNode and thread it rewrites are no tables. -/
+theorem rootServerObjects_pageTable_old (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
+    (hC : st.objects[t.cspaceRoot]? = some (.cnode cn))
+    (hV : st.objects[t.vspaceRoot]? = some (.vspaceRoot vs))
+    (hI : rootServerInstallable st r t cn vs = true)
+    (hO : ∀ k, st'.objects[k]? = rootServerObjects r t cn vs (fun k => st.objects[k]?) k)
+    {oid : SeLe4n.ObjId} {pt : PageTableObject}
+    (hp : st.objects[oid]? = some (KernelObject.pageTable pt)) :
+    st'.objects[oid]? = some (KernelObject.pageTable pt) := by
+  obtain ⟨-, hFresh, -⟩ := rootServerInstallable_spec hI
+  rw [hO oid, rootServerObjects_other]
+  · exact hp
+  · intro i hi e; rw [e, (hFresh i hi).2.2] at hp; cases hp
+  · intro e; rw [e, hV] at hp; cases hp
+  · intro e; rw [e, hC] at hp; cases hp
+  · intro e; rw [e, hT] at hp; cases hp
+
+/-- **Every table after the stage is one of its three, or a table the state
+held.** -/
+theorem rootServerObjects_pageTable_cases (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
+    (hC : st.objects[t.cspaceRoot]? = some (.cnode cn))
+    (hV : st.objects[t.vspaceRoot]? = some (.vspaceRoot vs))
+    (hI : rootServerInstallable st r t cn vs = true)
+    (hO : ∀ k, st'.objects[k]? = rootServerObjects r t cn vs (fun k => st.objects[k]?) k)
+    {oid : SeLe4n.ObjId} {pt : PageTableObject}
+    (hp : st'.objects[oid]? = some (KernelObject.pageTable pt)) :
+    (∃ l, 1 ≤ l ∧ l ≤ 3 ∧ pt = rootServerTable r t.vspaceRoot l) ∨
+      st.objects[oid]? = some (KernelObject.pageTable pt) := by
+  rw [hO] at hp
+  rcases rootServerObjects_cases r t cn vs (fun k => st.objects[k]?) oid with
+    e | ⟨i, hi, e⟩ | e | e | e
+  · rw [e] at hp; exact .inr hp
+  · subst e
+    rcases (by unfold rootServerPages at hi; omega : i = 0 ∨ 1 ≤ i ∧ i ≤ 3) with rfl | ⟨h1, h3⟩
+    · rw [rootServerObjects_frame] at hp; cases hp
+    · rw [rootServerObjects_table _ h1 h3] at hp; cases hp; exact .inl ⟨i, h1, h3, rfl⟩
+  · rw [e, rootServerObjects_vspace hT hC hV hI] at hp; cases hp
+  · rw [e, rootServerObjects_cnode hT hC hV hI] at hp; cases hp
+  · rw [e, rootServerObjects_thread hT hC hV hI] at hp; cases hp
+
+/-- **The stage keeps every table installed nowhere cleared**: its own three
+are installed, and every other table is one the state held. -/
+theorem rootServerObjects_clearTablesInvalid (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
+    (hC : st.objects[t.cspaceRoot]? = some (.cnode cn))
+    (hV : st.objects[t.vspaceRoot]? = some (.vspaceRoot vs))
+    (hI : rootServerInstallable st r t cn vs = true)
+    (hO : ∀ k, st'.objects[k]? = rootServerObjects r t cn vs (fun k => st.objects[k]?) k)
+    (h : clearTablesInvalid st) : clearTablesInvalid st' := by
+  intro id pt hp hn
+  rcases rootServerObjects_pageTable_cases hT hC hV hI hO hp with ⟨l, -, -, rfl⟩ | hOld
+  · rw [rootServerTable_installedIn] at hn; cases hn
+  · exact h id pt hOld hn
+
+/-- **The stage keeps every slot's table recorded**: its three slots name the
+three tables it records there, every other slot names a table the stage does
+not write. -/
+theorem rootServerObjects_tableRefsRecorded (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
+    (hC : st.objects[t.cspaceRoot]? = some (.cnode cn))
+    (hV : st.objects[t.vspaceRoot]? = some (.vspaceRoot vs))
+    (hI : rootServerInstallable st r t cn vs = true)
+    (hO : ∀ k, st'.objects[k]? = rootServerObjects r t cn vs (fun k => st.objects[k]?) k)
+    (hR : tableRefsRecorded st) : tableRefsRecorded st' := by
+  obtain ⟨-, -, -, hNoSlot, -⟩ := rootServerInstallable_spec hI
+  intro k R s hr hs
+  rw [hO k] at hr
+  unfold rootServerObjects at hr
+  split at hr
+  · cases hr
+  split at hr
+  · cases hr
+  split at hr
+  · cases hr
+  split at hr
+  · cases hr
+  split at hr
+  · next hk =>
+    cases hr
+    subst hk
+    simp only [rootServerVSpace, rootServerTableLinks, VSpaceRoot.tables_withEpochs,
+      VSpaceRoot.tables_withMappings, hNoSlot,
+      List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hs
+    have hTab : ∀ l, 1 ≤ l → l ≤ 3 →
+        ∃ pt, st'.objects[(rootServerTableSlot r l).table]? = some (.pageTable pt) ∧
+          pt.installedIn = some ⟨t.vspaceRoot, (rootServerTableSlot r l).levelWord,
+            (rootServerTableSlot r l).indexWord⟩ := fun l h1 h3 =>
+      ⟨_, by rw [hO]; exact rootServerObjects_table _ h1 h3, rootServerTable_installedIn r _ l⟩
+    rcases hs with rfl | rfl | rfl
+    · exact hTab 1 (by decide) (by decide)
+    · exact hTab 2 (by decide) (by decide)
+    · exact hTab 3 (by decide) (by decide)
+  split at hr
+  · cases hr
+  split at hr
+  · cases hr
+  · obtain ⟨pt, hpt, hi⟩ := hR k R s hr hs
+    exact ⟨pt, rootServerObjects_pageTable_old hT hC hV hI hO hpt, hi⟩
+
+/-- **The stage's address space holds one valid leaf entry**: its one leaf
+table's only valid entry is the buffer's, holding the buffer page's descriptor
+under epoch `1`. -/
+theorem rootServerObjects_vspace_leaf (hT : st.objects[r.thread.toObjId]? = some (.tcb t))
+    (hC : st.objects[t.cspaceRoot]? = some (.cnode cn))
+    (hV : st.objects[t.vspaceRoot]? = some (.vspaceRoot vs))
+    (hI : rootServerInstallable st r t cn vs = true)
+    (hO : ∀ k, st'.objects[k]? = rootServerObjects r t cn vs (fun k => st.objects[k]?) k)
+    (v : SeLe4n.VAddr) (hD : leafDescriptorAt st' t.vspaceRoot v ≠ 0) :
+    leafEntryIndex v = leafEntryIndex r.bufferVAddr ∧
+      leafDescriptorAt st' t.vspaceRoot v =
+        userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms ∧
+      leafEpochAt st' t.vspaceRoot v = 1 := by
+  obtain ⟨-, -, -, hNoSlot, -, -, -, -, -, ⟨-, hAl⟩, -⟩ := rootServerInstallable_spec hI
+  unfold leafDescriptorAt at hD ⊢
+  unfold leafEpochAt
+  by_cases hP : parentSlotPresent st' t.vspaceRoot 4 (leafEntryIndex v) = true
+  · obtain ⟨root', s, hr', hs, hsl, hsi, hst⟩ := parentSlotTable_spec hP
+    rw [hO, rootServerObjects_vspace hT hC hV hI] at hr'
+    cases hr'
+    simp only [rootServerVSpace, rootServerTableLinks, VSpaceRoot.tables_withEpochs,
+      VSpaceRoot.tables_withMappings, hNoSlot,
+      List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hs
+    rcases hs with rfl | rfl | rfl
+    · simp [rootServerTableSlot] at hsl
+    · simp [rootServerTableSlot] at hsl
+    · have hGet : st'.getPageTable? (parentSlotTable st' t.vspaceRoot 4 (leafEntryIndex v)) =
+          some (rootServerTable r t.vspaceRoot 3) := by
+        rw [← hst]
+        exact (SystemState.getPageTable?_eq_some_iff _ _ _).2
+          (by rw [hO]; exact rootServerObjects_table _ (by decide) (by decide))
+      simp only [if_pos hP, hGet] at hD ⊢
+      have hE := rootServerTable_three_entry r t.vspaceRoot (leafEntryIndex v)
+      unfold TableEntries.entryIs at hE
+      simp only [TableEntries.descriptorWord, TableEntries.secondWord] at hD ⊢
+      have hI3 : leafEntryIndex r.bufferVAddr >>> 9 = leafEntryIndex v >>> 9 := by
+        rw [← hsi, rootServerTableSlot_index,
+          ← indexOf_three_leafPageVAddr _ (leafEntryIndex_lt _), leafPageVAddr_leafEntryIndex hAl]
+      by_cases hm : leafEntryIndex r.bufferVAddr % 512 = leafEntryIndex v % 512
+      · rw [if_pos hm, if_pos hm] at hE
+        refine ⟨?_, hE.1, hE.2⟩
+        rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow] at hI3
+        omega
+      · rw [if_neg hm, if_neg hm] at hE
+        exact absurd hE.1 hD
+  · rw [if_neg hP] at hD
+    exact absurd rfl hD
+
+end RootServerObjects
+
 /-- The stage keeps the mappings recorded: the buffer's new translation is
     witnessed by the root CNode's frame capability, and the buffer slot's
     derived copy records nothing. -/
@@ -1149,16 +1334,13 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
     (hI : rootServerInstallable ist.state r t cn vs = true)
     (hO : ∀ k, (installRootServer config ist).state.objects[k]? =
       rootServerObjects r t cn vs (fun k => ist.state.objects[k]?) k)
-    (hShape : ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
-      ist.state.objects[oid]? = some obj → bootObjectShape obj)
     (hMaps : ist.state.liveMappingsRecorded) :
     (installRootServer config ist).state.liveMappingsRecorded := by
-  obtain ⟨-, hS, -, -, -, -, -, -, hAl, hP, hCan, -⟩ := rootServerInstallable_spec hI
+  obtain ⟨-, hS, -, -, -, -, -, hAl, hP, hCan, -⟩ := rootServerInstallable_spec hI
   have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
     fun i hi => (hS i hi).2.2
   have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size :=
     fun i hi => (hS i hi).1
-  have hvs := ist.hPerObjectMappings _ vs hV
   -- every frame where it was, and every slot's capability where it was
   have hKept : SystemState.mappingRecordsKept ist.state (installRootServer config ist).state :=
     SystemState.mappingRecordsKept.of_fwd
@@ -1183,7 +1365,8 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
         split
         · rename_i h6; subst h6; rw [hT] at hf; cases hf
         · exact hf), rfl, FrameObject.modeLe_refl _⟩)
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, rootServerObjects_tableRefsRecorded hT hC hV hI hO hMaps.2.2.1,
+    rootServerObjects_clearTablesInvalid hT hC hV hI hO hMaps.2.2.2⟩
   · intro rid root v p perms ep hR hA hM hE
     rw [installRootServer_asidLookup config ist] at hA
     rw [hO] at hR; unfold rootServerObjects at hR
@@ -1198,32 +1381,57 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
     split at hR
     · rename_i h4; cases hR
       subst h4
-      change (vs.mappings.insert r.bufferVAddr (r.pageAddr 0, rootServerBufferPerms)).get? v = _ at hM
-      change (vs.mappingEpochs.insert r.bufferVAddr 0).get? v = _ at hE
-      by_cases hv : r.bufferVAddr = v
-      · subst hv
-        rw [RHTable.get_after_insert_eq _ _ _ hvs] at hM
-        rw [RHTable.get_after_insert_eq _ _ _ ((hShape _ _ hV).1.2.2.2.2.1 vs rfl).2.2.2.1] at hE
-        cases hM; cases hE
-        refine ⟨⟨t.cspaceRoot, r.cnodeSlot 0⟩, rootServerFrameCap r vs.asid, r.objId 0,
-          rootServerFrame r, ?_, rfl, ?_, rfl, ⟨fun _ => ⟨rfl, rfl⟩, fun h => nomatch h⟩, rfl⟩
-        · rw [SystemState.slotCapAt_eq_bind, hO, rootServerObjects_cnode hT hC hV hI,
-            Option.bind_some, KernelObject.slotCap]
-          exact rootServerCNode_lookup_frame r vs.asid cn hIn
-        · rw [hO, rootServerObjects_frame]
-      · rw [RHTable.get_after_insert_ne _ _ _ _ (fun h => hv (eq_of_beq h)) hvs] at hM
-        rw [RHTable.get_after_insert_ne _ _ _ _ (fun h => hv (eq_of_beq h))
-          ((hShape _ _ hV).1.2.2.2.2.1 vs rfl).2.2.2.1] at hE
-        exact hKept _ _ _ _ _ (hMaps.1 _ vs v p perms ep hV hA hM hE)
+      rw [leafEntryLive_eq] at hE
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hE
+      obtain ⟨-, hD0, hEp⟩ := hE
+      obtain ⟨hIdx, hDesc, hEp1⟩ := rootServerObjects_vspace_leaf hT hC hV hI hO v hD0
+      have hOff : v.pageOffset = 0 := by
+        unfold leafTranslationAt? at hM
+        split at hM
+        · cases hM
+        · next h => simpa using h
+      have hv : v = r.bufferVAddr :=
+        eq_of_leafEntryIndex_eq hCan.2 hOff hIdx
+      subst hv
+      have hPA : (r.pageAddr 0).toNat % 4096 = 0 := (hAl 0 (by decide)).1
+      rw [leafTranslationAt?_of_descriptor hOff hDesc hPA hP] at hM
+      cases hM
+      rw [hEp1] at hEp; subst hEp
+      refine ⟨⟨t.cspaceRoot, r.cnodeSlot 0⟩, rootServerFrameCap r vs.asid, r.objId 0,
+        rootServerFrame r, ?_, rfl, ?_, rfl, ?_, rfl⟩
+      · have hne : ∀ i, i ≠ 0 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi e => hi (by
+          have := congrArg SeLe4n.Slot.toNat e
+          simp only [RootServerReservation.cnodeSlot, SeLe4n.Slot.ofNat, SeLe4n.Slot.toNat] at this
+          omega)
+        rw [SystemState.slotCapAt_of_object (by rw [hO]; exact rootServerObjects_cnode hT hC hV hI _)]
+        show (rootServerCNode r vs.asid cn).lookup (r.cnodeSlot 0) = _
+        rw [rootServerCNode_lookup r vs.asid cn hIn, if_neg (hne 3 (by decide)),
+          if_neg (hne 2 (by decide)), if_neg (hne 1 (by decide)), if_pos rfl]
+      · rw [hO]; exact rootServerObjects_frame _
+      · exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
     split at hR
     · rename_i h5; cases hR
     split at hR
     · rename_i h6; cases hR
-    · exact hKept _ _ _ _ _ (hMaps.1 rid root v p perms ep hR hA hM hE)
+    · rename_i n0 n1 n2 n3 n4 n5 n6
+      simp only at hR
+      have hk : ∀ i, i < rootServerPages → rid ≠ r.objId i := fun i hi => by
+        unfold rootServerPages at hi
+        rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;> assumption
+      have hSame : (installRootServer config ist).state.objects[rid]? = ist.state.objects[rid]? := by
+        rw [hO, rootServerObjects_other _ hk n4 n5 n6]
+      have hF : leafWordsFall ist.state (installRootServer config ist).state rid :=
+        leafWordsFall_of_slotTables (fun r' hr' => ⟨r', hSame ▸ hr', tablesFall.refl _⟩)
+          (fun r' s t' hr' hs _ ht' => by
+            rw [hSame, hR] at hr'; cases hr'
+            obtain ⟨pt, hpt, -⟩ := hMaps.2.2.1 rid _ s hR hs
+            rw [rootServerObjects_pageTable_old hT hC hV hI hO hpt] at ht'; cases ht'
+            exact ⟨_, hpt, entriesFall.refl _⟩)
+      exact hKept _ _ _ _ _ (hMaps.1 rid root v p perms ep hR hA (leafTranslationAt?_of_fall hF hM) (leafEntryLive_of_fall hF hE))
   · intro tid t' s cap hT' hc
     rcases rootServerObjects_cases r t cn vs (fun k => ist.state.objects[k]?) tid with
       e | ⟨i, hi, e⟩ | e | e | e
-    · rw [hO, e] at hT'; exact hMaps.2 tid t' s cap hT' hc
+    · rw [hO, e] at hT'; exact hMaps.2.1 tid t' s cap hT' hc
     · rw [hO, e] at hT'
       rcases (by unfold rootServerPages at hi; omega : i = 0 ∨ 1 ≤ i ∧ i ≤ 3) with rfl | ⟨h1, h3⟩
       · rw [rootServerObjects_frame] at hT'; cases hT'
@@ -1234,12 +1442,12 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       rw [rootServerThread_spaceSlotCap] at hc
       by_cases hs : s = TCB.ipcBufferSlot
       · rw [if_pos hs] at hc; cases hc; rfl
-      · rw [if_neg hs] at hc; exact hMaps.2 _ t s cap hT hc
+      · rw [if_neg hs] at hc; exact hMaps.2.1 _ t s cap hT hc
 
 
 /-- **WS-SX SX5.3: the stage keeps the boot shape.**  The four objects it adds
     are whole pages where nothing was; the address space gains the buffer's
-    translation, read-write and never executable, under epoch 0; the root CNode
+    translation, read-write and never executable, under epoch 1; the root CNode
     gains the frame's and the tables' capabilities, the frame's recording that
     translation, which so witnesses it; the thread gains the derived capability,
     recording nothing, and its buffer address.  No queue, binding, untyped,
@@ -1250,14 +1458,13 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
   · rw [e]; exact h
   obtain ⟨hShape, hFields, ⟨hAsid, -, hUnnamed⟩, hUnt,
     ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBind, hMaps⟩ := h
-  obtain ⟨-, hS, -, -, -, -, -, -, hAl, hP, hCan, hNamed⟩ := rootServerInstallable_spec hI
+  obtain ⟨-, hS, -, -, -, -, -, hAl, hP, hCan, hNamed⟩ := rootServerInstallable_spec hI
   obtain ⟨-, hCT, hVT, hVC⟩ := rootServer_ids_ne hT hC hV hI
   have hFresh : ∀ i, i < rootServerPages → ist.state.objects[r.objId i]? = none :=
     fun i hi => (hS i hi).2.2
   have hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.cells.size :=
     fun i hi => (hS i hi).1
   have hsch := installRootServer_scheduler config ist
-  have hvs := ist.hPerObjectMappings _ vs hV
   refine ⟨fun oid obj hObj => ?_, installRootServer_bootQuiescentFields config ist hFields,
     ⟨fun asid oid hA => ?_, SystemState.asidLookup_invalid _, fun oid root hR => ?_⟩,
     untypedRegionsDisjoint_of_untyped_subset hUnt fun oid ut hU => ?_,
@@ -1334,8 +1541,8 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
     refine ⟨fun c hc => ?_, fun c hc => ?_⟩
     · rw [hB] at hc ⊢; exact (hBind k).1 c hc
     · rw [hB] at hc ⊢; exact (hBind k).2 c hc
-  · exact (installRootServer_liveMappingsRecorded hT hC hV hI hO hShape hMaps).1
-  · exact (installRootServer_liveMappingsRecorded hT hC hV hI hO hShape hMaps).2
+  · exact (installRootServer_liveMappingsRecorded hT hC hV hI hO hMaps).1
+  · exact (installRootServer_liveMappingsRecorded hT hC hV hI hO hMaps).2
 
 -- ============================================================================
 -- §6  What the stage leaves the linking
@@ -1433,7 +1640,7 @@ theorem installRootServer_slotCapAt_some (config : PlatformConfig) (ist : Interm
   · rw [e] at h; rw [h] at hn; cases hn
   have hrr : r = r' := Option.some.inj (hr.symm.trans hr')
   subst hrr
-  obtain ⟨-, hS, -, -, -, -, -, -, hAl, -⟩ := rootServerInstallable_spec hI
+  obtain ⟨-, hS, -, -, -, -, -, hAl, -⟩ := rootServerInstallable_spec hI
   have hNew : (installRootServer config ist).state.objects[r.objId i]? =
       rootServerObjects r t cn vs (fun k => ist.state.objects[k]?) (r.objId i) := hO _
   refine ⟨r.objId i, ht, (hS i hi).2.2, ⟨?_, SystemState.irqNodeIssued_of_not_node _ (hAl i hi).2⟩, ?_⟩
@@ -1600,16 +1807,16 @@ theorem installRootServer_cnodeCapGeometry (config : PlatformConfig) (ist : Inte
 
 /-- An install at a present id adds no index entry. -/
 theorem createObject_objectIndex_of_present (ist : IntermediateState) (id : SeLe4n.ObjId)
-    (obj : KernelObject) (h1 h2) (h : ist.state.objects[id]? ≠ none) :
-    (createObject ist id obj h1 h2).state.objectIndex = ist.state.objectIndex := by
+    (obj : KernelObject) (h : ist.state.objects[id]? ≠ none) :
+    (createObject ist id obj).state.objectIndex = ist.state.objectIndex := by
   have hs : (ist.state.objects[id]?).isSome = true := Option.isSome_iff_ne_none.mpr h
   unfold createObject
   simp [hs]
 
 /-- An install keeps every present id present. -/
 theorem createObject_objects_ne_none (ist : IntermediateState) (id : SeLe4n.ObjId)
-    (obj : KernelObject) (h1 h2) (k : SeLe4n.ObjId) (h : ist.state.objects[k]? ≠ none) :
-    (createObject ist id obj h1 h2).state.objects[k]? ≠ none := by
+    (obj : KernelObject) (k : SeLe4n.ObjId) (h : ist.state.objects[k]? ≠ none) :
+    (createObject ist id obj).state.objects[k]? ≠ none := by
   rw [createObject_objects]
   by_cases hk : id = k
   · subst hk
@@ -1628,29 +1835,29 @@ theorem createObject_objects_ne_none (ist : IntermediateState) (id : SeLe4n.ObjI
     (recordBootPhysicalWrites ist ws).state.asidPools = ist.state.asidPools := rfl
 
 /-- **The installs add one index entry per id absent before them.** -/
-theorem createEntries_objectIndex_length_le (objs : List ObjectEntry) (ist : IntermediateState) :
+theorem createEntries_objectIndex_length_le (objs : List RootServerEntry) (ist : IntermediateState) :
     (createEntries objs ist).state.objectIndex.length ≤
       ist.state.objectIndex.length + objs.countP (fun e => (ist.state.objects[e.id]?).isNone) := by
   induction objs generalizing ist with
   | nil => exact Nat.le_add_right _ _
   | cons e rest ih =>
-    show (createEntries rest (createObject ist e.id e.obj e.hSlots e.hMappings)).state.objectIndex.length ≤ _
+    show (createEntries rest (createObject ist e.id e.obj)).state.objectIndex.length ≤ _
     refine Nat.le_trans (ih _) ?_
     have hMono : rest.countP (fun x =>
-          ((createObject ist e.id e.obj e.hSlots e.hMappings).state.objects[x.id]?).isNone) ≤
+          ((createObject ist e.id e.obj).state.objects[x.id]?).isNone) ≤
         rest.countP (fun x => (ist.state.objects[x.id]?).isNone) :=
       List.countP_mono_left fun x _ hx => by
         simp only [Option.isNone_iff_eq_none] at hx ⊢
         cases h' : ist.state.objects[x.id]? with
         | none => rfl
-        | some o => exact absurd hx (createObject_objects_ne_none ist e.id e.obj e.hSlots e.hMappings
+        | some o => exact absurd hx (createObject_objects_ne_none ist e.id e.obj
             x.id (by rw [h']; exact fun h => nomatch h))
     rw [List.countP_cons]
     by_cases hp : (ist.state.objects[e.id]?).isNone = true
-    · have := createObject_objectIndex_length_le ist e.id e.obj e.hSlots e.hMappings
+    · have := createObject_objectIndex_length_le ist e.id e.obj
       simp only [hp, if_true]; omega
     · have hne : ist.state.objects[e.id]? ≠ none := fun h => hp (by rw [h]; rfl)
-      rw [createObject_objectIndex_of_present _ _ _ _ _ hne]
+      rw [createObject_objectIndex_of_present _ _ _ hne]
       simp only [hp]; omega
 
 /-- **The stage adds at most one index entry per page**: the four objects at
@@ -1663,7 +1870,7 @@ theorem installRootServer_objectIndex_length_le (config : PlatformConfig) (ist :
   split
   · omega
   · next r _ =>
-    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hvs, hT, hC, hV, hI, e⟩
+    rcases installRootServerAt_cases r ist with e | ⟨t, cn, vs, hT, hC, hV, hI, e⟩
     · rw [e]; omega
     rw [e, recordBootPhysicalWrites_objectIndex]
     refine Nat.le_trans (createEntries_objectIndex_length_le _ ist) (Nat.add_le_add_left ?_ _)

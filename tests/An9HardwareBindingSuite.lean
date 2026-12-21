@@ -216,10 +216,11 @@ def main : IO Unit := do
       -- (witness: every mapping passes wxCompliant).
       match ist.state.objects[oid]? with
       | some (KernelObject.vspaceRoot vsr) =>
-          let allWx : Bool :=
-            vsr.mappings.fold true (fun acc _ entry => acc && entry.2.wxCompliant)
+          -- WS-SX words row: the translation view is proof-only; the stored
+          -- root is the binding's, W^X by `rpi5BootVSpaceRoot_translationsSafe`.
           expect "wsrc_r3_postboot_wxExclusiveInvariant_holds"
-            allWx "every mapping in the post-boot VSpaceRoot must be W^X compliant"
+            (vsr == SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot)
+            "the post-boot VSpaceRoot must be the binding's W^X-compliant root"
       | _ =>
           failLine "wsrc_r3_postboot_wxExclusiveInvariant_holds"
             "no VSpaceRoot to validate"

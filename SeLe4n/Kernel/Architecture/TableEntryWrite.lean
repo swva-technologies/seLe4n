@@ -87,11 +87,13 @@ theorem tables_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
 
 /-- The top-level entry write keeps the root's translations. -/
 theorem mappings_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
-    (r.withTopEntry j d e).mappings = r.mappings := by cases r; rfl
+    (r.withTopEntry j d e).mappings = r.mappings := by
+  unfold VSpaceRoot.withTopEntry; simp only [VSpaceRoot.mappings]
 
 /-- The top-level entry write keeps the root's epochs. -/
 theorem mappingEpochs_withTopEntry (r : VSpaceRoot) (j : Nat) (d e : UInt64) :
-    (r.withTopEntry j d e).mappingEpochs = r.mappingEpochs := by cases r; rfl
+    (r.withTopEntry j d e).mappingEpochs = r.mappingEpochs := by
+  unfold VSpaceRoot.withTopEntry; simp only [VSpaceRoot.mappingEpochs]
 
 /-- `writeSlotEntry`'s state, each write in its object's slot
 (`storeVSpaceRootWith`, `storePageTableWith`), so on an exclusively owned state
@@ -326,28 +328,20 @@ theorem writeSlotEntry_objects_shape {rootId : SeLe4n.ObjId} {level index : Nat}
     · subst hE; exact .inr (.inr ⟨t, hT, storeObject_objects_eq _ _ _ _ hInv hS⟩)
     · exact .inl (storeObject_objects_ne _ _ _ _ _ hE hInv hS)
 
-/-- **The entry write is a kind-preserving write**: a root over a root with
-its slots, translations and epochs kept, or a table over a table. -/
-theorem writeSlotEntry_kindPreservingWrite {rootId : SeLe4n.ObjId} {level index : Nat}
-    {d e : UInt64} {st st' : SystemState} (hInv : st.objects.invExt)
+/-- **The entry write moves no bookkeeping ghost**: it stores a root over a
+root or a table over a table, at a key that already held one. -/
+theorem writeSlotEntry_ghostsKept {rootId : SeLe4n.ObjId} {level index : Nat}
+    {d e : UInt64} {st st' : SystemState}
     (h : writeSlotEntry rootId level index d e st = .ok ((), st')) :
-    kindPreservingWrite st st' := by
+    SystemState.ghostsKept st' st := by
   rcases writeSlotEntry_cases h with rfl | ⟨r, -, hR, hS⟩ | ⟨t, -, -, hT, hS⟩
-  · exact kindPreservingWrite.refl _
-  · exact storeObject_kindPreservingWrite (obj := .vspaceRoot (r.withTopEntry index d e))
-      (pre := .vspaceRoot r) hInv hS hR (by simp only [KernelObject.objectType])
-      (by simp only [KernelObject.objectType]; decide) (by simp only [KernelObject.tcbSlots])
-      (by simp only [KernelObject.untyped?]) (by simp only [KernelObject.bindingCodes])
-      (by simp only [KernelObject.tableBackLinks])
-      (by simp only [KernelObject.mappingView, VSpaceRoot.withTopEntry])
-      (by simp only [KernelObject.objectType]; decide)
-  · exact storeObject_kindPreservingWrite (obj := .pageTable (t.withEntry index d e))
-      (pre := .pageTable t) hInv hS hT (by simp only [KernelObject.objectType])
-      (by simp only [KernelObject.objectType]; decide) (by simp only [KernelObject.tcbSlots])
-      (by simp only [KernelObject.untyped?]) (by simp only [KernelObject.bindingCodes])
-      (by simp only [KernelObject.tableBackLinks])
-      (by simp only [KernelObject.mappingView])
-      (by simp only [KernelObject.objectType]; decide)
+  · exact .refl _
+  · exact SystemState.ghostsKept.storeObject_sameKind
+      (obj := .vspaceRoot (r.withTopEntry index d e)) (old := .vspaceRoot r) hS hR
+      (by simp only [KernelObject.objectType]) (by simp only [KernelObject.objectType]; decide)
+  · exact SystemState.ghostsKept.storeObject_sameKind
+      (obj := .pageTable (t.withEntry index d e)) (old := .pageTable t) hS hT
+      (by simp only [KernelObject.objectType]) (by simp only [KernelObject.objectType]; decide)
 
 /-- **A root the entry write leaves was a root before, with its top level alone
 changed; a table it leaves was a table before, with its entries alone
@@ -372,6 +366,94 @@ theorem writeSlotEntry_table_fwd {rootId : SeLe4n.ObjId} {level index : Nat} {d 
   · rw [h1] at ht; cases ht
   · rw [h1] at ht; cases ht; exact ⟨_, h2, by cases t; rfl⟩
 
+/-! ### The entry write on machine words
+
+The slot a compiled path writes arrives as the words a `PageTableSlot` holds
+(`levelWord`, `indexWord`), so its parent is found and its entry written on
+words, with no number built: each form below equals its specification read at
+the words' values. -/
+
+/-- The root with entry `j` of its top level written, `j` a word. -/
+@[inline] def _root_.SeLe4n.Model.VSpaceRoot.withTopEntryW (root : VSpaceRoot) (j : UInt64)
+    (d e : UInt64) : VSpaceRoot :=
+  { root with topEntries := root.topEntries.writeEntryW j d e }
+
+theorem _root_.SeLe4n.Model.VSpaceRoot.withTopEntryW_eq (root : VSpaceRoot) (j d e : UInt64) :
+    root.withTopEntryW j d e = root.withTopEntry j.toNat d e := by
+  simp only [VSpaceRoot.withTopEntryW, VSpaceRoot.withTopEntry, TableEntries.writeEntryW_eq]
+
+/-- The table with its entry `j` written, `j` a word. -/
+@[inline] def _root_.SeLe4n.Model.PageTableObject.withEntryW (table : PageTableObject) (j : UInt64)
+    (d e : UInt64) : PageTableObject :=
+  { table with entries := table.entries.writeEntryW j d e }
+
+theorem _root_.SeLe4n.Model.PageTableObject.withEntryW_eq (table : PageTableObject)
+    (j d e : UInt64) : table.withEntryW j d e = table.withEntry j.toNat d e := by
+  simp only [PageTableObject.withEntryW, PageTableObject.withEntry, TableEntries.writeEntryW_eq]
+
+theorem word_shiftRight_nine_toNat (i : UInt64) : (i >>> 9).toNat = i.toNat >>> 9 := by
+  rw [UInt64.toNat_shiftRight]; rfl
+
+theorem word_le_one_iff (l : UInt64) : l ≤ 1 ↔ l.toNat ≤ 1 := by
+  rw [UInt64.le_iff_toNat_le]; rfl
+
+/-- `parentSlotPresent` on words. -/
+@[inline] def parentSlotPresentW (st : SystemState) (rootId : SeLe4n.ObjId) (level index : UInt64) :
+    Bool :=
+  match st.getVSpaceRoot? rootId with
+  | some root => VSpaceRoot.slotPresentInW (level - 1) (index >>> 9) root.tables
+  | none => false
+
+/-- `parentSlotTable` on words. -/
+@[inline] def parentSlotTableW (st : SystemState) (rootId : SeLe4n.ObjId) (level index : UInt64) :
+    SeLe4n.ObjId :=
+  match st.getVSpaceRoot? rootId with
+  | some root => VSpaceRoot.slotTableInW (level - 1) (index >>> 9) root.tables
+  | none => ⟨0⟩
+
+theorem parentSlotPresentW_eq (st : SystemState) (rootId : SeLe4n.ObjId) {level : UInt64}
+    (index : UInt64) (h : 1 ≤ level.toNat) :
+    parentSlotPresentW st rootId level index = parentSlotPresent st rootId level.toNat index.toNat := by
+  unfold parentSlotPresentW parentSlotPresent
+  cases st.getVSpaceRoot? rootId with
+  | none => rfl
+  | some root =>
+    have hs : (level - 1).toNat = level.toNat - 1 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h))]; rfl
+    simp only [VSpaceRoot.slotPresentInW_eq, hs, word_shiftRight_nine_toNat]
+
+theorem parentSlotTableW_eq (st : SystemState) (rootId : SeLe4n.ObjId) {level : UInt64}
+    (index : UInt64) (h : 1 ≤ level.toNat) :
+    parentSlotTableW st rootId level index = parentSlotTable st rootId level.toNat index.toNat := by
+  unfold parentSlotTableW parentSlotTable
+  cases st.getVSpaceRoot? rootId with
+  | none => rfl
+  | some root =>
+    have hs : (level - 1).toNat = level.toNat - 1 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h))]; rfl
+    simp only [VSpaceRoot.slotTableInW_eq, hs, word_shiftRight_nine_toNat]
+
+/-- `writeSlotEntryState` on the slot's words (`writeSlotEntryStateW_eq`). -/
+@[inline] def writeSlotEntryStateW (rootId : SeLe4n.ObjId) (level index : UInt64) (d e : UInt64)
+    (st : SystemState) : SystemState :=
+  if level ≤ 1 then st.storeVSpaceRootWith rootId (·.withTopEntryW index d e)
+  else if parentSlotPresentW st rootId level index then
+    st.storePageTableWith (parentSlotTableW st rootId level index) (·.withEntryW index d e)
+  else st
+
+theorem writeSlotEntryStateW_eq (rootId : SeLe4n.ObjId) (level index : UInt64) (d e : UInt64)
+    (st : SystemState) :
+    writeSlotEntryStateW rootId level index d e st =
+      writeSlotEntryState rootId level.toNat index.toNat d e st := by
+  unfold writeSlotEntryStateW writeSlotEntryState
+  by_cases h : level ≤ 1
+  · have h' : level.toNat ≤ 1 := (word_le_one_iff level).mp h
+    simp only [h, h', ↓reduceIte, VSpaceRoot.withTopEntryW_eq]
+  · have h' : ¬ level.toNat ≤ 1 := fun h' => h ((word_le_one_iff level).mpr h')
+    have h1 : 1 ≤ level.toNat := by omega
+    simp only [h, h', ↓reduceIte, parentSlotPresentW_eq st rootId index h1,
+      parentSlotTableW_eq st rootId index h1, PageTableObject.withEntryW_eq]
+
 end SeLe4n.Kernel.Architecture
 
 namespace SeLe4n.Kernel.Architecture
@@ -392,6 +474,81 @@ word is 0, a page entry naming no table. -/
 slot, whose nine low bits select the entry in the leaf table, as the descriptor
 store `mappingStore?` reads it. -/
 @[inline] def leafEntryIndex (vaddr : SeLe4n.VAddr) : Nat := vaddr.toNat >>> 12
+
+/-- The page number read on the address's word: one shift of the word, then
+the number. -/
+def leafEntryIndexImpl (vaddr : SeLe4n.VAddr) : Nat := (vaddr.word >>> 12).toNat
+
+@[csimp] theorem leafEntryIndex_eq_impl : @leafEntryIndex = @leafEntryIndexImpl := by
+  funext vaddr
+  simp only [leafEntryIndex, leafEntryIndexImpl, UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat,
+    SeLe4n.VAddr.val]
+  rfl
+
+/-- **The descriptor word of `vaddr`'s leaf entry** in the address space at
+`rootId`: entry `leafEntryIndex vaddr` of the table the root's level-3 slot
+names, `0` where the root holds no such table.  Out of line: every map,
+unmap and lookup reads it, and one copy keeps the index arithmetic in one
+place. -/
+noncomputable def leafDescriptorAt (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  if parentSlotPresent st rootId 4 (leafEntryIndex vaddr) then
+    match st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) with
+    | some t => t.entries.descriptorWord (leafEntryIndex vaddr)
+    | none => 0
+  else 0
+
+/-- **The epoch word of `vaddr`'s leaf entry**, the entry's second word, `0`
+where the root holds no leaf table for it. -/
+noncomputable def leafEpochAt (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  if parentSlotPresent st rootId 4 (leafEntryIndex vaddr) then
+    match st.getPageTable? (parentSlotTable st rootId 4 (leafEntryIndex vaddr)) with
+    | some t => t.entries.secondWord (leafEntryIndex vaddr)
+    | none => 0
+  else 0
+
+/-- `leafDescriptorAt` on the address's word: the page number is one shift of
+the word, and the parent slot and the entry are read on words
+(`leafDescriptorAt_eq_word`).  Out of line, so every map, unmap and lookup
+shares one copy of the index arithmetic. -/
+@[noinline] def leafDescriptorAtW (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  let i := vaddr.word >>> 12
+  if parentSlotPresentW st rootId 4 i then
+    match st.getPageTable? (parentSlotTableW st rootId 4 i) with
+    | some t => t.entries.descriptorWordW i
+    | none => 0
+  else 0
+
+/-- `leafEpochAt` on the address's word (`leafEpochAt_eq_word`). -/
+@[inline] def leafEpochAtW (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  let i := vaddr.word >>> 12
+  if parentSlotPresentW st rootId 4 i then
+    match st.getPageTable? (parentSlotTableW st rootId 4 i) with
+    | some t => t.entries.secondWordW i
+    | none => 0
+  else 0
+
+theorem leafEntryIndex_word (vaddr : SeLe4n.VAddr) : (vaddr.word >>> 12).toNat = leafEntryIndex vaddr := by
+  rw [leafEntryIndex_eq_impl]; rfl
+
+@[csimp] theorem leafDescriptorAt_eq_word : @leafDescriptorAt = @leafDescriptorAtW := by
+  funext st rootId vaddr
+  unfold leafDescriptorAt leafDescriptorAtW
+  simp only [parentSlotPresentW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    parentSlotTableW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    TableEntries.descriptorWordW_eq, leafEntryIndex_word]
+  rfl
+
+@[csimp] theorem leafEpochAt_eq_word : @leafEpochAt = @leafEpochAtW := by
+  funext st rootId vaddr
+  unfold leafEpochAt leafEpochAtW
+  simp only [parentSlotPresentW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    parentSlotTableW_eq st rootId _ (by decide : 1 ≤ (4 : UInt64).toNat),
+    TableEntries.secondWordW_eq, leafEntryIndex_word]
+  rfl
 
 /-- **A store, then an entry write**: what a frame map or unmap leaves, the
 root stored and then the page's leaf entry written.  The store never refuses,
@@ -426,6 +583,54 @@ theorem storeThenWriteEntry_of_store {id : SeLe4n.ObjId} {obj : KernelObject}
   unfold storeThenWriteEntry
   rw [h]
   exact writeSlotEntry_eq_state rootId level index d e st1
+
+/-! ### The leaf entry's writes on the address's word
+
+Every compiled frame map and unmap writes the page's leaf entry, the slot
+`(4, leafEntryIndex vaddr)`.  These names say so, and their compiled forms take
+the page number as one shift of the address's word, so no index is a `Nat`
+(`writeLeafEntryState_eq_word`, `storeThenWriteLeaf_eq_word`). -/
+
+/-- The page's leaf entry written with `d` and `e`. -/
+abbrev writeLeafEntryState (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) (d e : UInt64)
+    (st : SystemState) : SystemState :=
+  writeSlotEntryState rootId 4 (leafEntryIndex vaddr) d e st
+
+/-- `writeLeafEntryState` on the address's word. -/
+@[inline] def writeLeafEntryStateW (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr) (d e : UInt64)
+    (st : SystemState) : SystemState :=
+  writeSlotEntryStateW rootId 4 (vaddr.word >>> 12) d e st
+
+@[csimp] theorem writeLeafEntryState_eq_word : @writeLeafEntryState = @writeLeafEntryStateW := by
+  funext rootId vaddr d e st
+  rw [writeLeafEntryStateW, writeSlotEntryStateW_eq, leafEntryIndex_word]
+  rfl
+
+/-- The root stored, then the page's leaf entry written. -/
+abbrev storeThenWriteLeaf (id : SeLe4n.ObjId) (obj : KernelObject) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) (d e : UInt64) (st : SystemState) :
+    Except KernelError (Unit × SystemState) :=
+  storeThenWriteEntry id obj rootId 4 (leafEntryIndex vaddr) d e st
+
+/-- `storeThenWriteLeaf` on the address's word. -/
+@[inline] def storeThenWriteLeafW (id : SeLe4n.ObjId) (obj : KernelObject) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) (d e : UInt64) (st : SystemState) :
+    Except KernelError (Unit × SystemState) :=
+  match storeObject id obj st with
+  | .ok ((), st1) => .ok ((), writeLeafEntryStateW rootId vaddr d e st1)
+  | .error err => .error err
+
+@[csimp] theorem storeThenWriteLeaf_eq_word : @storeThenWriteLeaf = @storeThenWriteLeafW := by
+  funext id obj rootId vaddr d e st
+  unfold storeThenWriteLeafW
+  cases h : storeObject id obj st with
+  | error err =>
+    show storeThenWriteEntry id obj rootId 4 (leafEntryIndex vaddr) d e st = _
+    unfold storeThenWriteEntry; rw [h]
+  | ok r =>
+    obtain ⟨⟨⟩, st1⟩ := r
+    show storeThenWriteEntry id obj rootId 4 (leafEntryIndex vaddr) d e st = _
+    rw [storeThenWriteEntry_of_store h, ← writeLeafEntryState_eq_word]
 
 /-! ### A write below the top level
 

@@ -89,7 +89,6 @@ open SeLe4n.Testing
 #check @SeLe4n.Platform.Boot.storeIdleThread_state
 #check @storeIdleThreadOnCore_preserves_allTablesInvExtK
 #check @storeIdleThreadOnCore_preserves_perObjectSlotsInvariant
-#check @storeIdleThreadOnCore_preserves_perObjectMappingsInvariant
 #check @storeIdleThreadOnCore_preserves_objectTypeMetadataConsistent
 #check @storeIdleThreadOnCore_objectIndex_length_le
 example (ist : SeLe4n.Model.IntermediateState) (c : CoreId) :
@@ -960,11 +959,12 @@ the pages and not about configuring a root at all. -/
 private def poolRootEntry (id asid : Nat) (base : Option SeLe4n.PAddr) :
     SeLe4n.Platform.Boot.ObjectEntry :=
   { id := ⟨id⟩
-    obj := .vspaceRoot { asid := ⟨asid⟩, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16,
-                         tableBase := base }
+    obj := .vspaceRoot { asid := ⟨asid⟩,
+                         tableBaseWord := (base.map (·.word)).getD 0,
+                         tableBased := base.isSome }
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
-      cases h; exact SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega) }
+      cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }
 
 private def runBootTablePoolChecks : IO Unit := do
   IO.println "--- WS-BP BP7.1: every configured address space owns a pool page ---"
@@ -1343,7 +1343,7 @@ private def runBootInterfaceChecks : IO Unit := do
     top-level entry, and the kernel root's check refuses a table page. -/
 def runBootVSpaceRootTableChecks : IO Unit := do
   let idleObj : SeLe4n.ObjId := (idleThreadId ⟨0, by decide⟩).toObjId
-  let plain : VSpaceRoot := { asid := SeLe4n.ASID.ofNat 1, mappings := {} }
+  let plain : VSpaceRoot := { asid := SeLe4n.ASID.ofNat 1 }
   assertBool "a configured root with no slot and fresh entries references no idle slot"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot (.vspaceRoot plain) == false)
   assertBool "NEGATIVE: a root whose table slot names an idle object references the slot"
@@ -1366,7 +1366,7 @@ def runBootVSpaceRootTableChecks : IO Unit := do
     (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck kernelRoot == true)
   assertBool "NEGATIVE: the kernel's boot root with a table page is refused"
     (SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeVSpaceRootCheck
-      { kernelRoot with tableBase := some (SeLe4n.PAddr.ofNat 0x7F000) } == false)
+      { kernelRoot with tableBaseWord := (SeLe4n.PAddr.ofNat 0x7F000).word, tableBased := true } == false)
 
 def runSmpIdleChecks : IO Unit := do
   IO.println "WS-SM SM5.E — Per-core idle thread suite"

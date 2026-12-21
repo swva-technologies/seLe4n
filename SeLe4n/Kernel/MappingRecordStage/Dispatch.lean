@@ -268,7 +268,7 @@ theorem dispatchCapabilityOnly_mappingStage
             | ok p =>
               obtain ⟨_, args⟩ := p
               simp only [hOps] at hStep
-              exact vspaceMapOrRemapFromFrameCap_mappingStage P.teardown hStep
+              exact vspaceMapOrRemapFromFrameCap_mappingStage P.teardown P.width hStep
     all_goals try cases hStep
   case vspaceUnmap =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

@@ -188,7 +188,7 @@ theorem rpi5ExerciserMeasured_rootTaskUntyped_below_rootServer :
       rootServerBaseOf e ∧
     rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e := by
   rw [rpi5ExerciserMeasured_extensions]
-  exact Exerciser.rootTaskUntyped_below_rootServer _ (by decide) (by decide)
+  exact Exerciser.rootTaskUntyped_below_rootServer _ (by decide) (by decide) (by decide)
 
 set_option maxRecDepth 8192 in
 theorem rpi5ExerciserMeasured_wellFormed :
@@ -246,8 +246,7 @@ theorem rpi5ExerciserMeasured_checked :
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot
           (bootFromPlatform (rpi5ExerciserBoundPlatformConfigAt rpi5ExerciserMeasuredVariant))
-          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root
-          rpi5BootVSpaceRootEntry.hMappings)) :=
+          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root)) :=
   bootFromPlatformChecked_admits_bootVSpace _ rpi5ExerciserMeasured_wellFormed
     rpi5ExerciserMeasured_bootSafe rpi5ExerciserMeasured_asidsDistinct
     (rpi5MachineConfigForVariant_wellFormed _ rpi5ExerciserMeasuredVariant_admissible)

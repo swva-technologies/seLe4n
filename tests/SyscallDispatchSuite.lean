@@ -1145,12 +1145,10 @@ private def sd054_idleTargetCapabilityUnresolvable : IO Unit := do
     withSenderCapAddrs st caller #[SeLe4n.CPtr.ofNat tcbCPtr]
   let idle0Tid : SeLe4n.ThreadId := SeLe4n.Kernel.idleThreadId ⟨0, by decide⟩
   expect "sd054_tcb_capability_naming_idle_is_refused_at_the_chokepoint"
-    (match dispatchCapabilityOnly bindDecoded scCap caller bootCoreId with
-     | some f =>
-       match f (bindSt 0) with
-       | .error (.invalidCapability _) => true
-       | _ => false
-     | none => false)
+    (match invokeWithCapAsCurrent SeLe4n.Kernel.harnessLabelingContext bindDecoded caller
+        bootCoreId scCap (bindSt 0) with
+     | .error (.invalidCapability _) => true
+     | _ => false)
     "a schedContextBind whose TCB capability names an idle thread must be refused like an empty slot"
   -- The retired reading, computed beside the live one: the idle thread's raw
   -- id is an ADDRESS in the caller's CSpace now, and whatever slot it masks
@@ -3302,14 +3300,14 @@ private def argumentCapRefusalsCarryTheirNumbers : IO Unit := do
     { decoded .pageTableMap [0, 0] with
       msgInfo := { length := 2, extraCaps := 1, label := 0 } }
   expect "argcap_pageTableMap_root_empty"
-    (match dispatchCapabilityOnly ptMap ptCap caller bootCoreId with
-     | some k => capNum (k (withSenderCapAddrs st caller #[cptr 9])) == some 1
-     | none => false)
+    (capNum (invokeWithCapAsCurrent SeLe4n.Kernel.harnessLabelingContext ptMap caller bootCoreId
+      ptCap (withSenderCapAddrs st caller #[cptr 9])) == some 1)
     "a page-table map's empty address-space argument is refused invalidCapability 1"
   expect "argcap_pageTableMap_no_extra_cap_truncated"
-    (match dispatchCapabilityOnly (decoded .pageTableMap [0, 0]) ptCap caller bootCoreId with
-     | some k => match k st with | .error .truncatedMessage => true | _ => false
-     | none => false)
+    (match invokeWithCapAsCurrent SeLe4n.Kernel.harnessLabelingContext
+        (decoded .pageTableMap [0, 0]) caller bootCoreId ptCap st with
+     | .error .truncatedMessage => true
+     | _ => false)
     "a page-table map naming no address space is refused truncatedMessage"
   -- The invoked capability keeps 0: a `.receive` whose invoked slot is empty.
   expect "argcap_invoked_capability_is_zero"

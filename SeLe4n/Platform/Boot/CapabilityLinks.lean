@@ -41,12 +41,6 @@ open SeLe4n.Model
 open SeLe4n.Model.SystemState (linkReach)
 open SeLe4n.Kernel
 
-/-- Link writes keep every VSpace root, so every root's mapping table. -/
-theorem linkReach_perObjectMappingsInvariant {st₀ st : SystemState} (h : linkReach st₀ st)
-    (hInv : st₀.objects.invExt) (hM : perObjectMappingsInvariant st₀) :
-    perObjectMappingsInvariant st := fun oid vs hv =>
-  hM oid vs (((h.agree hInv) oid).obj_back hv (fun _ e => by cases e))
-
 
 
 /-- The boot's capability linking in progress: the state so far, the last slot
@@ -548,11 +542,6 @@ def linkBootCapabilities (config : PlatformConfig) (ist : IntermediateState) :
   hAllTables :=
     (linkBootSlots_reach ist.state (bootLinkOrder config ist.state)).allTablesInvExtK ist.hAllTables
   hPerObjectSlots := perObjectSlotsInvariant_holds _
-  hPerObjectMappings :=
-    have h := linkReach_perObjectMappingsInvariant
-      (linkBootSlots_reach ist.state (bootLinkOrder config ist.state))
-      ist.hAllTables.objects.1 ist.hPerObjectMappings
-    h
   hLifecycleConsistent :=
     have h := (linkBootSlots_reach ist.state (bootLinkOrder config ist.state)).bookkeepingAgreesUnbounded
       ist.hAllTables.objects.1

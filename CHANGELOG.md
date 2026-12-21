@@ -1,3 +1,98 @@
+## v0.37.172 — Machine words for rights, epochs, addresses and table slots; leaf tables are the only translation record (WS-SX SX53.3)
+
+Capability rights, mapping epochs, physical and virtual addresses and
+page-table slot coordinates are fixed-width words, and an address space's
+leaf table entries are the only translation record the compiled kernel reads.
+The no-allocation census falls: bignum 5802 to 4253, fresh 522 to 479,
+arrayGrowth 33 to 24 (boxedWord 61, closure 0 and indirect 1 unchanged). The
+state-hold pin falls from 426 holds in 292 entries to 325 in 240. The reach
+gate's unreached pin falls from 2562 to 2561 and its class-two list from 1336
+to 1314. One row stays above main: `alignedCarveIndex` bignum 3 (main 2). It
+reads the untyped's base as a `Nat` until the free index becomes a word, a
+later PR.
+
+- **Rights as a byte.** `AccessRightSet` holds `word : UInt8`; `bits` is the
+  `Nat` view and `isNull` compares the word.
+- **Epochs in the leaf.** A mapping's epoch is the leaf entry's second word,
+  written and erased with its descriptor. A tag hands out `mapEpoch + 1`, so
+  epoch 0 is never live. The root's epoch map is a proof-only ghost
+  (`VSpaceRoot.mappingEpochsGhost`); `leafEntryLive` reads the leaf.
+- **The root task's IPC buffer mapping is live.** The boot writes the
+  buffer's leaf under epoch 1 and the root CNode's frame capability records
+  that epoch (seL4's `create_ipcbuf_frame_cap` hands the root task a mapped
+  frame capability). Under epoch 0 the root task could not unmap its buffer
+  through that capability, so a remap was refused (the QEMU exerciser's
+  `root-ipc-buffer-cap-remap`). The boot proof now shows the buffer's leaf is
+  the address space's only valid entry and that the capability witnesses it
+  (`rootServerObjects_vspace_leaf`).
+- **A wide IPC buffer address builds no number.** `setIPCBufferAdmitted`
+  tests a zero address on its word (`VAddr.decToNatEqZero`); a `Nat`
+  comparison widened an address at or above 2^63 into a heap number, one
+  cell on the QEMU exerciser's `tcb-set-ipc-buffer-wide-unaligned` (bignum
+  pin 4254 -> 4253). The carve byte pins in `qemu_exerciser_lib.sh` fall
+  with the scalar fields: endpoint 216 -> 208, thread 2312 -> 2280, CNode
+  1072 -> 1040 bytes, no cell gained or lost; an address space's carve
+  is 6 cells, 12432 bytes (was 99, 15784), its mapping tables gone.
+- **Leaf tables are the only truth.** The root's mapping table is a
+  proof-only ghost (`VSpaceRoot.mappingsGhost`). Map, unmap, remap, lookup
+  and the TLB and instruction-cache checks read leaf entries. A descriptor
+  carries its permissions in software bits 55 (read), 56 (user) and 57
+  (execute) beside the hardware access bits, and the decode reads them from a
+  shared 32-entry table (`descriptorPermissions_eq_shared`), so a map's TLB
+  fill builds no permissions record. The HAL's descriptor check
+  (`page_descriptor_admissible`) admits those three bits
+  (`DESC_SOFTWARE_PERMS`) and still refuses bit 58; before, it refused every
+  leaf the kernel wrote and halted the boot. The last kernel hash table and its spare
+  cells (`mappingSpare`, `epochSpare`, `RHTable.insertCell`/`eraseAt`) are
+  deleted, with `TableSubtreeErase.lean`.
+- **Table teardown in seL4's order.** A table's finalisation detaches it as
+  seL4's `unmapPageTable` does (parent slot zeroed, ASID invalidated); the
+  per-page unmap of the pages beneath (`unmapBeneathLoop`,
+  `orphanedTableMappings`, `rootEraseTranslationsBeneath`) is deleted. Frame
+  delete compiles to `cspaceDeleteSlotFinalisingCells`; the table-teardown
+  specification is proof-only.
+- **Physical addresses capped at 48 bits.** A leaf descriptor holds output
+  address bits 12 to 47, but the boot accepted widths up to 52. The boot check,
+  the `MachineConfig` default and `physicalAddressBound` now use 48, and
+  `check_physical_address_width.sh` binds 48 for the simulator and the default.
+- **Addresses as words.** `PAddr` and `VAddr` are single-`UInt64` structures
+  (`PAddr.ofWord`, `VAddr.ofWord`; `ipcBufferAddrOfWord` is deleted). The kernel's address
+  arithmetic (IPC-buffer words, physical-write runs, table entry addresses,
+  untyped children, region and byte-range checks) runs on words. A VSpace root
+  holds its table page as `tableBaseWord` and a `tableBased` flag. Unmap reads
+  the executable page as a word (1 = none).
+- **Table slots as words.** `PageTableSlot` and `PageTableInstall` hold
+  `levelWord`/`indexWord`. Table entry reads and writes take `USize` offsets.
+  The detach chain, the leaf reads and writes
+  (`writeLeafEntryState_eq_word`) and the table install
+  (`pageTableMapPerformCells`) run on words.
+- **Instruction-cache ledger.** A unify against a non-empty ledger writes its
+  operand over the ledger head (`ICacheInvalidation.unifyPageOver`).
+- **Instruction cache on a table detach.** A page table's detach
+  (`PageTable_Unmap`, and a deleted table's finalisation) now invalidates every
+  core's instruction cache in the model (`detachIcacheBroadcast`, `IC
+  IALLUIS`). The HAL already performs it with the detach's page zeroings
+  (`PhysicalWrite.icacheMaintenance` of `.zeroPage`), so nothing is added to
+  the maintenance ledger. Before, the subtree's executable pages lost their
+  translations while their lines stayed cached. The detach's writes now follow
+  seL4's order (`unmapPageTable`, then `clearMemory`): the ASID's TLB
+  invalidate comes before the table page's zeroing, so that `IC IALLUIS` runs
+  once no core can translate through the subtree and nothing can refill a line
+  after it. New theorem `pageTableUnmap_preserves_icacheCoherent_perCore`.
+- **Hold analysis.** A quotient is read as its carrier. The analysis had lost
+  precision when a scalar field shifted the object layout; the kernel IR was
+  unchanged.
+- **Kernel image.** Survivors fall from 2082 to 2056 on each platform. The
+  boot permission constants (`permsTextRX`, `permsDataRW`, `permsMmioRW`) are
+  proof-only, since the boot root's translations are a ghost; their W^X checks
+  in `Ak9PlatformSuite` are compile-time `example`s. A few inlined
+  buffer and cap-transfer helpers extract no boot-time constants. One new
+  survivor, `RHTable.emptyImpl`, is kept by boot-time run-queue table
+  constants.
+- **Tests.** Suites drive the compiled delete and map paths and set live
+  mappings through `StateBuilder.withLeafEntry`. Maps go into
+  `withMappableRoot` at `fixtureUserVAddr N`.
+
 ## v0.37.171 — Machine memory is proof-only; the decode reads captured words (WS-SX SX53.3)
 
 The compiled kernel no longer reads the model's memory function. The

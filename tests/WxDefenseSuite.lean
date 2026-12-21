@@ -85,7 +85,7 @@ def test_t04_L3_accepts_rx : IO Unit := do
 /-- T05: L2 gate — `VSpaceRoot.mapPage` returns `none` on W+X. -/
 def test_t05_L2_rejects_wx : IO Unit := do
   let emptyRoot : VSpaceRoot :=
-    { asid := SeLe4n.ASID.mk 1, mappings := default }
+    { asid := SeLe4n.ASID.mk 1 }
   match emptyRoot.mapPage (SeLe4n.VAddr.ofNat 0x1000) (SeLe4n.PAddr.ofNat 0x2000) wxPerms with
   | none =>
     IO.println "check passed [L2 VSpaceRoot.mapPage rejects W+X]"
@@ -95,7 +95,7 @@ def test_t05_L2_rejects_wx : IO Unit := do
 /-- T06: L2 — accepts R+W. -/
 def test_t06_L2_accepts_rw : IO Unit := do
   let emptyRoot : VSpaceRoot :=
-    { asid := SeLe4n.ASID.mk 1, mappings := default }
+    { asid := SeLe4n.ASID.mk 1 }
   match emptyRoot.mapPage (SeLe4n.VAddr.ofNat 0x1000) (SeLe4n.PAddr.ofNat 0x2000) rwPerms with
   | some _ =>
     IO.println "check passed [L2 accepts R+W]"

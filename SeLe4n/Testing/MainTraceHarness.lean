@@ -102,7 +102,7 @@ def bootstrapState : SystemState :=
     -- **WS-RR RR8.16** (`v0.35.201`): `CNode.empty` is `radixWidth := 0`, one
     -- slot; the mint/copy scenarios below install at 3, 4 and 7.
     |>.withObject ⟨11⟩ (.cnode (CNode.mk' 3))
-    |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+    |>.withMappableRoot ⟨20⟩ ⟨1⟩
     |>.withObject demoEndpoint (.endpoint {})
     |>.withObject demoNotification (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
     |>.withObject demoUntyped (.untyped {
@@ -148,54 +148,54 @@ private def runCapabilityAndArchitectureTrace (counter : IO.Ref Nat) (st1 : Syst
     IO.println "[CAT-009] adapter read success path refused"
   -- S6-A: Production-path VSpace trace uses WithFlush variants (R7-A.3/M-17).
   -- TLB is flushed after map/unmap to maintain tlbConsistent on hardware.
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192)) st1 with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush ⟨1⟩ (fixtureUserVAddr 0x1000) (SeLe4n.PAddr.ofNat 8192)) st1 with
   | .error err => IO.println s!"[CAT-011] vspace map error: {reprStr err}"
   | .ok (_, stV1) =>
-      match SeLe4n.Kernel.Architecture.vspaceLookup ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) stV1 with
+      match SeLe4n.Kernel.Architecture.vspaceLookup ⟨1⟩ (fixtureUserVAddr 0x1000) stV1 with
       | .error err => IO.println s!"[CAT-012] vspace lookup error: {reprStr err}"
       | .ok (paddr, stV2) =>
           IO.println s!"[CAT-013] vspace lookup mapped paddr: {paddr.toNat}"
-          match SeLe4n.Kernel.Architecture.vspaceUnmapPageWithFlush ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) stV2 with
+          match SeLe4n.Kernel.Architecture.vspaceUnmapPageWithFlush ⟨1⟩ (fixtureUserVAddr 0x1000) stV2 with
           | .error err => IO.println s!"[CAT-014] vspace unmap error: {reprStr err}"
           | .ok (_, stV3) =>
-              match SeLe4n.Kernel.Architecture.vspaceLookup ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) stV3 with
+              match SeLe4n.Kernel.Architecture.vspaceLookup ⟨1⟩ (fixtureUserVAddr 0x1000) stV3 with
               | .error err => IO.println s!"[CAT-015] vspace lookup after unmap branch: {reprStr err}"
               | .ok (resolved, _) => IO.println s!"[CAT-016] unexpected vspace lookup after unmap: {reprStr resolved}"
   -- V8-C: Post-mutation invariant check on vspace operations result
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192)) st1 with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush ⟨1⟩ (fixtureUserVAddr 0x1000) (SeLe4n.PAddr.ofNat 8192)) st1 with
   | .ok (_, stVMut) =>
-    match SeLe4n.Kernel.Architecture.vspaceUnmapPageWithFlush ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) stVMut with
+    match SeLe4n.Kernel.Architecture.vspaceUnmapPageWithFlush ⟨1⟩ (fixtureUserVAddr 0x1000) stVMut with
     | .ok (_, stVFinal) => checkInvariants counter "post-vspace-map-unmap-result" stVFinal
     | .error _ => pure ()
   | .error _ => pure ()
   checkInvariants counter "post-vspace-map-lookup-unmap" st1
   -- T7-B: Post-mutation invariant check on vspace-unmap result state
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192)) st1 with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush ⟨1⟩ (fixtureUserVAddr 0x1000) (SeLe4n.PAddr.ofNat 8192)) st1 with
   | .ok (_, stV) =>
-    match SeLe4n.Kernel.Architecture.vspaceUnmapPageWithFlush ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) stV with
+    match SeLe4n.Kernel.Architecture.vspaceUnmapPageWithFlush ⟨1⟩ (fixtureUserVAddr 0x1000) stV with
     | .ok (_, stVUnmapped) => checkInvariants counter "post-vspace-unmap-mutated" stVUnmapped
     | .error _ => pure ()
   | .error _ => pure ()
   -- WS-H11: W^X violation test — write+execute permissions must be rejected
   let wxViolation : SeLe4n.Model.PagePermissions := { write := true, execute := true }
-  match (SeLe4n.Kernel.Architecture.vspaceMapPage ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192) wxViolation) st1 with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPage ⟨1⟩ (fixtureUserVAddr 0x1000) (SeLe4n.PAddr.ofNat 8192) wxViolation) st1 with
   | .error err => IO.println s!"[CAT-017] vspace map W^X violation correctly rejected: {reprStr err}"
   | .ok _ => IO.println "[CAT-018] unexpected vspace map W^X violation accepted"
   -- WS-H11: Explicit read-only permissions test
   let readOnly : SeLe4n.Model.PagePermissions := { read := true }
-  match (SeLe4n.Kernel.Architecture.vspaceMapPage ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192) readOnly) st1 with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPage ⟨1⟩ (fixtureUserVAddr 0x1000) (SeLe4n.PAddr.ofNat 8192) readOnly) st1 with
   | .error err => IO.println s!"[CAT-019] vspace map read-only error: {reprStr err}"
   | .ok (_, stPerm) =>
-      match SeLe4n.Kernel.Architecture.vspaceLookupFull ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) stPerm with
+      match SeLe4n.Kernel.Architecture.vspaceLookupFull ⟨1⟩ (fixtureUserVAddr 0x1000) stPerm with
       | .error err => IO.println s!"[CAT-020] vspace lookupFull error: {reprStr err}"
       | .ok ((paddr, perms), _) =>
           IO.println s!"[CAT-021] vspace lookupFull paddr: {paddr.toNat}, read={perms.read}, write={perms.write}, exec={perms.execute}"
-  -- WS-H11/A-05: Address bounds check — vspaceMapPageChecked rejects paddr ≥ 2^52
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageChecked ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat (2^52))) st1 with
+  -- WS-H11/A-05: Address bounds check — vspaceMapPageChecked rejects paddr ≥ 2^48
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageChecked ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat (2^48))) st1 with
   | .error err => IO.println s!"[CAT-022] vspace mapChecked address out of bounds: {reprStr err}"
   | .ok _ => IO.println "[CAT-023] unexpected vspace mapChecked accepted out-of-bounds address"
   -- WS-H11/A-05: Valid address accepted through checked path.
-  -- PR #845 review (P2): this was `2^52 - 1`, the largest in-bounds PA — which
+  -- PR #845 review (P2): this was `2^52 - 1`, then the largest in-bounds PA — which
   -- is all-ones and therefore never page-aligned.  `vspaceMapPageChecked` now
   -- rejects unaligned physical addresses (the descriptor and both HAL cache
   -- maintenance loops use the aligned base, so accepting one would let the
@@ -203,7 +203,7 @@ private def runCapabilityAndArchitectureTrace (counter : IO.Ref Nat) (st1 : Syst
   -- scenario uses the largest page-aligned in-bounds PA instead.  That
   -- preserves the intent — exercising the upper edge of the PA bound — while
   -- being a physical address a page mapping can actually name.
-  match (SeLe4n.Kernel.Architecture.vspaceMapPageChecked ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat (2^52 - 4096))) st1 with
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageChecked ⟨1⟩ (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat (2^48 - 4096))) st1 with
   | .error err => IO.println s!"[CAT-024] unexpected vspace mapChecked rejected valid address: {reprStr err}"
   | .ok _ => IO.println "[CAT-025] vspace mapChecked valid address accepted"
   -- WS-H11/M-14: TLB full flush produces empty TLB
@@ -1271,7 +1271,7 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
       |>.withObject rdtCn (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
           (SeLe4n.Slot.ofNat 0, ({ target := .object rdtEp, rights := AccessRightSet.ofList [.read, .write] } : Capability))
         ])))
-      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType rdtTid .tcb
       |>.withLifecycleObjectType rdtEp .endpoint
       |>.withLifecycleObjectType rdtCn .cnode
@@ -1305,7 +1305,7 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
       |>.withObject rdtCn (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
           (SeLe4n.Slot.ofNat 0, ({ target := .object rdtEp, rights := AccessRightSet.ofList [.read, .write] } : Capability))
         ])))
-      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType rdtTid .tcb
       |>.withLifecycleObjectType rdtEp .endpoint
       |>.withLifecycleObjectType rdtCn .cnode
@@ -1337,7 +1337,7 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
       |>.withObject rdtCn (.cnode (SeLe4n.Model.CNode.ofSlots 4 ([
           (SeLe4n.Slot.ofNat 0, ({ target := .object rdtEp, rights := AccessRightSet.ofList [.read, .write] } : Capability))
         ])))
-      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType rdtTid .tcb
       |>.withLifecycleObjectType rdtEp .endpoint
       |>.withLifecycleObjectType rdtCn .cnode
@@ -1626,7 +1626,7 @@ private def runCheckedPipelineTrace (counter : IO.Ref Nat) (_st1 : SystemState) 
           (SeLe4n.Slot.ofNat 1, ({ target := .object pipeNtfn, rights := AccessRightSet.ofList [.read, .write] } : Capability)),
           (SeLe4n.Slot.ofNat 2, ({ target := .object pipeCn, rights := AccessRightSet.ofList [.read] } : Capability))
         ]))
-      |>.withObject pipeVs (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject pipeVs (.vspaceRoot { asid := ⟨1⟩ })
       |>.withLifecycleObjectType pipeTid .tcb
       |>.withLifecycleObjectType pipeEp .endpoint
       |>.withLifecycleObjectType pipeNtfn .notification
@@ -1847,7 +1847,7 @@ private def runEndpointLifecycleTrace (counter : IO.Ref Nat) (st1 : SystemState)
         tid := ⟨12⟩, priority := ⟨10⟩, domain := ⟨0⟩,
         spaceCells := SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩, ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
       })
-      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩, mappings := {} })
+      |>.withObject ⟨20⟩ (.vspaceRoot { asid := ⟨1⟩ })
       |>.withRunnable [⟨1⟩, ⟨12⟩]
       |>.withLifecycleObjectType lcEpId .endpoint
       |>.withLifecycleObjectType ⟨10⟩ .cnode
@@ -3005,7 +3005,7 @@ private def buildParameterizedTopology
   let vspaceRoots : List (SeLe4n.ObjId × KernelObject) :=
     (List.range asidCount).map fun i =>
       let oid : SeLe4n.ObjId := ⟨3000 + i⟩
-      (oid, .vspaceRoot { asid := ⟨i + 1⟩, mappings := {} })
+      (oid, .vspaceRoot { asid := ⟨i + 1⟩ })
   -- Add an idle endpoint and an idle notification for IPC invariant coverage.
   let ipcObjects : List (SeLe4n.ObjId × KernelObject) :=
     [ (⟨4000⟩, .endpoint {})

@@ -1443,7 +1443,9 @@ def frozenCspaceDelete (rootId : SeLe4n.ObjId) (slot : SeLe4n.Slot)
 -- ============================================================================
 
 /-- Q7-C4: Frozen VSpace lookup — resolve virtual address in frozen state.
-Uses FrozenVSpaceRoot's FrozenMap for O(1) mapping lookup. -/
+WS-SX words row: read on the leaf entry, as `vspaceLookupFull`
+(`Architecture.leafTranslationAt?`): the leaf table the root's level-3 slot
+names, its entry for the page, decoded. -/
 def frozenVspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     : FrozenKernel (SeLe4n.PAddr × PagePermissions) :=
   fun st =>
@@ -1452,9 +1454,16 @@ def frozenVspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
         match st.getVSpaceRoot? rootId with
         | some vsr =>
             if vsr.asid == asid then
-              match vsr.mappings.get? vaddr with
-              | some entry => .ok (entry, st)
-              | none => .error .translationFault
+              let k := SeLe4n.Kernel.Architecture.leafEntryIndex vaddr
+              let d :=
+                if VSpaceRoot.slotPresentIn 3 (k >>> 9) vsr.tables then
+                  match st.getPageTable? (VSpaceRoot.slotTableIn 3 (k >>> 9) vsr.tables) with
+                  | some t => t.entries.descriptorWord k
+                  | none => 0
+                else 0
+              if vaddr.pageOffset != 0 || d == 0 then .error .translationFault
+              else .ok ((SeLe4n.PAddr.ofNat (d &&& SeLe4n.Kernel.Architecture.outputAddrMask).toNat,
+                SeLe4n.Kernel.Architecture.descriptorPermissions d), st)
             else .error .asidNotBound
         | _ => .error .vspaceRootInvalid
     | none => .error .asidNotBound

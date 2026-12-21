@@ -100,6 +100,19 @@ theorem PagePermissions.table_get (n : Nat) (h : n < PagePermissions.table.size)
     PagePermissions.table[n] = PagePermissions.ofNat n := by
   simp [PagePermissions.table]
 
+/-- The table index of the permissions with these five flags, assembled on a
+byte, so no number is built (`PagePermissions.bitsIndex_eq`). -/
+@[inline] def PagePermissions.bitsIndex (r w x u c : Bool) : Nat :=
+  ((if r then (1 : UInt8) else 0) ||| (if w then 2 else 0) ||| (if x then 4 else 0) |||
+    (if u then 8 else 0) ||| (if c then 16 else 0)).toNat
+
+theorem PagePermissions.bitsIndex_eq (r w x u c : Bool) :
+    PagePermissions.bitsIndex r w x u c = PagePermissions.toNat ⟨r, w, x, u, c⟩ := by
+  cases r <;> cases w <;> cases x <;> cases u <;> cases c <;> rfl
+
+theorem PagePermissions.bitsIndex_lt (r w x u c : Bool) : PagePermissions.bitsIndex r w x u c < 32 := by
+  cases r <;> cases w <;> cases x <;> cases u <;> cases c <;> decide
+
 /-- WS-K-D: Round-trip: encoding then decoding recovers the original. -/
 theorem PagePermissions.ofNat_toNat_roundtrip (p : PagePermissions) :
     PagePermissions.ofNat (PagePermissions.toNat p) = p := by
@@ -140,12 +153,56 @@ it.  A carved root's slots are the levels a mapping passes through, so a frame
 is mapped into a carved address space only where all three levels are present
 (`VSpaceRoot.walkComplete`). -/
 structure PageTableSlot where
-  level : Nat
-  index : Nat
+  /-- The slot's level, as a machine word (`PageTableSlot.level`). -/
+  levelWord : UInt64
+  /-- The slot's index, as a machine word (`PageTableSlot.index`). -/
+  indexWord : UInt64
   table : SeLe4n.ObjId
   deriving Repr, DecidableEq
 
 namespace PageTableSlot
+
+/-- The slot's level. -/
+@[inline] def level (s : PageTableSlot) : Nat := s.levelWord.toNat
+
+/-- The slot's index. -/
+@[inline] def index (s : PageTableSlot) : Nat := s.indexWord.toNat
+
+/-- The slot at `(level, index)` naming `table`, each number held as a machine
+word (taken modulo `2^64`, which no walk's level or index reaches). -/
+@[inline] def ofNat (level index : Nat) (table : SeLe4n.ObjId) : PageTableSlot :=
+  ⟨UInt64.ofNat level, UInt64.ofNat index, table⟩
+
+/-- Words compare as their values do. -/
+theorem toNat_beq (a b : UInt64) : (a.toNat == b.toNat) = (a == b) := by
+  rw [Bool.eq_iff_iff, beq_iff_eq, beq_iff_eq, UInt64.toNat_inj]
+
+@[simp] theorem level_ofNat {level : Nat} (index : Nat) (table : SeLe4n.ObjId)
+    (h : level < 2 ^ 64) : (ofNat level index table).level = level :=
+  UInt64.toNat_ofNat_of_lt' h
+
+@[simp] theorem index_ofNat (level : Nat) {index : Nat} (table : SeLe4n.ObjId)
+    (h : index < 2 ^ 64) : (ofNat level index table).index = index :=
+  UInt64.toNat_ofNat_of_lt' h
+
+@[simp] theorem table_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
+    (ofNat level index table).table = table := rfl
+
+@[simp] theorem levelWord_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
+    (ofNat level index table).levelWord = UInt64.ofNat level := rfl
+
+@[simp] theorem indexWord_ofNat (level index : Nat) (table : SeLe4n.ObjId) :
+    (ofNat level index table).indexWord = UInt64.ofNat index := rfl
+
+/-- Two slots are equal when their level, index and table are. -/
+theorem ext_iff' {a b : PageTableSlot} :
+    a = b ↔ a.level = b.level ∧ a.index = b.index ∧ a.table = b.table := by
+  constructor
+  · rintro rfl; exact ⟨rfl, rfl, rfl⟩
+  · rintro ⟨h1, h2, h3⟩
+    cases a; cases b
+    simp only [level, index, UInt64.toNat_inj] at h1 h2
+    subst h1 h2 h3; rfl
 
 /-- **The virtual-address shift that selects a level-ℓ table**: 39, 30 and 21 for
 levels 1, 2 and 3 — the bits above that level's 9-bit index field in a 48-bit,
@@ -153,27 +210,34 @@ levels 1, 2 and 3 — the bits above that level's 9-bit index field in a 48-bit,
 def shift (level : Nat) : Nat := 48 - 9 * level
 
 /-- The index of the level-ℓ table a virtual address passes through. -/
-def indexOf (level : Nat) (vaddr : SeLe4n.VAddr) : Nat := vaddr.toNat >>> shift level
+noncomputable def indexOf (level : Nat) (vaddr : SeLe4n.VAddr) : Nat := vaddr.toNat >>> shift level
+
+/-- The index read on the address's word: one shift of the word, then the
+index. -/
+def indexOfImpl (level : Nat) (vaddr : SeLe4n.VAddr) : Nat :=
+  (vaddr.word >>> (shift level).toUInt64).toNat
+
+@[csimp] theorem indexOf_eq_impl : @indexOf = @indexOfImpl := by
+  funext level vaddr
+  have hs : shift level < 64 := by unfold shift; omega
+  simp only [indexOf, indexOfImpl, UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val,
+    Nat.toUInt64_eq]
+  rw [UInt64.toNat_ofNat_of_lt' (by omega : shift level < 2 ^ 64), Nat.mod_eq_of_lt hs]
+
+/-- The index of the level-ℓ table a virtual address passes through, as a
+machine word: the address's word shifted. -/
+@[inline] def indexOfW (level : Nat) (vaddr : SeLe4n.VAddr) : UInt64 :=
+  vaddr.word >>> (shift level).toUInt64
+
+theorem toNat_indexOfW (level : Nat) (vaddr : SeLe4n.VAddr) :
+    (indexOfW level vaddr).toNat = indexOf level vaddr := by
+  rw [indexOf_eq_impl]; rfl
+
+/-- A walk's index fits a machine word. -/
+theorem indexOf_lt (level : Nat) (vaddr : SeLe4n.VAddr) : indexOf level vaddr < 2 ^ 64 := by
+  rw [← toNat_indexOfW]; exact UInt64.toNat_lt _
 
 end PageTableSlot
-
-/-- WS-ZA ZA5.4, ZA6.35: the cells a root keeps for its mappings to be written
-over — each a `some`, its entry and the entry's value pair, as a hardware page
-table's entries are its own memory.  A root is given one for every slot of its
-mapping table when it enters the store (`KernelObject.unshare`), so a map
-writes its translation over one of them; an unmap hands its cells back.  An
-array, so a cell is taken and handed back in place.  A `Squash`, so logically
-one value: no theorem reads it, and a root with any spares is the root with
-any other (`VSpaceRoot.with_mappingSpare`). -/
-abbrev MappingSpare :=
-  Squash (Array (Option
-    (SeLe4n.Kernel.RobinHood.RHEntry SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions))))
-
-/-- WS-ZA ZA5.4, ZA6.35: the cells a root keeps for its mappings' epochs (each a
-`some` and its entry), given and handed back as `MappingSpare`'s are.
-Logically one value (`VSpaceRoot.with_epochSpare`). -/
-abbrev EpochSpare :=
-  Squash (Array (Option (SeLe4n.Kernel.RobinHood.RHEntry SeLe4n.VAddr Nat)))
 
 /-- WS-ZA ZA5.4: the cell a page table's slot takes in the address space that
 holds it — the list cell of `VSpaceRoot.tables` and its slot record — kept by
@@ -185,27 +249,33 @@ abbrev TableSlotCell := Squash (List PageTableSlot)
 
 instance : DecidableEq TableSlotCell := fun a b => isTrue (Subsingleton.elim a b)
 
-/-- WS-G6/F-P05: Minimal VSpace root object: ASID identity plus flat virtual→physical mappings.
+/-- An address space's root: its ASID, its top-level table page and the
+intermediate tables it holds.
 
-This intentionally models only one-level deterministic lookup semantics for WS-B1.
-Hierarchical page-table levels are deferred behind this stable executable surface.
-
-`mappings` is backed by `RHTable VAddr (PAddr × PagePermissions)` for O(1)
-amortized lookup, insert, and erase. RHTable key uniqueness is structural
-(noDupKeys invariant), making `noVirtualOverlap` trivially true.
-
-WS-H11/H-02: Enriched with per-page permissions (read/write/execute/user/cacheable). -/
+WS-SX words row: the translations live only in the leaf tables' entries, as
+seL4's PTEs are the only record of a mapping (`Architecture.leafDescriptorAt`).
+The flat address-to-page view (`mappings`) is proof-only: the invariants relate
+it to the leaf entries (`VSpaceRoot.leavesAgree`), and the kernel never reads it. -/
 structure VSpaceRoot where
   asid : SeLe4n.ASID
-  mappings : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)
+  /-- **The translation each address holds**, proof-only (WS-SX words row): the
+      page and permissions the leaf entry at the address encodes
+      (`Architecture.leafDescriptorAt`).  Read through `VSpaceRoot.mappings`. -/
+  mappingsGhost : SeLe4n.Erased
+      (SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)) :=
+    SeLe4n.Erased.mk {}
   /-- **WS-BP BP7.1 slice 4b (`v0.36.10`): the physical page holding this
       address space's top-level translation table** — what a PE is told to walk
       (`TTBR0_EL1`, which BP7.2 installs).  `some` exactly for a root carved from
       an untyped (`untypedRetypeObject` at `CarveRequest.vspaceRoot`), whose
       page it is; `none` for a root the boot configured, which owns no page of
       its own and so cannot be installed until the boot places one.  seL4's
-      VSpace object *is* this page. -/
-  tableBase : Option SeLe4n.PAddr := none
+      VSpace object *is* this page.  Held as the page's word with a flag
+      (`tableBased`), so a carve boxes no word into an `Option`; read through
+      the `tableBase` view. -/
+  tableBaseWord : UInt64 := 0
+  /-- Whether the root owns its table page (`tableBaseWord` holds it). -/
+  tableBased : Bool := false
   /-- **WS-BP BP7.1 (`v0.36.12`): the intermediate tables this address space
       holds**, one slot per (level, index) — installed by `.pageTableMap`,
       removed by `.pageTableUnmap`.  Always empty for a root the boot
@@ -218,14 +288,12 @@ structure VSpaceRoot where
       address: `mappedPageLive` asks the two to agree.  An entry lives exactly
       as long as its translation: `.vspaceMap` writes both, and every unmap
       (`unmapPage`) erases both, so the table never holds more entries than
-      the root has mappings. -/
-  mappingEpochs : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr Nat := {}
-  /-- WS-ZA ZA5.4, ZA6.35: the cells the root's maps write their translations
-      over (`MappingSpare`). -/
-  mappingSpare : MappingSpare := Squash.mk #[]
-  /-- WS-ZA ZA5.4, ZA6.35: the cells the root's maps write their epochs over
-      (`EpochSpare`). -/
-  epochSpare : EpochSpare := Squash.mk #[]
+      the root has mappings.  Proof-only (WS-SX words row): the kernel reads a
+      mapping's epoch in its leaf entry's second word
+      (`Architecture.leafEpochAt`), and this view is what the invariants
+      relate it to (`VSpaceRoot.leavesAgree`). -/
+  mappingEpochsGhost : SeLe4n.Erased (SeLe4n.GhostMap SeLe4n.VAddr UInt64) :=
+    SeLe4n.Erased.mk {}
   /-- WS-SX SX53.3 part 3.1 (D101): **the address space's top-level entries**,
       the 512 the walk reads first (`TableEntries`), built with the root. -/
   topEntries : TableEntries := TableEntries.fresh ()
@@ -235,19 +303,80 @@ structure VSpaceRoot where
 
 namespace VSpaceRoot
 
-/-- WS-ZA ZA5.4: the spare cell is no part of what a root is. -/
-@[simp] theorem with_mappingSpare (r : VSpaceRoot) (v : MappingSpare) :
-    { r with mappingSpare := v } = r := by
-  cases r
-  simp only [VSpaceRoot.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
+/-- **The page holding the root's top-level table**, if it owns one
+(`tableBaseWord`, `tableBased`). -/
+@[inline] def tableBase (r : VSpaceRoot) : Option SeLe4n.PAddr :=
+  if r.tableBased then some (SeLe4n.PAddr.ofWord r.tableBaseWord) else none
 
-/-- WS-ZA ZA5.4: the spare epoch cell is no part of what a root is. -/
-@[simp] theorem with_epochSpare (r : VSpaceRoot) (v : EpochSpare) :
-    { r with epochSpare := v } = r := by
-  cases r
-  simp only [VSpaceRoot.mk.injEq, and_true, true_and]
-  exact Subsingleton.elim _ _
+/-- **The translation each address holds**, proof-only
+(`VSpaceRoot.mappingsGhost`). -/
+@[reducible] noncomputable def mappings (r : VSpaceRoot) :
+    SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) :=
+  r.mappingsGhost.out
+
+/-- The root with its translation view rewritten by `f`; computes nothing. -/
+@[inline] def withMappings (r : VSpaceRoot)
+    (f : SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions) →
+      SeLe4n.GhostMap SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions)) : VSpaceRoot :=
+  { r with mappingsGhost := r.mappingsGhost.map f }
+
+@[simp] theorem mappings_withMappings (r : VSpaceRoot) (f) :
+    (r.withMappings f).mappings = f r.mappings := by
+  simp [withMappings, mappings]
+
+@[simp] theorem asid_withMappings (r : VSpaceRoot) (f) : (r.withMappings f).asid = r.asid := rfl
+@[simp] theorem tables_withMappings (r : VSpaceRoot) (f) :
+    (r.withMappings f).tables = r.tables := rfl
+@[simp] theorem tableBase_withMappings (r : VSpaceRoot) (f) :
+    (r.withMappings f).tableBase = r.tableBase := rfl
+@[simp] theorem topEntries_withMappings (r : VSpaceRoot) (f) :
+    (r.withMappings f).topEntries = r.topEntries := rfl
+
+/-- The translation view of a root built with its fields. -/
+@[simp] theorem mappings_mk (a m b b' t g e c) :
+    (VSpaceRoot.mk a m b b' t g e c).mappings = m.out := rfl
+
+/-- **A root built with the default translation view holds no translation**. -/
+theorem mappings_vacant_of_ghost {r : VSpaceRoot}
+    (h : r.mappingsGhost = SeLe4n.Erased.mk {}) : r.mappings.vacant := fun v => by
+  simp [mappings, h]
+
+/-- **The mapping epoch of each address**, proof-only
+(`VSpaceRoot.mappingEpochsGhost`). -/
+@[reducible] noncomputable def mappingEpochs (r : VSpaceRoot) : SeLe4n.GhostMap SeLe4n.VAddr UInt64 :=
+  r.mappingEpochsGhost.out
+
+/-- The root with its epoch view rewritten by `f`; computes nothing. -/
+@[inline] def withEpochs (r : VSpaceRoot)
+    (f : SeLe4n.GhostMap SeLe4n.VAddr UInt64 → SeLe4n.GhostMap SeLe4n.VAddr UInt64) : VSpaceRoot :=
+  { r with mappingEpochsGhost := r.mappingEpochsGhost.map f }
+
+@[simp] theorem mappingEpochs_withEpochs (r : VSpaceRoot) (f) :
+    (r.withEpochs f).mappingEpochs = f r.mappingEpochs := by
+  simp [withEpochs, mappingEpochs]
+
+@[simp] theorem asid_withEpochs (r : VSpaceRoot) (f) : (r.withEpochs f).asid = r.asid := rfl
+@[simp] theorem mappings_withEpochs (r : VSpaceRoot) (f) :
+    (r.withEpochs f).mappings = r.mappings := rfl
+@[simp] theorem mappingEpochs_withMappings (r : VSpaceRoot) (f) :
+    (r.withMappings f).mappingEpochs = r.mappingEpochs := rfl
+@[simp] theorem tables_withEpochs (r : VSpaceRoot) (f) : (r.withEpochs f).tables = r.tables := rfl
+@[simp] theorem tableBase_withEpochs (r : VSpaceRoot) (f) :
+    (r.withEpochs f).tableBase = r.tableBase := rfl
+@[simp] theorem topEntries_withEpochs (r : VSpaceRoot) (f) :
+    (r.withEpochs f).topEntries = r.topEntries := rfl
+
+/-- The epoch view of a root built with its fields. -/
+@[simp] theorem mappingEpochs_mk (a m b b' t g e c) :
+    (VSpaceRoot.mk a m b b' t g e c).mappingEpochs = g.out := rfl
+
+/-- **A root built with the default epoch view holds no epoch**: what a
+configured root's entry proves (`BootVSpaceRootEntry.hEpochs`), by `rfl` on its
+field. -/
+theorem mappingEpochs_vacant_of_ghost {r : VSpaceRoot}
+    (h : r.mappingEpochsGhost = SeLe4n.Erased.mk {}) : r.mappingEpochs.vacant := fun v => by
+  simp [mappingEpochs, h]
+
 
 /-- WS-ZA ZA5.4: the slot cell in transit is no part of what a root is. -/
 @[simp] theorem with_tableSlotSpare (r : VSpaceRoot) (v : TableSlotCell) :
@@ -331,33 +460,81 @@ theorem find?_bind_eq_slotTableIn {β : Type} (level index : Nat) (ts : List Pag
 /-- WS-ZA ZA5.4: **does the walk hold `table` at `(level, index)`**, read as a
 first-order loop — `tables.contains` of that slot without building it
 (`slotHeldIn_eq`). -/
-def slotHeldIn (level index : Nat) (table : SeLe4n.ObjId) : List PageTableSlot → Bool
+noncomputable def slotHeldIn (level index : Nat) (table : SeLe4n.ObjId) : List PageTableSlot → Bool
   | [] => false
   | s :: rest =>
     (s.level == level && s.index == index && s.table == table) || slotHeldIn level index table rest
 
-theorem slotHeldIn_eq (level index : Nat) (table : SeLe4n.ObjId) (ts : List PageTableSlot) :
-    slotHeldIn level index table ts = ts.contains { level := level, index := index, table := table } := by
+theorem slotHeldIn_eq (q : PageTableSlot) (ts : List PageTableSlot) :
+    slotHeldIn q.level q.index q.table ts = ts.contains q := by
   induction ts with
   | nil => rfl
   | cons s rest ih =>
     simp only [slotHeldIn, List.contains_cons, ih]
     congr 1
-    obtain ⟨l, i, t⟩ := s
     rw [Bool.eq_iff_iff]
-    simp only [Bool.and_eq_true, beq_iff_eq, PageTableSlot.mk.injEq]
+    simp only [Bool.and_eq_true, beq_iff_eq, PageTableSlot.ext_iff' (a := q)]
     constructor
     · rintro ⟨⟨h1, h2⟩, h3⟩; exact ⟨h1.symm, h2.symm, h3.symm⟩
     · rintro ⟨h1, h2, h3⟩; exact ⟨⟨h1.symm, h2.symm⟩, h3.symm⟩
 
+/-! ### The slot loops on machine words
+
+A slot holds its level and index as machine words, so the kernel matches them
+as words: the walk's index is a shift of the address's word
+(`PageTableSlot.indexOfW`), and no index is a `Nat`.  Each loop is its `Nat`
+loop at the words' values. -/
+
+/-- `slotPresentIn` with the level and index as machine words. -/
+def slotPresentInW (level index : UInt64) : List PageTableSlot → Bool
+  | [] => false
+  | s :: rest => (s.levelWord == level && s.indexWord == index) || slotPresentInW level index rest
+
+theorem slotPresentInW_eq (level index : UInt64) (ts : List PageTableSlot) :
+    slotPresentInW level index ts = slotPresentIn level.toNat index.toNat ts := by
+  induction ts with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [slotPresentInW, slotPresentIn, ih, PageTableSlot.level, PageTableSlot.index,
+      PageTableSlot.toNat_beq]
+
+/-- `slotTableIn` with the level and index as machine words. -/
+def slotTableInW (level index : UInt64) : List PageTableSlot → SeLe4n.ObjId
+  | [] => ⟨0⟩
+  | s :: rest => if s.levelWord == level && s.indexWord == index then s.table
+      else slotTableInW level index rest
+
+theorem slotTableInW_eq (level index : UInt64) (ts : List PageTableSlot) :
+    slotTableInW level index ts = slotTableIn level.toNat index.toNat ts := by
+  induction ts with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [slotTableInW, slotTableIn, ih, PageTableSlot.level, PageTableSlot.index,
+      PageTableSlot.toNat_beq]
+
+/-- `slotHeldIn` with the level and index as machine words. -/
+def slotHeldInW (level index : UInt64) (table : SeLe4n.ObjId) : List PageTableSlot → Bool
+  | [] => false
+  | s :: rest =>
+    (s.levelWord == level && s.indexWord == index && s.table == table) ||
+      slotHeldInW level index table rest
+
+theorem slotHeldInW_eq (level index : UInt64) (table : SeLe4n.ObjId) (ts : List PageTableSlot) :
+    slotHeldInW level index table ts = slotHeldIn level.toNat index.toNat table ts := by
+  induction ts with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [slotHeldInW, slotHeldIn, ih, PageTableSlot.level, PageTableSlot.index,
+      PageTableSlot.toNat_beq]
+
 /-- WS-ZA ZA5.4: `walkComplete` unrolled over the three levels, each a
 first-order loop (`walkComplete_eq_unrolled`). -/
-def walkCompleteUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
+noncomputable def walkCompleteUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
   slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables &&
   slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables &&
   slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables
 
-@[csimp] theorem walkComplete_eq_unrolled : @walkComplete = @walkCompleteUnrolled := by
+theorem walkComplete_eq_unrolled : @walkComplete = @walkCompleteUnrolled := by
   funext root vaddr
   simp [walkComplete, walkCompleteUnrolled, translationLevels, slotAt?, slotPresentIn_eq,
     Bool.and_assoc]
@@ -365,28 +542,65 @@ def walkCompleteUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
 /-- WS-ZA ZA5.4: `translationReady` over the unrolled walk, so the map check
 compiled before `walkComplete_eq_unrolled` does not keep the closure form
 (`translationReady_eq_unrolled`). -/
-def translationReadyUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
+noncomputable def translationReadyUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
   root.tableBase.isSome && walkCompleteUnrolled root vaddr
 
-@[csimp] theorem translationReady_eq_unrolled : @translationReady = @translationReadyUnrolled := by
+theorem translationReady_eq_unrolled : @translationReady = @translationReadyUnrolled := by
   funext root vaddr
   rw [translationReady, translationReadyUnrolled, walkComplete_eq_unrolled]
 
 /-- WS-ZA ZA5.4: `missingLevel?` unrolled over the three levels; each `some` is a
 constant (`missingLevel?_eq_unrolled`). -/
-def missingLevelUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
+noncomputable def missingLevelUnrolled (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
   if !slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables then some 1
   else if !slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables then some 2
   else if !slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables then some 3
   else none
 
-@[csimp] theorem missingLevel?_eq_unrolled : @missingLevel? = @missingLevelUnrolled := by
+theorem missingLevel?_eq_unrolled : @missingLevel? = @missingLevelUnrolled := by
   funext root vaddr
   simp only [missingLevel?, missingLevelUnrolled, translationLevels, slotAt?, slotPresentIn_eq]
   cases h1 : (root.tables.find? fun s => s.level == 1 && s.index == PageTableSlot.indexOf 1 vaddr) <;>
     cases h2 : (root.tables.find? fun s => s.level == 2 && s.index == PageTableSlot.indexOf 2 vaddr) <;>
     cases h3 : (root.tables.find? fun s => s.level == 3 && s.index == PageTableSlot.indexOf 3 vaddr) <;>
     simp [List.find?, h1, h2, h3]
+
+/-- The unrolled walk on machine words: each level's index a shift of the
+address's word, each slot matched as words (`walkComplete_eq_words`). -/
+def walkCompleteW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
+  slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables &&
+  slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables &&
+  slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables
+
+theorem walkCompleteW_eq (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    walkCompleteW root vaddr = walkCompleteUnrolled root vaddr := by
+  simp only [walkCompleteW, walkCompleteUnrolled, slotPresentInW_eq, PageTableSlot.toNat_indexOfW]
+  rfl
+
+@[csimp] theorem walkComplete_eq_words : @walkComplete = @walkCompleteW := by
+  funext root vaddr; rw [walkCompleteW_eq, walkComplete_eq_unrolled]
+
+/-- `translationReady` on the walk's words (`translationReady_eq_words`). -/
+def translationReadyW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Bool :=
+  root.tableBase.isSome && walkCompleteW root vaddr
+
+@[csimp] theorem translationReady_eq_words : @translationReady = @translationReadyW := by
+  funext root vaddr
+  rw [translationReady, translationReadyW, walkComplete_eq_words]
+
+/-- `missingLevel?` on the walk's words; each `some` is a constant
+(`missingLevel?_eq_words`). -/
+def missingLevelW (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option Nat :=
+  if !slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables then some 1
+  else if !slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables then some 2
+  else if !slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables then some 3
+  else none
+
+@[csimp] theorem missingLevel?_eq_words : @missingLevel? = @missingLevelW := by
+  funext root vaddr
+  rw [missingLevel?_eq_unrolled]
+  simp only [missingLevelW, missingLevelUnrolled, slotPresentInW_eq, PageTableSlot.toNat_indexOfW]
+  rfl
 
 /-- WS-SX SX53.3 part 3.6: **the bits the walk to `vaddr` leaves undecoded**,
 seL4's `lookupPTSlot`'s `ptBitsLeft` on AArch64 (4 KiB granule, four levels):
@@ -434,55 +648,31 @@ theorem walkBitsLeft_of_not_translationReady (root : VSpaceRoot) (vaddr : SeLe4n
     cases h3 : slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables <;>
     simp [hb, h1, h2, h3] at h ⊢
 
-/-- WS-G6/F-P05: O(1) amortized page lookup via `HashMap[vaddr]?`.
-WS-H11: Returns `(PAddr × PagePermissions)` pair. -/
+/-- The translation an address holds, read on the proof-only view (WS-SX words
+row: the kernel reads the leaf entry, `Architecture.leafDescriptorAt`). -/
 noncomputable def lookup (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option (SeLe4n.PAddr × PagePermissions) :=
   root.mappings[vaddr]?
 
-/-- WS-ZA ZA5.2: `lookup` as compiled: through the table's own entry
-(`RHTable.getEntry?`), so the inlined read's `some` meets its caller's `match`
-and is never built (`SystemState.objectEntry?`'s pattern). -/
-@[inline] def lookupByEntry (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    Option (SeLe4n.PAddr × PagePermissions) :=
-  match root.mappings.getEntry? vaddr with
-  | some e => some e.value
-  | none => none
-
-@[csimp] theorem lookup_eq_byEntry : @lookup = @lookupByEntry := by
-  funext root vaddr
-  unfold lookup lookupByEntry
-  show root.mappings.get? vaddr = _
-  rw [SeLe4n.Kernel.RobinHood.RHTable.get?_eq_getEntry?_map]
-  cases root.mappings.getEntry? vaddr <;> rfl
-
-/-- WS-H11: O(1) amortized physical-address-only lookup for backward compatibility. -/
-def lookupAddr (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option SeLe4n.PAddr :=
+/-- The physical address an address translates to, on the proof-only view. -/
+noncomputable def lookupAddr (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option SeLe4n.PAddr :=
   (root.lookup vaddr).map Prod.fst
 
-/-- WS-G6/F-P05: O(1) amortized page mapping via `HashMap.insert`.
-Returns `none` if a mapping for `vaddr` already exists (conflict).
-WS-H11: Accepts permissions alongside the physical address.
-AK3-B (A-H01): Additionally rejects W+X permission combinations as a
-defense-in-depth layer — if upstream callers forget to check W^X before
-calling `mapPage`, this layer still prevents installation of a writable +
-executable page into the VSpace root. -/
+/-- **The root after a page is mapped**: the translation recorded in the
+proof-only view, which forgets any epoch the address held (the leaf entry's
+second word is written `0` until the tag gives it one).  `none` for a W+X
+permission set (AK3-B defense in depth) or an unaligned address (WS-BP BP7.2):
+both addresses page-aligned, the key a hardware walk reaches.  Whether the
+address is already mapped is the caller's question, asked of the leaf entry
+(`vspaceMapPage`), as seL4 asks `pte_ptr_get_present`.  Computes nothing past
+its two checks. -/
 def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Option VSpaceRoot :=
   if !perms.wxCompliant then none
-  -- WS-BP BP7.2: both addresses are page-aligned.  The mapping table is keyed by
-  -- the page base (`VAddr.pageBase`), and a hardware walk indexes by the page
-  -- the address falls in — so two unaligned keys inside one page would be two
-  -- mappings here and one translation on the machine.
   else if paddr.toNat % SeLe4n.pageBytes != 0 || vaddr.toNat % SeLe4n.pageBytes != 0 then none
-  else match root.mappings[vaddr]? with
-  | some _ => none
-  | none => some { root with mappings := root.mappings.insert vaddr (paddr, perms) }
+  else some ((root.withMappings (·.insert vaddr (paddr, perms))).withEpochs (·.erase vaddr))
 
 /-- **PR #845 review (P2)**: every physical address installed by `mapPage` is
-page-aligned.  The structural counterpart to `VSpaceRoot_mapPage_wxCompliant` — stated
-about the *stored* mapping, so it is the property downstream consumers (the
-SM7.D cache-maintenance operands, which the HAL rounds down to the containing
-page) actually need. -/
+page-aligned. -/
 theorem mapPage_pageAligned {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
     {paddr : SeLe4n.PAddr} {perms : PagePermissions}
     (hMap : root.mapPage vaddr paddr perms = some root') :
@@ -512,47 +702,40 @@ theorem mapPage_vaddrAligned {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
       simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hAligned
       exact hAligned.2
 
-/-- WS-G6/F-P05: O(1) amortized page unmapping via `HashMap.erase`.
-Returns `none` if no mapping exists for `vaddr`. -/
-def unmapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option VSpaceRoot :=
-  match root.mappings[vaddr]? with
-  | none => none
-  | some _ => some { root with mappings := root.mappings.erase vaddr,
-                               mappingEpochs := root.mappingEpochs.erase vaddr }
+/-- **A successful `mapPage` is the recorded translation**: what it builds. -/
+theorem mapPage_eq_some {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
+    {paddr : SeLe4n.PAddr} {perms : PagePermissions}
+    (hMap : root.mapPage vaddr paddr perms = some root') :
+    root' = (root.withMappings (·.insert vaddr (paddr, perms))).withEpochs (·.erase vaddr) := by
+  unfold mapPage at hMap
+  split at hMap
+  · simp at hMap
+  · split at hMap
+    · simp at hMap
+    · exact (Option.some.inj hMap).symm
 
-/-- WS-G6: No-virtual-overlap property. With HashMap-backed mappings, this is
-trivially true by key uniqueness: each VAddr maps to at most one entry.
-Uses `lookup` (which delegates to `HashMap[vaddr]?`) for type resolution. -/
+/-- **The root after a page is unmapped**: the translation and its epoch
+erased from the proof-only views.  Whether the address was mapped is the
+caller's question, asked of the leaf entry (`vspaceUnmapPage`); computes
+nothing. -/
+@[inline] def unmapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : VSpaceRoot :=
+  (root.withMappings (·.erase vaddr)).withEpochs (·.erase vaddr)
+
+/-- WS-G6: No-virtual-overlap property: one translation per address. -/
 def noVirtualOverlap (root : VSpaceRoot) : Prop :=
   ∀ v e₁ e₂,
     root.lookup v = some e₁ →
     root.lookup v = some e₂ →
     e₁ = e₂
 
-/-- WS-G6: With HashMap-backed mappings, `noVirtualOverlap` is trivially true
-for *every* `VSpaceRoot` — key uniqueness in the HashMap guarantees that a
-single `lookup` can return at most one value, so `e₁ = e₂` follows by
-injection. This subsumes `noVirtualOverlap_empty`, `mapPage_noVirtualOverlap`,
-and `unmapPage_noVirtualOverlap`, which are retained for API compatibility. -/
+/-- WS-G6: `noVirtualOverlap` holds of every root: `lookup` is a function. -/
 theorem noVirtualOverlap_trivial (root : VSpaceRoot) : noVirtualOverlap root := by
   intro v e₁ e₂ h₁ h₂; rw [h₁] at h₂; exact Option.some.inj h₂
 
 /-- AK7-J (F-M10 / MEDIUM): Physical-frame uniqueness — within a single
 VSpace root, two distinct virtual addresses never map to the same
-physical address.
-
-Rationale: `noVirtualOverlap_trivial` collapses trivially on functional
-maps (key uniqueness on the left), so it does not assert any structural
-property on the *physical* side of the mapping. `noPhysicalFrameCollision`
-closes the gap by asserting that the mappings table is injective on the
-physical-address projection — two distinct VAs that both resolve with
-`some (p, _)` share no PA.
-
-In `seLe4n` this predicate is not enforced structurally by the
-`RHTable` key set (the hash keys are VAddrs, not PAddrs). Kernel
-operations that wish to establish the invariant must verify it at the
-boundary — e.g., `vspaceMapPage` callers can check the PA is fresh
-before insertion. -/
+physical address.  Not structural: an operation that wants it checks the
+physical address is fresh before mapping. -/
 def noPhysicalFrameCollision (root : VSpaceRoot) : Prop :=
   ∀ v₁ v₂ p perms₁ perms₂,
     root.lookup v₁ = some (p, perms₁) →
@@ -562,73 +745,29 @@ def noPhysicalFrameCollision (root : VSpaceRoot) : Prop :=
 /-- AK7-J (F-M10): An empty VSpace trivially satisfies
 `noPhysicalFrameCollision` — no lookup ever returns `some`. -/
 theorem noPhysicalFrameCollision_empty (asid : SeLe4n.ASID) :
-    noPhysicalFrameCollision { asid := asid, mappings := {} } := by
+    noPhysicalFrameCollision { asid := asid } := by
   intro v₁ _ _ _ _ h₁ _
-  have : ({} : SeLe4n.Kernel.RobinHood.RHTable SeLe4n.VAddr (SeLe4n.PAddr × PagePermissions))[v₁]?
-      = none :=
-    SeLe4n.Kernel.RobinHood.RHTable.getElem?_empty _ _ v₁
-  simp [VSpaceRoot.lookup, this] at h₁
+  simp [VSpaceRoot.lookup, VSpaceRoot.mappings] at h₁
 
-/-- WS-G6: Empty mappings trivially satisfy no-virtual-overlap.
-Follows directly from `noVirtualOverlap_trivial` but retained for API compatibility. -/
+/-- WS-G6: Empty mappings trivially satisfy no-virtual-overlap. -/
 theorem noVirtualOverlap_empty (asid : SeLe4n.ASID) :
-    noVirtualOverlap { asid := asid, mappings := {} } :=
+    noVirtualOverlap { asid := asid } :=
   noVirtualOverlap_trivial _
 
-/-- WS-G6: After unmapping vaddr, lookup returns none. Maps to `RHTable.getElem?_erase_self`.
-Requires `invExt` for RHTable erase correctness. -/
-theorem lookup_unmapPage_eq_none
-    (root root' : VSpaceRoot)
-    (vaddr : SeLe4n.VAddr)
-    (hExt : root.mappings.invExt)
-    (hUnmap : root.unmapPage vaddr = some root') :
-    root'.lookup vaddr = none := by
-  unfold unmapPage at hUnmap
-  cases hLookup : root.mappings[vaddr]? with
-  | none => simp [hLookup] at hUnmap
-  | some p =>
-      simp [hLookup] at hUnmap
-      cases hUnmap
-      simp only [lookup]
-      exact SeLe4n.Kernel.RobinHood.RHTable.get_after_erase_eq root.mappings vaddr hExt
+/-- WS-G6: After unmapping vaddr, lookup returns none. -/
+@[simp] theorem lookup_unmapPage_eq_none (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    (root.unmapPage vaddr).lookup vaddr = none := by
+  simp [unmapPage, lookup]
 
-/-- WS-G6/WS-H11: After mapping vaddr→paddr with perms, lookup returns the entry.
-Maps to `RHTable.getElem?_insert_self`. Requires `invExt` for RHTable correctness. -/
+/-- WS-G6/WS-H11: After mapping vaddr→paddr with perms, lookup returns the entry. -/
 theorem lookup_mapPage_eq
     (root root' : VSpaceRoot)
     (vaddr : SeLe4n.VAddr)
     (paddr : SeLe4n.PAddr)
     (perms : PagePermissions)
-    (hExt : root.mappings.invExt)
     (hMap : root.mapPage vaddr paddr perms = some root') :
     root'.lookup vaddr = some (paddr, perms) := by
-  unfold mapPage at hMap
-  split at hMap
-  · -- AK3-B: !perms.wxCompliant case — none, contradiction
-    simp at hMap
-  · split at hMap
-    · -- PR #845 review (P2): unaligned paddr case — none, contradiction
-      simp at hMap
-    · cases hLookup : root.mappings[vaddr]? with
-      | some p => simp [hLookup] at hMap
-      | none =>
-          simp [hLookup] at hMap
-          cases hMap
-          simp only [lookup]
-          exact SeLe4n.Kernel.RobinHood.RHTable.get_after_insert_eq
-            root.mappings vaddr (paddr, perms) hExt
-
-/-- WS-H11: After mapping vaddr→paddr with default perms, lookupAddr returns paddr.
-Requires `invExt` for RHTable correctness. -/
-theorem lookupAddr_mapPage_eq
-    (root root' : VSpaceRoot)
-    (vaddr : SeLe4n.VAddr)
-    (paddr : SeLe4n.PAddr)
-    (perms : PagePermissions)
-    (hExt : root.mappings.invExt)
-    (hMap : root.mapPage vaddr paddr perms = some root') :
-    root'.lookupAddr vaddr = some paddr := by
-  simp [lookupAddr, lookup_mapPage_eq root root' vaddr paddr perms hExt hMap]
+  rw [mapPage_eq_some hMap]; simp [lookup]
 
 /-- F-08 helper: `mapPage` preserves the VSpace root ASID. -/
 theorem mapPage_asid_eq
@@ -638,153 +777,81 @@ theorem mapPage_asid_eq
     (perms : PagePermissions := PagePermissions.readOnly)
     (hMap : root.mapPage vaddr paddr perms = some root') :
     root'.asid = root.asid := by
-  unfold mapPage at hMap
-  split at hMap
-  · simp at hMap
-  · split at hMap
-    · simp at hMap
-    · cases hLookup : root.mappings[vaddr]? with
-      | some _ => simp [hLookup] at hMap
-      | none =>
-          simp [hLookup] at hMap; cases hMap; rfl
+  rw [mapPage_eq_some hMap]; rfl
 
 /-- F-08 helper: `unmapPage` preserves the VSpace root ASID. -/
-theorem unmapPage_asid_eq
-    (root root' : VSpaceRoot)
-    (vaddr : SeLe4n.VAddr)
-    (hUnmap : root.unmapPage vaddr = some root') :
-    root'.asid = root.asid := by
-  unfold unmapPage at hUnmap
-  cases hLookup : root.mappings[vaddr]? with
-  | none => simp [hLookup] at hUnmap
-  | some _ =>
-      simp [hLookup] at hUnmap; cases hUnmap; rfl
+@[simp] theorem unmapPage_asid (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    (root.unmapPage vaddr).asid = root.asid := rfl
 
 /-- WS-SX SX53.3 part 3.5.2: `mapPage` keeps the root's tables. -/
 theorem mapPage_tables_eq
     (root root' : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions) (hMap : root.mapPage vaddr paddr perms = some root') :
     root'.tables = root.tables := by
-  unfold mapPage at hMap
-  split at hMap
-  · simp at hMap
-  · split at hMap
-    · simp at hMap
-    · cases hLookup : root.mappings[vaddr]? with
-      | some _ => simp [hLookup] at hMap
-      | none =>
-          simp [hLookup] at hMap; cases hMap; rfl
+  rw [mapPage_eq_some hMap]; rfl
 
 /-- WS-SX SX53.3 part 3.5.2: `unmapPage` keeps the root's tables. -/
-theorem unmapPage_tables_eq
-    (root root' : VSpaceRoot) (vaddr : SeLe4n.VAddr)
-    (hUnmap : root.unmapPage vaddr = some root') :
-    root'.tables = root.tables := by
-  unfold unmapPage at hUnmap
-  cases hLookup : root.mappings[vaddr]? with
-  | none => simp [hLookup] at hUnmap
-  | some _ =>
-      simp [hLookup] at hUnmap; cases hUnmap; rfl
+@[simp] theorem unmapPage_tables (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    (root.unmapPage vaddr).tables = root.tables := rfl
 
-/-- WS-G6: If `lookup` returns `none`, the vaddr has no mapping in the RHTable. -/
+@[simp] theorem unmapPage_tableBase (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    (root.unmapPage vaddr).tableBase = root.tableBase := rfl
+
+@[simp] theorem unmapPage_topEntries (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    (root.unmapPage vaddr).topEntries = root.topEntries := rfl
+
+@[simp] theorem unmapPage_mappings (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    (root.unmapPage vaddr).mappings = root.mappings.erase vaddr := by
+  simp [unmapPage]
+
+@[simp] theorem unmapPage_mappingEpochs (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+    (root.unmapPage vaddr).mappingEpochs = root.mappingEpochs.erase vaddr := by
+  simp [unmapPage]
+
+/-- WS-G6: `lookup` is `none` exactly where the view holds no translation. -/
 theorem lookup_eq_none_iff
     (root : VSpaceRoot)
     (vaddr : SeLe4n.VAddr) :
-    root.lookup vaddr = none ↔ vaddr ∉ root.mappings := by
-  constructor
-  · -- lookup = none → vaddr ∉ mappings
-    intro h hMem
-    simp only [lookup] at h
-    change root.mappings.get? vaddr = none at h
-    have hIsSome := (SeLe4n.Kernel.RobinHood.RHTable.mem_iff_isSome_getElem?
-      root.mappings vaddr).mp hMem
-    rw [h] at hIsSome; exact absurd hIsSome (by simp)
-  · -- vaddr ∉ mappings → lookup = none
-    intro h
-    simp only [lookup]
-    show root.mappings.get? vaddr = none
-    cases hc : root.mappings.get? vaddr with
-    | none => rfl
-    | some v =>
-      exfalso; apply h
-      exact (SeLe4n.Kernel.RobinHood.RHTable.mem_iff_isSome_getElem? root.mappings vaddr).mpr
-        (by simp [hc])
+    root.lookup vaddr = none ↔ root.mappings.get? vaddr = none := Iff.rfl
 
-/-- WS-G6: A successful `mapPage` preserves the no-virtual-overlap invariant.
-With HashMap-backed mappings, `noVirtualOverlap` is trivially true by key uniqueness. -/
+/-- WS-G6: A successful `mapPage` preserves the no-virtual-overlap invariant. -/
 theorem mapPage_noVirtualOverlap
     (root root' : VSpaceRoot)
     (vaddr : SeLe4n.VAddr)
     (paddr : SeLe4n.PAddr)
     (perms : PagePermissions)
     (_hOverlap : noVirtualOverlap root)
-    (hMap : root.mapPage vaddr paddr perms = some root') :
-    noVirtualOverlap root' := by
-  unfold mapPage at hMap
-  cases hLookup : root.mappings[vaddr]? with
-  | some _ => simp [hLookup] at hMap
-  | none =>
-      simp [hLookup] at hMap; cases hMap
-      exact noVirtualOverlap_trivial _
+    (_hMap : root.mapPage vaddr paddr perms = some root') :
+    noVirtualOverlap root' :=
+  noVirtualOverlap_trivial _
 
-/-- WS-G6: A successful `unmapPage` preserves the no-virtual-overlap invariant.
-With HashMap-backed mappings, `noVirtualOverlap` is trivially true by key uniqueness. -/
+/-- WS-G6: `unmapPage` preserves the no-virtual-overlap invariant. -/
 theorem unmapPage_noVirtualOverlap
-    (root root' : VSpaceRoot)
+    (root : VSpaceRoot)
     (vaddr : SeLe4n.VAddr)
-    (_hOverlap : noVirtualOverlap root)
-    (hUnmap : root.unmapPage vaddr = some root') :
-    noVirtualOverlap root' := by
-  unfold unmapPage at hUnmap
-  cases hLookup : root.mappings[vaddr]? with
-  | none => simp [hLookup] at hUnmap
-  | some _ =>
-      simp [hLookup] at hUnmap; cases hUnmap
-      exact noVirtualOverlap_trivial _
+    (_hOverlap : noVirtualOverlap root) :
+    noVirtualOverlap (root.unmapPage vaddr) :=
+  noVirtualOverlap_trivial _
 
-/-- TPI-001 helper: mapping vaddr does not affect lookup of a different vaddr'.
-Maps to `RHTable.getElem?_insert_ne` with the inequality hypothesis.
-Requires `invExt` for RHTable correctness. -/
+/-- TPI-001 helper: mapping vaddr does not affect lookup of a different vaddr'. -/
 theorem lookup_mapPage_ne
     (root root' : VSpaceRoot)
     (vaddr vaddr' : SeLe4n.VAddr)
     (paddr : SeLe4n.PAddr)
     (perms : PagePermissions)
     (hNe : vaddr ≠ vaddr')
-    (hExt : root.mappings.invExt)
     (hMap : root.mapPage vaddr paddr perms = some root') :
     root'.lookup vaddr' = root.lookup vaddr' := by
-  unfold mapPage at hMap
-  split at hMap
-  · simp at hMap
-  · split at hMap
-    · simp at hMap
-    · cases hLookup : root.mappings[vaddr]? with
-      | some _ => simp [hLookup] at hMap
-      | none =>
-          simp [hLookup] at hMap; cases hMap
-          simp only [lookup]
-          exact SeLe4n.Kernel.RobinHood.RHTable.get_after_insert_ne root.mappings vaddr vaddr'
-            (paddr, perms) (fun h => hNe (eq_of_beq h)) hExt
+  rw [mapPage_eq_some hMap]
+  simp [lookup, SeLe4n.GhostMap.get?_insert_ne _ _ hNe]
 
-/-- TPI-001 helper: unmapPage at vaddr does not affect lookup of a different vaddr'.
-Maps to `RHTable.getElem?_erase_ne_K` with the inequality hypothesis.
-Requires `invExtK` for RHTable erase correctness. -/
+/-- TPI-001 helper: unmapPage at vaddr does not affect lookup of a different vaddr'. -/
 theorem lookup_unmapPage_ne
-    (root root' : VSpaceRoot)
+    (root : VSpaceRoot)
     (vaddr vaddr' : SeLe4n.VAddr)
-    (hNe : vaddr ≠ vaddr')
-    (hK : root.mappings.invExtK)
-    (hUnmap : root.unmapPage vaddr = some root') :
-    root'.lookup vaddr' = root.lookup vaddr' := by
-  unfold unmapPage at hUnmap
-  cases hLookup : root.mappings[vaddr]? with
-  | none => simp [hLookup] at hUnmap
-  | some _ =>
-      simp [hLookup] at hUnmap; cases hUnmap
-      simp only [lookup]
-      exact SeLe4n.Kernel.RobinHood.RHTable.getElem?_erase_ne_K root.mappings vaddr vaddr'
-        (fun h => hNe (eq_of_beq h)) hK
+    (hNe : vaddr ≠ vaddr') :
+    (root.unmapPage vaddr).lookup vaddr' = root.lookup vaddr' := by
+  simp [lookup, SeLe4n.GhostMap.get?_erase_ne _ hNe]
 
 end VSpaceRoot
 
@@ -812,7 +879,7 @@ structure FrameObject where
       by a capability.**  `.vspaceMap` hands the current value to the mapping it
       makes (`FrameMapping.epoch`, `VSpaceRoot.mappingEpochs`) and advances it,
       so no two mappings of one frame share an epoch while the frame exists. -/
-  mapEpoch : Nat := 0
+  mapEpoch : UInt64 := 0
   /-- **WS-SX SX43 (D72): the frame's sticky write-or-execute mode**, as two
       flags: unset (neither), write (`writeMode`) or execute (`executeMode`).
       The first mapping that grants write or execute sets its flag
@@ -903,9 +970,28 @@ space, the level and the index of the slot that names it.  The other half of
 `.pageTableUnmap`, so a table is installed in at most one slot at a time. -/
 structure PageTableInstall where
   root : SeLe4n.ObjId
-  level : Nat
-  index : Nat
+  /-- The slot's level, as a machine word (`PageTableInstall.level`). -/
+  levelWord : UInt64
+  /-- The slot's index, as a machine word (`PageTableInstall.index`). -/
+  indexWord : UInt64
   deriving Repr, DecidableEq
+
+namespace PageTableInstall
+
+/-- The level of the slot that names the table. -/
+@[inline] def level (inst : PageTableInstall) : Nat := inst.levelWord.toNat
+
+/-- The index of the slot that names the table. -/
+@[inline] def index (inst : PageTableInstall) : Nat := inst.indexWord.toNat
+
+/-- The install at `(root, level, index)`, each number held as a machine word. -/
+@[inline] def ofNat (root : SeLe4n.ObjId) (level index : Nat) : PageTableInstall :=
+  ⟨root, UInt64.ofNat level, UInt64.ofNat index⟩
+
+@[simp] theorem root_ofNat (root : SeLe4n.ObjId) (level index : Nat) :
+    (ofNat root level index).root = root := rfl
+
+end PageTableInstall
 
 /-- **WS-BP BP7.1 (`v0.36.12`): an intermediate translation table** — seL4's
 `seL4_ARM_PageTable`.
@@ -928,8 +1014,8 @@ structure PageTableObject where
       only while it is. -/
   installed : Bool := false
   installRoot : SeLe4n.ObjId := ⟨0⟩
-  installLevel : Nat := 0
-  installIndex : Nat := 0
+  installLevel : UInt64 := 0
+  installIndex : UInt64 := 0
   /-- WS-ZA ZA5.4: the cell the table's slot takes in the root that holds it,
       kept here while it is installed nowhere (`TableSlotCell`).  A new
       table's cell is part of the table's own memory: a retype carves it with
@@ -1008,90 +1094,26 @@ instance (p : PageTableObject) : Decidable p.wellFormed :=
 
 end PageTableObject
 
-/-- WS-G6/WS-H7: `BEq` instance for `VSpaceRoot` using entry-wise comparison on the
-HashMap-backed mappings. Two VSpaceRoots are equal iff their ASID and all
-mapping entries agree (same size + every key maps to the same value).
-WS-H11: Updated for enriched `(PAddr × PagePermissions)` value type. -/
+/-- `BEq` for `VSpaceRoot`: the ASID, the table page and the intermediate
+tables (WS-BP BP7.1).  The translations live in the leaf tables, compared as
+the objects they are; the root's flat view is proof-only. -/
 instance : BEq VSpaceRoot where
   beq a b :=
     a.asid == b.asid &&
-    a.mappings.size == b.mappings.size &&
-    a.mappings.fold (init := true) (fun acc k v => acc && b.mappings[k]? == some v) &&
-    -- WS-BP BP7.1: the table page and the intermediate tables are part of what
-    -- an address space is.
     a.tableBase == b.tableBase &&
     a.tables == b.tables
 
-/-- WS-H7: VSpaceRoot BEq correctness — the fold-based comparison is sound.
-When BEq returns true, the two VSpaceRoots have equal ASIDs and identical
-mapping entries. The proof relies on HashMap key uniqueness: size equality +
-forward containment guarantees bidirectional equality.
-
-Note: The full `beq_correct` biconditional (`(a == b) = true ↔ a = b`) requires
-extensional equality axioms beyond the RHTable surface. We prove
-the forward (soundness) direction; the reverse follows from `BEq.refl` when the
-structures are definitionally equal. -/
+/-- WS-H7: VSpaceRoot BEq soundness on the ASID. -/
 theorem VSpaceRoot.beq_sound (a b : VSpaceRoot) (h : (a == b) = true) :
-    a.asid = b.asid ∧ a.mappings.size = b.mappings.size := by
-  -- WS-SM SM3.A.7 audit-pass note: written with `obtain` so that adding a
-  -- conjunct to the BEq definition does not silently shift positional indices.
+    a.asid = b.asid := by
   simp only [BEq.beq, Bool.and_eq_true_iff, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨hAsid, hSize⟩, _hFold⟩, _hBase⟩, _hTables⟩ := h
-  exact ⟨hAsid, hSize⟩
+  obtain ⟨⟨hAsid, _hBase⟩, _hTables⟩ := h
+  exact hAsid
 
-/-- Y2-D: BEq reflexivity for VSpaceRoot under the Robin Hood invariant.
-
-    Proves the converse direction of `beq_sound`: if `a = b` and the mappings
-    satisfy `invExt`, then `(a == b) = true`. Substituting `b := a`, this gives
-    BEq reflexivity `(a == a) = true` — the strongest achievable result.
-
-    **Proof strategy**: The fold checks `a.mappings.get? k == some v` for each
-    entry `(k, v)` in the slots array. `RHTable.slot_entry_implies_get` (proven
-    via `getLoop_finds_present` under `invExt`) guarantees `get? k = some v` for
-    each stored entry. Combined with `LawfulBEq` reflexivity on the value type
-    `(PAddr × PagePermissions)`, each fold step preserves `acc = true`.
-
-    **Why `invExt` is required**: Without the Robin Hood invariants (`distCorrect`,
-    `probeChainDominant`, `noDupKeys`), the `get?` probe sequence may not find
-    entries that are stored in the slots array. The `invExt` hypothesis is always
-    available in practice because all kernel VSpaceRoots are constructed through
-    `vspaceMapPage`/`vspaceUnmapPage` which preserve `invExt`.
-
-    **Why full `LawfulBEq VSpaceRoot` is not achievable**: `LawfulBEq` requires
-    `eq_of_beq : (a == b) = true → a = b` where `=` is structural equality.
-    The VSpaceRoot BEq compares *logical content* (same key-value pairs via
-    `get?`), but two `RHTable`s with identical logical content can have different
-    backing arrays from different insertion orders. Robin Hood hashing does NOT
-    produce a canonical layout — the `probeChainDominant` invariant constrains
-    relative ordering but not absolute slot assignment. Therefore, BEq-true does
-    not imply structural equality, making `eq_of_beq` provably false in general.
-
-    L-FND-3: `LawfulBEq VSpaceRoot` limitation closed with rigorous analysis.
-    Reflexivity under `invExt` is the strongest achievable result.
-
-    **Impact on kernel correctness**: None. VSpaceRoot equality is never used
-    as a proof obligation in any kernel invariant or preservation theorem. -/
-theorem VSpaceRoot.beq_refl (a : VSpaceRoot) (hExt : a.mappings.invExt) :
-    (a == a) = true := by
+/-- Y2-D: BEq reflexivity for VSpaceRoot. -/
+theorem VSpaceRoot.beq_refl (a : VSpaceRoot) : (a == a) = true := by
   unfold BEq.beq instBEqVSpaceRoot
-  simp only [beq_self_eq_true, Bool.true_and, Bool.and_true]
-  -- Remaining goal: the fold over a.mappings produces true
-  unfold SeLe4n.Kernel.RobinHood.RHTable.fold
-  apply Array.foldl_induction (motive := fun _ acc => acc = true)
-  · rfl
-  · intro i acc hAcc
-    simp only
-    split
-    · exact hAcc
-    · rename_i e hSlot
-      -- e is an entry at slot i in the array; slots.size = capacity
-      have hi : i.val < a.mappings.capacity :=
-        a.mappings.hSlotsLen ▸ i.isLt
-      have hGet := SeLe4n.Kernel.RobinHood.RHTable.slot_entry_implies_get
-        a.mappings i.val hi e hSlot hExt
-      rw [hAcc, Bool.true_and]
-      show (a.mappings.get? e.key == some e.value) = true
-      rw [hGet]; exact beq_self_eq_true _
+  simp
 
 namespace CNode
 
@@ -1728,7 +1750,7 @@ def recordMapping (node : CNode) (slot : SeLe4n.Slot) (m : FrameMapping) : CNode
   | none => node
 
 /-- The slot entry with its capability recording `(asid, vaddr, epoch)`. -/
-@[inline] def cellWithMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (epoch : Nat) :
+@[inline] def cellWithMapping (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (epoch : UInt64) :
     Option Capability → Option Capability
   | some c => some (c.setMapped asid vaddr epoch)
   | none => none
@@ -1737,7 +1759,7 @@ def recordMapping (node : CNode) (slot : SeLe4n.Slot) (m : FrameMapping) : CNode
 where it stands (`Array.modify`), so a capability the CNode alone holds takes
 the record's words in its own cell and nothing is built. -/
 def recordMappingCells (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
-    (vaddr : SeLe4n.VAddr) (epoch : Nat) : CNode :=
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) : CNode :=
   { node with
     cells := node.cells.modify slot.toNat (cellWithMapping asid vaddr epoch)
     cells_size := by rw [Array.size_modify]; exact node.cells_size
@@ -1746,7 +1768,7 @@ def recordMappingCells (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
       exact ⟨L, hL.congr (occupied_modify _ _ _ (fun o => by cases o <;> rfl))⟩ }
 
 theorem recordMappingCells_eq (node : CNode) (slot : SeLe4n.Slot) (asid : SeLe4n.ASID)
-    (vaddr : SeLe4n.VAddr) (epoch : Nat) :
+    (vaddr : SeLe4n.VAddr) (epoch : UInt64) :
     node.recordMappingCells slot asid vaddr epoch = node.recordMapping slot ⟨asid, vaddr, epoch⟩ := by
   unfold recordMapping
   have hA := node.slots_agree slot

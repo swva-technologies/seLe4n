@@ -11,7 +11,7 @@
         "regression"
       ],
       "replay_tier": "smoke",
-      "expected_trace_fragment": "source path lookup rights: { bits := 7 }"
+      "expected_trace_fragment": "source path lookup rights: { word := 7 }"
     },
     {
       "id": "SCN-ARCH-TIMER-INVALID",
@@ -41,7 +41,7 @@
         "scale"
       ],
       "replay_tier": "smoke",
-      "expected_trace_fragment": "deep cnode path lookup rights: { bits := 3 }"
+      "expected_trace_fragment": "deep cnode path lookup rights: { word := 3 }"
     },
     {
       "id": "SCN-SCHED-LARGE-QUEUE",

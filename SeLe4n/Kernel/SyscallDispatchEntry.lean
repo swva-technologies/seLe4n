@@ -713,7 +713,7 @@ is answered.  A receiver whose buffer does not resolve has none read. -/
       (Architecture.IpcBufferRead.lookupIPCBuffer true st rtcb)
       Architecture.IpcBufferRead.ipcBufferReceiveCNodeWord with
   | some pa => do
-    Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.toNat.toUInt64 3
+    Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.word 3
     pure (idx + 3)
   | none => pure idx
 
@@ -736,7 +736,7 @@ def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
       (Architecture.IpcBufferRead.lookupIPCBuffer false st stcb)
       (Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord 0) with
   | some pa => do
-    Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.toNat.toUInt64 count
+    Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.word count
     pure (idx + count.toUInt8.toNat)
   | none => pure idx
 
@@ -773,7 +773,7 @@ def captureOverflowRuns (st : SystemState) (tcb : TCB) (stop : Nat) :
       match Architecture.IpcBufferRead.ipcBufferSlotPAddr? st tcb s false with
       | some pa => do
         let len := Architecture.IpcBufferRead.runExtent st tcb pa.toNat (s + 1) 1 (stop - (s + 1))
-        Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.toNat.toUInt64 len.toUInt64
+        Platform.FFI.ffiCaptureUserWords idx.toUInt64 pa.word len.toUInt64
         captureOverflowRuns st tcb stop fuel (s + len) (idx + len)
       | none => pure idx
     else pure idx

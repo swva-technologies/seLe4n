@@ -183,13 +183,13 @@ def descriptorToUInt64 (desc : PageTableDescriptor) : UInt64 :=
   match desc with
   | .invalid => 0
   | .table nextAddr =>
-    let addr := (nextAddr.toNat.toUInt64 &&& tableAddrMask)
+    let addr := (nextAddr.word &&& tableAddrMask)
     addr ||| 0b11  -- bits [1:0] = 0b11 (table)
   | .block outputAddr attrs =>
-    let addr := (outputAddr.toNat.toUInt64 &&& outputAddrMask)
+    let addr := (outputAddr.word &&& outputAddrMask)
     addr ||| encodePageAttributes attrs ||| 0b01  -- bits [1:0] = 0b01 (block)
   | .page outputAddr attrs =>
-    let addr := (outputAddr.toNat.toUInt64 &&& outputAddrMask)
+    let addr := (outputAddr.word &&& outputAddrMask)
     addr ||| encodePageAttributes attrs ||| 0b11  -- bits [1:0] = 0b11 (L3 page)
 
 -- ============================================================================
@@ -357,10 +357,22 @@ def writeUInt64 (mem : Memory) (addr : PAddr) (w : UInt64) : Memory := fun a =>
   else if a.toNat = addr.toNat + 7 then (w >>> 56).toUInt8
   else mem a
 
-/-- **WS-BP BP7.8**: reading back a written word yields the word. -/
-theorem readUInt64_writeUInt64 (mem : Memory) (addr : PAddr) (w : UInt64) :
+/-- The address `k` bytes past `addr`, for a word whose eight bytes lie below
+`2^64` (an address is a 64-bit word, so past that it would wrap). -/
+private theorem toNat_ofNat_add {addr : PAddr} (h : addr.toNat + 8 ≤ 2 ^ 64) {k : Nat}
+    (hk : k < 8) : (PAddr.ofNat (addr.toNat + k)).toNat = addr.toNat + k :=
+  PAddr.toNat_ofNat _ (by omega)
+
+/-- **WS-BP BP7.8**: reading back a written word yields the word, for a word
+whose eight bytes lie below `2^64`. -/
+theorem readUInt64_writeUInt64 (mem : Memory) (addr : PAddr) (w : UInt64)
+    (h : addr.toNat + 8 ≤ 2 ^ 64) :
     readUInt64 (writeUInt64 mem addr w) addr = w := by
-  simp only [readUInt64, writeUInt64, PAddr.toNat_ofNat]
+  simp only [readUInt64, writeUInt64, toNat_ofNat_add h (k := 0) (by decide),
+    toNat_ofNat_add h (k := 1) (by decide), toNat_ofNat_add h (k := 2) (by decide),
+    toNat_ofNat_add h (k := 3) (by decide), toNat_ofNat_add h (k := 4) (by decide),
+    toNat_ofNat_add h (k := 5) (by decide), toNat_ofNat_add h (k := 6) (by decide),
+    toNat_ofNat_add h (k := 7) (by decide)]
   simp
   exact le64_bytes w
 
@@ -374,17 +386,17 @@ theorem writeUInt64_apply_of_outside (mem : Memory) (a x : PAddr) (w : UInt64)
 
 /-- **WS-BP BP7.8**: a write leaves every word it does not overlap unchanged. -/
 theorem readUInt64_writeUInt64_of_disjoint (mem : Memory) (a b : PAddr) (w : UInt64)
-    (h : b.toNat + 8 ≤ a.toNat ∨ a.toNat + 8 ≤ b.toNat) :
+    (h : b.toNat + 8 ≤ a.toNat ∨ a.toNat + 8 ≤ b.toNat) (hB : b.toNat + 8 ≤ 2 ^ 64) :
     readUInt64 (writeUInt64 mem a w) b = readUInt64 mem b := by
   simp only [readUInt64]
-  rw [writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega),
-    writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega),
-    writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega),
-    writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega),
-    writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega),
-    writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega),
-    writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega),
-    writeUInt64_apply_of_outside mem a _ w (by simp only [PAddr.toNat_ofNat]; omega)]
+  rw [writeUInt64_apply_of_outside mem a _ w (by rw [toNat_ofNat_add hB (k := 0) (by decide)]; omega),
+    writeUInt64_apply_of_outside mem a _ w (by rw [toNat_ofNat_add hB (k := 1) (by decide)]; omega),
+    writeUInt64_apply_of_outside mem a _ w (by rw [toNat_ofNat_add hB (k := 2) (by decide)]; omega),
+    writeUInt64_apply_of_outside mem a _ w (by rw [toNat_ofNat_add hB (k := 3) (by decide)]; omega),
+    writeUInt64_apply_of_outside mem a _ w (by rw [toNat_ofNat_add hB (k := 4) (by decide)]; omega),
+    writeUInt64_apply_of_outside mem a _ w (by rw [toNat_ofNat_add hB (k := 5) (by decide)]; omega),
+    writeUInt64_apply_of_outside mem a _ w (by rw [toNat_ofNat_add hB (k := 6) (by decide)]; omega),
+    writeUInt64_apply_of_outside mem a _ w (by rw [toNat_ofNat_add hB (k := 7) (by decide)]; omega)]
 
 /-- Read a page table descriptor from memory at `tableBase + index * 8`. -/
 noncomputable def readDescriptor (mem : Memory) (tableBase : PAddr) (index : Nat) (level : PageTableLevel) : PageTableDescriptor :=

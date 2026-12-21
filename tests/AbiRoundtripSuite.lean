@@ -77,9 +77,7 @@ private def buildAbiState
       else if r.val == 5 then SeLe4n.RegValue.ofNat ((inlineRegs[3]? |>.getD 0).toNat)
       else ⟨0⟩
     let vsRoot : SeLe4n.Model.VSpaceRoot :=
-      { asid := ⟨1⟩
-        mappings := SeLe4n.Kernel.RobinHood.RHTable.ofList
-          [(ipcBufferVA, (ipcBufferPA, { read := true, write := true }))] }
+      { asid := ⟨1⟩ }
     let builder := BootstrapBuilder.empty
       |>.withObject tid.toObjId (.tcb {
           tid := tid, priority := ⟨50⟩, domain := ⟨0⟩,

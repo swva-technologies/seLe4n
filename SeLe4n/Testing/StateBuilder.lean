@@ -498,7 +498,7 @@ so its top level and its tables' entries name the tables beneath them. -/
 def fixtureMappableRoot (asid : SeLe4n.ASID)
     (tableBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x7F000) : VSpaceRoot :=
   SeLe4n.Platform.Boot.rootServerTableLinks (fixtureTableReservation tableBase)
-    { asid := asid, mappings := {}, tableBase := some tableBase }
+    { asid := asid, tableBaseWord := tableBase.word, tableBased := true }
 
 /-- **A fixture address space with its tables**: `fixtureMappableRoot` at
 `rootId`, and the level-1 to level-3 tables its slots name, each built by the
@@ -1338,6 +1338,19 @@ def TCB.withGuardedCSpaceRoot (t : TCB) (c : SeLe4n.ObjId) (guardSize : UInt8) :
     (fun cap => { cap with cnodeGuardSize := guardSize })
   let cells := t.spaceCells.set 0 cell
   { t with spaceCells := cells }
+
+/-- **A page's leaf entry as a map and its epoch tag leave it**: the
+descriptor and epoch words of `vaddr`'s leaf entry in the address space at
+`rootId`, written through the kernel's own entry write
+(`Architecture.writeSlotEntry`), for a fixture that states a live translation
+and its capability's record without driving the map.  A record is live while
+this entry holds its epoch (`Architecture.leafEntryLive`). -/
+def withLeafEntry (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
+    (desc epoch : UInt64) : SystemState :=
+  match SeLe4n.Kernel.Architecture.writeSlotEntry rootId 4
+      (SeLe4n.Kernel.Architecture.leafEntryIndex vaddr) desc epoch st with
+  | .ok ((), st') => st'
+  | .error _ => st
 
 end SeLe4n.Testing
 

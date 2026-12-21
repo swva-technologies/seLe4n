@@ -296,7 +296,7 @@ private def mapAs (d : SyscallDecodeResult) (st : SystemState) (rootSlot : Nat :
 private def mappedPaddr (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Option Nat :=
   match resolveAsidRoot st asid with
-  | some (_, root) => (VSpaceRoot.lookup root vaddr).map (fun p => p.1.toNat)
+  | some (rootId, _) => (Architecture.leafTranslationAt? st rootId vaddr).map (fun p => p.1.toNat)
   | none           => none
 
 private def assertBool (label : String) (b : Bool) : IO Unit :=
@@ -307,22 +307,24 @@ private def assertBool (label : String) (b : Bool) : IO Unit :=
 private def mappedPerms (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Option PagePermissions :=
   match resolveAsidRoot st asid with
-  | some (_, root) => (VSpaceRoot.lookup root vaddr).map (fun p => p.2)
+  | some (rootId, _) => (Architecture.leafTranslationAt? st rootId vaddr).map (fun p => p.2)
   | none           => none
 
 /-- Is `vaddr` still mapped in the address space bound to `asid`? -/
 private def stillMapped (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Bool :=
   match resolveAsidRoot st asid with
-  | some (_, root) => (VSpaceRoot.lookup root vaddr).isSome
+  | some (rootId, _) => (Architecture.leafTranslationAt? st rootId vaddr).isSome
   | none           => false
 
-/-- Does the address space bound to `asid` still hold a mapping-epoch entry for
-`vaddr`?  An entry lives exactly as long as the translation it stamps. -/
+/-- Does the address space bound to `asid` still hold a mapping epoch for
+`vaddr` in its leaf entry's second word (`Architecture.leafEpochAt`)?  The
+word lives exactly as long as the translation it stamps: the tag writes it,
+the unmap writes the entry invalid. -/
 private def holdsEpoch (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Bool :=
   match resolveAsidRoot st asid with
-  | some (_, root) => root.mappingEpochs[vaddr]?.isSome
+  | some (rid, _) => SeLe4n.Kernel.Architecture.leafEpochAt st rid vaddr != 0
   | none           => false
 
 private def isIllegalAuthority (r : Except KernelError (Unit × SystemState)) : Bool :=
@@ -485,7 +487,7 @@ private def runMapBindingChecks : IO Unit := do
 
 /-- WS-SX SX53.3 part 3.1 (D101): `st` with frame A's mapping counter set to
 `n`, as `2^64` maps of it would leave it. -/
-private def withFrameAEpoch (st : SystemState) (n : Nat) : SystemState :=
+private def withFrameAEpoch (st : SystemState) (n : UInt64) : SystemState :=
   match st.getFrame? frameA with
   | some f => { st with objects := st.objects.insert frameA (.frame { f with mapEpoch := n }) }
   | none => st
@@ -500,7 +502,7 @@ private def runEpochBoundChecks : IO Unit := do
   match scenario ownRootCap with
   | none => assertBool "the epoch-bound scenario builds" false
   | some st => do
-    let top := 18446744073709551615
+    let top : UInt64 := 18446744073709551615
     let exhausted := withFrameAEpoch st top
     let r := mapAs (decodeMap 0x50000 slotFrameRO) exhausted
     assertBool "a map whose frame's counter would reach 2^64 is refused (resourceExhausted)"
@@ -1401,9 +1403,17 @@ ignored.  Spelled here and nowhere else, so the witness can show the difference.
 private def retiredRecordLive (st : SystemState) (slot : Nat) : Bool :=
   match SystemState.lookupSlotCap st { cnode := carveCn, slot := SeLe4n.Slot.ofNat slot } with
   | some cap =>
-    match capabilityMappedPage st cap with
-    | some p => mappedPageLive st { p with epoch := none }
-    | none => false
+    if cap.mapped then
+      match cap.target with
+      | .object frameId =>
+        match st.getFrame? frameId with
+        | some f =>
+          match Architecture.resolveAsidRoot st cap.mapAsid with
+          | some (rootId, _) => Architecture.leafMapsTo st rootId cap.mapVaddr f.base
+          | none => false
+        | none => false
+      | _ => false
+    else false
   | none => false
 
 -- ============================================================================
@@ -1455,7 +1465,7 @@ private def runCarvedRootChecks : IO Unit := do
       (uniq0.all (·.2) && uniq0.length == 1)
     -- The check still refuses two roots that share an assigned ASID.
     let clash := st0.withObjectStored (SeLe4n.ObjId.ofNat 981)
-      (.vspaceRoot { asid := carveAsid, mappings := {}, tableBase := some (SeLe4n.PAddr.ofNat 0x7E000) })
+      (.vspaceRoot { asid := carveAsid, tableBaseWord := (SeLe4n.PAddr.ofNat 0x7E000).word, tableBased := true })
     let uniqClash := vspaceAsidUniquenessChecks rootIds clash
     assertBool "two roots sharing an assigned ASID fail the ASID uniqueness check"
       (uniqClash.length == 2 && uniqClash.all (!·.2))
@@ -1515,7 +1525,8 @@ private def runFrameFinaliseChecks : IO Unit := do
   | .error e => assertBool s!"the carve-map-copy setup succeeds (got {repr e})" false
   | .ok st => do
     assertBool "the map records the mapping on the capability that made it"
-      (recordAt st slotCarved == some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x60000 })
+      (recordAt st slotCarved ==
+        some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x60000, epoch := 1 })
     assertBool "a copy carries no mapping record (seL4's `deriveCap`)"
       (recordAt st 12 == none &&
        (SystemState.lookupSlotCap st { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 }).isSome)
@@ -1531,9 +1542,7 @@ private def runFrameFinaliseChecks : IO Unit := do
     | .ok ((), stR) =>
       assertBool "the remap keeps the page, now read-only, recorded live at the same ASID and address"
         (mappedPaddr stR carveAsid va == mappedPaddr st carveAsid va &&
-         (match resolveAsidRoot stR carveAsid with
-          | some (_, root) => (VSpaceRoot.lookup root va).map (fun p => p.2.write) == some false
-          | none => false) &&
+         (mappedPerms stR carveAsid va).map (fun p => p.write) == some false &&
          (recordAt stR slotCarved).map (fun m => (m.asid, m.vaddr)) == some (carveAsid, va) &&
          recordLive stR slotCarved)
     -- The copy maps the same frame a second time, and deleting the COPY removes
@@ -1573,7 +1582,8 @@ private def runFrameFinaliseChecks : IO Unit := do
     assertBool "setup: 0x60000 now maps the second frame, and slot 8's record is stale"
       (mappedPaddr st4 carveAsid (SeLe4n.Testing.fixtureUserVAddr 0x60000)
           == some (carveUtBase + SeLe4n.pageBytes) &&
-       recordAt st4 slotCarved == some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x60000 })
+       recordAt st4 slotCarved ==
+         some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x60000, epoch := 1 })
     -- seL4's `performPageInvocationUnmap` on the stale capability: `unmapPage`
     -- finds the entry holds another frame and leaves it; the record is cleared.
     match dispatchSyscallAsCurrent (decodeOwnUnmap slotCarved) carveOwner Concurrency.bootCoreId st4 with
@@ -1594,10 +1604,10 @@ private def runFrameFinaliseChecks : IO Unit := do
     match ownerStaged (decodeOwnMap 0x62000 slotCarved permsRWUC) slotOwnVsp st4 with
     | .error e => assertBool s!"a capability with a stale record maps again (got {repr e})" false
     | .ok ((), st6) =>
-      assertBool "and the new mapping replaces the stale record (the frame's second: epoch 1)"
+      assertBool "and the new mapping replaces the stale record (the frame's second: epoch 2)"
         (recordAt st6 slotCarved
           == some { asid := carveAsid, vaddr := SeLe4n.Testing.fixtureUserVAddr 0x62000,
-                    epoch := 1 })
+                    epoch := 2 })
   -- PR #904 review (`v0.36.41`): the SAME frame remapped at the SAME address,
   -- through another capability to it, after the first mapping's entry went
   -- without its capability.  A record naming only the ASID, the address and the page
@@ -1614,9 +1624,9 @@ private def runFrameFinaliseChecks : IO Unit := do
   | .error e => assertBool s!"the same-frame remap setup succeeds (got {repr e})" false
   | .ok st7 => do
     let va := SeLe4n.Testing.fixtureUserVAddr 0x60000
-    assertBool "setup: the copy records epoch 0, slot 8 epoch 1, and one translation"
-      (recordAt st7 15 == some { asid := carveAsid, vaddr := va, epoch := 0 } &&
-       recordAt st7 slotCarved == some { asid := carveAsid, vaddr := va, epoch := 1 } &&
+    assertBool "setup: the copy records epoch 1, slot 8 epoch 2, and one translation"
+      (recordAt st7 15 == some { asid := carveAsid, vaddr := va, epoch := 1 } &&
+       recordAt st7 slotCarved == some { asid := carveAsid, vaddr := va, epoch := 2 } &&
        mappedPaddr st7 carveAsid va == some carveUtBase)
     assertBool "RETIRED: an ASID/address/page record takes the copy's stale record for live"
       (retiredRecordLive st7 15)
@@ -2004,13 +2014,13 @@ private def runPageTableChecks : IO Unit := do
     -- A root with no table page — the kernel's own boot root is the one such
     -- root a booted kernel holds — has nowhere for a table to hang from.
     assertBool "a table is refused in a root that owns no page (invalidArgument)"
-      (match storeObject carveVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 3, mappings := {} }) st1 with
+      (match storeObject carveVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 3 }) st1 with
        | .ok ((), s) => isErr (.invalidArgument 0) (tableMap 15 slotOwnVsp va s)
        | .error _ => false)
     -- The root's ASID bound to it in its pool, as an assign binds it (the
     -- store binds none), so the map reaches the walk.
     assertBool "...and a frame is refused there too (failedLookup, 39 bits left): no table, no walk"
-      (match storeObject carveVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 3, mappings := {} })
+      (match storeObject carveVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 3 })
           (Architecture.withAsidBound st1 (SeLe4n.ASID.ofNat 3) carveVsp) with
        | .ok ((), s) => isErr (.failedLookup false (.missingCapability 39))
            (mapVia slotOwnVsp va 14 permsRWUC s)
@@ -2267,7 +2277,7 @@ private def assignScenario : SystemState :=
   let capTo (t : CapTarget) (rs : List AccessRight) : Capability :=
     { target := t, rights := AccessRightSet.ofList rs }
   let unnamed : VSpaceRoot :=
-    { asid := SeLe4n.ASID.invalid, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16 }
+    { asid := SeLe4n.ASID.invalid }
   let base :=
     (BootstrapBuilder.empty
       |>.withObject assignRoot (.vspaceRoot unnamed)
@@ -2570,10 +2580,12 @@ private def runPhysicalWriteChecks : IO Unit := do
           -- The page descriptor, bit by bit: the frame's address; valid page
           -- (0b11); AttrIndx 0 (Normal); AP 0b01 (EL0 read/write); SH inner;
           -- AF; nG (ASID-tagged); PXN (the kernel never executes it); UXN
-          -- (not executable — no execute right).
+          -- (not executable — no execute right); and the software bits that
+          -- keep the mapped permissions (`softwarePermBits`): read (55) and
+          -- user (56), no execute (57).
           let bit (n : UInt64) : UInt64 := (1 : UInt64) <<< n
           let desc : UInt64 := frame.toUInt64 ||| (0b11 : UInt64) ||| bit 6 ||| (0b11 <<< (8 : UInt64)) |||
-            bit 10 ||| bit 11 ||| bit 53 ||| bit 54
+            bit 10 ||| bit 11 ||| bit 53 ||| bit 54 ||| bit 55 ||| bit 56
           assertBool "a mapping stores its page descriptor at the frame's level-3 entry (0x70 → +0x380)"
             (recordedBy st3 st4 == [store (l3 + 0x380) desc])
           match dispatchSyscallAsCurrent (decodeOwnUnmap 14) carveOwner Concurrency.bootCoreId st4 with
@@ -2585,9 +2597,10 @@ private def runPhysicalWriteChecks : IO Unit := do
             | .error e => assertBool s!"unmapping the level-3 table succeeds (got {repr e})" false
             | .ok ((), st6) =>
               -- WS-SX SX42.1: as seL4's `performPageTableInvocationUnmap`
-              -- clears the table it unmaps, the table's page is zeroed.
-              assertBool "a table unmap clears its entry in the table above, zeroes the table, then drops the ASID's cached walks"
-                (recordedBy st5 st6 == [tstore l2 0, zero l3, .invalidateAsid (SeLe4n.ASID.ofNat 1)])
+              -- (`unmapPageTable`, then `clearMemory`), the ASID's cached
+              -- walks are dropped before the table's page is zeroed.
+              assertBool "a table unmap clears its entry in the table above, drops the ASID's cached walks, then zeroes the table"
+                (recordedBy st5 st6 == [tstore l2 0, .invalidateAsid (SeLe4n.ASID.ofNat 1), zero l3])
           match dispatchSyscallAsCurrent (decodeDelete 15) carveOwner Concurrency.bootCoreId st4 with
           | .error e => assertBool s!"deleting the level-1 table's last capability succeeds (got {repr e})" false
           | .ok ((), sDel) => do
@@ -2604,17 +2617,18 @@ private def runPhysicalWriteChecks : IO Unit := do
             | .ok ((), sClr) =>
               assertBool "a stale record's unmap zeroes the table's page and nothing else, so it re-installs empty"
                 (recordedBy sDel sClr == [zero l2])
-            assertBool "...and ends by dropping the ASID's cached walks"
-              (ws.getLast? == some (.invalidateAsid (SeLe4n.ASID.ofNat 1)))
+            assertBool "...and drops the ASID's cached walks before it zeroes the table"
+              (ws.getLast? == some (zero l1) &&
+               ws.contains (.invalidateAsid (SeLe4n.ASID.ofNat 1)))
             assertBool "the untouched spare table's page is not rewritten"
               (!ws.contains (zero spare))
     -- A root with no table page records no descriptor: the walker has no page
     -- to read, so there is nothing to make agree.
     assertBool "a root that owns no page records no descriptor store"
-      (match storeObject carveVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 3, mappings := {} }) st1 with
+      (match storeObject carveVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 3 }) st1 with
        | .ok ((), s) =>
            match s.getVSpaceRoot? carveVsp with
-           | some r => Architecture.mappingStore? s r (SeLe4n.Testing.fixtureUserVAddr va) == none &&
+           | some r => Architecture.descriptorStore? s r (SeLe4n.Testing.fixtureUserVAddr va) 0 == none &&
                        Architecture.slotStore? s r 1 1 == none
            | none => false
        | .error _ => false)
@@ -2632,7 +2646,7 @@ private def runPhysicalWriteChecks : IO Unit := do
       (Architecture.threadTranslationOperands sp1 spaceWorker ==
         ((0x7D000 : UInt64), carveAsid.toNat.toUInt64))
     assertBool "a thread whose root owns no page runs under the kernel's translation (0, 0)"
-      (match storeObject carveVsp (.vspaceRoot { asid := carveAsid, mappings := {} }) sp1 with
+      (match storeObject carveVsp (.vspaceRoot { asid := carveAsid }) sp1 with
        | .ok ((), s) => Architecture.threadTranslationOperands s spaceWorker == (0, 0)
        | .error _ => false)
     assertBool "a thread id that resolves to no thread runs under the kernel's translation (0, 0)"

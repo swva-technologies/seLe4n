@@ -376,11 +376,6 @@ theorem get_cnode_iff {x : SeLe4n.ObjId} {cn : CNode} :
   ⟨h.get_of_not_tcb' (fun _ e => KernelObject.noConfusion e),
    h.get_of_not_tcb (fun _ e => KernelObject.noConfusion e)⟩
 
-theorem get_vspaceRoot_iff {x : SeLe4n.ObjId} {v : VSpaceRoot} :
-    st'.objects[x]? = some (.vspaceRoot v) ↔ st.objects[x]? = some (.vspaceRoot v) :=
-  ⟨h.get_of_not_tcb' (fun _ e => KernelObject.noConfusion e),
-   h.get_of_not_tcb (fun _ e => KernelObject.noConfusion e)⟩
-
 theorem get_untyped_iff {x : SeLe4n.ObjId} {u : UntypedObject} :
     st'.objects[x]? = some (.untyped u) ↔ st.objects[x]? = some (.untyped u) :=
   ⟨h.get_of_not_tcb' (fun _ e => KernelObject.noConfusion e),

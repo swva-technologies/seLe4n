@@ -198,14 +198,14 @@ the untyped capability's free index advanced past it (its region's size, seL4's
 `MAX_FREE_INDEX`), the pool capability inserted into `dst` as a derivation child
 of `parent` (`cteInsert`), and the id drawn; then the pool object named in slot
 `k` of the table (`withAsidPoolMade`). -/
-def asidControlMakePoolPerform (parent dst : CSpaceAddr) (k : Nat) (st : SystemState) :
+noncomputable def asidControlMakePoolPerform (parent dst : CSpaceAddr) (k : Nat) (st : SystemState) :
     SystemState :=
   withAsidPoolMade (untypedRetypeWindowResult parent dst (.asidPool k) 1 st) k
     (asidControlPoolObjId st parent)
 
 /-- **`ARM_ASIDControl_MakePool`**: seL4's checks
 (`asidControlMakePoolChecks`), then the writes (`asidControlMakePoolPerform`). -/
-def asidControlMakePool (parent : CSpaceAddr) (rootCap? : Option Capability)
+noncomputable def asidControlMakePool (parent : CSpaceAddr) (rootCap? : Option Capability)
     (index : SeLe4n.CPtr) (depth : Nat) : Kernel Unit := fun st =>
   match asidControlMakePoolChecks parent rootCap? index depth st with
   | .error e => .error e
@@ -566,7 +566,7 @@ theorem asidControlMakePoolChecks_of_refused {parent dst : CSpaceAddr}
 /-- **A MakePool's writes on its slots' words**, the pool-table slot read
 first, before any write (`asidControlPoolSlot`), so the live arm builds no
 address record ahead of the writes. -/
-def asidControlMakePoolPerformAt (parentCnode : SeLe4n.ObjId) (parentSlot : SeLe4n.Slot)
+noncomputable def asidControlMakePoolPerformAt (parentCnode : SeLe4n.ObjId) (parentSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (st : SystemState) : SystemState :=
   let k := asidControlPoolSlot st
   asidControlMakePoolPerform ⟨parentCnode, parentSlot⟩ ⟨dstCnode, dstSlot⟩ k st

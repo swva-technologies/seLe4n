@@ -45,6 +45,7 @@ def untypedRetypeWindowHidden (ctx : LabelingContext) (observer : IfObserver)
   ∀ cap U ut, SystemState.lookupSlotCap st src = some cap → cap.target = .object U →
     st.getUntyped? U = some ut →
     objectObservable ctx observer U = false ∧
+    ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64 ∧
     ∀ a : SeLe4n.PAddr, ut.regionBase.toNat ≤ a.toNat →
       a.toNat < ut.regionBase.toNat + ut.regionSize →
       memoryAddressObservable ctx observer a = false
@@ -105,19 +106,27 @@ theorem zeroMemoryRange_preserves_projection {s : SystemState} {base : SeLe4n.PA
 end of the carved object are hidden memory: a frame, a VSpace root and a table
 page zero their page, which is the object, and every other kind writes nothing. -/
 theorem CarveRequest.scrub_preserves_projection {s : SystemState} {ut : UntypedObject}
-    {idx : Nat} {req : CarveRequest}
+    {idx : Nat} {req : CarveRequest} (hB : ut.regionBase.toNat + idx < 2 ^ 64)
     (hMem : ∀ a : SeLe4n.PAddr, ut.regionBase.toNat + idx ≤ a.toNat →
       a.toNat < ut.regionBase.toNat + idx + req.size →
       memoryAddressObservable ctx observer a = false) :
     projectState ctx observer (req.scrub s ut idx) = projectState ctx observer s := by
+  have hBase : (untypedNextFrame ut idx).base.toNat = ut.regionBase.toNat + idx := by
+    simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64]
+    exact SeLe4n.PAddr.toNat_ofNat _ hB
   cases req with
   | frame =>
     simp only [CarveRequest.scrub, carveZeroFrame]
     split
     · rfl
-    · exact zeroMemoryRange_preserves_projection hMem
-  | vspaceRoot => exact zeroMemoryRange_preserves_projection hMem
-  | pageTable => exact zeroMemoryRange_preserves_projection hMem
+    · exact zeroMemoryRange_preserves_projection fun a h1 h2 =>
+        hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; exact h2)
+  | vspaceRoot =>
+    refine zeroMemoryRange_preserves_projection fun a h1 h2 => ?_
+    exact hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; exact h2)
+  | pageTable =>
+    refine zeroMemoryRange_preserves_projection fun a h1 h2 => ?_
+    exact hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; exact h2)
   | _ => rfl
 
 /-- **A store through `storedState` at a hidden object is invisible**, and keeps
@@ -168,6 +177,7 @@ theorem untypedRetypePerformAt_preserves_projection {src dst : CSpaceAddr}
     (hChildHigh : objectObservable ctx observer childId = false)
     (hSrcHigh : objectObservable ctx observer src.cnode = false)
     (hDstHigh : objectObservable ctx observer dst.cnode = false)
+    (hB : ut.regionBase.toNat + req.carveIndex ut (retypeFreeIndex s src cap) < 2 ^ 64)
     (hMem : ∀ a : SeLe4n.PAddr,
       ut.regionBase.toNat + req.carveIndex ut (retypeFreeIndex s src cap) ≤ a.toNat →
       a.toNat < ut.regionBase.toNat + req.carveIndex ut (retypeFreeIndex s src cap) + req.size →
@@ -176,7 +186,7 @@ theorem untypedRetypePerformAt_preserves_projection {src dst : CSpaceAddr}
         projectState ctx observer s ∧
       (untypedRetypePerformAt src dst childId req s).objects.invExt := by
   rw [untypedRetypePerformAt_eq hL hT hU]
-  generalize req.carveIndex ut (retypeFreeIndex s src cap) = k at hMem ⊢
+  generalize req.carveIndex ut (retypeFreeIndex s src cap) = k at hB hMem ⊢
   have h1 := storedState_preserves_projection (ctx := ctx) (observer := observer)
     (obj := .untyped (ut.allocated k childId req.size)) hUHigh hInv
   generalize storedState U (.untyped (ut.allocated k childId req.size)) s = s1 at h1 ⊢
@@ -187,7 +197,7 @@ theorem untypedRetypePerformAt_preserves_projection {src dst : CSpaceAddr}
     (f := (·.setFreeIndex src.slot (k + req.size))) hSrcHigh h2.2
   generalize s2.storeCNodeWith src.cnode (·.setFreeIndex src.slot (k + req.size)) = s3 at h3 ⊢
   have h4 := CarveRequest.scrub_preserves_projection (ctx := ctx) (observer := observer)
-    (s := s3) (ut := ut) (idx := k) (req := req) hMem
+    (s := s3) (ut := ut) (idx := k) (req := req) hB hMem
   have h4i : (req.scrub s3 ut k).objects.invExt := by
     rw [CarveRequest.scrub_objects]; exact h3.2
   generalize req.scrub s3 ut k = s4 at h4 h4i ⊢
@@ -209,6 +219,7 @@ theorem untypedRetypeWindowCarves_preserves_projection {st : SystemState}
     (hSrcHigh : objectObservable ctx observer src.cnode = false)
     (hDstHigh : objectObservable ctx observer dst.cnode = false)
     (hKids : ∀ m, m < count → objectObservable ctx observer (ids m) = false)
+    (hEnd : ut0.regionBase.toNat + ut0.regionSize ≤ 2 ^ 64)
     (hMem : ∀ a : SeLe4n.PAddr, ut0.regionBase.toNat ≤ a.toNat →
       a.toNat < ut0.regionBase.toNat + ut0.regionSize →
       memoryAddressObservable ctx observer a = false) :
@@ -224,9 +235,11 @@ theorem untypedRetypeWindowCarves_preserves_projection {st : SystemState}
     have hle : j * req.size + req.size ≤ count * req.size := by
       rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ (by omega)
     have hFits := C.fits
+    have hPos := C.sizePos
     have hP := untypedRetypePerformAt_preserves_projection (ctx := ctx) (observer := observer)
       (req := req) (dst := retypeChildSlot dst j) (childId := ids j)
       F.lookup F.target F.untyped hInv hUHigh (hKids j (by omega)) hSrcHigh hDstHigh (by
+        rw [hIdx, F.base]; omega) (by
         intro a h1 h2
         rw [hIdx] at h1 h2
         have hb := F.base
@@ -235,7 +248,7 @@ theorem untypedRetypeWindowCarves_preserves_projection {st : SystemState}
         · rw [← hb]; omega
         · rw [← hb, ← hr]; omega)
     unfold untypedRetypeWindowCarves
-    exact (untypedRetypeWindowCarves_preserves_projection C hUHigh hSrcHigh hDstHigh hKids hMem
+    exact (untypedRetypeWindowCarves_preserves_projection C hUHigh hSrcHigh hDstHigh hKids hEnd hMem
       k (j + 1) _ _ _ (by omega) F' hP.2).trans hP.1
 
 /-- **A retype window is invisible** when what it writes is hidden
@@ -254,7 +267,7 @@ theorem untypedRetypeWindow_preserves_projection {src dst : CSpaceAddr}
   have hDraw := untypedRetypeWindowRefusal_none_drawable hR
   obtain ⟨U, ut0, cap, a0, hU, C, F⟩ := untypedRetypeWindowRefusal_none_frame hInv hB hShape hR
   obtain ⟨hS, hD, hUt⟩ := hHidden
-  obtain ⟨hUH, hM⟩ := hUt cap U ut0 F.lookup F.target F.untyped
+  obtain ⟨hUH, hEnd, hM⟩ := hUt cap U ut0 F.lookup F.target F.untyped
   rw [hU] at hDraw
   have hK : ∀ m, m < count → objectObservable ctx observer (windowObjId st.idPools U m) = false :=
     fun m hm => windowObjId_hidden hLabelled hUH (by omega)
@@ -262,7 +275,7 @@ theorem untypedRetypeWindow_preserves_projection {src dst : CSpaceAddr}
       (untypedRetypeWindowWrites src dst (windowObjId st.idPools U) req 0 count st) =
         projectState ctx observer st := by
     rw [untypedRetypeWindowWrites_eq_carves_of_frame C count 0 st cap ut0 (by omega) F]
-    exact untypedRetypeWindowCarves_preserves_projection C hUH hS hD hK hM count 0 st cap ut0
+    exact untypedRetypeWindowCarves_preserves_projection C hUH hS hD hK hEnd hM count 0 st cap ut0
       (by omega) F hInv
   have hWP := untypedRetypeWindowWrites_idPools src dst (windowObjId st.idPools U) req 0 count st
   unfold untypedRetypeWindowResult

@@ -12,12 +12,12 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runMainTrace/runMainTraceFrom
     subsystem: Entry
-    description: "source cap rights before mint: { bits := 7 }"
+    description: "source cap rights before mint: { word := 7 }"
   ENT-002:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runMainTrace/runMainTraceFrom
     subsystem: Entry
-    description: "source path lookup rights: { bits := 7 }"
+    description: "source path lookup rights: { word := 7 }"
   ENT-003:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runMainTrace/runMainTraceFrom
@@ -147,7 +147,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runServiceAndStressTrace
     subsystem: Service
-    description: "deep cnode path lookup rights: { bits := 3 }"
+    description: "deep cnode path lookup rights: { word := 3 }"
   SST-024:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runServiceAndStressTrace
@@ -222,7 +222,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runLifecycleAndEndpointTrace
     subsystem: Lifecycle
-    description: "minted cap rights: { bits := 1 }"
+    description: "minted cap rights: { word := 1 }"
   CIC-001:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runCapabilityIpcTrace
@@ -857,7 +857,7 @@ scenarios:
     description: "RunQueue operations in frozen state"
   TPH-015:
     source: tests/TwoPhaseArchSuite.lean
-    function: tph015a_bootSucceeds/tph015b_postBootHasVSpaceRoot/tph015c_postBootWxInvariantHolds/tph015d_bootRootIsGlobalVSpace/tph015e_noBootVSpaceCompat/tph015f_objIdCollisionRejected/tph015g_admissionWitness/tph015h_simBootVSpaceRoot/tph015i_vspaceRootInInitialObjectsRejected/tph015j_sentinelBootVSpaceObjIdRejected/tph015k_unsafeBootVSpaceRejected/tph015l_nonCanonicalVAddrRejected/tph015n_userVSpaceAdmittedAndRegistered/tph015o_asidCollisionRefused/tph015p_userRootShapeRefused/tph015q_replyCapInBootCNodeRefused
+    function: tph015a_bootSucceeds/tph015b_postBootHasVSpaceRoot/tph015c_postBootWxInvariantHolds/tph015d_bootRootIsGlobalVSpace/tph015e_noBootVSpaceCompat/tph015f_objIdCollisionRejected/tph015g_admissionWitness/tph015h_simBootVSpaceRoot/tph015j_sentinelBootVSpaceObjIdRejected/tph015n_userVSpaceAdmittedAndRegistered/tph015o_asidCollisionRefused/tph015p_userRootShapeRefused/tph015q_replyCapInBootCNodeRefused
     subsystem: TwoPhaseArch
     description: "boot VSpaceRoot threading through bootFromPlatformChecked"
   SCN-NOTIF-BADGE-DELIVERY:

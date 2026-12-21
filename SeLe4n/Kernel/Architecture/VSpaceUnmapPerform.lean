@@ -26,12 +26,12 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
-/-- WS-ZA ZA5.4: the descriptor store a map records (`mappingStore?`), read
-from the root as stored after the mapping. -/
+/-- WS-ZA ZA5.4: the invalid descriptor's store an unmap records
+(`descriptorStore?`), read from the root as stored after the unmap. -/
 @[inline] def mappedRootLedger (st : SystemState) (rootId : SeLe4n.ObjId)
     (vaddr : SeLe4n.VAddr) : List Architecture.PhysicalWrite :=
   match st.getVSpaceRoot? rootId with
-  | some r => (Architecture.mappingStore? st r vaddr).toList
+  | some r => (Architecture.descriptorStore? st r vaddr 0).toList
   | none => []
 
 open SeLe4n.Kernel.RobinHood in
@@ -48,10 +48,11 @@ theorem resolveAsidRoot_of_holds {st : SystemState} {asid : SeLe4n.ASID}
 
 /-- The descriptor store reads only the page tables, so two states with the
 same page tables agree on it. -/
-theorem mappingStore?_congr {s t : SystemState}
-    (h : ∀ id, s.getPageTable? id = t.getPageTable? id) (r : VSpaceRoot) (v : SeLe4n.VAddr) :
-    Architecture.mappingStore? s r v = Architecture.mappingStore? t r v := by
-  unfold Architecture.mappingStore? Architecture.tablePageAt?
+theorem descriptorStore?_congr {s t : SystemState}
+    (h : ∀ id, s.getPageTable? id = t.getPageTable? id) (r : VSpaceRoot) (v : SeLe4n.VAddr)
+    (d : UInt64) :
+    Architecture.descriptorStore? s r v d = Architecture.descriptorStore? t r v d := by
+  unfold Architecture.descriptorStore? Architecture.tablePageAt?
   simp only [h]
 
 open SeLe4n.Kernel.RobinHood in
@@ -85,94 +86,11 @@ theorem storeVSpaceRootWith_recordPhysicalWrites (st : SystemState) (ws : List A
 -- The frame unmap
 -- ============================================================================
 
-/-- WS-ZA ZA5.4: the root an unmap leaves (`VSpaceRoot.unmapPage`'s erase). -/
+/-- WS-ZA ZA5.4: the root an unmap leaves (`VSpaceRoot.unmapPage`).  Its
+translation and epoch views are proof-only, so the erase compiles to nothing:
+the leaf entry the unmap writes invalid is the only record (WS-SX words row). -/
 @[inline] def rootWithoutMapping (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) : VSpaceRoot :=
-  { r with mappings := r.mappings.erase vaddr, mappingEpochs := r.mappingEpochs.erase vaddr }
-
-open SeLe4n.Kernel.RobinHood in
-/-- WS-ZA ZA5.4: the epoch entry of `vaddr` erased from a root as compiled:
-its slot found as a bare index, and the cell erased from it is handed back to
-the root's spare epoch cells (`VSpaceRoot.epochSpare`), which the next map's
-epoch writes over (`rootWithEpochCells`). -/
-@[inline] def rootWithoutEpochCells (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) : VSpaceRoot :=
-  let t := r.mappingEpochs
-  let i := findIdxLoop t.capacity (idealIndex vaddr t.capacity t.hCapPos) vaddr 0 t.slots
-    t.capacity t.hSlotsLen t.hCapPos
-  if h : i < t.capacity then
-    let old := t.slots[i]'(by rw [t.hSlotsLen]; exact h)
-    let sp := r.epochSpare
-    let r0 := { r with mappingEpochs := t.eraseAt i h, epochSpare := Squash.mk #[] }
-    Quot.lift (fun a => { r0 with epochSpare := Squash.mk (a.push old) })
-      (fun _ _ _ => by simp only [VSpaceRoot.with_epochSpare]) sp
-  else r
-
-open SeLe4n.Kernel.RobinHood in
-/-- WS-ZA ZA5.4, WS-SX SX42.1: the translation of `vaddr` erased from a root as
-compiled: its slot is found as a bare index, and the cell erased from it (its
-`some`, its entry and its value pair) is handed back to the root's spares
-(`VSpaceRoot.mappingSpare`), which the next map writes over, so no slot
-`Option` is built and the cell is not freed.  The epochs are left as they are
-(`rootWithoutTranslationCell_eq`).  Out of line: inlined before the epoch
-erase, its two branches join with the root and its fields passed apart, and
-the epoch erase then builds the root afresh. -/
-@[noinline] def rootWithoutTranslationCell (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) : VSpaceRoot :=
-  let t := r.mappings
-  let i := findIdxLoop t.capacity (idealIndex vaddr t.capacity t.hCapPos) vaddr 0 t.slots
-    t.capacity t.hSlotsLen t.hCapPos
-  if h : i < t.capacity then
-    let old := t.slots[i]'(by rw [t.hSlotsLen]; exact h)
-    let sp := r.mappingSpare
-    let r0 := { r with mappings := t.eraseAt i h, mappingSpare := Squash.mk #[] }
-    Quot.lift (fun a => { r0 with mappingSpare := Squash.mk (a.push old) })
-      (fun _ _ _ => by simp only [VSpaceRoot.with_mappingSpare]) sp
-  else r
-
-open SeLe4n.Kernel.RobinHood in
-theorem rootWithoutTranslationCell_eq (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) :
-    rootWithoutTranslationCell vaddr r = { r with mappings := r.mappings.erase vaddr } := by
-  unfold rootWithoutTranslationCell
-  rw [RHTable.erase_eq_eraseAt]
-  dsimp only
-  split
-  · cases r with
-    | mk asid mappings tableBase tables mappingEpochs sp esp te tsp =>
-      induction sp using Squash.ind with
-      | h a =>
-        show VSpaceRoot.mk _ _ _ _ _ _ _ _ _ = _
-        simp only [VSpaceRoot.mk.injEq, and_true, true_and]
-        exact Subsingleton.elim _ _
-  · rfl
-
-/-- WS-ZA ZA5.4: `rootWithoutMapping` as compiled: the translation's cell handed
-back to the root's spares (`rootWithoutTranslationCell`), and the epoch entry's
-the same way (`rootWithoutEpochCells`).  Out of line: inlined into the object
-update, the root would be checked for sole ownership while its object still
-held it, and so be rebuilt. -/
-@[noinline] def rootWithoutMappingCells (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) : VSpaceRoot :=
-  rootWithoutEpochCells vaddr (rootWithoutTranslationCell vaddr r)
-
-open SeLe4n.Kernel.RobinHood in
-theorem rootWithoutEpochCells_eq (vaddr : SeLe4n.VAddr) (r : VSpaceRoot) :
-    rootWithoutEpochCells vaddr r = { r with mappingEpochs := r.mappingEpochs.erase vaddr } := by
-  unfold rootWithoutEpochCells
-  rw [RHTable.erase_eq_eraseAt]
-  dsimp only
-  split
-  · cases r with
-    | mk asid mappings tableBase tables mappingEpochs sp esp te tsp =>
-      induction esp using Squash.ind with
-      | h a =>
-        show VSpaceRoot.mk _ _ _ _ _ _ _ _ _ = _
-        simp only [VSpaceRoot.mk.injEq, and_true, true_and]
-        exact Subsingleton.elim _ _
-  · rfl
-
-open SeLe4n.Kernel.RobinHood in
-@[csimp] theorem rootWithoutMapping_eq_cells :
-    @rootWithoutMapping = @rootWithoutMappingCells := by
-  funext vaddr r
-  unfold rootWithoutMapping rootWithoutMappingCells
-  rw [rootWithoutTranslationCell_eq, rootWithoutEpochCells_eq]
+  r.unmapPage vaddr
 
 /-- WS-ZA ZA5.4: **an admitted unmap's writes**: the mapping erased in the
 root's slot, its invalid descriptor on the ledger, the page's leaf entry written
@@ -198,15 +116,16 @@ noncomputable def vspaceUnmapPerformAt (ec : Concurrency.CoreId) (asid : SeLe4n.
       (Architecture.icInvalidateBroadcast st4 Architecture.icBroadcastReach op) op
 
 /-- WS-ZA ZA5.4: **the unmap's checks**, read before any write: the root the
-invoked capability names carries `asid` and maps `vaddr` (`.translationFault`
-otherwise), and the ASID bindings name that root for `asid`.  The root's
+invoked capability names carries `asid` and its leaf entry for `vaddr` is
+valid (`.translationFault` otherwise), and the ASID bindings name that root for `asid`.  The root's
 store rewrites a present key, so it is written in its slot at any load
 (`ObjectStore.getElem?_insert_self_of_findsKey`). -/
 def vspaceUnmapAdmittedAt (st : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (rootId : SeLe4n.ObjId) : Bool :=
   (match st.getVSpaceRoot? rootId with
    | some root =>
-     root.asid == asid && decide (asid ≠ SeLe4n.ASID.invalid) && (root.mappings[vaddr]?).isSome
+     root.asid == asid && decide (asid ≠ SeLe4n.ASID.invalid) && vaddr.pageOffset == 0 &&
+       Architecture.leafDescriptorAt st rootId vaddr != 0
    | none => false) &&
   st.asidHolds asid rootId
 
@@ -223,8 +142,9 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted (ec : Concurr
   | some root =>
   have hR : st.objects[rootId]? = some (.vspaceRoot root) :=
     (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).1 hGR
-  simp only [hGR, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Option.isSome_iff_exists] at hA
-  obtain ⟨⟨⟨hAs, hVa⟩, e, hE⟩, hH⟩ := hA
+  simp only [hGR, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hA
+  simp only [bne_iff_ne, ne_eq] at hA
+  obtain ⟨⟨⟨⟨hAs, hVa⟩, hOff⟩, hD⟩, hH⟩ := hA
   have hIn : st.objects.findsKey rootId = true :=
     ObjectStore.findsKey_of_getElem? hR
   have hRes := resolveAsidRoot_of_holds hVa hH hR hAs
@@ -235,30 +155,29 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted (ec : Concurr
     show (st.storeVSpaceRootWith rootId f).objects[rootId]? = _
     rw [SystemState.storeVSpaceRootWith_objects hR f, ObjectStore.getElem?_insert_self_of_findsKey _ hIn]
   have hLedger : mappedRootLedger st1 rootId vaddr =
-      (Architecture.mappingStore? st (f root) vaddr).toList := by
+      (Architecture.descriptorStore? st (f root) vaddr 0).toList := by
     unfold mappedRootLedger
     rw [show st1.getVSpaceRoot? rootId = some (f root) by
       simp only [SystemState.getVSpaceRoot?, hObj1]]
     dsimp only
-    rw [mappingStore?_congr (storeVSpaceRootWith_getPageTable? hR f)]
+    rw [descriptorStore?_congr (storeVSpaceRootWith_getPageTable? hR f)]
   have hStore : storeObject rootId (.vspaceRoot (f root))
-      (Architecture.recordPhysicalWrites st (Architecture.mappingStore? st (f root) vaddr).toList)
+      (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st (f root) vaddr 0).toList)
       = .ok ((), Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)) := by
     rw [hLedger, ← storeVSpaceRootWith_recordPhysicalWrites]
     exact SystemState.storeObject_vspaceRoot_eq_storeVSpaceRootWith
       (st := Architecture.recordPhysicalWrites st _) hR f
-  have hUn : root.unmapPage vaddr = some (f root) := by
-    unfold VSpaceRoot.unmapPage
-    rw [hE]
-    rfl
   unfold Architecture.vspaceUnmapPageWithShootdownAndIcacheBroadcast Architecture.withIcacheBroadcast
     Architecture.vspaceUnmapPageWithShootdownPerCore Architecture.vspaceUnmapPageWithShootdown
     Architecture.vspaceUnmapPageWithFlush Architecture.vspaceUnmapPage
   rw [hRes]
   dsimp only
-  rw [hUn]
-  dsimp only
-  rw [Architecture.storeThenWriteEntry_of_store hStore]
+  rw [if_neg (by simp [hOff, hD])]
+  have hStore' : storeObject rootId (.vspaceRoot (root.unmapPage vaddr))
+      (Architecture.recordPhysicalWrites st
+        (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList) =
+      .ok ((), Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)) := hStore
+  rw [Architecture.storeThenWriteEntry_of_store hStore']
   unfold vspaceUnmapPerformAt
   dsimp only [Architecture.withShootdownRound]
   simp only [Architecture.tlbShootdownBroadcastPage_eq]
@@ -272,7 +191,7 @@ invalid, the flush, the shootdown round and the initiator's drain
     (vaddr : SeLe4n.VAddr) (rootId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
   let st1 := st.storeVSpaceRootWith rootId (rootWithoutMapping vaddr)
   let st1 := Architecture.recordPhysicalWrites st1 (mappedRootLedger st1 rootId vaddr)
-  let st1 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 st1
+  let st1 := Architecture.writeLeafEntryState rootId vaddr 0 0 st1
   let st2 := { st1 with tlb := adapterFlushTlbByVAddr st1.tlb asid vaddr }
   let st3 := Architecture.tlbShootdownBroadcastPage st2 ec
     (Architecture.shootdownTargets ec) asid vaddr
@@ -320,8 +239,8 @@ mapping, the instruction-cache broadcast over the ledger's spare cells
 def vspaceUnmapPerformAtCells (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) (rootId : SeLe4n.ObjId) (st : SystemState) : SystemState :=
   match Architecture.resolveAsidRoot st asid with
-  | some (_, root) =>
-    match VSpaceRoot.lookup root vaddr with
+  | some (rid, _) =>
+    match Architecture.leafTranslationAt? st rid vaddr with
     | some (paddr, perms) =>
       if perms.execute then recordUnmapIvauAt paddr (vspaceUnmapWritesAt ec asid vaddr rootId st)
       else vspaceUnmapWritesAt ec asid vaddr rootId st
@@ -332,7 +251,7 @@ def vspaceUnmapPerformAtCells (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
     @vspaceUnmapPerformAt = @vspaceUnmapPerformAtCells := by
   funext ec asid vaddr rootId st
   unfold vspaceUnmapPerformAt vspaceUnmapPerformAtCells Architecture.unmapIcacheOperand
-    Architecture.unmapExecutablePaddr
+    Architecture.unmapExecutablePaddrSpec
   rw [show vspaceUnmapWritesAt ec asid vaddr rootId st =
       Architecture.drainInitiatorPageOnCore
         (Architecture.tlbShootdownBroadcastPage
@@ -348,9 +267,9 @@ def vspaceUnmapPerformAtCells (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
   cases Architecture.resolveAsidRoot st asid with
   | none => rfl
   | some rr =>
-    obtain ⟨_, root⟩ := rr
+    obtain ⟨rid, _⟩ := rr
     dsimp only [Option.bind]
-    cases VSpaceRoot.lookup root vaddr with
+    cases Architecture.leafTranslationAt? st rid vaddr with
     | none => rfl
     | some lk =>
       obtain ⟨paddr, perms⟩ := lk

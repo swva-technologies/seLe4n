@@ -237,7 +237,6 @@ SeLe4n.Kernel.Concurrency.SgiKind.tlbShootdownAck_intid	a closed statement over 
 SeLe4n.Kernel.Concurrency.SgiKind.tlbShootdownReq_intid	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Concurrency.SharingDomain.inner_toTag	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Concurrency.SharingDomain.outer_toTag	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.RobinHood.RHTable.empty_vacant	named by the kept SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_wellFormed
 SeLe4n.Model.SystemState.RunQueueLinkStage.of_framesWith	its autoParam auxiliary is compiled into the kernel image (scripts/kernel_image_survivors.json); deleting it changes the image, so it waits for a row that rebuilds and re-pins the image
 SeLe4n.Model.SystemState.TableReferenceFrame.mapTcbInPlace	its autoParam auxiliary is compiled into the kernel image (scripts/kernel_image_survivors.json); deleting it changes the image, so it waits for a row that rebuilds and re-pins the image
 SeLe4n.Model.SystemState.TableReferenceFrame.updateTcbAtCode	its autoParam auxiliary is compiled into the kernel image (scripts/kernel_image_survivors.json); deleting it changes the image, so it waits for a row that rebuilds and re-pins the image
@@ -252,10 +251,6 @@ SeLe4n.Platform.RPi5.VSpaceBoot.permsTextRX_wxCompliant	a closed statement over 
 SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_admits_bootSafe	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_bootSafe	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_bootSafeCheck	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_paddrBounded	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_vaddrCanonical	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_wellFormed	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_wxCompliant	a closed statement over concrete definitions: elaborating it is a build-time check
 _private.SeLe4n.Kernel.IPC.Invariant.DispatchPayoff.0.SeLe4n.Kernel.witnessKeysNe	a closed statement over concrete definitions: elaborating it is a build-time check
 _private.SeLe4n.Kernel.Scheduler.Operations.Preservation.0.SeLe4n.Kernel.saveOutgoingContext_effectiveBucketPriority_eq	named by docs/planning/CONTEXT_BY_VALUE_PLAN.md as evidence; no code consumes it yet
 _private.SeLe4n.Platform.RPi5.MmioAdapter.0.SeLe4n.Platform.RPi5.gicCpuRegion_mem	a closed statement over concrete definitions: elaborating it is a build-time check

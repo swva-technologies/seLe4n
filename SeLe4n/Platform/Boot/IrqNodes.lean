@@ -339,6 +339,21 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
   obtain ⟨hShape, hFields, hAsidShape, hUnt, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBind,
     hMaps⟩ := h
   have hTcb := installIrqNodes_getTcb? hFresh
+  have hRootB : ∀ (id : SeLe4n.ObjId) (r' : VSpaceRoot),
+      (installIrqNodes n ist).state.objects[id]? = some (KernelObject.vspaceRoot r') →
+      ist.state.objects[id]? = some (KernelObject.vspaceRoot r') := fun id r' h => by
+    rcases installIrqNodes_objects_cases hFresh id with e | ⟨-, e⟩
+    · rw [e] at h; exact h
+    · rw [e] at h; cases h
+  have hPtB : ∀ (id : SeLe4n.ObjId) (t' : PageTableObject),
+      (installIrqNodes n ist).state.objects[id]? = some (KernelObject.pageTable t') →
+      ist.state.objects[id]? = some (KernelObject.pageTable t') := fun id t' h => by
+    rcases installIrqNodes_objects_cases hFresh id with e | ⟨-, e⟩
+    · rw [e] at h; exact h
+    · rw [e] at h; cases h
+  have hOF : SeLe4n.Kernel.Architecture.objectsFall ist.state (installIrqNodes n ist).state :=
+    ⟨fun id r' h => ⟨r', hRootB id r' h, SeLe4n.Kernel.Architecture.tablesFall.refl _⟩,
+      fun id t' h => ⟨t', hPtB id t' h, fun _ _ => ⟨rfl, rfl⟩⟩⟩
   refine ⟨fun oid obj hObj => ?_,
     installIrqNodes_induct (fun i => bootQuiescentFields i.state) n
       (fun i e _ hq => createBootObject_bootQuiescentFields i e hq) ist hFields,
@@ -355,7 +370,8 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
     SystemState.liveMappingsRecorded.of_shrink
       (fun rid r' hR => by
         rcases installIrqNodes_objects_cases hFresh rid with e | ⟨-, e⟩
-        · exact ⟨r', e.symm.trans hR, rfl, fun _ _ h => h, fun _ _ h => h⟩
+        · exact ⟨r', e.symm.trans hR, rfl,
+            SeLe4n.Kernel.Architecture.leafWordsFall_of_objectsFall hOF rid⟩
         · rw [e] at hR; cases hR)
       (SystemState.mappingRecordsKept.of_fwd
         (fun r cap hc _ => ⟨r, cap, by rw [installIrqNodes_slotCapAt hFresh]; exact hc, rfl, rfl⟩)
@@ -366,7 +382,10 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
         · rw [e, e0]; rfl)
       (.of_pools_eq (installIrqNodes_asidPools n ist)
         (SystemState.asidPoolView_congr (installIrqNodes_asidPools n ist)
-          (installIrqNodes_asidPoolAt? hFresh))) hMaps⟩
+          (installIrqNodes_asidPoolAt? hFresh)))
+      (fun hT => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_frame hT hRootB
+        fun _ _ hp => installIrqNodes_objects_of_some hFresh hp)
+      (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC hPtB) hMaps⟩
   · rcases installIrqNodes_objects_cases hFresh oid with e | ⟨-, e⟩
     · rw [e] at hObj; exact hShape oid obj hObj
     · rw [e] at hObj; cases hObj; exact irqNodeCNode_bootObjectShape
@@ -475,6 +494,6 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_irqNode_none
         by_cases hEq : entry.id = irqNodeId l
         · rw [hE] at hRoot
           simp [Option.all, hEq, hN] at hRoot
-        · rw [installBootVSpaceRoot_objects_ne _ _ _ _ _ hEq] at hO; exact hCfg hO
+        · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hO; exact hCfg hO
 
 end SeLe4n.Platform.Boot

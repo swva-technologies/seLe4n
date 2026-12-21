@@ -3073,7 +3073,7 @@ private def rootCNodeValue : CNode :=
 other in the fixture (it is the only VSpaceRoot), so the builder's ASID
 uniqueness check has nothing to collide with. -/
 private def rootVSpaceValue : VSpaceRoot :=
-  { asid := ⟨7⟩, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16 }
+  { asid := ⟨7⟩ }
 /-- Physical addresses for the memory-ownership probes (§3.8). -/
 private def lowPage : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x40000000
 private def highPage : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x40001000

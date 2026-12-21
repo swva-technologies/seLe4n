@@ -50,7 +50,7 @@ theorem vspaceUnifyInstructionPage_of_refused {asid : SeLe4n.ASID} {vaddr : SeLe
   | some p =>
     obtain ⟨rid, root⟩ := p
     simp only [hR] at h ⊢
-    cases hL : VSpaceRoot.lookup root vaddr with
+    cases hL : Architecture.leafTranslationAt? st rid vaddr with
     | none => rfl
     | some q => simp [hL] at h
 
@@ -190,10 +190,10 @@ already mapped; `none` where these checks pass. -/
     else
       match Architecture.resolveAsidRoot st args.asid with
       | none => some .asidNotBound
-      | some (_, root) =>
+      | some (rid, _) =>
         if !args.perms.wxCompliant then some .policyDenied
         else if !Architecture.pageMappingAligned args.vaddr frame.base then some .alignmentError
-        else if (root.mappings[args.vaddr]?).isSome then some .targetSlotOccupied
+        else if Architecture.leafDescriptorAt st rid args.vaddr != 0 then some .targetSlotOccupied
         else none
 
 open Architecture.SyscallArgDecode in
@@ -223,7 +223,7 @@ theorem vspaceMapFreshChecksRefusalAt_none {st : SystemState} {args : VSpaceMapA
     args.perms.wxCompliant = true ∧
     Architecture.pageMappingAligned args.vaddr frame.base = true ∧
     ∃ rid root, Architecture.resolveAsidRoot st args.asid = some (rid, root) ∧
-      root.mappings[args.vaddr]? = none := by
+      Architecture.leafDescriptorAt st rid args.vaddr = 0 := by
   unfold vspaceMapFreshChecksRefusalAt at h
   cases hW : args.vaddr.inUserWindow with
   | false => simp [hW] at h
@@ -258,10 +258,9 @@ theorem vspaceMapFreshChecksRefusalAt_none {st : SystemState} {args : VSpaceMapA
     | false => simp [hG] at h
     | true =>
     simp only [hG, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-    cases hMp : root.mappings[args.vaddr]? with
-    | some q => simp [hMp] at h
-    | none =>
-    exact ⟨rfl, rfl, rfl, hB, by simpa using hA, rfl, rfl, rid, root, rfl, hMp⟩
+    by_cases hMp : Architecture.leafDescriptorAt st rid args.vaddr = 0
+    · exact ⟨rfl, rfl, rfl, hB, by simpa using hA, rfl, rfl, rid, root, rfl, hMp⟩
+    · simp [hMp] at h
   · simp [hB] at h
 
 /-- A checked map the flush form refuses is refused by the per-core shootdown
@@ -333,12 +332,13 @@ theorem vspaceMapFromFrameCap_of_freshChecksRefusalAt {tid : SeLe4n.ThreadId}
                   simp only [hG, Bool.not_false, ↓reduceIte, Option.some.injEq] at h ⊢; rw [h]
                 | true =>
                   simp only [hG, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h ⊢
-                  cases hMp : root.mappings[args.vaddr]? with
-                  | none => simp [hMp] at h
-                  | some q =>
-                    simp only [hMp, Option.isSome_some, ↓reduceIte, Option.some.injEq] at h
-                    have hNone : root.mapPage args.vaddr frame.base args.perms = none := by
-                      unfold VSpaceRoot.mapPage; simp [hX, hMp]
+                  by_cases hMp : Architecture.leafDescriptorAt st rid args.vaddr = 0
+                  · simp [hMp] at h
+                  · simp only [hMp, bne_iff_ne, ne_eq, not_false_eq_true, ↓reduceIte,
+                      Option.some.injEq] at h
+                    have hNone : root.mapPageFresh (Architecture.leafDescriptorAt st rid args.vaddr)
+                        args.vaddr frame.base args.perms = none := by
+                      unfold VSpaceRoot.mapPageFresh; simp [hMp]
                     simp only [hNone, h]
         · simp only [hB, decide_false, Bool.not_false, ↓reduceIte, Option.some.injEq] at h ⊢
           rw [h]
@@ -404,7 +404,7 @@ theorem vspaceMapAdmittedAt_of_freshRefusalAt_none {st : SystemState} {args : VS
   rw [hResRoot] at hRA
   simp only [Option.some.injEq, Prod.mk.injEq] at hRA
   obtain ⟨hE1, hE2⟩ := hRA
-  rw [← hE2] at hFresh
+  rw [← hE1] at hFresh
   have hRd : Architecture.asidTranslationReady st args.asid args.vaddr = true := by
     simpa [hW] using hReady
   obtain ⟨hLk, hR, hAs⟩ := Architecture.resolveAsidRoot_some_implies_obj st args.asid rootId r hResRoot

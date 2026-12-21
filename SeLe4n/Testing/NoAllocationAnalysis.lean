@@ -119,16 +119,17 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `Nat.decEq | `Nat.decLt | `Nat.decLe
   | `UInt8.decEq | `UInt16.decEq | `UInt32.decEq | `UInt64.decEq | `UInt64.decLt
   | `UInt64.decLe | `USize.decEq | `USize.decLt
-  | `UInt64.land | `UInt64.lor | `UInt64.mod | `UInt64.sub | `UInt64.shiftLeft
-  | `UInt64.shiftRight | `UInt64.complement | `UInt64.mul | `USize.add
+  | `UInt8.land | `UInt8.lor | `UInt64.land | `UInt64.lor | `UInt64.mod | `UInt64.sub | `UInt64.shiftLeft
+  | `UInt64.shiftRight | `UInt64.complement | `UInt64.mul | `UInt64.add | `USize.add
+  | `USize.mul | `USize.mod
   | `Bool.toUInt64
   | `UInt8.ofNat | `UInt8.ofNatLT | `UInt16.ofNat | `UInt32.ofNat | `UInt64.ofNat
   | `UInt64.ofNatLT | `USize.ofNat | `UInt8.toUInt64 | `UInt32.toUInt64
-  | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt8.toNat | `UInt32.toNat
+  | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt64.toUSize | `UInt8.toNat | `UInt32.toNat
   -- reads
   | `Array.getInternal | `Array.getInternalBorrowed | `Array.uget | `Array.size
   | `Array.usize | `Array.isEmpty._redArg
-  | `ByteArray.get! | `ByteArray.size | `String.getUTF8Byte | `String.utf8ByteSize
+  | `ByteArray.get! | `ByteArray.uget | `ByteArray.size | `String.getUTF8Byte | `String.utf8ByteSize
   | `List.isEmpty._redArg | `List.lengthTR._redArg
   | `List.drop._redArg | `List.elem._at_.Lean.Meta.Occurrences.contains.spec_0
   | `ST.Prim.Ref.get | `ST.Prim.Ref.set | `ST.Prim.Ref.take
@@ -156,7 +157,7 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   -- fresh string
   | `List.get?Internal._redArg | `Array.back!._redArg => some [.fresh]
   -- a write that copies the array first when it is shared
-  | `Array.set | `Array.uset | `Array.pop | `ByteArray.set! => some [.copyIfShared]
+  | `Array.set | `Array.uset | `Array.pop | `ByteArray.set! | `ByteArray.uset => some [.copyIfShared]
   | _ => none
 
 /-- What one declaration's body contributes: its sites, the declarations it

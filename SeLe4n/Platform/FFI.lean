@@ -5251,8 +5251,7 @@ theorem icMaintenanceBroadcast_iallu_encoding :
     page base address. -/
 theorem icMaintenanceBroadcast_ivauPage_encoding (p : SeLe4n.PAddr) :
     (SeLe4n.Kernel.Architecture.ICacheInvalidation.ivauPage p).toOpTag = 1 ∧
-    (SeLe4n.Kernel.Architecture.ICacheInvalidation.ivauPage p).toPaddr =
-      UInt64.ofNat p.toNat :=
+    (SeLe4n.Kernel.Architecture.ICacheInvalidation.ivauPage p).toPaddr = p.word :=
   ⟨rfl, rfl⟩
 
 /-- **WS-SM SM7.D**: the re-type's range operand routes to op tag 3 carrying
@@ -5261,8 +5260,7 @@ theorem icMaintenanceBroadcast_ivauPage_encoding (p : SeLe4n.PAddr) :
 theorem icMaintenanceBroadcast_cleanRangeIallu_encoding
     (b : SeLe4n.PAddr) (s : Nat) :
     (SeLe4n.Kernel.Architecture.ICacheInvalidation.cleanRangeIallu b s).toOpTag = 3 ∧
-    (SeLe4n.Kernel.Architecture.ICacheInvalidation.cleanRangeIallu b s).toPaddr =
-      UInt64.ofNat b.toNat ∧
+    (SeLe4n.Kernel.Architecture.ICacheInvalidation.cleanRangeIallu b s).toPaddr = b.word ∧
     (SeLe4n.Kernel.Architecture.ICacheInvalidation.cleanRangeIallu b s).toSize =
       UInt64.ofNat s :=
   ⟨rfl, rfl, rfl⟩

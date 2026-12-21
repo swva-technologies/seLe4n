@@ -195,16 +195,6 @@ theorem RHTable.getElem?_empty [BEq α] [Hashable α] [LawfulBEq α]
 -- N3-B6: size_erase_le
 -- ============================================================================
 
-/-- N3-B6: Erasing a key does not increase the table size. -/
-theorem RHTable.size_erase_le [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) :
-    (t.erase k).size ≤ t.size := by
-  unfold RHTable.erase
-  simp only
-  split
-  · exact Nat.le_refl _
-  · dsimp only; omega
-
 -- ============================================================================
 -- N3 helper: list_fold_insertNoResize_size_le
 -- ============================================================================
@@ -346,19 +336,6 @@ theorem RHTable.insert_size_lt_capacity [BEq α] [Hashable α] [LawfulBEq α]
 -- ============================================================================
 -- N4 bridge: erase preserves size < capacity
 -- ============================================================================
-
-/-- After `erase`, `size < capacity` is preserved (size can only decrease). -/
-theorem RHTable.erase_size_lt_capacity [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (hSizeLt : t.size < t.capacity) :
-    (t.erase k).size < (t.erase k).capacity := by
-  have hSizeLE := RHTable.size_erase_le t k
-  have hCap : (t.erase k).capacity = t.capacity := by
-    unfold RHTable.erase
-    simp only []
-    split
-    · rfl
-    · rfl
-  rw [hCap]; omega
 
 -- ============================================================================
 -- N4 bridge: fold property preservation
@@ -514,9 +491,6 @@ def RHTable.invExtK [BEq α] [Hashable α] [LawfulBEq α] (t : RHTable α β) : 
   t.invExt ∧ t.size < t.capacity ∧ 4 ≤ t.capacity
 
 -- Projection lemmas
-theorem RHTable.invExtK_invExt [BEq α] [Hashable α] [LawfulBEq α] {t : RHTable α β}
-    (h : t.invExtK) : t.invExt := h.1
-
 theorem RHTable.invExtK_size_lt_capacity [BEq α] [Hashable α] [LawfulBEq α] {t : RHTable α β}
     (h : t.invExtK) : t.size < t.capacity := h.2.1
 
@@ -541,69 +515,6 @@ theorem RHTable.empty_invExtK [BEq α] [Hashable α] [LawfulBEq α]
    by simp [RHTable.empty]; omega,
    by simp [RHTable.empty]; exact hCapGe4⟩
 
-/-- WS-ZA ZA5.4: **a table with no occupied slot satisfies `invExtK`** when its
-size is zero and it has room — what a boot check can decide of a table it did
-not build (`RHTable.vacant`). -/
-def RHTable.vacant (t : RHTable α β) : Bool :=
-  t.slots.toList.all (·.isNone) && t.size == 0 && decide (4 ≤ t.capacity)
-
-theorem RHTable.empty_vacant (cap : Nat) (hCapGe4 : 4 ≤ cap) :
-    (RHTable.empty cap hCapGe4 : RHTable α β).vacant = true := by
-  simp only [RHTable.vacant, RHTable.empty, Bool.and_eq_true, beq_self_eq_true, and_true,
-    decide_eq_true_eq]
-  exact ⟨List.all_eq_true.mpr (fun x hx => by simp at hx; simp [hx.2]), hCapGe4⟩
-
-theorem RHTable.vacant_invExtK [BEq α] [Hashable α] [LawfulBEq α] (t : RHTable α β)
-    (h : t.vacant = true) : t.invExtK := by
-  unfold RHTable.vacant at h
-  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-  obtain ⟨⟨hVac, hSize⟩, hCap⟩ := h
-  have hNone : ∀ (i : Nat) (hi : i < t.slots.size), t.slots[i] = none := by
-    intro i hi
-    have := List.all_eq_true.mp hVac t.slots[i] (by simp)
-    simpa using this
-  refine ⟨⟨⟨t.hSlotsLen, t.hCapPos, ?_, by omega⟩, ?_, ?_, ?_⟩, by omega, hCap⟩
-  · rw [hSize]; unfold countOccupied
-    refine (List.countP_eq_zero.mpr ?_).symm
-    intro x hx
-    obtain ⟨i, hi, hEq⟩ := List.getElem_of_mem hx
-    rw [← hEq]
-    simp only [Array.getElem_toList]
-    rw [hNone i (by simpa using hi)]
-    simp
-  · intro i hi e hE; rw [hNone] at hE; cases hE
-  · intro i j hi hj ei ej hI; rw [hNone] at hI; cases hI
-  · intro p hp e hE; rw [hNone] at hE; cases hE
-
-/-- WS-SX SX53.2 part 3: **a vacant table answers no key.** -/
-theorem RHTable.get?_none_of_vacant [BEq α] [Hashable α] [LawfulBEq α] (t : RHTable α β)
-    (h : t.vacant = true) (k : α) : t.get? k = none := by
-  have hK := RHTable.vacant_invExtK t h
-  have hSize : t.size = 0 := by
-    unfold RHTable.vacant at h
-    simp only [Bool.and_eq_true, beq_iff_eq] at h
-    exact h.1.2
-  exact RHTable.get?_none_of_size_zero _ hK.1 hSize k
-
--- ============================================================================
--- V3-B Phase 1: erase_preserves_invExtK
--- ============================================================================
-
-/-- Erase preserves capacity (erase does not change capacity). -/
-@[simp] private theorem RHTable.erase_capacity_eq [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) :
-    (t.erase k).capacity = t.capacity := by
-  unfold RHTable.erase; simp only []; split <;> rfl
-
-/-- Erase preserves `invExtK`. Composes `erase_preserves_invExt`,
-    `erase_size_lt_capacity`, and capacity preservation. -/
-theorem RHTable.erase_preserves_invExtK [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) (hK : t.invExtK) :
-    (t.erase k).invExtK :=
-  ⟨t.erase_preserves_invExt k hK.1 hK.2.1,
-   t.erase_size_lt_capacity k hK.2.1,
-   by rw [t.erase_capacity_eq k]; exact hK.2.2⟩
-
 -- ============================================================================
 -- V3-B Phase 1: insert_preserves_invExtK
 -- ============================================================================
@@ -624,18 +535,6 @@ theorem RHTable.insert_preserves_invExtK [BEq α] [Hashable α] [LawfulBEq α]
   ⟨t.insert_preserves_invExt k v hK.1,
    t.insert_size_lt_capacity k v hK.1 hK.2.1 hK.2.2,
    t.insert_capacity_ge4 k v hK.2.2⟩
-
--- ============================================================================
--- V3-B Phase 1: getElem?_erase_ne_K
--- ============================================================================
-
-/-- Erasing key `k` does not affect lookups of other keys (kernel-level API
-    taking `invExtK` instead of separate `hExt` + `hSize`). -/
-theorem RHTable.getElem?_erase_ne_K [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k k' : α) (hNe : ¬(k == k') = true)
-    (hK : t.invExtK) :
-    (t.erase k).get? k' = t.get? k' :=
-  t.get_after_erase_ne k k' hNe hK.1 hK.2.1
 
 -- ============================================================================
 -- X5-B (H-9): CNode capacity enforcement documentation

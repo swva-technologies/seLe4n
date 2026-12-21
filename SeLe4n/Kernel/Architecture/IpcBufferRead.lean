@@ -144,7 +144,7 @@ through the thread's address space. -/
       match st.getFrame? id with
       | some f =>
         if !f.isDevice && cap.rights.mem (if isReceiver then .write else .read) then
-          some (PAddr.ofNat (f.base.toNat + buf.pageOffset))
+          some (PAddr.ofWord (f.base.word + buf.word % 4096))
         else none
       | none => none
     | _ => none
@@ -167,7 +167,7 @@ caller builds no `Option` (`bufferFrameBaseK_eq`). -/
       match st.getFrame? id with
       | some f =>
         if !f.isDevice && cap.rights.mem (if isReceiver then .write else .read) then
-          k (PAddr.ofNat (f.base.toNat + buf.pageOffset))
+          k (PAddr.ofWord (f.base.word + buf.word % 4096))
         else kNone ()
       | none => kNone ()
     | _ => kNone ()
@@ -203,7 +203,18 @@ theorem bufferFrameBase?_congr {st st' : SystemState}
 `ipcBufferOverflowBaseWord + idx`) of the buffer whose `tag` word is at
 `base`. -/
 @[inline] def ipcBufferWordAt (base : PAddr) (idx : Nat) : PAddr :=
-  PAddr.ofNat (base.toNat + (ipcBufferOverflowBaseWord + idx) * 8)
+  PAddr.ofWord (base.word + (ipcBufferOverflowBaseWord.toUInt64 + idx.toUInt64) * 8)
+
+/-- The overflow slot's address is the buffer's base plus its byte offset,
+modulo the word (`ipcBufferWordAt`, added on the word). -/
+theorem ipcBufferWordAt_eq_ofNat (base : PAddr) (idx : Nat) :
+    ipcBufferWordAt base idx = PAddr.ofNat (base.toNat + (ipcBufferOverflowBaseWord + idx) * 8) := by
+  apply PAddr.ext
+  simp only [ipcBufferWordAt, ipcBufferOverflowBaseWord, PAddr.ofNat, PAddr.ofWord, PAddr.toNat,
+    PAddr.val, UInt64.toNat_ofNat', UInt64.toNat_add, UInt64.toNat_mul, Nat.toUInt64_eq]
+  have h8 : (8 : UInt64).toNat = 8 := rfl
+  rw [h8]
+  omega
 
 /-- **WS-ZA ZA5.2: the address of an entry's `i`-th word pair**
 (`MachineState.entryWordBytes`). -/
@@ -227,18 +238,13 @@ noncomputable def syncedWordFrom (b : ByteArray) (pa : PAddr) : Nat → Nat → 
 word, so the pair's full-width word is never made a `Nat` (a heap number at or
 above `2 ^ 63`; WS-SX SX1.3). -/
 @[inline] def pairAddrIs (b : ByteArray) (i : Nat) (pa : PAddr) : Bool :=
-  if pa.toNat < UInt64.size then le64At b (16 * i) == UInt64.ofNat pa.toNat else false
+  le64At b (16 * i) == pa.word
 
 theorem pairAddrIs_iff (b : ByteArray) (i : Nat) (pa : PAddr) :
     pairAddrIs b i pa = true ↔ pairAddr b i = pa.toNat := by
   unfold pairAddrIs pairAddr
-  split
-  · rename_i h
-    rw [beq_iff_eq, ← UInt64.toNat_inj, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
-  · rename_i h
-    simp only [Bool.false_eq_true, false_iff]
-    intro hEq
-    exact h (hEq ▸ UInt64.toNat_lt _)
+  rw [beq_iff_eq, ← UInt64.toNat_inj]
+  rfl
 
 /-- `syncedWordFrom` as compiled: each pair's address tested on its word
 (`pairAddrIs`). -/
@@ -738,7 +744,7 @@ def encodeWordPairs (entries : List (PAddr × UInt64)) : ByteArray :=
   entries.foldl (fun b (pa, w) =>
     let le (x : UInt64) (acc : ByteArray) : ByteArray :=
       (List.range 8).foldl (fun a j => a.push (x >>> (8 * j).toUInt64).toUInt8) acc
-    le w (le pa.toNat.toUInt64 b)) ByteArray.empty
+    le w (le pa.word b)) ByteArray.empty
 
 -- ============================================================================
 -- `v0.36.47` audit — the overflow words cross the boundary in runs
@@ -1051,10 +1057,13 @@ theorem ipcBufferSlotPAddr?_of_lookup {isReceiver : Bool} {st : SystemState} {tc
     simp [maxMessageRegisters] at hIdx; omega
   unfold ipcBufferSlotPAddr? ipcBufferWordPAddrIn? ipcBufferWordIn?
   rw [if_pos hIdx, h]
-  simp only [hW, if_true, ipcBufferWordAt, PAddr.toNat, PAddr.ofNat]
-  have : (base.val + (ipcBufferOverflowBaseWord + idx) * 8) % 8 = 0 := by
-    simp only [PAddr.toNat] at hA; omega
-  simp [this]
+  -- The word wraps at `2^64`, a multiple of 8, so the sum's alignment holds.
+  have : (ipcBufferWordAt base idx).toNat % 8 = 0 := by
+    rw [ipcBufferWordAt_eq_ofNat]
+    simp only [PAddr.toNat, PAddr.val, PAddr.ofNat, UInt64.toNat_ofNat']
+    rw [Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2 ^ 64)]
+    simp only [PAddr.toNat, PAddr.val] at hA; omega
+  simp [hW, this]
 
 /-- The entry's words do not move a buffer. -/
 theorem lookupIPCBuffer_syncUserWords (b : Bool) (st : SystemState) (bytes : ByteArray) (n : Nat)

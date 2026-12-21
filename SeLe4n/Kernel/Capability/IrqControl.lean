@@ -107,7 +107,7 @@ set_option compiler.extract_closed false in
 `IRQSignal`, the handler capability inserted at `dst`, and the derivation edge
 from the interrupt-control capability's slot `control` recorded (`cteInsert`),
 so a revocation of that capability reaches every handler it issued. -/
-def irqControlGet (control dst : CSpaceAddr) (line : Nat) : Kernel Unit :=
+noncomputable def irqControlGet (control dst : CSpaceAddr) (line : Nat) : Kernel Unit :=
   fun st =>
     match irqControlLineRefusal st line with
     | some e => .error e
@@ -746,7 +746,7 @@ theorem irqHandlerSetNotificationInPlace_or_overFinal {st : SystemState} {line :
     | object n =>
       rw [hTg] at hA
       simp only [Bool.and_eq_true] at hA
-      have hB : cap.rights.bits ≠ 0 := by
+      have hB : cap.rights.word ≠ 0 := by
         intro h0
         have h1 := hA.1
         simp [Capability.hasRight, AccessRightSet.mem, h0] at h1
@@ -874,7 +874,7 @@ set_option compiler.extract_closed false in
 /-- **`seL4_IRQHandler_Clear`**: the line's node slot emptied by the finalising
 delete (`cspaceDeleteSlotZombie`, seL4's `cteDeleteOne`), so the line signals
 nothing until a notification is set again. -/
-def irqHandlerClear (executingCore : Concurrency.CoreId) (line : Nat) : Kernel Unit :=
+noncomputable def irqHandlerClear (executingCore : Concurrency.CoreId) (line : Nat) : Kernel Unit :=
   fun st =>
     if !cnodeInvoked (irqNodeId line) st then .error .objectNotFound
     else cspaceDeleteSlotZombie executingCore (irqNodeAddr line) st

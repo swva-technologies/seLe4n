@@ -562,8 +562,8 @@ theorem threadSlotSet_framed (ec : CoreId) {st : SystemState} {tid : SeLe4n.Thre
     (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
     SchedulerMachineFramed st (threadSlotSet ec st tid slot srcCNode srcSlot rights data) := by
   obtain ⟨hs, hm⟩ := threadSlotCopied_framed hT slot srcCNode srcSlot rights data
-  obtain ⟨-, hs2, hm2⟩ := retireFinalObject_fields ec (slotRetireTarget st tid.toObjId slot)
-    (recorderFor st (slotRetireTarget st tid.toObjId slot) tid.toObjId slot)
+  obtain ⟨-, hs2, hm2⟩ := retireFinalObject_fields ec (threadSlotRetireTarget st tid.toObjId slot)
+    (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot)
     (threadSlotCopied st tid slot srcCNode srcSlot rights data)
   exact ⟨hs2.trans hs, hm2.trans hm⟩
 

@@ -325,6 +325,23 @@ namespace MemoryRegion
 @[inline] def contains (r : MemoryRegion) (addr : PAddr) : Bool :=
   r.base.toNat ≤ addr.toNat && addr.toNat < r.endAddr
 
+/-- `contains` on the addresses' words: the address is past the base and its
+offset from the base, one subtraction, is below the size (`contains_eq_word`). -/
+@[inline] def containsW (r : MemoryRegion) (addr : PAddr) : Bool :=
+  r.base.word ≤ addr.word && (addr.word - r.base.word).toNat < r.size
+
+@[csimp] theorem contains_eq_word : @contains = @containsW := by
+  funext r addr
+  unfold contains containsW endAddr
+  simp only [PAddr.toNat, PAddr.val]
+  by_cases h : r.base.word ≤ addr.word
+  · have hle : r.base.word.toNat ≤ addr.word.toNat := UInt64.le_iff_toNat_le.mp h
+    rw [UInt64.toNat_sub_of_le _ _ h]
+    simp only [h, hle, decide_true, Bool.true_and, decide_eq_decide]
+    omega
+  · have hle : ¬ r.base.word.toNat ≤ addr.word.toNat := fun h' => h (UInt64.le_iff_toNat_le.mpr h')
+    simp only [h, hle, decide_false, Bool.false_and]
+
 /-- Two regions overlap if their address ranges intersect. -/
 def overlaps (r₁ r₂ : MemoryRegion) : Bool :=
   r₁.base.toNat < r₂.endAddr && r₂.base.toNat < r₁.endAddr
@@ -1056,9 +1073,10 @@ structure MachineState where
   timer : Nat
   /-- X2-D: Physical address width carried in machine state so that kernel
       transitions can enforce platform-specific PA bounds without requiring
-      a separate `MachineConfig` parameter.  Default 52 (ARM64 LPA maximum);
-      real platforms override at boot (e.g., 44 for BCM2712). -/
-  physicalAddressWidth : Nat := 52
+      a separate `MachineConfig` parameter.  Default 48, the widest output
+      address a stage-1 page descriptor holds (bits 12..47); real platforms
+      override at boot (40 for the BCM2712). -/
+  physicalAddressWidth : Nat := 48
   /-- AG3-B: Register width in bits (e.g., 64 for ARM64). -/
   registerWidth : Nat := 64
   /-- AG3-B: Virtual address width in bits (e.g., 48 for ARMv8). -/
@@ -2647,7 +2665,7 @@ structure MachineConfig where
     explicit values via their `PlatformConfig.machineConfig` field.
 
     Matches existing `MachineState` defaults:
-    - `physicalAddressWidth := 52` (ARMv8 max PA width)
+    - `physicalAddressWidth := 48` (a page descriptor's output address width)
     - `registerWidth := 64` (ARM64 default)
     - `virtualAddressWidth := 48` (ARMv8 VA width)
     - `pageSize := 4096` (standard 4K pages)
@@ -2657,7 +2675,7 @@ structure MachineConfig where
 def defaultMachineConfig : MachineConfig where
   registerWidth        := 64
   virtualAddressWidth  := 48
-  physicalAddressWidth := 52
+  physicalAddressWidth := 48
   pageSize             := 4096
   maxASID              := 65536
   memoryMap            := []

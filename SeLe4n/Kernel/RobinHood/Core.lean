@@ -296,17 +296,6 @@ theorem getLoop_eq_getEntryLoop [BEq α] [Hashable α]
         · rfl
         · exact ih ..
 
-/-- The stored entry for `k`, if any: `getEntryLoop` from `k`'s ideal slot. -/
-def RHTable.getEntry? [BEq α] [Hashable α] (t : RHTable α β) (k : α) :
-    Option (RHEntry α β) :=
-  getEntryLoop t.capacity (idealIndex k t.capacity t.hCapPos) k 0 t.slots
-    t.capacity t.hSlotsLen t.hCapPos
-
-theorem RHTable.get?_eq_getEntry?_map [BEq α] [Hashable α] [LawfulBEq α]
-    (t : RHTable α β) (k : α) :
-    t.get? k = (t.getEntry? k).map RHEntry.value := by
-  simp only [RHTable.get?, RHTable.getEntry?, getLoop_eq_getEntryLoop]
-
 /-- `RHTable.get?` as the kernel runs it: the slot lookup, then its value.
 Inlined, the `some` it builds meets the caller's `match` and is never
 allocated. -/
@@ -859,22 +848,6 @@ theorem RHTable.insertAbsentCell_eq [BEq α] [Hashable α] (t : RHTable α β) (
   rw [← hF]
   split <;> simp only [insertCellLoop_eq]
 
-/-- WS-ZA ZA5.4: `insertNoResize` with the new entry's cell `c` supplied (its
-key, value and distance `0`): a present key has its value written in its slot,
-an absent one is `insertAbsentCell` (`insertNoResizeCell_eq`). -/
-def RHTable.insertNoResizeCell [BEq α] [Hashable α] [LawfulBEq α] (t : RHTable α β)
-    (c : Option (RHEntry α β)) : RHTable α β :=
-  match c with
-  | none => t
-  | some ce =>
-    let i := findIdxLoop t.capacity (idealIndex ce.key t.capacity t.hCapPos) ce.key 0 t.slots
-      t.capacity t.hSlotsLen t.hCapPos
-    if i < t.capacity then
-      { t with
-          slots     := modifySlotAt t.slots i (RHEntry.withValue ce.value)
-          hSlotsLen := by rw [modifySlotAt, Array.size_modify]; exact t.hSlotsLen }
-    else t.insertAbsentCell (some ce)
-
 /-- WS-ZA ZA1.2: the compiled `insertNoResize`.  A present key is updated in its
 slot through `Array.modify`, which takes the entry out of the array before
 rebuilding it, so on an exclusively owned table the slot, its `some` and the
@@ -903,12 +876,6 @@ def RHTable.insertNoResizeImpl [BEq α] [Hashable α] [LawfulBEq α]
     simp only [insertLoop_of_findIdxLoop_lt _ _ k v 0 t.slots t.capacity t.hSlotsLen t.hCapPos h,
       Bool.false_eq_true, ↓reduceIte]
   · rw [if_neg h, RHTable.insertAbsentCell_eq]
-
-theorem RHTable.insertNoResizeCell_eq [BEq α] [Hashable α] [LawfulBEq α] (t : RHTable α β)
-    (k : α) (v : β) :
-    t.insertNoResizeCell (some ⟨k, v, 0⟩) = t.insertNoResize k v := by
-  rw [RHTable.insertNoResize_eq_impl]
-  rfl
 
 /-- WS-ZA ZA5.4: `findLoop` answers the slot `findIdxLoop` names, as an
 `Option`: `findIdxLoop`'s `capacity` is `findLoop`'s `none`. -/
@@ -1045,52 +1012,6 @@ theorem RHTable.insert_of_resizeDue [BEq α] [Hashable α] [LawfulBEq α] {t : R
     t.insert k v = t.resize.insertNoResize k v := by
   simp [RHTable.insert, h]
 
-/-- The resize decision `insertCell` makes for the cell it is handed: its key's
-(`resizeDue`), or the load alone for no cell. -/
-@[inline] def RHTable.cellResizeDue [BEq α] [Hashable α] (t : RHTable α β)
-    (c : Option (RHEntry α β)) : Bool :=
-  match c with
-  | some ce => t.resizeDue ce.key
-  | none => decide (t.size * 4 ≥ t.capacity * 3)
-
-/-- WS-ZA ZA5.4: `insert` with the new entry's cell supplied (`insertNoResizeCell`
-after the resize check). -/
-def RHTable.insertCell [BEq α] [Hashable α] [LawfulBEq α] (t : RHTable α β)
-    (c : Option (RHEntry α β)) : RHTable α β :=
-  let t' := if t.cellResizeDue c then t.resize else t
-  t'.insertNoResizeCell c
-
-theorem RHTable.insertCell_eq [BEq α] [Hashable α] [LawfulBEq α] (t : RHTable α β)
-    (k : α) (v : β) : t.insertCell (some ⟨k, v, 0⟩) = t.insert k v := by
-  unfold RHTable.insertCell RHTable.insert
-  exact RHTable.insertNoResizeCell_eq _ k v
-
-/-- WS-ZA ZA1.4: the lookup is the probe's slot, read: `findIdxLoop` answers
-`capacity`, past the array, exactly where `getLoop` answers `none`. -/
-theorem getLoop_eq_findIdxLoop [BEq α] [Hashable α]
-    (fuel idx : Nat) (k : α) (d : Nat)
-    (slots : Array (Option (RHEntry α β)))
-    (capacity : Nat) (hLen : slots.size = capacity) (hCapPos : 0 < capacity) :
-    getLoop fuel idx k d slots capacity hLen hCapPos =
-      (slots[findIdxLoop fuel idx k d slots capacity hLen hCapPos]?).join.map RHEntry.value := by
-  induction fuel generalizing idx d with
-  | zero => simp [findIdxLoop, getLoop, hLen]
-  | succ n ih =>
-    unfold findIdxLoop getLoop
-    dsimp only
-    split
-    · next hNone => simp [hLen]
-    · next e hSome =>
-      by_cases hk : (e.key == k) = true
-      · simp only [hk, ↓reduceIte]
-        rw [Array.getElem?_eq_getElem (by rw [hLen]; exact Nat.mod_lt _ hCapPos), hSome]
-        rfl
-      · simp only [hk, Bool.false_eq_true, ↓reduceIte]
-        by_cases hd : e.dist < d
-        · simp [hd, hLen]
-        · simp only [hd, ↓reduceIte]
-          exact ih _ _
-
 /-- WS-ZA ZA4: the slot `findIdxLoop` lands on holds the key it probed for. -/
 theorem findIdxLoop_key [BEq α] (fuel idx : Nat) (k : α) (d : Nat)
     (s : Array (Option (RHEntry α β))) (capacity : Nat)
@@ -1116,18 +1037,6 @@ theorem findIdxLoop_key [BEq α] (fuel idx : Nat) (k : α) (d : Nat)
         · simp [hd] at h
         · simp only [hd, ↓reduceIte] at h ⊢
           exact ih _ _ h
-
-/-- A present key is one its probe finds. -/
-theorem RHTable.findsKey_of_get? [BEq α] [Hashable α] [LawfulBEq α] {t : RHTable α β} {k : α} {v : β}
-    (h : t.get? k = some v) : t.findsKey k = true := by
-  unfold RHTable.findsKey
-  rw [decide_eq_true_eq]
-  unfold RHTable.get? at h
-  simp only [getLoop_eq_findIdxLoop] at h
-  apply Classical.byContradiction
-  intro hge
-  rw [Array.getElem?_eq_none (by rw [t.hSlotsLen]; omega)] at h
-  cases h
 
 /-- **An insert at a found key rewrites its slot**: on every table, at any
 load, `insertNoResize` at a key its probe finds changes that slot's value and

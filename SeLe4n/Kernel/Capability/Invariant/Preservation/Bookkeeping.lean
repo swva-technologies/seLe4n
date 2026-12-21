@@ -260,13 +260,13 @@ theorem unmapPageState_ghostsKept (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
   · next rootId root hR =>
     split
     · exact .refl _
-    · next root' _ =>
+    · next _ =>
       have hO := (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hR).2.1
-      have hG : SystemState.ghostsKept (storeObjectState rootId (.vspaceRoot root')
-          (Architecture.recordPhysicalWrites st (Architecture.mappingStore? st root' vaddr).toList))
+      have hG : SystemState.ghostsKept (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
+          (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList))
           st :=
-        (storeObjectState_ghostsKept (old := .vspaceRoot root) (obj := .vspaceRoot root')
-          (st := Architecture.recordPhysicalWrites st (Architecture.mappingStore? st root' vaddr).toList)
+        (storeObjectState_ghostsKept (old := .vspaceRoot root) (obj := .vspaceRoot (root.unmapPage vaddr))
+          (st := Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)
           (by rw [Architecture.recordPhysicalWrites_objects]; exact hO) rfl).trans ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
       have hG := (writeSlotEntryState_ghostsKept rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _).trans hG
       dsimp only
@@ -284,6 +284,17 @@ theorem unmapLivePagesState_ghostsKept (ec : Concurrency.CoreId) :
     · exact (unmapLivePagesState_ghostsKept ec rest _).trans (unmapPageState_ghostsKept ..)
     · exact unmapLivePagesState_ghostsKept ec rest st
 
+/-- The detach's ledger and ASID flush move no ghost. -/
+theorem performDetachWrites_ghostsKept (st : SystemState) (root : VSpaceRoot)
+    (inst : PageTableInstall) (table : SeLe4n.ObjId) :
+    SystemState.ghostsKept (Architecture.performDetachWrites st root inst table) st := by
+  unfold Architecture.performDetachWrites
+  rw [Architecture.detachIcacheBroadcast_eq_with]
+  split
+  · rw [Architecture.tlbInvalidateAsidBroadcast_eq_with]
+    exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+  · exact ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+
 theorem detachPageTablesState_ghostsKept :
     ∀ (os : List (SeLe4n.ObjId × PageTableInstall)) (st : SystemState),
       SystemState.ghostsKept (detachPageTablesState os st) st
@@ -297,9 +308,10 @@ theorem detachPageTablesState_ghostsKept :
       exact ((detachPageTablesState_ghostsKept rest _).trans
         (writeSlotEntryState_ghostsKept _ _ _ _ _ _)).trans
         ((storeObjectState_ghostsKept (old := .vspaceRoot root)
-          (obj := .vspaceRoot (detachedRoot st o.2.root root o.2 o.1))
-          (st := Architecture.recordPhysicalWrites st (Architecture.detachWrites st root o.2 o.1))
-          (by rw [Architecture.recordPhysicalWrites_objects]; exact hO) rfl).trans ⟨rfl, rfl, rfl, Nat.le_refl _, rfl, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+          (obj := .vspaceRoot (root.withoutSubtree o.2 o.1))
+          (st := Architecture.performDetachWrites st root o.2 o.1)
+          (by rw [Architecture.performDetachWrites_objects]; exact hO) rfl).trans
+          (performDetachWrites_ghostsKept st root o.2 o.1))
 
 /-- **The teardown keeps the agreement**: it writes roots as roots, tables as
 tables and no ghost. -/

@@ -66,7 +66,7 @@ another core moves to `core` with its thread first, after every check of the
 configure and the move is read (see the module docstring); the configure then
 runs on the moved state.  A context with no thread to move is configured where
 it is. -/
-def schedControlConfigure (core : Concurrency.CoreId) (vScId : ValidObjId)
+noncomputable def schedControlConfigure (core : Concurrency.CoreId) (vScId : ValidObjId)
     (budget period : Nat) (extraRefills badge flags : UInt64) : Kernel Unit :=
   fun st =>
     match st.getSchedContext? (SchedContextId.ofObjId vScId.val) with

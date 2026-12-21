@@ -219,8 +219,7 @@ theorem qemuVirtExerciserBoundPlatformConfig_checked :
     bootFromPlatformChecked qemuVirtExerciserBoundPlatformConfig =
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot (bootFromPlatform qemuVirtExerciserBoundPlatformConfig)
-          qemuVirtBootVSpaceRootEntry.id qemuVirtBootVSpaceRootEntry.root
-          qemuVirtBootVSpaceRootEntry.hMappings)) :=
+          qemuVirtBootVSpaceRootEntry.id qemuVirtBootVSpaceRootEntry.root)) :=
   bootFromPlatformChecked_admits_bootVSpace _ qemuVirtExerciserBoundPlatformConfig_wellFormed
     qemuVirtExerciserBoundPlatformConfig_bootSafe
     qemuVirtExerciserBoundPlatformConfig_asidsDistinct

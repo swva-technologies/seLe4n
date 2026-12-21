@@ -1145,10 +1145,10 @@ def icacheLineConsistentCheck (st : SystemState) (l : ICacheLine) : Bool :=
   tlbEntryConsistentCheck st l.toTranslation && l.perms.execute
 
 /-- **WS-SM SM7.D.4**: the per-line check decides `icacheLineConsistent`. -/
-theorem icacheLineConsistentCheck_iff (st : SystemState) (l : ICacheLine) :
-    icacheLineConsistentCheck st l = true ↔ icacheLineConsistent st l := by
+theorem icacheLineConsistentCheck_iff {st : SystemState} (hA : leafTranslationsAgree st)
+    (l : ICacheLine) : icacheLineConsistentCheck st l = true ↔ icacheLineConsistent st l := by
   unfold icacheLineConsistentCheck icacheLineConsistent
-  rw [Bool.and_eq_true, tlbEntryConsistentCheck_iff]
+  rw [Bool.and_eq_true, tlbEntryConsistentCheck_iff hA]
 
 /-- **WS-SM SM7.D.4**: an executable Boolean check of the whole per-core
 invariant — what makes the **14th `proofLayerInvariantBundle` conjunct**
@@ -1159,13 +1159,13 @@ def icacheCoherentCheck_perCore (st : SystemState) : Bool :=
     (icacheOnCore st c).lines.all (fun l => icacheLineConsistentCheck st l))
 
 /-- **WS-SM SM7.D.4**: the per-core check decides the per-core invariant. -/
-theorem icacheCoherentCheck_perCore_iff (st : SystemState) :
+theorem icacheCoherentCheck_perCore_iff {st : SystemState} (hA : leafTranslationsAgree st) :
     icacheCoherentCheck_perCore st = true ↔ icacheCoherent_perCore st := by
   unfold icacheCoherentCheck_perCore icacheCoherent_perCore
   have hmem : ∀ c : CoreId, c ∈ allCores := by intro c; simp [allCores]
   constructor
   · intro h c l hl
-    rw [← icacheLineConsistentCheck_iff]
+    rw [← icacheLineConsistentCheck_iff hA]
     rw [List.all_eq_true] at h
     have hc := h c (hmem c)
     rw [List.all_eq_true] at hc
@@ -1175,11 +1175,8 @@ theorem icacheCoherentCheck_perCore_iff (st : SystemState) :
     intro c _
     rw [List.all_eq_true]
     intro l hl
-    rw [icacheLineConsistentCheck_iff]
+    rw [icacheLineConsistentCheck_iff hA]
     exact h c l hl
-
-instance (st : SystemState) : Decidable (icacheCoherent_perCore st) :=
-  decidable_of_iff _ (icacheCoherentCheck_perCore_iff st)
 
 -- ============================================================================
 -- SM7.D.4 — cacheCoherency_cross_subsystem (the memory-subsystem capstone)
@@ -1378,7 +1375,7 @@ Equal to the operand (`unifyPageOver_eq`). -/
 @[noinline] def ICacheInvalidation.unifyPageOver (c : ICacheInvalidation)
     (p : SeLe4n.PAddr) : ICacheInvalidation :=
   match c with
-  | .unifyPage q => .unifyPage (if q.val = p.val then q else p)
+  | .unifyPage q => .unifyPage (if q.word = p.word then q else p)
   | .ivauPage _ => .unifyPage p
   | _ => .unifyPage p
 
@@ -1388,7 +1385,7 @@ theorem ICacheInvalidation.unifyPageOver_eq (c : ICacheInvalidation) (p : SeLe4n
   split
   · next q =>
     split
-    · next h => cases q; cases p; simp_all
+    · next h => cases q; cases p; cases h; rfl
     · rfl
   · rfl
   · rfl
@@ -1445,7 +1442,7 @@ unify's (`ivauPageOver_eq`). -/
 @[noinline] def ICacheInvalidation.ivauPageOver (c : ICacheInvalidation)
     (p : SeLe4n.PAddr) : ICacheInvalidation :=
   match c with
-  | .ivauPage q => .ivauPage (if q.val = p.val then q else p)
+  | .ivauPage q => .ivauPage (if q.word = p.word then q else p)
   | .unifyPage _ => .ivauPage p
   | _ => .ivauPage p
 
@@ -1455,7 +1452,7 @@ theorem ICacheInvalidation.ivauPageOver_eq (c : ICacheInvalidation) (p : SeLe4n.
   split
   · next q =>
     split
-    · next h => cases q; cases p; simp_all
+    · next h => cases q; cases p; cases h; rfl
     · rfl
   · rfl
   · rfl
@@ -1634,11 +1631,67 @@ executable at, if any.
 permission** — the only case in which a cached instruction line can exist for
 this mapping, hence the only case that owes maintenance.  Read from the
 *pre*-state, before `vspaceUnmapPage` erases the descriptor. -/
-def unmapExecutablePaddr (st : SystemState) (asid : SeLe4n.ASID)
+noncomputable def unmapExecutablePaddrSpec (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Option SeLe4n.PAddr :=
   (resolveAsidRoot st asid).bind fun rr =>
-    (VSpaceRoot.lookup rr.2 vaddr).bind fun lk =>
+    (leafTranslationAt? st rr.1 vaddr).bind fun lk =>
       if lk.2.execute then some lk.1 else none
+
+/-- `unmapExecutablePaddrSpec` as its word, out of line: the page's address,
+or `1` when there is none — no page address is `1`, since a leaf's output
+address is page aligned (`leafTranslationAt?_word_ne_one`).  A word, so the
+answer is never boxed into an `Option`. -/
+@[noinline] def unmapExecutablePaddr (st : SystemState) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) : UInt64 :=
+  match resolveAsidRoot st asid with
+  | none => 1
+  | some rr =>
+    match leafTranslationAt? st rr.1 vaddr with
+    | none => 1
+    | some lk => if lk.2.execute then lk.1.word else 1
+
+/-- A leaf's output address is never the word `1`: the output-address mask
+clears the low bits. -/
+theorem leafTranslationAt?_word_ne_one {st : SystemState} {rid : SeLe4n.ObjId}
+    {vaddr : SeLe4n.VAddr} {p : SeLe4n.PAddr} {perms : PagePermissions}
+    (h : leafTranslationAt? st rid vaddr = some (p, perms)) : p.word ≠ 1 := by
+  unfold leafTranslationAt? at h
+  by_cases h0 : (vaddr.pageOffset != 0) = true
+  · simp [h0] at h
+  · by_cases hd : (leafDescriptorAt st rid vaddr == 0) = true
+    · simp [h0, hd] at h
+    · simp only [h0, hd, if_false, Bool.false_eq_true, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨hp, -⟩ := h
+      subst hp
+      intro hW
+      have h1 := congrArg (· &&& (1 : UInt64)) hW
+      simp only [SeLe4n.PAddr.word_ofWord, UInt64.and_assoc] at h1
+      have hM : outputAddrMask &&& 1 = 0 := by decide
+      rw [hM, UInt64.and_zero] at h1
+      exact absurd h1 (by decide)
+
+/-- The address an unmap stops being executable at, read off the word
+(`unmapExecutablePaddr`). -/
+@[inline] def unmapExecutablePaddr? (st : SystemState) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) : Option SeLe4n.PAddr :=
+  let w := unmapExecutablePaddr st asid vaddr
+  if w == 1 then none else some (SeLe4n.PAddr.ofWord w)
+
+@[csimp] theorem unmapExecutablePaddrSpec_eq : @unmapExecutablePaddrSpec = @unmapExecutablePaddr? := by
+  funext st asid vaddr
+  unfold unmapExecutablePaddrSpec unmapExecutablePaddr? unmapExecutablePaddr
+  cases hR : resolveAsidRoot st asid with
+  | none => rfl
+  | some rr =>
+    simp only [Option.bind_some]
+    cases hL : leafTranslationAt? st rr.1 vaddr with
+    | none => rfl
+    | some lk =>
+      simp only [Option.bind_some]
+      by_cases hx : lk.2.execute = true
+      · have hne := leafTranslationAt?_word_ne_one (p := lk.1) (perms := lk.2) hL
+        simp [hx, hne]
+      · simp [hx]
 
 /-- **WS-SM SM7.D.1**: the instruction-cache operand an unmap owes — a
 targeted `IC IVAU` at the unmapped page's physical address when the mapping
@@ -1648,9 +1701,23 @@ Targeted rather than a full `IC IALLUIS`: instruction caches are PIPT to
 software, so the retired page's lines are exactly the ones tagged with its
 physical address, and flushing the whole domain's instruction caches on every
 unmap would be a large, avoidable cost. -/
-def unmapIcacheOperand (st : SystemState) (asid : SeLe4n.ASID)
+noncomputable def unmapIcacheOperand (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Option ICacheInvalidation :=
-  (unmapExecutablePaddr st asid vaddr).map ICacheInvalidation.ivauPage
+  (unmapExecutablePaddrSpec st asid vaddr).map ICacheInvalidation.ivauPage
+
+/-- `unmapIcacheOperand` read off the address word, inline. -/
+@[inline] def unmapIcacheOperandOfWord (st : SystemState) (asid : SeLe4n.ASID)
+    (vaddr : SeLe4n.VAddr) : Option ICacheInvalidation :=
+  let w := unmapExecutablePaddr st asid vaddr
+  if w == 1 then none else some (ICacheInvalidation.ivauPage (SeLe4n.PAddr.ofWord w))
+
+@[csimp] theorem unmapIcacheOperand_eq_ofWord :
+    @unmapIcacheOperand = @unmapIcacheOperandOfWord := by
+  funext st asid vaddr
+  unfold unmapIcacheOperand unmapIcacheOperandOfWord
+  rw [unmapExecutablePaddrSpec_eq]
+  unfold unmapExecutablePaddr?
+  by_cases h : (unmapExecutablePaddr st asid vaddr == 1) = true <;> simp [h]
 
 /-- **WS-SM SM7.D.1**: an executable pre-state mapping *does* produce an
 operand — the completeness direction (the kernel never silently skips the
@@ -1659,20 +1726,20 @@ theorem unmapExecutablePaddr_of_executable {st : SystemState}
     {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {rid : SeLe4n.ObjId}
     {root : VSpaceRoot} {p : SeLe4n.PAddr} {perms : PagePermissions}
     (hres : resolveAsidRoot st asid = some (rid, root))
-    (hlk : VSpaceRoot.lookup root vaddr = some (p, perms))
+    (hlk : leafTranslationAt? st rid vaddr = some (p, perms))
     (hx : perms.execute = true) :
-    unmapExecutablePaddr st asid vaddr = some p := by
-  simp [unmapExecutablePaddr, hres, hlk, hx]
+    unmapExecutablePaddrSpec st asid vaddr = some p := by
+  simp [unmapExecutablePaddrSpec, hres, hlk, hx]
 
 /-- **WS-SM SM7.D.1**: the operand's physical address is the one the pre-state
 mapping resolved to — the soundness direction (the maintenance targets exactly
 the page being retired). -/
 theorem unmapExecutablePaddr_eq_some {st : SystemState} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {p : SeLe4n.PAddr}
-    (h : unmapExecutablePaddr st asid vaddr = some p) :
+    (h : unmapExecutablePaddrSpec st asid vaddr = some p) :
     ∃ rid root perms, resolveAsidRoot st asid = some (rid, root) ∧
-      VSpaceRoot.lookup root vaddr = some (p, perms) ∧ perms.execute = true := by
-  simp only [unmapExecutablePaddr, Option.bind_eq_some_iff] at h
+      leafTranslationAt? st rid vaddr = some (p, perms) ∧ perms.execute = true := by
+  simp only [unmapExecutablePaddrSpec, Option.bind_eq_some_iff] at h
   obtain ⟨rr, hres, lk, hlk, hif⟩ := h
   by_cases hx : lk.2.execute = true
   · rw [if_pos hx, Option.some.injEq] at hif
@@ -1681,21 +1748,21 @@ theorem unmapExecutablePaddr_eq_some {st : SystemState} {asid : SeLe4n.ASID}
   · rw [if_neg hx] at hif; cases hif
 
 /-- **WS-SM SM7.D.1**: `unmapIcacheOperand` produces `some (.ivauPage p)` exactly
-when `unmapExecutablePaddr` produces `some p`. -/
+when `unmapExecutablePaddrSpec` produces `some p`. -/
 theorem unmapIcacheOperand_eq_some_iff (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) (p : SeLe4n.PAddr) :
     unmapIcacheOperand st asid vaddr = some (.ivauPage p) ↔
-      unmapExecutablePaddr st asid vaddr = some p := by
+      unmapExecutablePaddrSpec st asid vaddr = some p := by
   unfold unmapIcacheOperand
-  cases unmapExecutablePaddr st asid vaddr <;> simp
+  cases unmapExecutablePaddrSpec st asid vaddr <;> simp
 
 /-- **WS-SM SM7.D.1**: no executable mapping ⇒ no operand. -/
 theorem unmapIcacheOperand_eq_none_iff (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) :
     unmapIcacheOperand st asid vaddr = none ↔
-      unmapExecutablePaddr st asid vaddr = none := by
+      unmapExecutablePaddrSpec st asid vaddr = none := by
   unfold unmapIcacheOperand
-  cases unmapExecutablePaddr st asid vaddr <;> simp
+  cases unmapExecutablePaddrSpec st asid vaddr <;> simp
 
 /-- **WS-SM SM7.D.1** (**the live `.vspaceUnmap` seam**): the production VSpace
 unmap, complete across *both* per-core cached structures.
@@ -1736,7 +1803,7 @@ so the common data-page unmap pays nothing. -/
 theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_non_executable_inert
     (executingCore : CoreId) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (st : SystemState)
-    (hNone : unmapExecutablePaddr st asid vaddr = none) :
+    (hNone : unmapExecutablePaddrSpec st asid vaddr = none) :
     vspaceUnmapPageWithShootdownAndIcacheBroadcast executingCore asid vaddr st =
       vspaceUnmapPageWithShootdownPerCore executingCore asid vaddr st :=
   withIcacheBroadcast_none_inert _ st
@@ -1782,16 +1849,16 @@ Two ways the maintenance can leave a line standing, and both are covered:
 This is what discharges the page-table frame lemma's `hNotMatch` side condition
 for every survivor. -/
 theorem unmapSurvivor_not_target {st : SystemState} {asid : SeLe4n.ASID}
-    {vaddr : SeLe4n.VAddr} {l : ICacheLine}
+    {vaddr : SeLe4n.VAddr} {l : ICacheLine} (hAgree : leafTranslationsAgree st)
     (hCon : icacheLineConsistent st l)
-    (hSurv : ∀ p, unmapExecutablePaddr st asid vaddr = some p → l.paddr ≠ p) :
+    (hSurv : ∀ p, unmapExecutablePaddrSpec st asid vaddr = some p → l.paddr ≠ p) :
     ¬(l.toTranslation.asid = asid ∧ l.toTranslation.vaddr = vaddr) := by
   rintro ⟨hA, hV⟩
   obtain ⟨rid, root, hres, hlk⟩ := hCon.1
   rw [hA] at hres
   rw [hV] at hlk
   exact hSurv l.paddr
-    (unmapExecutablePaddr_of_executable hres hlk hCon.2) rfl
+    (unmapExecutablePaddr_of_executable hres ((hAgree _ _ _ hres vaddr).trans hlk) hCon.2) rfl
 
 /-- **WS-SM SM7.D.4** (**the live seam's coherency theorem**): the production
 `.vspaceUnmap` path preserves the SMP instruction-cache coherency invariant.
@@ -1811,12 +1878,7 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_
     {executingCore : CoreId} {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState}
     (hCoherent : icacheCoherent_perCore st)
-    (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
-    (hMappingsSize : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) →
-        root.mappings.size < root.mappings.capacity)
+    (hObjK : st.objects.invExtK) (hAgree : leafTranslationsAgree st)
     (hStep : vspaceUnmapPageWithShootdownAndIcacheBroadcast executingCore asid
       vaddr st = .ok ((), st')) :
     icacheCoherent_perCore st' := by
@@ -1861,7 +1923,7 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_
           -- guarantee about a survivor's physical address.
           have hsurv : ∀ (c : CoreId) (l : ICacheLine),
               l ∈ (icacheOnCore stP c).lines →
-              (∀ p, unmapExecutablePaddr st asid vaddr = some p → l.paddr ≠ p) →
+              (∀ p, unmapExecutablePaddrSpec st asid vaddr = some p → l.paddr ≠ p) →
               icacheLineConsistent stP l := by
             intro c l hl hNe
             have hpre : l ∈ (icacheOnCore st c).lines := by
@@ -1870,8 +1932,8 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_
             refine ⟨?_, hCon.2⟩
             refine tlbEntryConsistent_of_frame hObjP hAsidP ?_
             exact vspaceUnmapPageWithFlush_tlbEntryConsistent_frame asid vaddr hObjK
-              hMappingsWF hMappingsSize hUF'
-              (unmapSurvivor_not_target hCon hNe) hCon.1
+              hUF'
+              (unmapSurvivor_not_target hAgree hCon hNe) hCon.1
           -- Case on whether the unmap owes instruction-cache maintenance.
           cases hOp : unmapIcacheOperand st asid vaddr with
           | none =>
@@ -1888,11 +1950,11 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_
               -- The operand is always a targeted `IC IVAU`.
               obtain ⟨p, hp⟩ : ∃ p, op = .ivauPage p := by
                 unfold unmapIcacheOperand at hOp
-                cases hE : unmapExecutablePaddr st asid vaddr with
+                cases hE : unmapExecutablePaddrSpec st asid vaddr with
                 | none => rw [hE] at hOp; cases hOp
                 | some q => rw [hE] at hOp; exact ⟨q, by simpa using hOp.symm⟩
               subst hp
-              have hpEq : unmapExecutablePaddr st asid vaddr = some p :=
+              have hpEq : unmapExecutablePaddrSpec st asid vaddr = some p :=
                 (unmapIcacheOperand_eq_some_iff st asid vaddr p).mp hOp
               intro c l hl
               -- The ledger record frames every core's view, so a surviving line
@@ -1924,11 +1986,6 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_tlbInvalidation
     (hq : shootdownQuiescent st.tlbShootdown)
     (hConsist : tlbInvalidationConsistent_perCore st)
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
-    (hMappingsSize : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) →
-        root.mappings.size < root.mappings.capacity)
     (hStep : vspaceUnmapPageWithShootdownAndIcacheBroadcast executingCore asid
       vaddr st = .ok ((), st')) :
     tlbInvalidationConsistent_perCore st' := by
@@ -1946,7 +2003,7 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_tlbInvalidation
           .ok ((), stP) := hBase
       have hP : tlbInvalidationConsistent_perCore stP :=
         vspaceUnmapPageWithShootdownPerCore_preserves_tlbInvalidationConsistent_perCore
-          hq hConsist hObjK hMappingsWF hMappingsSize hBase'
+          hq hConsist hObjK hBase'
       cases hOp : unmapIcacheOperand st asid vaddr with
       | none =>
           rw [withIcacheBroadcast_none_inert _ st hOp, hBase'] at hStep
@@ -1970,19 +2027,14 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_perCore_memory_
     (hq : shootdownQuiescent st.tlbShootdown)
     (hConsist : tlbInvalidationConsistent_perCore st)
     (hCoherent : icacheCoherent_perCore st)
-    (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
-    (hMappingsSize : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) →
-        root.mappings.size < root.mappings.capacity)
+    (hObjK : st.objects.invExtK) (hAgree : leafTranslationsAgree st)
     (hStep : vspaceUnmapPageWithShootdownAndIcacheBroadcast executingCore asid
       vaddr st = .ok ((), st')) :
     tlbInvalidationConsistent_perCore st' ∧ icacheCoherent_perCore st' :=
   ⟨vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_tlbInvalidationConsistent_perCore
-      hq hConsist hObjK hMappingsWF hMappingsSize hStep,
+      hq hConsist hObjK hStep,
    vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_icacheCoherent_perCore
-      hCoherent hObjK hMappingsWF hMappingsSize hStep⟩
+      hCoherent hObjK hAgree hStep⟩
 
 -- ============================================================================
 -- SM7.D — The user-facing code-publication path (`.vspaceUnifyInstruction`)
@@ -2002,14 +2054,14 @@ you were able to write). -/
 def unifyTargetPaddr (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : Option SeLe4n.PAddr :=
   (resolveAsidRoot st asid).bind fun rr =>
-    (VSpaceRoot.lookup rr.2 vaddr).map (fun lk => lk.1)
+    (leafTranslationAt? st rr.1 vaddr).map (fun lk => lk.1)
 
 /-- **WS-SM SM7.D**: a live mapping yields its physical page. -/
 theorem unifyTargetPaddr_of_mapped {st : SystemState} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {rid : SeLe4n.ObjId} {root : VSpaceRoot}
     {p : SeLe4n.PAddr} {perms : PagePermissions}
     (hres : resolveAsidRoot st asid = some (rid, root))
-    (hlk : VSpaceRoot.lookup root vaddr = some (p, perms)) :
+    (hlk : leafTranslationAt? st rid vaddr = some (p, perms)) :
     unifyTargetPaddr st asid vaddr = some p := by
   simp [unifyTargetPaddr, hres, hlk]
 
@@ -2042,8 +2094,8 @@ def vspaceUnifyInstructionPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
   fun st =>
     match resolveAsidRoot st asid with
     | none => .error .asidNotBound
-    | some (_, root) =>
-        match VSpaceRoot.lookup root vaddr with
+    | some (rootId, _) =>
+        match leafTranslationAt? st rootId vaddr with
         | none => .error .translationFault
         | some (paddr, _) =>
             .ok ((), recordIcacheMaintenance
@@ -2064,7 +2116,7 @@ theorem vspaceUnifyInstructionPage_unmapped {st : SystemState}
     {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {rid : SeLe4n.ObjId}
     {root : VSpaceRoot}
     (hres : resolveAsidRoot st asid = some (rid, root))
-    (hlk : VSpaceRoot.lookup root vaddr = none) :
+    (hlk : leafTranslationAt? st rid vaddr = none) :
     vspaceUnifyInstructionPage asid vaddr st = .error .translationFault := by
   unfold vspaceUnifyInstructionPage; simp only [hres, hlk]
 
@@ -2074,7 +2126,7 @@ theorem vspaceUnifyInstructionPage_ok {st : SystemState} {asid : SeLe4n.ASID}
     {vaddr : SeLe4n.VAddr} {rid : SeLe4n.ObjId} {root : VSpaceRoot}
     {p : SeLe4n.PAddr} {perms : PagePermissions}
     (hres : resolveAsidRoot st asid = some (rid, root))
-    (hlk : VSpaceRoot.lookup root vaddr = some (p, perms)) :
+    (hlk : leafTranslationAt? st rid vaddr = some (p, perms)) :
     vspaceUnifyInstructionPage asid vaddr st =
       .ok ((), recordIcacheMaintenance
         (icInvalidateBroadcast st icBroadcastReach (.unifyPage p))
@@ -2096,7 +2148,7 @@ theorem vspaceUnifyInstructionPage_frame {st st' : SystemState}
   | none => rw [vspaceUnifyInstructionPage_asid_unbound st vaddr hres] at h; cases h
   | some rr =>
       obtain ⟨rid, root⟩ := rr
-      cases hlk : VSpaceRoot.lookup root vaddr with
+      cases hlk : leafTranslationAt? st rid vaddr with
       | none => rw [vspaceUnifyInstructionPage_unmapped hres hlk] at h; cases h
       | some lk =>
           obtain ⟨p, pm⟩ := lk
@@ -2114,7 +2166,7 @@ theorem vspaceUnifyInstructionPage_declassificationTaint {st st' : SystemState}
   | none => rw [vspaceUnifyInstructionPage_asid_unbound st vaddr hres] at h; cases h
   | some rr =>
       obtain ⟨rid, root⟩ := rr
-      cases hlk : VSpaceRoot.lookup root vaddr with
+      cases hlk : leafTranslationAt? st rid vaddr with
       | none => rw [vspaceUnifyInstructionPage_unmapped hres hlk] at h; cases h
       | some lk =>
           obtain ⟨p, pm⟩ := lk
@@ -2132,7 +2184,7 @@ theorem vspaceUnifyInstructionPage_ghostsKept {st st' : SystemState}
   | none => rw [vspaceUnifyInstructionPage_asid_unbound st vaddr hres] at h; cases h
   | some rr =>
       obtain ⟨rid, root⟩ := rr
-      cases hlk : VSpaceRoot.lookup root vaddr with
+      cases hlk : leafTranslationAt? st rid vaddr with
       | none => rw [vspaceUnifyInstructionPage_unmapped hres hlk] at h; cases h
       | some lk =>
           obtain ⟨p, pm⟩ := lk
@@ -2151,7 +2203,7 @@ theorem vspaceUnifyInstructionPage_records_unify {st st' : SystemState}
     {root : VSpaceRoot} {p : SeLe4n.PAddr} {perms : PagePermissions}
     (hLedger : st.pendingIcacheMaintenance = [])
     (hres : resolveAsidRoot st asid = some (rid, root))
-    (hlk : VSpaceRoot.lookup root vaddr = some (p, perms))
+    (hlk : leafTranslationAt? st rid vaddr = some (p, perms))
     (h : vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
     st'.pendingIcacheMaintenance = [ICacheInvalidation.unifyPage p] := by
   rw [vspaceUnifyInstructionPage_ok hres hlk] at h
@@ -2166,7 +2218,7 @@ theorem vspaceUnifyInstructionPage_invalidates_all_cores {st st' : SystemState}
     {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {rid : SeLe4n.ObjId}
     {root : VSpaceRoot} {p : SeLe4n.PAddr} {perms : PagePermissions}
     (hres : resolveAsidRoot st asid = some (rid, root))
-    (hlk : VSpaceRoot.lookup root vaddr = some (p, perms))
+    (hlk : leafTranslationAt? st rid vaddr = some (p, perms))
     (h : vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
     ∀ (c : CoreId) (l : ICacheLine), l.paddr = p →
       l ∉ (icacheOnCore st' c).lines := by
@@ -2188,7 +2240,7 @@ theorem vspaceUnifyInstructionPage_preserves_icacheCoherent_perCore
   | none => rw [vspaceUnifyInstructionPage_asid_unbound st vaddr hres] at h; cases h
   | some rr =>
       obtain ⟨rid, root⟩ := rr
-      cases hlk : VSpaceRoot.lookup root vaddr with
+      cases hlk : leafTranslationAt? st rid vaddr with
       | none => rw [vspaceUnifyInstructionPage_unmapped hres hlk] at h; cases h
       | some lk =>
           obtain ⟨p, pm⟩ := lk
@@ -2211,7 +2263,7 @@ theorem vspaceUnifyInstructionPage_preserves_tlbInvalidationConsistent_perCore
   | none => rw [vspaceUnifyInstructionPage_asid_unbound st vaddr hres] at h; cases h
   | some rr =>
       obtain ⟨rid, root⟩ := rr
-      cases hlk : VSpaceRoot.lookup root vaddr with
+      cases hlk : leafTranslationAt? st rid vaddr with
       | none => rw [vspaceUnifyInstructionPage_unmapped hres hlk] at h; cases h
       | some lk =>
           obtain ⟨p, pm⟩ := lk

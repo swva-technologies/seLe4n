@@ -926,6 +926,14 @@ def runTypeWitnesses : CoreM (Array String × Array String) := do
   out := expect out "a field of a packed type may hold the state" b
   let (b, _) ← (mayHoldState (.const ``NonScalar [])).run {}
   out := expect out "a type unsafe code casts any object to may hold the state" b
+  -- a quotient is its carrier at run time: a squashed list is no array, a
+  -- squashed array is one
+  let nat : Lean.Expr := .const ``Nat []
+  let sq (t : Lean.Expr) : Lean.Expr := mkApp (.const ``Squash [.succ .zero]) t
+  let b ← cannotBeArray (sq (mkApp (.const ``List [.zero]) nat))
+  out := expect out "a quotient over a list is no array" b
+  let b ← cannotBeArray (sq (mkApp (.const ``Array [.zero]) nat))
+  out := expect out "a quotient over an array may be one" (!b)
   return out
 /-- A row of the construct table: an IR construct (`declTags`), or a rule
 over several, with its transfer rule and the witness that plants it. -/

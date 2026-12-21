@@ -609,7 +609,7 @@ the untyped's free pointer the same way; a device untyped yields a device frame,
 which is how a driver is handed MMIO.  Inlined, so a caller that reads only the
 page's base or kind builds no frame record (WS-ZA ZA5.4). -/
 @[inline] def untypedNextFrame (ut : UntypedObject) (idx : Nat) : FrameObject :=
-  { base := SeLe4n.PAddr.ofNat (ut.regionBase.toNat + idx)
+  { base := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
     isDevice := ut.isDevice }
 
 /-- **WS-BP BP7.1: the capability a carve hands back for a frame.**  Read,
@@ -662,7 +662,7 @@ state can hold.  One definition, read by the carve and by every statement
 about which memory the child owns. -/
 def untypedNextChild (ut : UntypedObject) (idx : Nat) (parentId : SeLe4n.ObjId)
     (sizeBits : Nat) : UntypedObject :=
-  { regionBase := SeLe4n.PAddr.ofNat (ut.regionBase.toNat + idx)
+  { regionBase := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
     regionSize := 2 ^ sizeBits
     isDevice := ut.isDevice
     parent := some parentId }
@@ -834,7 +834,7 @@ exactly one page its untyped owned.  seL4's VSpace object is that page.
 WS-SX SX53.2 part 4: the root is unassigned (`ASID.invalid`), as seL4 carves a
 VSpace object; `ARM_ASIDPool_Assign` gives it an ASID. -/
 def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
-  { asid := SeLe4n.ASID.invalid, mappings := {}, tableBase := some (untypedNextFrame ut idx).base }
+  { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrame ut idx).base.word, tableBased := true }
 
 /-- **WS-BP BP7.1 slice 4b: the capability a carve hands back for a VSpace
 root.**  Read and write — the rights `.vspaceMap` and `.vspaceUnmap` ask of an
@@ -1733,6 +1733,7 @@ theorem untypedNextFrame_of_retype_ok
     (untypedId childId : SeLe4n.ObjId) (ut : UntypedObject) (cap : Capability)
     (hObj : st.objects[untypedId]? = some (.untyped ut))
     (hLk : cspaceLookupSlot authority st = .ok (cap, st))
+    (hRegion : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hStep : UntypedStage authority untypedId childId
       (.frame (untypedNextFrame ut (alignedCarveIndex .frame SeLe4n.pageBytes ut (retypeFreeIndex st authority cap)))) SeLe4n.pageBytes st st') :
     ut.regionBase.toNat ≤ (untypedNextFrame ut (alignedCarveIndex .frame SeLe4n.pageBytes ut (retypeFreeIndex st authority cap))).base.toNat ∧
@@ -1754,12 +1755,13 @@ theorem untypedNextFrame_of_retype_ok
   simp only [KernelObject.objectType] at hCan hAligned
   simp only [UntypedObject.canAllocate, Bool.and_eq_true, decide_eq_true_eq] at hCan
   simp only [allocationBasePageAligned, beq_iff_eq] at hAligned
+  -- The carve lies below the untyped's end, under `2 ^ 64`: its address does not wrap.
+  have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .frame SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))).toNat =
+      ut₀.regionBase.toNat + alignedCarveIndex .frame SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
   refine ⟨?_, ?_, ?_, rfl⟩
-  · show ut₀.regionBase.toNat ≤ ut₀.regionBase.toNat + (alignedCarveIndex .frame SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))
-    omega
-  · show ut₀.regionBase.toNat + (alignedCarveIndex .frame SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀)) + SeLe4n.pageBytes ≤ _
-    omega
-  · show (ut₀.regionBase.toNat + (alignedCarveIndex .frame SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))) % SeLe4n.pageBytes = 0
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, FrameObject.wellFormed, hB]
     simpa [SeLe4n.pageBytes] using hAligned
 
 
@@ -1773,6 +1775,7 @@ theorem untypedNextVSpaceRoot_of_retype_ok
     (untypedId childId : SeLe4n.ObjId) (ut : UntypedObject) (cap : Capability)
     (hObj : st.objects[untypedId]? = some (.untyped ut))
     (hLk : cspaceLookupSlot authority st = .ok (cap, st))
+    (hRegion : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hStep : UntypedStage authority untypedId childId
       (.vspaceRoot (untypedNextVSpaceRoot ut (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st authority cap)))) SeLe4n.pageBytes st st') :
     (untypedNextVSpaceRoot ut (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st authority cap))).tableBase =
@@ -1796,12 +1799,13 @@ theorem untypedNextVSpaceRoot_of_retype_ok
   simp only [KernelObject.objectType] at hCan hAligned
   simp only [UntypedObject.canAllocate, Bool.and_eq_true, decide_eq_true_eq] at hCan
   simp only [allocationBasePageAligned, beq_iff_eq] at hAligned
+  -- The carve lies below the untyped's end, under `2 ^ 64`: its address does not wrap.
+  have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))).toNat =
+      ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
   refine ⟨rfl, ?_, ?_, ?_, ?_⟩
-  · show ut₀.regionBase.toNat ≤ ut₀.regionBase.toNat + (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))
-    omega
-  · show ut₀.regionBase.toNat + (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀)) + SeLe4n.pageBytes ≤ _
-    omega
-  · show (ut₀.regionBase.toNat + (alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut₀ (retypeFreeIndex st authority cap₀))) % SeLe4n.pageBytes = 0
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
     simpa [SeLe4n.pageBytes] using hAligned
   · rcases hDev with h | h
     · exact h
@@ -1865,6 +1869,7 @@ theorem untypedNextChild_of_retype_ok
     (untypedId childId : SeLe4n.ObjId) (ut : UntypedObject) (cap : Capability) (b : Nat)
     (hObj : st.objects[untypedId]? = some (.untyped ut))
     (hLk : cspaceLookupSlot authority st = .ok (cap, st))
+    (hRegion : ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hStep : UntypedStage authority untypedId childId
       (.untyped (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b)) (2 ^ b) st st') :
     ut.regionBase.toNat ≤ (untypedNextChild ut (alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st authority cap)) untypedId b).regionBase.toNat ∧
@@ -1900,14 +1905,15 @@ theorem untypedNextChild_of_retype_ok
   have hPage : SeLe4n.pageBytes ∣ 2 ^ b := by
     have h := Nat.pow_dvd_pow 2 hb
     simpa [SeLe4n.pageBytes] using h
+  -- The carve lies below the untyped's end, under `2 ^ 64`: its address does not wrap.
+  have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀))).toNat =
+      ut₀.regionBase.toNat + alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
   refine ⟨?_, ?_, ?_, ?_, rfl, rfl, rfl⟩
-  · show ut₀.regionBase.toNat ≤ ut₀.regionBase.toNat + (alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀))
-    omega
-  · show ut₀.regionBase.toNat + (alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀)) + 2 ^ b ≤ _
-    omega
-  · show (ut₀.regionBase.toNat + (alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀))) % 2 ^ b = 0
+  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
+  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
     exact hAligned
-  · show (ut₀.regionBase.toNat + (alignedCarveIndex .untyped (2 ^ b) ut₀ (retypeFreeIndex st authority cap₀))) % SeLe4n.pageBytes = 0
+  · simp only [untypedNextChild, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
     exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans hPage (Nat.dvd_of_mod_eq_zero hAligned))
 
 /-- **WS-BP BP7.1: the carve's payoff** — after a successful carve the store holds
@@ -1998,6 +2004,8 @@ kind, and the destination holds the frame capability. -/
 theorem untypedRetypeObject_ok_frame
     (src dst : CSpaceAddr) (childId : SeLe4n.ObjId) (st st' : SystemState)
     (hObjInv : st.objects.invExt)
+    (hRegions : ∀ (oid : SeLe4n.ObjId) (ut : UntypedObject), st.objects[oid]? = some (.untyped ut) →
+      ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hIdFresh : carveIdFresh st src childId)
     (hStep : untypedRetypeObject src childId dst .frame st = .ok ((), st')) :
     ∃ (untypedId : SeLe4n.ObjId) (ut : UntypedObject) (idx : Nat),
@@ -2013,7 +2021,7 @@ theorem untypedRetypeObject_ok_frame
   obtain ⟨untypedId, ut, utCap, st1, hObj, hLk, hRt, hAt, -, hCn⟩ :=
     untypedRetypeObject_ok_carved src dst childId .frame st st' hObjInv hIdFresh hStep
   obtain ⟨hLo, hHi, hWf, hDev⟩ := untypedNextFrame_of_retype_ok st st1 src untypedId childId
-    ut utCap hObj hLk hRt
+    ut utCap hObj hLk (hRegions _ _ hObj) hRt
   refine ⟨untypedId, ut, alignedCarveIndex .frame SeLe4n.pageBytes ut (retypeFreeIndex st src utCap), hObj, ?_, hLo,
     hHi, hWf, hDev, hCn⟩
   simp only [SystemState.getFrame?, hAt (by intro _ h; simp [CarveRequest.object] at h)
@@ -2030,6 +2038,8 @@ nothing yet carved from it; and the destination holds a capability carrying
 theorem untypedRetypeObject_ok_untyped
     (src dst : CSpaceAddr) (childId : SeLe4n.ObjId) (b : Nat) (st st' : SystemState)
     (hObjInv : st.objects.invExt)
+    (hRegions : ∀ (oid : SeLe4n.ObjId) (ut : UntypedObject), st.objects[oid]? = some (.untyped ut) →
+      ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hIdFresh : carveIdFresh st src childId)
     (hStep : untypedRetypeObject src childId dst (.untyped b) st = .ok ((), st')) :
     ∃ (untypedId : SeLe4n.ObjId) (ut : UntypedObject) (idx : Nat),
@@ -2047,7 +2057,8 @@ theorem untypedRetypeObject_ok_untyped
   obtain ⟨untypedId, ut, utCap, st1, hObj, hLk, hRt, hAt, -, hCn⟩ :=
     untypedRetypeObject_ok_carved src dst childId (.untyped b) st st' hObjInv hIdFresh hStep
   obtain ⟨hLo, hHi, hSzAl, hAl, hDev, hPar, -⟩ :=
-    untypedNextChild_of_retype_ok st st1 src untypedId childId ut utCap b hObj hLk hRt
+    untypedNextChild_of_retype_ok st st1 src untypedId childId ut utCap b hObj hLk
+      (hRegions _ _ hObj) hRt
   exact ⟨untypedId, ut, alignedCarveIndex .untyped (2 ^ b) ut (retypeFreeIndex st src utCap), hObj, hAt (by intro _ h; simp [CarveRequest.object] at h)
       (by intro _ h; simp [CarveRequest.object] at h),
     hLo, hHi, hSzAl, hAl, hDev, hPar, hCn⟩
@@ -2063,6 +2074,8 @@ theorem untypedRetypeObject_ok_vspaceRoot
     (src dst : CSpaceAddr) (childId : SeLe4n.ObjId)
     (st st' : SystemState)
     (hObjInv : st.objects.invExt)
+    (hRegions : ∀ (oid : SeLe4n.ObjId) (ut : UntypedObject), st.objects[oid]? = some (.untyped ut) →
+      ut.regionBase.toNat + ut.regionSize ≤ 2 ^ 64)
     (hIdFresh : carveIdFresh st src childId)
     (hStep : untypedRetypeObject src childId dst .vspaceRoot st = .ok ((), st')) :
     ∃ (untypedId : SeLe4n.ObjId) (ut : UntypedObject) (idx : Nat),
@@ -2080,7 +2093,8 @@ theorem untypedRetypeObject_ok_vspaceRoot
   obtain ⟨untypedId, ut, utCap, st1, hObj, hLk, hRt, hAt, -, hCn⟩ :=
     untypedRetypeObject_ok_carved src dst childId .vspaceRoot st st' hObjInv hIdFresh hStep
   obtain ⟨hTb, hLo, hHi, hAl, hDev⟩ :=
-    untypedNextVSpaceRoot_of_retype_ok st st1 src untypedId childId ut utCap hObj hLk hRt
+    untypedNextVSpaceRoot_of_retype_ok st st1 src untypedId childId ut utCap hObj hLk
+      (hRegions _ _ hObj) hRt
   exact ⟨untypedId, ut, alignedCarveIndex .vspaceRoot SeLe4n.pageBytes ut (retypeFreeIndex st src utCap), hObj, hAt (by intro _ h; simp [CarveRequest.object] at h)
       (by intro _ h; simp [CarveRequest.object] at h),
     rfl, hTb, hLo, hHi, hAl, hDev, hCn⟩

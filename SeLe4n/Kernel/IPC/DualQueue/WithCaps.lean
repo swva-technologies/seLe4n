@@ -37,6 +37,8 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
 /-- **The receiver's side of a capability transfer**: its TCB and receive slot,
 when it has an IPC buffer the kernel may write (seL4's `doNormalTransfer`
 passes `transferCaps` the receiver's buffer, and a receiver with none receives

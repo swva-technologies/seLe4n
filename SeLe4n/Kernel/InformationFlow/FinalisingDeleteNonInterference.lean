@@ -80,7 +80,7 @@ theorem unmapLivePagesState_preserves_projection (ec : CoreId) :
     unfold unmapLivePagesState
     split
     · next hL =>
-      obtain ⟨rid, root, root', hR, hU⟩ := mappedPageLive_unmapPage hL
+      obtain ⟨rid, root, hR, hU⟩ := mappedPageLive_unmapPage hL
       obtain ⟨hW1, hS1, -⟩ := unmapPageState_wellFormed (ec := ec) hW hR hU
       refine (unmapLivePagesState_preserves_projection ec rest _ hW1
           (hLb.of_vspaceRootsShrink hS1) ?_).trans
@@ -112,32 +112,31 @@ theorem detachPageTablesState_preserves_projection :
         (fun q hq => hO q (List.mem_cons_of_mem _ hq))
     · next root hG =>
       have hObj := (SystemState.getVSpaceRoot?_eq_some_iff st _ root).mp hG
-      have hInvR : (Architecture.recordPhysicalWrites st
-          (Architecture.detachWrites st root o.2 o.1)).objects.invExt := by
-        rw [Architecture.recordPhysicalWrites_objects]; exact hW.1
+      have hInvR : (Architecture.performDetachWrites st root o.2 o.1).objects.invExt := by
+        rw [Architecture.performDetachWrites_objects]; exact hW.1
       have hStore := storeObject_eq_storeObjectState o.2.root
-        (.vspaceRoot (detachedRoot st o.2.root root o.2 o.1))
-        (Architecture.recordPhysicalWrites st (Architecture.detachWrites st root o.2 o.1))
+        (.vspaceRoot (root.withoutSubtree o.2 o.1))
+        (Architecture.performDetachWrites st root o.2 o.1)
       have hS := storeObject_preserves_projection ctx observer _ _ o.2.root
-        (.vspaceRoot (detachedRoot st o.2.root root o.2 o.1)) (hO o List.mem_cons_self) hInvR hStore
+        (.vspaceRoot (root.withoutSubtree o.2 o.1)) (hO o List.mem_cons_self) hInvR hStore
       have hInv1 := storeObject_preserves_objects_invExt _ _ _ _ hInvR hStore
       have hObjS := storeObject_objects_eq _ _ _ _ hInvR hStore
       have hE := writeSlotEntry_preserves_projection hInv1 (hO o List.mem_cons_self)
         (fun r hr s hs => by
           rw [hObjS] at hr
           cases hr
-          simp only [detachedRoot_tables, VSpaceRoot.withoutTablesBeneath, List.mem_filter] at hs
-          exact hL.hidden hObj (hO o List.mem_cons_self) hs.1)
+          exact hL.hidden hObj (hO o List.mem_cons_self) (Architecture.withoutSubtree_tables_sub hs))
         (Architecture.writeSlotEntry_eq_state o.2.root o.2.level o.2.index 0 0 _)
       have hStep : detachPageTablesState [o] st =
           Architecture.writeSlotEntryState o.2.root o.2.level o.2.index 0 0
-            (storeObjectState o.2.root (.vspaceRoot (detachedRoot st o.2.root root o.2 o.1))
-              (Architecture.recordPhysicalWrites st (Architecture.detachWrites st root o.2 o.1))) := by
+            (storeObjectState o.2.root (.vspaceRoot (root.withoutSubtree o.2 o.1))
+              (Architecture.performDetachWrites st root o.2 o.1)) := by
         unfold detachPageTablesState; rw [hG]; rfl
       obtain ⟨hW1, hS1, -⟩ := hOne
       rw [hStep] at hW1 hS1
       exact (detachPageTablesState_preserves_projection rest _ hW1 (hL.of_vspaceRootsShrink hS1)
-        (fun q hq => hO q (List.mem_cons_of_mem _ hq))).trans (hE.trans (hS.trans rfl))
+        (fun q hq => hO q (List.mem_cons_of_mem _ hq))).trans (hE.trans (hS.trans
+          (performDetachWrites_preserves_projection st root o.2 o.1)))
 
 -- ============================================================================
 -- §2  What the delete and the teardown write
@@ -326,26 +325,6 @@ end spaceRootWrite
 -- §3  The tables and pages the teardown reaches
 -- ============================================================================
 
-/-- Every page beneath an install is a page of the install's root's ASID. -/
-theorem asid_of_mem_pageTableMappingsBeneath {root : VSpaceRoot} {inst : PageTableInstall}
-    {p : MappedPage} (h : p ∈ Architecture.pageTableMappingsBeneath root inst) :
-    p.asid = root.asid := by
-  unfold Architecture.pageTableMappingsBeneath at h
-  split at h
-  · exact Architecture.asid_of_mem_mappingsBeneathFrom _ _ h
-  exact SeLe4n.Kernel.RobinHood.RHTable.fold_preserves root.mappings []
-    (fun acc vaddr e => if PageTableSlot.indexOf inst.level vaddr == inst.index then
-      { asid := root.asid, vaddr := vaddr, paddr := e.1 } :: acc else acc)
-    (fun acc => ∀ q ∈ acc, q.asid = root.asid) (fun _ h => by cases h)
-    (fun acc k v hA => by
-      dsimp only
-      split
-      · intro q hq
-        rcases List.mem_cons.mp hq with rfl | hq
-        · rfl
-        · exact hA q hq
-      · exact hA) p h
-
 /-- **The teardown after a slot delete is invisible** when the roots it writes
 are hidden: each table the deleted capability named, installed, has its
 install's root hidden, and so does the root each recorded page's ASID resolves
@@ -385,24 +364,7 @@ theorem cspaceDeleteSlotTeardown_preserves_projection {ec : CoreId} {addr : CSpa
     (detachPageTablesState_preserves_projection _ st1 hW1 (hLabels.of_vspaceRootsShrink hS1) hOrph)
   intro p hp rid r hR
   obtain ⟨r0, hR0⟩ := resolveAsidRoot_back_of_shrink hW (hS1.trans hSd) hR
-  rcases List.mem_append.mp hp with hp | hp
-  · exact hPages p hp rid r0 hR0
-  · unfold orphanedTableMappings at hp
-    obtain ⟨o, ho, hpo⟩ := List.mem_flatMap.mp hp
-    split at hpo
-    · next root hRoot =>
-      split at hpo
-      case isFalse => cases hpo
-      next hLive =>
-      have hA := asid_of_mem_pageTableMappingsBeneath hpo
-      have hR1 := resolveAsidRoot_of_root hW1
-        ((SystemState.getVSpaceRoot?_eq_some_iff _ _ _).mp hRoot)
-        (Architecture.asidLookup_of_rootAsidLive hLive)
-      obtain ⟨r1, hR1'⟩ := resolveAsidRoot_back_of_shrink hW hS1 hR1
-      rw [← hA, hR0] at hR1'
-      cases hR1'
-      exact hOrph o ho
-    · cases hpo
+  exact hPages p hp rid r0 hR0
 
 -- ============================================================================
 -- §4  The retire's premises, carried across the delete and the teardown

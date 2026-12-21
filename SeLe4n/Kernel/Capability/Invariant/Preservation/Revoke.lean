@@ -68,14 +68,16 @@ theorem unmapPageState_cdt (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
   · next rootId root _ =>
     split
     · rfl
-    · next root' _ =>
-      dsimp only
+    · dsimp only
       have hW : (Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0
-          (storeObjectState rootId (.vspaceRoot root') (Architecture.recordPhysicalWrites st
-            (Architecture.mappingStore? st root' vaddr).toList))).cdt = st.cdt := by
+          (storeObjectState rootId (.vspaceRoot (root.unmapPage vaddr))
+            (Architecture.recordPhysicalWrites st
+              (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList))).cdt =
+            st.cdt := by
         rw [writeSlotEntryState_eq_with]
-        exact storeObjectState_cdt rootId (.vspaceRoot root') (Architecture.recordPhysicalWrites st
-          (Architecture.mappingStore? st root' vaddr).toList)
+        exact storeObjectState_cdt rootId (.vspaceRoot (root.unmapPage vaddr))
+          (Architecture.recordPhysicalWrites st
+            (Architecture.descriptorStore? st (root.unmapPage vaddr) vaddr 0).toList)
       generalize Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr) 0 0 _ = X at hW ⊢
       split <;> exact hW
 
@@ -98,7 +100,12 @@ theorem detachPageTablesState_cdt :
     · exact detachPageTablesState_cdt rest st
     · rw [detachPageTablesState_cdt rest, writeSlotEntryState_eq_with]
       dsimp only
-      rw [storeObjectState_cdt]; rfl
+      rw [storeObjectState_cdt]
+      unfold Architecture.performDetachWrites
+      rw [Architecture.detachIcacheBroadcast_eq_with]
+      split
+      · rw [Architecture.tlbInvalidateAsidBroadcast_eq_with]; rfl
+      · rfl
 
 /-- **The teardown writes no derivation edge.** -/
 theorem finaliseDestroyedCapabilitiesState_cdt (ec : Concurrency.CoreId)
@@ -459,6 +466,28 @@ theorem slotRetireTarget_spec {st : SystemState} {cnode : SeLe4n.ObjId} {slot : 
       st.capFinalSpec ⟨cnode, slot⟩ := by
   obtain ⟨c, hc, hn, hf⟩ := slotRetireTarget_names hT
   exact ⟨c, hc, hn, (capIsFinal_iff_capFinalSpec h ⟨cnode, slot⟩).mp hf⟩
+
+/-- **What a thread slot's nonzero retire word names**, as `slotRetireTarget_names`:
+it is the slot's retire word (`threadSlotRetireTarget_eq`). -/
+theorem threadSlotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId}
+    {slot : SeLe4n.Slot} (hT : threadSlotRetireTarget st cnode slot ≠ 0) :
+    ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
+      c.namedObject = some (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st cnode slot - 1)) ∧
+      st.capIsFinal cnode slot = true := by
+  rcases threadSlotRetireTarget_eq st cnode slot with h0 | he
+  · exact absurd h0 hT
+  · rw [he] at hT ⊢; exact slotRetireTarget_names hT
+
+/-- `slotRetireTarget_spec` for a thread slot's retire word. -/
+theorem threadSlotRetireTarget_spec {st : SystemState} {cnode : SeLe4n.ObjId}
+    {slot : SeLe4n.Slot} (h : capabilityInvariantBundle st)
+    (hT : threadSlotRetireTarget st cnode slot ≠ 0) :
+    ∃ c, st.slotCapAt ⟨cnode, slot⟩ = some c ∧
+      c.namedObject = some (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st cnode slot - 1)) ∧
+      st.capFinalSpec ⟨cnode, slot⟩ := by
+  rcases threadSlotRetireTarget_eq st cnode slot with h0 | he
+  · exact absurd h0 hT
+  · rw [he] at hT ⊢; exact slotRetireTarget_spec h hT
 
 /-- **The delete empties its slot and keeps every other slot and every untyped
 record.** -/

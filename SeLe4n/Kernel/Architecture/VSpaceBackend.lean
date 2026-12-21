@@ -14,7 +14,7 @@ import SeLe4n.Model.State
 
 This module defines the `VSpaceBackend` typeclass — a forward-looking
 abstraction over VSpace implementations. The current HashMap model
-(`VSpaceRoot.mappings : RHTable VAddr (PAddr × PagePermissions)`) satisfies this interface
+(`VSpaceRoot.mappings`, the proof-only view of the leaf entries) satisfies this interface
 naturally. When H3 introduces ARMv8 hierarchical page tables, a new
 backend can be instantiated without changing the abstract kernel proofs.
 
@@ -145,33 +145,29 @@ class VSpaceBackend (Root : Type) where
 
 /-- AG3-H: HashMap-backed VSpaceBackend instance using the existing `VSpaceRoot`
     type. Delegates all operations to `VSpaceRoot.mapPage`, `VSpaceRoot.unmapPage`,
-    `VSpaceRoot.lookup`, and `VSpaceRoot.lookupAddr`. Well-formedness is
-    `invExtK` (= invExt ∧ size < capacity ∧ 4 ≤ capacity), the kernel-level
-    RHTable invariant required for both insert and erase correctness.
+    `VSpaceRoot.lookup`, and `VSpaceRoot.lookupAddr`, which read and write the
+    root's proof-only translation view, a function: no well-formedness is needed.
 
     This instance serves as the specification against which the ARMv8
     hierarchical page-table instance (AG6) will be proven to refine. -/
 noncomputable instance hashMapVSpaceBackend : VSpaceBackend VSpaceRoot where
   mapPage := fun root vaddr paddr perms => root.mapPage vaddr paddr perms
-  unmapPage := fun root vaddr => root.unmapPage vaddr
+  unmapPage := fun root vaddr => some (root.unmapPage vaddr)
   lookupPage := fun root vaddr => root.lookup vaddr
   lookupAddr := fun root vaddr => root.lookupAddr vaddr
   rootAsid := fun root => root.asid
-  rootWF := fun root => root.mappings.invExtK
+  rootWF := fun _ => True
   mapPage_preserves_asid := fun root root' vaddr paddr perms hMap =>
     VSpaceRoot.mapPage_asid_eq root root' vaddr paddr perms hMap
-  unmapPage_preserves_asid := fun root root' vaddr hUnmap =>
-    VSpaceRoot.unmapPage_asid_eq root root' vaddr hUnmap
-  lookup_after_map := fun root root' vaddr paddr perms hWF hMap =>
-    VSpaceRoot.lookup_mapPage_eq root root' vaddr paddr perms
-      (SeLe4n.Kernel.RobinHood.RHTable.invExtK_invExt hWF) hMap
-  lookup_map_other := fun root root' vaddr vaddr' paddr perms hWF hNe hMap =>
-    VSpaceRoot.lookup_mapPage_ne root root' vaddr vaddr' paddr perms hNe
-      (SeLe4n.Kernel.RobinHood.RHTable.invExtK_invExt hWF) hMap
-  lookup_after_unmap := fun root root' vaddr hWF hUnmap =>
-    VSpaceRoot.lookup_unmapPage_eq_none root root' vaddr
-      (SeLe4n.Kernel.RobinHood.RHTable.invExtK_invExt hWF) hUnmap
-  lookup_unmap_other := fun root root' vaddr vaddr' hWF hNe hUnmap =>
-    VSpaceRoot.lookup_unmapPage_ne root root' vaddr vaddr' hNe hWF hUnmap
+  unmapPage_preserves_asid := fun root root' vaddr hUnmap => by
+    cases hUnmap; rfl
+  lookup_after_map := fun root root' vaddr paddr perms _ hMap =>
+    VSpaceRoot.lookup_mapPage_eq root root' vaddr paddr perms hMap
+  lookup_map_other := fun root root' vaddr vaddr' paddr perms _ hNe hMap =>
+    VSpaceRoot.lookup_mapPage_ne root root' vaddr vaddr' paddr perms hNe hMap
+  lookup_after_unmap := fun root root' vaddr _ hUnmap => by
+    cases hUnmap; exact VSpaceRoot.lookup_unmapPage_eq_none root vaddr
+  lookup_unmap_other := fun root root' vaddr vaddr' _ hNe hUnmap => by
+    cases hUnmap; exact VSpaceRoot.lookup_unmapPage_ne root vaddr vaddr' hNe
 
 end SeLe4n.Kernel.Architecture

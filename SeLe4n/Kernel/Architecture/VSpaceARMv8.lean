@@ -287,9 +287,10 @@ inductive VSpaceWalkError where
     instead of silently succeeding with shadow-only updates. -/
 noncomputable def ARMv8VSpace.unmapPage (vs : ARMv8VSpace) (va : VAddr)
     : Except VSpaceWalkError ARMv8VSpace :=
-  match vs.shadow.unmapPage va with
+  match vs.shadow.lookup va with
   | none => .error .shadowUnmapFailed
-  | some shadow' =>
+  | some _ =>
+    let shadow' := vs.shadow.unmapPage va
     let d0 := readDescriptor vs.pageTableMemory vs.ttbr (l0Index va) .l0
     match d0 with
     | .table l1base =>
@@ -374,13 +375,11 @@ theorem ARMv8VSpace.mapPage_shadow_eq
 theorem ARMv8VSpace.unmapPage_shadow_eq
     (vs vs' : ARMv8VSpace) (va : VAddr)
     (hUnmap : vs.unmapPage va = .ok vs') :
-    ∃ shadow', vs.shadow.unmapPage va = some shadow' ∧ vs'.shadow = shadow' := by
+    vs'.shadow = vs.shadow.unmapPage va := by
   simp only [unmapPage] at hUnmap
   split at hUnmap
   · simp at hUnmap
-  · rename_i shadow' hShadow
-    refine ⟨shadow', hShadow, ?_⟩
-    split at hUnmap
+  · split at hUnmap
     · split at hUnmap
       · split at hUnmap
         · simp only [Except.ok.injEq] at hUnmap; subst hUnmap; rfl
@@ -394,8 +393,8 @@ theorem ARMv8VSpace.unmapPage_shadow_eq
 
 /-- VSpaceBackend instance for ARMv8 4-level page tables.
     Proof obligations delegate to the shadow HashMap via existing lemmas.
-    The `rootWF` predicate requires `shadow.mappings.invExtK` (the kernel-level
-    RHTable invariant). The hardware walk is exposed separately via
+    The `rootWF` predicate asks only that the root's ASID is the shadow's: the
+    shadow's translation view is a function and needs no well-formedness. The hardware walk is exposed separately via
     `hwLookupPage` with a refinement theorem (AG6-D). -/
 -- AI2-B: Helper to convert ARMv8VSpace.unmapPage (Except) to Option for
 -- VSpaceBackend typeclass contract compatibility.
@@ -418,7 +417,7 @@ noncomputable instance armv8VSpaceBackend : VSpaceBackend ARMv8VSpace where
   lookupPage := fun vs va => vs.shadow.lookup va
   lookupAddr := fun vs va => vs.shadow.lookupAddr va
   rootAsid := fun vs => vs.asid
-  rootWF := fun vs => vs.shadow.mappings.invExtK ∧ vs.asid = vs.shadow.asid
+  rootWF := fun vs => vs.asid = vs.shadow.asid
   mapPage_preserves_asid := fun vs vs' va pa perms hMap =>
     ARMv8VSpace.mapPage_preserves_asid vs vs' va pa perms hMap
   unmapPage_preserves_asid := fun vs vs' va hUnmap => by
@@ -427,24 +426,19 @@ noncomputable instance armv8VSpaceBackend : VSpaceBackend ARMv8VSpace where
   lookup_after_map := fun vs vs' va pa perms hWf hMap => by
     obtain ⟨shadow', hShadow, hEq⟩ := ARMv8VSpace.mapPage_shadow_eq vs vs' va pa perms hMap
     simp only [hEq]
-    exact VSpaceRoot.lookup_mapPage_eq vs.shadow shadow' va pa perms
-      (SeLe4n.Kernel.RobinHood.RHTable.invExtK_invExt hWf.1) hShadow
+    exact VSpaceRoot.lookup_mapPage_eq vs.shadow shadow' va pa perms hShadow
   lookup_map_other := fun vs vs' va va' pa perms hWf hNe hMap => by
     obtain ⟨shadow', hShadow, hEq⟩ := ARMv8VSpace.mapPage_shadow_eq vs vs' va pa perms hMap
     simp only [hEq]
-    exact VSpaceRoot.lookup_mapPage_ne vs.shadow shadow' va va' pa perms hNe
-      (SeLe4n.Kernel.RobinHood.RHTable.invExtK_invExt hWf.1) hShadow
+    exact VSpaceRoot.lookup_mapPage_ne vs.shadow shadow' va va' pa perms hNe hShadow
   lookup_after_unmap := fun vs vs' va hWf hUnmap => by
     rw [ARMv8VSpace.unmapPageOpt_some_iff_ok] at hUnmap
-    obtain ⟨shadow', hShadow, hEq⟩ := ARMv8VSpace.unmapPage_shadow_eq vs vs' va hUnmap
-    simp only [hEq]
-    exact VSpaceRoot.lookup_unmapPage_eq_none vs.shadow shadow' va
-      (SeLe4n.Kernel.RobinHood.RHTable.invExtK_invExt hWf.1) hShadow
+    rw [ARMv8VSpace.unmapPage_shadow_eq vs vs' va hUnmap]
+    exact VSpaceRoot.lookup_unmapPage_eq_none vs.shadow va
   lookup_unmap_other := fun vs vs' va va' hWf hNe hUnmap => by
     rw [ARMv8VSpace.unmapPageOpt_some_iff_ok] at hUnmap
-    obtain ⟨shadow', hShadow, hEq⟩ := ARMv8VSpace.unmapPage_shadow_eq vs vs' va hUnmap
-    simp only [hEq]
-    exact VSpaceRoot.lookup_unmapPage_ne vs.shadow shadow' va va' hNe hWf.1 hShadow
+    rw [ARMv8VSpace.unmapPage_shadow_eq vs vs' va hUnmap]
+    exact VSpaceRoot.lookup_unmapPage_ne vs.shadow va va' hNe
 
 #check (inferInstance : VSpaceBackend ARMv8VSpace)
 

@@ -1093,19 +1093,14 @@ refusal is read where it is, never rebuilt. -/
               -- every refusal read before any write, in seL4's order
               -- (`vspaceMapOrRemapFromFrameCap_of_remapRefused`); admitted, the
               -- unmap in place, then the map in place on the state it leaves
-              -- (`vspaceMapOrRemapFromFrameCap_of_remapAdmitted`); a root
-              -- table holding the address in more than one slot is refused,
-              -- as the specification refuses it
-              -- (`vspaceMapOrRemapFromFrameCap_of_remapNotInPlace`).
+              -- (`vspaceMapOrRemapFromFrameCap_of_remapAdmitted`).
               if capabilityMappingLive st frameCap then
                 match vspaceRemapRefusal st args frameCap frame with
                 | .error e => .error (e, st)
                 | .ok () =>
-                  if vspaceRemapInPlaceAt st args rootId then
-                    .ok ((), vspaceMapPerformAt executingCore args.asid args.vaddr frame.base
-                      args.perms rootId (frameCapObjId frameCap) frameCnode frameSlot
-                      (vspaceUnmapPerformAt executingCore args.asid args.vaddr rootId st))
-                  else .error (.illegalState, st)
+                  .ok ((), vspaceMapPerformAt executingCore args.asid args.vaddr frame.base
+                    args.perms rootId (frameCapObjId frameCap) frameCnode frameSlot
+                    (vspaceUnmapPerformAt executingCore args.asid args.vaddr rootId st))
               else
                 -- A fresh mapping: the frame's own refusals first, read before
                 -- any write and answered on the state the call was made in
@@ -2049,17 +2044,11 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
               | ok u =>
                 cases u
                 dsimp only
-                split
-                · next hIn =>
-                  simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
-                    vspaceMapOrRemapFromFrameCap_of_remapAdmitted tid executingCore args st
-                      frameSlot frameCap frame rootId hRs hLive hRf hIn]
-                · next hIn =>
-                  obtain ⟨_, _, _, _, _, _, r, hRA⟩ := resolvePageMapOperands_ok hO
-                  simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
-                    vspaceMapOrRemapFromFrameCap_of_remapNotInPlace tid executingCore args st
-                      frameSlot frameCap frame rootId r hRs hLive hRf hRA
-                      (by simpa using hIn)]
+                obtain ⟨_, _, _, _, _, _, r, hRA⟩ := resolvePageMapOperands_ok hO
+                simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hX, hO,
+                  vspaceMapOrRemapFromFrameCap_of_remapAdmitted tid executingCore args st
+                    frameSlot frameCap frame rootId hRs hLive hRf
+                    (vspaceUnmapAdmittedAt_of_remap hRA hLive hRf)]
             · next hLive =>
               have hLive' : capabilityMappingLive st frameCap = false := by simpa using hLive
               cases hFA : frameMappingAdmissible frameCap frame args.perms with
@@ -2503,7 +2492,7 @@ refusal-carrying form through its continuation form
 /-- `dispatchWithCapChecked`'s configure arm, its arguments read from the
 register file `regs` through `layout` and then the overflow word `w`
 (`dispatchWithCapChecked_eq_configureBy`). -/
-@[inline] def dispatchConfigureBy (layout : SyscallRegisterLayout) (regs : RegisterFile)
+@[inline] noncomputable def dispatchConfigureBy (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w : UInt64) (tid : SeLe4n.ThreadId) (xc len : Nat) (cap : Capability) (st : SystemState) :
     Except KernelError (Unit × SystemState) :=
   match cap.target with
@@ -2693,7 +2682,7 @@ the classic order. -/
 register file `regs` through `layout` and then the overflow word `w`, its
 endpoint extra capability 0 of the `xc` the message names (WS-SX SX6.7,
 `dispatchWithCapChecked_eq_serviceRegisterBy`). -/
-@[inline] def dispatchServiceRegisterBy (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
+@[inline] noncomputable def dispatchServiceRegisterBy (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (w : UInt64) (cap : Capability)
     (st : SystemState) : Except KernelError (Unit × SystemState) :=
   match cap.target with
@@ -3481,7 +3470,7 @@ its rights are checked in the classic order. -/
 /-- `dispatchWithCapChecked`'s untyped-retype arm, its arguments read from the
 register file `regs` through `layout` and then the overflow words `w0` and `w1`
 (`dispatchWithCapChecked_eq_retypeBy`). -/
-@[inline] def dispatchRetypeBy (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+@[inline] noncomputable def dispatchRetypeBy (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w0 w1 : UInt64) (cap : Capability) (st : SystemState) :
     Except KernelError (Unit × SystemState) :=

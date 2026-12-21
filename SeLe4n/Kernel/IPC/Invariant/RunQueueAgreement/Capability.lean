@@ -379,7 +379,7 @@ theorem writeSlotEntry_runQueueStage {rootId : SeLe4n.ObjId} {level index : Nat}
       (fun _ h => KernelObject.noConfusion h) (fun _ h => KernelObject.noConfusion h)) h
 
 theorem tagFrameMapping_runQueueStage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : Nat}
+    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
     (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) : RunQueueStage st st' := by
   refine RunQueueStage.of_invExt fun hInv => ?_
   obtain ⟨f, rootId, root, st1, stW, -, hRootPre, -, -, -, h1, hW, h2, -, -, hFrameW⟩ :=
@@ -1333,6 +1333,10 @@ theorem pageTableUnmap_runQueueStage {tableId : SeLe4n.ObjId} {st st' : SystemSt
               exact hR'
             have hP : RunQueueStage st1 (Architecture.performDetachWrites st1 root inst tableId) := by
               unfold Architecture.performDetachWrites
+              refine RunQueueStage.trans ?_
+                (RunQueueStage.of_frame (Architecture.detachIcacheBroadcast_objects _)
+                  (by rw [Architecture.detachIcacheBroadcast_scheduler])
+                  (by rw [Architecture.detachIcacheBroadcast_scheduler]))
               split
               · exact (recordPhysicalWrites_runQueueStage _ _).trans
                   (tlbInvalidateAsidBroadcast_runQueueStage _ _)

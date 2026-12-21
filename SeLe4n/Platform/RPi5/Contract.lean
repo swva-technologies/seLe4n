@@ -94,12 +94,13 @@ def rpi5BootVSpaceRootObjId : SeLe4n.ObjId := SeLe4n.ObjId.ofNat 1
 
 /-- **WS-RC R3 (DEEP-BOOT-01)**: The canonical RPi5
     `BootVSpaceRootEntry` — composes the reserved ObjId with the
-    proven-W^X-compliant `rpi5BootVSpaceRoot` data structure and its
-    `mappings.invExt` discharge witness. -/
+    proven-W^X-compliant `rpi5BootVSpaceRoot` and the proofs of what its
+    proof-only views hold. -/
 def rpi5BootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   id := rpi5BootVSpaceRootObjId
   root := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot
-  hMappings := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_mappings_invExt
+  hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_epochsVacant
+  hTranslations := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_translationsSafe
 
 /-- **WS-RR RR5.1**: the entity index at which the RPi5 deployment's untrusted
     domain begins — the one number `confinedLabelingContext` asks a deployment

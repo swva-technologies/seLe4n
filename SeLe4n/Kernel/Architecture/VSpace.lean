@@ -118,19 +118,26 @@ constant per branch of the walk (`mapWalkRefused_eq`), so a refused map builds
 neither the error nor the result that carries it. -/
 def mapWalkRefused {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     Except KernelError α :=
-  if root.tableBase.isNone then .error (.failedLookup false (.missingCapability 39))
-  else if !VSpaceRoot.slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables then
+  -- one test for both of the walk's first stops, so neither answer is built
+  -- from the flag it tested (the answers stay constants)
+  if root.tableBase.isNone || !VSpaceRoot.slotPresentInW 1 (PageTableSlot.indexOfW 1 vaddr) root.tables then
     .error (.failedLookup false (.missingCapability 39))
-  else if !VSpaceRoot.slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables then
+  else if !VSpaceRoot.slotPresentInW 2 (PageTableSlot.indexOfW 2 vaddr) root.tables then
     .error (.failedLookup false (.missingCapability 30))
-  else if !VSpaceRoot.slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables then
+  else if !VSpaceRoot.slotPresentInW 3 (PageTableSlot.indexOfW 3 vaddr) root.tables then
     .error (.failedLookup false (.missingCapability 21))
   else .error (.failedLookup false (.missingCapability 12))
 
 @[simp] theorem mapWalkRefused_eq {α : Type} (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     (mapWalkRefused root vaddr : Except KernelError α) = .error (mapWalkRefusal root vaddr) := by
   unfold mapWalkRefused mapWalkRefusal VSpaceRoot.walkBitsLeft
-  split <;> (try split) <;> (try split) <;> (try split) <;> rfl
+  simp only [VSpaceRoot.slotPresentInW_eq, PageTableSlot.toNat_indexOfW,
+    show (1 : UInt64).toNat = 1 from rfl, show (2 : UInt64).toNat = 2 from rfl,
+    show (3 : UInt64).toNat = 3 from rfl]
+  cases root.tableBase.isNone <;>
+    cases VSpaceRoot.slotPresentIn 1 (PageTableSlot.indexOf 1 vaddr) root.tables <;>
+    cases VSpaceRoot.slotPresentIn 2 (PageTableSlot.indexOf 2 vaddr) root.tables <;>
+    cases VSpaceRoot.slotPresentIn 3 (PageTableSlot.indexOf 3 vaddr) root.tables <;> rfl
 
 /-- **The map's refusal where the walk to `vaddr` in the address space `asid`
 names stops short** (`mapWalkRefusal` of the root it resolves to).  An ASID that
@@ -208,7 +215,8 @@ theorem leafTableAt?_of_translationReady {st : SystemState} {asid : SeLe4n.ASID}
   rw [hR]
   simp [hs]
 
-/-- WS-H11/A-05: Default physical address space bound (ARM64 52-bit LPA maximum).
+/-- WS-H11/A-05: Default physical address space bound: 48 bits, the widest
+    output address a stage-1 page descriptor holds (bits 12..47).
     Used as the upper bound for model-level reasoning. Platform-specific bounds
     (e.g., 40-bit for the RPi5's Cortex-A76) are enforced via `physicalAddressBoundForConfig`.
 
@@ -220,27 +228,28 @@ theorem leafTableAt?_of_translationReady {st : SystemState} {asid : SeLe4n.ASID}
     bound. Direct use of `physicalAddressBound` is appropriate only in model-level
     theorems where the concrete platform is irrelevant.
 
-    AI6-C (M-13): `physicalAddressBound` (2^52) is the proof-layer default
+    AI6-C (M-13): `physicalAddressBound` (2^48) is the proof-layer default
     only. Internal helpers that use this constant do not need platform-specific
     bounds because they are never called directly from user-facing dispatch.
     Production dispatch always routes through `st.machine.physicalAddressWidth`,
     which resolves to the platform's actual PA width (40 on the BCM2712, whose
     Cortex-A76 PEs report `ID_AA64MMFR0_EL1.PARange = 0b0010`; the binding said
     44 until the v0.36.2 audit). -/
-def physicalAddressBound : Nat := 2^52
+def physicalAddressBound : Nat := 2^48
 
 /-- U2-D/U-H07: Platform-specific physical address bound derived from `MachineConfig`.
     The BCM2712 (RPi5) has a 40-bit PA — its Cortex-A76 PEs report
-    `ID_AA64MMFR0_EL1.PARange = 0b0010` — meaning addresses in [2^40, 2^52) pass the
+    `ID_AA64MMFR0_EL1.PARange = 0b0010` — meaning addresses in [2^40, 2^48) pass the
     default model bound but are invalid on hardware (the binding declared 44 until the
     v0.36.2 audit, admitting [2^40, 2^44) the PE answers with an Address size fault).
     This function provides the platform bound. -/
 def physicalAddressBoundForConfig (config : MachineConfig) : Nat :=
   2^config.physicalAddressWidth
 
-/-- U2-D: Well-formedness: platform PA width must not exceed ARM64 LPA maximum (52 bits). -/
+/-- U2-D: Well-formedness: platform PA width must not exceed a page descriptor's
+output address width (48 bits). -/
 theorem physicalAddressBoundForConfig_le_default (config : MachineConfig)
-    (h : config.physicalAddressWidth ≤ 52) :
+    (h : config.physicalAddressWidth ≤ 48) :
     physicalAddressBoundForConfig config ≤ physicalAddressBound := by
   unfold physicalAddressBoundForConfig physicalAddressBound
   exact Nat.pow_le_pow_right (by omega) h
@@ -249,8 +258,21 @@ theorem physicalAddressBoundForConfig_le_default (config : MachineConfig)
 address.  `VSpaceRoot.mapPage` refuses anything else; `vspaceMapPage` asks this
 first so the caller is answered `.alignmentError` rather than the
 `.targetSlotOccupied` (seL4's `seL4_DeleteFirst`) an occupied entry is answered. -/
-def pageMappingAligned (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) : Bool :=
+noncomputable def pageMappingAligned (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) : Bool :=
   paddr.toNat % pageBytes == 0 && vaddr.toNat % pageBytes == 0
+
+/-- The alignment test with the virtual address read on its word. -/
+@[inline] def pageMappingAlignedImpl (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) : Bool :=
+  paddr.toNat % pageBytes == 0 && vaddr.word % 4096 == 0
+
+@[csimp] theorem pageMappingAligned_eq_impl : @pageMappingAligned = @pageMappingAlignedImpl := by
+  funext vaddr paddr
+  unfold pageMappingAligned pageMappingAlignedImpl
+  congr 1
+  rw [Bool.beq_eq_decide_eq, Bool.beq_eq_decide_eq]
+  simp only [decide_eq_decide, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val, pageBytes,
+    ← UInt64.toNat_inj, UInt64.toNat_mod]
+  rfl
 
 /-- A mapping `VSpaceRoot.mapPage` accepted names page-aligned addresses — the
 fact that discharges `vspaceMapPage`'s alignment guard after a successful
@@ -263,6 +285,26 @@ theorem pageMappingAligned_of_mapPage {root root' : VSpaceRoot} {vaddr : SeLe4n.
     VSpaceRoot.mapPage_vaddrAligned hMap]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- **`mapPage` onto a free leaf entry**: `none` when the descriptor `d` the
+address's leaf entry holds is valid (the address is mapped), else `mapPage`. -/
+@[inline] def _root_.SeLe4n.Model.VSpaceRoot.mapPageFresh (root : VSpaceRoot) (d : UInt64)
+    (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr) (perms : PagePermissions) : Option VSpaceRoot :=
+  if d != 0 then none else root.mapPage vaddr paddr perms
+
+theorem mapPageFresh_eq_some {root root' : VSpaceRoot} {d : UInt64} {vaddr : SeLe4n.VAddr}
+    {paddr : SeLe4n.PAddr} {perms : PagePermissions} :
+    root.mapPageFresh d vaddr paddr perms = some root' ↔
+      d = 0 ∧ root.mapPage vaddr paddr perms = some root' := by
+  unfold VSpaceRoot.mapPageFresh
+  by_cases h : d = 0 <;> simp [h]
+
+theorem mapPage_of_mapPageFresh {root root' : VSpaceRoot} {d : UInt64} {vaddr : SeLe4n.VAddr}
+    {paddr : SeLe4n.PAddr} {perms : PagePermissions}
+    (h : root.mapPageFresh d vaddr paddr perms = some root') :
+    root.mapPage vaddr paddr perms = some root' := (mapPageFresh_eq_some.mp h).2
+
+-- Extracts no boot-time constants into the kernel image.
 set_option compiler.extract_closed false in
 /-- WS-H11/S6-B/V4-E: Core VSpace map transition — page table only, no TLB flush.
 
@@ -292,20 +334,20 @@ def vspaceMapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PA
         -- BP7.2: the virtual address likewise — `mapPage` refuses both.
         else if !pageMappingAligned vaddr paddr then .error .alignmentError
         else
-          match root.mapPage vaddr paddr perms with
           -- An entry already in use: seL4's `seL4_DeleteFirst` ("Virtual
-          -- address already mapped", RISC-V `decodeRISCVFrameInvocation`).  The
-          -- model keeps every recorded mapping one the root holds, so a map
-          -- onto a live entry is refused rather than overwritten.
+          -- address already mapped", `pte_ptr_get_present`), read on the leaf
+          -- entry itself (WS-SX words row: the leaf is the only record).
+          match root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
           | none => .error .targetSlotOccupied
           | some root' =>
               -- WS-BP BP7.2: the descriptor store that makes memory agree,
-              -- recorded for the syscall seam (`mappingStore?`).  WS-SX SX53.3
-              -- part 3.5.2: and the page's leaf entry written in place, its
-              -- descriptor and a zero second word, as seL4's `storePTE`.
+              -- recorded for the syscall seam.  WS-SX SX53.3 part 3.5.2: and
+              -- the page's leaf entry written in place, its descriptor and a
+              -- zero second word, as seL4's `storePTE`.
               storeThenWriteEntry rootId (.vspaceRoot root')
                 rootId 4 (leafEntryIndex vaddr) (userPageDescriptorValue paddr perms) 0
-                (recordPhysicalWrites st (mappingStore? st root' vaddr).toList)
+                (recordPhysicalWrites st
+                  (descriptorStore? st root' vaddr (userPageDescriptorValue paddr perms)).toList)
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -349,14 +391,116 @@ def vspaceUnmapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel Unit :=
     match resolveAsidRoot st asid with
     | none => .error .asidNotBound
     | some (rootId, root) =>
-        match root.unmapPage vaddr with
-        | none => .error .translationFault
-        | some root' =>
-            -- WS-BP BP7.2: the invalid descriptor that makes memory agree.
-            -- WS-SX SX53.3 part 3.5.2: and the page's leaf entry written
-            -- invalid in place, both words zero, as seL4's `InvalidPTE`.
-            storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) 0 0
-              (recordPhysicalWrites st (mappingStore? st root' vaddr).toList)
+        -- WS-SX words row: the translation is read on the leaf entry; an
+        -- address inside a page names no translation (mappings are keyed by
+        -- the page base).
+        if vaddr.pageOffset != 0 || leafDescriptorAt st rootId vaddr == 0 then
+          .error .translationFault
+        else
+          let root' := root.unmapPage vaddr
+          -- WS-BP BP7.2: the invalid descriptor that makes memory agree.
+          -- WS-SX SX53.3 part 3.5.2: and the page's leaf entry written
+          -- invalid in place, both words zero, as seL4's `InvalidPTE`.
+          storeThenWriteEntry rootId (.vspaceRoot root') rootId 4 (leafEntryIndex vaddr) 0 0
+            (recordPhysicalWrites st (descriptorStore? st root' vaddr 0).toList)
+
+/-- **The translation `vaddr`'s leaf entry holds** in the address space at
+`rootId`: the page its descriptor names and the permissions it encodes
+(`descriptorPermissions`), `none` for an invalid entry or an address inside a
+page (WS-SX words row: the leaf is the only record of a mapping). -/
+@[inline] def leafTranslationAt? (st : SystemState) (rootId : SeLe4n.ObjId)
+    (vaddr : SeLe4n.VAddr) : Option (SeLe4n.PAddr × PagePermissions) :=
+  if vaddr.pageOffset != 0 then none
+  else
+    let d := leafDescriptorAt st rootId vaddr
+    if d == 0 then none
+    else some (SeLe4n.PAddr.ofWord (d &&& outputAddrMask), descriptorPermissions d)
+
+/-- **Whether `vaddr`'s leaf entry maps the page at `paddr`**, read on the
+entry's words: the address is page-aligned, the descriptor is valid and its
+output address is `paddr`.  The compiled teardown asks this
+of a capability's record without building the translation. -/
+@[inline] def leafMapsTo (st : SystemState) (rootId : SeLe4n.ObjId) (vaddr : SeLe4n.VAddr)
+    (paddr : SeLe4n.PAddr) : Bool :=
+  let d := leafDescriptorAt st rootId vaddr
+  vaddr.pageOffset == 0 && d != 0 && (d &&& outputAddrMask) == paddr.word
+
+/-- **A leaf entry that reads as a page's translation maps that page**, at any
+address width: the page is the descriptor's own output address. -/
+theorem leafMapsTo_of_translation {st : SystemState} {rootId : SeLe4n.ObjId}
+    {vaddr : SeLe4n.VAddr} {paddr : SeLe4n.PAddr} {perms : PagePermissions}
+    (h : leafTranslationAt? st rootId vaddr = some (paddr, perms)) :
+    leafMapsTo st rootId vaddr paddr = true := by
+  unfold leafTranslationAt? at h
+  unfold leafMapsTo
+  generalize leafDescriptorAt st rootId vaddr = d at h ⊢
+  by_cases hO : vaddr.pageOffset = 0
+  · by_cases hD : d = 0
+    · simp [hO, hD] at h
+    · have hx : (d != 0) = true := by simpa using hD
+      simp only [hO, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, beq_iff_eq, hD,
+        Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨h1, -⟩ := h
+      subst h1
+      simp only [hO, beq_self_eq_true, Bool.true_and, hx, SeLe4n.PAddr.word_ofWord]
+  · simp [hO] at h
+
+/-- **The leaf entries agree with the translations**: in every address space an
+ASID names, each address's leaf entry reads as the translation the root records
+(`VSpaceRoot.lookup`, proof-only).  What lets a fact read on the leaf (a TLB
+fill's walk, the remap detector) be stated of the translations; established from
+the table invariants (`LeafEntryRead`). -/
+def leafTranslationsAgree (st : SystemState) : Prop :=
+  ∀ (asid : SeLe4n.ASID) (rootId : SeLe4n.ObjId) (root : VSpaceRoot),
+    resolveAsidRoot st asid = some (rootId, root) →
+      ∀ v, leafTranslationAt? st rootId v = root.lookup v
+
+/-- A leaf translation reads the object table alone. -/
+theorem leafTranslationAt?_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
+    (rootId : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
+    leafTranslationAt? st' rootId v = leafTranslationAt? st rootId v := by
+  simp only [leafTranslationAt?, leafDescriptorAt, parentSlotPresent, parentSlotTable,
+    SystemState.getVSpaceRoot?, SystemState.getPageTable?, hO]
+
+/-- A leaf descriptor reads the object table alone. -/
+theorem leafDescriptorAt_of_objects_eq {st st' : SystemState} (hO : st'.objects = st.objects)
+    (rootId : SeLe4n.ObjId) (v : SeLe4n.VAddr) :
+    leafDescriptorAt st' rootId v = leafDescriptorAt st rootId v := by
+  simp only [leafDescriptorAt, parentSlotPresent, parentSlotTable,
+    SystemState.getVSpaceRoot?, SystemState.getPageTable?, hO]
+
+/-- **A leaf entry holding a page descriptor reads back as that page's
+translation**, for a page-aligned address inside the 48-bit output range. -/
+theorem leafTranslationAt?_of_descriptor {st : SystemState} {rootId : SeLe4n.ObjId}
+    {vaddr : SeLe4n.VAddr} {paddr : SeLe4n.PAddr} {perms : PagePermissions}
+    (hOff : vaddr.pageOffset = 0)
+    (hD : leafDescriptorAt st rootId vaddr = userPageDescriptorValue paddr perms)
+    (hA : paddr.toNat % 4096 = 0) (hB : paddr.toNat < 2^48) :
+    leafTranslationAt? st rootId vaddr = some (paddr, perms) := by
+  have hNZ := userPageDescriptorValue_ne_zero paddr perms
+  simp only [leafTranslationAt?, hOff, hD, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+    beq_iff_eq, hNZ, descriptorPermissions_userPageDescriptorValue]
+  exact congrArg (fun p => some (p, perms))
+    (PAddr.ext (userPageDescriptorValue_outputAddr paddr perms hA hB))
+
+/-- **An invalid leaf entry reads as no translation.** -/
+theorem leafTranslationAt?_of_zero {st : SystemState} {rootId : SeLe4n.ObjId}
+    {vaddr : SeLe4n.VAddr} (hD : leafDescriptorAt st rootId vaddr = 0) :
+    leafTranslationAt? st rootId vaddr = none := by
+  simp [leafTranslationAt?, hD]
+
+/-- **Agreement reads the object table and the ASID table alone.** -/
+theorem leafTranslationsAgree_of_objects_eq {st st' : SystemState}
+    (hT : st'.asidPools = st.asidPools) (hO : st'.objects = st.objects)
+    (h : leafTranslationsAgree st) : leafTranslationsAgree st' := by
+  intro asid rootId root hR v
+  have hR' : resolveAsidRoot st asid = some (rootId, root) := by
+    unfold resolveAsidRoot at hR ⊢
+    rwa [SystemState.asidLookup_of_objects_eq hT hO,
+      show st'.getVSpaceRoot? = st.getVSpaceRoot? by
+        funext x; simp only [SystemState.getVSpaceRoot?, hO]] at hR
+  rw [leafTranslationAt?_of_objects_eq hO]
+  exact h asid rootId root hR' v
 
 /-- WS-H11: Deterministic VSpace translation helper returning physical address and permissions. -/
 def vspaceLookupFull (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
@@ -364,8 +508,8 @@ def vspaceLookupFull (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) :
   fun st =>
     match resolveAsidRoot st asid with
     | none => .error .asidNotBound
-    | some (_, root) =>
-        match root.lookup vaddr with
+    | some (rootId, _) =>
+        match leafTranslationAt? st rootId vaddr with
         | none => .error .translationFault
         | some entry => .ok (entry, st)
 
@@ -375,10 +519,10 @@ def vspaceLookup (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) : Kernel SeLe4n.PAd
   fun st =>
     match resolveAsidRoot st asid with
     | none => .error .asidNotBound
-    | some (_, root) =>
-        match root.lookupAddr vaddr with
+    | some (rootId, _) =>
+        match leafTranslationAt? st rootId vaddr with
         | none => .error .translationFault
-        | some paddr => .ok (paddr, st)
+        | some entry => .ok (entry.1, st)
 
 -- ============================================================================
 -- R7-A.3/M-17: TLB-flushing VSpace operations
@@ -445,7 +589,7 @@ def vspaceMapPageCheckedWithFlush (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
 /-- U2-D/U-H07: **Platform-aware production entry point** — bounds-checked map with TLB flush
     using platform-specific physical address width from `MachineConfig`.
     The BCM2712 (RPi5) has a 40-bit PA (its Cortex-A76's `PARange`; the binding said
-    44 until the v0.36.2 audit), meaning addresses in [2^40, 2^52) are rejected
+    44 until the v0.36.2 audit), meaning addresses in [2^40, 2^48) are rejected
     by this function but accepted by the default `vspaceMapPageCheckedWithFlush`.
     Use this function when a `MachineConfig` is available (runtime dispatch paths). -/
 noncomputable def vspaceMapPageCheckedWithFlushPlatform (config : MachineConfig)
@@ -919,10 +1063,11 @@ theorem vspaceMapPage_tlb_eq
     · simp at hStep
     · split at hStep
       · simp at hStep
-      · cases hMap : root.mapPage vaddr paddr perms with
-        | none => rw [hMap] at hStep; simp at hStep
+      · cases hMapF : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+        | none => rw [hMapF] at hStep; simp at hStep
         | some root' =>
-          rw [hMap] at hStep; simp at hStep
+          rw [hMapF] at hStep; simp at hStep
+          have hMap := mapPage_of_mapPageFresh hMapF
           obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.tlb (fun _ _ => rfl) hStep
           rw [hF]; unfold storeObject at hS; cases hS
           rfl
@@ -938,10 +1083,10 @@ theorem vspaceUnmapPage_tlb_eq
   | some val =>
     obtain ⟨rootId, root⟩ := val
     rw [hRes] at hStep; simp at hStep
-    cases hUnmap : root.unmapPage vaddr with
-    | none => rw [hUnmap] at hStep; simp at hStep
-    | some root' =>
-      rw [hUnmap] at hStep; simp at hStep
+    split at hStep
+    · simp at hStep
+    · rename_i hLeaf
+      generalize hUnmap : root.unmapPage vaddr = root' at hStep
       obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.tlb (fun _ _ => rfl) hStep
       rw [hF]; unfold storeObject at hS; cases hS
       rfl
@@ -965,8 +1110,6 @@ theorem vspaceMapPage_entry_consistent_frame
     (paddr : SeLe4n.PAddr) (perms : PagePermissions)
     (hStep : vspaceMapPage asid vaddr paddr perms st = .ok ((), stMid))
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
     (entry : TlbEntry)
     (hNotMatch : ¬(entry.asid = asid ∧ entry.vaddr = vaddr))
     (hConsistPre : ∀ rootId root,
@@ -988,24 +1131,18 @@ theorem vspaceMapPage_entry_consistent_frame
     · rename_i hWx
       split at hStep
       case isTrue hUnaligned => simp at hStep
-      cases hMapPage : root₀.mapPage vaddr paddr perms with
-      | none => rw [hMapPage] at hStep; simp at hStep
+      cases hMapPageF : root₀.mapPageFresh (leafDescriptorAt st rootId₀ vaddr) vaddr paddr perms with
+      | none => rw [hMapPageF] at hStep; simp at hStep
       | some root' =>
-        rw [hMapPage] at hStep; simp at hStep
+        rw [hMapPageF] at hStep; simp at hStep
+        have hMapPage := mapPage_of_mapPageFresh hMapPageF
         obtain ⟨stS, hStep, hW⟩ := storeThenWriteEntry_ok hStep
         have hResW := resolveAsidRoot_writeSlotEntry_deep (by decide)
           (storeObject_preserves_objects_invExt (recordPhysicalWrites st _) _ _ _ hObjK.1 hStep) hW
         simp only [hResW]
         -- hStep : storeObject rootId₀ (.vspaceRoot root') st = .ok ((), stS)
-        have hRoot'Asid : root'.asid = asid := by
-          unfold VSpaceRoot.mapPage at hMapPage
-          split at hMapPage
-          · simp at hMapPage  -- AK3-B: !perms.wxCompliant case
-          · split at hMapPage
-            · simp at hMapPage  -- PR #845 review (P2): unaligned-paddr case
-            · split at hMapPage
-              · simp at hMapPage  -- already-mapped case
-              · simp at hMapPage; subst hMapPage; exact hRootAsidEq
+        have hRoot'Asid : root'.asid = asid :=
+          (VSpaceRoot.mapPage_asid_eq _ _ _ _ _ hMapPage).trans hRootAsidEq
         have hStoreObjSelf := storeObject_objects_eq (recordPhysicalWrites st _) stS rootId₀
           (KernelObject.vspaceRoot root') hObjK.1 hStep
         intro rid r hResolveMid
@@ -1023,18 +1160,7 @@ theorem vspaceMapPage_entry_consistent_frame
           simp at hResolveMid; obtain ⟨_, hr⟩ := hResolveMid; subst hr
           -- root'.lookup entry.vaddr = root₀.lookup entry.vaddr (HashMap insert frame)
           have hLookupFrame : root'.lookup entry.vaddr = root₀.lookup entry.vaddr := by
-            simp only [VSpaceRoot.lookup, VSpaceRoot.mapPage] at hMapPage ⊢
-            split at hMapPage
-            · simp at hMapPage  -- AK3-B: !perms.wxCompliant case
-            · split at hMapPage
-              · simp at hMapPage  -- PR #845 review (P2): unaligned-paddr case
-              · split at hMapPage
-                · simp at hMapPage
-                · simp at hMapPage; subst hMapPage
-                  simp only [RHTable_getElem?_eq_get?]
-                  exact SeLe4n.Kernel.RobinHood.RHTable.get_after_insert_ne _ _ _ _
-                    (by intro h; exact hVaddrNe (eq_of_beq h).symm)
-                    (hMappingsWF rootId₀ root₀ hObjRoot)
+            exact VSpaceRoot.lookup_mapPage_ne _ _ _ _ _ _ (fun h => hVaddrNe h.symm) hMapPage
           rw [hLookupFrame]
           exact hConsistPre rootId₀ root₀ hRes
         · -- Different ASID: prove resolveAsidRoot stS = resolveAsidRoot st
@@ -1074,10 +1200,6 @@ theorem vspaceUnmapPage_entry_consistent_frame
     (st stMid : SystemState) (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (hStep : vspaceUnmapPage asid vaddr st = .ok ((), stMid))
     (hObjK : st.objects.invExtK)
-    (hMappingsWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
-    (hMappingsSize : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.size < root.mappings.capacity)
     (entry : TlbEntry)
     (hNotMatch : ¬(entry.asid = asid ∧ entry.vaddr = vaddr))
     (hConsistPre : ∀ rootId root,
@@ -1094,19 +1216,16 @@ theorem vspaceUnmapPage_entry_consistent_frame
     obtain ⟨rootId₀, root₀⟩ := val
     have ⟨hAsidTbl, hObjRoot, hRootAsidEq⟩ := resolveAsidRoot_some_implies_obj st asid rootId₀ root₀ hRes
     rw [hRes] at hStep; simp at hStep
-    cases hUnmapPage : root₀.unmapPage vaddr with
-    | none => rw [hUnmapPage] at hStep; simp at hStep
-    | some root' =>
-      rw [hUnmapPage] at hStep; simp at hStep
+    split at hStep
+    · simp at hStep
+    · rename_i hLeaf
+      generalize hUnmapPage : root₀.unmapPage vaddr = root' at hStep
       obtain ⟨stS, hStep, hW⟩ := storeThenWriteEntry_ok hStep
       have hResW := resolveAsidRoot_writeSlotEntry_deep (by decide)
         (storeObject_preserves_objects_invExt (recordPhysicalWrites st _) _ _ _ hObjK.1 hStep) hW
       simp only [hResW]
       -- hStep : storeObject rootId₀ (.vspaceRoot root') st = .ok ((), stS)
-      have hRoot'Asid : root'.asid = asid := by
-        unfold VSpaceRoot.unmapPage at hUnmapPage
-        split at hUnmapPage <;> simp at hUnmapPage
-        subst hUnmapPage; exact hRootAsidEq
+      have hRoot'Asid : root'.asid = asid := by rw [← hUnmapPage]; exact hRootAsidEq
       have hStoreObjSelf := storeObject_objects_eq (recordPhysicalWrites st _) stS rootId₀
         (KernelObject.vspaceRoot root') hObjK.1 hStep
       intro rid r hResolveMid
@@ -1124,15 +1243,7 @@ theorem vspaceUnmapPage_entry_consistent_frame
         simp at hResolveMid; obtain ⟨_, hr⟩ := hResolveMid; subst hr
         -- root'.lookup entry.vaddr = root₀.lookup entry.vaddr (HashMap erase frame)
         have hLookupFrame : root'.lookup entry.vaddr = root₀.lookup entry.vaddr := by
-          simp only [VSpaceRoot.lookup, VSpaceRoot.unmapPage] at hUnmapPage ⊢
-          split at hUnmapPage
-          · simp at hUnmapPage
-          · simp at hUnmapPage; subst hUnmapPage
-            simp only [RHTable_getElem?_eq_get?]
-            exact SeLe4n.Kernel.RobinHood.RHTable.get_after_erase_ne _ _ _
-              (by intro h; exact hVaddrNe (eq_of_beq h).symm)
-              (hMappingsWF rootId₀ root₀ hObjRoot)
-              (hMappingsSize rootId₀ root₀ hObjRoot)
+          rw [← hUnmapPage]; exact VSpaceRoot.lookup_unmapPage_ne _ _ _ (fun h => hVaddrNe h.symm)
         rw [hLookupFrame]
         exact hConsistPre rootId₀ root₀ hRes
       · -- Different ASID: prove resolveAsidRoot stS = resolveAsidRoot st
@@ -1181,18 +1292,15 @@ theorem vspaceUnmapPage_resolveAsidRoot_isSome
     obtain ⟨rootId₀, root₀⟩ := val
     have ⟨hAsidTbl, hObjRoot, hRootAsidEq⟩ := resolveAsidRoot_some_implies_obj st asid rootId₀ root₀ hRes
     rw [hRes] at hStep; simp at hStep
-    cases hUnmapPage : root₀.unmapPage vaddr with
-    | none => rw [hUnmapPage] at hStep; simp at hStep
-    | some root' =>
-      rw [hUnmapPage] at hStep; simp at hStep
+    split at hStep
+    · simp at hStep
+    · rename_i hLeaf
+      generalize hUnmapPage : root₀.unmapPage vaddr = root' at hStep
       obtain ⟨stS, hStep, hW⟩ := storeThenWriteEntry_ok hStep
       have hResW := resolveAsidRoot_writeSlotEntry_deep (by decide)
         (storeObject_preserves_objects_invExt (recordPhysicalWrites st _) _ _ _ hObjK.1 hStep) hW
       rw [hResW]
-      have hRoot'Asid : root'.asid = asid := by
-        unfold VSpaceRoot.unmapPage at hUnmapPage
-        split at hUnmapPage <;> simp at hUnmapPage
-        subst hUnmapPage; exact hRootAsidEq
+      have hRoot'Asid : root'.asid = asid := by rw [← hUnmapPage]; exact hRootAsidEq
       have hStoreObjSelf := storeObject_objects_eq (recordPhysicalWrites st _) stS rootId₀
         (KernelObject.vspaceRoot root') hObjK.1 hStep
       by_cases hAsidEq : a = asid
@@ -1252,23 +1360,17 @@ theorem vspaceMapPage_resolveAsidRoot_isSome
     · simp at hStep
     · split at hStep
       case isTrue hUnaligned => simp at hStep
-      cases hMapPage : root₀.mapPage vaddr paddr perms with
-      | none => rw [hMapPage] at hStep; simp at hStep
+      cases hMapPageF : root₀.mapPageFresh (leafDescriptorAt st rootId₀ vaddr) vaddr paddr perms with
+      | none => rw [hMapPageF] at hStep; simp at hStep
       | some root' =>
-        rw [hMapPage] at hStep; simp at hStep
+        rw [hMapPageF] at hStep; simp at hStep
+        have hMapPage := mapPage_of_mapPageFresh hMapPageF
         obtain ⟨stS, hStep, hW⟩ := storeThenWriteEntry_ok hStep
         have hResW := resolveAsidRoot_writeSlotEntry_deep (by decide)
           (storeObject_preserves_objects_invExt (recordPhysicalWrites st _) _ _ _ hObjK.1 hStep) hW
         rw [hResW]
-        have hRoot'Asid : root'.asid = asid := by
-          unfold VSpaceRoot.mapPage at hMapPage
-          split at hMapPage
-          · simp at hMapPage
-          · split at hMapPage
-            · simp at hMapPage  -- PR #845 review (P2): unaligned-paddr case
-            · split at hMapPage
-              · simp at hMapPage
-              · simp at hMapPage; subst hMapPage; exact hRootAsidEq
+        have hRoot'Asid : root'.asid = asid :=
+          (VSpaceRoot.mapPage_asid_eq _ _ _ _ _ hMapPage).trans hRootAsidEq
         have hStoreObjSelf := storeObject_objects_eq (recordPhysicalWrites st _) stS rootId₀
           (KernelObject.vspaceRoot root') hObjK.1 hStep
         by_cases hAsidEq : a = asid

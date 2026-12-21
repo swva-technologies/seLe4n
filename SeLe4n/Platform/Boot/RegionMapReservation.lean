@@ -191,10 +191,15 @@ def objId (r : RootServerReservation) (i : Nat) : SeLe4n.ObjId :=
 def cnodeSlot (r : RootServerReservation) (i : Nat) : SeLe4n.Slot :=
   SeLe4n.Slot.ofNat (r.frameSlot.toNat + i)
 
-/-- The reservation's four pages are distinct. -/
-theorem pageAddr_injective (r : RootServerReservation) {i j : Nat}
+/-- The reservation's four pages are distinct, while they lie below `2^64`
+(an address is a 64-bit word). -/
+theorem pageAddr_injective (r : RootServerReservation) {i j : Nat} (hi : i ≤ 3) (hj : j ≤ 3)
+    (hB : r.base.toNat + 4 * SeLe4n.pageBytes ≤ 2 ^ 64)
     (h : (r.pageAddr i).toNat = (r.pageAddr j).toNat) : i = j := by
-  simp only [pageAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, SeLe4n.pageBytes] at h
+  simp only [pageAddr] at h
+  rw [SeLe4n.PAddr.toNat_ofNat _ (by simp only [SeLe4n.pageBytes] at hB ⊢; omega),
+    SeLe4n.PAddr.toNat_ofNat _ (by simp only [SeLe4n.pageBytes] at hB ⊢; omega)] at h
+  simp only [SeLe4n.pageBytes] at h
   omega
 
 /-- The reservation's four object ids are distinct. -/
@@ -210,13 +215,6 @@ theorem objId_injective (r : RootServerReservation) {i j : Nat}
     object ids and slots are kept. -/
 def withoutMemory (r : RootServerReservation) : RootServerReservation :=
   { r with base := SeLe4n.PAddr.ofNat 0, ramExtensions := [] }
-
-/-- The reservation's four root CNode slots are distinct. -/
-theorem cnodeSlot_injective (r : RootServerReservation) {i j : Nat}
-    (h : r.cnodeSlot i = r.cnodeSlot j) : i = j := by
-  have : (r.cnodeSlot i).toNat = (r.cnodeSlot j).toNat := congrArg SeLe4n.Slot.toNat h
-  change r.frameSlot.toNat + i = r.frameSlot.toNat + j at this
-  omega
 
 end RootServerReservation
 

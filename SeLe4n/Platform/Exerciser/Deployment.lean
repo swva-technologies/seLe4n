@@ -423,8 +423,8 @@ def untrustedCNode : CNode :=
     `page`-th page of the board's table-page pool. -/
 def initialVSpace (tablePage : Nat → SeLe4n.PAddr) (asid : SeLe4n.ASID) (page : Nat) :
     VSpaceRoot :=
-  { asid := asid, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16
-    tableBase := some (tablePage page) }
+  { asid := asid
+    tableBaseWord := (tablePage page).word, tableBased := true }
 
 /-- **WS-SX SX53.2 part 8: the bytes of `poolUntyped`**: four pages, the
     untyped's first carve and each run's one-page child untyped a pool is made
@@ -486,7 +486,7 @@ private def vspaceEntry (tablePage : Nat → SeLe4n.PAddr) (id : SeLe4n.ObjId)
   { id := id, obj := .vspaceRoot (initialVSpace tablePage asid page)
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
-      cases h; exact SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega) }
+      cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }
 
 /-- WS-SX SX53.3 part 3.4: a configured address space passes the object check
     by its other conjuncts, its fresh top entries read through
@@ -497,10 +497,7 @@ theorem bootSafeObjectCheck_vspaceEntry (tablePage : Nat → SeLe4n.PAddr) (id :
     bootSafeObjectCheck (vspaceEntry tablePage id asid page).obj =
       (decide (0 < (initialVSpace tablePage asid page).asid.val) &&
         decide ((initialVSpace tablePage asid page).asid.val ≤ asidPoolCount * asidPoolSize) &&
-        decide ((initialVSpace tablePage asid page).mappings.size = 0) &&
-        (initialVSpace tablePage asid page).tables.isEmpty &&
-        decide (4 ≤ (initialVSpace tablePage asid page).mappings.capacity) &&
-        (initialVSpace tablePage asid page).mappingEpochs.vacant) :=
+        (initialVSpace tablePage asid page).tables.isEmpty) :=
   bootSafeObjectCheck_vspaceRoot_of_freshTop rfl
 
 /-- WS-SX SX53.3 part 3.4: a configured address space names no idle slot — it
@@ -588,7 +585,8 @@ def initialObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat ×
     pages. -/
 theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
     (h : rootServerReserveBytes ≤ untypedSizeOf e.2)
-    (hP : poolUntypedBytes ≤ (lowerLabelPartOf (untypedExtentBelowRootServerOf e)).2) :
+    (hP : poolUntypedBytes ≤ (lowerLabelPartOf (untypedExtentBelowRootServerOf e)).2)
+    (hW : e.1 + e.2 < 2 ^ 64) :
     (rootTaskUntyped [e]).regionBase.toNat = e.1 ∧
     (rootTaskUntyped [e]).regionBase.toNat + (rootTaskUntyped [e]).regionSize =
       (poolUntyped [e]).regionBase.toNat ∧
@@ -598,7 +596,9 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
       rootServerBaseOf e ∧
     rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e := by
   obtain ⟨b, s⟩ := e
-  have hBase (b s : Nat) : (rpi5InitialUntyped b s).regionBase.toNat = b := rfl
+  have hBase (b s : Nat) : (rpi5InitialUntyped b s).regionBase.toNat = b % 2 ^ 64 := rfl
+  have hUs := untypedSizeOf_le s
+  simp only at hW
   have hSize (b s : Nat) : (rpi5InitialUntyped b s).regionSize = s := rfl
   have hU : (untypedExtentsOf [(b, s)]).headD (0, 0) = untypedExtentBelowRootServerOf (b, s) := by
     simp only [untypedExtentsOf, List.isEmpty_nil, if_true, List.headD_cons]
@@ -610,6 +610,7 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
   -- `(b, s).1` with `e.1` through `e`'s eta expansion, which would evaluate
   -- the reservation's subtraction.
   have hB1 : (untypedExtentBelowRootServerOf (b, s)).1 = b := rfl
+  have hM0 : regionMapBaseOf (b, s) = b + untypedSizeOf s := rfl
   have hS : (untypedExtentBelowRootServerOf (b, s)).2 = untypedSizeOf s - rootServerReserveBytes :=
     rfl
   have hR : rootServerBaseOf (b, s) = b + untypedSizeOf s - rootServerReserveBytes := rfl

@@ -389,7 +389,7 @@ rights belong to the canonical set. This is a conservative structural check. -/
 private def capabilityRightsStructuralChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) : List (String × Bool) :=
   objectSlotChecks objectIds st fun oid slot cap =>
     let ok := match cap.badge with
-      | some _ => cap.rights.bits != 0  -- WS-F5/D2: non-empty rights (bitmask)
+      | some _ => cap.rights.word != 0  -- WS-F5/D2: non-empty rights (bitmask)
       | none => true
     (s!"capability badge implies non-empty rights: oid={oid} slot={slot}", ok)
 

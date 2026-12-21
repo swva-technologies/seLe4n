@@ -53,8 +53,6 @@ def registerInterface (ist : IntermediateState) (spec : InterfaceSpec) : Interme
   hAllTables := ist.hAllTables
   hPerObjectSlots := by
     intro id cn hObj; exact ist.hPerObjectSlots id cn hObj
-  hPerObjectMappings := by
-    intro id vs hObj; exact ist.hPerObjectMappings id vs hObj
   hLifecycleConsistent := ist.hLifecycleConsistent.of_frame rfl rfl (fun _ => rfl)
     ist.hLifecycleConsistent.types
 
@@ -71,13 +69,10 @@ and `objectIndexSet` for consistency with runtime `storeObject` semantics.
 Like the runtime `storeObject`, it binds no ASID (VSpace ASID registration is
 separate).
 
-Precondition: the inserted CNode (if any) must have `slotsUnique`, and the
-inserted VSpaceRoot (if any) must have `mappings.invExt`. -/
+Every CNode keeps its slots unique by construction (`perObjectSlotsInvariant_holds`),
+so the insert needs no precondition. -/
 def createObject (ist : IntermediateState)
-    (id : SeLe4n.ObjId) (obj : KernelObject)
-    (hSlots : ∀ cn, obj = KernelObject.cnode cn → cn.slotsUnique)
-    (hMappings : ∀ vs, obj = KernelObject.vspaceRoot vs → vs.mappings.invExt)
-    : IntermediateState where
+    (id : SeLe4n.ObjId) (obj : KernelObject) : IntermediateState where
   state := {
     ist.state with
       objects := ist.state.objects.insert id obj
@@ -95,16 +90,6 @@ def createObject (ist : IntermediateState)
   }
   hAllTables := ObjectStore.invExtK_insert _ _ _ ist.hAllTables.objects
   hPerObjectSlots := perObjectSlotsInvariant_holds _
-  hPerObjectMappings := by
-    unfold perObjectMappingsInvariant
-    intro oid vs hObj
-    have hObjK := ist.hAllTables.objects
-    by_cases hEq : id = oid
-    · subst hEq
-      rw [ObjectStore.getElem?_insert_self ist.state.objects id obj hObjK.1] at hObj
-      cases hObj; exact hMappings vs rfl
-    · rw [ObjectStore.getElem?_insert_ne ist.state.objects obj (Ne.symm hEq) hObjK.1] at hObj
-      exact ist.hPerObjectMappings oid vs hObj
   hLifecycleConsistent := by
     obtain ⟨st', hS⟩ := storeObject_isOk ist.state id obj
     have h := storeObject_preserves_bookkeepingAgreesUnbounded _ _ _ _ ist.hLifecycleConsistent
@@ -142,8 +127,6 @@ def markRunnable (ist : IntermediateState) (tid : SeLe4n.ThreadId)
   hAllTables :=
     SystemState.runEnqueueOnCore_objects_invExtK _ _ _ _ ist.hAllTables.objects
   hPerObjectSlots := perObjectSlotsInvariant_holds _
-  hPerObjectMappings := fun id vs h => ist.hPerObjectMappings id vs
-    ((SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _).get_vspaceRoot_iff.mp h)
   hLifecycleConsistent :=
     have hD := SystemState.runEnqueueOnCore_onlyObjectsSchedulerDiffer ist.state bootCoreId tid prio
     have hA := SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks ist.state bootCoreId tid prio
@@ -170,9 +153,6 @@ def withTaint (ist : IntermediateState) (oid : SeLe4n.ObjId)
      by simpa [SystemState.mapObjectAt] using ist.hAllTables.objects.2.1,
      by simpa [SystemState.mapObjectAt] using ist.hAllTables.objects.2.2⟩
   hPerObjectSlots := perObjectSlotsInvariant_holds _
-  hPerObjectMappings := fun id vs h => ist.hPerObjectMappings id vs
-    (((SystemState.mapObjectAt_objectsAgreeOffTaint ist.state oid _
-      (KernelObject.eraseTaint_withTaintWords · _)).inert_iff id rfl).mp h)
   hLifecycleConsistent :=
     have hA := SystemState.mapObjectAt_objectsAgreeOffTaint ist.state oid _
       (KernelObject.eraseTaint_withTaintWords · t.toWords)

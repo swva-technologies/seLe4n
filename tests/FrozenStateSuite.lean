@@ -127,17 +127,16 @@ private def fs009_freezeCNode : IO Unit := do
 
 /-- FS-010: freezeObject converts VSpaceRoot to FrozenVSpaceRoot -/
 private def fs010_freezeVSpaceRoot : IO Unit := do
-  let perms : PagePermissions :=
-    { read := true, write := false, execute := false }
+  -- WS-SX words row: the translation view is proof-only on both sides; the
+  -- runtime fields the frozen root carries are the ASID and the table page.
   let vs : VSpaceRoot :=
-    { asid := ⟨1⟩
-      mappings := (RHTable.empty 16).insert (SeLe4n.VAddr.ofNat 0x1000) ((SeLe4n.PAddr.ofNat 0x2000), perms) }
+    { asid := ⟨1⟩, tableBaseWord := (SeLe4n.PAddr.ofNat 0x3000).word, tableBased := true }
   let frozen := freezeObject (.vspaceRoot vs)
   expect "frozen VSpaceRoot type" (frozen.objectType == .vspaceRoot)
   match frozen with
   | .vspaceRoot fvs =>
     expect "ASID preserved" (fvs.asid == ⟨1⟩)
-    expect "mappings lookup works" (fvs.mappings.get? (SeLe4n.VAddr.ofNat 0x1000) == some ((SeLe4n.PAddr.ofNat 0x2000), perms))
+    expect "table page preserved" (fvs.tableBase == some (SeLe4n.PAddr.ofNat 0x3000))
   | _ => throw <| IO.userError "expected FrozenVSpaceRoot"
 
 -- ============================================================================

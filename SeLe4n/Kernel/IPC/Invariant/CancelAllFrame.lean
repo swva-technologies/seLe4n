@@ -1573,6 +1573,12 @@ theorem finaliseWritableAny.not_vspaceRoot {o : KernelObject} (h : finaliseWrita
   · exact h.not_vspaceRoot
   · rw [h]; decide
 
+theorem finaliseWritableAny.not_pageTable {o : KernelObject} (h : finaliseWritableAny o) :
+    o.objectType ≠ .pageTable := by
+  rcases h with h | h
+  · rcases h with h | h | h | h <;> rw [h] <;> decide
+  · rw [h]; decide
+
 theorem finaliseWritableAny_reply (r : Reply) : finaliseWritableAny (.reply r) := Or.inr rfl
 
 /-- **What a finalisation writes, key by key, once it lets go of reply links**:
@@ -1644,6 +1650,14 @@ theorem roots_iff {st st' : SystemState} (h : finaliseWriteAny st st') (oid : Se
     st'.objects[oid]? = some (.vspaceRoot r) ↔ st.objects[oid]? = some (.vspaceRoot r) := by
   have hN : ¬ finaliseWritableAny (.vspaceRoot r) := fun hw => hw.not_vspaceRoot rfl
   exact ⟨fun hO => h.keeps' hO hN, fun hO => h.keeps hO hN⟩
+
+/-- **A finalisation write leaves every root and every page table as it was**,
+so every leaf word stays. -/
+theorem objectsFall {st st' : SystemState} (h : finaliseWriteAny st st') :
+    Architecture.objectsFall st st' :=
+  ⟨fun _ r' hr => ⟨r', h.keeps' hr (fun hw => hw.not_vspaceRoot rfl), Architecture.tablesFall.refl _⟩,
+    fun _ t' ht => ⟨t', h.keeps' ht (fun hw => hw.not_pageTable rfl),
+      Architecture.entriesFall.refl _⟩⟩
 
 /-- A store at a key holding a writable object, of its like. -/
 theorem of_insert {st st' : SystemState} {k : SeLe4n.ObjId} {o o' : KernelObject}
@@ -1744,7 +1758,8 @@ theorem preserves_teardownWellFormed {st st' : SystemState} (h : FinaliseFrameAn
     teardownWellFormed st' ∧ vspaceRootsShrink st st' := by
   refine ⟨teardownWellFormed_of_roots_eq h.invExt h.asidLookup
     (h.write.roots_iff) hW, fun oid r' hR => ⟨r', (h.write.roots_iff oid r').1 hR, rfl,
-      fun _ _ hm => hm, fun _ _ he => he, fun _ hs => hs, fun hb => by
+      fun _ _ hm => hm, Architecture.leafWordsFall_of_objectsFall h.write.objectsFall oid,
+      fun _ hs => hs, fun hb => by
         rwa [h.asidLookup] at hb⟩⟩
 
 theorem slotCapAt {st st' : SystemState} (h : FinaliseFrameAny st st') (r : SlotRef) :

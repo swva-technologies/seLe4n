@@ -78,6 +78,45 @@ theorem indexOf_shift {L l : Nat} (hLt : L < l) (hl : l ≤ 3) (v : SeLe4n.VAddr
   congr 1
   omega
 
+/-- No slot of a list at `(level, index)`: `slotPresentIn` reads false. -/
+theorem slotPresentIn_eq_false_of {l i : Nat} {ts : List PageTableSlot}
+    (h : ∀ s ∈ ts, ¬ (s.level = l ∧ s.index = i)) : VSpaceRoot.slotPresentIn l i ts = false := by
+  induction ts with
+  | nil => rfl
+  | cons s rest ih =>
+    unfold VSpaceRoot.slotPresentIn
+    have h1 : (s.level == l && s.index == i) = false := by
+      have := h s (List.mem_cons_self ..)
+      cases hl : s.level == l <;> cases hi : s.index == i <;> simp_all
+    rw [h1, Bool.false_or]
+    exact ih (fun s' hs' => h s' (List.mem_cons_of_mem _ hs'))
+
+/-- **No leaf table beneath the unmapped table stays in the walk**: an address
+beneath it finds no level-3 slot, so its leaf entry reads invalid. -/
+theorem slotPresentIn_three_withoutTablesBeneath {root : VSpaceRoot} {inst : PageTableInstall}
+    {table : SeLe4n.ObjId} {v : SeLe4n.VAddr} (hl : inst.level ≤ 3)
+    (hv : addressBeneath inst.level inst.index v = true) :
+    VSpaceRoot.slotPresentIn 3 (PageTableSlot.indexOf 3 v)
+      (root.withoutTablesBeneath inst table).tables = false := by
+  refine slotPresentIn_eq_false_of fun s hs ⟨h1, h2⟩ => ?_
+  simp only [VSpaceRoot.withoutTablesBeneath, List.mem_filter, Bool.and_eq_true,
+    Bool.not_eq_true'] at hs
+  obtain ⟨-, hPos, hCov⟩ := hs
+  unfold addressBeneath at hv
+  simp only [beq_iff_eq] at hv
+  by_cases hL : inst.level = 3
+  · have : (s.level == inst.level && s.index == inst.index) = true := by
+      simp only [Bool.and_eq_true, beq_iff_eq]
+      exact ⟨by omega, by rw [h2, ← hv, hL]⟩
+    rw [this] at hPos; cases hPos
+  · have : inst.coversSlot s = true := by
+      unfold PageTableInstall.coversSlot
+      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq]
+      refine ⟨by omega, ?_⟩
+      rw [h1, h2, indexOf_shift (L := inst.level) (by omega) (Nat.le_refl 3)]
+      exact hv
+    rw [this] at hCov; cases hCov
+
 /-- **A walk the unmapped table did not translate survives the unmap**: the
 slots it removes are the table's and those beneath it, and an address not
 beneath the table passes through neither. -/
@@ -92,13 +131,14 @@ theorem walkComplete_withoutTablesBeneath {root : VSpaceRoot} {inst : PageTableI
     rcases hl with rfl | rfl | rfl <;> decide
   refine ⟨s, ?_, h1, h2⟩
   simp only [VSpaceRoot.withoutTablesBeneath, List.mem_filter, hs, true_and, Bool.and_eq_true,
-    Bool.not_eq_true', beq_eq_false_iff_ne]
+    Bool.not_eq_true']
   unfold addressBeneath at hv
-  refine ⟨fun hEq => ?_, ?_⟩
-  · subst hEq
-    simp only [PageTableInstall.slotFor] at h1 h2
-    rw [h1, ← h2] at hv
-    simp at hv
+  refine ⟨?_, ?_⟩
+  · cases hk : (s.level == inst.level && s.index == inst.index)
+    · rfl
+    · simp only [Bool.and_eq_true, beq_iff_eq] at hk
+      rw [← hk.1, h1, ← hk.2, ← h2] at hv
+      simp at hv
   · unfold PageTableInstall.coversSlot
     cases hc : (decide (inst.level < s.level) && s.index >>> (9 * (s.level - inst.level)) == inst.index)
     · rfl
@@ -166,13 +206,13 @@ theorem pageTableMap_preserves_mappingsCovered {tableId rootId : SeLe4n.ObjId}
 /-- **The unmap's root keeps the fact**: every translation it keeps was not
 beneath the table, and so kept every slot of its walk. -/
 theorem withoutSubtree_mappingsCovered {root : VSpaceRoot} {inst : PageTableInstall}
-    {table : SeLe4n.ObjId} (hK : root.mappings.invExtK) (h : root.mappingsCovered) :
+    {table : SeLe4n.ObjId} (h : root.mappingsCovered) :
     (root.withoutSubtree inst table).mappingsCovered := by
   intro hBase v e hv
-  have hOld := withoutSubtree_mappings_sub hK hv
+  have hOld := withoutSubtree_mappings_sub hv
   cases hb : addressBeneath inst.level inst.index v
-  · exact walkComplete_withoutTablesBeneath hb (h hBase v e hOld)
-  · rw [withoutSubtree_mappings_beneath hK hb] at hv
+  · exact walkComplete_withoutTablesBeneath (table := table) hb (h hBase v e hOld)
+  · rw [withoutSubtree_mappings_beneath hb] at hv
     cases hv
 
 /-- Clearing a table's record keeps the fact: no address space is written. -/
@@ -192,8 +232,6 @@ those beneath it together with every translation beneath them
 (`withoutSubtree_mappingsCovered`); every other arm writes only the table. -/
 theorem pageTableUnmap_preserves_mappingsCovered {tableId : SeLe4n.ObjId}
     {st st' : SystemState} (hObjInv : st.objects.invExt) (hInv : mappingsCovered st)
-    (hWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExtK)
     (h : pageTableUnmap tableId st = .ok ((), st')) : mappingsCovered st' := by
   unfold pageTableUnmap at h
   cases hT : st.getPageTable? tableId with
@@ -244,7 +282,7 @@ theorem pageTableUnmap_preserves_mappingsCovered {tableId : SeLe4n.ObjId}
     · subst hEq
       rw [storeObject_objects_eq _ _ _ _ hInv1' h] at hr
       cases hr
-      exact withoutSubtree_mappingsCovered (hWF _ root hR') (hInv _ root hR')
+      exact withoutSubtree_mappingsCovered (hInv _ root hR')
     · have hNT : r ≠ tableId := by
         intro e
         rw [e, storeObject_objects_ne _ _ _ _ _ hNe hInv1' h, performDetachWrites_objects,
@@ -259,53 +297,38 @@ theorem pageTableUnmap_preserves_mappingsCovered {tableId : SeLe4n.ObjId}
 /-- **A map onto a complete walk keeps the root's fact**: the new translation's
 walk is complete and every other translation is as it was. -/
 theorem mapPage_mappingsCovered {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
-    {paddr : SeLe4n.PAddr} {perms : PagePermissions} (hExt : root.mappings.invExt)
+    {paddr : SeLe4n.PAddr} {perms : PagePermissions}
     (hReady : root.walkComplete vaddr = true) (h : root.mappingsCovered)
     (hMap : root.mapPage vaddr paddr perms = some root') : root'.mappingsCovered := by
   have hShape : root'.tables = root.tables ∧ root'.tableBase = root.tableBase := by
-    unfold VSpaceRoot.mapPage at hMap
-    split at hMap
-    · cases hMap
-    · split at hMap
-      · cases hMap
-      · split at hMap
-        · cases hMap
-        · cases hMap; exact ⟨rfl, rfl⟩
+    rw [VSpaceRoot.mapPage_eq_some hMap]; exact ⟨rfl, rfl⟩
   have hWalk : ∀ v, root'.walkComplete v = root.walkComplete v := by
     intro v; unfold VSpaceRoot.walkComplete VSpaceRoot.slotAt?; rw [hShape.1]
   intro hBase v e hv
   rw [hWalk]
   by_cases hEq : vaddr = v
   · subst hEq; exact hReady
-  · have hOld := VSpaceRoot.lookup_mapPage_ne root root' vaddr v paddr perms hEq hExt hMap
+  · have hOld := VSpaceRoot.lookup_mapPage_ne root root' vaddr v paddr perms hEq hMap
     simp only [VSpaceRoot.lookup] at hOld
     rw [hOld] at hv
     exact h (hShape.2 ▸ hBase) v e hv
 
 /-- **An unmap keeps the root's fact**: it removes a translation and no slot. -/
-theorem unmapPage_mappingsCovered {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
-    (hK : root.mappings.invExtK) (h : root.mappingsCovered)
-    (hUnmap : root.unmapPage vaddr = some root') : root'.mappingsCovered := by
-  obtain ⟨e0, hHad⟩ : ∃ e0, root.mappings[vaddr]? = some e0 := by
-    unfold VSpaceRoot.unmapPage at hUnmap
-    cases hL : root.mappings[vaddr]? with
-    | none => rw [hL] at hUnmap; cases hUnmap
-    | some e0 => exact ⟨e0, rfl⟩
-  have hShape : root'.tables = root.tables ∧ root'.tableBase = root.tableBase := by
-    unfold VSpaceRoot.unmapPage at hUnmap
-    rw [hHad] at hUnmap
-    cases hUnmap; exact ⟨rfl, rfl⟩
-  have hWalk : ∀ v, root'.walkComplete v = root.walkComplete v := by
-    intro v; unfold VSpaceRoot.walkComplete VSpaceRoot.slotAt?; rw [hShape.1]
+theorem unmapPage_mappingsCovered {root : VSpaceRoot} {vaddr : SeLe4n.VAddr}
+    (h : root.mappingsCovered) : (root.unmapPage vaddr).mappingsCovered := by
   intro hBase v e hv
-  have hBase0 := hShape.2 ▸ hBase
+  have hWalk : (root.unmapPage vaddr).walkComplete v = root.walkComplete v := by
+    unfold VSpaceRoot.walkComplete VSpaceRoot.slotAt?; rfl
   rw [hWalk]
   by_cases hEq : vaddr = v
-  · subst hEq; exact h hBase0 vaddr e0 hHad
-  · have hOld := VSpaceRoot.lookup_unmapPage_ne root root' vaddr v hEq hK hUnmap
+  · subst hEq
+    have := VSpaceRoot.lookup_unmapPage_eq_none root vaddr
+    simp only [VSpaceRoot.lookup] at this
+    rw [this] at hv; cases hv
+  · have hOld := VSpaceRoot.lookup_unmapPage_ne root vaddr v hEq
     simp only [VSpaceRoot.lookup] at hOld
     rw [hOld] at hv
-    exact h hBase0 v e hv
+    exact h hBase v e hv
 
 /-- Storing an address space that keeps the fact keeps it. -/
 theorem mappingsCovered_storeRoot {st st0 st' : SystemState} {rootId : SeLe4n.ObjId}
@@ -327,8 +350,6 @@ complete, which the live map checks first (`asidTranslationReady`, seL4's
 theorem vspaceMapPage_preserves_mappingsCovered {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {paddr : SeLe4n.PAddr} {perms : PagePermissions} {st st' : SystemState}
     (hObjInv : st.objects.invExt) (hInv : mappingsCovered st)
-    (hExt : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExt)
     (hReady : asidTranslationReady st asid vaddr = true)
     (h : vspaceMapPage asid vaddr paddr perms st = .ok ((), st')) : mappingsCovered st' := by
   unfold vspaceMapPage at h
@@ -346,7 +367,7 @@ theorem vspaceMapPage_preserves_mappingsCovered {asid : SeLe4n.ASID} {vaddr : Se
   · cases h
   · split at h
     · cases h
-    · cases hM : root.mapPage vaddr paddr perms with
+    · cases hM : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
       | none => rw [hM] at h; cases h
       | some root' =>
         rw [hM] at h
@@ -354,13 +375,11 @@ theorem vspaceMapPage_preserves_mappingsCovered {asid : SeLe4n.ASID} {vaddr : Se
         exact mappingsCovered_writeSlotEntry
           (storeObject_preserves_objects_invExt (recordPhysicalWrites st _) _ _ _ hObjInv hS)
           (mappingsCovered_storeRoot hInv hObjInv (recordPhysicalWrites_objects _ _)
-            (mapPage_mappingsCovered (hExt _ _ hObj) hWalk (hInv _ _ hObj) hM) hS) hW
+            (mapPage_mappingsCovered hWalk (hInv _ _ hObj) (mapPage_of_mapPageFresh hM)) hS) hW
 
 /-- **The unmap keeps the fact.** -/
 theorem vspaceUnmapPage_preserves_mappingsCovered {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
     {st st' : SystemState} (hObjInv : st.objects.invExt) (hInv : mappingsCovered st)
-    (hWF : ∀ (oid : SeLe4n.ObjId) (root : VSpaceRoot),
-      st.objects[oid]? = some (.vspaceRoot root) → root.mappings.invExtK)
     (h : vspaceUnmapPage asid vaddr st = .ok ((), st')) : mappingsCovered st' := by
   unfold vspaceUnmapPage at h
   cases hRes : resolveAsidRoot st asid with
@@ -370,15 +389,13 @@ theorem vspaceUnmapPage_preserves_mappingsCovered {asid : SeLe4n.ASID} {vaddr : 
   rw [hRes] at h
   simp only at h
   obtain ⟨-, hObj, -⟩ := resolveAsidRoot_some_implies_obj st asid rootId root hRes
-  cases hU : root.unmapPage vaddr with
-  | none => rw [hU] at h; cases h
-  | some root' =>
-    rw [hU] at h
-    obtain ⟨stS, hS, hW⟩ := storeThenWriteEntry_ok h
+  split at h
+  · cases h
+  · obtain ⟨stS, hS, hW⟩ := storeThenWriteEntry_ok h
     exact mappingsCovered_writeSlotEntry
       (storeObject_preserves_objects_invExt (recordPhysicalWrites st _) _ _ _ hObjInv hS)
       (mappingsCovered_storeRoot hInv hObjInv (recordPhysicalWrites_objects _ _)
-        (unmapPage_mappingsCovered (hWF _ _ hObj) (hInv _ _ hObj) hU) hS) hW
+        (unmapPage_mappingsCovered (hInv _ _ hObj)) hS) hW
 
 /-- **A store keeps the fact** when what it stores, if an address space, keeps
 it. -/

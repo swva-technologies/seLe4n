@@ -256,7 +256,7 @@ open SeLe4n.Kernel.Concurrency
 #check @withIcacheBroadcast_none_inert
 #check @withIcacheBroadcast_some_ok
 #check @withIcacheBroadcast_frame
-#check @unmapExecutablePaddr
+#check @unmapExecutablePaddrSpec
 #check @unmapIcacheOperand
 #check @unmapExecutablePaddr_of_executable
 #check @unmapExecutablePaddr_eq_some
@@ -362,8 +362,8 @@ private def core2 : CoreId := ⟨2, by decide⟩
 private def core3 : CoreId := ⟨3, by decide⟩
 
 private def asid5 : SeLe4n.ASID := ⟨5⟩
-private def vaddrPage : SeLe4n.VAddr := SeLe4n.VAddr.ofNat 0x1000
-private def vaddrOther : SeLe4n.VAddr := SeLe4n.VAddr.ofNat 0x9000
+private def vaddrPage : SeLe4n.VAddr := fixtureUserVAddr 0x1000
+private def vaddrOther : SeLe4n.VAddr := fixtureUserVAddr 0x9000
 private def paddrPage : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x2000
 private def paddrOther : SeLe4n.PAddr := SeLe4n.PAddr.ofNat 0x8000
 
@@ -520,7 +520,7 @@ private def udCaller : SeLe4n.ThreadId := ⟨702⟩
 
 private def cacheState (slots : List (SeLe4n.Slot × Capability)) : SystemState :=
   (BootstrapBuilder.empty
-    |>.withObject udVsp (.vspaceRoot { asid := asid5, mappings := {} })
+    |>.withMappableRoot udVsp asid5
     |>.withObject udCn (.cnode
         (CNode.ofList 4 slots))
     |>.withObject udCaller.toObjId (.tcb
@@ -584,7 +584,7 @@ private def runLiveUnmapChecks : IO Unit := do
       (icacheCoherentCheck_perCore stAll)
     -- The unmap owes a targeted `IC IVAU` at the page's physical address.
     assertBool "the seam recovers the executable page's physical address"
-      (unmapExecutablePaddr stAll asid5 vaddrPage == some paddrPage)
+      (unmapExecutablePaddrSpec stAll asid5 vaddrPage == some paddrPage)
     assertBool "the recovered operand is the targeted IC IVAU"
       (unmapIcacheOperand stAll asid5 vaddrPage == some (.ivauPage paddrPage))
     -- Run the production seam from core0.
@@ -604,7 +604,7 @@ private def runLiveUnmapChecks : IO Unit := do
     | .error _ => assertBool "the scenario maps a read-only page" false
     | .ok ((), stRO) => do
       assertBool "a read-only mapping owes no instruction-cache maintenance"
-        (unmapExecutablePaddr stRO asid5 vaddrOther == none)
+        (unmapExecutablePaddrSpec stRO asid5 vaddrOther == none)
       -- Inertness, observed on the state: the read-only unmap leaves every
       -- core's instruction cache exactly as it found it (the `none` branch
       -- commits the base wrapper's result unchanged — `…_non_executable_inert`).
@@ -813,7 +813,7 @@ private def unifyDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0,
     msgInfo := { length := 2, extraCaps := 0, label := 0 },
     syscallId := .vspaceUnifyInstruction,
-    msgRegs := #[SeLe4n.RegValue.ofNat 5, SeLe4n.RegValue.ofNat 0x1000] }
+    msgRegs := #[SeLe4n.RegValue.ofNat 5, SeLe4n.RegValue.ofNat vaddrPage.toNat] }
 
 private def runUnifyInstructionChecks : IO Unit := do
   IO.println "-- §3.12 SM7.D `.vspaceUnifyInstruction` (code publication)"
@@ -938,7 +938,7 @@ private def runUnifyInstructionChecks : IO Unit := do
 
 private def runMappingAlignmentChecks : IO Unit := do
   IO.println "-- §3.14 PR #845 (P2) page alignment at the mapping boundary"
-  let emptyRoot : VSpaceRoot := { asid := asid5, mappings := default }
+  let emptyRoot : VSpaceRoot := { asid := asid5 }
   let alignedPa := SeLe4n.PAddr.ofNat 0x2000
   let unalignedPa := SeLe4n.PAddr.ofNat 0x2001
   -- The structural guard: the constructor itself refuses the unaligned PA.

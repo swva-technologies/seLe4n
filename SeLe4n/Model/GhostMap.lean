@@ -97,6 +97,9 @@ noncomputable instance : GetElem? (GhostMap α β) α β (fun m a => (m a).isSom
 
 @[simp] theorem getElem?_eq_get? (m : GhostMap α β) (a : α) : m[a]? = m.get? a := rfl
 
+/-- The map holds no key. -/
+def vacant (m : GhostMap α β) : Prop := ∀ a, m.get? a = none
+
 @[simp] theorem get?_empty (a : α) : (empty : GhostMap α β).get? a = none := rfl
 
 @[simp] theorem get?_emptyCollection (a : α) : ({} : GhostMap α β).get? a = none := rfl
@@ -135,6 +138,11 @@ theorem get?_insert_ne (m : GhostMap α β) {a c : α} (b : β) (h : a ≠ c) :
 theorem get?_erase_ne (m : GhostMap α β) {a c : α} (h : a ≠ c) :
     (m.erase a).get? c = m.get? c := by
   simp [erase, get?, Ne.symm h]
+
+/-- A lookup after an insert, by cases on the key: the form a proof about a
+concrete chain of inserts unfolds. -/
+theorem get?_insert (m : GhostMap α β) (a c : α) (b : β) :
+    (m.insert a b).get? c = if c = a then some b else m.get? c := rfl
 
 end GhostMap
 

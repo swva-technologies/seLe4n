@@ -64,19 +64,8 @@ def frozenCNodeSlotsAgree (f : FrozenCNode) (l : CNode) : Bool :=
   l.allSlots (fun s c => f.slots.lookup s == some c)
     && f.slots.toList.all (fun kv => l.lookup kv.1 == some kv.2)
 
-/-- Mapping-level agreement for the other re-represented variant, in both
-directions for the same reason. -/
-def frozenVSpaceMappingsAgree (f : FrozenVSpaceRoot) (l : VSpaceRoot) : Bool :=
-  l.mappings.toList.all (fun kv => f.mappings.get? kv.1 == some kv.2)
-    && f.mappings.keys.toList.all (fun va =>
-         f.mappings.get? va == l.mappings.get? va)
-    -- PR #904 review (`v0.36.41`): the mapping epochs, both directions.
-    && l.mappingEpochs.toList.all (fun kv => f.mappingEpochs.get? kv.1 == some kv.2)
-    && f.mappingEpochs.keys.toList.all (fun va =>
-         f.mappingEpochs.get? va == l.mappingEpochs.get? va)
-
 /-- Object-level agreement.  Equality on the six verbatim variants; lookup
-agreement on the two re-represented ones; a kind mismatch is a disagreement. -/
+agreement on the CNode, field agreement on the root; a kind mismatch is a disagreement. -/
 def frozenObjectAgrees (f : FrozenKernelObject) (l : KernelObject) : Bool :=
   match f, l with
   -- WS-ZA ZA4.5: a TCB is compared off its run-queue links.  The links are the
@@ -115,13 +104,14 @@ def frozenObjectAgrees (f : FrozenKernelObject) (l : KernelObject) : Bool :=
     .cnode (lc@⟨lrw, _lcells, _, llinks, _, _locc, _, _lhead, _, _lspare⟩) =>
       frw == lrw
         && frozenCNodeSlotsAgree fc lc && flinks == llinks
-  -- The spare mapping cells are not compared: they are no mapping
-  -- (`MappingSpare`, `EpochSpare`, `TableSlotCell`: each logically one value).
-  | .vspaceRoot (fv@⟨fasid, _fm, fbase, ftables, _fepochs⟩),
-    .vspaceRoot (lv@⟨lasid, _lm, lbase, ltables, _lepochs, _lspare, _lespare, _lentries,
-      _ltspare⟩) =>
-      fasid == lasid && fbase == lbase && ftables == ltables
-        && frozenVSpaceMappingsAgree fv lv
+  -- The translations are the leaf tables, compared as the page-table objects
+  -- they are; the flat views and the epochs are proof-only on both surfaces
+  -- and forwarded by the freeze.  The top-level entries are not frozen yet, nor
+  -- the slot cell in transit (`TableSlotCell`, logically one value).
+  | .vspaceRoot ⟨fasid, _fm, fbase, ftables, _fepochs⟩,
+    .vspaceRoot ⟨lasid, _lm, lbase, lbased, ltables, _lepochs, _lentries, _ltspare⟩ =>
+      fasid == lasid && fbase == (if lbased then some (SeLe4n.PAddr.ofWord lbase) else none) &&
+        ftables == ltables
   | _, _ => false
 
 /-- State-level agreement over everything both phases model.

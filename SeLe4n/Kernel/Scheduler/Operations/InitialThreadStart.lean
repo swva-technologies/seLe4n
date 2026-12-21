@@ -535,17 +535,6 @@ theorem startInitialThreadOnCore_preserves_perObjectSlotsInvariant (st : SystemS
     perObjectSlotsInvariant (startInitialThreadOnCore st tid) :=
   perObjectSlotsInvariant_holds _
 
-/-- **WS-BP BP7.11**: the start preserves the per-object VSpace-mapping
-invariant, for the same reason. -/
-theorem startInitialThreadOnCore_preserves_perObjectMappingsInvariant (st : SystemState)
-    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (h : perObjectMappingsInvariant st) :
-    perObjectMappingsInvariant (startInitialThreadOnCore st tid) := by
-  intro oid vs hObj
-  rcases startInitialThreadOnCore_objects_cases st tid hInv oid _ hObj with
-    hB | ⟨_, _, _, hT, _⟩
-  · exact h oid vs hB
-  · cases hT
-
 /-- **WS-BP BP7.11**: the start preserves the lifecycle metadata's consistency
 with the object store — the flag write is `updateTcb`'s own theorem, and the
 enqueue writes no metadata and keeps every object's kind. -/

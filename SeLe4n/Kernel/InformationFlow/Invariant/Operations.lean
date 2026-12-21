@@ -938,14 +938,11 @@ theorem vspaceUnmapPage_preserves_tableLabelsFollowRoots {asid : SeLe4n.ASID}
     obtain ⟨rootId, root⟩ := pr
     rw [hRes] at h
     simp only at h
-    cases hUn : root.unmapPage vaddr with
-    | none => rw [hUn] at h; cases h
-    | some root' =>
-      rw [hUn] at h
-      simp only at h
-      exact tableLabelsFollowRoots_storeThenWriteEntry_root (pre := Architecture.recordPhysicalWrites st _)
+    split at h
+    · cases h
+    · exact tableLabelsFollowRoots_storeThenWriteEntry_root (pre := Architecture.recordPhysicalWrites st _)
         (by decide) hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
-        (VSpaceRoot.unmapPage_tables_eq root root' vaddr hUn) hL h
+        (VSpaceRoot.unmapPage_tables root vaddr) hL h
 
 
 /-- WS-SX SX53.3 part 3.5.4: **the map keeps every table labelled as its
@@ -967,7 +964,7 @@ theorem vspaceMapPage_preserves_tableLabelsFollowRoots {asid : SeLe4n.ASID}
     · cases h
     · split at h
       · cases h
-      · cases hM : root.mapPage vaddr paddr perms with
+      · cases hM : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
         | none => rw [hM] at h; cases h
         | some root' =>
           rw [hM] at h
@@ -975,7 +972,8 @@ theorem vspaceMapPage_preserves_tableLabelsFollowRoots {asid : SeLe4n.ASID}
           exact tableLabelsFollowRoots_storeThenWriteEntry_root
             (pre := Architecture.recordPhysicalWrites st _) (by decide) hObjInv
             (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hRes).2.1
-            (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms hM) hL h
+            (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms
+              (Architecture.mapPage_of_mapPageFresh hM)) hL h
 
 end EntryWriteProjection
 
@@ -1000,20 +998,18 @@ theorem vspaceMapPage_preserves_projection
     simp only [hResolve] at hStep
     split at hStep
     · cases hStep
-    · cases hMap : root.mapPage vaddr paddr perms with
-      | none =>
-        rw [hMap] at hStep
-        split at hStep <;> simp at hStep
-      | some root' =>
-        -- PR #845 review (P2), WS-BP BP7.2: a successful `mapPage` witnesses that
-        -- both addresses are page-aligned, which discharges the guard the
-        -- transition checks before delegating.
-        simp only [hMap, Architecture.pageMappingAligned_of_mapPage hMap, Bool.not_true,
-          Bool.false_eq_true, ↓reduceIte] at hStep
-        have hHigh := hRootHigh rootId root hResolve
-        exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
-          hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
-          (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms hMap) hHigh hLabels hStep
+    · split at hStep
+      · cases hStep
+      · cases hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+        | none => rw [hMap] at hStep; cases hStep
+        | some root' =>
+          rw [hMap] at hStep
+          simp only at hStep
+          have hHigh := hRootHigh rootId root hResolve
+          exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
+            hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
+            (VSpaceRoot.mapPage_tables_eq root root' vaddr paddr perms
+              (Architecture.mapPage_of_mapPageFresh hMap)) hHigh hLabels hStep
 
 /-- WS-H9: vspaceMapPage preserves low-equivalence. -/
 theorem vspaceMapPage_preserves_lowEquivalent
@@ -1054,14 +1050,12 @@ theorem vspaceUnmapPage_preserves_projection
   | some pair =>
     rcases pair with ⟨rootId, root⟩
     simp only [hResolve] at hStep
-    cases hUnmap : root.unmapPage vaddr with
-    | none => simp [hUnmap] at hStep
-    | some root' =>
-      simp only [hUnmap] at hStep
-      have hHigh := hRootHigh rootId root hResolve
+    split at hStep
+    · cases hStep
+    · have hHigh := hRootHigh rootId root hResolve
       exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
         hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
-        (VSpaceRoot.unmapPage_tables_eq root root' vaddr hUnmap) hHigh hLabels hStep
+        (VSpaceRoot.unmapPage_tables root vaddr) hHigh hLabels hStep
 
 /-- WS-H9: vspaceUnmapPage preserves low-equivalence. -/
 theorem vspaceUnmapPage_preserves_lowEquivalent
@@ -1095,9 +1089,9 @@ theorem vspaceLookup_preserves_state
   cases hResolve : Architecture.resolveAsidRoot st asid with
   | none => simp [hResolve] at hStep
   | some pair =>
-    rcases pair with ⟨_, root⟩
+    rcases pair with ⟨rootId, _⟩
     simp only [hResolve] at hStep
-    cases hLookup : root.lookupAddr vaddr with
+    cases hLookup : Architecture.leafTranslationAt? st rootId vaddr with
     | none => simp [hLookup] at hStep
     | some p =>
       simp only [hLookup, Except.ok.injEq, Prod.mk.injEq] at hStep
@@ -5578,17 +5572,17 @@ theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : I
   have hRec : ∀ w o, untypedRecordsChild (threadSlotCopied st tid slot srcCNode srcSlot rights data) w o =
       untypedRecordsChild st w o := by
     intro w o; unfold untypedRecordsChild; rw [hUt]
-  have hNamed : slotRetireTarget st tid.toObjId slot ≠ 0 →
+  have hNamed : threadSlotRetireTarget st tid.toObjId slot ≠ 0 →
       objectObservable ctx observer
-          (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) = false ∧
+          (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) = false ∧
         (∀ w, untypedRecordsChild st w
-            (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) = true →
+            (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) = true →
           objectObservable ctx observer w = false) ∧
         ∀ y, untypedRecordsChild st
-            (SeLe4n.ObjId.ofNat (slotRetireTarget st tid.toObjId slot - 1)) y = true →
+            (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) y = true →
           objectObservable ctx observer y = false := by
     intro h0
-    obtain ⟨c, hc, hn, -⟩ := slotRetireTarget_names h0
+    obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0
     exact hHid c _ hc hn
   unfold threadSlotSet
   dsimp only
@@ -5598,7 +5592,7 @@ theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : I
     (fun h0 y hy => (hNamed h0).2.2 y (by rw [← hRec]; exact hy))
     (idPoolsLabelled_of_idPools_eq hLabelled (threadSlotCopied_idPools _ _ _ _ _ _ _))
     (fun h0 => by
-      obtain ⟨c, hc, hn, -⟩ := slotRetireTarget_names h0
+      obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0
       exact (hRoot c _ hc hn).of_root_back
         (fun r hr => threadSlotCopied_vspaceRoot_back hObjInv hT slot srcCNode srcSlot rights data hr)
         (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data))]
@@ -5679,18 +5673,18 @@ theorem threadSlotSet_keepsHidden (ctx : LabelingContext) (observer : IfObserver
       (threadSlotCopied st tid slot srcCNode srcSlot rights data) a b = untypedRecordsChild st a b := by
     intro a b; unfold untypedRecordsChild; rw [hUt]
   have hSplice : ∀ a b, untypedRecordsChild (retireFinalObject ec
-      (slotRetireTarget st tid.toObjId slot)
-      (recorderFor st (slotRetireTarget st tid.toObjId slot) tid.toObjId slot)
+      (threadSlotRetireTarget st tid.toObjId slot)
+      (recorderFor st (threadSlotRetireTarget st tid.toObjId slot) tid.toObjId slot)
       (threadSlotCopied st tid slot srcCNode srcSlot rights data)) a b = true →
       untypedRecordsChild st a b = true ∨
         (objectObservable ctx observer a = false ∧ objectObservable ctx observer b = false) := by
     intro a b hr
-    by_cases h0 : slotRetireTarget st tid.toObjId slot = 0
+    by_cases h0 : threadSlotRetireTarget st tid.toObjId slot = 0
     · rw [h0, retireFinalObject_zero, hRec] at hr; exact .inl hr
     rcases retireFinalObject_untypedRecordsChild _ _ _ _ hI1 hr with hr' | ⟨ha, hb⟩
     · rw [hRec] at hr'; exact .inl hr'
     · rw [hRec] at ha hb
-      obtain ⟨c1, hc1, hn1, -⟩ := slotRetireTarget_names h0
+      obtain ⟨c1, hc1, hn1, -⟩ := threadSlotRetireTarget_names h0
       obtain ⟨-, hw1, hy1⟩ := hHidA c1 _ hc1 hn1
       exact .inr ⟨hw1 a ha, hy1 b hb⟩
   refine ⟨hob, fun w hr => ?_, fun y hr => ?_⟩

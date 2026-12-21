@@ -274,15 +274,15 @@ def rpi5BootAsidPoolId : SeLe4n.ObjId := confinedBootAsidPoolId rpi5LowerWitness
     admits — whose top-level table is the `page`-th page of the binding's
     table-page pool (WS-BP BP7.1, `Platform.Boot.bootRootTablesPlaced`). -/
 def rpi5InitialVSpace (asid : SeLe4n.ASID) (page : Nat) : VSpaceRoot :=
-  { asid := asid, mappings := SeLe4n.Kernel.RobinHood.RHTable.empty 16
-    tableBase := some (rpi5BootTablePage page) }
+  { asid := asid
+    tableBaseWord := (rpi5BootTablePage page).word, tableBased := true }
 
 /-- A normal-memory untyped over `[base, base + size)`, with nothing carved. -/
 def rpi5InitialUntyped (base size : Nat) : UntypedObject :=
   { regionBase := SeLe4n.PAddr.ofNat base, regionSize := size }
 
 @[simp] theorem rpi5InitialUntyped_base (base size : Nat) :
-    (rpi5InitialUntyped base size).regionBase.toNat = base := rfl
+    (rpi5InitialUntyped base size).regionBase.toNat = base % 2 ^ 64 := rfl
 
 @[simp] theorem rpi5InitialUntyped_size (base size : Nat) :
     (rpi5InitialUntyped base size).regionSize = size := rfl
@@ -313,23 +313,15 @@ def rpi5RootTaskUntypeds (v : BCM2712Config) : List (SeLe4n.ObjId × UntypedObje
     kernel to evaluate that configuration's extensions: with the first region
     sized `lowRamTop - rpi5RamOrigin` (`v0.36.36`), `Nat.sub` would unfold once
     per unit of its literal second argument. -/
-private theorem untypedsOver_regions (l : List (Nat × Nat)) (f : Nat → SeLe4n.ObjId) :
+private theorem untypedsOver_regions (l : List (Nat × Nat)) (f : Nat → SeLe4n.ObjId)
+    (hl : ∀ u ∈ l, u.1 < 2 ^ 64) :
     (l.mapIdx fun i u => (f i, rpi5InitialUntyped u.1 u.2)).map
         (fun u => (u.2.regionBase.toNat, u.2.regionSize)) = l := by
   apply List.ext_getElem
   · simp
   · intro i h₁ h₂
     simp only [List.getElem_map, List.getElem_mapIdx, rpi5InitialUntyped_base,
-      rpi5InitialUntyped_size]
-
-/-- **WS-BP BP4.7, WS-UC UC5, WS-SX SX5.1, SX53.1**: the untypeds' regions
-    are exactly the two domains' parts of the untyped parts of the extensions
-    the boot maps (`labelledExtentsOf`), in order — on every
-    configuration. -/
-theorem rpi5RootTaskUntypeds_regions (v : BCM2712Config) :
-    (rpi5RootTaskUntypeds v).map (fun u => (u.2.regionBase.toNat, u.2.regionSize)) =
-      labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)) :=
-  untypedsOver_regions _ _
+      rpi5InitialUntyped_size, Nat.mod_eq_of_lt (hl _ (List.getElem_mem h₂))]
 
 /-- **WS-BP BP7.10**: how many extensions an admissible configuration has — the
     first gigabyte's, and the variant's RAM above it on every board larger than
@@ -415,7 +407,7 @@ private def vspaceEntry (id : SeLe4n.ObjId) (asid : SeLe4n.ASID) (page : Nat) : 
   { id := id, obj := .vspaceRoot (rpi5InitialVSpace asid page)
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => by
-      cases h; exact SeLe4n.Kernel.RobinHood.RHTable.empty_invExt 16 (by omega) }
+      cases h; exact VSpaceRoot.mappings_vacant_of_ghost rfl }
 
 private def untypedEntry (id : SeLe4n.ObjId) (ut : UntypedObject) : ObjectEntry :=
   { id := id
@@ -671,30 +663,31 @@ private theorem extension_placed (mc : SeLe4n.MachineConfig)
     (hRes : mc.kernelReserved = rpi5KernelReserved)
     (hDev : ∀ r ∈ mc.memoryMap, r.kind = .ram → ∀ d ∈ mc.kernelDevices, r.endAddr ≤ d.base.toNat)
     (x : Nat × Nat) (hx : x ∈ bootRamExtensionsOf mc.memoryMap) (b sz : Nat) (hb : x.1 ≤ b)
-    (hle : b + sz ≤ x.1 + x.2) :
+    (hle : b + sz ≤ x.1 + x.2) (hW : x.1 + x.2 < 2 ^ 64) :
     (untypedWithinDeclaredRegion mc (rpi5InitialUntyped b sz) &&
       untypedClearOfKernel mc (rpi5InitialUntyped b sz) &&
       untypedClearOfKernelDevices mc (rpi5InitialUntyped b sz)) = true := by
   obtain ⟨r, hr, hk, hlo, hend, hkre, _⟩ := mem_bootRamExtensionsOf _ _ hx
+  have hb64 : b % 2 ^ 64 = b := Nat.mod_eq_of_lt (by omega)
   simp only [Bool.and_eq_true]
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · unfold untypedWithinDeclaredRegion
     refine List.any_eq_true.mpr ⟨r, hr, ?_⟩
     simp only [untypedRegionKind, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq,
-      rpi5InitialUntyped_base, rpi5InitialUntyped_size]
+      rpi5InitialUntyped_base, rpi5InitialUntyped_size, hb64]
     refine ⟨⟨?_, by omega⟩, by omega⟩
     simp [rpi5InitialUntyped, hk]
   · unfold untypedClearOfKernel
     rw [hRes]
     simp only [rpi5KernelReserved, List.all_cons, List.all_nil, Bool.and_true, Bool.or_eq_true,
-      decide_eq_true_eq, rpi5InitialUntyped_base, rpi5InitialUntyped_size]
+      decide_eq_true_eq, rpi5InitialUntyped_base, rpi5InitialUntyped_size, hb64]
     right
     have hkre' : rpi5KernelReservedEnd ≤ b := by omega
     simpa [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat] using hkre'
   · unfold untypedClearOfKernelDevices
     refine List.all_eq_true.mpr fun d hd => ?_
     simp only [Bool.or_eq_true, decide_eq_true_eq, rpi5InitialUntyped_base,
-      rpi5InitialUntyped_size]
+      rpi5InitialUntyped_size, hb64]
     left
     have := hDev r hr hk d hd
     have hE : x.1 + x.2 ≤ d.base.toNat := by
@@ -702,12 +695,26 @@ private theorem extension_placed (mc : SeLe4n.MachineConfig)
     simp only [SeLe4n.PAddr.toNat] at hE ⊢
     omega
 
+/-- Every extension of an admissible configuration ends below `2^64`: it ends
+    at a RAM region's end, which lies below the UART's base, a 64-bit word. -/
+private theorem extension_end_lt (v : BCM2712Config) (hv : v.Admissible) (x : Nat × Nat)
+    (hx : x ∈ rpi5BootRamExtensions v) : x.1 + x.2 < 2 ^ 64 := by
+  obtain ⟨r, hr, hk, -, hend, -, -⟩ := mem_bootRamExtensionsOf _ _ hx
+  have hD := rpi5MemoryMapForConfig_ram_below_devices v hv r hr hk _ (List.mem_cons_self ..)
+  have hW := SeLe4n.PAddr.val_lt uart0Base
+  simp only [SeLe4n.PAddr.toNat] at hD
+  omega
+
 /-- Two untypeds over extents that do not overlap do not overlap either
-    (stated over the extents, for the reason above). -/
-private theorem extents_disjoint_untyped (a b : Nat × Nat) (h : a.1 + a.2 ≤ b.1) :
+    (stated over the extents, for the reason above), when both begin below
+    `2^64`. -/
+private theorem extents_disjoint_untyped (a b : Nat × Nat) (ha : a.1 < 2 ^ 64)
+    (hb : b.1 < 2 ^ 64) (h : a.1 + a.2 ≤ b.1) :
     (rpi5InitialUntyped a.1 a.2).regionBase.val + (rpi5InitialUntyped a.1 a.2).regionSize ≤
       (rpi5InitialUntyped b.1 b.2).regionBase.val := by
-  simp only [rpi5InitialUntyped, SeLe4n.PAddr.ofNat]
+  have h₁ := rpi5InitialUntyped_base a.1 a.2
+  have h₂ := rpi5InitialUntyped_base b.1 b.2
+  simp only [SeLe4n.PAddr.toNat, rpi5InitialUntyped_size] at h₁ h₂ ⊢
   omega
 
 /-- The `i`-th untyped part of an extension list starts at the `i`-th
@@ -750,6 +757,26 @@ private theorem labelled_inside_extension (E : List (Nat × Nat)) (i : Nat)
   refine ⟨k, hk', ?_, ?_⟩
   · rw [← hB]; exact hlo
   · rw [hB] at hhi; omega
+
+/-- Every extent of both domains on an admissible configuration begins below
+    `2^64` (it lies inside an extension, `extension_end_lt`). -/
+private theorem labelled_base_lt (v : BCM2712Config) (hv : v.Admissible) (i : Nat)
+    (hi : i < (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v))).length) :
+    (labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)))[i].1 < 2 ^ 64 := by
+  obtain ⟨k, hk, -, hhi⟩ := labelled_inside_extension _ i hi
+  have := extension_end_lt v hv _ (List.getElem_mem hk)
+  omega
+
+/-- **WS-BP BP4.7, WS-UC UC5, WS-SX SX5.1, SX53.1**: the untypeds' regions
+    are exactly the two domains' parts of the untyped parts of the extensions
+    the boot maps (`labelledExtentsOf`), in order — on every
+    configuration. -/
+theorem rpi5RootTaskUntypeds_regions (v : BCM2712Config) (hv : v.Admissible) :
+    (rpi5RootTaskUntypeds v).map (fun u => (u.2.regionBase.toNat, u.2.regionSize)) =
+      labelledExtentsOf (untypedExtentsOf (rpi5BootRamExtensions v)) :=
+  untypedsOver_regions _ _ fun u hu => by
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hu
+    exact labelled_base_lt v hv i hi
 
 /-- **WS-SX SX53.1**: the two domains' extents on an admissible configuration
     are pairwise disjoint (`labelledExtentsOf_pairwise_disjoint`). -/
@@ -814,6 +841,7 @@ theorem rpi5BoundPlatformConfigAt_placement (v : BCM2712Config) (hv : v.Admissib
         obtain ⟨k, hk, hlo, hhi⟩ := labelled_inside_extension _ i hi
         exact extension_placed (rpi5MachineConfigForVariant v) rfl
           (rpi5MemoryMapForConfig_ram_below_devices v hv) _ (List.getElem_mem hk) _ _ hlo hhi
+          (extension_end_lt v hv _ (List.getElem_mem hk))
     | _ => rfl
   · intro e₁ he₁ e₂ he₂
     replace he₁ := (List.mem_filter.mp he₁).1
@@ -829,13 +857,14 @@ theorem rpi5BoundPlatformConfigAt_placement (v : BCM2712Config) (hv : v.Admissib
             by_cases hij : i = j
             · subst hij; exact Or.inl (Or.inl (hId₁.trans hId₂.symm))
             · have hP := List.pairwise_iff_getElem.mp (labelled_pairwise_disjoint v hv)
+              have hB := labelled_base_lt v hv
               rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
               · rcases hP i j hi hj hlt with h | h
-                · exact Or.inl (Or.inr (extents_disjoint_untyped _ _ h))
-                · exact Or.inr (extents_disjoint_untyped _ _ h)
+                · exact Or.inl (Or.inr (extents_disjoint_untyped _ _ (hB i hi) (hB j hj) h))
+                · exact Or.inr (extents_disjoint_untyped _ _ (hB j hj) (hB i hi) h)
               · rcases hP j i hj hi hgt with h | h
-                · exact Or.inr (extents_disjoint_untyped _ _ h)
-                · exact Or.inl (Or.inr (extents_disjoint_untyped _ _ h))
+                · exact Or.inr (extents_disjoint_untyped _ _ (hB j hj) (hB i hi) h)
+                · exact Or.inl (Or.inr (extents_disjoint_untyped _ _ (hB i hi) (hB j hj) h))
         | _ => rfl
     | _ => rfl
 
@@ -909,7 +938,8 @@ private theorem rootServerMemoryPlaced_over (v : BCM2712Config) (hv : v.Admissib
         obtain ⟨i, hi, _, rfl⟩ := untyped_of_mem v ent ut hent hObj
         -- `rw`, not `simp`: the two are `rfl` lemmas, and a `simp` by them is
         -- checked by the kernel unfolding the extensions' closed form.
-        rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size]
+        rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size,
+          Nat.mod_eq_of_lt (labelled_base_lt v hv i hi)]
         rcases labelled_clear_of_last _ e n hn hn1 hEn hOther i hi with h | h
         · right; omega
         · left; omega
@@ -920,7 +950,7 @@ private theorem rootServerMemoryPlaced_over (v : BCM2712Config) (hv : v.Admissib
       subst hk'
       unfold rangeClearOfRegion
       simp only [Bool.or_eq_true, decide_eq_true_eq, SeLe4n.MemoryRegion.endAddr,
-        SeLe4n.PAddr.toNat, SeLe4n.PAddr.ofNat]
+        SeLe4n.PAddr.toNat, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.val, UInt64.toNat_ofNat']
       right; omega
     · -- clear of every device the kernel drives
       intro d hd
@@ -955,8 +985,12 @@ theorem rpi5BoundPlatformConfigAt_rootServerMemoryPlaced (v : BCM2712Config) (hv
     | some e =>
       rw [hL, Option.map_some] at h
       have h' := Option.some.inj h
+      have hE := extension_end_lt v hv e (List.mem_of_getLast? hL)
+      have hRs : rootServerBaseOf e < 2 ^ 64 := by
+        have := untypedSizeOf_le e.2
+        unfold rootServerBaseOf regionMapBaseOf; omega
       exact rootServerMemoryPlaced_over v hv _ rfl rfl rfl rfl rs e hL
-        (by rw [← h', PAddr.toNat_ofNat]) (by rw [← h'])
+        (by rw [← h', PAddr.toNat_ofNat _ hRs]) (by rw [← h'])
 
 /-- **WS-SX SX53.1**: both domains' memory partitions over any untyped extents
     whose labelled extents are pairwise disjoint share no point (stated over the
@@ -1021,7 +1055,8 @@ theorem rpi5BoundPlatformConfigAt_untypedsLabelled (v : BCM2712Config) (hv : v.A
   · rename_i ut hObj
     obtain ⟨i, hi, hId, rfl⟩ := untyped_of_mem v e ut he hObj
     unfold untypedLabelled
-    rw [hId, rpi5InitialUntyped_base, rpi5InitialUntyped_size]
+    rw [hId, rpi5InitialUntyped_base, rpi5InitialUntyped_size,
+      Nat.mod_eq_of_lt (labelled_base_lt v hv i hi)]
     exact labelledUntyped_inPartition _ hLen i hi
   · rfl
 
@@ -1063,8 +1098,8 @@ theorem rpi5BoundPlatformConfigAt_machineConfig_wellFormed (v : BCM2712Config)
 /-- **WS-BP BP3.3**: the bound physical address width is the BCM2712's 40, on
     every configuration. -/
 theorem rpi5BoundPlatformConfigAt_physicalAddressWidth (v : BCM2712Config) :
-    (rpi5BoundPlatformConfigAt v).machineConfig.physicalAddressWidth ≤ 52 := by
-  show (rpi5MachineConfigForVariant v).physicalAddressWidth ≤ 52
+    (rpi5BoundPlatformConfigAt v).machineConfig.physicalAddressWidth ≤ 48 := by
+  show (rpi5MachineConfigForVariant v).physicalAddressWidth ≤ 48
   rw [rpi5MachineConfigForVariant_physicalAddressWidth]
   decide
 
@@ -1112,8 +1147,7 @@ theorem rpi5BoundPlatformConfigAt_checked (v : BCM2712Config) (hv : v.Admissible
     bootFromPlatformChecked (rpi5BoundPlatformConfigAt v) =
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot (bootFromPlatform (rpi5BoundPlatformConfigAt v))
-          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root
-          rpi5BootVSpaceRootEntry.hMappings)) :=
+          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root)) :=
   bootFromPlatformChecked_admits_bootVSpace _ (rpi5BoundPlatformConfigAt_wellFormed v hv)
     (rpi5BoundPlatformConfigAt_bootSafe v hv) (rpi5BoundPlatformConfigAt_asidsDistinct v hv)
     (rpi5BoundPlatformConfigAt_machineConfig_wellFormed v hv)
@@ -1135,8 +1169,7 @@ def rpi5DeploymentIdleStateAt (v : BCM2712Config) : IntermediateState :=
   (PlatformBinding.declaredCores (platform := RPi5Platform)).foldl storeIdleThread
     (bootEnableInterruptsOp
       (installBootVSpaceRoot (bootFromPlatform (rpi5BoundPlatformConfigAt v))
-        rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root
-        rpi5BootVSpaceRootEntry.hMappings))
+        rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root))
 
 /-- **WS-BP BP7.11**: the started stage on variant `v`: the idle stage with both
     initial threads started. -/
@@ -1317,7 +1350,7 @@ theorem rpi5DeploymentBootStateAt_notificationLabelsCoherent (v : BCM2712Config)
     SeLe4n.Kernel.notificationLabelsCoherent (rpi5DeploymentBootStateAt v).state ctx = true :=
   notificationLabelsCoherent_of_inertObjects
     (rpi5DeploymentBootStateAt v).hAllTables.objects.1
-    (bootPipeline_notificationInertObjects _ _ _ _ _ _ _
+    (bootPipeline_notificationInertObjects _ _ _ _ _ _
       (rpi5InitialObjectsFor_notificationInert v)) ctx
 
 /-- **WS-BP BP7.11 — the payoff**: on the state the hardware boot installs,
@@ -1419,7 +1452,7 @@ theorem rpi5PlatformConfigFromDtb_deployment_ok (blob : ByteArray) (config : Pla
     the root server's pages below the last one (`rpi5RootServerAt`), which the
     boot builds the root task's IPC buffer from, as seL4's rootserver region is
     cut before any untyped is made. -/
-theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config)
+theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config) (hv : v.Admissible)
     (r : SeLe4n.MemoryRegion) (hr : r ∈ rpi5MemoryMapForConfig v) (hk : r.kind = .ram)
     (a : Nat) (hlo : r.base.toNat ≤ a) (hhi : a < r.endAddr)
     (hk' : rpi5KernelReservedEnd ≤ a)
@@ -1450,7 +1483,11 @@ theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config)
         unfold rpi5RootServerAt rootServerReservationOf
         rw [hL, Option.map_some]
       have hNot := hRoot _ (by rw [hRS]; exact rfl)
-      rw [PAddr.toNat_ofNat] at hNot
+      have hE := extension_end_lt v hv ext hExt
+      have hRs : rootServerBaseOf ext < 2 ^ 64 := by
+        have := untypedSizeOf_le ext.2
+        unfold rootServerBaseOf regionMapBaseOf; omega
+      rw [PAddr.toNat_ofNat _ hRs] at hNot
       unfold untypedExtentBelowRootServerOf rootServerBaseOf at *
       unfold regionMapBaseOf at hBelow hNot
       simp only at hNot ⊢
@@ -1476,8 +1513,12 @@ theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config)
       (List.mem_map.mpr ⟨(_, rpi5InitialUntyped x.1 x.2), ?_, rfl⟩))
     unfold rpi5RootTaskUntypeds
     exact List.mem_mapIdx.mpr ⟨j, hj, by rw [hjx]⟩
-  · rw [rpi5InitialUntyped_base]; exact hx1
-  · rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size]; exact hx2
+  · have hB := labelled_base_lt v hv j hj
+    rw [hjx] at hB
+    rw [rpi5InitialUntyped_base, Nat.mod_eq_of_lt hB]; exact hx1
+  · have hB := labelled_base_lt v hv j hj
+    rw [hjx] at hB
+    rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size, Nat.mod_eq_of_lt hB]; exact hx2
 
 /-- An untyped over the `i`-th of pairwise-disjoint extensions ends at or
     before the `j`-th extension's reservation, or the `j`-th extension ends at
@@ -1539,7 +1580,8 @@ theorem rpi5RootTaskUntypeds_clear_of_regionMaps (v : BCM2712Config) (hv : v.Adm
   have h := labelled_clear_of_reservation _ (extensions_pairwise_disjoint v hv) i j hi hj
   rw [hj'] at h
   show (rpi5InitialUntyped _ _).regionBase.toNat + (rpi5InitialUntyped _ _).regionSize ≤ _ ∨ _
-  rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size]
+  rw [rpi5InitialUntyped_base, rpi5InitialUntyped_size,
+    Nat.mod_eq_of_lt (labelled_base_lt v hv i hi)]
   exact h
 
 /-- **WS-BP BP4.7**: and every one of those untypeds is an object of the state

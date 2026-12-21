@@ -59,7 +59,16 @@ open SeLe4n.Model
 
 /-- The address of entry `index` of the table page at `base`. -/
 def tableEntryAddress (base : SeLe4n.PAddr) (index : Nat) : SeLe4n.PAddr :=
-  SeLe4n.PAddr.ofNat (base.toNat + (index % 512) * 8)
+  SeLe4n.PAddr.ofWord (base.word + (index.toUInt64 % 512) * 8)
+
+/-- `tableEntryAddress` with the index a word. -/
+@[inline] def tableEntryAddressW (base : SeLe4n.PAddr) (index : UInt64) : SeLe4n.PAddr :=
+  SeLe4n.PAddr.ofWord (base.word + (index % 512) * 8)
+
+theorem tableEntryAddressW_eq (base : SeLe4n.PAddr) (index : UInt64) :
+    tableEntryAddressW base index = tableEntryAddress base index.toNat := by
+  unfold tableEntryAddressW tableEntryAddress
+  simp
 
 /-- **The table page at `(level, index)` of `root`** — level `0` is the root's
 own page, a deeper level the page of the table its slot holds. -/
@@ -93,7 +102,7 @@ noncomputable def tableDescriptorValue (base : SeLe4n.PAddr) : UInt64 :=
 /-- WS-ZA ZA5.4: `tableDescriptorValue` as its word, so the descriptor is not
 built to be encoded (`tableDescriptorValue_eq_word`). -/
 @[inline] def tableDescriptorWord (base : SeLe4n.PAddr) : UInt64 :=
-  (base.toNat.toUInt64 &&& tableAddrMask) ||| 0b11
+  (base.word &&& tableAddrMask) ||| 0b11
 
 @[csimp] theorem tableDescriptorValue_eq_word : @tableDescriptorValue = @tableDescriptorWord := rfl
 
@@ -112,53 +121,205 @@ built to be encoded (`tableDescriptorValue_eq_word`). -/
 /-- The nG bit (ARM ARM D8.3): the translation is tagged with the ASID. -/
 def notGlobalBit : UInt64 := (1 : UInt64) <<< 11
 
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
+/-- **The page's permissions the hardware attributes leave open**, in the
+descriptor's software bits (ARM ARM D8.3, bits [58:55], which the walker
+ignores): read at 55, user at 56, execute at 57.  The attributes decide what
+the walker grants; these keep the permissions the page was mapped with, so the
+leaf entry is the whole translation and the kernel keeps no other copy of it
+(WS-SX words row), as seL4 keeps none beside its PTEs. -/
+@[inline] def softwarePermBits (perms : PagePermissions) : UInt64 :=
+  (if perms.read then (1 : UInt64) <<< 55 else 0) |||
+    (if perms.user then (1 : UInt64) <<< 56 else 0) |||
+    (if perms.execute then (1 : UInt64) <<< 57 else 0)
+
 /-- **The level-3 descriptor of a thread's page.** -/
 noncomputable def userPageDescriptorValue (paddr : SeLe4n.PAddr) (perms : PagePermissions) : UInt64 :=
-  descriptorToUInt64 (.page paddr (userPageAttributes perms)) ||| notGlobalBit
+  descriptorToUInt64 (.page paddr (userPageAttributes perms)) ||| notGlobalBit |||
+    softwarePermBits perms
 
 /-- WS-ZA ZA5.4: the page descriptor's word computed directly — the page arm of
 `descriptorToUInt64` with the attributes encoded in place, so neither the
 descriptor nor its attributes record is built (`userPageDescriptorValue_eq_direct`). -/
 def userPageDescriptorValueDirect (paddr : SeLe4n.PAddr) (perms : PagePermissions) : UInt64 :=
-  (paddr.toNat.toUInt64 &&& outputAddrMask) ||| encodePageAttributes (userPageAttributes perms) |||
-    0b11 ||| notGlobalBit
+  (paddr.word &&& outputAddrMask) ||| encodePageAttributes (userPageAttributes perms) |||
+    0b11 ||| notGlobalBit ||| softwarePermBits perms
 
 @[csimp] theorem userPageDescriptorValue_eq_direct :
     @userPageDescriptorValue = @userPageDescriptorValueDirect := rfl
 
-/-- **The store that makes memory agree with `root`'s mapping at `vaddr`**: the
-level-3 entry the walker reads for `vaddr`, holding the page's descriptor when
-`root` maps `vaddr` and an invalid descriptor when it does not.  `none` when the
-walk to `vaddr` has no level-3 table — there is no entry the walker could read,
-so there is nothing to write. -/
-noncomputable def mappingStore? (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
-    Option PhysicalWrite :=
+/-- The bits a page descriptor's permissions are read from: the memory
+attribute index (cacheability, bits [4:2]), AP[2] (write, bit 7) and the
+software bits (read, user, execute, bits [57:55]). -/
+noncomputable def descriptorPermMask : UInt64 := 0x038000000000009C
+
+/-- **The permissions a page descriptor carries** (`softwarePermBits`): write
+where AP[2] is clear, cacheable where the attribute index is 0, read, user and
+execute from the software bits. -/
+@[inline] def descriptorPermissions (d : UInt64) : PagePermissions :=
+  { read := (d >>> 55) &&& 1 == 1
+    write := (d >>> 7) &&& 1 == 0
+    execute := (d >>> 57) &&& 1 == 1
+    user := (d >>> 56) &&& 1 == 1
+    cacheable := (d >>> 2) &&& 7 == 0 }
+
+/-- `descriptorPermissions` as compiled: the shared entry of
+`PagePermissions.table` its five bits index, so a decode builds no permissions
+value (`descriptorPermissions_eq_shared`). -/
+@[inline] def descriptorPermissionsShared (d : UInt64) : PagePermissions :=
+  PagePermissions.table[PagePermissions.bitsIndex ((d >>> 55) &&& 1 == 1) ((d >>> 7) &&& 1 == 0)
+      ((d >>> 57) &&& 1 == 1) ((d >>> 56) &&& 1 == 1) ((d >>> 2) &&& 7 == 0)]'(by
+    rw [PagePermissions.table_size]; exact PagePermissions.bitsIndex_lt _ _ _ _ _)
+
+@[csimp] theorem descriptorPermissions_eq_shared :
+    @descriptorPermissions = @descriptorPermissionsShared := by
+  funext d
+  unfold descriptorPermissionsShared
+  rw [PagePermissions.table_get, PagePermissions.bitsIndex_eq,
+    PagePermissions.ofNat_toNat_roundtrip]
+  rfl
+
+/-- The permissions read only the masked bits. -/
+theorem descriptorPermissions_mask (d : UInt64) :
+    descriptorPermissions d = descriptorPermissions (d &&& descriptorPermMask) := by
+  have h : ∀ (k m : UInt64), m &&& (descriptorPermMask >>> k) = m → (d >>> k) &&& m =
+      ((d &&& descriptorPermMask) >>> k) &&& m := by
+    intro k m hm
+    apply UInt64.toBitVec_inj.mp
+    have hm' := congrArg UInt64.toBitVec hm
+    simp only [UInt64.toBitVec_and, UInt64.toBitVec_shiftRight] at hm' ⊢
+    simp only [BitVec.ushiftRight_eq', BitVec.ushiftRight_and_distrib] at hm' ⊢
+    rw [BitVec.and_assoc, BitVec.and_comm (descriptorPermMask.toBitVec >>> _) m.toBitVec, hm']
+  unfold descriptorPermissions
+  rw [h 55 1 (by decide), h 7 1 (by decide), h 57 1 (by decide), h 56 1 (by decide),
+    h 2 7 (by decide)]
+
+private theorem or_and_mask_eq (a c m : UInt64) (h : a &&& m = 0) : (a ||| c) &&& m = c &&& m := by
+  have h' := congrArg UInt64.toBitVec h
+  apply UInt64.toBitVec_inj.mp
+  simp only [UInt64.toBitVec_and, UInt64.toBitVec_or, UInt64.toBitVec_zero] at h' ⊢
+  rw [BitVec.and_or_distrib_right, h', BitVec.zero_or]
+
+/-- **A page descriptor is valid**: its type bits are `0b11`, so it is never the
+invalid word `0`. -/
+theorem userPageDescriptorValue_ne_zero (paddr : SeLe4n.PAddr) (perms : PagePermissions) :
+    userPageDescriptorValue paddr perms ≠ 0 := by
+  intro h
+  have h3 : userPageDescriptorValue paddr perms &&& 3 = 3 := by
+    rw [userPageDescriptorValue_eq_direct]
+    unfold userPageDescriptorValueDirect
+    rw [UInt64.or_assoc, UInt64.or_assoc, UInt64.or_assoc,
+      or_and_mask_eq _ _ _ (by rw [UInt64.and_assoc]; exact UInt64.and_zero)]
+    rcases perms with ⟨r, w, x, u, c⟩
+    cases r <;> cases w <;> cases x <;> cases u <;> cases c <;> decide
+  rw [h] at h3
+  exact absurd h3 (by decide)
+
+/-- **A page descriptor reads back the permissions it was written with.** -/
+theorem descriptorPermissions_userPageDescriptorValue (paddr : SeLe4n.PAddr)
+    (perms : PagePermissions) :
+    descriptorPermissions (userPageDescriptorValue paddr perms) = perms := by
+  rw [descriptorPermissions_mask, userPageDescriptorValue_eq_direct]
+  unfold userPageDescriptorValueDirect
+  rw [UInt64.or_assoc, UInt64.or_assoc, UInt64.or_assoc,
+    or_and_mask_eq _ _ _ (by rw [UInt64.and_assoc]; exact UInt64.and_zero)]
+  rcases perms with ⟨r, w, x, u, c⟩
+  cases r <;> cases w <;> cases x <;> cases u <;> cases c <;> decide
+
+private theorem natAnd_outputAddrMask (p : Nat) (hA : p % 4096 = 0) (hB : p < 2^48) :
+    p &&& 0xFFFFFFFFF000 = p := by
+  obtain ⟨k, rfl⟩ : ∃ k, p = k <<< 12 := ⟨p >>> 12, by
+    rw [Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]; omega⟩
+  have hk : k < 2^36 := by rw [Nat.shiftLeft_eq] at hB; omega
+  have hM : (0xFFFFFFFFF000 : Nat) = (2^36 - 1) <<< 12 := by decide
+  rw [hM, ← Nat.shiftLeft_and_distrib, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hk]
+
+/-- **A page descriptor's output address is its page's**, for a page-aligned
+address inside the 48-bit output range: what reading a translation back off a
+leaf entry decodes (`leafTranslationAt?`). -/
+theorem userPageDescriptorValue_outputAddr (paddr : SeLe4n.PAddr) (perms : PagePermissions)
+    (hA : paddr.toNat % 4096 = 0) (hB : paddr.toNat < 2^48) :
+    (userPageDescriptorValue paddr perms &&& outputAddrMask).toNat = paddr.toNat := by
+  have hRest : (encodePageAttributes (userPageAttributes perms) ||| 0b11 ||| notGlobalBit |||
+      softwarePermBits perms) &&& outputAddrMask = 0 := by
+    rcases perms with ⟨r, w, x, u, c⟩
+    cases r <;> cases w <;> cases x <;> cases u <;> cases c <;> decide
+  have hP : ((paddr.word &&& outputAddrMask) &&& outputAddrMask) =
+      paddr.word &&& outputAddrMask := by
+    rw [UInt64.and_assoc, UInt64.and_self]
+  rw [userPageDescriptorValue_eq_direct]
+  unfold userPageDescriptorValueDirect
+  have hD : ∀ a b : UInt64, b &&& outputAddrMask = 0 → (a ||| b) &&& outputAddrMask = a &&& outputAddrMask := by
+    intro a b hb
+    apply UInt64.toBitVec_inj.mp
+    have hb' := congrArg UInt64.toBitVec hb
+    simp only [UInt64.toBitVec_and, UInt64.toBitVec_or, UInt64.toBitVec_zero] at hb' ⊢
+    rw [BitVec.and_or_distrib_right, hb', BitVec.or_zero]
+  rw [UInt64.or_assoc, UInt64.or_assoc, UInt64.or_assoc, hD _ _ (by
+    rw [← UInt64.or_assoc, ← UInt64.or_assoc]; exact hRest), hP]
+  rw [UInt64.toNat_and]
+  exact natAnd_outputAddrMask _ hA hB
+
+/-- **The store of descriptor `d` into `vaddr`'s leaf entry**: the level-3
+entry the walker reads for `vaddr`.  `none` when the walk to `vaddr` has no
+level-3 table — there is no entry the walker could read, so there is nothing to
+write.  A map stores its page's descriptor, an unmap the invalid one. -/
+@[inline] def descriptorStore? (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr)
+    (d : UInt64) : Option PhysicalWrite :=
   if root.tableBase.isNone then none
   else (tablePageAt? st root 3 (PageTableSlot.indexOf 3 vaddr)).map fun l3 =>
-    .storeDescriptor (tableEntryAddress l3 (vaddr.toNat >>> 12))
-      (match root.lookup vaddr with
-       | some (paddr, perms) => userPageDescriptorValue paddr perms
-       | none => 0)
+    .storeDescriptor (tableEntryAddress l3 (vaddr.toNat >>> 12)) d
 
-/-- WS-ZA ZA5.4: the descriptor word `root` holds for `vaddr` — the user-page
-descriptor of its translation, or the invalid descriptor where it has none.  Out
-of line, so its caller receives a word: inlined, each arm of the lookup built
-the store it was passed to. -/
-@[noinline] def mappingDescriptorWord (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : UInt64 :=
+/-- `tablePageAt?` with the level and index as words: the level-`0` page is the
+root's own, a deeper one the page of the table its slot holds, found by the
+word loops (`tablePageAtW_eq`). -/
+@[inline] def tablePageAtW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    Option SeLe4n.PAddr :=
+  if level == 0 then root.tableBase
+  else if VSpaceRoot.slotPresentInW level index root.tables then
+    (st.getPageTable? (VSpaceRoot.slotTableInW level index root.tables)).map (·.base)
+  else none
+
+theorem tablePageAtW_eq (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    tablePageAtW st root level index = tablePageAt? st root level.toNat index.toNat := by
+  rw [tablePageAt?_eq_loops]
+  unfold tablePageAtW tablePageAtLoops
+  have h0 : (level == 0) = decide (level.toNat = 0) := by
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← UInt64.toNat_inj]; rfl
+  simp only [h0, VSpaceRoot.slotPresentInW_eq, VSpaceRoot.slotTableInW_eq, decide_eq_true_eq]
+
+-- Extracts no boot-time constants into the kernel image.
+set_option compiler.extract_closed false in
+/-- `descriptorStore?` on the address's word: the level-3 index and the page
+number are shifts of the word (`descriptorStore?_eq_word`). -/
+@[inline] def descriptorStoreW (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr)
+    (d : UInt64) : Option PhysicalWrite :=
+  if root.tableBase.isNone then none
+  else (tablePageAtW st root 3 (PageTableSlot.indexOfW 3 vaddr)).map fun l3 =>
+    .storeDescriptor (tableEntryAddressW l3 (vaddr.word >>> 12)) d
+
+@[csimp] theorem descriptorStore?_eq_word : @descriptorStore? = @descriptorStoreW := by
+  funext st root vaddr d
+  unfold descriptorStore? descriptorStoreW
+  have hI : (vaddr.word >>> 12).toNat = vaddr.toNat >>> 12 := by
+    simp only [UInt64.toNat_shiftRight, SeLe4n.VAddr.toNat, SeLe4n.VAddr.val]; rfl
+  simp only [tablePageAtW_eq, PageTableSlot.toNat_indexOfW, tableEntryAddressW_eq, hI,
+    show (3 : UInt64).toNat = 3 from rfl]
+
+/-- The descriptor word `root`'s proof-only view holds for `vaddr` — the
+user-page descriptor of its translation, or the invalid descriptor where it has
+none: what the leaf entry holds (`VSpaceRoot.leavesAgree`). -/
+noncomputable def mappingDescriptorWord (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : UInt64 :=
   match root.lookup vaddr with
   | some (paddr, perms) => userPageDescriptorValue paddr perms
   | none => 0
 
-/-- WS-ZA ZA5.4: `mappingStore?` inlined into its readers, so the `Option` it
-answers cancels against the reader's match, and the store is built from the
-descriptor word once (`mappingStore?_eq_inline`). -/
-@[inline] def mappingStoreInline (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
+/-- **The store that makes memory agree with `root`'s mapping at `vaddr`**:
+`descriptorStore?` of the descriptor the root's view holds there. -/
+noncomputable def mappingStore? (st : SystemState) (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) :
     Option PhysicalWrite :=
-  if root.tableBase.isNone then none
-  else (tablePageAt? st root 3 (PageTableSlot.indexOf 3 vaddr)).map fun l3 =>
-    .storeDescriptor (tableEntryAddress l3 (vaddr.toNat >>> 12)) (mappingDescriptorWord root vaddr)
-
-@[csimp] theorem mappingStore?_eq_inline : @mappingStore? = @mappingStoreInline := rfl
+  descriptorStore? st root vaddr (mappingDescriptorWord root vaddr)
 
 /-- **The store that makes memory agree with `root`'s slot `(level, index)`**:
 the entry of the parent table page that names the level-`level` table, holding
@@ -188,6 +349,42 @@ answers cancels against the reader's match (`slotStore?_eq_inline`). -/
     .storeTableDescriptor (tableEntryAddress parent index) (slotDescriptorWord st root level index)
 
 @[csimp] theorem slotStore?_eq_inline : @slotStore? = @slotStoreInline := rfl
+
+/-- The level above a slot's, on words: `0` stays `0`, as `level - 1` does on
+numbers. -/
+@[inline] def parentLevelWord (level : UInt64) : UInt64 := if level == 0 then 0 else level - 1
+
+theorem parentLevelWord_toNat (level : UInt64) : (parentLevelWord level).toNat = level.toNat - 1 := by
+  unfold parentLevelWord
+  by_cases h : level = 0
+  · subst h; rfl
+  · have h1 : 1 ≤ level.toNat := by
+      have : level.toNat ≠ 0 := fun hc => h (UInt64.toNat_inj.mp (by rw [hc]; rfl))
+      omega
+    simp only [beq_iff_eq, h, ↓reduceIte]
+    rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by simpa using h1))]; rfl
+
+/-- `slotDescriptorWord` with the level and index as words. -/
+@[noinline] def slotDescriptorWordW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    UInt64 :=
+  match tablePageAtW st root level index with
+  | some base => tableDescriptorValue base
+  | none => 0
+
+/-- `slotStore?` with the level and index as words (`slotStoreW_eq`). -/
+@[inline] def slotStoreW (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    Option PhysicalWrite :=
+  (tablePageAtW st root (parentLevelWord level) (index >>> 9)).map fun parent =>
+    .storeTableDescriptor (tableEntryAddressW parent index) (slotDescriptorWordW st root level index)
+
+theorem slotStoreW_eq (st : SystemState) (root : VSpaceRoot) (level index : UInt64) :
+    slotStoreW st root level index = slotStore? st root level.toNat index.toNat := by
+  have hI : (index >>> 9).toNat = index.toNat >>> 9 := by
+    simp only [UInt64.toNat_shiftRight]; rfl
+  unfold slotStoreW slotDescriptorWordW
+  rw [slotStore?_eq_inline]
+  unfold slotStoreInline slotDescriptorWord
+  simp only [tablePageAtW_eq, parentLevelWord_toNat, hI, tableEntryAddressW_eq]
 
 /-- **Record physical writes**: append `ws` to the writes still owed, in order
 (`SystemState.recordPhysicalWrite`, the first of them starting a drained ledger
@@ -302,7 +499,7 @@ def threadTranslationOperands (st : SystemState) (tid : SeLe4n.ThreadId) : UInt6
       | some base =>
         if root.asid.toNat = 0 then globalVSpaceOperands
         else if st.asidHolds root.asid tcb.vspaceRoot then
-          (base.toNat.toUInt64, root.asid.toNat.toUInt64)
+          (base.word, root.asid.toNat.toUInt64)
         else globalVSpaceOperands
       | none => globalVSpaceOperands
     | none => globalVSpaceOperands
@@ -366,7 +563,7 @@ theorem threadTranslationOperands_cases (st : SystemState) (tid : SeLe4n.ThreadI
       st.getVSpaceRoot? tcb.vspaceRoot = some root ∧
       root.tableBase = some base ∧ root.asid.toNat ≠ 0 ∧
       st.asidHolds root.asid tcb.vspaceRoot = true ∧
-      threadTranslationOperands st tid = (base.toNat.toUInt64, root.asid.toNat.toUInt64) := by
+      threadTranslationOperands st tid = (base.word, root.asid.toNat.toUInt64) := by
   unfold threadTranslationOperands
   split
   · rename_i tcb hTcb
@@ -396,7 +593,7 @@ so a caller builds neither the pair nor its boxed words
       | some base =>
         if root.asid.toNat = 0 then k 0 0
         else if st.asidHolds root.asid tcb.vspaceRoot then
-          k base.toNat.toUInt64 root.asid.toNat.toUInt64
+          k base.word root.asid.toNat.toUInt64
         else k 0 0
       | none => k 0 0
     | none => k 0 0

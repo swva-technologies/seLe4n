@@ -106,7 +106,6 @@ import lean_code_view  # noqa: E402  (needs the path above)
 #   `other`  yields no object at all (a projection, a predicate, a constructor).
 _TABLE_OPS = {
     "get?": "read",
-    "getEntry?": "read",
     "getByEntry": "read",
     "insert": "write",
     "insertNoResize": "write",
@@ -126,8 +125,6 @@ _TABLE_OPS = {
     "erase": "write",
     # The cell-placing forms the insert and erase compile to (a given entry
     # cell placed, an entry erased at a found index).
-    "insertCell": "write",
-    "insertNoResizeCell": "write",
     "insertAbsentCell": "write",
     "eraseAt": "write",
     "eraseImpl": "write",
@@ -149,7 +146,6 @@ _TABLE_OPS = {
     # predicates over the slots, yielding no object.
     "findsKey": "other",
     "resizeDue": "other",
-    "cellResizeDue": "other",
     "empty": "other",
     # The compiled `empty` (`@[csimp] RHTable.empty_eq_emptyImpl`): a constructor.
     "emptyImpl": "other",
@@ -165,7 +161,6 @@ _TABLE_OPS = {
     "grow": "other",
     "invExt": "other",
     "invExtK": "other",
-    "vacant": "other",
     "wellFormed": "other",
     "size": "other",
     # `RHTable`'s remaining structure fields.  Projections, so they yield no
@@ -1706,7 +1701,7 @@ ACCESSOR_BODIES = {
         "frozen object-store accessor"
     for d in ("getObject?", "getTcb?", "getEndpoint?", "getNotification?",
               "getCNode?", "getVSpaceRoot?", "getSchedContext?", "getReply?",
-              "asidPoolAt?")
+              "getPageTable?", "asidPoolAt?")
 } | {
     # The serializability model's store primitive: it reads the store
     # generically and writes it back, applying `f` to whatever is stored.

@@ -40,7 +40,7 @@ def tableRefsRecorded (st : SystemState) : Prop :=
   ∀ (rootId : SeLe4n.ObjId) (root : VSpaceRoot) (s : PageTableSlot),
     st.objects[rootId]? = some (.vspaceRoot root) → s ∈ root.tables →
     ∃ pt, st.objects[s.table]? = some (.pageTable pt) ∧
-      pt.installedIn = some ⟨rootId, s.level, s.index⟩
+      pt.installedIn = some ⟨rootId, s.levelWord, s.indexWord⟩
 
 /-- **Two slots naming one table are one slot of one address space.** -/
 theorem tableRefsRecorded.unique {st : SystemState} (h : tableRefsRecorded st)
@@ -59,6 +59,25 @@ theorem tableRefsRecorded.unique {st : SystemState} (h : tableRefsRecorded st)
   cases s₁; cases s₂
   simp only at hl hx hT
   rw [hl, hx, hT]
+
+/-- **A step that keeps every root's slots, or drops some, and every table's
+install record keeps the fact**: each root after was a root before holding
+every slot it holds, and
+each table before is a table after with the same record. -/
+theorem tableRefsRecorded_of_views {st st' : SystemState} (h : tableRefsRecorded st)
+    (hR : ∀ (id : SeLe4n.ObjId) (r' : VSpaceRoot),
+      st'.objects[id]? = some (KernelObject.vspaceRoot r') →
+      ∃ r, st.objects[id]? = some (KernelObject.vspaceRoot r) ∧ ∀ s ∈ r'.tables, s ∈ r.tables)
+    (hP : ∀ (id : SeLe4n.ObjId) (pt : PageTableObject),
+      st.objects[id]? = some (KernelObject.pageTable pt) →
+      ∃ pt', st'.objects[id]? = some (KernelObject.pageTable pt') ∧
+        pt'.installedIn = pt.installedIn) :
+    tableRefsRecorded st' := by
+  intro rootId root' s hr hs
+  obtain ⟨root, hr0, hT⟩ := hR rootId root' hr
+  obtain ⟨pt, hpt, hi⟩ := h rootId root s hr0 (hT s hs)
+  obtain ⟨pt', hpt', hi'⟩ := hP _ pt hpt
+  exact ⟨pt', hpt', hi'.trans hi⟩
 
 /-- **A step that keeps every address space and every page table keeps the
 fact.** -/
@@ -139,7 +158,7 @@ theorem pageTableMap_preserves_tableRefsRecorded {tableId rootId : SeLe4n.ObjId}
   have hOld : ∀ (r : SeLe4n.ObjId) (rt : VSpaceRoot) (s : PageTableSlot),
       st.objects[r]? = some (KernelObject.vspaceRoot rt) →
       s ∈ rt.tables → ∃ pt, st2.objects[s.table]? = some (.pageTable pt) ∧
-        pt.installedIn = some ⟨r, s.level, s.index⟩ := by
+        pt.installedIn = some ⟨r, s.levelWord, s.indexWord⟩ := by
     intro r rt s hr hs
     obtain ⟨pt, hpt, hi⟩ := hInv r rt s hr hs
     have hN1 : s.table ≠ tableId := hInv.not_named hT' hClear hr hs
@@ -268,7 +287,7 @@ theorem pageTableUnmap_preserves_tableRefsRecorded {tableId : SeLe4n.ObjId}
         st.objects[r]? = some (KernelObject.vspaceRoot rt) →
         s ∈ rt.tables → (r = inst.root → s ≠ inst.slotFor tableId) →
         ∃ pt, st2.objects[s.table]? = some (.pageTable pt) ∧
-          pt.installedIn = some ⟨r, s.level, s.index⟩ := by
+          pt.installedIn = some ⟨r, s.levelWord, s.indexWord⟩ := by
       intro r rt s hr hs hNot
       obtain ⟨pt, hpt, hi⟩ := hInv r rt s hr hs
       have hN1 : s.table ≠ tableId := by
@@ -282,11 +301,7 @@ theorem pageTableUnmap_preserves_tableRefsRecorded {tableId : SeLe4n.ObjId}
     · subst hEq
       rw [hAtR] at hr
       cases hr
-      have hMem : s ∈ root.tables := by
-        have := hs
-        simp only [VSpaceRoot.withoutSubtree, VSpaceRoot.withoutTablesBeneath,
-          List.mem_filter] at this
-        exact this.1
+      have hMem : s ∈ root.tables := withoutSubtree_tables_sub hs
       exact hKeep _ _ s hR' hMem (fun _ => (withoutSubtree_tables_beneath hs).1)
     · have hNT : r ≠ tableId := by intro e; rw [e, hAtT] at hr; cases hr
       rw [hAt r hNT hEq] at hr

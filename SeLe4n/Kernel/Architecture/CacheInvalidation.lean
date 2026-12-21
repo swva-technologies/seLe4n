@@ -180,9 +180,9 @@ variants that do not use them). -/
 the operand-free `iallu`. -/
 @[inline] def ICacheInvalidation.toPaddr : ICacheInvalidation → UInt64
   | .iallu                 => 0
-  | .ivauPage p            => UInt64.ofNat p.toNat
-  | .unifyPage p           => UInt64.ofNat p.toNat
-  | .cleanRangeIallu b _   => UInt64.ofNat b.toNat
+  | .ivauPage p            => p.word
+  | .unifyPage p           => p.word
+  | .cleanRangeIallu b _   => b.word
 
 /-- **WS-SM SM7.D**: extract the byte-length operand.  Only `cleanRangeIallu`
 carries one — the page-granular operands take their length from the
@@ -224,14 +224,14 @@ theorem ICacheInvalidation.iallu_zero_operand :
 /-- **WS-SM SM7.D.1**: `ivauPage p` carries `p` as its physical-address
 operand. -/
 theorem ICacheInvalidation.ivauPage_toPaddr (p : SeLe4n.PAddr) :
-    (ICacheInvalidation.ivauPage p).toPaddr = UInt64.ofNat p.toNat := rfl
+    (ICacheInvalidation.ivauPage p).toPaddr = p.word := rfl
 /-- **WS-SM SM7.D**: `cleanRangeIallu` encodes to op tag 3. -/
 theorem ICacheInvalidation.cleanRangeIallu_opTag (b : SeLe4n.PAddr) (s : Nat) :
     (ICacheInvalidation.cleanRangeIallu b s).toOpTag = 3 := rfl
 /-- **WS-SM SM7.D**: `cleanRangeIallu b s` carries `b` as its address operand
 and `s` as its length — the only constructor for which `toSize` is live. -/
 theorem ICacheInvalidation.cleanRangeIallu_operands (b : SeLe4n.PAddr) (s : Nat) :
-    (ICacheInvalidation.cleanRangeIallu b s).toPaddr = UInt64.ofNat b.toNat ∧
+    (ICacheInvalidation.cleanRangeIallu b s).toPaddr = b.word ∧
     (ICacheInvalidation.cleanRangeIallu b s).toSize = UInt64.ofNat s :=
   ⟨rfl, rfl⟩
 /-- **WS-SM SM7.D**: every page-granular or extent-free operand encodes a zero
@@ -249,7 +249,7 @@ theorem ICacheInvalidation.unifyPage_opTag (p : SeLe4n.PAddr) :
 /-- **WS-SM SM7.D**: `unifyPage p` carries `p` as its physical-address
 operand. -/
 theorem ICacheInvalidation.unifyPage_toPaddr (p : SeLe4n.PAddr) :
-    (ICacheInvalidation.unifyPage p).toPaddr = UInt64.ofNat p.toNat := rfl
+    (ICacheInvalidation.unifyPage p).toPaddr = p.word := rfl
 
 /-- **WS-SM SM7.D**: does this operand invalidate the *whole* instruction cache
 of every PE it reaches, rather than a named page?
@@ -274,21 +274,34 @@ that is *not* domain-wide cannot silently inherit those conclusions. -/
 `[b, b + s)`?  The containment test the range operand's coverage rests on:
 cleaning a superset of a range discharges the smaller clean, because `DC CVAU`
 is per-line and cleaning extra lines is always safe (it writes back data that
-was going to be written back anyway) — never the reverse. -/
+was going to be written back anyway) — never the reverse.  Read on the
+addresses' words: `b` is past `base` and its offset from `base`, one
+subtraction, leaves room for `s` bytes within `size` (`byteRangeContains_iff`). -/
 def byteRangeContains (base : SeLe4n.PAddr) (size : Nat)
     (b : SeLe4n.PAddr) (s : Nat) : Bool :=
-  decide (base.toNat ≤ b.toNat ∧ b.toNat + s ≤ base.toNat + size)
+  base.word ≤ b.word && (b.word - base.word).toNat + s ≤ size
 
 /-- **WS-SM SM7.D**: range containment, unfolded to arithmetic. -/
 theorem byteRangeContains_iff {base b : SeLe4n.PAddr} {size s : Nat} :
     byteRangeContains base size b s = true ↔
       base.toNat ≤ b.toNat ∧ b.toNat + s ≤ base.toNat + size := by
-  simp [byteRangeContains]
+  unfold byteRangeContains
+  simp only [SeLe4n.PAddr.toNat, SeLe4n.PAddr.val, Bool.and_eq_true, decide_eq_true_eq]
+  by_cases h : base.word ≤ b.word
+  · have hle : base.word.toNat ≤ b.word.toNat := UInt64.le_iff_toNat_le.mp h
+    rw [UInt64.toNat_sub_of_le _ _ h]
+    constructor
+    · rintro ⟨-, h2⟩; omega
+    · rintro ⟨-, h2⟩; exact ⟨h, by omega⟩
+  · have hle : ¬ base.word.toNat ≤ b.word.toNat := fun h' => h (UInt64.le_iff_toNat_le.mpr h')
+    constructor
+    · rintro ⟨h1, -⟩; exact absurd h1 h
+    · rintro ⟨h1, -⟩; exact absurd h1 hle
 
 /-- **WS-SM SM7.D**: every range contains itself. -/
 @[simp] theorem byteRangeContains_refl (base : SeLe4n.PAddr) (size : Nat) :
     byteRangeContains base size base size = true := by
-  simp [byteRangeContains]
+  rw [byteRangeContains_iff]; omega
 
 /-- **WS-SM SM7.D**: range containment is transitive — the arithmetic behind
 `ICacheInvalidation.covers_trans` on the range arms. -/

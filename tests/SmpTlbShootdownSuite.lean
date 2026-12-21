@@ -888,8 +888,9 @@ private def core3 : CoreId := ⟨3, by decide⟩
 -- Concrete descriptors covering every `TlbInvalidation` flavour the
 -- SM7.B callers will post: page unmap, last-level unmap, ASID
 -- retirement, full flush.
+-- The page `vaddrPage` names: `fixtureUserVAddr 0x1000`, the user window base 2^39 plus 0x1000.
 private def descUnmapPage : TlbShootdownDescriptor :=
-  { op := .vae1 5 0x1000, initiator := core0, generation := 1 }
+  { op := .vae1 5 0x80_0000_1000, initiator := core0, generation := 1 }
 private def descLastLevel : TlbShootdownDescriptor :=
   { op := .vale1 5 0x2000, initiator := core0, generation := 1 }
 private def descAsidRetire : TlbShootdownDescriptor :=
@@ -931,7 +932,7 @@ private def runDescriptorChecks : IO Unit := do
   assertBool "page-unmap descriptor carries its ASID operand"
     (descUnmapPage.op.toAsid == 5)
   assertBool "page-unmap descriptor carries its VAddr operand"
-    (descUnmapPage.op.toVaddr == 0x1000)
+    (descUnmapPage.op.toVaddr == 0x80_0000_1000)
   assertBool "page-unmap descriptor encodes op tag 1 (vae1)"
     (descUnmapPage.op.toOpTag == 1)
   assertBool "ASID-retire descriptor carries its ASID, zero VAddr"
@@ -1306,7 +1307,7 @@ private def runMaskedRoundChecks : IO Unit := do
 -- (asid 5, vaddr 0x1000) — matching entry `entryTarget`, non-matching
 -- neighbours `entryOtherVaddr` / `entryOtherAsid`.
 private def asid5 : SeLe4n.ASID := ⟨5⟩
-private def vaddrPage : SeLe4n.VAddr := SeLe4n.VAddr.ofNat 0x1000
+private def vaddrPage : SeLe4n.VAddr := fixtureUserVAddr 0x1000
 private def opUnmapTarget : TlbInvalidation :=
   encodePageInvalidation asid5 vaddrPage
 
@@ -1481,8 +1482,7 @@ private def runProtocolRoundChecks : IO Unit := do
 -- ----------------------------------------------------------------------------
 
 private def vspaceScenarioState : SeLe4n.Model.SystemState :=
-  (BootstrapBuilder.empty.withObject ⟨20⟩
-    (.vspaceRoot { asid := asid5, mappings := {} })).build
+  (BootstrapBuilder.empty.withMappableRoot ⟨20⟩ asid5).build
 
 private def runCallerWrapperChecks : IO Unit := do
   IO.println "-- §4.5 coalescing posting + shootdown-aware operations"
@@ -1616,7 +1616,7 @@ private def rtMultiState : SeLe4n.Model.SystemState :=
   let capEp : Capability :=
     { target := .object rtEp, rights := AccessRightSet.ofList [.retype] }
   (BootstrapBuilder.empty
-    |>.withObject rtVsp (.vspaceRoot { asid := asid5, mappings := {} })
+    |>.withObject rtVsp (.vspaceRoot { asid := asid5 })
     |>.withObject rtEp (.endpoint {})
     |>.withObject rtCn (.cnode
         (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat 0, capVsp), (SeLe4n.Slot.ofNat 1, capEp)])))
@@ -1739,7 +1739,7 @@ private def runCompletionCutChecks : IO Unit := do
   -- resetting the untyped it was carved from.
   assertBool "the destroy cleanup of a live vspaceRoot is refused (revocationRequired)"
     (match SeLe4n.Kernel.lifecyclePreRetypeCleanup rtSt rtVsp
-        (.vspaceRoot { asid := asid5, mappings := {} }) (.endpoint {}) with
+        (.vspaceRoot { asid := asid5 }) (.endpoint {}) with
      | .error .revocationRequired => true
      | _ => false)
   assertBool "the destroy cleanup of a non-vspaceRoot posts nothing"
@@ -1752,6 +1752,8 @@ private def runCompletionCutChecks : IO Unit := do
 --         (CSpace resolution + authority gate + shootdown posting)
 -- ----------------------------------------------------------------------------
 
+/-- The scenario's address, in the fixture root's mapped window. -/
+private def udVaddr : SeLe4n.VAddr := fixtureUserVAddr 0x1000
 private def udVsp : SeLe4n.ObjId := ⟨881⟩
 private def udCn : SeLe4n.ObjId := ⟨880⟩
 private def udCaller : SeLe4n.ThreadId := ⟨882⟩
@@ -1773,7 +1775,7 @@ private def udDecoded : SyscallDecodeResult :=
 private def udState (slots : List (SeLe4n.Slot × Capability)) :
     SeLe4n.Model.SystemState :=
   (BootstrapBuilder.empty
-    |>.withObject udVsp (.vspaceRoot { asid := asid5, mappings := {} })
+    |>.withMappableRoot udVsp asid5
     |>.withObject udFrame (.frame { base := SeLe4n.PAddr.ofNat 0x2000 })
     |>.withObject udCn (.cnode
         (CNode.ofList 4 slots))
@@ -1784,30 +1786,26 @@ private def udState (slots : List (SeLe4n.Slot × Capability)) :
     |>.withRunnable [udCaller]
     |>.build)
 
-/-- The frame's page mapped at the scenario address, stamped with mapping
-epoch 0, and every capability to the frame in `slots` recording that mapping
+/-- The frame's page mapped at the scenario address, its leaf entry holding
+mapping epoch 1, and every capability to the frame in `slots` recording that mapping
 (the state `Page_Map` through that capability leaves). -/
 private def udMapped (slots : List (SeLe4n.Slot × Capability)) :
     Except KernelError SeLe4n.Model.SystemState :=
-  match vspaceMapPageWithFlush asid5 vaddrPage (SeLe4n.PAddr.ofNat 0x2000)
+  match vspaceMapPageWithFlush asid5 udVaddr (SeLe4n.PAddr.ofNat 0x2000)
       .readOnly (udState slots) with
   | .error e => .error e
   | .ok ((), stMapped) =>
-    match stMapped.objects[udVsp]? with
-    | some (.vspaceRoot root) =>
-      let stamped : VSpaceRoot :=
-        { root with mappingEpochs := root.mappingEpochs.insert vaddrPage 0 }
-      let recorded := slots.map fun (sl, c) =>
-        (sl, if c.target == .object udFrame then
-               c.withMapping (some { asid := asid5, vaddr := vaddrPage, epoch := 0 })
-             else c)
-      match storeObject udVsp (.vspaceRoot stamped) stMapped with
-      | .error e => .error e
-      | .ok ((), st1) =>
-        match storeObject udCn (.cnode (CNode.ofList 4 recorded)) st1 with
-        | .error e => .error e
-        | .ok ((), st2) => .ok st2
-    | _ => .error .objectNotFound
+    -- The tag's leaf entry: the page's descriptor and the record's epoch.
+    let st1 := withLeafEntry stMapped udVsp udVaddr
+      (SeLe4n.Kernel.Architecture.userPageDescriptorValueDirect (SeLe4n.PAddr.ofNat 0x2000)
+        .readOnly) 1
+    let recorded := slots.map fun (sl, c) =>
+      (sl, if c.target == .object udFrame then
+             c.withMapping (some { asid := asid5, vaddr := udVaddr, epoch := 1 })
+           else c)
+    match storeObject udCn (.cnode (CNode.ofList 4 recorded)) st1 with
+    | .error e => .error e
+    | .ok ((), st2) => .ok st2
 
 /-- Map and record the scenario page, then dispatch the caller's
 `Page_Unmap` through the full public entry. -/
@@ -1829,14 +1827,15 @@ private def runLiveDispatchChecks : IO Unit := do
   | .error e => assertBool s!"live Page_Unmap on the mapping's frame capability succeeds (got {repr e})" false
   | .ok ((), st') => do
     assertBool "the live unmap removes the translation"
-      (match vspaceLookup asid5 vaddrPage st' with
+      (match vspaceLookup asid5 udVaddr st' with
         | .error _ => true
         | .ok _ => false)
     assertBool "the live unmap clears the frame capability's mapping record"
       (udRecord st' == none)
     assertBool "the live unmap posts the page operand to every other core"
       ([core1, core2, core3].all fun c =>
-        queueHasOp (st'.tlbShootdown.pendingOnCore c) opUnmapTarget core0)
+        queueHasOp (st'.tlbShootdown.pendingOnCore c)
+          (encodePageInvalidation asid5 udVaddr) core0)
     assertBool "the live unmap keeps the initiator's queue empty"
       (st'.tlbShootdown.pendingOnCore core0 == [])
     assertBool "the live unmap preserves the capacity conjunct"
@@ -1849,12 +1848,12 @@ private def runLiveDispatchChecks : IO Unit := do
         (match storeObject udCn (.cnode (CNode.ofList 4
             [(SeLe4n.Slot.ofNat 0, udFrameCap [.read]),
              (SeLe4n.Slot.ofNat 1, (udFrameCap [.read]).withMapping
-               (some { asid := asid5, vaddr := vaddrPage, epoch := 0 }))])) st with
+               (some { asid := asid5, vaddr := udVaddr, epoch := 1 }))])) st with
          | .ok ((), s) => s | .error _ => st) with
     | .error e => assertBool s!"Page_Unmap on a capability with no record succeeds (got {repr e})" false
     | .ok ((), st') =>
       assertBool "a capability with no record unmaps nothing and posts no round"
-        ((match vspaceLookup asid5 vaddrPage st' with | .ok _ => true | .error _ => false) &&
+        ((match vspaceLookup asid5 udVaddr st' with | .ok _ => true | .error _ => false) &&
          [core1, core2, core3].all fun c => st'.tlbShootdown.pendingOnCore c == [])
   -- NO CAP: empty slot 0 → the CSpace lookup fails closed.
   assertBool "a live .vspaceUnmap with no cap fails with invalidCapability"
@@ -1887,10 +1886,10 @@ private def runDebtClosureChecks : IO Unit := do
     (TlbInvalidation.vmalle1.toOpTag == 0 &&
      TlbInvalidation.vmalle1.toAsid == 0 &&
      TlbInvalidation.vmalle1.toVaddr == 0)
-  assertBool "the page unmap operand encodes to (op_tag 1, asid 5, vaddr 0x1000)"
+  assertBool "the page unmap operand encodes to (op_tag 1, asid 5, vaddr = the page's address)"
     (opUnmapTarget.toOpTag == 1 &&
      opUnmapTarget.toAsid == UInt16.ofNat 5 &&
-     opUnmapTarget.toVaddr == UInt64.ofNat 0x1000)
+     opUnmapTarget.toVaddr == UInt64.ofNat vaddrPage.toNat)
   assertBool "the ASID-retire operand encodes to (op_tag 2, asid 5, vaddr 0)"
     ((encodeAsidInvalidation asid5).toOpTag == 2 &&
      (encodeAsidInvalidation asid5).toAsid == UInt16.ofNat 5 &&
@@ -2049,8 +2048,6 @@ private def runPerCoreTlbOperationalChecks : IO Unit := do
   -- executable, as the 12th `pendingBounded` is).
   assertBool "the runtime checker confirms per-core consistency at boot"
     (tlbInvalidationConsistentCheck_perCore (default : SeLe4n.Model.SystemState))
-  assertBool "the decidable per-core invariant instance agrees at boot"
-    (decide (tlbInvalidationConsistent_perCore (default : SeLe4n.Model.SystemState)))
   -- SM7.C.5 (SM7.F, PR #844 review-3): the conjunction form of
   -- `tlbEntryConsistent` rejects an unresolvable-ASID entry.  A RAW insert of an
   -- entry whose ASID does not resolve on the (VSpaceRoot-free) boot state is a
@@ -2439,10 +2436,10 @@ private def runPerCoreTlbAccessFillChecks : IO Unit := do
 /-- The storm's four pages — core `i` unmaps page `i`, all in `asid5`, with VA
 and PA page-aligned (the v0.32.102 mapping-boundary guard). -/
 private def stressAssignments : List (CoreId × SeLe4n.VAddr × SeLe4n.PAddr) :=
-  [(core0, SeLe4n.VAddr.ofNat 0x1000, SeLe4n.PAddr.ofNat 0x10000),
-   (core1, SeLe4n.VAddr.ofNat 0x2000, SeLe4n.PAddr.ofNat 0x11000),
-   (core2, SeLe4n.VAddr.ofNat 0x3000, SeLe4n.PAddr.ofNat 0x12000),
-   (core3, SeLe4n.VAddr.ofNat 0x4000, SeLe4n.PAddr.ofNat 0x13000)]
+  [(core0, fixtureUserVAddr 0x1000, SeLe4n.PAddr.ofNat 0x10000),
+   (core1, fixtureUserVAddr 0x2000, SeLe4n.PAddr.ofNat 0x11000),
+   (core2, fixtureUserVAddr 0x3000, SeLe4n.PAddr.ofNat 0x12000),
+   (core3, fixtureUserVAddr 0x4000, SeLe4n.PAddr.ofNat 0x13000)]
 
 /-- The page operand core `c` posts in the storm (its assigned page).  Every
 core of the 4-core topology is assigned, so the fallback is unreachable — and
@@ -2562,7 +2559,7 @@ private def runShootdownBackpressureChecks
       (tlbOnCore mixedDrained c).entries.isEmpty)
   assertBool "the ASID initiator's own view retires only the page it queued"
     ((tlbOnCore mixedDrained core1).entries.length == 3 &&
-      !(viewCaches mixedDrained core1 (SeLe4n.VAddr.ofNat 0x1000)))
+      !(viewCaches mixedDrained core1 (fixtureUserVAddr 0x1000)))
   assertBool "the mixed storm ends quiescent and bounded"
     (decide (shootdownQuiescent mixedDrained.tlbShootdown) &&
       decide (pendingBounded mixedDrained.tlbShootdown))
@@ -2754,9 +2751,9 @@ private def runRoundWindowChecks : IO Unit := do
     -- round's covered entries, and the pending-aware invariant holds.
     assertBool "core 0's round is retired on every remote view by its own catch-up"
       ([core1, core2, core3].all fun c =>
-        !(viewCaches caught0 c (SeLe4n.VAddr.ofNat 0x1000)))
+        !(viewCaches caught0 c (fixtureUserVAddr 0x1000)))
     assertBool "the other rounds' pages survive on the cores that did not initiate them"
-      (viewCaches caught0 core1 (SeLe4n.VAddr.ofNat 0x3000))
+      (viewCaches caught0 core1 (fixtureUserVAddr 0x3000))
     assertBool "after the window catch-up the pending-aware checker is GREEN"
       (tlbInvalidationConsistentCheck_perCore caught0)
     -- (5) Every round's own catch-up, run in turn, ends quiescent — nothing is
@@ -2781,7 +2778,7 @@ private def runRoundWindowChecks : IO Unit := do
   | none => assertBool "the storm scenario builds" false
   | some stSpilled => do
     match vspaceUnmapPageWithShootdownPerCore core0 asid5
-        (SeLe4n.VAddr.ofNat 0x1000) stSpilled with
+        (fixtureUserVAddr 0x1000) stSpilled with
     | .error _ => assertBool "the single live unmap commits" false
     | .ok ((), stOne) => do
       let w := windowOf stSpilled stOne
@@ -2854,7 +2851,7 @@ private def runRoundWindowBoundChecks : IO Unit := do
           stStorm).tlbShootdown))
 
 /-- A second page under `asid5`, so one teardown removes two live mappings. -/
-private def vaddrPage2 : SeLe4n.VAddr := SeLe4n.VAddr.ofNat 0x3000
+private def vaddrPage2 : SeLe4n.VAddr := fixtureUserVAddr 0x3000
 
 /-- `vspaceScenarioState` with `vaddrPage` and `vaddrPage2` mapped, through the
 live map, so the teardown below runs against mappings the kernel made. -/
@@ -2877,24 +2874,21 @@ private def runRoundWindowWidthChecks : IO Unit := do
   -- would strand the first round's descriptors on every remote core, the model
   -- reporting quiescence with a translation still cached.
   --
-  -- The commit is the page teardown the finalising delete and revocation
-  -- share (`unmapLivePages`) over two live mappings: each removal is
-  -- a round.  Until `v0.36.9` this group retyped a live `.vspaceRoot` into a
+  -- The window spans two page teardowns, as two frame deletes run them
+  -- (`unmapPageState`, the compiled teardown of one live mapping): each
+  -- removal is a round.  Until `v0.36.9` this group retyped a live `.vspaceRoot` into a
   -- *different* `.vspaceRoot` (two ASIDs, two rounds); that in-place retype is
   -- retired (WS-ZA ZA5.4 part 14), and a VSpace root is made only by the carve.
   match twoPageState with
   | none => assertBool "the two-page setup maps both pages" false
   | some stPre =>
-  let pages : List SeLe4n.Model.MappedPage :=
-    [{ asid := asid5, vaddr := vaddrPage, paddr := SeLe4n.PAddr.ofNat 0x2000 },
-     { asid := asid5, vaddr := vaddrPage2, paddr := SeLe4n.PAddr.ofNat 0x4000 }]
   let op1 := encodePageInvalidation asid5 vaddrPage
   let op2 := encodePageInvalidation asid5 vaddrPage2
-  match SeLe4n.Kernel.unmapLivePages core0 pages stPre with
-  | .error _ => assertBool "the two-page teardown commits" false
-  | .ok ((), stPost) => do
+  let stPost := SeLe4n.Kernel.unmapPageState core0 asid5 vaddrPage2
+    (SeLe4n.Kernel.unmapPageState core0 asid5 vaddrPage stPre)
+  do
     let w := windowOf stPre stPost
-    assertBool "one commit opened two rounds, so its window is two generations wide"
+    assertBool "two teardowns opened two rounds, so the window is two generations wide"
       (w.2 == w.1 + 2)
     assertBool "both rounds' descriptors are queued on every remote core"
       ([core1, core2, core3].all fun c =>

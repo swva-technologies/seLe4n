@@ -11,16 +11,19 @@
 #   - RPi5 / BCM2712     : 40 bits (Cortex-A76 `ID_AA64MMFR0_EL1.PARange = 0b0010`;
 #                          TRM r4p1 §B2.58 — the v0.36.2 audit corrected the `44`
 #                          AJ3-B had carried, which no Cortex-A76 implements)
-#   - Sim platform        : 52 bits (ARMv8 LPA max)
-#   - Generic / abstract  : 52 bits (matches ARMv8 max)
+#   - Sim platform        : 48 bits (a 4 KiB-granule stage-1 page descriptor's
+#                          output address, bits 12..47; the boot refuses wider)
+#   - Generic / abstract  : 48 bits (the same bound)
 #   - Test probes         : explicit per-test value (0, 64, etc.) for bounds tests
 #
 # The audit enforces:
 #   1. The RPi5 board definition supplies exactly 40.
-#   2. The Sim platform contract supplies exactly 52.
-#   3. The `defaultMachineConfig` supplies exactly 52.
-#   4. No source file contains `physicalAddressWidth := 48` (a common ARMv8
-#      misconfiguration confusing VA width and PA width).
+#   2. The Sim platform contract supplies exactly 48.
+#   3. The `defaultMachineConfig` supplies exactly 48.
+#   4. No kernel or Rust source binds a width above 48: the page descriptor
+#      the kernel writes holds no output address bit past 47, so a wider
+#      machine would map addresses its descriptors cannot name.  (Suites probe
+#      wider widths on purpose, to see the boot refuse them.)
 #
 # WS-RR RR7.1 added the boot identity map's window to this script's remit, and
 # the RR7 audit round made the device window a relation to the Lean memory map
@@ -80,15 +83,15 @@ LEANEOF
   fi
   cat > "${wfx}" <<'LEANEOF'
 -- A fixture, written and deleted by scripts/check_physical_address_width.sh.
-/-- Never `physicalAddressWidth := 48`: 48 is the ARMv8 *virtual* address
-    width, and using it for a physical one is the misconfiguration this gate
-    refuses.  (A heredoc body is lexed as a document of its own, so an audit
+/-- Never `physicalAddressWidth := 52`: a 4 KiB-granule page descriptor
+    names no output address bit past 47, so a wider binding is the
+    misconfiguration this gate refuses.  (A heredoc body is lexed as a document of its own, so an audit
     identifier written here would be read as code by the naming gate; the
     reference lives in the shell comment above.) -/
 def fixtureDoc := 0
 LEANEOF
   python3 scripts/lean_code_view.py "${wfx}" > "${wview}"
-  if grep -qE 'physicalAddressWidth[[:space:]]*:=[[:space:]]*48([^0-9]|$)' "${wview}"; then
+  if grep -qE 'physicalAddressWidth[[:space:]]*:=[[:space:]]*(49|[5-9][0-9]|[1-9][0-9]{2,})([^0-9]|$)' "${wview}"; then
     echo "self-test FAIL: width: prose describing the forbidden binding tripped the negative" >&2
     failures=$((failures + 1))
   fi
@@ -149,20 +152,22 @@ require_width_binding() {
 require_width_binding SeLe4n/Platform/RPi5/Board.lean 40 \
   "RPi5/Board.lean must declare physicalAddressWidth := 40 (the Cortex-A76's PARange; BCM2712)."
 
-# 2. Sim Contract.lean must bind 52.
-require_width_binding SeLe4n/Platform/Sim/Contract.lean 52 \
-  "Sim/Contract.lean must declare physicalAddressWidth := 52 (ARMv8 LPA max)."
+# 2. Sim Contract.lean must bind 48.
+require_width_binding SeLe4n/Platform/Sim/Contract.lean 48 \
+  "Sim/Contract.lean must declare physicalAddressWidth := 48 (the page descriptor's output address width)."
 
-# 3. defaultMachineConfig must bind 52.
-require_width_binding SeLe4n/Machine.lean 52 \
-  "Machine.lean::defaultMachineConfig must declare physicalAddressWidth := 52."
+# 3. defaultMachineConfig must bind 48.
+require_width_binding SeLe4n/Machine.lean 48 \
+  "Machine.lean::defaultMachineConfig must declare physicalAddressWidth := 48."
 
-# 4. No file may declare `physicalAddressWidth := 48`.  48 is the ARMv8 VA
-#    width; using it for PA is a known misconfiguration on BCM2712 (AJ3-B / M-18).
+# 4. No kernel or Rust file may bind a width above 48: the stage-1 page
+#    descriptor's output address is bits 12..47, so a wider machine names
+#    memory its descriptors cannot map.  Suites under tests/ probe wider widths
+#    on purpose (the boot refuses them) and are not scanned.
 #    Scanned over each file's own code view, so prose that *discusses* the
 #    forbidden binding is not the forbidden binding.
-width_48_hits="${WIDTH_VIEW_DIR}/forbidden_48"
-: > "${width_48_hits}"
+width_wide_hits="${WIDTH_VIEW_DIR}/forbidden_wide"
+: > "${width_wide_hits}"
 while IFS= read -r src; do
   case "${src}" in
     *.lean) view="$(lean_view_of "${src}")" ;;
@@ -174,15 +179,15 @@ while IFS= read -r src; do
     # runs, so the fail-closed direction is to over-report.
     *) view="${src}" ;;
   esac
-  if grep -nE 'physicalAddressWidth[[:space:]]*:=[[:space:]]*48([^0-9]|$)' "${view}" \
-      | sed "s|^|${src}:|" >> "${width_48_hits}"; then
+  if grep -nE 'physicalAddressWidth[[:space:]]*:=[[:space:]]*(49|[5-9][0-9]|[1-9][0-9]{2,})([^0-9]|$)' "${view}" \
+      | sed "s|^|${src}:|" >> "${width_wide_hits}"; then
     :
   fi
-done < <(find SeLe4n tests rust -name '*.lean' -o -name '*.rs' -o -name '*.toml' 2>/dev/null)
+done < <(find SeLe4n rust -name '*.lean' -o -name '*.rs' -o -name '*.toml' 2>/dev/null)
 
-if [ -s "${width_48_hits}" ]; then
-  cat "${width_48_hits}"
-  fail "physicalAddressWidth := 48 is forbidden (VA-width confusion; see AJ3-B / M-18)."
+if [ -s "${width_wide_hits}" ]; then
+  cat "${width_wide_hits}"
+  fail "a physicalAddressWidth above 48 is forbidden (the page descriptor's output address is bits 12..47)."
 fi
 
 # ---------------------------------------------------------------------------
@@ -252,6 +257,6 @@ if [ "${LD_END}" != "0x10000000" ]; then
   fail "${LINK_LD}'s RAM region ends at ${LD_END}, not at mmu.rs's KERNEL_RESERVED_END (0x10000000): the linker would place the image where the boot map does not cover it."
 fi
 
-echo "AN7-B: physicalAddressWidth audit clean (RPi5=40, Sim=52, default=52; no ':= 48' anywhere)."
+echo "AN7-B: physicalAddressWidth audit clean (RPi5=40, Sim=48, default=48; nothing above 48)."
 echo "WS-BP BP2.6, BP7.10: link.ld's RAM region ends at mmu.rs's KERNEL_RESERVED_END (the boot map itself is driven through the Lean map: WS-BP BP0.4)."
 exit 0

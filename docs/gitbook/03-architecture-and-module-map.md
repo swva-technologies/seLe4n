@@ -263,9 +263,9 @@ inventory was written:
     seL4 makes between `shared_types.bf` and its arch fault encoders.
 
 - `SeLe4n/Model/IntermediateState.lean` (Q3-A)
-  - `IntermediateState` — builder-phase state wrapping `SystemState` with four
-    invariant witnesses (`allTablesInvExt`, `perObjectSlotsInvariant`,
-    `perObjectMappingsInvariant`, `objectTypeMetadataConsistent`).
+  - `IntermediateState` — builder-phase state wrapping `SystemState` with three
+    invariant witnesses (`allTablesInvExtK`, `perObjectSlotsInvariant`,
+    `bookkeepingAgreesUnbounded`).
   - `mkEmptyIntermediateState` — empty state constructor.
 
 - `SeLe4n/Model/Builder.lean` (Q3-B)
