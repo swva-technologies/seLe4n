@@ -1452,6 +1452,10 @@ def nonExecutedTransitionsPlain : List Name :=
   -- right-hand side (`untypedRetypeWindow_admitsEveryCarve`).
   , `SeLe4n.Kernel.untypedRetypeObject
   , `SeLe4n.Kernel.untypedRetypeWindowCarves
+  -- The single carve as compiled (`untypedRetypeObjectCode`) is what the
+  -- statement runs as (`untypedRetypeObject_eq_code`, a `@[csimp]`): host
+  -- suites drive it; the kernel carves through the window.
+  , `SeLe4n.Kernel.untypedRetypeObjectCode
   , `SeLe4n.Kernel.switchDomain
   -- WS-ZA ZA6.2: the rotation's `Except` statement, proven equal to the form the
   -- domain accounting runs (`switchDomainOnCore_eq_state`).

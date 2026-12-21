@@ -120,13 +120,13 @@ starts on** — a page for the page kinds, the object's own size for the kernel
 kinds, and any byte otherwise.  The one owner of the alignment unit:
 `carveBaseAligned` asks whether a base is on it and `alignedCarveIndex` rounds
 up to it. -/
-def carveAlignment (ty : KernelObjectType) (size : Nat) : Nat :=
+noncomputable def carveAlignment (ty : KernelObjectType) (size : Nat) : Nat :=
   if requiresPageAlignment ty then 4096
   else if requiresSizeAlignment ty then size
   else 1
 
 /-- `n` rounded up to a multiple of `a` (`n` itself when `a` is `0`). -/
-def alignUpNat (n a : Nat) : Nat :=
+noncomputable def alignUpNat (n a : Nat) : Nat :=
   if a = 0 then n else (n + a - 1) / a * a
 
 theorem le_alignUpNat (n a : Nat) : n ≤ alignUpNat n a := by
@@ -146,7 +146,7 @@ capability's index `idx`, rounded up so the base `regionBase + idx` is on the
 carve's boundary (`carveAlignment`), as seL4's `decodeUntypedInvocation` hands
 `invokeUntyped_Retype` the `alignUp(freeRef, objectSize)` base.  The bytes
 skipped are left free and are never handed out by this capability, as in seL4. -/
-def alignedCarveIndex (ty : KernelObjectType) (size : Nat) (ut : UntypedObject) (idx : Nat) :
+noncomputable def alignedCarveIndex (ty : KernelObjectType) (size : Nat) (ut : UntypedObject) (idx : Nat) :
     Nat :=
   alignUpNat (ut.regionBase.toNat + idx) (carveAlignment ty size) - ut.regionBase.toNat
 
@@ -189,6 +189,216 @@ theorem carveBaseAligned_of_page {ty : KernelObjectType} (h : requiresPageAlignm
 -- ============================================================================
 -- The object identifier's extent stays inside the physical address space
 -- ============================================================================
+
+/-- `n` rounded up to a multiple of `a` is `n` plus the distance to the next multiple. -/
+theorem alignUpNat_eq_add (n a : Nat) (ha : 0 < a) :
+    alignUpNat n a = n + (if n % a = 0 then 0 else a - n % a) := by
+  unfold alignUpNat
+  rw [if_neg (by omega)]
+  have hdm := Nat.div_add_mod n a
+  have hlt := Nat.mod_lt n ha
+  generalize n / a = q at hdm
+  generalize n % a = r at hdm hlt ⊢
+  subst hdm
+  split
+  · subst_vars
+    have : (a * q + 0 + a - 1) / a = q := by
+      rw [show a * q + 0 + a - 1 = (a - 1) + q * a by rw [Nat.mul_comm]; omega,
+        Nat.add_mul_div_right _ _ ha, Nat.div_eq_of_lt (by omega)]; omega
+    rw [this, Nat.mul_comm]; omega
+  · have : (a * q + r + a - 1) / a = q + 1 := by
+      rw [show a * q + r + a - 1 = (r - 1) + (q + 1) * a by rw [Nat.add_mul, Nat.mul_comm]; omega,
+        Nat.add_mul_div_right _ _ ha, Nat.div_eq_of_lt (by omega)]; omega
+    rw [this, Nat.add_mul, Nat.mul_comm]; omega
+
+/-- The bytes from `b + i` up to the next multiple of `a` (none when `a` is 0),
+read in words without overflow: the two remainders are added modulo `a`. -/
+@[inline] def carvePadWord (b i a : UInt64) : UInt64 :=
+  if a = 0 then 0 else
+  let x := b % a
+  let y := i % a
+  let r := if a - x ≤ y then y - (a - x) else x + y
+  if r = 0 then 0 else a - r
+
+theorem carvePadWord_toNat (b i a : UInt64) :
+    (carvePadWord b i a).toNat = alignUpNat (b.toNat + i.toNat) a.toNat - (b.toNat + i.toNat) := by
+  unfold carvePadWord
+  by_cases ha : a = 0
+  · subst ha; simp [alignUpNat]
+  · have ha' : 0 < a.toNat := by
+      have : a.toNat ≠ 0 := fun h => ha (UInt64.toNat_inj.mp (by simpa using h))
+      omega
+    rw [if_neg ha, alignUpNat_eq_add _ _ ha']
+    have hx : (b % a).toNat = b.toNat % a.toNat := UInt64.toNat_mod b a
+    have hy : (i % a).toNat = i.toNat % a.toNat := UInt64.toNat_mod i a
+    have hxl : b.toNat % a.toNat < a.toNat := Nat.mod_lt _ ha'
+    have hyl : i.toNat % a.toNat < a.toNat := Nat.mod_lt _ ha'
+    have haw := a.toNat_lt
+    -- the word remainder of the sum
+    have hxa : b % a ≤ a := UInt64.le_iff_toNat_le.mpr (by omega)
+    have hax : (a - b % a).toNat = a.toNat - b.toNat % a.toNat := by
+      rw [UInt64.toNat_sub_of_le _ _ hxa, hx]
+    have hr : (if a - b % a ≤ i % a then i % a - (a - b % a) else b % a + i % a).toNat =
+        (b.toNat + i.toNat) % a.toNat := by
+      rw [Nat.add_mod]
+      generalize hX : b.toNat % a.toNat = X at hx hxl hax ⊢
+      generalize hY : i.toNat % a.toNat = Y at hy hyl ⊢
+      split
+      · rename_i h
+        have h' := UInt64.le_iff_toNat_le.mp h
+        rw [hax, hy] at h'
+        rw [UInt64.toNat_sub_of_le _ _ h, hax, hy]
+        have hge : a.toNat ≤ X + Y := by omega
+        rw [Nat.mod_eq_sub_mod hge, Nat.mod_eq_of_lt (by omega)]
+        omega
+      · rename_i h
+        have h' : ¬ (a - b % a).toNat ≤ (i % a).toNat := fun h2 => h (UInt64.le_iff_toNat_le.mpr h2)
+        rw [hax, hy] at h'
+        rw [UInt64.toNat_add, hx, hy, Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)]
+    simp only
+    generalize hR : (if a - b % a ≤ i % a then i % a - (a - b % a) else b % a + i % a) = R at hr
+    rw [← hr]
+    have hRl : R.toNat < a.toNat := by rw [hr]; exact Nat.mod_lt _ ha'
+    by_cases h0 : R = 0
+    · subst h0; simp
+    · have h0' : R.toNat ≠ 0 := fun h => h0 (UInt64.toNat_inj.mp (by simpa using h))
+      rw [if_neg h0, if_neg h0', UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by omega))]
+      omega
+
+/-- `carveAlignment` at a size word. -/
+@[inline] def carveAlignmentWord (ty : KernelObjectType) (size : UInt64) : UInt64 :=
+  if requiresPageAlignment ty then 4096
+  else if requiresSizeAlignment ty then size
+  else 1
+
+theorem carveAlignmentWord_toNat (ty : KernelObjectType) {size : Nat} (h : size < 2 ^ 64) :
+    (carveAlignmentWord ty (UInt64.ofNat size)).toNat = carveAlignment ty size := by
+  unfold carveAlignmentWord carveAlignment
+  split
+  · rfl
+  · split
+    · exact UInt64.toNat_ofNat_of_lt' h
+    · rfl
+
+/-- **Whether `count` objects of `size` bytes of kind `ty` fit in `ut` from free
+index word `idx`** rounded up to their boundary, read in words: the size and the
+count each a word, the index inside the region, the padding to the boundary
+inside what is left, and the objects inside what is left past it — a division,
+so no product of two words is formed (`carveFits_eq`). -/
+@[inline] def carveFits (ty : KernelObjectType) (size count : Nat) (ut : UntypedObject)
+    (idx : UInt64) : Bool :=
+  decide (size < 2 ^ 64) && decide (count < 2 ^ 64) &&
+  (let s := UInt64.ofNat size
+   let c := UInt64.ofNat count
+   let r := ut.regionSizeWord
+   let pad := carvePadWord ut.regionBase.word idx (carveAlignmentWord ty s)
+   s != 0 && c != 0 && idx ≤ r && pad ≤ r - idx && c ≤ (r - idx - pad) / s)
+
+@[simp] theorem carveFits_eq (ty : KernelObjectType) (size count : Nat) (ut : UntypedObject)
+    (idx : UInt64) :
+    carveFits ty size count ut idx =
+      ut.canAllocate (alignedCarveIndex ty size ut idx.toNat) (count * size) := by
+  unfold carveFits UntypedObject.canAllocate alignedCarveIndex
+  have hR := ut.regionSize_lt
+  have hI := idx.toNat_lt
+  by_cases hS : size < 2 ^ 64
+  · by_cases hC : count < 2 ^ 64
+    · simp only [hS, hC, decide_true, Bool.true_and]
+      have hs : (UInt64.ofNat size).toNat = size := UInt64.toNat_ofNat_of_lt' hS
+      have hc : (UInt64.ofNat count).toNat = count := UInt64.toNat_ofNat_of_lt' hC
+      have hP := carvePadWord_toNat ut.regionBase.word idx (carveAlignmentWord ty (UInt64.ofNat size))
+      rw [carveAlignmentWord_toNat ty hS] at hP
+      have hLe := le_alignUpNat (ut.regionBase.word.toNat + idx.toNat) (carveAlignment ty size)
+      generalize carvePadWord ut.regionBase.word idx (carveAlignmentWord ty (UInt64.ofNat size)) = pad at hP ⊢
+      have hbase : ut.regionBase.toNat = ut.regionBase.word.toNat := rfl
+      rw [hbase]
+      generalize alignUpNat (ut.regionBase.word.toNat + idx.toNat) (carveAlignment ty size) = U at hP hLe ⊢
+      have hRw : ut.regionSize = ut.regionSizeWord.toNat := rfl
+      rw [hRw] at hR ⊢
+      generalize ut.regionSizeWord = r at hR ⊢
+      generalize UInt64.ofNat size = s at hs ⊢
+      generalize UInt64.ofNat count = c at hc ⊢
+      subst hs hc
+      -- both sides as statements about the words' values
+      rw [Bool.eq_iff_iff]
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, gt_iff_lt]
+      constructor
+      · rintro ⟨⟨⟨⟨hs0, hc0⟩, hir⟩, hpr⟩, hcd⟩
+        have hs0' : s.toNat ≠ 0 := fun h => hs0 (UInt64.toNat_inj.mp (by simpa using h))
+        have hc0' : c.toNat ≠ 0 := fun h => hc0 (UInt64.toNat_inj.mp (by simpa using h))
+        have hir' := UInt64.le_iff_toNat_le.mp hir
+        have hpr' := UInt64.le_iff_toNat_le.mp hpr
+        rw [UInt64.toNat_sub_of_le _ _ hir] at hpr'
+        have hcd' := UInt64.le_iff_toNat_le.mp hcd
+        rw [UInt64.toNat_div, UInt64.toNat_sub_of_le _ _ hpr, UInt64.toNat_sub_of_le _ _ hir] at hcd'
+        have hmul := (Nat.le_div_iff_mul_le (Nat.pos_of_ne_zero hs0')).mp hcd'
+        refine ⟨Nat.mul_pos (Nat.pos_of_ne_zero hc0') (Nat.pos_of_ne_zero hs0'), ?_⟩
+        omega
+      · rintro ⟨hpos, hfit⟩
+        have hs0' : 0 < s.toNat := Nat.pos_of_mul_pos_left hpos
+        have hc0' : 0 < c.toNat := Nat.pos_of_mul_pos_right hpos
+        have hcs : c.toNat ≤ c.toNat * s.toNat := Nat.le_mul_of_pos_right _ hs0'
+        have hir : idx ≤ r := UInt64.le_iff_toNat_le.mpr (by omega)
+        have hpr : pad ≤ r - idx := UInt64.le_iff_toNat_le.mpr (by
+          rw [UInt64.toNat_sub_of_le _ _ hir]; omega)
+        refine ⟨⟨⟨⟨fun h => by subst h; simp at hs0', fun h => by subst h; simp at hc0'⟩, hir⟩, hpr⟩, ?_⟩
+        apply UInt64.le_iff_toNat_le.mpr
+        rw [UInt64.toNat_div, UInt64.toNat_sub_of_le _ _ hpr, UInt64.toNat_sub_of_le _ _ hir]
+        exact (Nat.le_div_iff_mul_le hs0').mpr (by omega)
+    · simp only [hC, decide_false, Bool.and_false, Bool.false_and]
+      symm
+      rw [Bool.eq_false_iff]
+      intro h
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      have hsz : 0 < size := Nat.pos_of_mul_pos_left h.1
+      have : count ≤ count * size := Nat.le_mul_of_pos_right _ hsz
+      omega
+  · simp only [hS, decide_false, Bool.false_and]
+    symm
+    rw [Bool.eq_false_iff]
+    intro h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    have hc : 0 < count := Nat.pos_of_mul_pos_right h.1
+    have : size ≤ count * size := Nat.le_mul_of_pos_left _ hc
+    omega
+
+/-- `alignedCarveIndexWord` at a size word. -/
+@[inline] def alignedCarveIndexAt (ty : KernelObjectType) (size : UInt64) (ut : UntypedObject)
+    (idx : UInt64) : UInt64 :=
+  idx + carvePadWord ut.regionBase.word idx (carveAlignmentWord ty size)
+
+/-- `alignedCarveIndex` as a word: the free index word plus the padding to the
+carve's boundary.  It is the index itself wherever the carve fits
+(`alignedCarveIndexWord_toNat`), which is the only place a carve is made. -/
+@[inline] def alignedCarveIndexWord (ty : KernelObjectType) (size : Nat) (ut : UntypedObject)
+    (idx : UInt64) : UInt64 :=
+  alignedCarveIndexAt ty (UInt64.ofNat size) ut idx
+
+/-- A carve that fits has a size below the word's width. -/
+theorem carveFits_size_lt {ty : KernelObjectType} {size count : Nat}
+    {ut : UntypedObject} {idx : UInt64} (h : carveFits ty size count ut idx = true) :
+    size < 2 ^ 64 := by
+  unfold carveFits at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  exact h.1.1
+
+theorem alignedCarveIndexWord_toNat {ty : KernelObjectType} {size count : Nat}
+    {ut : UntypedObject} {idx : UInt64} (h : carveFits ty size count ut idx = true) :
+    (alignedCarveIndexWord ty size ut idx).toNat = alignedCarveIndex ty size ut idx.toNat := by
+  unfold carveFits at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨hS, -⟩, ⟨⟨⟨⟨-, -⟩, hir⟩, hpr⟩, -⟩⟩ := h
+  unfold alignedCarveIndexWord alignedCarveIndexAt alignedCarveIndex
+  have hP := carvePadWord_toNat ut.regionBase.word idx (carveAlignmentWord ty (UInt64.ofNat size))
+  rw [carveAlignmentWord_toNat ty hS] at hP
+  have hLe := le_alignUpNat (ut.regionBase.word.toNat + idx.toNat) (carveAlignment ty size)
+  have hir' := UInt64.le_iff_toNat_le.mp hir
+  have hpr' := UInt64.le_iff_toNat_le.mp hpr
+  rw [UInt64.toNat_sub_of_le _ _ hir] at hpr'
+  have hR := ut.regionSizeWord.toNat_lt
+  have hb : ut.regionBase.toNat = ut.regionBase.word.toNat := rfl
+  rw [UInt64.toNat_add, Nat.mod_eq_of_lt (by omega), hb]
+  omega
 
 /-- The largest extent any object kind has: a page. -/
 def maxObjectAllocSize : Nat := SeLe4n.pageBytes
@@ -334,13 +544,12 @@ def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.ObjId)
   !decide (size < objectTypeAllocSize ty) &&
   lifecycleRetypeAuthority authCap untypedId &&
   retypeResetAdmitted st { cnode := authCnode, slot := authSlot } ut &&
-  ut.canAllocate (alignedCarveIndex ty size ut
-    (retypeFreeIndex st { cnode := authCnode, slot := authSlot } authCap)) size
+  carveFits ty size 1 ut (retypeFreeIndexWord st { cnode := authCnode, slot := authSlot } authCap)
 
 /-- WS-ZA ZA5.4: **the carve's writes**: the child recorded in the
 untyped at free index `idx`, the new object stored at its id, and the authority
 capability's free index advanced past it in its slot. -/
-@[inline] def untypedStageWrites (authority : CSpaceAddr) (idx : Nat)
+@[inline] noncomputable def untypedStageWrites (authority : CSpaceAddr) (idx : Nat)
     (untypedId childId : SeLe4n.ObjId)
     (newObj : KernelObject) (size : Nat) (ut : UntypedObject) (st : SystemState) :
     SystemState :=
@@ -398,6 +607,7 @@ theorem untypedStageAdmitted_parts {st : SystemState} {authority : CSpaceAddr}
   simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
     Bool.and_eq_false_iff, Bool.not_eq_false'] at hA
   obtain ⟨⟨⟨⟨⟨hDev, hAddr⟩, hSize⟩, hAuth⟩, hReset⟩, hCan⟩ := hA
+  rw [carveFits_eq, retypeFreeIndexWord_toNat, Nat.one_mul] at hCan
   refine ⟨?_, hAddr, hSize, hAuth, hReset, hCan⟩
   cases hD : ut.isDevice
   · exact Or.inl rfl
@@ -642,7 +852,7 @@ zeroed before any capability to it exists, so the memory a thread is handed
 reveals nothing that was there before — firmware scratch, boot data, a previous
 owner.  A **device** frame is not touched: its page is MMIO, where a store is a
 command to a device rather than a scrub. -/
-def carveZeroFrame (st : SystemState) (frame : FrameObject) : SystemState :=
+noncomputable def carveZeroFrame (st : SystemState) (frame : FrameObject) : SystemState :=
   if frame.isDevice then st
   else { st with
           machine := SeLe4n.zeroMemoryRange st.machine frame.base SeLe4n.pageBytes
@@ -714,7 +924,7 @@ def kernelObjectRights : AccessRightSet := AccessRightSet.ofList [.read, .write,
 
 /-- The capability a carve hands back for a kernel object it made: the object,
 with `kernelObjectRights`. -/
-def kernelObjectCapability (childId : SeLe4n.ObjId) : Capability :=
+noncomputable def kernelObjectCapability (childId : SeLe4n.ObjId) : Capability :=
   { target := .object childId, rights := kernelObjectRights }
 
 /-- seL4's AArch64 CNode slot size, `seL4_SlotBits`: a CNode of `r` radix bits is
@@ -994,7 +1204,7 @@ def CarveRequest.target (childId : SeLe4n.ObjId) : CarveRequest → CapTarget
 /-- The capability a request hands back for the carved object: the memory
 kinds' own (`frameCapability`, `untypedCapability`, `vspaceRootCapability`,
 `pageTableCapability`) and, for a kernel object, `kernelObjectRights` to it. -/
-def CarveRequest.capability (childId : SeLe4n.ObjId) : CarveRequest → Capability
+noncomputable def CarveRequest.capability (childId : SeLe4n.ObjId) : CarveRequest → Capability
   | .frame => frameCapability childId
   | .untyped _ => untypedCapability childId
   | .vspaceRoot => vspaceRootCapability childId
@@ -1035,7 +1245,7 @@ VSpace root's page is zeroed too
 (slice 4b): a zeroed table page is a table of invalid descriptors, so a PE told
 to walk it translates nothing — and a device untyped cannot back a root at all
 (`KernelObjectType.deviceBackable`), so the page is always RAM. -/
-def CarveRequest.scrub (st : SystemState) (ut : UntypedObject) (idx : Nat) :
+noncomputable def CarveRequest.scrub (st : SystemState) (ut : UntypedObject) (idx : Nat) :
     CarveRequest → SystemState
   | .frame => carveZeroFrame st (untypedNextFrame ut idx)
   | .untyped _ => st
@@ -1066,7 +1276,7 @@ def CarveRequest.scrub (st : SystemState) (ut : UntypedObject) (idx : Nat) :
 `idx` the carve starts from (`retypeFreeIndex`, part 41) rounded up to the request's boundary
 (`alignedCarveIndex` at the request's kind and size).  The object is built at
 it, the scrub zeroes from it, and the untyped stage records the child at it. -/
-def CarveRequest.carveIndex (req : CarveRequest) (ut : UntypedObject) (idx : Nat) : Nat :=
+noncomputable def CarveRequest.carveIndex (req : CarveRequest) (ut : UntypedObject) (idx : Nat) : Nat :=
   alignedCarveIndex req.objectType req.size ut idx
 
 -- ============================================================================
@@ -1252,7 +1462,7 @@ conjunction; which refusal a refused carve answers is
 
 /-- WS-ZA ZA5.4: **`untypedRetypeObject`'s writes**: the carve, the scrub, the
 capability written into the destination slot, and its derivation edge. -/
-def untypedRetypePerformAt (src dst : CSpaceAddr) (childId : SeLe4n.ObjId)
+noncomputable def untypedRetypePerformAt (src dst : CSpaceAddr) (childId : SeLe4n.ObjId)
     (req : CarveRequest) (st : SystemState) : SystemState :=
   match SystemState.lookupSlotCap st src with
   | some utCap =>
@@ -1308,21 +1518,6 @@ shares and the information-flow projection omits. -/
     untypedMemoryLeftAt ut (retypeFreeIndexWord st src utCap) = untypedMemoryLeft st src utCap ut :=
   rfl
 
-/-- **The bytes left are the region past the free index**, read in words: the
-region size less the free index, and none when the index lies past it. -/
-theorem untypedMemoryLeft_toNat (st : SystemState) (src : CSpaceAddr)
-    (utCap : Capability) (ut : UntypedObject) :
-    (untypedMemoryLeft st src utCap ut).toNat = ut.regionSize - retypeFreeIndex st src utCap := by
-  unfold untypedMemoryLeft untypedMemoryLeftAt
-  rw [← retypeFreeIndexWord_toNat]
-  split
-  · rename_i h
-    rw [UInt64.toNat_sub_of_le _ _ h]; rfl
-  · rename_i h
-    have h' : ut.regionSize < (retypeFreeIndexWord st src utCap).toNat := by
-      have := UInt64.lt_iff_toNat_lt.mp (UInt64.not_le.mp h); exact this
-    show 0 = _; omega
-
 /-- **The refusal `untypedRetypeObject` answers**, read from the checks'
 results in the specification's order, without building the request or
 running the carve: the issuing slot's, the destination's, the untyped stage's,
@@ -1357,7 +1552,7 @@ one). -/
           else
             -- The free index read once, for the check and for the bytes left.
             let idx := retypeFreeIndexWord st src utCap
-            if !ut.canAllocate (alignedCarveIndex ty size ut idx.toNat) size then
+            if !carveFits ty size 1 ut idx then
               .untypedRegionExhausted (untypedMemoryLeftAt ut idx)
             else if !heapOk then .untypedRegionExhausted (untypedMemoryLeftAt ut idx)
             else .illegalState
@@ -1406,7 +1601,7 @@ holder of a capability to it.
 
 *Tombstone:* `untypedRetypeFrame` (`v0.36.5`–`v0.36.7`) was this operation at
 `req = .frame`; it is deleted rather than kept beside the general carve. -/
-def untypedRetypeObject (src : CSpaceAddr) (childId : SeLe4n.ObjId)
+noncomputable def untypedRetypeObject (src : CSpaceAddr) (childId : SeLe4n.ObjId)
     (dst : CSpaceAddr) (req : CarveRequest) : Kernel Unit :=
   fun st =>
     if untypedRetypeAdmittedAt st src dst childId req then

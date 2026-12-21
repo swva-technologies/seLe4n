@@ -200,7 +200,7 @@ bytes, which every security label shares.
           else
           -- The free index read once, for the check and for the bytes left.
           let idx := retypeFreeIndexWord st src utCap
-          if !ut.canAllocate (alignedCarveIndex ty size ut idx.toNat) (count * size) then
+          if !carveFits ty size count ut idx then
             some (.untypedRegionExhausted (untypedMemoryLeftAt ut idx))
           else if ut.isDevice && !ty.deviceBackable then some .untypedDeviceRestriction
           else if size < objectTypeAllocSize ty then some .untypedAllocSizeTooSmall
@@ -300,7 +300,7 @@ slot `retypeChildSlot`.  Each carve reads its own admission
 successful `untypedRetypeObject`; a carve not admitted ends the window where it
 stands, which an admitted window never reaches under the store's table
 invariants (`untypedRetypeWindow_admitsEveryCarve`). -/
-def untypedRetypeWindowWrites (src dst : CSpaceAddr) (ids : Nat → SeLe4n.ObjId)
+noncomputable def untypedRetypeWindowWrites (src dst : CSpaceAddr) (ids : Nat → SeLe4n.ObjId)
     (req : CarveRequest) : Nat → Nat → SystemState → SystemState
   | _, 0, st => st
   | i, k + 1, st =>
@@ -315,7 +315,7 @@ def untypedRetypeWindowWrites (src dst : CSpaceAddr) (ids : Nat → SeLe4n.ObjId
 `i`-th free id of its untyped's range (`windowObjId`, read at the state the
 call is handed), and then those `count` ids drawn from the range's pool
 (`drawObjIds`). -/
-def untypedRetypeWindowResult (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat)
+noncomputable def untypedRetypeWindowResult (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat)
     (st : SystemState) : SystemState :=
   { untypedRetypeWindowWrites src dst (windowObjId st.idPools (windowUntypedId st src)) req 0
       count st with
@@ -327,7 +327,7 @@ first (`untypedRetypeWindowRefusal`), read from the state it is handed, so
 a refused window writes nothing; then the carves, object `i` at the kernel's
 `i`-th free id of the untyped's range into slot `dst + i`, and the draw of
 those ids (`untypedRetypeWindowResult`, WS-SX SX53.1, D87). -/
-def untypedRetypeWindow (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
+noncomputable def untypedRetypeWindow (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
     Kernel Unit :=
   fun st =>
     match untypedRetypeWindowRefusal st src dst req count with
@@ -557,15 +557,19 @@ theorem untypedRetypeWindowCode_eq_ofWords (src dst : CSpaceAddr) (untypedId : S
     rw [hP]
     have hA := untypedRetypeAdmittedCode_eq_ofWords st src (retypeChildSlot dst i)
       (windowObjId pools untypedId i) k n dom core
-    have hPf := untypedRetypePerformCode_eq_words src.cnode src.slot dst.cnode
-      (SeLe4n.Slot.ofNat (dst.slot.toNat + i)) (windowObjId pools untypedId i) k n dom core st
-    simp only [retypeChildSlot] at hA hPf ⊢
+    simp only [retypeChildSlot] at hA ⊢
     have hW := untypedRetypePerformAt_eq_words src (retypeChildSlot dst i)
       (windowObjId pools untypedId i) (CarveRequest.ofWords k n dom core) st
     simp only [retypeChildSlot] at hW
-    rw [hA, hPf, ← hW]
+    rw [hA]
     split
-    · exact untypedRetypeWindowCode_eq_ofWords src dst untypedId k n dom core pools count
+    · rename_i hAdm
+      -- The carve is admitted, so its compiled writes are its writes.
+      have hPf := untypedRetypePerformCode_eq_words src.cnode src.slot dst.cnode
+        (SeLe4n.Slot.ofNat (dst.slot.toNat + i)) (windowObjId pools untypedId i) k n dom core st
+        (hA.trans hAdm)
+      rw [hPf, ← hW]
+      exact untypedRetypeWindowCode_eq_ofWords src dst untypedId k n dom core pools count
         (i + 1) c _ (by rw [untypedRetypePerformAt_idPools]; exact hP)
     · rfl
 
@@ -601,5 +605,25 @@ theorem untypedRetypeWindowRefusalCode_eq_req (st : SystemState) (src dst : CSpa
       untypedRetypeWindowRefusal st src dst req count := by
   rw [untypedRetypeWindowRefusalCode_eq st src dst _ _ count (req.domainWord dom0)
     (req.coreWord core0), CarveRequest.ofWords_words]
+
+/-- **A window as compiled**: the compiled refusal, then the compiled carves
+and their ids' draw (`untypedRetypeWindowRefusalCode`,
+`untypedRetypeWindowResultCode`) at the request's own words. -/
+def untypedRetypeWindowCompiled (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
+    Kernel Unit :=
+  fun st =>
+    match untypedRetypeWindowRefusalCode st src dst req.kindWord req.sizeWord count with
+    | some e => .error e
+    | none => .ok ((), untypedRetypeWindowResultCode src.cnode src.slot dst.cnode dst.slot
+        req.kindWord req.sizeWord (req.domainWord default) (req.coreWord default) count st)
+
+/-- **The window runs as compiled**: `untypedRetypeWindow` (whose Nat
+arithmetic is proof-only) is its compiled form. -/
+@[csimp] theorem untypedRetypeWindow_eq_compiled :
+    @untypedRetypeWindow = @untypedRetypeWindowCompiled := by
+  funext src dst req count st
+  unfold untypedRetypeWindow untypedRetypeWindowCompiled
+  rw [untypedRetypeWindowRefusalCode_eq_req st src dst default default req count,
+    untypedRetypeWindowResultCode_eq src dst default default req count st]
 
 end SeLe4n.Kernel

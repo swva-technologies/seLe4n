@@ -1599,41 +1599,11 @@ def ak8a_04_parent_child_containment_allowed : IO Unit := do
                  decide (child.regionBase.val < parent.regionBase.val + parent.regionSize)
   expect "parent and child regions overlap (containment)" overlap
 
-/-- AK8-A-05: `UntypedObject.allocate_children_extends` runtime check — after
-`allocate`, every element of the pre-state `children` list is still present
-in the post-state list (retype only adds new children, never removes). -/
-def ak8a_05_allocate_children_extends : IO Unit := do
-  let existingChild : UntypedChild := { objId := ⟨10⟩, offset := 0, size := 0x100 }
-  let utPre : UntypedObject := {
-    regionBase := SeLe4n.PAddr.ofNat 0x1000
-    regionSizeWord := 0x2000
-    children := [existingChild]
-    isDevice := false
-  }
-  -- Allocate a second child
-  match utPre.allocate 0x100 ⟨20⟩ 0x100 with
-  | some (utPost, _) =>
-    let extended := utPost.children.any (fun c => c.objId == existingChild.objId)
-    expect "pre-state child preserved across allocate" extended
-    expect "post-state has 2 children" (utPost.children.length == 2)
-  | none =>
-    throw <| IO.userError "allocate unexpectedly returned none"
-
-/-- AK8-A-06: `allocate_preserves_region` runtime check — allocate does not
-change the parent's `regionBase` or `regionSize`. -/
-def ak8a_06_allocate_preserves_region : IO Unit := do
-  let utPre : UntypedObject := {
-    regionBase := SeLe4n.PAddr.ofNat 0x1000
-    regionSizeWord := 0x2000
-    children := []
-    isDevice := false
-  }
-  match utPre.allocate 0 ⟨10⟩ 0x100 with
-  | some (utPost, _) =>
-    expect "regionBase preserved" (utPost.regionBase == utPre.regionBase)
-    expect "regionSize preserved" (utPost.regionSize == utPre.regionSize)
-  | none =>
-    throw <| IO.userError "allocate unexpectedly returned none"
+-- AK8-A-05/06: `UntypedObject.allocate` is the proof-only Nat model of a
+-- carve's bookkeeping (the compiled carve reads words, `carveFits_eq`), so its
+-- two facts are cited as the theorems they are rather than sampled at runtime.
+#check @UntypedObject.allocate_children_extends
+#check @UntypedObject.allocate_preserves_region
 
 /-- AK8-A-07: `PlatformConfig.untypedRegionsDisjoint_empty` runtime witness —
 empty configs satisfy the disjointness predicate vacuously. -/
@@ -2384,8 +2354,6 @@ def main : IO Unit := do
   ak8a_02_disjoint_untypeds_satisfy_predicate
   ak8a_03_overlapping_untypeds_violate_predicate
   ak8a_04_parent_child_containment_allowed
-  ak8a_05_allocate_children_extends
-  ak8a_06_allocate_preserves_region
   ak8a_07_empty_config_disjoint
   -- AN2-F.3: UntypedObjectValid subtype
   an2f3_01_empty_wellFormed

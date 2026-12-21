@@ -1540,7 +1540,7 @@ operation that makes it has already read the capability it rewrites. -/
 
 /-- `setCapFreeIndex` as compiled: the word is written into the slot's own
 capability (`CNode.setFreeIndexCells`), so nothing is built. -/
-@[inline] def setCapFreeIndexImpl (st : SystemState) (addr : CSpaceAddr) (idx : Nat) :
+@[inline] noncomputable def setCapFreeIndexImpl (st : SystemState) (addr : CSpaceAddr) (idx : Nat) :
     SystemState :=
   st.storeCNodeWith addr.cnode (·.setFreeIndexCells addr.slot idx)
 

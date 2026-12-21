@@ -41,7 +41,7 @@ open SeLe4n.Model
 /-- **The window's carves** `i, i + 1, …` (`k` of them), each made without
 asking its admission: what `untypedRetypeWindowWrites` writes once the window
 is admitted (`untypedRetypeWindow_admitsEveryCarve`). -/
-def untypedRetypeWindowCarves (src dst : CSpaceAddr) (ids : Nat → SeLe4n.ObjId)
+noncomputable def untypedRetypeWindowCarves (src dst : CSpaceAddr) (ids : Nat → SeLe4n.ObjId)
     (req : CarveRequest) : Nat → Nat → SystemState → SystemState
   | _, 0, st => st
   | i, k + 1, st =>
@@ -671,6 +671,7 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
         (storeInsertGrowHeapBytes_le_window F.grow.objSize hj F.grow.objCap (C.idBound j hj)))
         C.heap
     · unfold untypedStageAdmitted
+      rw [carveFits_eq, retypeFreeIndexWord_toNat, Nat.one_mul]
       have hRA : retypeResetAdmitted s { cnode := src.cnode, slot := src.slot } ut = true := F.reset
       have hFI : retypeFreeIndex s { cnode := src.cnode, slot := src.slot } cap =
           retypeFreeIndex s src cap := rfl

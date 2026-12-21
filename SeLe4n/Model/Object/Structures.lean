@@ -1892,7 +1892,7 @@ def setFreeIndex (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) : CNode :=
 /-- WS-ZA ZA5.4 part 13: **`setFreeIndex` as compiled** — the slot's entry
 rewritten where it stands (`Array.modify`), so a capability the CNode alone
 holds takes the word in its own cell and nothing is built. -/
-def setFreeIndexCells (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) : CNode :=
+noncomputable def setFreeIndexCells (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) : CNode :=
   { node with
     cells := node.cells.modify slot.toNat (cellWithFreeIndex idx)
     cells_size := by rw [Array.size_modify]; exact node.cells_size
@@ -1919,6 +1919,14 @@ def setFreeIndexCellsWord (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) : CNo
     occ_agree := by
       obtain ⟨L, hL⟩ := node.occ_agree
       exact ⟨L, hL.congr (occupied_modify _ _ _ (fun o => by cases o <;> rfl))⟩ }
+
+/-- An index is written as its word. -/
+theorem setFreeIndexCells_eq_word (node : CNode) (slot : SeLe4n.Slot) (idx : Nat) :
+    node.setFreeIndexCells slot idx = node.setFreeIndexCellsWord slot (UInt64.ofNat idx) := by
+  have h : cellWithFreeIndex idx = cellWithFreeIndexWord (UInt64.ofNat idx) := by
+    funext o; cases o <;> rfl
+  unfold setFreeIndexCells setFreeIndexCellsWord
+  simp only [h]
 
 theorem setFreeIndexCellsWord_eq (node : CNode) (slot : SeLe4n.Slot) (w : UInt64) :
     node.setFreeIndexCellsWord slot w = node.setFreeIndexCells slot w.toNat := by

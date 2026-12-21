@@ -664,9 +664,6 @@ namespace Capability
 /-- **The capability's free index**, the `Nat` view of its word. -/
 @[inline] def freeIndex (cap : Capability) : Nat := cap.freeIndexWord.toNat
 
-theorem freeIndex_lt (cap : Capability) : cap.freeIndex < 2 ^ 64 :=
-  cap.freeIndexWord.toNat_lt_size
-
 @[simp] theorem freeIndexWord_toNat (cap : Capability) :
     cap.freeIndexWord.toNat = cap.freeIndex := rfl
 
@@ -5074,7 +5071,7 @@ the view of the record it updates. -/
 
 /-- Check whether an allocation of `size` bytes at free index `idx` fits within
 the region. -/
-def canAllocate (ut : UntypedObject) (idx size : Nat) : Bool :=
+noncomputable def canAllocate (ut : UntypedObject) (idx size : Nat) : Bool :=
   size > 0 && idx + size ≤ ut.regionSize
 
 /-- Allocate `size` bytes from the region at free index `idx` (the invoking
@@ -5086,7 +5083,7 @@ def canAllocate (ut : UntypedObject) (idx size : Nat) : Bool :=
     traverse children must account for this ordering — in particular,
     `List.mem` witnesses are preserved across allocations since prepending
     does not remove existing elements. -/
-def allocate (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat) :
+noncomputable def allocate (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat) :
     Option (UntypedObject × Nat) :=
   if ut.canAllocate idx size then
     some ({ ut with
@@ -5106,7 +5103,7 @@ but it indicates a caller bug — no production syscall path allocates a
 zero-size object. The checked variant surfaces this at the type level,
 matching the F-L14 guard recommendation without breaking existing
 callers. -/
-def allocateChecked (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat)
+noncomputable def allocateChecked (ut : UntypedObject) (idx : Nat) (childId : SeLe4n.ObjId) (size : Nat)
     (_hPos : size > 0) : Option (UntypedObject × Nat) :=
   ut.allocate idx childId size
 
