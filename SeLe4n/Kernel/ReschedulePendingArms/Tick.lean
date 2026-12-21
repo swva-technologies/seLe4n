@@ -338,7 +338,7 @@ theorem timeoutBlockedThreads_stepCovers (e : CoreId) (st : SystemState)
     stepCovers e st (timeoutBlockedThreads st scId ec).1 := by
   rw [timeoutBlockedThreads_eq_fold]
   generalize (schedContextTimeoutThreads st scId) = tids
-  suffices H : ∀ (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind)),
+  suffices H : ∀ (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
       stepCovers e st acc.1 → acc.1.objects.invExt →
       stepCovers e st (tids.foldl (timeoutBlockedThreadStep ec) acc).1 from
     H _ (stepCovers_refl e st) hInv
@@ -386,7 +386,7 @@ theorem stepCovers_of_objects_eq {e : CoreId} {pre post : SystemState}
 
 /-- Writing a core's timeout-error diagnostic covers. -/
 theorem setLastTimeoutErrorsOnCore_stepCovers (e : CoreId) (st : SystemState) (c : CoreId)
-    (v : List (SeLe4n.ThreadId × KernelError)) :
+    (v : List TimeoutError) :
     stepCovers e st { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c v } :=
   stepCovers_of_objects_eq rfl (fun _ _ => by simp) (fun _ _ h => by simpa using h)
 

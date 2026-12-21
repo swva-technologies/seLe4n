@@ -160,12 +160,52 @@ theorem isIdleObjId_idleThreadId_toObjId (c : CoreId) :
     SeLe4n.ThreadId.ofNat_val]
   exact isIdleThreadId_idleThreadId c
 
+/-- `isIdleThreadId` over the id's word (two comparisons against literals; no
+number is built). -/
+def isIdleThreadIdImpl (tid : SeLe4n.ThreadId) : Bool := 0x7002 ≤ tid.word && tid.word < 0x7006
+
+@[csimp] theorem isIdleThreadId_eq_impl : @isIdleThreadId = @isIdleThreadIdImpl := by
+  funext tid
+  simp only [isIdleThreadId, isIdleThreadIdImpl, idleThreadIdBase,
+    SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.val,
+    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
+  rfl
+
+/-- `isIdleObjId` over the id's word. -/
+def isIdleObjIdImpl (oid : SeLe4n.ObjId) : Bool := 0x7002 ≤ oid.word && oid.word < 0x7006
+
+@[csimp] theorem isIdleObjId_eq_impl : @isIdleObjId = @isIdleObjIdImpl := by
+  funext oid
+  simp only [isIdleObjId, isIdleThreadId, isIdleObjIdImpl, idleThreadIdBase,
+    SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.val,
+    SeLe4n.ThreadId.ofNat, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, UInt64.ofNat_toNat,
+    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
+  rfl
+
 /-- WS-ZA ZA6.32: **an object the kernel keeps for itself** — a per-core idle
     TCB, or an interrupt node (seL4's `irq_node` slots, which no capability in
     user space names: a line's binding is reached only through its handler
     capability, `seL4_IRQHandler_SetNotification`). -/
 @[inline] def isReservedKernelObjId (oid : SeLe4n.ObjId) : Bool :=
   isIdleObjId oid || SeLe4n.Model.isIrqNodeObjId SeLe4n.InterruptLineSet.capacity oid
+
+/-- `isReservedKernelObjId` over the id's word: the idle range
+`[0x7002, 0x7006)` and the interrupt-node range `[0x7006, 0x7006 + 320)` are
+one contiguous run, tested by two word comparisons (no number is built). -/
+def isReservedKernelObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
+  0x7002 ≤ oid.word && oid.word < 0x7146
+
+@[csimp] theorem isReservedKernelObjId_eq_impl :
+    @isReservedKernelObjId = @isReservedKernelObjIdImpl := by
+  funext oid
+  have h := oid.word.toNat_lt
+  simp only [isReservedKernelObjId, isReservedKernelObjIdImpl, isIdleObjId, isIdleThreadId,
+    SeLe4n.Model.isIrqNodeObjId, SeLe4n.Model.irqNodeIdBase, idleThreadIdBase,
+    SeLe4n.InterruptLineSet.capacity, SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.toNat,
+    SeLe4n.ObjId.toNat, SeLe4n.ThreadId.ofNat, SeLe4n.ThreadId.val, SeLe4n.ObjId.val,
+    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
+  by_cases h1 : 0x7002 ≤ oid.word.toNat <;> by_cases h2 : oid.word.toNat < 0x7006 <;>
+    by_cases h3 : oid.word.toNat < 0x7146 <;> simp_all <;> omega
 
 /-- PR #889 review round 2: does `cap` name a **kernel-reserved object** —
     a per-core idle TCB or (WS-ZA ZA6.32) an interrupt node

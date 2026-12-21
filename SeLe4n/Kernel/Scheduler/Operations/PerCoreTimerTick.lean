@@ -764,9 +764,9 @@ theorem timeoutBlockedThreads_preserves_objects_invExt (st : SystemState)
     (timeoutBlockedThreads st scId execCore).1.objects.invExt := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   generalize (schedContextTimeoutThreads st scId) = tids
-  have hAccInv : ((st, ([] : List (SeLe4n.ThreadId × KernelError)),
+  have hAccInv : ((st, ([] : List TimeoutError),
       ([] : List (CoreId × SgiKind)))).1.objects.invExt := hInv
-  generalize ((st, ([] : List (SeLe4n.ThreadId × KernelError)),
+  generalize ((st, ([] : List TimeoutError),
       ([] : List (CoreId × SgiKind)))) = acc at hAccInv ⊢
   induction tids generalizing acc with
   | nil => exact hAccInv

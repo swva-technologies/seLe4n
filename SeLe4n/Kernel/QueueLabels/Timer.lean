@@ -76,7 +76,7 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.timeoutBlockedThreads st scId ec).1 := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   suffices H : ∀ (l : List SeLe4n.ThreadId)
-      (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × Concurrency.SgiKind)),
+      (acc : SystemState × List TimeoutError × List (CoreId × Concurrency.SgiKind)),
       QueueLabelsFrame st acc.1 →
       QueueLabelsFrame st (l.foldl (fun acc tid =>
         let (st', errs, sgis) := acc
@@ -86,7 +86,7 @@ theorem timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId) 
           | some ⟨epId, isReceiveQ⟩ =>
             match _root_.SeLe4n.Kernel.timeoutThread epId isReceiveQ tid ec st' with
             | .ok r => (r.1, errs, sgis ++ r.2.toList)
-            | .error e => (st', errs ++ [(tid, e)], sgis)
+            | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
           | none => (st', errs, sgis)
         | none => (st', errs, sgis)) acc).1 from
     H _ _ (refl hInv)

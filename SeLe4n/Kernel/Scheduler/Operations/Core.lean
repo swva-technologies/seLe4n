@@ -578,9 +578,9 @@ home core's `.reschedule` SGI is accumulated for the caller to emit after its
 state commit.  A refused timeout is collected rather than swallowed (AG1-B);
 under `crossSubsystemInvariant` it is unreachable. -/
 def timeoutBlockedThreadStep (execCore : CoreId)
-    (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind))
+    (acc : SystemState × List TimeoutError × List (CoreId × SgiKind))
     (tid : SeLe4n.ThreadId) :
-    SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind) :=
+    SystemState × List TimeoutError × List (CoreId × SgiKind) :=
   let (st', errs, sgis) := acc
   match st'.getTcb? tid with
   | some tcb =>
@@ -588,7 +588,7 @@ def timeoutBlockedThreadStep (execCore : CoreId)
     | some ⟨epId, isReceiveQ⟩ =>
       match timeoutThread epId isReceiveQ tid execCore st' with
       | .ok r => (r.1, errs, sgis ++ r.2.toList)
-      | .error e => (st', errs ++ [(tid, e)], sgis)
+      | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
     | none => (st', errs, sgis)  -- not blocked on IPC
   | none => (st', errs, sgis)
 
@@ -623,7 +623,7 @@ The definition matches on the context directly, so the pass builds no list;
 reason about. -/
 def timeoutBlockedThreads (st : SystemState) (scId : SeLe4n.SchedContextId)
     (execCore : CoreId)
-    : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind) :=
+    : SystemState × List TimeoutError × List (CoreId × SgiKind) :=
   match st.getSchedContext? scId with
   | some sc =>
     match sc.boundThread with

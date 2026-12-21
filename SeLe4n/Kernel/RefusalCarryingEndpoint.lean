@@ -6952,10 +6952,32 @@ theorem replyRecvReturnedHolder_eq (ret? : Option (SeLe4n.SchedContextId × SeLe
 
 /-- **The reply-receive's receive leg refusal**, read on the state the leg is
 handed, before seL4's `maybeReturnSchedContext` (`receiveLegRefusal?_returned`).
-Out of line: it reads, and writes nothing. -/
+Out of line: it reads, and writes nothing.  It reads the reply by its word
+(`receiveLegRefusalCode?`), which builds no `some`; the reserved id `0`, which
+a word of `0` would read as no reply, is read as the reserved reply it is
+(`replyRecvReceiveLegRefusal?_eq`). -/
 @[noinline] def replyRecvReceiveLegRefusal? (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (st : SystemState) : Option KernelError :=
-  receiveLegRefusal? epId tid (some rid) st (receiveReturnFires true st tid)
+  if rid.word = 0 then
+    receiveLegRefusal? epId tid (some ⟨0⟩) st (receiveReturnFires true st tid)
+  else receiveLegRefusalCode? epId tid rid.word st (receiveReturnFires true st tid)
+
+/-- The leg's refusal is the specification's at the reply given. -/
+theorem replyRecvReceiveLegRefusal?_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+    (rid : SeLe4n.ReplyId) (st : SystemState) :
+    replyRecvReceiveLegRefusal? epId tid rid st =
+      receiveLegRefusal? epId tid (some rid) st (receiveReturnFires true st tid) := by
+  unfold replyRecvReceiveLegRefusal?
+  by_cases h0 : rid.word = 0
+  · rw [if_pos h0]
+    obtain ⟨w⟩ := rid
+    simp only at h0
+    subst h0
+    rfl
+  · rw [if_neg h0, receiveLegRefusalCode?_eq]
+    have hS : SeLe4n.ReplyId.ofLinkCode rid.word = some rid :=
+      SeLe4n.ReplyId.ofLinkCode_linkCode (some rid) (by intro e; apply h0; cases e; rfl)
+    rw [hS]
 
 /-- **The reply-receive's receive leg, written**: seL4's return of the
 receiver's context, then the take, at the reply leg's words (whether the pop
@@ -6994,8 +7016,8 @@ theorem replyRecvReceiveLegC_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
           stA with
       | .ok (summary, s) => .ok ((), Architecture.stageDeliveredMessage s tid summary.capInfo)
       | .error es => .error es := by
-  unfold replyRecvReceiveLegC replyRecvReceiveLegRefusal? replyRecvReceiveLegPerform
-    replyRecvAnsweringReceiveLegR
+  unfold replyRecvReceiveLegC replyRecvReceiveLegPerform replyRecvAnsweringReceiveLegR
+  rw [replyRecvReceiveLegRefusal?_eq]
   rw [receiveReturnSchedContextFast_eq, ← receiveLegRefusal?_returned, replyRecvReturnedHolder_eq]
   have hG := receiveLegG_refusal true returnedSc?.isSome ((returnedSc?.map Prod.snd).getD tid)
     recordedServer epId tid (some rid) executingCore (receiveReturnSchedContext true stA tid)

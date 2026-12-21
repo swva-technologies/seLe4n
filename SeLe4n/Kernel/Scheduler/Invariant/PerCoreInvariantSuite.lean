@@ -2755,13 +2755,13 @@ theorem timeoutBlockedThreads_preserves_schedulerInvariantStructuralRegNodup_smp
     schedulerInvariantStructuralRegNodup_smp (timeoutBlockedThreads st scId execCore).1 := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   suffices H : ∀ (L : List SeLe4n.ThreadId)
-      (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind)),
+      (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
       schedulerInvariantStructuralRegNodup_smp acc.1 →
       acc.1.objects.invExt →
       (∀ c'', acc.1.scheduler.currentOnCore c'' = st.scheduler.currentOnCore c'') →
       (∀ t ∈ L, ∀ c'', st.scheduler.currentOnCore c'' ≠ some t) →
       schedulerInvariantStructuralRegNodup_smp
-        (L.foldl (fun (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind)) tid =>
+        (L.foldl (fun (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)) tid =>
           let (st', errs, sgis) := acc
           match st'.getTcb? tid with
           | some tcb =>
@@ -2769,7 +2769,7 @@ theorem timeoutBlockedThreads_preserves_schedulerInvariantStructuralRegNodup_smp
             | some ⟨epId, isReceiveQ⟩ =>
               match timeoutThread epId isReceiveQ tid execCore st' with
               | .ok r => (r.1, errs, sgis ++ r.2.toList)
-              | .error e => (st', errs ++ [(tid, e)], sgis)
+              | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
             | none => (st', errs, sgis)
           | none => (st', errs, sgis)) acc).1 by
     refine H (schedContextTimeoutThreads st scId) (st, [], []) hPre hInv (fun _ => rfl) ?_
@@ -3154,10 +3154,10 @@ theorem timeoutBlockedThreads_preserves_runQueueSafetyOnCore (st : SystemState)
     runQueueSafetyOnCore (timeoutBlockedThreads st scId execCore).1 c := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   suffices H : ∀ (L : List SeLe4n.ThreadId)
-      (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind)),
+      (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
       runQueueSafetyOnCore acc.1 c → acc.1.objects.invExt →
       runQueueSafetyOnCore
-        (L.foldl (fun (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind)) tid =>
+        (L.foldl (fun (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)) tid =>
           let (st', errs, sgis) := acc
           match st'.getTcb? tid with
           | some tcb =>
@@ -3165,7 +3165,7 @@ theorem timeoutBlockedThreads_preserves_runQueueSafetyOnCore (st : SystemState)
             | some ⟨epId, isReceiveQ⟩ =>
               match timeoutThread epId isReceiveQ tid execCore st' with
               | .ok r => (r.1, errs, sgis ++ r.2.toList)
-              | .error e => (st', errs ++ [(tid, e)], sgis)
+              | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
             | none => (st', errs, sgis)
           | none => (st', errs, sgis)) acc).1 c by
     exact H (schedContextTimeoutThreads st scId) (st, [], []) h hInv
@@ -3512,10 +3512,10 @@ theorem timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive (st : System
     allThreadsTimeSlicePositive (timeoutBlockedThreads st scId execCore).1 := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   suffices H : ∀ (L : List SeLe4n.ThreadId)
-      (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind)),
+      (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)),
       allThreadsTimeSlicePositive acc.1 → acc.1.objects.invExt →
       allThreadsTimeSlicePositive
-        (L.foldl (fun (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × SgiKind)) tid =>
+        (L.foldl (fun (acc : SystemState × List TimeoutError × List (CoreId × SgiKind)) tid =>
           let (st', errs, sgis) := acc
           match st'.getTcb? tid with
           | some tcb =>
@@ -3523,7 +3523,7 @@ theorem timeoutBlockedThreads_preserves_allThreadsTimeSlicePositive (st : System
             | some ⟨epId, isReceiveQ⟩ =>
               match timeoutThread epId isReceiveQ tid execCore st' with
               | .ok r => (r.1, errs, sgis ++ r.2.toList)
-              | .error e => (st', errs ++ [(tid, e)], sgis)
+              | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
             | none => (st', errs, sgis)
           | none => (st', errs, sgis)) acc).1 by
     exact H (schedContextTimeoutThreads st scId) (st, [], []) h hInv

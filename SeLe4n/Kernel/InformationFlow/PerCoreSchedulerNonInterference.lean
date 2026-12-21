@@ -126,7 +126,7 @@ theorem markReschedulePendingOnCoreIf_lowEquivalent (st : SystemState) (c : Core
 
 /-- The timeout diagnostic is no view's. -/
 theorem setLastTimeoutErrorsOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (v : List (SeLe4n.ThreadId × KernelError)) :
+    (v : List TimeoutError) :
     lowEquivalent_smp ctx observer
       { st with scheduler := st.scheduler.setLastTimeoutErrorsOnCore c v } st := fun _ => rfl
 

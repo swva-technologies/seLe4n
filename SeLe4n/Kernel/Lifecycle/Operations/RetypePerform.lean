@@ -279,8 +279,9 @@ theorem CarveRequest.sizeWordW_toNat {k n : Nat} (h : CarveRequest.sizeW k n < 2
   | 10 => AccessRightSet.ofList [.write]
   | _ => kernelObjectRights
 
-/-- `CarveRequest.objectImpl` of the words: the object built with its cells. -/
-@[inline] def CarveRequest.objectW (untypedId childId : SeLe4n.ObjId) (ut : UntypedObject)
+/-- `CarveRequest.objectImpl` of the words: the object built with its cells, out of
+line, so the carve's new cells are built here alone. -/
+@[noinline] def CarveRequest.objectW (untypedId childId : SeLe4n.ObjId) (ut : UntypedObject)
     (idx k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
     KernelObject :=
   match k with

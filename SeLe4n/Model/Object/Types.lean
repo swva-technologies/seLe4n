@@ -4879,6 +4879,210 @@ its end. -/
     Option Capability :=
   if h : s.toNat < cells.size then cells[s.toNat] else none
 
+/-- A slot's cell index as a natural number, out of line.  The compiled slot
+array reads and writes index the array by the slot's machine word
+(`slotArrayGet_eq_impl`, `slotArraySet_eq_impl`, `slotArrayModify_eq_impl`) and
+come here only for a slot that word does not place: one past the array's end,
+or one wider than the platform's index word.  The conversion of a 64-bit word to
+a natural number is written once, here. -/
+@[noinline] def slotCellIndex (s : SeLe4n.Slot) : Nat := s.toNat
+
+theorem slotCellIndex_eq (s : SeLe4n.Slot) : slotCellIndex s = s.toNat := rfl
+
+/-- A slot word that converts to the platform's index word and back unchanged
+names the same index. -/
+theorem slot_usize_toNat {s : SeLe4n.Slot} (h : s.word.toUSize.toUInt64 = s.word) :
+    s.word.toUSize.toNat = s.toNat := by
+  have := congrArg UInt64.toNat h
+  simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this
+
+/-- An array write names its index by value: two equal indices write the same
+array. -/
+theorem array_set_idx_congr {α : Type} {a : Array α} {i j : Nat} (e : i = j) (v : α)
+    (hi : i < a.size) (hj : j < a.size) : a.set i v hi = a.set j v hj := by
+  subst e; rfl
+
+/-- An index word below an array's size word is below its size. -/
+theorem usize_lt_array_size {α : Type} {a : Array α} {i : USize} (h : i < a.usize) :
+    i.toNat < a.size := by
+  have := USize.lt_iff_toNat_lt.mp h
+  simp only [Array.usize] at this
+  exact Nat.lt_of_lt_of_le this (Nat.mod_le _ _)
+
+/-- `slotArrayGet` for a slot the word cannot place, out of line. -/
+@[noinline] def slotArrayGetCold (cells : @& Array (Option Capability)) (s : SeLe4n.Slot) :
+    Option Capability :=
+  let n := slotCellIndex s
+  if h : n < cells.size then cells[n] else none
+
+/-- `slotArrayGet` as compiled: the cell is read at the slot's machine word
+(`Array.uget`), so a read converts no word to a natural number. -/
+@[inline] def slotArrayGetImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
+    Option Capability :=
+  let i := s.word.toUSize
+  if h : i.toUInt64 = s.word ∧ i < cells.usize then cells.uget i (usize_lt_array_size h.2)
+  else slotArrayGetCold cells s
+
+@[csimp] theorem slotArrayGet_eq_impl : @slotArrayGet = @slotArrayGetImpl := by
+  funext cells s
+  unfold slotArrayGet slotArrayGetImpl
+  dsimp only
+  by_cases h : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h]
+    have hv := slot_usize_toNat h.1
+    have hl : s.toNat < cells.size := hv ▸ usize_lt_array_size h.2
+    rw [dif_pos hl]
+    simp only [Array.uget, hv]
+  · rw [dif_neg h]; rfl
+
+/-- Cell `s` of a slot array written, the slot in range: the specification
+writes at the slot's number. -/
+abbrev slotArraySet (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (v : Option Capability) (h : s.toNat < cells.size) : Array (Option Capability) :=
+  cells.set s.toNat v h
+
+/-- `slotArraySet` as compiled: written at the slot's machine word
+(`Array.uset`). -/
+@[inline] def slotArraySetImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (v : Option Capability) (h : s.toNat < cells.size) : Array (Option Capability) :=
+  let i := s.word.toUSize
+  if h' : i.toUInt64 = s.word ∧ i < cells.usize then cells.uset i v (usize_lt_array_size h'.2)
+  else cells.set (slotCellIndex s) v h
+
+@[csimp] theorem slotArraySet_eq_impl : @slotArraySet = @slotArraySetImpl := by
+  funext cells s v h
+  unfold slotArraySet slotArraySetImpl
+  dsimp only
+  by_cases h' : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h']
+    have hv := slot_usize_toNat h'.1
+    simp only [Array.uset, hv]
+  · rw [dif_neg h']; rfl
+
+/-- Cell `s` of a slot array rewritten by `f`; nothing past the end. -/
+abbrev slotArrayModify (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (f : Option Capability → Option Capability) : Array (Option Capability) :=
+  cells.modify s.toNat f
+
+/-- `slotArrayModify` as compiled: the cell is taken out at the slot's machine
+word, so `f` finds it unshared, then written back there. -/
+@[inline] def slotArrayModifyImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (f : Option Capability → Option Capability) : Array (Option Capability) :=
+  let i := s.word.toUSize
+  if h' : i.toUInt64 = s.word ∧ i < cells.usize then
+    let v := cells.uget i (usize_lt_array_size h'.2)
+    let c := cells.uset i none (usize_lt_array_size h'.2)
+    c.uset i (f v) (by rw [Array.size_uset]; exact usize_lt_array_size h'.2)
+  else cells.modify (slotCellIndex s) f
+
+@[csimp] theorem slotArrayModify_eq_impl : @slotArrayModify = @slotArrayModifyImpl := by
+  funext cells s f
+  unfold slotArrayModify slotArrayModifyImpl
+  dsimp only
+  by_cases h' : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h']
+    have hv := slot_usize_toNat h'.1
+    have hl : s.toNat < cells.size := hv ▸ usize_lt_array_size h'.2
+    simp only [Array.uset, Array.uget, hv, Array.set_set]
+    apply Array.ext
+    · simp
+    · intro j h1 h2
+      simp only [Array.getElem_modify, Array.getElem_set]
+      by_cases hj : s.toNat = j
+      · subst hj; simp
+      · simp [hj]
+  · rw [dif_neg h']; rfl
+
+/-- A cell taken out at index word `i`, rewritten by `f` and written back is
+`Array.modify` at `i`'s number. -/
+theorem uset_uget_modify {α : Type} [Inhabited α] (cells : Array α) (i : USize)
+    (h : i.toNat < cells.size) (none' : α) (f : α → α) :
+    (cells.uset i none' h).uset i (f (cells.uget i h)) (by rw [Array.size_uset]; exact h) =
+      cells.modify i.toNat f := by
+  simp only [Array.uset, Array.uget, Array.set_set]
+  apply Array.ext
+  · simp
+  · intro j h1 h2
+    simp only [Array.getElem_modify, Array.getElem_set]
+    by_cases hj : i.toNat = j
+    · subst hj; simp
+    · simp [hj]
+
+/-- Cell `s` of a slot array emptied; nothing past the end. -/
+abbrev slotArrayClear (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
+    Array (Option Capability) :=
+  cells.setIfInBounds s.toNat none
+
+/-- `slotArrayClear` as compiled: emptied at the slot's machine word. -/
+@[inline] def slotArrayClearImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot) :
+    Array (Option Capability) :=
+  let i := s.word.toUSize
+  if h' : i.toUInt64 = s.word ∧ i < cells.usize then cells.uset i none (usize_lt_array_size h'.2)
+  else cells.setIfInBounds (slotCellIndex s) none
+
+@[csimp] theorem slotArrayClear_eq_impl : @slotArrayClear = @slotArrayClearImpl := by
+  funext cells s
+  unfold slotArrayClear slotArrayClearImpl
+  dsimp only
+  by_cases h' : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h']
+    have hv := slot_usize_toNat h'.1
+    have hl : s.toNat < cells.size := hv ▸ usize_lt_array_size h'.2
+    simp only [Array.uset, hv, Array.setIfInBounds, hl, dif_pos]
+  · rw [dif_neg h']; rfl
+
+/-- Cell `s` of a slot array set to `v`; nothing past the end. -/
+abbrev slotArrayPut (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (v : Option Capability) : Array (Option Capability) :=
+  cells.setIfInBounds s.toNat v
+
+/-- `slotArrayPut` as compiled: written at the slot's machine word. -/
+@[inline] def slotArrayPutImpl (cells : Array (Option Capability)) (s : SeLe4n.Slot)
+    (v : Option Capability) : Array (Option Capability) :=
+  let i := s.word.toUSize
+  if h' : i.toUInt64 = s.word ∧ i < cells.usize then cells.uset i v (usize_lt_array_size h'.2)
+  else cells.setIfInBounds (slotCellIndex s) v
+
+@[csimp] theorem slotArrayPut_eq_impl : @slotArrayPut = @slotArrayPutImpl := by
+  funext cells s v
+  unfold slotArrayPut slotArrayPutImpl
+  dsimp only
+  by_cases h' : s.word.toUSize.toUInt64 = s.word ∧ s.word.toUSize < cells.usize
+  · rw [dif_pos h']
+    have hv := slot_usize_toNat h'.1
+    have hl : s.toNat < cells.size := hv ▸ usize_lt_array_size h'.2
+    simp only [Array.uset, hv, Array.setIfInBounds, hl, dif_pos]
+  · rw [dif_neg h']; rfl
+
+/-- Whether slot `s` has a cell in `cells`, decided by the specification at the
+slot's number. -/
+abbrev _root_.SeLe4n.Slot.decLtSize {α : Type} (s : SeLe4n.Slot) (cells : Array α) :
+    Decidable (s.toNat < cells.size) :=
+  Nat.decLt s.toNat cells.size
+
+/-- `Slot.decLtSize` as compiled: the slot's machine word is compared with the
+array's size word, and only a slot that word cannot place converts to a natural
+number (`slotCellIndex`, out of line). -/
+@[inline] def _root_.SeLe4n.Slot.decLtSizeImpl {α : Type} (s : SeLe4n.Slot) (cells : Array α) :
+    Decidable (s.toNat < cells.size) :=
+  let i := s.word.toUSize
+  if h : i.toUInt64 = s.word ∧ i < cells.usize then
+    isTrue (slot_usize_toNat h.1 ▸ usize_lt_array_size h.2)
+  else (slotCellIndex_eq s) ▸ Nat.decLt (slotCellIndex s) cells.size
+
+@[csimp] theorem _root_.SeLe4n.Slot.decLtSize_eq_impl :
+    @SeLe4n.Slot.decLtSize = @SeLe4n.Slot.decLtSizeImpl := by
+  funext α s cells; exact Subsingleton.elim _ _
+
+/-- `SpareCells.keep` at slot `s`, the record written at the slot's machine
+word (`slotArrayPut`). -/
+@[noinline] def SpareCells.keepSlot (sp : SpareCells) (s : SeLe4n.Slot) (o : Option Capability) :
+    SpareCells :=
+  Quot.lift (fun a => Squash.mk (match o with
+      | some _ => slotArrayPut a s o
+      | none => a))
+    (fun _ _ _ => Quot.sound trivial) sp
+
 /-- The capability a list of `(slot, capability)` pairs gives `s`: the last
 pair at `s`, as inserting the pairs in order leaves it; `none` if no pair
 names `s`. -/

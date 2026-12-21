@@ -41,15 +41,15 @@ target cell it rewrites (WS-ZA ZA5.4 part 26; every one-field target since
 ZA6.35).  Every other target is passed through. -/
 @[inline] def unshareTarget (t : CapTarget) : CapTarget :=
   match t with
-  | .object id => .object (opaqueId id)
-  | .replyCap rid => .replyCap (opaqueId rid)
-  | .schedControl core => .schedControl (opaqueId core)
-  | .irqHandler line => .irqHandler (opaqueId line)
-  | .auditTrail code => .auditTrail (opaqueId code)
-  | .irqControl code => .irqControl (opaqueId code)
-  | .asidControl code => .asidControl (opaqueId code)
-  | .asidPool pool => .asidPool (opaqueId pool)
-  | .serviceRegistry code => .serviceRegistry (opaqueId code)
+  | .object id => .object ⟨opaqueWord id.word⟩
+  | .replyCap rid => .replyCap ⟨opaqueWord rid.word⟩
+  | .schedControl core => .schedControl (opaqueWord core)
+  | .irqHandler line => .irqHandler (opaqueWord line)
+  | .auditTrail code => .auditTrail (opaqueWord code)
+  | .irqControl code => .irqControl (opaqueWord code)
+  | .asidControl code => .asidControl (opaqueWord code)
+  | .asidPool pool => .asidPool ⟨opaqueWord pool.word⟩
+  | .serviceRegistry code => .serviceRegistry (opaqueWord code)
 
 theorem unshareTarget_eq (t : CapTarget) : unshareTarget t = t := by
   cases t <;> rfl

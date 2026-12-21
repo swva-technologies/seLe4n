@@ -45,6 +45,42 @@ unshared. -/
 theorem spaceCellAt_eq (t : TCB) (s : SeLe4n.Slot) :
     spaceCellAt t.spaceCells s = t.spaceSlotCap s := rfl
 
+/-- A slot word below 4 names the same index through its low byte. -/
+theorem slot_toUInt8_toNat {s : SeLe4n.Slot} (h : s.word < 4) :
+    s.word.toUInt8.toNat = s.toNat := by
+  have h' := UInt64.lt_iff_toNat_lt.mp h
+  simp only [UInt64.toNat_toUInt8, SeLe4n.Slot.toNat, SeLe4n.Slot.val] at h' ⊢
+  simp at h'
+  omega
+
+/-- `spaceCellAt` as compiled: the slot's word compared with 4 and the cell read
+at its low byte, so no word converts to a natural number. -/
+@[noinline] def spaceCellAtImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
+    Option Capability :=
+  if h : s.word < 4 then cells[s.word.toUInt8.toNat]'(slot_toUInt8_toNat h ▸
+    (by have := UInt64.lt_iff_toNat_lt.mp h; simp at this
+        simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this))
+  else none
+
+theorem spaceCellAt_eq_spaceCellAtImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot) :
+    spaceCellAt cells s = spaceCellAtImpl cells s := by
+  unfold spaceCellAt spaceCellAtImpl
+  have hiff : s.word < 4 ↔ s.toNat < 4 := by
+    rw [UInt64.lt_iff_toNat_lt]; simp [SeLe4n.Slot.toNat, SeLe4n.Slot.val]
+  by_cases h : s.word < 4
+  · rw [dif_pos h, dif_pos (hiff.mp h)]; simp only [slot_toUInt8_toNat h]
+  · rw [dif_neg h, dif_neg (fun h' => h (hiff.mpr h'))]
+
+@[csimp] theorem spaceCellAt_eq_impl : @spaceCellAt = @spaceCellAtImpl := by
+  funext cells s; exact spaceCellAt_eq_spaceCellAtImpl cells s
+
+/-- `spaceSlotCap` as compiled: `spaceCellAtImpl` over the thread's cells. -/
+@[inline] def spaceSlotCapImpl (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
+  spaceCellAtImpl t.spaceCells s
+
+@[csimp] theorem spaceSlotCap_eq_impl : @spaceSlotCap = @spaceSlotCapImpl := by
+  funext t s; exact spaceCellAt_eq_spaceCellAtImpl t.spaceCells s
+
 /-- The object word of link `f` of the thread's space slot `s` (0 past slot 3). -/
 @[inline] def spaceLinkNodeWord (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
   CNode.nodeWordIn t.spaceLinks.1 s f
@@ -73,13 +109,41 @@ they encode, are never observable. -/
 def withoutLinks (t : TCB) : TCB :=
   { t with spaceLinks := ⟨WordArray.zeros 32, WordArray.bytes_size_zeros _⟩ }
 
+/-- Cell `s` of a thread's space cells set to `v` (the identity past slot 3). -/
+abbrev spaceCellsPut (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot)
+    (v : Option Capability) : Vector (Option Capability) 4 :=
+  cells.setIfInBounds s.toNat v
+
+/-- `spaceCellsPut` as compiled: the slot's word compared with 4 and the cell
+written at its low byte. -/
+@[inline] def spaceCellsPutImpl (cells : Vector (Option Capability) 4) (s : SeLe4n.Slot)
+    (v : Option Capability) : Vector (Option Capability) 4 :=
+  if h : s.word < 4 then cells.set s.word.toUInt8.toNat v (slot_toUInt8_toNat h ▸
+    (by have := UInt64.lt_iff_toNat_lt.mp h; simp at this
+        simpa [SeLe4n.Slot.toNat, SeLe4n.Slot.val] using this))
+  else cells
+
+@[csimp] theorem spaceCellsPut_eq_impl : @spaceCellsPut = @spaceCellsPutImpl := by
+  funext cells s v
+  unfold spaceCellsPut spaceCellsPutImpl
+  have hiff : s.word < 4 ↔ s.toNat < 4 := by
+    rw [UInt64.lt_iff_toNat_lt]; simp [SeLe4n.Slot.toNat, SeLe4n.Slot.val]
+  by_cases h : s.word < 4
+  · rw [dif_pos h]; simp only [Vector.setIfInBounds, slot_toUInt8_toNat h]
+    apply Vector.ext; intro j hj
+    simp [Array.setIfInBounds, hiff.mp h, Vector.getElem_set, Array.getElem_set]
+  · rw [dif_neg h]
+    have h' : ¬ s.toNat < 4 := fun h' => h (hiff.mpr h')
+    apply Vector.ext; intro j hj
+    simp [Vector.setIfInBounds, Array.setIfInBounds, h']
+
 /-- The thread with its space slot `s` emptied (the identity past slot 3). -/
 @[inline] def removeSpaceCap (t : TCB) (s : SeLe4n.Slot) : TCB :=
-  { t with spaceCells := t.spaceCells.setIfInBounds s.toNat none }
+  { t with spaceCells := spaceCellsPut t.spaceCells s none }
 
 /-- The thread with its space slot `s` holding `cap` (the identity past slot 3). -/
 @[inline] def insertSpaceCap (t : TCB) (s : SeLe4n.Slot) (cap : Capability) : TCB :=
-  { t with spaceCells := t.spaceCells.setIfInBounds s.toNat (some cap) }
+  { t with spaceCells := spaceCellsPut t.spaceCells s (some cap) }
 
 /-- WS-ZA ZA5.4 part 26: `removeSpaceCap` as compiled: the slot's cell, read
 before the slot is written, is kept as the slot's spare record
@@ -88,8 +152,8 @@ overwrites it in place (`removeSpaceCap_eq_impl`). -/
 @[inline] def removeSpaceCapImpl (t : TCB) (s : SeLe4n.Slot) : TCB :=
   let o := spaceCellAt t.spaceCells s
   { t with
-    spaceCells := t.spaceCells.setIfInBounds s.toNat none
-    spaceSpare := t.spaceSpare.keep s.toNat o }
+    spaceCells := spaceCellsPut t.spaceCells s none
+    spaceSpare := t.spaceSpare.keepSlot s o }
 
 @[csimp] theorem removeSpaceCap_eq_impl : @removeSpaceCap = @removeSpaceCapImpl := by
   funext t s

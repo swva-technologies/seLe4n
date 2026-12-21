@@ -1618,7 +1618,7 @@ theorem timeoutBlockedThreads_runQueueWindowStage {p : SchedPoint}
     SystemState.RunQueueWindowStage p st (timeoutBlockedThreads st scId ec).1 := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   suffices H : ∀ (l : List SeLe4n.ThreadId)
-      (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (Concurrency.CoreId × Concurrency.SgiKind)),
+      (acc : SystemState × List TimeoutError × List (Concurrency.CoreId × Concurrency.SgiKind)),
       SystemState.RunQueueWindowStage p st acc.1 →
       SystemState.RunQueueWindowStage p st (l.foldl (fun acc tid =>
         let (st', errs, sgis) := acc
@@ -1628,7 +1628,7 @@ theorem timeoutBlockedThreads_runQueueWindowStage {p : SchedPoint}
           | some ⟨epId, isReceiveQ⟩ =>
             match timeoutThread epId isReceiveQ tid ec st' with
             | .ok r => (r.1, errs, sgis ++ r.2.toList)
-            | .error e => (st', errs ++ [(tid, e)], sgis)
+            | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
           | none => (st', errs, sgis)
         | none => (st', errs, sgis)) acc).1 from
     H _ _ (SystemState.RunQueueWindowStage.refl p st)

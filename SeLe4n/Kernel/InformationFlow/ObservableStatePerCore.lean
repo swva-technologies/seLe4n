@@ -947,7 +947,7 @@ theorem onCore_setReplenishQueueOnCore (ctx : LabelingContext) (L : SecurityLabe
 
 /-- SM8.A.4: the diagnostic timeout-error log is invisible on any core. -/
 theorem onCore_setLastTimeoutErrorsOnCore (ctx : LabelingContext) (L : SecurityLabel)
-    (s : SystemState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+    (s : SystemState) (c c' : CoreId) (v : List TimeoutError) :
     ObservableState.onCore ctx c L
         { s with scheduler := s.scheduler.setLastTimeoutErrorsOnCore c' v }
       = ObservableState.onCore ctx c L s := by

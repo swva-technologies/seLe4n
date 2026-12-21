@@ -122,6 +122,16 @@ def raised (pre post : PerCoreFlags) : PerCoreFlags := ⟨post.bits &&& ~~~pre.b
 
 end PerCoreFlags
 
+/-- A thread the timeout pass could not time out, and why: a record rather
+than a pair, so the thread's word is a field of the record, never a boxed word
+in a pair. -/
+structure TimeoutError where
+  /-- The thread. -/
+  thread : SeLe4n.ThreadId
+  /-- What `timeoutThread` answered. -/
+  error : KernelError
+  deriving DecidableEq, Repr, BEq
+
 structure SchedulerState where
   /-- WS-G4/F-P02: Priority-bucketed run queue replacing the flat list.
       Provides O(1) amortized membership, insert, remove; O(1) best-candidate
@@ -179,7 +189,7 @@ structure SchedulerState where
       Under `crossSubsystemInvariant` the list is always empty. The field is
       cleared at the start of each timer tick so stale diagnostics never
       survive across rounds. -/
-  lastTimeoutErrors : Vector (List (SeLe4n.ThreadId × KernelError)) numCores :=
+  lastTimeoutErrors : Vector (List TimeoutError) numCores :=
     Vector.replicate numCores []
   /-- The reschedule-SGI accumulator (the KSC-1 / HAL-3 row of
       `docs/REGISTERED_DEBT.md`; WS-CB's per-core `reschedulePendingOnCore`
@@ -271,7 +281,7 @@ def domainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) : Nat :=
   s.domainScheduleIndex.get c
 /-- Per-core diagnostic timeout-error log of `s` on core `c`. -/
 def lastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId) :
-    List (SeLe4n.ThreadId × KernelError) :=
+    List TimeoutError :=
   s.lastTimeoutErrors.get c
 /-- Is a scheduling point owed on core `c` (the reschedule-SGI accumulator)? -/
 def reschedulePendingOnCore (s : SchedulerState) (c : CoreId) : Bool :=
@@ -338,7 +348,7 @@ def setDomainScheduleIndexOnCore (s : SchedulerState) (c : CoreId) (v : Nat) :
     SchedulerState := { s with domainScheduleIndex := s.domainScheduleIndex.set c.val v c.isLt }
 /-- Write core `c`'s diagnostic timeout-error-log slot. -/
 def setLastTimeoutErrorsOnCore (s : SchedulerState) (c : CoreId)
-    (v : List (SeLe4n.ThreadId × KernelError)) : SchedulerState :=
+    (v : List TimeoutError) : SchedulerState :=
   { s with lastTimeoutErrors := s.lastTimeoutErrors.set c.val v c.isLt }
 /-- Write core `c`'s reschedule-pending flag. -/
 def setReschedulePendingOnCore (s : SchedulerState) (c : CoreId) (v : Bool) : SchedulerState :=
@@ -441,7 +451,7 @@ theorem setCurrentOnCore_currentOnCore_some (s : SchedulerState) (c : CoreId) (t
 @[simp] theorem setDomainScheduleIndexOnCore_domainScheduleIndexOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
     (s.setDomainScheduleIndexOnCore c v).domainScheduleIndexOnCore c = v := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainScheduleIndexOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self (s : SchedulerState) (c : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_self (s : SchedulerState) (c : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).lastTimeoutErrorsOnCore c = v := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.lastTimeoutErrorsOnCore]
 /-! Per-core independence: writing core `c`'s slot leaves a *different* core
@@ -477,7 +487,7 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setDomainScheduleIndexOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp only [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.domainScheduleIndexOnCore]
   exact SeLe4n.PerCoreVector.get_set_ne s.domainScheduleIndex c c' v h
-@[simp] theorem setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) (h : c ≠ c') :
+@[simp] theorem setLastTimeoutErrorsOnCore_lastTimeoutErrorsOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) (h : c ≠ c') :
     (s.setLastTimeoutErrorsOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
   simp only [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.lastTimeoutErrorsOnCore]
   exact SeLe4n.PerCoreVector.get_set_ne s.lastTimeoutErrors c c' v h
@@ -593,22 +603,22 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
 @[simp] theorem setDomainScheduleIndexOnCore_lastTimeoutErrorsOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
     (s.setDomainScheduleIndexOnCore c v).lastTimeoutErrorsOnCore c' = s.lastTimeoutErrorsOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.lastTimeoutErrorsOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.currentOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.runQueueOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).replenishQueueOnCore c' = s.replenishQueueOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.replenishQueueOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).activeDomainOnCore c' = s.activeDomainOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.activeDomainOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.domainTimeRemainingOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.domainScheduleIndexOnCore]
 @[simp] theorem setCurrentOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : Option SeLe4n.ThreadId) :
@@ -656,11 +666,11 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
     (s.setDomainScheduleIndexOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := by
   simp [SchedulerState.setDomainScheduleIndexOnCore]
 
-@[simp] theorem setLastTimeoutErrorsOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).domainSchedule = s.domainSchedule := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore]
 
-@[simp] theorem setLastTimeoutErrorsOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore]
 /-! ### The reschedule-SGI accumulator's store/load algebra
@@ -740,7 +750,7 @@ state) leaves every other per-core slot alone. -/
 @[simp] theorem setDomainScheduleIndexOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
     (s.setDomainScheduleIndexOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.reschedulePendingOnCore]
-@[simp] theorem setLastTimeoutErrorsOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.reschedulePendingOnCore]
 @[simp] theorem markReschedulePendingOnCore_reschedulePendingOnCore_self (s : SchedulerState) (c : CoreId) :
@@ -946,7 +956,7 @@ theorem setRunQueueOnCore_setRunQueueEndsOnCore (s : SchedulerState) (c c' : Cor
     (s.setDomainScheduleIndexOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.runQueueEndsOnCore]
 
-@[simp] theorem setLastTimeoutErrorsOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.runQueueEndsOnCore]
 
@@ -1042,7 +1052,7 @@ per-core slot, and their own store-load algebra. -/
     (s.setDomainScheduleIndexOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.releaseHeadOnCore]
 
-@[simp] theorem setLastTimeoutErrorsOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_releaseHeadOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.releaseHeadOnCore]
 
@@ -1094,7 +1104,7 @@ per-core slot, and their own store-load algebra. -/
     (s.setDomainScheduleIndexOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp [SchedulerState.setDomainScheduleIndexOnCore, SchedulerState.releaseCountOnCore]
 
-@[simp] theorem setLastTimeoutErrorsOnCore_releaseCountOnCore (s : SchedulerState) (c c' : CoreId) (v : List (SeLe4n.ThreadId × KernelError)) :
+@[simp] theorem setLastTimeoutErrorsOnCore_releaseCountOnCore (s : SchedulerState) (c c' : CoreId) (v : List TimeoutError) :
     (s.setLastTimeoutErrorsOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := by
   simp [SchedulerState.setLastTimeoutErrorsOnCore, SchedulerState.releaseCountOnCore]
 
@@ -1985,7 +1995,7 @@ theorem SystemState.withFreshPerCoreSlots_eq (st : SystemState) :
   have hN : (opaqueId : Nat → Nat) = id := rfl
   have hD : (opaqueId : SeLe4n.DomainId → SeLe4n.DomainId) = id := rfl
   have hO : (opaqueId : Option SeLe4n.ThreadId → Option SeLe4n.ThreadId) = id := rfl
-  have hL : (opaqueId : List (SeLe4n.ThreadId × KernelError) → List (SeLe4n.ThreadId × KernelError))
+  have hL : (opaqueId : List TimeoutError → List TimeoutError)
       = id := rfl
   simp only [SystemState.withFreshPerCoreSlots, hR, hE, hN, hD, hL, Vector.map_id,
     SeLe4n.WordVec.unshare_eq]

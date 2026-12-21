@@ -152,7 +152,7 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   -- new objects
   | `Array.mk | `Array.mkEmpty | `Array.replicate
   | `Array.append._redArg | `Array.extract._redArg | `Array.toList
-  | `ByteArray.empty | `ByteArray.emptyWithCapacity | `List.range | `List.finRange
+  | `ByteArray.empty | `ByteArray.emptyWithCapacity | `ByteArray.mk | `List.range | `List.finRange
   | `List.reverse._redArg | `List.appendTR._redArg
   | `Nat.reprFast | `mkPanicMessageWithDecl => some [.fresh]
   -- a read that builds its answer: the `some` around a found element, and an

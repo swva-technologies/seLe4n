@@ -625,7 +625,7 @@ def timeoutThread
     unreachability lemmas (`queueRemove_predecessor_exists` /
     `queueRemove_successor_exists`) and the operational call site in the
     timer-tick path. With this composition in hand, the
-    `| .error e => (st', errs ++ [(tid, e)])` branch at
+    `| .error e => (st', errs ++ [⟨tid, e⟩])` branch at
     `Scheduler/Operations/Core.lean:513` is formally dead under valid
     invariant state.
 

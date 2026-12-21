@@ -1432,6 +1432,12 @@ def nonExecutedTransitionsPlain : List Name :=
   -- word form every cancellation runs
   -- (`storeNotificationBlockedCancelled_ofLinkCode`).
   , `SeLe4n.Kernel.storeNotificationBlockedCancelled
+  -- The call rendezvous's statements over an `Option` successor, proven equal
+  -- to the code forms the call arms run (`storeCallRendezvousCode_eq`,
+  -- `performCallRendezvousCode_eq`, `performCallDonatingCode_eq`).
+  , `SeLe4n.Kernel.storeCallRendezvous
+  , `SeLe4n.Kernel.performCallRendezvous
+  , `SeLe4n.Kernel.performCallDonating
   -- WS-ZA ZA6.34: the send rendezvous's store statement over an `Option`
   -- successor, proven equal to the code form the general send runs
   -- (`storeSendRendezvousCode_eq`).

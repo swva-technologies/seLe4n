@@ -924,7 +924,7 @@ theorem timeoutBlockedThreads_mappingStage (st : SystemState) (scId : SeLe4n.Sch
     (ec : CoreId) : MappingStage st (timeoutBlockedThreads st scId ec).1 := by
   rw [timeoutBlockedThreads_eq_fold]; delta timeoutBlockedThreadStep
   suffices H : ∀ (l : List SeLe4n.ThreadId)
-      (acc : SystemState × List (SeLe4n.ThreadId × KernelError) × List (CoreId × Concurrency.SgiKind)),
+      (acc : SystemState × List TimeoutError × List (CoreId × Concurrency.SgiKind)),
       MappingStage st acc.1 →
       MappingStage st (l.foldl (fun acc tid =>
         let (st', errs, sgis) := acc
@@ -934,7 +934,7 @@ theorem timeoutBlockedThreads_mappingStage (st : SystemState) (scId : SeLe4n.Sch
           | some ⟨epId, isReceiveQ⟩ =>
             match timeoutThread epId isReceiveQ tid ec st' with
             | .ok r => (r.1, errs, sgis ++ r.2.toList)
-            | .error e => (st', errs ++ [(tid, e)], sgis)
+            | .error e => (st', errs ++ [⟨tid, e⟩], sgis)
           | none => (st', errs, sgis)
         | none => (st', errs, sgis)) acc).1 from
     H _ _ (MappingStage.refl st)
