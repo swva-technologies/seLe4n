@@ -154,7 +154,7 @@ The report comes first, so it is read before the state is handed over. -/
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
   writeDeliveredFrameIfReady Y r (regMessageFrameCapsW layout rf len badgeWord badged capInfo)
-    (fun _ => holdDeliveredBody Y r layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody Y r layout rf len badgeWord badged)
 
 /-- **`deliverCapsFrame` from words**: its four message words read before the
 call, so a caller whose register file a write before the delivery changes holds

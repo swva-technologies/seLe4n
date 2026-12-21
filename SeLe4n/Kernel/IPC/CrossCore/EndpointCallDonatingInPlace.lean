@@ -282,7 +282,7 @@ saved registers. -/
       (donateSchedContextInPlace (storeCallRendezvousReady st endpointId caller r nextCode rid core)
         caller r scId) scId donorHome doneeHome) r core).1
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X r layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
 /-- A donating call carrying more than four words: held and staged as the
 specification does, out of line. -/

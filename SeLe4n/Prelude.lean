@@ -13,6 +13,49 @@ import SeLe4n.Kernel.RobinHood.Bridge
 
 namespace SeLe4n
 
+/-! ### Option comparisons that build nothing
+
+Core's `Option` equality instances are out-of-line functions, so `o == some t`
+and `decide (o = some t)` build the `some t` they compare against, and with a
+one-word payload (every identifier here is one `UInt64`) box the word too: two
+heap cells per comparison.  The inline forms below compare constructor by
+constructor where they are called, so a `some` written into a comparison is
+matched away and nothing is built.  Each replaces core's instance in compiled
+code through a proven `@[csimp]` equality; proofs keep reading core's. -/
+
+/-- `Option`'s `==`, inline. -/
+@[inline] def optionBEqInline {α : Type u} [BEq α] (x y : Option α) : Bool :=
+  match x, y with
+  | none, none => true
+  | some a, some b => a == b
+  | _, _ => false
+
+/-- `Option`'s `BEq` instance built on `optionBEqInline`. -/
+@[inline] def optionBEqInst {α : Type u} [BEq α] : BEq (Option α) := ⟨optionBEqInline⟩
+
+@[csimp] theorem option_instBEq_eq_inline : @Option.instBEq = @optionBEqInst := by
+  funext α _
+  show (⟨_⟩ : BEq _) = ⟨_⟩
+  congr
+  funext x y
+  cases x <;> cases y <;> rfl
+
+/-- `Option`'s decidable equality, inline. -/
+@[inline] def optionDecEqInline {α : Type u} [DecidableEq α] : DecidableEq (Option α) :=
+  fun a b =>
+    match a, b with
+    | none, none => isTrue rfl
+    | none, some _ => isFalse (fun e => by cases e)
+    | some _, none => isFalse (fun e => by cases e)
+    | some x, some y =>
+      if h : x = y then isTrue (h ▸ rfl) else isFalse (fun e => h (Option.some.inj e))
+
+@[csimp] theorem option_instDecidableEq_eq_inline :
+    @Option.instDecidableEq = @optionDecEqInline := by
+  funext α _ a b
+  exact Subsingleton.elim _ _
+
+
 /-! ## H-06/WS-E3: Identifier sentinel convention
 
 All identifier types (`ObjId`, `ThreadId`, `CPtr`, `Slot`, `DomainId`, `Badge`,

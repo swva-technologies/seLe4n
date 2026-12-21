@@ -312,7 +312,7 @@ caller included. -/
       else (PriorityInheritance.propagatePipChainCrossCore
         (replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core) server core).1)
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
 
 /-- **A reply to a caller recording no server, delivered**: the reply leg, the
 written pop, then the frame.  No server's waiters to leave and no boost to
@@ -325,7 +325,7 @@ revert. -/
   let X := bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
     else replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
 
 /-- The entry facts a written reply needs, from the caller's TCB and the pop's
 refusal code reading nothing. -/

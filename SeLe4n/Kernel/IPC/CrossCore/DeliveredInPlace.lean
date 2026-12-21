@@ -161,9 +161,10 @@ specification holds it.  Kept out of line so the message record is built only
 on this path, never shared with the frame's reads. -/
 @[noinline] def holdDeliveredBody (X : SystemState) (r : SeLe4n.ThreadId)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
-    (badge : Option SeLe4n.Badge) : SystemState :=
+    (badgeWord : SeLe4n.Badge) (badged : Bool) : SystemState :=
   X.mapTcbInPlace r (holdMessage
-    { registers := Architecture.regMessageBody layout rf len, badge := badge })
+    { registers := Architecture.regMessageBody layout rf len,
+      badge := SeLe4n.Badge.opt badgeWord badged })
 
 /-- **The call rendezvous, delivered**: the receiver woken without the message,
 the priority walk, then the message's frame written into the receiver's saved
@@ -177,7 +178,7 @@ ready (`writeDeliveredFrameIfReady`'s `otherwise`). -/
   let X := (PriorityInheritance.propagatePipChainCrossCore
     (storeCallRendezvousReady st endpointId caller r nextCode rid core) r core).1
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X r layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
 /-- **The staged call rendezvous is the delivered one** for a message of at most
 four words. -/
@@ -335,7 +336,7 @@ registers. -/
   let X := (PriorityInheritance.propagatePipChainCrossCore
     (storeReplyRendezvousReady st c server rid) server core).1
   writeDeliveredFrameIfReady X c (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X c layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X c layout rf len badgeWord badged)
 
 /-- **The reply rendezvous is the delivered one** for a message of at most four
 words. -/
@@ -506,7 +507,7 @@ built only where the receiver is, unexpectedly, not ready. -/
     (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) : SystemState :=
   let X := (wakeThread (storeSendRendezvousReady st endpointId r nextCode) r core).1
   writeDeliveredFrameIfReady X r (Architecture.regMessageFrameW layout rf len badgeWord badged)
-    (fun _ => holdDeliveredBody X r layout rf len (SeLe4n.Badge.opt badgeWord badged))
+    (fun _ => holdDeliveredBody X r layout rf len badgeWord badged)
 
 /-! ### A signal waking a waiter
 
