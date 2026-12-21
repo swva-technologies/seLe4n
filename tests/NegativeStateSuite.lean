@@ -1553,16 +1553,16 @@ private def runSlotLinkAgreementChecks : IO Unit := do
       (fun c => !c.2 && c.1 == "cdt slot links fit together as a tree")
   expectBool "control: a sparse radix-16 CNode's links fit together as a tree"
     (linkCheckFails seed) false
-  let withLink (st : SystemState) (s : SeLe4n.Slot) (f : LinkField) (c w : Nat) : SystemState :=
+  let withLink (st : SystemState) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) : SystemState :=
     match st.getCNode? wideId with
     | some cn => { st with objects := st.objects.insert wideId (.cnode (cn.setLinkWords s f c w)) }
     | none => st
   expectBool "a stray parent link at a slot its parent does not list is refused"
-    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent (wideId.toNat + 1) 4)) true
+    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent wideId.word 3)) true
   expectBool "a next link its target does not answer is refused"
-    (linkCheckFails (withLink seed childSlot.slot .next (wideId.toNat + 1) 4)) true
+    (linkCheckFails (withLink seed childSlot.slot .next wideId.word 3)) true
   expectBool "a slot word alone, with no CNode word, is no link and is not refused"
-    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent 0 4)) false
+    (linkCheckFails (withLink seed (SeLe4n.Slot.ofNat 65000) .parent 0 3)) false
 
 /-- PR #958 review: the runtime link check refuses link shapes that agree
 locally but break the tree's other invariants: a pair of empty slots linked as
@@ -1596,7 +1596,7 @@ private def runSlotLinkShapeChecks : IO Unit := do
       (w : SeLe4n.Slot) : SystemState :=
     match st.getCNode? cnId with
     | some cn =>
-      let cn' := cn.setLinkWords s f (o.toNat + 1) (w.toNat + 1)
+      let cn' := cn.setLinkWords s f o.word w.word
       { st with objects := st.objects.insert cnId (.cnode cn') }
     | none => st
   expectBool "control: a populated one-edge tree passes every link check"

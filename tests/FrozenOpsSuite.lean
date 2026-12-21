@@ -3890,7 +3890,7 @@ private def frozenAgreementComparesDerivationLinks : IO Unit := do
   expect "FO-051: NEGATIVE — a live state whose link words alone changed disagrees"
     (!(frozenStateAgrees (freeze ist)
         (ist.state.setSlotLinkWords diffCnId (SeLe4n.Slot.ofNat 1) .parent
-          (diffCnId.toNat + 1) 1)))
+          diffCnId.word 1)))
 
 
 end SeLe4n.Testing.FrozenOpsSuite
