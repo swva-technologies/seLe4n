@@ -150,7 +150,7 @@ jobs:
       # un-split by the `codeql-action` Dependabot group; see
       # docs/CI_POLICY.md §9.1.
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: actions
 
@@ -165,4 +165,4 @@ jobs:
       # them, because `security-events: write` is unavailable in that
       # context.  See docs/CI_POLICY.md §8.
       - name: Run CodeQL analysis (blocking; see docs/CI_POLICY.md §8)
-        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
