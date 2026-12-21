@@ -227,17 +227,14 @@ theorem CarveRequest.ofWords_words (dom0 : SeLe4n.DomainId)
   | 5 => .endpoint | 6 => .notification | 7 => .cnode | 8 => .reply | 10 => .asidPool
   | _ => .schedContext
 
-set_option compiler.extract_closed false in
-/-- `CarveRequest.size` of the words.  Its sizes are built where it is
-inlined, not kept as closed constants a module initializer would carry into the
-image. -/
+/-- `CarveRequest.size` of the words, its fixed sizes written as literals so
+no closed constant of them reaches the image. -/
 @[inline] def CarveRequest.sizeW (k n : Nat) : Nat :=
   match k with
-  | 0 => SeLe4n.pageBytes | 1 => 2 ^ n | 2 => SeLe4n.pageBytes | 3 => SeLe4n.pageBytes
-  | 4 => objectTypeAllocSize .tcb | 5 => objectTypeAllocSize .endpoint
-  | 6 => objectTypeAllocSize .notification
+  | 0 => 4096 | 1 => 2 ^ n | 2 => 4096 | 3 => 4096
+  | 4 => 2048 | 5 => 16 | 6 => 64
   | 7 => 2 ^ (min n maxCSpaceDepth + cnodeSlotBits)
-  | 8 => objectTypeAllocSize .reply | 10 => objectTypeAllocSize .asidPool | _ => 2 ^ n
+  | 8 => 32 | 10 => 4096 | _ => 2 ^ n
 
 /-- `CarveRequest.sizeW` as a word: a shift for the sized kinds, so no power
 is formed.  It is the size wherever the size is below the word's width
