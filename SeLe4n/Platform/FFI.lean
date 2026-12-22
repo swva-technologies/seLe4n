@@ -3317,8 +3317,20 @@ noncomputable def syscallCapFaultOf (layout : SeLe4n.SyscallRegisterLayout) (st 
         | .ok _ => replyFault
   | _ => none
 
+/-- The capability fault a failed lookup's words `t a b c` raise at `addr`.  Out
+of line: the one place the fault classifier builds a fault. -/
+@[noinline] def capFaultOfLookupWords (addr : SeLe4n.CPtr) (inRecv : Bool) (t a b c : UInt64) :
+    Option Fault :=
+  some (.capFault addr.word inRecv (LookupFault.ofWords t a b c))
+
+theorem capFaultOfLookupWords_word (addr : SeLe4n.CPtr) (inRecv : Bool) (f : LookupFault) :
+    capFaultOfLookupWords addr inRecv (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
+      some (.capFault addr.word inRecv f) := by
+  rw [capFaultOfLookupWords, LookupFault.ofWords_word]
+
 /-- `syscallCapFaultOf` for a refusal handed on as its discriminant and payload
-words, compared on the words (`KernelError.matchesWords`). -/
+words, compared on the words (`KernelError.lookupRefusalMatches`), so only the
+fault it raises is built (`capFaultOfLookupWords`). -/
 def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
     (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : Option Fault :=
   match st.getObject? tid.toObjId with
@@ -3334,16 +3346,19 @@ def syscallCapFaultOfW (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState
         let gate : SyscallGate :=
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
         let replyFault : Option Fault :=
-          match receiveReplyFaultsW gate decoded st d w0 w1 w2 w3 w4 with
-          | some (replyAddr, lf) => some (.capFault replyAddr.word true lf)
-          | none => none
-        match syscallOperandLookupAt decoded.syscallId tid tcb decoded.capAddr
-            (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
-        | .error (a, e) =>
-            if e.matchesWords d w0 w1 w2 w3 w4 then
-              some (.capFault a.word inRecv e.capFaultLookup)
-            else replyFault
-        | .ok _ => replyFault
+          receiveReplyFaultsW gate decoded st d w0 w1 w2 w3 w4
+            (fun addr t a b c => capFaultOfLookupWords addr true t a b c) none
+        syscallOperandLookupK decoded.syscallId tid tcb decoded.capAddr
+          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st
+          (fun addr t a b c =>
+            if KernelError.lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then
+              capFaultOfLookupWords addr inRecv t a b c
+            else replyFault)
+          (fun _ =>
+            if (KernelError.invalidCapability 0).matchesWords d w0 w1 w2 w3 w4 then
+              capFaultOfLookupWords decoded.capAddr inRecv 2 0 0 0
+            else replyFault)
+          (fun _ => replyFault)
   | _ => none
 
 theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : SystemState)
@@ -3359,12 +3374,31 @@ theorem syscallCapFaultOfW_eq (layout : SeLe4n.SyscallRegisterLayout) (st : Syst
     rename_i tcb
     have hRoot : callerCspaceRoot st tid = tcb.cspaceRootCap := by
       simp only [callerCspaceRoot, hObj]
-    simp only [KernelError.matchesWords_iff, receiveReplyFaultsW_eq, hRoot]
+    simp only [receiveReplyFaultsW_eq, capFaultOfLookupWords_word, hRoot]
     split
     · rfl
     · next decoded _ =>
-      rw [syscallOperandLookupAt_eq decoded.syscallId tid tcb decoded.capAddr
-        (syscallRequiredRight decoded.syscallId) _ st hObj]
+      split
+      · rfl
+      · next inRecv _ =>
+        let replyFault := fun (_ : Unit) =>
+          match receiveReplyFaults ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
+              syscallRequiredRight decoded.syscallId⟩ decoded st ke with
+          | some (replyAddr, lf) => some (Fault.capFault replyAddr.word true lf)
+          | none => none
+        refine syscallOperandLookupK_eq decoded.syscallId tid tcb decoded.capAddr
+          (syscallRequiredRight decoded.syscallId) _ st _ _ _
+          (fun r => match r with
+            | .error (a, e) =>
+                if e = ke then some (Fault.capFault a.word inRecv e.capFaultLookup)
+                else replyFault ()
+            | .ok _ => replyFault ()) hObj ?_ ?_ ?_
+        · intro a f
+          simp only [KernelError.lookupRefusalMatches_eq, KernelError.matchesWords_iff,
+            capFaultOfLookupWords_word, KernelError.capFaultLookup]
+          rfl
+        · simp only [KernelError.matchesWords_iff]; rfl
+        · rfl
 
 /-- An operand lookup refuses only with a failed lookup or an invalid
 capability, never an internal code. -/

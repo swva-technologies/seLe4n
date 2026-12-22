@@ -1147,7 +1147,7 @@ builds no decode record. -/
     match st.getObject? tid.toObjId with
     | some (.tcb tcb) =>
       lookupSlotK tcb capAddr st
-        (fun t a b c => .error (.failedLookup false (LookupFault.ofWords t a b c), st))
+        (fun t a b c => .error (.lookupRefused t a b c, st))
         (fun cnode slot =>
           let c := SystemState.lookupSlotCap st { cnode := cnode, slot := slot }
           match extraCapsLookupFault? st tcb xc with
@@ -1259,7 +1259,7 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
       rcases hRef : lookupSlot tcb decoded.capAddr st with
         f | ⟨cn, sl⟩
       · simp only [dispatchCheckedArmThenTaint, hA _ hXfR, syscallInvokeTyped, syscallResolveCap,
-          SyscallGate.lookupSlot_mk, hRef, LookupFault.ofWords_word]
+          SyscallGate.lookupSlot_mk, hRef, KernelError.lookupRefused_word]
         cases extraCapsLookupFault? st tcb
           (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) <;> rfl
       · dsimp only

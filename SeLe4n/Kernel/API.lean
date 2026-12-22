@@ -1878,32 +1878,34 @@ noncomputable def receiveReplyFaults (gate : SyscallGate) (decoded : SyscallDeco
   | none => none
 
 /-- `receiveReplyFaults` for a refusal handed on as its discriminant and
-payload words: only a refusal whose words are a `failedLookup` with the
-receive phase's `false` word re-runs the reply lookup, and its fault is
-compared on the words (`KernelError.matchesWords`), so no error is rebuilt. -/
-@[inline] def receiveReplyFaultsW (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (st : SystemState) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) :
-    Option (SeLe4n.CPtr × LookupFault) :=
+payload words, in continuation form: only a refusal whose words are a
+`failedLookup` with the receive phase's `false` word re-runs the reply lookup,
+and its fault is compared on the words (`KernelError.lookupRefusalMatches`) and
+handed on as its words, so neither an error nor a fault is built. -/
+@[inline] def receiveReplyFaultsW {α : Type} (gate : SyscallGate) (decoded : SyscallDecodeResult)
+    (st : SystemState) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (hit : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (miss : α) : α :=
   if d == (KernelError.failedLookup false .invalidRoot).toDiscriminant && w0 == 0 then
     match receiveReplyAddr? decoded with
-    | none => none
+    | none => miss
     | some replyAddr =>
       lookupReplyCapK { gate with capAddr := replyAddr } st
         (fun t a b c =>
-          let lf := LookupFault.ofWords t a b c
-          if (KernelError.failedLookup false lf).matchesWords d w0 w1 w2 w3 w4 then
-            some (replyAddr, lf)
-          else none)
-        none
-  else none
+          if KernelError.lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then hit replyAddr t a b c
+          else miss)
+        miss
+  else miss
 
-theorem receiveReplyFaultsW_eq (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (st : SystemState) (ke : KernelError) :
+theorem receiveReplyFaultsW_eq {α : Type} (gate : SyscallGate) (decoded : SyscallDecodeResult)
+    (st : SystemState) (ke : KernelError)
+    (hit : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (miss : α) :
     receiveReplyFaultsW gate decoded st ke.toDiscriminant (ke.payloadWord 0) (ke.payloadWord 1)
-        (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) =
-      receiveReplyFaults gate decoded st ke := by
+        (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) hit miss =
+      match receiveReplyFaults gate decoded st ke with
+      | some (a, f) => hit a (f.word 0) (f.word 1) (f.word 2) (f.word 3)
+      | none => miss := by
   unfold receiveReplyFaultsW receiveReplyFaults receiveReplyFault?
-  simp only [lookupReplyCapK_eq, LookupFault.ofWords_word]
+  simp only [lookupReplyCapK_eq, KernelError.lookupRefusalMatches_eq]
   cases receiveReplyAddr? decoded with
   | none => split <;> rfl
   | some replyAddr =>
@@ -2126,35 +2128,40 @@ noncomputable def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (x
         if receiveGateRefuses sid gate.callerId st cap then .error (gate.capAddr, .invalidCapability 0)
         else .ok ()
 
-/-- `syscallOperandLookup` as compiled, on the caller's TCB
-(`syscallOperandLookupAt_eq`): the walk and the extra capabilities' lookup in
-continuation form, and the operand's capability read from its slot where it is
-checked, so no capability is built. -/
-def syscallOperandLookupAt (sid : SyscallId) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (capAddr : SeLe4n.CPtr) (xc : Nat) (st : SystemState) :
-    Except (SeLe4n.CPtr × KernelError) Unit :=
-  lookupSlotK tcb capAddr st
-    (fun t a b c => .error (capAddr, .failedLookup false (LookupFault.ofWords t a b c)))
-    fun cnode slot =>
-      extraCapsLookupK st tcb xc
-        (fun cptr t a b c => .error (cptr, .failedLookup false (LookupFault.ofWords t a b c)))
-        fun _ =>
-          if (match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
-            | none => syscallReceivesOnCap sid
-            | some cap =>
-              if SeLe4n.Kernel.capTargetsReservedKernelObject cap then syscallReceivesOnCap sid
-              else receiveGateRefuses sid tid st cap) then
-            .error (capAddr, .invalidCapabilityZero)
-          else .ok ()
+/-- `syscallOperandLookup` as compiled, on the caller's TCB and in continuation
+form (`syscallOperandLookupK_eq`): a failed lookup handed on as its address and
+its fault's words, the receive gate's refusal and the pass on their own
+continuations, and the operand's capability read from its slot where it is
+checked, so no capability and no error is built. -/
+@[inline] def syscallOperandLookupK {α : Type} (sid : SyscallId) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) (capAddr : SeLe4n.CPtr) (xc : Nat) (st : SystemState)
+    (onFail : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α)
+    (onGate onOk : Unit → α) : α :=
+  lookupSlotK tcb capAddr st (onFail capAddr) fun cnode slot =>
+    extraCapsLookupK st tcb xc onFail fun _ =>
+      if (match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
+        | none => syscallReceivesOnCap sid
+        | some cap =>
+          if SeLe4n.Kernel.capTargetsReservedKernelObject cap then syscallReceivesOnCap sid
+          else receiveGateRefuses sid tid st cap) then onGate ()
+      else onOk ()
 
-theorem syscallOperandLookupAt_eq (sid : SyscallId) (tid : SeLe4n.ThreadId) (tcb : TCB)
+/-- Where the continuations are a reading `F` of the lookup's answer, the
+continuation form is that reading of `syscallOperandLookup`. -/
+theorem syscallOperandLookupK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (capAddr : SeLe4n.CPtr) (rr : Option AccessRight) (xc : Nat) (st : SystemState)
-    (h : st.getObject? tid.toObjId = some (.tcb tcb)) :
-    syscallOperandLookupAt sid tid tcb capAddr xc st =
-      syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st := by
-  unfold syscallOperandLookupAt syscallOperandLookup syscallResolveCap
+    (onFail : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (onGate onOk : Unit → α)
+    (F : Except (SeLe4n.CPtr × KernelError) Unit → α)
+    (h : st.getObject? tid.toObjId = some (.tcb tcb))
+    (hFail : ∀ a f, onFail a (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
+      F (.error (a, .failedLookup false f)))
+    (hGate : onGate () = F (.error (capAddr, .invalidCapability 0)))
+    (hOk : onOk () = F (.ok ())) :
+    syscallOperandLookupK sid tid tcb capAddr xc st onFail onGate onOk =
+      F (syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st) := by
+  unfold syscallOperandLookupK syscallOperandLookup syscallResolveCap
   rw [SyscallGate.lookupSlot_mk]
-  simp only [lookupSlotK_eq, extraCapsLookupK_eq, LookupFault.ofWords_word,
+  simp only [lookupSlotK_eq, extraCapsLookupK_eq, hFail, hGate, hOk,
     callerExtraCapsFault?_of_tcb h, extraCapsLookupFault?]
   cases lookupSlot tcb capAddr st with
   | error f => rfl
@@ -2167,8 +2174,14 @@ theorem syscallOperandLookupAt_eq (sid : SyscallId) (tid : SeLe4n.ThreadId) (tcb
       | some cap => dsimp only; cases SeLe4n.Kernel.capTargetsReservedKernelObject cap <;> rfl
     | ok refs =>
       cases SystemState.lookupSlotCap st ref with
-      | none => rfl
-      | some cap => dsimp only; cases SeLe4n.Kernel.capTargetsReservedKernelObject cap <;> rfl
+      | none => dsimp only; cases syscallReceivesOnCap sid <;> rfl
+      | some cap =>
+        dsimp only
+        cases SeLe4n.Kernel.capTargetsReservedKernelObject cap with
+        | true => cases syscallReceivesOnCap sid <;> rfl
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          cases receiveGateRefuses sid tid st cap <;> rfl
 
 /-- Every failure the lookup answers is either the resolution's or the
 receive gate's, at the gate's address, or an extra capability's failed lookup
@@ -3223,7 +3236,7 @@ words. -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb addr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       (fun cnode slot =>
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
         | none => onErr (.invalidCapability 0)
@@ -3250,7 +3263,7 @@ theorem resolveCallerCapSlotK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb addr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok ref =>
       obtain ⟨cnode, slot⟩ := ref
       simp only
@@ -3535,7 +3548,7 @@ built, so the configure's resolution allocates nothing
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb scCPtr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c))) (fun cnode slot =>
+      (fun t a b c => onErr (.lookupRefused t a b c)) (fun cnode slot =>
       match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
       | none => onErr (.invalidCapability configureContextCapNumber)
       | some scCap =>
@@ -3571,7 +3584,7 @@ theorem resolveSchedControlConfigureTargetK_eq {α : Type} (callerTid : SeLe4n.T
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb scCPtr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok ref =>
       obtain ⟨cnode, slot⟩ := ref
       simp only
@@ -3606,16 +3619,16 @@ the three source slots handed on as words (`resolveSetSpaceAtK_eq`). -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb cnAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c))) (fun cnC cnS =>
+      (fun t a b c => onErr (.lookupRefused t a b c)) (fun cnC cnS =>
       if !cspaceRootSourceAdmitted st { cnode := cnC, slot := cnS } args.cspaceRootData then
         onErr .illegalState
       else
         lookupSlotK callerTcb vrAddr st
-          (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c))) (fun vrC vrS =>
+          (fun t a b c => onErr (.lookupRefused t a b c)) (fun vrC vrS =>
           if !vspaceRootSourceAdmitted st { cnode := vrC, slot := vrS } then onErr .illegalState
           else
             lookupSlotK callerTcb fhAddr st
-              (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+              (fun t a b c => onErr (.lookupRefused t a b c))
               (fun fhC fhS =>
                 if faultHandlerSourceAdmitted st { cnode := fhC, slot := fhS } then
                   onOk cnC cnS vrC vrS fhC fhS
@@ -3639,21 +3652,21 @@ theorem resolveSetSpaceAtK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb cnAddr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok cnSrc =>
       simp only
       by_cases hC : cspaceRootSourceAdmitted st cnSrc args.cspaceRootData = true
       · simp only [hC, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
         rw [lookupSlotK_eq]
         cases lookupSlot callerTcb vrAddr st with
-        | error f => simp only [LookupFault.ofWords_word]
+        | error f => simp only [KernelError.lookupRefused_word]
         | ok vrSrc =>
           simp only
           by_cases hV : vspaceRootSourceAdmitted st vrSrc = true
           · simp only [hV, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
             rw [lookupSlotK_eq]
             cases lookupSlot callerTcb fhAddr st with
-            | error f => simp only [LookupFault.ofWords_word]
+            | error f => simp only [KernelError.lookupRefused_word]
             | ok fhSrc =>
               simp only
               by_cases hF : faultHandlerSourceAdmitted st fhSrc = true
@@ -3674,7 +3687,7 @@ result triple is built (`resolveVSpaceMapFrameK_eq`). -/
   | some callerTcb =>
     lookupSlotK callerTcb args.frame st
       (fun t a b c => KernelError.argumentCapRefusal vspaceMapFrameCapNumber onErr
-        (.failedLookup false (LookupFault.ofWords t a b c)))
+        (.lookupRefused t a b c))
       (fun cnode slot =>
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
         | none => onErr (.invalidCapability vspaceMapFrameCapNumber)
@@ -3705,7 +3718,7 @@ theorem resolveVSpaceMapFrameK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
       syscallResolveCap, SyscallGate.lookupSlot_mk]
     rw [lookupSlotK_eq]
     cases hRes : lookupSlot callerTcb args.frame st with
-    | error f => simp only [LookupFault.ofWords_word, KernelError.forArgumentCap]
+    | error f => simp only [KernelError.lookupRefused_word, KernelError.forArgumentCap]
     | ok ref =>
       obtain ⟨cnode, slot⟩ := ref
       simp only
@@ -3814,10 +3827,10 @@ reference or pair is built (`resolveIssuingSlotsAtK_eq`). -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb srcAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       (fun srcCnode srcSlot =>
         lookupSlotK callerTcb rootAddr st
-          (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+          (fun t a b c => onErr (.lookupRefused t a b c))
           (fun rCn rSlot =>
             match SystemState.lookupSlotCap st { cnode := rCn, slot := rSlot } with
             | none => onErr (.failedLookup false .invalidRoot)
@@ -3840,12 +3853,12 @@ theorem resolveIssuingSlotsAtK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb srcAddr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok src =>
       simp only
       rw [lookupSlotK_eq]
       cases lookupSlot callerTcb rootAddr st with
-      | error f => simp only [LookupFault.ofWords_word]
+      | error f => simp only [KernelError.lookupRefused_word]
       | ok rootRef =>
         simp only
         cases SystemState.lookupSlotCap st rootRef with
@@ -3995,10 +4008,10 @@ or pair is built (`resolveRetypeSlotsK_eq`). -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb srcAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       (fun srcCnode srcSlot =>
         lookupSlotK callerTcb rootAddr st
-          (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+          (fun t a b c => onErr (.lookupRefused t a b c))
           (fun rCn rSlot =>
             retypeDestinationCNodeK
               (SystemState.lookupSlotCap st { cnode := rCn, slot := rSlot }) index depth st onErr
@@ -4022,12 +4035,12 @@ theorem resolveRetypeSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
     simp only
     rw [lookupSlotK_eq]
     cases lookupSlot callerTcb srcAddr st with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok src =>
       simp only
       rw [lookupSlotK_eq]
       cases lookupSlot callerTcb rootAddr st with
-      | error f => simp only [LookupFault.ofWords_word]
+      | error f => simp only [KernelError.lookupRefused_word]
       | ok rootRef =>
         simp only
         rw [retypeDestinationCNodeK_eq]
@@ -4333,10 +4346,10 @@ it is used. -/
   | none => onErr .objectNotFound
   | some callerTcb =>
     lookupSlotK callerTcb utAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       fun pCnode pSlot =>
         lookupSlotK callerTcb rootAddr st
-          (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+          (fun t a b c => onErr (.lookupRefused t a b c))
           fun rCnode rSlot =>
             onOk { cnode := pCnode, slot := pSlot } { cnode := rCnode, slot := rSlot }
 
@@ -4352,7 +4365,7 @@ theorem resolveMakePoolSlotsK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
   cases st.getTcb? callerTid with
   | none => rfl
   | some callerTcb =>
-    simp only [lookupSlotK_eq, LookupFault.ofWords_word]
+    simp only [lookupSlotK_eq, KernelError.lookupRefused_word]
     cases lookupSlot callerTcb utAddr st with
     | error f => rfl
     | ok parent =>

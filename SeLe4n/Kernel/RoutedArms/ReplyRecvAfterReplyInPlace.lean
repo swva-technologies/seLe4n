@@ -373,7 +373,7 @@ returned** (`replyRecvReceiveEndpoint` on `replyRecvOperandGate`,
     (root? : Option Capability) (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId) (s : SystemState) :
     Except KernelError SeLe4n.ObjId :=
   replyRecvSlotK root? capAddr s
-    (fun t a b c => .error (.failedLookup false (LookupFault.ofWords t a b c)))
+    (fun t a b c => .error (.lookupRefused t a b c))
     (fun _ => .error (.invalidCapability 0))
     fun cap =>
       if !syscallTargetAccepted .replyRecv s cap then .error .invalidCapabilityZero
@@ -399,7 +399,7 @@ theorem replyRecvReceiveEndpointR_eq (ctx : LabelingContext) (root? : Option Cap
     dsimp only
     rw [lookupSlotFromK_eq]
     cases lookupSlotFrom root capAddr s with
-    | error f => simp only [LookupFault.ofWords_word]
+    | error f => simp only [KernelError.lookupRefused_word]
     | ok ref =>
       dsimp only
       cases SystemState.lookupSlotCap s ref with
@@ -511,21 +511,6 @@ theorem replyRecvAfterReplyReplyW_eq (tid : SeLe4n.ThreadId) (decoded : SyscallD
     | ok _ => rfl
     | error lf' => dsimp only; rw [if_neg (by simp)]
 
-/-- Whether the refusal `d`, `w0`–`w4` is the failed lookup whose fault the
-words `t a b c` name, decided on the words (`lookupRefusalMatches_eq`). -/
-@[inline] def lookupRefusalMatches (t a b c : UInt64) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : Bool :=
-  (KernelError.failedLookup false .invalidRoot).toDiscriminant == d && (0 : UInt64) == w0 &&
-    LookupFault.wordOfWords t a b c 0 == w1 && LookupFault.wordOfWords t a b c 1 == w2 &&
-    LookupFault.wordOfWords t a b c 2 == w3 && LookupFault.wordOfWords t a b c 3 == w4
-
-theorem lookupRefusalMatches_eq (f : LookupFault) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) :
-    lookupRefusalMatches (f.word 0) (f.word 1) (f.word 2) (f.word 3) d w0 w1 w2 w3 w4 =
-      (KernelError.failedLookup false f).matchesWords d w0 w1 w2 w3 w4 := by
-  unfold lookupRefusalMatches KernelError.matchesWords
-  rw [← LookupFault.word_ofWords, ← LookupFault.word_ofWords, ← LookupFault.word_ofWords,
-    ← LookupFault.word_ofWords, LookupFault.ofWords_word]
-  rfl
-
 /-- **The after-reply route's outcome, on words** (`replyRecvAfterReplyOutcomeOf`
 into the routed arm's reports): where the operand's lookup passed on the entry
 state, the refusal with its reply capability's own failed lookup told apart;
@@ -540,7 +525,7 @@ Out of line, the refusal its words and the state owned. -/
   else
     replyRecvSlotK (rootOfWords rh rn rg rz) capAddr s
       (fun t a b c =>
-        if lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then entryReportLookupAtW capAddr t a b c s
+        if KernelError.lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then entryReportLookupAtW capAddr t a b c s
         else replyRecvAfterReplyReplyW tid replyAddr d w0 w1 w2 w3 w4 s)
       (fun _ =>
         if (KernelError.invalidCapability 0).matchesWords d w0 w1 w2 w3 w4 then
@@ -586,14 +571,14 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
       · subst hE; rw [if_pos ((KernelError.matchesWords_iff _ _).mpr rfl), if_pos rfl]; rfl
       · rw [if_neg (fun h => hE ((KernelError.matchesWords_iff _ _).mp h)), if_neg hE]
     have hFL : ∀ (f : LookupFault) (k : SystemState),
-        (if lookupRefusalMatches (f.word 0) (f.word 1) (f.word 2) (f.word 3) ke.toDiscriminant
+        (if KernelError.lookupRefusalMatches (f.word 0) (f.word 1) (f.word 2) (f.word 3) ke.toDiscriminant
             (ke.payloadWord 0) (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3)
             (ke.payloadWord 4) = true then
           entryReportLookupAtW capAddr (f.word 0) (f.word 1) (f.word 2) (f.word 3) s else k) =
         (if KernelError.failedLookup false f = ke then
           entryReportLookupFor capAddr (KernelError.failedLookup false f) s else k) := by
       intro f k
-      rw [lookupRefusalMatches_eq]
+      rw [KernelError.lookupRefusalMatches_eq]
       by_cases hE : KernelError.failedLookup false f = ke
       · subst hE
         rw [if_pos ((KernelError.matchesWords_iff _ _).mpr rfl), if_pos rfl,

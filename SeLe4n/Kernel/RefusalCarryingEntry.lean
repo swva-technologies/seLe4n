@@ -2299,13 +2299,13 @@ each lookup runs once. -/
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>
     lookupSlotK tcb capAddr st
-      (fun t a b c => onLookup capAddr (.failedLookup false (LookupFault.ofWords t a b c)) st)
+      (fun t a b c => onLookup capAddr (.lookupRefused t a b c) st)
       (fun cnode slot =>
         -- seL4's `lookupExtraCaps`, after `lookupCapAndSlot` and before the
         -- invocation's decode; a receive-phase syscall looks none up
         extraCapsLookupK st tcb xc
           (fun cptr t a b c' =>
-            onLookup cptr (.failedLookup false (LookupFault.ofWords t a b c')) st)
+            onLookup cptr (.lookupRefused t a b c') st)
           (fun _ =>
             let c := SystemState.lookupSlotCap st { cnode := cnode, slot := slot }
             -- a slot holding no capability user space may hold is refused
@@ -2368,7 +2368,7 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
   simp only [lookupSlotK_eq]
   cases hRes : lookupSlot tcb capAddr st with
   | error f =>
-    simp only [LookupFault.ofWords_word]
+    simp only [KernelError.lookupRefused_word]
     exact .inr ⟨_, _, st, rfl, rfl, by
       simp only [syscallOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes]⟩
   | ok ref =>
@@ -2380,7 +2380,7 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
       obtain ⟨cptr, f⟩ := p
       have hF : extraCapsLookupFault? st tcb xc = some (cptr, f) := by
         simp only [extraCapsLookupFault?, hX]
-      simp only [hF, LookupFault.ofWords_word]
+      simp only [hF, KernelError.lookupRefused_word]
       refine .inr ⟨cptr, _, st, rfl, rfl, ?_⟩
       cases hC : SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
       | none =>
@@ -2813,7 +2813,7 @@ theorem dispatchOperandCheckedR_unselected (capAddr : SeLe4n.CPtr) (tid : SeLe4n
   simp only [(threadId_isEqSome_iff _ _).2 hCur, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, hObj, lookupSlotK_eq]
   cases lookupSlot tcb capAddr st with
-  | error f => simp only [LookupFault.ofWords_word]
+  | error f => simp only [KernelError.lookupRefused_word]
   | ok ref =>
     dsimp only
     cases extraCapsLookupFault? st tcb xc with

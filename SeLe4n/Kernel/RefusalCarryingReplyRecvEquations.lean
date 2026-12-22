@@ -220,7 +220,7 @@ theorem resolveReplyRecvK_eq_of {α : Type} (st : SystemState) (tid : SeLe4n.Thr
     dsimp only
     unfold KernelError.capFaultLookup
     dsimp only
-    rw [LookupFault.ofWords_word]
+    rw [KernelError.lookupRefused_word]
   | ok ref =>
     unfold replyRecvCapK
     dsimp only
@@ -1147,14 +1147,20 @@ theorem replyRecvSignalArmR_eq (ctx : LabelingContext)
     (hTgt : rcap.target = .replyCap rid) (hAns : replyAnsweredCaller? st rid = some c)
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true)
     (hL : layout.msgRegs.size ≤ 4) (hRq : ReplyFrameCounted st tid) :
-    replyRecvSignalArmR ctx layout rf len extraCaps label tid executingCore rcap st =
+    replyRecvSignalArmR ctx layout rf len label tid executingCore rid
+        (rcap.rights.mem .grant) st =
       match replyRecvCompletesSignalArm ctx tid c label
           { registers := Architecture.regMessageBody layout rf len, badge := none }
           (rcap.rights.mem .grant) executingCore st with
       | .ok r => .ok r
       | .error e => .error (e, st) := by
+  have hArm : endpointReplyArmCheckedR ctx layout rf len label tid executingCore rid
+      SeLe4n.Badge.zero false (rcap.rights.mem .grant) true st =
+      endpointReplyCheckedArmR ctx layout rf len extraCaps label tid executingCore rcap true st := by
+    unfold endpointReplyCheckedArmR
+    rw [hTgt]
   unfold replyRecvSignalArmR replyRecvCompletesSignalArm
-  rw [endpointReplyCheckedArmR_eq_general (keep := true) (hL := hL) (hRq := hRq)]
+  rw [hArm, endpointReplyCheckedArmR_eq_general (keep := true) (hL := hL) (hRq := hRq)]
   unfold endpointReplyCheckedArmGeneralR
   rw [hTgt]
   dsimp only
@@ -2146,7 +2152,8 @@ theorem replyRecvLongSignalArmR_eq (ctx : LabelingContext) (rf : SeLe4n.Register
     (hRf : ∀ stcb, st.getTcb? tid = some stcb → stcb.registerContext = rf)
     (hTgt : rcap.target = .replyCap rid) (hAns : replyAnsweredCaller? st rid = some c)
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true) :
-    replyRecvLongSignalArmR ctx rf mi.length mi.extraCaps mi.label tid executingCore rcap st =
+    replyRecvLongSignalArmR ctx rf mi.length mi.label tid executingCore rid
+        (rcap.rights.mem .grant) st =
       match replyRecvCompletesSignalArm ctx tid c mi.label
           { registers := longReplyRecvRegs rf st tid mi.length, badge := none }
           (rcap.rights.mem .grant) executingCore st with
@@ -2162,8 +2169,14 @@ theorem replyRecvLongSignalArmR_eq (ctx : LabelingContext) (rf : SeLe4n.Register
       longReplyRecvRegs rf st tid mi.length :=
     congrArg IpcMessage.registers
       (longMessageDecode_message .replyRecv st tid rf capAddr mi none (by omega) hMax)
+  have hArm : endpointReplyLongArmCheckedR ctx rf mi.length mi.label tid executingCore rid
+      SeLe4n.Badge.zero false (rcap.rights.mem .grant) true st =
+      endpointReplyLongCheckedArmR ctx rf mi.length mi.extraCaps mi.label tid executingCore rcap
+        true st := by
+    unfold endpointReplyLongCheckedArmR
+    rw [hTgt]
   unfold replyRecvLongSignalArmR replyRecvCompletesSignalArm
-  rw [endpointReplyLongCheckedArmR_eq_general ctx rf capAddr mi tid executingCore rcap st
+  rw [hArm, endpointReplyLongCheckedArmR_eq_general ctx rf capAddr mi tid executingCore rcap st
     .replyRecv (.inr ⟨hR, rfl⟩) hRead hRf true]
   unfold endpointReplyLongGeneralR
   unfold endpointReplyCheckedArmGeneralR

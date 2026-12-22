@@ -623,7 +623,7 @@ refusal is read where it is, never rebuilt. -/
           | none => .error (.objectNotFound, st)
           | some callerTcb =>
             lookupSlotK callerTcb cptr st
-              (fun t a b c => .error (.failedLookup false (LookupFault.ofWords t a b c), st))
+              (fun t a b c => .error (.lookupRefused t a b c, st))
               fun cnode slot =>
                 match priorityAuthorityAt st cnode slot with
                 | .error e => .error (e, st)
@@ -653,7 +653,7 @@ refusal is read where it is, never rebuilt. -/
           | none => .error (.objectNotFound, st)
           | some callerTcb =>
             lookupSlotK callerTcb cptr st
-              (fun t a b c => .error (.failedLookup false (LookupFault.ofWords t a b c), st))
+              (fun t a b c => .error (.lookupRefused t a b c, st))
               fun cnode slot =>
                 match priorityAuthorityAt st cnode slot with
                 | .error e => .error (e, st)
@@ -686,7 +686,7 @@ refusal is read where it is, never rebuilt. -/
             | none => .error (.objectNotFound, st)
             | some callerTcb =>
               lookupSlotK callerTcb cptr st
-                (fun t a b c => .error (.failedLookup false (LookupFault.ofWords t a b c), st))
+                (fun t a b c => .error (.lookupRefused t a b c, st))
                 fun cnode slot =>
                   RefusalCarrying.ofCheckedThen
                     (Architecture.IpcBufferValidation.setIPCBufferAdmitted st vtid cnode slot
@@ -768,7 +768,7 @@ refusal is read where it is, never rebuilt. -/
         | some callerTcb =>
           lookupSlotK callerTcb tcbCPtr st
             (fun t a b c => KernelError.argumentCapRefusal bindThreadCapNumber (fun e => .error (e, st))
-              (.failedLookup false (LookupFault.ofWords t a b c)))
+              (.lookupRefused t a b c))
             (fun cnode slot =>
               match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
               | none => .error (.invalidCapability bindThreadCapNumber, st)
@@ -837,7 +837,7 @@ refusal is read where it is, never rebuilt. -/
         | some callerTcb =>
           lookupSlotK callerTcb tcbCPtr st
             (fun t a b c => KernelError.argumentCapRefusal bindThreadCapNumber (fun e => .error (e, st))
-              (.failedLookup false (LookupFault.ofWords t a b c)))
+              (.lookupRefused t a b c))
             (fun cnode slot =>
               match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
               | none => .error (.invalidCapability bindThreadCapNumber, st)
@@ -982,7 +982,7 @@ refusal is read where it is, never rebuilt. -/
           -- seL4's `decodeBindNotification` order: the type, then `CanReceive`,
           -- each refusal `IllegalOperation` (`resolveBindNotificationCap`).
           lookupSlotK callerTcb ntfnCPtr st
-            (fun t a b c => .error (.failedLookup false (LookupFault.ofWords t a b c), st))
+            (fun t a b c => .error (.lookupRefused t a b c, st))
             (fun cnode slot =>
               match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
               | none => .error (.illegalState, st)
@@ -1349,7 +1349,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
             cases hL : lookupSlot callerTcb cptr st with
             | error f =>
               simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hCT, hL,
-                resolvePriorityAuthority, LookupFault.ofWords_word]
+                resolvePriorityAuthority, KernelError.lookupRefused_word]
             | ok ref =>
               dsimp only
               have hR : resolvePriorityAuthority st tid (callerExtraCapAddr? st tid xc 0) =
@@ -1393,7 +1393,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
             cases hL : lookupSlot callerTcb cptr st with
             | error f =>
               simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hX, hCT, hL,
-                resolvePriorityAuthority, LookupFault.ofWords_word]
+                resolvePriorityAuthority, KernelError.lookupRefused_word]
             | ok ref =>
               dsimp only
               have hR : resolvePriorityAuthority st tid (callerExtraCapAddr? st tid xc 0) =
@@ -1442,7 +1442,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
               cases hL : lookupSlot callerTcb cptr st with
               | error f =>
                 simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hT, hX, hC, hL,
-                  Architecture.IpcBufferValidation.setIPCBufferOp, LookupFault.ofWords_word]
+                  Architecture.IpcBufferValidation.setIPCBufferOp, KernelError.lookupRefused_word]
               | ok ref =>
                 dsimp only
                 refine RefusalCarrying.ofCheckedThen_eq _ _ _ _ _ _ ?_ ?_
@@ -1538,7 +1538,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
           cases hRes : lookupSlot callerTcb tcbCPtr st with
           | error e =>
             simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, schedContextBindLabelGate, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
-              hD, hC, syscallLookupCap, syscallResolveCap, LookupFault.ofWords_word, syscallLookupArgumentCap, KernelError.argumentCapRefusal, KernelError.forArgumentCap, hRes]
+              hD, hC, syscallLookupCap, syscallResolveCap, KernelError.lookupRefused_word, syscallLookupArgumentCap, KernelError.argumentCapRefusal, KernelError.forArgumentCap, hRes]
           | ok ref =>
             obtain ⟨cnode, slot⟩ := ref
             dsimp only
@@ -1645,7 +1645,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
           cases hRes : lookupSlot callerTcb tcbCPtr st with
           | error e =>
             simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, resolveSchedContextBindNotificationCode, resolveSchedContextBindThread,
-              hD, hC, syscallLookupCap, syscallResolveCap, LookupFault.ofWords_word, syscallLookupArgumentCap, KernelError.argumentCapRefusal, KernelError.forArgumentCap, hRes]
+              hD, hC, syscallLookupCap, syscallResolveCap, KernelError.lookupRefused_word, syscallLookupArgumentCap, KernelError.argumentCapRefusal, KernelError.forArgumentCap, hRes]
           | ok ref =>
             obtain ⟨cnode, slot⟩ := ref
             dsimp only
@@ -1865,7 +1865,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
           cases hRes : lookupSlot callerTcb ntfnCPtr st with
           | error e =>
             simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hC, resolveBindNotificationCap,
-              LookupFault.ofWords_word, hRes]
+              KernelError.lookupRefused_word, hRes]
           | ok ref =>
             obtain ⟨cnode, slot⟩ := ref
             dsimp only
@@ -2715,28 +2715,34 @@ theorem dispatchWithCapChecked_eq_serviceRegisterBy (ctx : LabelingContext)
   all_goals rfl
 
 /-- **WS-ZA ZA5.9**: the service record a register writes, built from the
-decoded words and the invoked capability — `EndpointService.ofRegistration` of
+decoded words and the endpoint capability's — `EndpointService.ofRegistration` of
 the registration the arm names (`serviceRecordOfWords_eq`), read field by field
 so no registration record is built. -/
 @[inline] def serviceRecordOfWords (ifaceId : SeLe4n.InterfaceId)
     (methodCount maxMessageSize maxResponseSize : Nat) (requiresGrant : Bool)
-    (cap : Capability) : EndpointService :=
+    (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool)
+    (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr) (mapEpoch : UInt64) (mapped : Bool)
+    (freeIndexWord : UInt64) : EndpointService :=
   { registered := true, interfaceId := ifaceId, methodCount := methodCount,
     maxMessageSize := maxMessageSize, maxResponseSize := maxResponseSize,
-    requiresGrant := requiresGrant, capRights := cap.rights,
-    capBadgeWord := cap.badgeWord, capBadged := cap.badged, capMapAsid := cap.mapAsid,
-    capMapVaddr := cap.mapVaddr, capMapEpoch := cap.mapEpoch, capMapped := cap.mapped,
-    capFreeIndex := cap.freeIndexWord }
+    requiresGrant := requiresGrant, capRights := rights,
+    capBadgeWord := badgeWord, capBadged := badged, capMapAsid := mapAsid,
+    capMapVaddr := mapVaddr, capMapEpoch := mapEpoch, capMapped := mapped,
+    capFreeIndex := freeIndexWord }
 
 /-- **WS-ZA ZA5.9**: the compiled register write — the endpoint's record set in
-its slot from the decoded words (`registerServicePerformImpl` of the arm's
+its slot from the decoded words and the endpoint capability's, so no capability is
+built to cross into it (`registerServicePerformImpl` of the arm's
 registration, `registerServiceWordsPerform_eq`). -/
 def registerServiceWordsPerform (st : SystemState) (epId : SeLe4n.ObjId)
     (ifaceId : SeLe4n.InterfaceId) (methodCount maxMessageSize maxResponseSize : Nat)
-    (requiresGrant : Bool) (cap : Capability) : SystemState :=
+    (requiresGrant : Bool) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool)
+    (mapAsid : SeLe4n.ASID) (mapVaddr : SeLe4n.VAddr) (mapEpoch : UInt64) (mapped : Bool)
+    (freeIndexWord : UInt64) : SystemState :=
   match st.getEndpoint? epId with
   | some _ => st.modifyObject epId (setServiceObject
-      (serviceRecordOfWords ifaceId methodCount maxMessageSize maxResponseSize requiresGrant cap))
+      (serviceRecordOfWords ifaceId methodCount maxMessageSize maxResponseSize requiresGrant
+        rights badgeWord badged mapAsid mapVaddr mapEpoch mapped freeIndexWord))
   | none => st
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -2891,7 +2897,9 @@ to `dispatchServiceRegisterByR` (`dispatchServiceRegisterByR_eq_impl`). -/
             | some (.endpoint ep) => Capability.hasRight epCap .write && !ep.serviceRegistered
             | _ => false) then
         .ok ((), registerServiceWordsPerform st epId args.interfaceId args.methodCount
-          args.maxMessageSize args.maxResponseSize args.requiresGrant epCap)
+          args.maxMessageSize args.maxResponseSize args.requiresGrant epCap.rights
+          epCap.badgeWord epCap.badged epCap.mapAsid epCap.mapVaddr epCap.mapEpoch epCap.mapped
+          epCap.freeIndexWord)
       else
         .error (registerServiceRefusalError
           (registerServiceRefusalCode ctx tid epId args.interfaceId epCap st), st)
@@ -2947,7 +2955,8 @@ to `dispatchServiceRegisterByR` (`dispatchServiceRegisterByR_eq_impl`). -/
       · rw [if_pos hA, if_pos hA]
         have hW : registerServicePerformImpl st reg = registerServiceWordsPerform st epId
             args.interfaceId args.methodCount args.maxMessageSize args.maxResponseSize
-            args.requiresGrant epCap := by
+            args.requiresGrant epCap.rights epCap.badgeWord epCap.badged epCap.mapAsid
+            epCap.mapVaddr epCap.mapEpoch epCap.mapped epCap.freeIndexWord := by
           unfold registerServicePerformImpl
           simp only [reg, hTg]
           rfl

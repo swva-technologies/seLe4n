@@ -493,8 +493,10 @@ theorem dispatchOperandCheckedK_congr_lookup {β : Type} (sid : SyscallId)
       · next h => rw [h.2, h0]
       · rfl
     · rfl
+  have hR : ∀ a t w1 w2 w3 s, onL₁ a (.lookupRefused t w1 w2 w3) s =
+      onL₂ a (.lookupRefused t w1 w2 w3) s := fun a _ _ _ _ s => hF a _ s
   unfold dispatchOperandCheckedK
-  simp only [hN, hF, h0]
+  simp only [hN, hR, h0]
   all_goals rfl
 
 /-- **`dispatchOperandCheckedK`, its arm's result handed on as words**: the

@@ -276,7 +276,7 @@ as the operand is.  WS-ZA ZA4.7. -/
   | none => onErr (.failedLookup false .invalidRoot)
   | some root =>
     lookupSlotFromK root replyAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       (fun cnode slot =>
         replyRecvCapK st (SystemState.lookupSlotCap st { cnode := cnode, slot := slot })
           answers onErr onNone onOk)
@@ -1012,19 +1012,20 @@ otherwise (`replyRecvCallFaultArmR_eq`). -/
 set_option compiler.extract_closed false in
 /-- **The reply-receive whose receive completes the bound notification, in
 place** (`replyRecvCompletesSignalArm`, `replyRecvSignalArmR_eq`): seL4's
-`doReplyTransfer` alone, run as the `.reply` arm runs it on the reply
-capability `rcap` the reply register names (`endpointReplyCheckedArmR`, whose
+`doReplyTransfer` alone, run as the `.reply` arm runs it on the reply object
+the reply capability names, under its grant right (`endpointReplyArmCheckedR`, whose
 in-place forms answer every caller shape a reply may write in its slots), then,
 when the receive's test holds on the state the reply left, `receiveIPC`'s
 `completeSignal` (`notificationWaitGatedR`, the wait's in-place consumption).
 No result is built between the legs: the reply arm is inlined and its result
 matched where it is made. -/
 @[inline] def replyRecvSignalArmR (ctx : LabelingContext)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rcap : Capability) :
-    RefusalCarrying Unit :=
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid : SeLe4n.ReplyId)
+    (grant : Bool) : RefusalCarrying Unit :=
   fun st =>
-    match endpointReplyCheckedArmR ctx layout rf len extraCaps label tid executingCore rcap true st with
+    match endpointReplyArmCheckedR ctx layout rf len label tid executingCore rid SeLe4n.Badge.zero
+        false grant true st with
     | .error r => .error r
     | .ok ((), st1) =>
         if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
@@ -1053,7 +1054,7 @@ in-place path delivers the reply as a message, which is the answer only for a
 caller carrying no fault, so the fault test runs first.  A receive that
 completes the replier's bound notification (`receiveCompletesSignal`) runs
 `signalArm` instead, the reply alone and then the completion: the in-place
-`replyRecvSignalArmR` on the reply capability the caller resolved. -/
+`replyRecvSignalArmR` on the reply object the caller's reply capability names. -/
 @[inline] def replyRecvResolvedR (ctx : LabelingContext) (epId : SeLe4n.ObjId)
     (tid c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (badge : Option SeLe4n.Badge) (grant : Bool)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
@@ -1104,9 +1105,9 @@ receives alone (WS-SX SX7.2). -/
         callerExtraCapsFailK st tid extraCaps
           (fun _ => endpointReceiveCheckedArmR ctx tid true replyAddr executingCore cap st)
           (fun _ =>
-            let resolved := fun rcap rid c badge grant =>
+            let resolved := fun _ rid c badge grant =>
               replyRecvResolvedR ctx epId tid c rid badge grant layout rf len label executingCore
-                (replyRecvSignalArmR ctx layout rf len extraCaps label tid executingCore rcap) st
+                (replyRecvSignalArmR ctx layout rf len label tid executingCore rid grant) st
             resolveReplyRecvK st tid replyAddr (fun c => replyRecvReplyAnswers ctx st tid c)
               (fun e => .error (e, st))
               (fun _ => endpointReceiveCheckedArmR ctx tid true replyAddr executingCore cap st)
@@ -1630,15 +1631,16 @@ otherwise (`replyRecvLongCallFaultArmR_eq`). -/
     else replyRecvLongFaultArmR epId tid c rid badge grant rf len label executingCore st
 
 /-- **The long reply-receive whose receive completes the bound notification, in
-place**: the long `.reply` arm's reply on the reply capability `rcap`
-(`endpointReplyLongCheckedArmR`, its overflow words copied in place), then the
+place**: the long `.reply` arm's reply on the reply object the reply
+capability names, under its grant right (`endpointReplyLongArmCheckedR`, its overflow words copied in place), then the
 completion, as `replyRecvSignalArmR` runs them for a short reply
 (`replyRecvLongSignalArmR_eq`). -/
 @[inline] def replyRecvLongSignalArmR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
-    (len extraCaps label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (rcap : Capability) : RefusalCarrying Unit :=
+    (len label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (rid : SeLe4n.ReplyId) (grant : Bool) : RefusalCarrying Unit :=
   fun st =>
-    match endpointReplyLongCheckedArmR ctx rf len extraCaps label tid executingCore rcap true st with
+    match endpointReplyLongArmCheckedR ctx rf len label tid executingCore rid SeLe4n.Badge.zero
+        false grant true st with
     | .error r => .error r
     | .ok ((), st1) =>
         if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
@@ -1706,9 +1708,9 @@ replier's overflow words into the caller's buffer
             resolveReplyRecvK st tid replyAddr (fun c => replyRecvReplyAnswers ctx st tid c)
               (fun e => .error (e, st))
               (fun _ => endpointReceiveCheckedArmR ctx tid true replyAddr executingCore cap st)
-              (fun rcap rid c badge grant =>
+              (fun _ rid c badge grant =>
                 replyRecvLongResolvedR ctx epId tid c rid badge grant rf len label executingCore
-                  (replyRecvLongSignalArmR ctx rf len extraCaps label tid executingCore rcap) st))
+                  (replyRecvLongSignalArmR ctx rf len label tid executingCore rid grant) st))
     | _ => .error (.invalidCapability 0, st)
 
 /-- The long reply-receive's slot check, gate, arm and taint step on the

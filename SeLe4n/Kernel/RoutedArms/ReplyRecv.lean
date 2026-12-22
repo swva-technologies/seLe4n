@@ -62,13 +62,13 @@ heartbeats. -/
         (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
         (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
         false length extraCaps label)
-      (fun cap s => replyRecvRoutedRefusalFlow ctx executingCore tid capWord
+      (fun source s => replyRecvRoutedRefusalFlow ctx executingCore tid capWord
         tcb.registerContext
         (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
         (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
         false length
             extraCaps label
-        (receiveTaintSourceCode s cap) s)
+        source s)
   | _ => entryReportGeneral (.error (.illegalState, st))
 
 /-- **The reply-receive arm is the specification's routed reply-receive**

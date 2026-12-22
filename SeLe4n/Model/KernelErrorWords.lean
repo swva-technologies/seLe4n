@@ -524,6 +524,21 @@ theorem matchesWords_iff (e ke : KernelError) :
   · rintro rfl
     simp [matchesWords]
 
+/-- Whether the refusal `d`, `w0`–`w4` is the failed lookup whose fault the
+words `t a b c` name, decided on the words (`lookupRefusalMatches_eq`). -/
+@[inline] def lookupRefusalMatches (t a b c : UInt64) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) : Bool :=
+  (KernelError.failedLookup false .invalidRoot).toDiscriminant == d && (0 : UInt64) == w0 &&
+    LookupFault.wordOfWords t a b c 0 == w1 && LookupFault.wordOfWords t a b c 1 == w2 &&
+    LookupFault.wordOfWords t a b c 2 == w3 && LookupFault.wordOfWords t a b c 3 == w4
+
+theorem lookupRefusalMatches_eq (f : LookupFault) (d : Nat) (w0 w1 w2 w3 w4 : UInt64) :
+    lookupRefusalMatches (f.word 0) (f.word 1) (f.word 2) (f.word 3) d w0 w1 w2 w3 w4 =
+      (KernelError.failedLookup false f).matchesWords d w0 w1 w2 w3 w4 := by
+  unfold lookupRefusalMatches KernelError.matchesWords
+  rw [← LookupFault.word_ofWords, ← LookupFault.word_ofWords, ← LookupFault.word_ofWords,
+    ← LookupFault.word_ofWords, LookupFault.ofWords_word]
+  rfl
+
 /-- The payload's length from the words: the code, and for a lookup failure its
 type word (word 1). -/
 @[inline] def payloadLengthOfWords (d : Nat) (w1 : UInt64) : Nat :=

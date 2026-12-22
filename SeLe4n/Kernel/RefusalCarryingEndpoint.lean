@@ -5450,7 +5450,7 @@ slot reference or result cell for the receive's reply capability.  WS-ZA ZA4.7. 
   | none => onErr (.failedLookup false .invalidRoot)
   | some root =>
     lookupSlotFromK root replyAddr st
-      (fun t a b c => onErr (.failedLookup false (LookupFault.ofWords t a b c)))
+      (fun t a b c => onErr (.lookupRefused t a b c))
       (fun cnode slot =>
         recvReplyCapK st (SystemState.lookupSlotCap st { cnode := cnode, slot := slot })
           onErr onOk)
@@ -5479,7 +5479,7 @@ theorem resolveRecvReplyRootK_eq {α : Type} (st : SystemState) (tid : SeLe4n.Th
     | some root =>
     simp only [lookupSlotFromK_eq]
     cases lookupSlotFrom root replyAddr st with
-    | error e => simp only [LookupFault.ofWords_word, KernelError.capFaultLookup]
+    | error e => simp only [KernelError.lookupRefused_word, KernelError.capFaultLookup]
     | ok ref =>
       simp only [recvReplyCapK]
       cases SystemState.lookupSlotCap st ref with

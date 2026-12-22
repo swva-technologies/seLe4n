@@ -43,6 +43,21 @@ no endpoint. -/
     | _ => true
   | none => false
 
+/-- The sender a receive through the capability in `slot` of `cnode` would take
+(`receiveTaintSourceCode`), `0` for an empty slot.  Out of line, so a refused
+receive's caller names the slot and no capability is built. -/
+@[noinline] def receiveSlotSourceCode (st : @& SystemState) (cnode : SeLe4n.ObjId)
+    (slot : SeLe4n.Slot) : UInt64 :=
+  match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
+  | some cap => receiveTaintSourceCode st cap
+  | none => 0
+
+theorem receiveSlotSourceCode_of_slot {st : SystemState} {ref : SlotRef} {cap : Capability}
+    (h : SystemState.lookupSlotCap st ref = some cap) :
+    receiveSlotSourceCode st ref.cnode ref.slot = receiveTaintSourceCode st cap := by
+  unfold receiveSlotSourceCode
+  rw [h]
+
 /-- **The reply-receive's operand route, its refusals handed to the after-reply
 question first**: `dispatchOperandCheckedKW` on `.replyRecv`, its arm and the
 telling apart of its result in one continuation (`armK`, run once, handed
@@ -53,7 +68,8 @@ without its right (the arm's refusal on the state it was handed), and an
 endpoint whose flow gate refuses the receive, tested before the arm -- is
 handed to the after-reply question on the state it was handed: the failed
 lookup to `afterAtW`, the empty slot and the refused capability to `afterErr`,
-the refused flow to `afterFlow`, each the after-reply question with that
+the refused flow to `afterFlow`, with the code of the sender it would have
+taken, each the after-reply question with that
 refusal as its fallback (`replyRecvOperandCheckedKW_eq`'s `hAtW`, `hErr`,
 `hFlow`), so a caller can put them out of line.  The route that commits asks
 nothing, and every refusal the arm returns past those is `armK`'s to tell
@@ -67,7 +83,7 @@ apart. -/
     (onLookupAtW : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (afterErr : KernelError → SystemState → β)
     (afterAtW : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
-    (afterFlow : Capability → SystemState → β) : β :=
+    (afterFlow : UInt64 → SystemState → β) : β :=
   if !(st.scheduler.currentOnCore executingCore).isEqSome tid then
     kPre (.error (.illegalState, st))
   else
@@ -86,7 +102,8 @@ apart. -/
               else
                 if receiveRefusedAt .replyRecv tid st (some cap) then
                   afterErr .invalidCapabilityZero st
-                else if receiveSlotEndpointRefused ctx tid (some cap) then afterFlow cap st
+                else if receiveSlotEndpointRefused ctx tid (some cap) then
+                  afterFlow (receiveSlotSourceCode st cnode slot) st
                 else armK (some cap) st false))
   | some _ => kPre (.error (.illegalState, st))
   | none => kPre (.error (.objectNotFound, st))
@@ -199,7 +216,7 @@ theorem replyRecvOperandCheckedKW_eq {β : Type} (ctx : LabelingContext)
     (after : SystemState → (Unit → β) → β)
     (afterErr : KernelError → SystemState → β)
     (afterAtW : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
-    (afterFlow : Capability → SystemState → β)
+    (afterFlow : UInt64 → SystemState → β)
     (afterK : SeLe4n.ReplyId → SeLe4n.ThreadId → Option SeLe4n.Badge → Bool → β) (tcb : TCB)
     (hArmK : armK = fun c s noCap => noCapRefusalW noCap kArmOk kArmErr
       (fun e s => after s fun _ => onLookup e s) (arm c s))
@@ -217,7 +234,7 @@ theorem replyRecvOperandCheckedKW_eq {β : Type} (ctx : LabelingContext)
     (hFlow : ∀ cap, SeLe4n.Kernel.capTargetsReservedKernelObject cap = false →
       receiveGateRefuses .replyRecv tid st cap = false →
       receiveSlotEndpointRefused ctx tid (some cap) = true →
-      afterFlow cap st = after st fun _ => armK (some cap) st false) :
+      afterFlow (receiveTaintSourceCode st cap) st = after st fun _ => armK (some cap) st false) :
     replyRecvOperandCheckedKW ctx decoded.capAddr tid executingCore xc armK st kPre
         onLookupAtW afterErr afterAtW afterFlow =
       replyRecvRefusedOnEntryThen (replyRecvRefusedOnEntry? ctx decoded tid st)
@@ -319,7 +336,7 @@ theorem replyRecvOperandCheckedKW_eq {β : Type} (ctx : LabelingContext)
                 exact ⟨_, rfl⟩
               | _ => exact ⟨_, rfl⟩
             obtain ⟨e, hEr⟩ := hEr
-            rw [hFlow cap hRes hG0 hF, hSite _ hEr]
+            rw [receiveSlotSourceCode_of_slot hS, hFlow cap hRes hG0 hF, hSite _ hEr]
             all_goals (rcases replyRecvRefusedOnEntry? ctx decoded tid st with _ | ⟨_, _, _, _, _⟩ <;> rfl)
         · simp only [↓reduceIte]
           rw [hArm cap hRes hG]

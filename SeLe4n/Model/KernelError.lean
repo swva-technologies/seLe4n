@@ -395,6 +395,17 @@ Every resolution refusal the entry delivers as a fault is one of these two. -/
   | .failedLookup _ f => f
   | _ => .missingCapability 0
 
+/-- **The refusal of a lookup that failed with the words `t w1 w2 w3`**, on an
+invoked capability (seL4's `lookup_fault` under `wasSource = 0`).  Out of line,
+so every compiled resolver builds its refusal in this one place. -/
+@[noinline] def KernelError.lookupRefused (t w1 w2 w3 : UInt64) : KernelError :=
+  .failedLookup false (LookupFault.ofWords t w1 w2 w3)
+
+@[simp] theorem KernelError.lookupRefused_word (f : LookupFault) :
+    KernelError.lookupRefused (f.word 0) (f.word 1) (f.word 2) (f.word 3) =
+      .failedLookup false f := by
+  rw [KernelError.lookupRefused, LookupFault.ofWords_word]
+
 /-- **The refusal continuation of an argument capability's resolution**: every
 refusal the resolution hands on is renumbered for argument capability
 `capNumber` (`forArgumentCap`) before `onErr` sees it.  A compiled resolver of

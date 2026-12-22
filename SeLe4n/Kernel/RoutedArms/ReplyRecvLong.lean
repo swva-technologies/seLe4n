@@ -63,12 +63,12 @@ apart, a result under the first. -/
                     (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
                     true length extraCaps
                         label)
-                  (fun cap s => replyRecvRoutedRefusalFlow ctx executingCore tid capWord
+                  (fun source s => replyRecvRoutedRefusalFlow ctx executingCore tid capWord
                     tcb.registerContext
                     (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
                     (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
                         true length extraCaps label
-                    (receiveTaintSourceCode s cap) s))
+                    source s))
   | _ => entryReportGeneral (.error (.illegalState, st))
 
 /-- **The long reply-receive arm is the specification's routed reply-receive**
