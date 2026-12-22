@@ -27,7 +27,6 @@ def pins : Array (String × String × Nat) := #[
   ("arrayGrowth", "SeLe4n.Kernel.deliverReplyRecvCapsFrameW", 8),
   ("arrayGrowth", "SeLe4n.Kernel.performReplyRecvArmCallTakeCapsLegsLong._redArg", 4),
   ("arrayGrowth", "SeLe4n.Kernel.performReplyRecvArmCallTakeLegsLong._redArg", 4),
-  ("arrayGrowth", "SeLe4n.Model.TableEntries.zeroFill", 1),
   ("arrayGrowth", "SeLe4n.WordArray.pushZeros", 1),
   ("arrayGrowth", "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1", 1),
   ("bignum", "List.forIn'.loop._at_.SeLe4n.Kernel.publishShootdownOps.spec_0._redArg", 1),
@@ -324,7 +323,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Model.SystemState.runMaxPrioWalk", 1),
   ("bignum", "SeLe4n.Model.SystemState.runUnlinkMaxPrio", 1),
   ("bignum", "SeLe4n.Model.TableEntries.zeroBelow", 1),
-  ("bignum", "SeLe4n.Model.TableEntries.zeroFill", 1),
   ("bignum", "SeLe4n.Model.operationCodeOfWords", 5),
   ("bignum", "SeLe4n.Model.poolIndexWord", 2),
   ("bignum", "SeLe4n.Model.slotCellIndex", 1),
@@ -337,7 +335,7 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.WordArray.getRec", 4),
   ("bignum", "SeLe4n.WordArray.set", 8),
   ("bignum", "SeLe4n.WordArray.setRec", 4),
-  ("bignum", "SeLe4n.WordArray.zeros", 1),
+  ("bignum", "SeLe4n.WordVec.zero._redArg", 1),
   ("bignum", "SeLe4n.irqMaskWordAt", 2),
   ("bignum", "SeLe4n.irqMaskWordPast", 2),
   ("bignum", "SeLe4n.tick", 2),
@@ -518,7 +516,7 @@ def pins : Array (String × String × Nat) := #[
   ("fresh", "SeLe4n.Model.spareCellsFor", 1),
   ("fresh", "SeLe4n.Model.storeObjectImpl", 7),
   ("fresh", "SeLe4n.Platform.FFI.syscallCapFaultOfW", 6),
-  ("fresh", "SeLe4n.WordArray.zeros", 2),
+  ("fresh", "SeLe4n.WordVec.zero._redArg", 1),
   ("fresh", "_private.Init.Data.List.Impl.0.List.flatMapTR.go._at_.SeLe4n.Kernel.Architecture.shootdownPostedOpsOfImpl.spec_1", 1),
   ("indirect", "SeLe4n.Model.spareCellsFor", 1)
 ]

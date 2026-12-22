@@ -5,9 +5,9 @@
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
       "branch": "claude/project-thread-9u4ak6-sentinel25",
-      "commit_sha": "ef9c31fe8074a901c184532b80e21a2555a96e70",
-      "tree_sha": "f3afd9b6b160557076ff5d1dfd01ed1fcf97612a",
-      "committed_at_utc": "2026-12-22T09:50:23+00:00"
+      "commit_sha": "9081e3a3dc2cac04335a83003b006ac394bd2b21",
+      "tree_sha": "4c817b94fdd370003f5182022a247aad208e2422",
+      "committed_at_utc": "2026-12-22T10:21:49+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "9374aeff321f736e8fba70afa510117316d2ec89dcbb16c2493cac35210982fa"
+    "source_digest": "f2527deb5ffae36a660350631f0232e5ec315cbd00f9b837fd8cb694129ede89"
   },
   "summary": {
     "module_count": 877,
-    "declaration_count": 43973
+    "declaration_count": 43979
   },
   "readme_sync": {
     "version": "0.37.174",
     "lean_toolchain": "v4.28.0",
     "production_files": 803,
-    "production_loc": 772633,
+    "production_loc": 772671,
     "test_files": 74,
     "test_loc": 96349,
-    "proved_theorem_lemma_decls": 29205,
+    "proved_theorem_lemma_decls": 29210,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -596555,7 +596555,7 @@
     {
       "module": "SeLe4n.Model.TableEntries",
       "path": "SeLe4n/Model/TableEntries.lean",
-      "declaration_count": 50,
+      "declaration_count": 48,
       "declarations": [
         {
           "kind": "structure",
@@ -596575,67 +596575,50 @@
         },
         {
           "kind": "def",
-          "name": "zeroFill",
-          "full_name": "SeLe4n.Model.TableEntries.zeroFill",
-          "line": 45,
-          "called": []
-        },
-        {
-          "kind": "theorem",
-          "name": "zeroFill_data",
-          "full_name": "SeLe4n.Model.TableEntries.zeroFill_data",
-          "line": 49,
-          "called": [
-            "SeLe4n.Model.TableEntries.zeroFill"
-          ]
-        },
-        {
-          "kind": "theorem",
-          "name": "zeroFill_empty_size",
-          "full_name": "SeLe4n.Model.TableEntries.zeroFill_empty_size",
-          "line": 58,
-          "called": [
-            "SeLe4n.Model.TableEntries.zeroFill",
-            "SeLe4n.Model.TableEntries.zeroFill_data"
-          ]
-        },
-        {
-          "kind": "def",
           "name": "zeroBytes",
           "full_name": "SeLe4n.Model.TableEntries.zeroBytes",
-          "line": 65,
+          "line": 48,
           "called": [
-            "SeLe4n.Model.TableEntries.zeroFill"
+            "SeLe4n.WordArray.pushZeros"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "zeroBytes_eq",
+          "full_name": "SeLe4n.Model.TableEntries.zeroBytes_eq",
+          "line": 51,
+          "called": [
+            "SeLe4n.Model.TableEntries.zeroBytes",
+            "SeLe4n.WordArray.pushZeros_eq"
           ]
         },
         {
           "kind": "def",
           "name": "fresh",
           "full_name": "SeLe4n.Model.TableEntries.fresh",
-          "line": 71,
+          "line": 59,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.zeroBytes",
-            "SeLe4n.Model.TableEntries.zeroFill_empty_size"
+            "SeLe4n.Model.TableEntries.zeroBytes_eq"
           ]
         },
         {
           "kind": "theorem",
           "name": "fresh_bytes",
           "full_name": "SeLe4n.Model.TableEntries.fresh_bytes",
-          "line": 74,
+          "line": 62,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.fresh",
-            "SeLe4n.Model.TableEntries.zeroBytes",
-            "SeLe4n.Model.TableEntries.zeroFill_data"
+            "SeLe4n.Model.TableEntries.zeroBytes_eq"
           ]
         },
         {
           "kind": "theorem",
           "name": "bytes_set_get",
           "full_name": "SeLe4n.Model.TableEntries.bytes_set_get",
-          "line": 81,
+          "line": 65,
           "called": [
             "SeLe4n.Model.TableEntries"
           ]
@@ -596644,7 +596627,7 @@
           "kind": "def",
           "name": "unshare",
           "full_name": "SeLe4n.Model.TableEntries.unshare",
-          "line": 91,
+          "line": 75,
           "called": [
             "SeLe4n.Model.TableEntries"
           ]
@@ -596653,7 +596636,7 @@
           "kind": "def",
           "name": "unshareImpl",
           "full_name": "SeLe4n.Model.TableEntries.unshareImpl",
-          "line": 95,
+          "line": 79,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.bytes_set_get"
@@ -596663,7 +596646,7 @@
           "kind": "theorem",
           "name": "unshare_eq_impl",
           "full_name": "SeLe4n.Model.TableEntries.unshare_eq_impl",
-          "line": 98,
+          "line": 82,
           "called": [
             "SeLe4n.Model.TableEntries.bytes_set_get",
             "SeLe4n.Model.TableEntries.unshare",
@@ -596674,14 +596657,14 @@
           "kind": "def",
           "name": "entryOffset",
           "full_name": "SeLe4n.Model.TableEntries.entryOffset",
-          "line": 108,
+          "line": 92,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "entryOffset_bound",
           "full_name": "SeLe4n.Model.TableEntries.entryOffset_bound",
-          "line": 110,
+          "line": 94,
           "called": [
             "SeLe4n.Model.TableEntries.entryOffset"
           ]
@@ -596690,7 +596673,7 @@
           "kind": "def",
           "name": "entryIs",
           "full_name": "SeLe4n.Model.TableEntries.entryIs",
-          "line": 115,
+          "line": 99,
           "called": [
             "SeLe4n.Kernel.Architecture.le64At",
             "SeLe4n.Model.TableEntries",
@@ -596701,7 +596684,7 @@
           "kind": "def",
           "name": "writeEntry",
           "full_name": "SeLe4n.Model.TableEntries.writeEntry",
-          "line": 120,
+          "line": 104,
           "called": [
             "SeLe4n.Kernel.Architecture.setLe64",
             "SeLe4n.Kernel.Architecture.size_setLe64",
@@ -596713,7 +596696,7 @@
           "kind": "theorem",
           "name": "writeEntry_entryIs_self",
           "full_name": "SeLe4n.Model.TableEntries.writeEntry_entryIs_self",
-          "line": 124,
+          "line": 108,
           "called": [
             "SeLe4n.Kernel.Architecture.le64At",
             "SeLe4n.Kernel.Architecture.le64At_setLe64_of_disjoint",
@@ -596730,7 +596713,7 @@
           "kind": "theorem",
           "name": "le64At_writeEntry_of_disjoint",
           "full_name": "SeLe4n.Model.TableEntries.le64At_writeEntry_of_disjoint",
-          "line": 136,
+          "line": 120,
           "called": [
             "SeLe4n.Kernel.Architecture.le64At",
             "SeLe4n.Kernel.Architecture.le64At_setLe64_of_disjoint",
@@ -596744,7 +596727,7 @@
           "kind": "theorem",
           "name": "entryIs_writeEntry_ne",
           "full_name": "SeLe4n.Model.TableEntries.entryIs_writeEntry_ne",
-          "line": 144,
+          "line": 128,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.entryIs",
@@ -596757,7 +596740,7 @@
           "kind": "theorem",
           "name": "fresh_entryIs",
           "full_name": "SeLe4n.Model.TableEntries.fresh_entryIs",
-          "line": 154,
+          "line": 138,
           "called": [
             "SeLe4n.Kernel.Architecture.le64At",
             "SeLe4n.Model.TableEntries",
@@ -596772,14 +596755,14 @@
           "kind": "def",
           "name": "zeroBelow",
           "full_name": "SeLe4n.Model.TableEntries.zeroBelow",
-          "line": 181,
+          "line": 165,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "size_zeroBelow",
           "full_name": "SeLe4n.Model.TableEntries.size_zeroBelow",
-          "line": 185,
+          "line": 169,
           "called": [
             "SeLe4n.Model.TableEntries.zeroBelow",
             "SeLe4n.WordArray.size",
@@ -596790,7 +596773,7 @@
           "kind": "theorem",
           "name": "get!_zeroBelow",
           "full_name": "SeLe4n.Model.TableEntries.get!_zeroBelow",
-          "line": 190,
+          "line": 174,
           "called": [
             "SeLe4n.Kernel.Architecture.ByteArray.get!_set!",
             "SeLe4n.Model.TableEntries.zeroBelow",
@@ -596802,7 +596785,7 @@
           "kind": "def",
           "name": "clearAll",
           "full_name": "SeLe4n.Model.TableEntries.clearAll",
-          "line": 206,
+          "line": 190,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.size_zeroBelow",
@@ -596813,7 +596796,7 @@
           "kind": "theorem",
           "name": "clearAll_bytes",
           "full_name": "SeLe4n.Model.TableEntries.clearAll_bytes",
-          "line": 209,
+          "line": 193,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.clearAll",
@@ -596824,7 +596807,7 @@
           "kind": "theorem",
           "name": "clearAll_entryIs",
           "full_name": "SeLe4n.Model.TableEntries.clearAll_entryIs",
-          "line": 213,
+          "line": 197,
           "called": [
             "SeLe4n.Kernel.Architecture.le64At",
             "SeLe4n.Model.TableEntries",
@@ -596840,28 +596823,28 @@
           "kind": "theorem",
           "name": "usize_entryBase",
           "full_name": "SeLe4n.Model.TableEntries.usize_entryBase",
-          "line": 242,
+          "line": 226,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "usize_add_toNat",
           "full_name": "SeLe4n.Model.TableEntries.usize_add_toNat",
-          "line": 247,
+          "line": 231,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "usize_toNat_le_of_lt",
           "full_name": "SeLe4n.Model.TableEntries.usize_toNat_le_of_lt",
-          "line": 252,
+          "line": 236,
           "called": []
         },
         {
           "kind": "def",
           "name": "wordAtU",
           "full_name": "SeLe4n.Model.TableEntries.wordAtU",
-          "line": 261,
+          "line": 245,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.usize_add_toNat",
@@ -596872,7 +596855,7 @@
           "kind": "theorem",
           "name": "wordAtU_eq",
           "full_name": "SeLe4n.Model.TableEntries.wordAtU_eq",
-          "line": 275,
+          "line": 259,
           "called": [
             "SeLe4n.Kernel.Architecture.le64At",
             "SeLe4n.Model.TableEntries",
@@ -596885,7 +596868,7 @@
           "kind": "def",
           "name": "descriptorWord",
           "full_name": "SeLe4n.Model.TableEntries.descriptorWord",
-          "line": 289,
+          "line": 273,
           "called": [
             "SeLe4n.Kernel.Architecture.le64At",
             "SeLe4n.Model.TableEntries",
@@ -596896,7 +596879,7 @@
           "kind": "def",
           "name": "secondWord",
           "full_name": "SeLe4n.Model.TableEntries.secondWord",
-          "line": 292,
+          "line": 276,
           "called": [
             "SeLe4n.Kernel.Architecture.le64At",
             "SeLe4n.Model.TableEntries",
@@ -596907,7 +596890,7 @@
           "kind": "def",
           "name": "descriptorWordImpl",
           "full_name": "SeLe4n.Model.TableEntries.descriptorWordImpl",
-          "line": 295,
+          "line": 279,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.wordAtU"
@@ -596917,7 +596900,7 @@
           "kind": "def",
           "name": "secondWordImpl",
           "full_name": "SeLe4n.Model.TableEntries.secondWordImpl",
-          "line": 299,
+          "line": 283,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.wordAtU"
@@ -596927,7 +596910,7 @@
           "kind": "theorem",
           "name": "descriptorWord_eq_impl",
           "full_name": "SeLe4n.Model.TableEntries.descriptorWord_eq_impl",
-          "line": 302,
+          "line": 286,
           "called": [
             "SeLe4n.Model.TableEntries.descriptorWord",
             "SeLe4n.Model.TableEntries.descriptorWordImpl",
@@ -596939,7 +596922,7 @@
           "kind": "theorem",
           "name": "secondWord_eq_impl",
           "full_name": "SeLe4n.Model.TableEntries.secondWord_eq_impl",
-          "line": 307,
+          "line": 291,
           "called": [
             "SeLe4n.Model.TableEntries.secondWord",
             "SeLe4n.Model.TableEntries.secondWordImpl",
@@ -596952,7 +596935,7 @@
           "kind": "def",
           "name": "setByteU",
           "full_name": "SeLe4n.Model.TableEntries.setByteU",
-          "line": 322,
+          "line": 306,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.WordArray.size_set!",
@@ -596963,7 +596946,7 @@
           "kind": "theorem",
           "name": "setByteU_bytes",
           "full_name": "SeLe4n.Model.TableEntries.setByteU_bytes",
-          "line": 327,
+          "line": 311,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.setByteU",
@@ -596974,7 +596957,7 @@
           "kind": "def",
           "name": "setWordAtU",
           "full_name": "SeLe4n.Model.TableEntries.setWordAtU",
-          "line": 333,
+          "line": 317,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.setByteU",
@@ -596986,7 +596969,7 @@
           "kind": "theorem",
           "name": "setWordAtU_bytes",
           "full_name": "SeLe4n.Model.TableEntries.setWordAtU_bytes",
-          "line": 346,
+          "line": 330,
           "called": [
             "SeLe4n.Kernel.Architecture.setLe64",
             "SeLe4n.Model.TableEntries",
@@ -596999,7 +596982,7 @@
           "kind": "def",
           "name": "writeEntryImpl",
           "full_name": "SeLe4n.Model.TableEntries.writeEntryImpl",
-          "line": 361,
+          "line": 345,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.setWordAtU"
@@ -597009,7 +596992,7 @@
           "kind": "theorem",
           "name": "writeEntry_eq_impl",
           "full_name": "SeLe4n.Model.TableEntries.writeEntry_eq_impl",
-          "line": 365,
+          "line": 349,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.setWordAtU_bytes",
@@ -597023,14 +597006,14 @@
           "kind": "theorem",
           "name": "word_entryBase",
           "full_name": "SeLe4n.Model.TableEntries.word_entryBase",
-          "line": 388,
+          "line": 372,
           "called": []
         },
         {
           "kind": "def",
           "name": "descriptorWordW",
           "full_name": "SeLe4n.Model.TableEntries.descriptorWordW",
-          "line": 395,
+          "line": 379,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.wordAtU"
@@ -597040,7 +597023,7 @@
           "kind": "def",
           "name": "secondWordW",
           "full_name": "SeLe4n.Model.TableEntries.secondWordW",
-          "line": 399,
+          "line": 383,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.wordAtU"
@@ -597050,7 +597033,7 @@
           "kind": "theorem",
           "name": "descriptorWordW_eq",
           "full_name": "SeLe4n.Model.TableEntries.descriptorWordW_eq",
-          "line": 402,
+          "line": 386,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.descriptorWord",
@@ -597063,7 +597046,7 @@
           "kind": "theorem",
           "name": "secondWordW_eq",
           "full_name": "SeLe4n.Model.TableEntries.secondWordW_eq",
-          "line": 407,
+          "line": 391,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.secondWord",
@@ -597077,7 +597060,7 @@
           "kind": "def",
           "name": "writeEntryW",
           "full_name": "SeLe4n.Model.TableEntries.writeEntryW",
-          "line": 415,
+          "line": 399,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.setWordAtU"
@@ -597087,7 +597070,7 @@
           "kind": "theorem",
           "name": "writeEntryW_eq",
           "full_name": "SeLe4n.Model.TableEntries.writeEntryW_eq",
-          "line": 419,
+          "line": 403,
           "called": [
             "SeLe4n.Model.TableEntries",
             "SeLe4n.Model.TableEntries.setWordAtU_bytes",
@@ -597877,7 +597860,7 @@
     {
       "module": "SeLe4n.Model.WordArray",
       "path": "SeLe4n/Model/WordArray.lean",
-      "declaration_count": 85,
+      "declaration_count": 93,
       "declarations": [
         {
           "kind": "structure",
@@ -598252,33 +598235,16 @@
         },
         {
           "kind": "def",
-          "name": "pushZeros",
-          "full_name": "SeLe4n.WordArray.pushZeros",
-          "line": 342,
-          "called": []
-        },
-        {
-          "kind": "theorem",
-          "name": "pushZeros_eq",
-          "full_name": "SeLe4n.WordArray.pushZeros_eq",
-          "line": 350,
-          "called": [
-            "SeLe4n.WordArray",
-            "SeLe4n.WordArray.pushZeros"
-          ]
-        },
-        {
-          "kind": "def",
           "name": "pushZerosN",
           "full_name": "SeLe4n.WordArray.pushZerosN",
-          "line": 368,
+          "line": 343,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "pushZerosN_eq",
           "full_name": "SeLe4n.WordArray.pushZerosN_eq",
-          "line": 372,
+          "line": 347,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.pushZerosN"
@@ -598286,9 +598252,88 @@
         },
         {
           "kind": "def",
+          "name": "zeroBlock",
+          "full_name": "SeLe4n.WordArray.zeroBlock",
+          "line": 359,
+          "called": [
+            "SeLe4n.WordArray.pushZerosN"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "zeroBlock_eq",
+          "full_name": "SeLe4n.WordArray.zeroBlock_eq",
+          "line": 361,
+          "called": [
+            "SeLe4n.WordArray.pushZerosN",
+            "SeLe4n.WordArray.pushZerosN_eq",
+            "SeLe4n.WordArray.zeroBlock"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "copySlice_zeros",
+          "full_name": "SeLe4n.WordArray.copySlice_zeros",
+          "line": 367,
+          "called": [
+            "SeLe4n.WordArray.size"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "append_zeros_append_zeros",
+          "full_name": "SeLe4n.WordArray.append_zeros_append_zeros",
+          "line": 377,
+          "called": []
+        },
+        {
+          "kind": "def",
+          "name": "pushZeros",
+          "full_name": "SeLe4n.WordArray.pushZeros",
+          "line": 386,
+          "called": [
+            "SeLe4n.WordArray.size",
+            "SeLe4n.WordArray.zeroBlock"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "pushZeros_eq",
+          "full_name": "SeLe4n.WordArray.pushZeros_eq",
+          "line": 397,
+          "called": [
+            "SeLe4n.WordArray.append_zeros_append_zeros",
+            "SeLe4n.WordArray.copySlice_zeros",
+            "SeLe4n.WordArray.pushZeros",
+            "SeLe4n.WordArray.zeroBlock_eq"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "zerosImpl",
+          "full_name": "SeLe4n.WordArray.zerosImpl",
+          "line": 419,
+          "called": [
+            "SeLe4n.WordArray",
+            "SeLe4n.WordArray.pushZerosN"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "zeros_eq_impl",
+          "full_name": "SeLe4n.WordArray.zeros_eq_impl",
+          "line": 422,
+          "called": [
+            "SeLe4n.WordArray.pushZerosN_eq",
+            "SeLe4n.WordArray.zeros",
+            "SeLe4n.WordArray.zerosImpl"
+          ]
+        },
+        {
+          "kind": "def",
           "name": "zerosW",
           "full_name": "SeLe4n.WordArray.zerosW",
-          "line": 385,
+          "line": 431,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.pushZerosN"
@@ -598298,7 +598343,7 @@
           "kind": "def",
           "name": "zerosWImpl",
           "full_name": "SeLe4n.WordArray.zerosWImpl",
-          "line": 390,
+          "line": 436,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.pushZeros"
@@ -598308,7 +598353,7 @@
           "kind": "theorem",
           "name": "zerosW_eq_impl",
           "full_name": "SeLe4n.WordArray.zerosW_eq_impl",
-          "line": 393,
+          "line": 439,
           "called": [
             "SeLe4n.WordArray.pushZerosN_eq",
             "SeLe4n.WordArray.pushZeros_eq",
@@ -598320,7 +598365,7 @@
           "kind": "theorem",
           "name": "zerosW_eq",
           "full_name": "SeLe4n.WordArray.zerosW_eq",
-          "line": 397,
+          "line": 443,
           "called": [
             "SeLe4n.WordArray.pushZerosN_eq",
             "SeLe4n.WordArray.zeros",
@@ -598331,7 +598376,7 @@
           "kind": "def",
           "name": "allZero",
           "full_name": "SeLe4n.WordArray.allZero",
-          "line": 404,
+          "line": 450,
           "called": [
             "SeLe4n.WordArray"
           ]
@@ -598340,7 +598385,7 @@
           "kind": "def",
           "name": "allZeroImpl",
           "full_name": "SeLe4n.WordArray.allZeroImpl",
-          "line": 408,
+          "line": 454,
           "called": [
             "SeLe4n.WordArray"
           ]
@@ -598349,7 +598394,7 @@
           "kind": "theorem",
           "name": "allZero_eq_impl",
           "full_name": "SeLe4n.WordArray.allZero_eq_impl",
-          "line": 410,
+          "line": 456,
           "called": [
             "SeLe4n.WordArray.allZero",
             "SeLe4n.WordArray.allZeroImpl"
@@ -598359,7 +598404,7 @@
           "kind": "theorem",
           "name": "get_of_allZero",
           "full_name": "SeLe4n.WordArray.get_of_allZero",
-          "line": 413,
+          "line": 459,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.allZero",
@@ -598374,7 +598419,7 @@
           "kind": "theorem",
           "name": "allZero_zeros",
           "full_name": "SeLe4n.WordArray.allZero_zeros",
-          "line": 426,
+          "line": 472,
           "called": [
             "SeLe4n.WordArray.allZero",
             "SeLe4n.WordArray.allZeroImpl",
@@ -598386,7 +598431,7 @@
           "kind": "instance",
           "name": "instRepr",
           "full_name": "SeLe4n.WordArray.instRepr",
-          "line": 433,
+          "line": 479,
           "called": [
             "SeLe4n.WordArray"
           ]
@@ -598395,7 +598440,7 @@
           "kind": "instance",
           "name": "instInhabited",
           "full_name": "SeLe4n.WordArray.instInhabited",
-          "line": 434,
+          "line": 480,
           "called": [
             "SeLe4n.WordArray"
           ]
@@ -598404,7 +598449,7 @@
           "kind": "theorem",
           "name": "allZero_zerosW_spaceLinks",
           "full_name": "SeLe4n.WordArray.allZero_zerosW_spaceLinks",
-          "line": 437,
+          "line": 483,
           "called": [
             "SeLe4n.WordArray.allZero",
             "SeLe4n.WordArray.allZero_zeros",
@@ -598416,7 +598461,7 @@
           "kind": "theorem",
           "name": "zerosW_spaceLinks_size",
           "full_name": "SeLe4n.WordArray.zerosW_spaceLinks_size",
-          "line": 441,
+          "line": 487,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.bytes_size_zeros",
@@ -598429,7 +598474,7 @@
           "kind": "theorem",
           "name": "set!_of_size_le",
           "full_name": "SeLe4n.WordArray.set!_of_size_le",
-          "line": 444,
+          "line": 490,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.size"
@@ -598439,7 +598484,7 @@
           "kind": "theorem",
           "name": "set_of_size_le",
           "full_name": "SeLe4n.WordArray.set_of_size_le",
-          "line": 451,
+          "line": 497,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.set",
@@ -598452,7 +598497,7 @@
           "kind": "def",
           "name": "unshare",
           "full_name": "SeLe4n.WordArray.unshare",
-          "line": 459,
+          "line": 505,
           "called": [
             "SeLe4n.WordArray"
           ]
@@ -598461,7 +598506,7 @@
           "kind": "theorem",
           "name": "unshare_eq",
           "full_name": "SeLe4n.WordArray.unshare_eq",
-          "line": 461,
+          "line": 507,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.size",
@@ -598472,7 +598517,7 @@
           "kind": "theorem",
           "name": "ofBytes_inj",
           "full_name": "SeLe4n.WordArray.ofBytes_inj",
-          "line": 477,
+          "line": 523,
           "called": [
             "SeLe4n.WordArray.ofBytes",
             "SeLe4n.WordArray.ofBytes_toNat"
@@ -598482,7 +598527,7 @@
           "kind": "theorem",
           "name": "get!_eq_of_get_eq",
           "full_name": "SeLe4n.WordArray.get!_eq_of_get_eq",
-          "line": 489,
+          "line": 535,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.get",
@@ -598493,7 +598538,7 @@
           "kind": "theorem",
           "name": "ext_words",
           "full_name": "SeLe4n.WordArray.ext_words",
-          "line": 505,
+          "line": 551,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.get",
@@ -598505,7 +598550,7 @@
           "kind": "structure",
           "name": "WordVec",
           "full_name": "SeLe4n.WordVec",
-          "line": 523,
+          "line": 569,
           "called": [
             "SeLe4n.WordArray",
             "SeLe4n.WordArray.size"
@@ -598515,7 +598560,7 @@
           "kind": "def",
           "name": "get",
           "full_name": "SeLe4n.WordVec.get",
-          "line": 534,
+          "line": 580,
           "called": [
             "SeLe4n.WordArray.getRecW",
             "SeLe4n.WordVec"
@@ -598525,14 +598570,14 @@
           "kind": "theorem",
           "name": "toUInt64_toNat_of_lt",
           "full_name": "SeLe4n.WordVec.toUInt64_toNat_of_lt",
-          "line": 537,
+          "line": 583,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "get_eq",
           "full_name": "SeLe4n.WordVec.get_eq",
-          "line": 540,
+          "line": 586,
           "called": [
             "SeLe4n.WordArray.get",
             "SeLe4n.WordArray.getRec",
@@ -598546,7 +598591,7 @@
           "kind": "def",
           "name": "set",
           "full_name": "SeLe4n.WordVec.set",
-          "line": 546,
+          "line": 592,
           "called": [
             "SeLe4n.WordArray.bytes_size_set",
             "SeLe4n.WordArray.setRec",
@@ -598559,7 +598604,7 @@
           "kind": "theorem",
           "name": "set_arr",
           "full_name": "SeLe4n.WordVec.set_arr",
-          "line": 551,
+          "line": 597,
           "called": [
             "SeLe4n.WordArray.set",
             "SeLe4n.WordArray.setRec",
@@ -598573,7 +598618,7 @@
           "kind": "theorem",
           "name": "get_set_eq",
           "full_name": "SeLe4n.WordVec.get_set_eq",
-          "line": 557,
+          "line": 603,
           "called": [
             "SeLe4n.WordArray.get_set_self",
             "SeLe4n.WordArray.size",
@@ -598586,7 +598631,7 @@
           "kind": "theorem",
           "name": "get_set_ne",
           "full_name": "SeLe4n.WordVec.get_set_ne",
-          "line": 562,
+          "line": 608,
           "called": [
             "SeLe4n.WordArray.get_set_ne",
             "SeLe4n.WordVec",
@@ -598598,7 +598643,7 @@
           "kind": "theorem",
           "name": "ext",
           "full_name": "SeLe4n.WordVec.ext",
-          "line": 567,
+          "line": 613,
           "called": [
             "SeLe4n.WordArray.ext_words",
             "SeLe4n.WordVec",
@@ -598609,7 +598654,7 @@
           "kind": "theorem",
           "name": "set_get_self",
           "full_name": "SeLe4n.WordVec.set_get_self",
-          "line": 574,
+          "line": 620,
           "called": [
             "SeLe4n.WordVec",
             "SeLe4n.WordVec.ext",
@@ -598623,7 +598668,7 @@
           "kind": "def",
           "name": "map",
           "full_name": "SeLe4n.WordVec.map",
-          "line": 581,
+          "line": 627,
           "called": [
             "SeLe4n.WordVec",
             "SeLe4n.WordVec.get"
@@ -598633,7 +598678,7 @@
           "kind": "theorem",
           "name": "get_map",
           "full_name": "SeLe4n.WordVec.get_map",
-          "line": 583,
+          "line": 629,
           "called": [
             "SeLe4n.WordVec",
             "SeLe4n.WordVec.get",
@@ -598641,32 +598686,57 @@
           ]
         },
         {
+          "kind": "theorem",
+          "name": "byteCount_toNat",
+          "full_name": "SeLe4n.WordVec.byteCount_toNat",
+          "line": 633,
+          "called": [
+            "SeLe4n.WordVec.toUInt64_toNat_of_lt"
+          ]
+        },
+        {
           "kind": "def",
           "name": "zero",
           "full_name": "SeLe4n.WordVec.zero",
-          "line": 588,
+          "line": 639,
           "called": [
             "SeLe4n.WordArray.bytes_size_zeros",
+            "SeLe4n.WordArray.zerosW",
+            "SeLe4n.WordArray.zerosW_eq",
+            "SeLe4n.WordVec",
+            "SeLe4n.WordVec.byteCount_toNat"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "zero_arr",
+          "full_name": "SeLe4n.WordVec.zero_arr",
+          "line": 643,
+          "called": [
             "SeLe4n.WordArray.zeros",
-            "SeLe4n.WordVec"
+            "SeLe4n.WordArray.zerosW_eq",
+            "SeLe4n.WordVec",
+            "SeLe4n.WordVec.byteCount_toNat",
+            "SeLe4n.WordVec.zero"
           ]
         },
         {
           "kind": "theorem",
           "name": "get_zero",
           "full_name": "SeLe4n.WordVec.get_zero",
-          "line": 590,
+          "line": 646,
           "called": [
             "SeLe4n.WordArray.get_zeros",
             "SeLe4n.WordVec.get_eq",
-            "SeLe4n.WordVec.zero"
+            "SeLe4n.WordVec.zero",
+            "SeLe4n.WordVec.zero_arr"
           ]
         },
         {
           "kind": "def",
           "name": "unshare",
           "full_name": "SeLe4n.WordVec.unshare",
-          "line": 594,
+          "line": 650,
           "called": [
             "SeLe4n.WordArray.unshare",
             "SeLe4n.WordArray.unshare_eq",
@@ -598677,7 +598747,7 @@
           "kind": "theorem",
           "name": "unshare_eq",
           "full_name": "SeLe4n.WordVec.unshare_eq",
-          "line": 597,
+          "line": 653,
           "called": [
             "SeLe4n.WordArray.unshare_eq",
             "SeLe4n.WordVec",
@@ -598688,14 +598758,14 @@
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 600,
+          "line": 656,
           "called": []
         },
         {
           "kind": "theorem",
           "name": "getElem_eq_get",
           "full_name": "SeLe4n.WordVec.getElem_eq_get",
-          "line": 603,
+          "line": 659,
           "called": [
             "SeLe4n.WordVec",
             "SeLe4n.WordVec.get"
@@ -598705,7 +598775,7 @@
           "kind": "def",
           "name": "setD",
           "full_name": "SeLe4n.WordVec.setD",
-          "line": 607,
+          "line": 663,
           "called": [
             "SeLe4n.WordVec",
             "SeLe4n.WordVec.set"
@@ -598715,7 +598785,7 @@
           "kind": "theorem",
           "name": "get_setD",
           "full_name": "SeLe4n.WordVec.get_setD",
-          "line": 610,
+          "line": 666,
           "called": [
             "SeLe4n.WordVec",
             "SeLe4n.WordVec.get",
@@ -598728,7 +598798,7 @@
           "kind": "def",
           "name": "ofFn",
           "full_name": "SeLe4n.WordVec.ofFn",
-          "line": 622,
+          "line": 678,
           "called": [
             "SeLe4n.WordVec",
             "SeLe4n.WordVec.set",
@@ -598739,7 +598809,7 @@
           "kind": "theorem",
           "name": "get_foldl_set",
           "full_name": "SeLe4n.WordVec.get_foldl_set",
-          "line": 625,
+          "line": 681,
           "called": [
             "SeLe4n.WordVec",
             "SeLe4n.WordVec.get",
@@ -598753,7 +598823,7 @@
           "kind": "theorem",
           "name": "get_ofFn",
           "full_name": "SeLe4n.WordVec.get_ofFn",
-          "line": 645,
+          "line": 701,
           "called": [
             "SeLe4n.WordVec.get",
             "SeLe4n.WordVec.get_foldl_set",
@@ -598764,14 +598834,14 @@
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 649,
+          "line": 705,
           "called": []
         },
         {
           "kind": "instance",
           "name": "",
           "full_name": null,
-          "line": 650,
+          "line": 706,
           "called": []
         }
       ]

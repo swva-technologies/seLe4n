@@ -337,35 +337,9 @@ noncomputable def zeros (n : Nat) : WordArray := ⟨⟨Array.replicate (8 * n) 0
     split <;> rfl
   simp only [get, hz]; exact ofBytes_zero
 
-/-- Push `k` zero bytes onto `b`: the carve's fill of a new object's words, into a
-byte array made at its full size (seL4 clears an object's memory on retype). -/
-def pushZeros (b : ByteArray) (k : UInt64) : ByteArray :=
-  if h : k = 0 then b else pushZeros (b.push 0) (k - 1)
-  termination_by k.toNat
-  decreasing_by
-    have : k.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp (by simpa using e))
-    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
-    simp; omega
-
-theorem pushZeros_eq (b : ByteArray) (k : UInt64) :
-    pushZeros b k = ⟨b.data ++ Array.replicate k.toNat 0⟩ := by
-  induction hk : k.toNat generalizing b k with
-  | zero =>
-    have : k = 0 := UInt64.toNat_inj.mp (by simpa using hk)
-    subst this; rw [pushZeros]; simp
-  | succ n ih =>
-    have hne : k ≠ 0 := fun e => by subst e; simp at hk
-    have hs : (k - 1).toNat = n := by
-      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]; simp; omega
-    rw [pushZeros, dif_neg hne, ih _ _ hs]
-    cases b with
-    | mk d =>
-      simp only [ByteArray.push, Array.push_eq_append, Array.append_assoc,
-        Array.replicate_succ']
-
 /-- Push `n` zero bytes onto `b`, by structural recursion: the form proofs and
-`decide` read, and the fill of a table built outside the kernel's entries
-(`pushZeros` is the kernel's loop, on a word count). -/
+`decide` read, and the fill of the constant block and of a table built outside the kernel's
+entries (`pushZeros` is the kernel's fill, by whole blocks). -/
 def pushZerosN : ByteArray → Nat → ByteArray
   | b, 0 => b
   | b, n + 1 => pushZerosN (b.push 0) n
@@ -380,6 +354,66 @@ theorem pushZerosN_eq (b : ByteArray) (n : Nat) :
     | mk d =>
       simp only [ByteArray.push, Array.push_eq_append, Array.append_assoc, Array.replicate_succ']
 
+/-- **The zero block**: 4096 zero bytes, one constant built at boot.  Every fill
+copies from it. -/
+def zeroBlock : ByteArray := pushZerosN (ByteArray.emptyWithCapacity 4096) 4096
+
+theorem zeroBlock_eq : zeroBlock = ⟨Array.replicate 4096 0⟩ := by
+  have h : ∀ n, pushZerosN (ByteArray.emptyWithCapacity n) n = ⟨Array.replicate n 0⟩ := fun n => by
+    rw [pushZerosN_eq]; simp only [ByteArray.emptyWithCapacity]; simp; rfl
+  exact h 4096
+
+/-- Copying `m` of `n` zero bytes after `b` appends `m` zeros. -/
+theorem copySlice_zeros (b : ByteArray) {m n : Nat} (h : m ≤ n) :
+    (ByteArray.mk (Array.replicate n 0)).copySlice 0 b b.size m =
+      ⟨b.data ++ Array.replicate m 0⟩ := by
+  have hz : (Array.replicate n (0 : UInt8)).extract 0 m = Array.replicate m 0 := by
+    rw [Array.extract_replicate]; congr 1; omega
+  have hs : b.size = b.data.size := rfl
+  simp only [ByteArray.copySlice, hs, Nat.zero_add, hz, Array.extract_size]
+  rw [Array.extract_empty_of_size_le_start (by omega), Array.append_empty]
+
+/-- Appending `m` zeros and then `n` is appending `m + n`. -/
+theorem append_zeros_append_zeros (d : Array UInt8) {m n k : Nat} (h : m + n = k) :
+    d ++ Array.replicate m 0 ++ Array.replicate n 0 = d ++ Array.replicate k 0 := by
+  subst h; rw [Array.append_assoc, Array.replicate_append_replicate]
+
+/-- Push `k` zero bytes onto `b`: the fill of a new object's words, into a byte
+array made at its full size (seL4 clears an object's memory on retype).  Each
+step is one copy of up to 4096 bytes of `zeroBlock`, so a fill of `k` bytes makes
+`k / 4096 + 1` copies and, its array being unshared with room for every byte,
+allocates nothing. -/
+def pushZeros (b : ByteArray) (k : UInt64) : ByteArray :=
+  let m := if k < 4096 then k.toUInt16.toNat else 4096
+  let b' := zeroBlock.copySlice 0 b b.size m
+  if h : k < 4096 then b' else pushZeros b' (k - 4096)
+  termination_by k.toNat
+  decreasing_by
+    have hk : 4096 ≤ k.toNat := by
+      have := mt UInt64.lt_iff_toNat_lt.mpr h; simp at this; omega
+    rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simpa using hk)]
+    simp; omega
+
+theorem pushZeros_eq (b : ByteArray) (k : UInt64) :
+    pushZeros b k = ⟨b.data ++ Array.replicate k.toNat 0⟩ := by
+  induction hn : k.toNat using Nat.strongRecOn generalizing b k with
+  | _ n ih =>
+    subst hn
+    rw [pushZeros]
+    by_cases h : k < 4096
+    · have hk : k.toNat < 4096 := by simpa using UInt64.lt_iff_toNat_lt.mp h
+      have hm : k.toUInt16.toNat = k.toNat := by
+        rw [UInt64.toNat_toUInt16]; exact Nat.mod_eq_of_lt (by omega)
+      simp only [h, ↓reduceIte, ↓reduceDIte, hm]
+      rw [zeroBlock_eq]; exact copySlice_zeros b (by omega)
+    · have hk : 4096 ≤ k.toNat := by
+        have := mt UInt64.lt_iff_toNat_lt.mpr h; simp at this; omega
+      have hs : (k - 4096).toNat = k.toNat - 4096 := by
+        rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simpa using hk)]; simp
+      simp only [h, ↓reduceIte, ↓reduceDIte]
+      rw [zeroBlock_eq, copySlice_zeros b (Nat.le_refl _), ih _ (by omega) _ _ rfl, hs]
+      exact congrArg ByteArray.mk (append_zeros_append_zeros _ (by omega))
+
 /-- `zeros` as compiled: zero bytes pushed onto a byte array made at its full
 size, so no boxed byte array is made and turned into a packed one. -/
 def zerosImpl (n : Nat) : WordArray :=
@@ -393,11 +427,11 @@ def zerosImpl (n : Nat) : WordArray :=
 
 /-- **The zero words**: `count` zero bytes pushed onto a byte array made with
 capacity `cap` (the caller passes the size twice, as a number and as a word:
-`zerosW_eq`).  Compiled as `zerosWImpl`, the loop on the word count. -/
+`zerosW_eq`).  Compiled as `zerosWImpl`, the fill by blocks. -/
 noncomputable def zerosW (cap : Nat) (count : UInt64) : WordArray :=
   ⟨pushZerosN (ByteArray.emptyWithCapacity cap) count.toNat⟩
 
-/-- The compiled zero words: the push loop counts down a word, so it makes no
+/-- The compiled zero words: the fill counts down a word, so it makes no
 number. -/
 @[inline] def zerosWImpl (cap : Nat) (count : UInt64) : WordArray :=
   ⟨pushZeros (ByteArray.emptyWithCapacity cap) count⟩

@@ -41,42 +41,26 @@ instance : DecidableEq TableEntries := fun a b =>
   if h : a.bytes = b.bytes then isTrue (by cases a; cases b; cases h; rfl)
   else isFalse (fun e => h (e ▸ rfl))
 
-/-- `b` with `k` zero bytes pushed after it. -/
-def zeroFill (b : ByteArray) : Nat → ByteArray
-  | 0 => b
-  | k + 1 => zeroFill (b.push 0) k
-
-theorem zeroFill_data (b : ByteArray) (k : Nat) :
-    (zeroFill b k).data = b.data ++ Array.replicate k 0 := by
-  induction k generalizing b with
-  | zero => simp [zeroFill]
-  | succ k ih =>
-    rw [zeroFill, ih, ByteArray.data_push, Array.push_eq_append, Array.append_assoc]
-    congr 1
-    rw [← Array.replicate_succ']
-
-theorem zeroFill_empty_size (k : Nat) : (zeroFill (ByteArray.emptyWithCapacity k) k).size = k := by
-  show (zeroFill _ k).data.size = k
-  rw [zeroFill_data]; simp [ByteArray.emptyWithCapacity]; rfl
-
 /-- **`n` zero bytes in an array built where it is called**, with room for all
-of them, so no push grows it.  The size is an argument, so the empty array is
-not a constant the compiler could hoist and share. -/
-@[noinline, never_extract] def zeroBytes (n : Nat) : ByteArray :=
-  zeroFill (ByteArray.emptyWithCapacity n) n
+of them, so the fill (`WordArray.pushZeros`, a copy per block) grows nothing.
+The sizes are arguments, so the empty array is not a constant the compiler could
+hoist and share. -/
+@[noinline, never_extract] def zeroBytes (n : Nat) (count : UInt64) : ByteArray :=
+  WordArray.pushZeros (ByteArray.emptyWithCapacity n) count
+
+theorem zeroBytes_eq (n : Nat) (count : UInt64) :
+    zeroBytes n count = ⟨Array.replicate count.toNat 0⟩ := by
+  unfold zeroBytes
+  rw [WordArray.pushZeros_eq]; simp only [ByteArray.emptyWithCapacity]; simp; rfl
 
 /-- **A table's entries, all invalid**: a fresh array of zero bytes, built
 where it is called.  `never_extract` keeps each call where it is written and
 two calls apart, so every table and address space gets its own array. -/
 @[noinline, never_extract] def fresh (_ : Unit) : TableEntries :=
-  ⟨zeroBytes 8192, zeroFill_empty_size 8192⟩
+  ⟨zeroBytes 8192 8192, by rw [zeroBytes_eq]; exact Array.size_replicate⟩
 
-theorem fresh_bytes (u : Unit) : (fresh u).bytes = ⟨Array.replicate 8192 0⟩ := by
-  cases h : (fresh u).bytes with
-  | mk d =>
-    have := zeroFill_data (ByteArray.emptyWithCapacity 8192) 8192
-    simp only [fresh, zeroBytes] at h
-    rw [h] at this; simp [ByteArray.emptyWithCapacity] at this; rw [this]; simp; rfl
+theorem fresh_bytes (u : Unit) : (fresh u).bytes = ⟨Array.replicate 8192 0⟩ :=
+  zeroBytes_eq 8192 8192
 
 theorem bytes_set_get (b : ByteArray) (i : Nat) : b.set! i (b.get! i) = b := by
   cases b with

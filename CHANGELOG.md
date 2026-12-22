@@ -3,8 +3,8 @@
 Object, thread, scheduling-context and reply ids, slot numbers, every link the
 kernel follows, CNode occupancy and a capability's target payload are `UInt64`
 words in the compiled kernel, with 0 as the null link, as in seL4. The
-no-allocation census falls: bignum 4155 to 2905, fresh 477 to 403,
-boxedWord 61 to 50, arrayGrowth 24 to 23 (indirect 1 unchanged). The
+no-allocation census falls: bignum 4155 to 2904, fresh 477 to 402,
+boxedWord 61 to 50, arrayGrowth 24 to 22 (indirect 1 unchanged). The
 state-hold pin falls from 325 holds in 240 entries to 288 in 224, and the reach
 gate's unreached pin from 2552 to 2537 (class-two list 1304 to 1297).
 
@@ -27,6 +27,11 @@ gate's unreached pin from 2552 to 2537 (class-two list 1304 to 1297).
 - **Word vectors.** Per-core current-thread and release-head codes, FP owners,
   the free-id pools and the ASID tables are `WordVec`, so a write boxes
   nothing. A free-id pool never grows an array.
+- **Zero fill by blocks.** A new CNode's links, a thread's space links, a page
+  table's entries and an ASID pool's words are zeroed by copying a constant
+  4 KiB block of zeros (`WordArray.pushZeros`), not byte by byte. The fill is
+  proved equal to appending that many zeros (`pushZeros_eq`), and an array with
+  room for every byte is filled in place.
 - **Reads by machine index.** The object store, CNode cells and label tables
   index by the id's word where it fits `USize`. An index that does not fit
   takes one out-of-line `Nat` path (`ObjectStore.slotIndex`, `slotCellIndex`,

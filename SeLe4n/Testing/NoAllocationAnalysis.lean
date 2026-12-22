@@ -147,7 +147,7 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `instBEqOfDecidableEq._redArg._lam_0._boxed => some [.indirect]
   | `Array.ofFn._redArg | `List.eraseDupsBy._redArg => some [.fresh, .indirect]
   -- growth in place, or a copy when full
-  | `Array.push | `ByteArray.push | `String.append
+  | `Array.push | `ByteArray.push | `ByteArray.copySlice | `String.append
   | `List.foldl._at_.Array.appendList.spec_0._redArg => some [.arrayGrowth]
   -- new objects
   | `Array.mk | `Array.mkEmpty | `Array.replicate
