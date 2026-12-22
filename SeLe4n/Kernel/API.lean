@@ -1608,10 +1608,10 @@ read in place (`objectKindIs`).  The gate checks it after the lookup and before
 any right (`syscallInvokeTyped`), so a capability of the wrong type answers
 `.invalidCapability` whatever rights it carries.  The declassifications are
 invocations of the audit-trail capability (WS-SX SX6.7), and the service calls
-of the service-registry capability, so no `.object` capability selects them; the yield invokes no capability and accepts none.  Out of line, with the state and the capability
-borrowed: every arm calls the one copy, and the arm keeps its state unshared. -/
-@[noinline] def syscallTargetAccepted (sid : SyscallId) (st : @& SystemState)
-    (cap : @& Capability) : Bool :=
+of the service-registry capability, so no `.object` capability selects them; the yield invokes no capability and accepts none.  Compiled as
+`syscallTargetAcceptedW`. -/
+noncomputable def syscallTargetAccepted (sid : SyscallId) (st : SystemState)
+    (cap : Capability) : Bool :=
   match cap.target with
   | .object id =>
       match syscallObjectKind? sid with
@@ -1630,6 +1630,36 @@ borrowed: every arm calls the one copy, and the arm keeps its state unshared. -/
       sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery
   | .irqHandler _ =>
       sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
+
+/-- **`syscallTargetAccepted` on a target's two words.**  Out of line, with the
+state borrowed: every arm calls the one copy, passes no capability, and keeps
+its state unshared. -/
+@[noinline] def syscallTargetAcceptedW (sid : SyscallId) (st : @& SystemState)
+    (tag word : UInt64) : Bool :=
+  match CapTarget.ofTagWords tag word with
+  | .object id =>
+      match syscallObjectKind? sid with
+      | some kind => objectKindIs st id kind
+      | none => false
+  | .replyCap _ => sid == .reply
+  | .auditTrail _ =>
+      sid == .auditRead || sid == .auditDrain || sid == .declassify || sid == .declassifySignal
+  | .schedControl _ => sid == .schedContextConfigure
+  | .irqControl _ => sid == .irqControlGet
+  | .asidControl _ => sid == .asidControlMakePool
+  | .asidPool _ => sid == .asidPoolAssign
+  | .serviceRegistry _ =>
+      sid == .serviceRegister || sid == .serviceRevoke || sid == .serviceQuery
+  | .irqHandler _ =>
+      sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
+
+/-- `syscallTargetAccepted` as compiled. -/
+@[inline] def syscallTargetAcceptedImpl (sid : SyscallId) (st : SystemState)
+    (cap : Capability) : Bool :=
+  syscallTargetAcceptedW sid st cap.targetTag cap.targetWord
+
+@[csimp] theorem syscallTargetAccepted_eq_impl :
+    @syscallTargetAccepted = @syscallTargetAcceptedImpl := rfl
 
 /-- **The answer to a capability of the right type without the syscall's
 right.**  seL4's `decodeInvocation` refuses an endpoint or notification
@@ -1804,7 +1834,7 @@ receive-phase syscall (`syscallExtraCapCount`). -/
 /-- **A notification bound to another thread** (seL4's `handleRecv`): a wait on
 a notification capability whose notification is bound to a thread other than
 the waiter.  `false` on every other syscall and capability. -/
-def receiveBoundRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+@[inline] def receiveBoundRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (cap : Capability) : Bool :=
   match sid, cap.target with
   | .notificationWait, .object id => notificationBoundElsewhere st id tid
@@ -1814,7 +1844,7 @@ def receiveBoundRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemSt
 does: a receive-phase syscall whose capability is not of its type or lacks its
 right, or names a notification bound to another thread.  seL4 raises a capability fault there, with the lookup failure
 `missing_capability`, exactly as for a failed lookup. -/
-def receiveGateRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+@[inline] def receiveGateRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (cap : Capability) : Bool :=
   syscallReceivesOnCap sid &&
     (!syscallTargetAccepted sid st cap || !cap.admitsRight (syscallRequiredRight sid) ||
@@ -4758,13 +4788,31 @@ ABI.  The refusal is seL4's rights refusal for an invocation,
 call), numbered as the frame capability, `vspaceMapFrameCapNumber`.  Read from
 the frame before any write, on the fresh mapping's path and on the remap's
 (`vspaceRemapRefusal`), so a refused map writes nothing. -/
-def frameMappingAdmissible (frameCap : Capability) (frame : FrameObject)
+noncomputable def frameMappingAdmissible (frameCap : Capability) (frame : FrameObject)
     (perms : PagePermissions) : Except KernelError Unit :=
   if perms.write && !frameCap.hasRight .write then .error .illegalAuthority
   else if perms.cacheable == frame.isDevice || (frame.isDevice && perms.execute) then
     .error .policyDenied
   else if frame.modeConflicts perms then .error (.invalidCapability vspaceMapFrameCapNumber)
   else .ok ()
+
+/-- `frameMappingAdmissible` on whether the frame capability has the write
+right, so a caller passes no capability. -/
+def frameMappingAdmissibleW (canWrite : Bool) (frame : FrameObject)
+    (perms : PagePermissions) : Except KernelError Unit :=
+  if perms.write && !canWrite then .error .illegalAuthority
+  else if perms.cacheable == frame.isDevice || (frame.isDevice && perms.execute) then
+    .error .policyDenied
+  else if frame.modeConflicts perms then .error (.invalidCapability vspaceMapFrameCapNumber)
+  else .ok ()
+
+/-- `frameMappingAdmissible` as compiled. -/
+@[inline] def frameMappingAdmissibleImpl (frameCap : Capability) (frame : FrameObject)
+    (perms : PagePermissions) : Except KernelError Unit :=
+  frameMappingAdmissibleW (frameCap.hasRight .write) frame perms
+
+@[csimp] theorem frameMappingAdmissible_eq_impl :
+    @frameMappingAdmissible = @frameMappingAdmissibleImpl := rfl
 
 /-- **WS-SX SX43 (D72): an admitted mapping does not conflict with its frame's
 mode.** -/

@@ -103,6 +103,68 @@ theorem target_ne_object {cap : Capability} (h : cap.targetTag ≠ 0) (id : SeLe
   rw [e] at this
   exact h this.symm
 
+/-! ### Any CSpace root as four words
+
+A receive and a reply-receive resolve an address at a root they read before a
+write, so the root is held as words: whether it names an object, the CNode, the
+guard and the guard size.  A root that names none fails every address as an
+empty slot does, with `.invalidRoot`. -/
+
+/-- Whether a CSpace root slot names an object. -/
+@[inline] def rootHeldOf (r : Option Capability) : Bool :=
+  match r with
+  | some cap => cap.targetTag == 0
+  | none => false
+
+/-- The CNode a CSpace root slot names. -/
+@[inline] def rootNodeOf (r : Option Capability) : SeLe4n.ObjId :=
+  match r with
+  | some cap => ⟨cap.targetWord⟩
+  | none => ⟨0⟩
+
+/-- The guard of a CSpace root slot. -/
+@[inline] def rootGuardOf (r : Option Capability) : UInt64 :=
+  match r with
+  | some cap => cap.cnodeGuard
+  | none => 0
+
+/-- The guard size of a CSpace root slot. -/
+@[inline] def rootGuardSizeOf (r : Option Capability) : UInt8 :=
+  match r with
+  | some cap => cap.cnodeGuardSize
+  | none => 0
+
+/-- The CSpace root four words stand for. -/
+@[inline] def rootOfWords (held : Bool) (node : SeLe4n.ObjId) (guard : UInt64) (gsz : UInt8) :
+    Option Capability :=
+  if held then some ((Capability.of (.object node) .empty).withCNodeGuard guard gsz) else none
+
+/-- **An address resolves at the root's words as at the root**, its failure
+included. -/
+theorem lookupSlotFrom_rootOfWords (st : SystemState) (r : Option Capability) (a : SeLe4n.CPtr) :
+    (match rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r) with
+      | none => Except.error LookupFault.invalidRoot
+      | some root => lookupSlotFrom root a st) =
+      match r with
+      | none => .error .invalidRoot
+      | some root => lookupSlotFrom root a st := by
+  unfold rootOfWords rootHeldOf rootNodeOf rootGuardOf rootGuardSizeOf
+  cases r with
+  | none => rfl
+  | some cap =>
+    by_cases h : cap.targetTag = 0
+    · simp only [h, BEq.rfl, ↓reduceIte]
+      unfold lookupSlotFrom
+      rw [resolveAddressBits.eq_def cap, resolveAddressBits, target_of_targetTag_zero h]
+      simp only [Capability.withCNodeGuard_target, Capability.of_target,
+        Capability.withCNodeGuard_cnodeGuard, Capability.withCNodeGuard_cnodeGuardSize]
+    · simp only [beq_eq_false_iff_ne.mpr h, Bool.false_eq_true, ↓reduceIte]
+      unfold lookupSlotFrom
+      rw [resolveAddressBits]
+      cases hT : cap.target with
+      | object id => exact absurd hT (target_ne_object h id)
+      | _ => rfl
+
 /-- **The buffer is found from the slot's words as from the slot.** -/
 theorem bufferFrameBase?_bufferCellOf (st : SystemState) (w : Bool) (t : TCB)
     (buf : SeLe4n.VAddr) :

@@ -570,7 +570,7 @@ starts from (`retypeFreeIndex`: `authCap`'s free index, or 0 through a slot with
 no derivation child) rounded up to the carve's boundary (`alignedCarveIndex`).
 The new object enters as its type `ty` alone, so the check builds no object, and
 the slot as its two words, so no slot reference is built. -/
-def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.ObjId)
+noncomputable def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.ObjId)
     (authSlot : SeLe4n.Slot) (authCap : Capability)
     (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat)
     (ut : UntypedObject) : Bool :=
@@ -580,6 +580,30 @@ def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.ObjId)
   lifecycleRetypeAuthority authCap untypedId &&
   retypeResetAdmitted st { cnode := authCnode, slot := authSlot } ut &&
   carveFits ty size 1 ut (retypeFreeIndexWord st { cnode := authCnode, slot := authSlot } authCap)
+
+/-- `untypedStageAdmitted` on what it asks of the authority capability: whether
+it names the untyped, and its free index. -/
+def untypedStageAdmittedW (st : SystemState) (authCnode : SeLe4n.ObjId)
+    (authSlot : SeLe4n.Slot) (names : Bool) (freeIndex : UInt64)
+    (childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat) (ut : UntypedObject) : Bool :=
+  !(ut.isDevice && !ty.deviceBackable) &&
+  objectIdInAddressSpace st.machine childId &&
+  !decide (size < objectTypeAllocSize ty) &&
+  names &&
+  retypeResetAdmitted st { cnode := authCnode, slot := authSlot } ut &&
+  carveFits ty size 1 ut
+    (if hasCdtChildren st { cnode := authCnode, slot := authSlot } then freeIndex else 0)
+
+/-- `untypedStageAdmitted` as compiled. -/
+@[inline] def untypedStageAdmittedImpl (st : SystemState) (authCnode : SeLe4n.ObjId)
+    (authSlot : SeLe4n.Slot) (authCap : Capability)
+    (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat)
+    (ut : UntypedObject) : Bool :=
+  untypedStageAdmittedW st authCnode authSlot (lifecycleRetypeAuthority authCap untypedId)
+    authCap.freeIndexWord childId ty size ut
+
+@[csimp] theorem untypedStageAdmitted_eq_impl :
+    @untypedStageAdmitted = @untypedStageAdmittedImpl := rfl
 
 /-- WS-ZA ZA5.4: **the carve's writes**: the child recorded in the
 untyped at free index `idx`, the new object stored at its id, and the authority

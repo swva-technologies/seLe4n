@@ -958,7 +958,7 @@ theorem ofParts_inj {t t' : CapTarget} {r r' : AccessRightSet} {b b' : Option Se
   simp [badge, h]
 
 /-- WS-F5/D2b: Check if a capability has a specific right. O(1) bit test. -/
-def hasRight (cap : Capability) (right : AccessRight) : Bool :=
+@[inline] def hasRight (cap : Capability) (right : AccessRight) : Bool :=
   cap.rights.mem right
 
 /-- **Whether the capability admits an invocation's required right** (WS-SX

@@ -519,9 +519,9 @@ capability's, to `onLookupAtW` as its address and the resolver's words
     lookupSlotK tcb capAddr st
       (fun t a b c => onLookupAtW capAddr t a b c st)
       (fun cnode slot =>
-        let c := SystemState.lookupSlotCap st { cnode := cnode, slot := slot }
         extraCapsLookupK st tcb xc (fun cptr t a b c' => onLookupAtW cptr t a b c' st)
           (fun _ =>
+            let c := SystemState.lookupSlotCap st { cnode := cnode, slot := slot }
             if slotHeldNone c then
               if syscallReceivesOnCap sid then onLookup (.invalidCapability 0) st
               else kArmErr (KernelError.invalidCapability 0).toDiscriminant 0 0 0 0 0 st

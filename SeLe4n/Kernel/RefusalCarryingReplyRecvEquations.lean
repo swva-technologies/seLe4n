@@ -98,7 +98,7 @@ theorem replyRecvSkipReport_eq (ctx : LabelingContext) (decoded : SyscallDecodeR
   rw [hTgt]
   dsimp only
   rw [hFlow, Bool.not_true, if_neg Bool.false_ne_true,
-    receiveArmHolderCode_eq ctx tid _ gate decoded _ _ st hRoot
+    receiveArmHolderCode_eq ctx tid gate decoded _ _ st hRoot
       (by rw [receiveReplyAddr?_of_replyRecv' hRR]; rfl)]
 
 theorem endpointReplyRecvCheckedArmGeneralR_eq (ctx : LabelingContext)

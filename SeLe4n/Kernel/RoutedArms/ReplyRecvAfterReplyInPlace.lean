@@ -329,25 +329,65 @@ theorem replyRecvReceiveEndpointK_eq {β : Type} (ctx : LabelingContext)
               | _ => rfl
         · rfl
 
+/-- **An operand resolves through the root's words as through the root.** -/
+theorem syscallResolveCap_rootOfWords (tid : SeLe4n.ThreadId) (r : Option Capability)
+    (a : SeLe4n.CPtr) :
+    syscallResolveCap (replyRecvOperandGate tid
+        (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) =
+      syscallResolveCap (replyRecvOperandGate tid r a) := by
+  funext st
+  have h : SyscallGate.lookupSlot (replyRecvOperandGate tid
+        (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) st =
+      SyscallGate.lookupSlot (replyRecvOperandGate tid r a) st :=
+    SyscallGate.lookupSlot_rootOfWords tid r a _ st
+  unfold syscallResolveCap
+  rw [h]
+
+/-- The receive's endpoint is read through the root's words as through the
+slot. -/
+theorem replyRecvReceiveEndpoint_rootOfWords (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+    (r : Option Capability) (a : SeLe4n.CPtr) (tid' : SeLe4n.ThreadId) :
+    replyRecvReceiveEndpoint ctx (replyRecvOperandGate tid
+        (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) tid' =
+      replyRecvReceiveEndpoint ctx (replyRecvOperandGate tid r a) tid' := by
+  funext st
+  unfold replyRecvReceiveEndpoint
+  rw [syscallResolveCap_rootOfWords]
+  rfl
+
+/-- The operand's lookup passes through the root's words as through the slot. -/
+theorem syscallOperandLookup_rootOfWords (sid : SyscallId) (tid : SeLe4n.ThreadId)
+    (r : Option Capability) (a : SeLe4n.CPtr) (xc : Nat) :
+    syscallOperandLookup sid (replyRecvOperandGate tid
+        (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) xc =
+      syscallOperandLookup sid (replyRecvOperandGate tid r a) xc := by
+  funext st
+  unfold syscallOperandLookup
+  rw [syscallResolveCap_rootOfWords]
+  rfl
+
 /-- **Whether the operand's lookup passes on a state**, in continuation form,
 with the state borrowed (`replyRecvEntryLookupOkW_eq`). -/
-@[noinline] def replyRecvEntryLookupOkW (tid : SeLe4n.ThreadId) (root? : @& Option Capability)
+@[noinline] def replyRecvEntryLookupOkW (tid : SeLe4n.ThreadId) (rh : Bool) (rn : SeLe4n.ObjId) (rg
+    : UInt64) (rz : UInt8)
     (capAddr : SeLe4n.CPtr) (st : @& SystemState) : Bool :=
-  replyRecvSlotK root? capAddr st (fun _ _ _ _ => false) (fun _ => false)
+  replyRecvSlotK (rootOfWords rh rn rg rz) capAddr st (fun _ _ _ _ => false) (fun _ => false)
     fun cap => !receiveGateRefuses .replyRecv tid st cap
 
 theorem replyRecvEntryLookupOkW_eq (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (root? : Option Capability) (capAddr : SeLe4n.CPtr) (st : SystemState)
+    (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (capAddr : SeLe4n.CPtr) (st :
+        SystemState)
     (hSid : decoded.syscallId = .replyRecv) :
-    replyRecvEntryLookupOkW tid root? capAddr st =
-      replyRecvEntryLookupOk decoded (replyRecvOperandGate tid root? capAddr) st := by
+    replyRecvEntryLookupOkW tid rh rn rg rz capAddr st =
+      replyRecvEntryLookupOk decoded (replyRecvOperandGate tid (rootOfWords rh rn rg rz) capAddr)
+          st := by
   unfold replyRecvEntryLookupOkW replyRecvEntryLookupOk
   rw [replyRecvSlotK_eq tid, hSid]
   unfold syscallOperandLookup syscallExtraCapCount
   dsimp only [syscallReceivesOnCap]
   rw [show (if true = true then 0 else decoded.msgInfo.extraCaps) = 0 from rfl,
     callerExtraCapsFault?_zero]
-  cases hR : syscallResolveCap (replyRecvOperandGate tid root? capAddr) st with
+  cases hR : syscallResolveCap (replyRecvOperandGate tid (rootOfWords rh rn rg rz) capAddr) st with
   | error e => cases e <;> rfl
   | ok p =>
     obtain ⟨cap, _⟩ := p
@@ -439,12 +479,13 @@ state, the refusal with its reply capability's own failed lookup told apart;
 otherwise the operand's lookup re-read on the refusal's state, in continuation
 form, its failure reported at the operand's address where it is the refusal.
 Out of line, the refusal its words and the state owned. -/
-@[noinline] def replyRecvAfterReplyOutcomeW (tid : SeLe4n.ThreadId) (root? : Option Capability)
+@[noinline] def replyRecvAfterReplyOutcomeW (tid : SeLe4n.ThreadId) (rh : Bool) (rn : SeLe4n.ObjId)
+    (rg : UInt64) (rz : UInt8)
     (capAddr replyAddr : SeLe4n.CPtr) (entryOk : Bool) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
     (s : SystemState) : SystemState :=
   if entryOk then replyRecvAfterReplyReplyW tid replyAddr d w0 w1 w2 w3 w4 s
   else
-    replyRecvSlotK root? capAddr s
+    replyRecvSlotK (rootOfWords rh rn rg rz) capAddr s
       (fun t a b c =>
         if lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then entryReportLookupAtW capAddr t a b c s
         else replyRecvAfterReplyReplyW tid replyAddr d w0 w1 w2 w3 w4 s)
@@ -458,15 +499,18 @@ Out of line, the refusal its words and the state owned. -/
           entryReportPushErrorW 2 d w0 w1 w2 w3 w4 s
         else replyRecvAfterReplyReplyW tid replyAddr d w0 w1 w2 w3 w4 s
 
-theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (root? : Option Capability)
+theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn : SeLe4n.ObjId) (rg
+    : UInt64) (rz : UInt8)
     (capAddr : SeLe4n.CPtr) (decoded : SyscallDecodeResult) (hSid : decoded.syscallId = .replyRecv)
     (entryOk : Bool) (ke : KernelError) (s : SystemState) :
-    replyRecvAfterReplyOutcomeW tid root? capAddr decoded.replyCPtr entryOk ke.toDiscriminant
+    replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr decoded.replyCPtr entryOk ke.toDiscriminant
         (ke.payloadWord 0) (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3)
         (ke.payloadWord 4) s =
-      replyRecvAfterReplyOutcomeOf tid decoded (replyRecvOperandGate tid root? capAddr) entryOk
+      replyRecvAfterReplyOutcomeOf tid decoded (replyRecvOperandGate tid (rootOfWords rh rn rg rz)
+          capAddr) entryOk
         entryReportResolved entryReportLookupFor (.error (ke, s)) := by
-  have hW := replyRecvAfterReplyReplyW_eq tid decoded (replyRecvOperandGate tid root? capAddr) hSid
+  have hW := replyRecvAfterReplyReplyW_eq tid decoded (replyRecvOperandGate tid (rootOfWords rh rn
+      rg rz) capAddr) hSid
     rfl ke s
   unfold replyRecvAfterReplyOutcomeW replyRecvAfterReplyOutcomeOf
   dsimp only
@@ -503,6 +547,7 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (root? : Option C
           entryReportLookupAtW_eq, LookupFault.ofWords_word]
         rfl
       · rw [if_neg (fun h => hE ((KernelError.matchesWords_iff _ _).mp h)), if_neg hE]
+    generalize rootOfWords rh rn rg rz = root?
     cases root? with
     | none => exact hFL .invalidRoot _
     | some root =>
@@ -903,7 +948,8 @@ Every other shape takes the specification's path.  Out of line, the caller's
 register file and CSpace root handed in, so the caller's TCB is not held. -/
 @[noinline] def replyRecvAfterReplyRouteOn (ctx : LabelingContext) (executingCore : CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (rf : SeLe4n.RegisterFile)
-    (root? : Option Capability) (long : Bool) (len extraCaps label : Nat) (rid : SeLe4n.ReplyId)
+    (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (long : Bool) (len extraCaps label :
+        Nat) (rid : SeLe4n.ReplyId)
     (c : SeLe4n.ThreadId) (badge : Option SeLe4n.Badge) (grant : Bool) (entryOk : Bool)
     (scCode : UInt64) (home : CoreId) (st : SystemState) : SystemState :=
   let capAddr := SeLe4n.CPtr.ofWord capWord
@@ -918,9 +964,9 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
     let stA := writeDeliveredFrameIfReady X c
       (Architecture.regMessageFrame SeLe4n.arm64DefaultLayout rf len badge)
       (fun _ => holdReplyRecvBody X c SeLe4n.arm64DefaultLayout rf len badge)
-    replyRecvReceiveEndpointK ctx root? capAddr tid stA
+    replyRecvReceiveEndpointK ctx (rootOfWords rh rn rg rz) capAddr tid stA
       (fun d w0 w1 w2 w3 w4 =>
-        replyRecvAfterReplyOutcomeW tid root? capAddr replyAddr entryOk d w0 w1 w2 w3 w4
+        replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk d w0 w1 w2 w3 w4
           (replyRecvRefusalTaintStep c ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
             (replyRecvNothingReceivedArm arm tid executingCore stA)))
       fun epId =>
@@ -931,7 +977,7 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
         withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
         match replyRecvReceiveLegW epId tid rid executingCore tid arm.donates tid stA with
         | .error (e, s) =>
-          replyRecvAfterReplyOutcomeW tid root? capAddr replyAddr entryOk e.toDiscriminant
+          replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk e.toDiscriminant
             (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
             (e.payloadWord 4)
             (replyRecvRefusalTaintStep c ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
@@ -944,8 +990,8 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
   else
     liftReport (entryReportPushOk 1)
       (fun d w0 w1 w2 w3 w4 s =>
-        replyRecvAfterReplyOutcomeW tid root? capAddr replyAddr entryOk d w0 w1 w2 w3 w4 s)
-      (replyRecvAfterReplyRunW ctx (replyRecvOperandGate tid root? capAddr)
+        replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk d w0 w1 w2 w3 w4 s)
+      (replyRecvAfterReplyRunW ctx (replyRecvOperandGate tid (rootOfWords rh rn rg rz) capAddr)
         (replyRecvAfterReplyDecode capAddr tid rf long len extraCaps label st) tid executingCore rid
         c badge grant rf long st)
 
@@ -955,16 +1001,19 @@ reply's context head and the caller's home core -- read first and handed in as
 words, so the entry state is not held across the writes. -/
 @[noinline] def replyRecvAfterReplyRoute (ctx : LabelingContext) (executingCore : CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (rf : SeLe4n.RegisterFile)
-    (root? : Option Capability) (long : Bool) (len extraCaps label : Nat) (rid : SeLe4n.ReplyId)
+    (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (long : Bool) (len extraCaps label :
+        Nat) (rid : SeLe4n.ReplyId)
     (c : SeLe4n.ThreadId) (badge : Option SeLe4n.Badge) (grant : Bool) (st : SystemState) :
     SystemState :=
-  replyRecvAfterReplyRouteOn ctx executingCore tid capWord rf root? long len extraCaps label rid
-    c badge grant (replyRecvEntryLookupOkW tid root? (SeLe4n.CPtr.ofWord capWord) st)
+  replyRecvAfterReplyRouteOn ctx executingCore tid capWord rf rh rn rg rz long len extraCaps label
+      rid
+    c badge grant (replyRecvEntryLookupOkW tid rh rn rg rz (SeLe4n.CPtr.ofWord capWord) st)
     (replyHeadContextCode st rid) (determineTargetCore st c) st
 
 theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (rf : SeLe4n.RegisterFile)
-    (root? : Option Capability) (long : Bool) (len extraCaps label : Nat) (rid : SeLe4n.ReplyId)
+    (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (long : Bool) (len extraCaps label :
+        Nat) (rid : SeLe4n.ReplyId)
     (c : SeLe4n.ThreadId) (badge : Option SeLe4n.Badge) (grant : Bool) (st : SystemState)
     (hShort : long = false → ReplyFrameCounted st tid)
     (hLong : long = true → 4 ≤ len ∧ len ≤ maxMessageRegisters ∧
@@ -973,13 +1022,17 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
     (hLongW : long = true → ReplyRecvLongRouted st tid rf len extraCaps label)
     (hAns : replyAnsweredCaller? st rid = some c)
     (hFlow : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = true) :
-    replyRecvAfterReplyRoute ctx executingCore tid capWord rf root? long len extraCaps label rid c
+    replyRecvAfterReplyRoute ctx executingCore tid capWord rf rh rn rg rz long len extraCaps label
+        rid c
         badge grant st =
       liftReport (entryReportPushOk 1)
         (fun d w0 w1 w2 w3 w4 s =>
-          replyRecvAfterReplyOutcomeW tid root? (SeLe4n.CPtr.ofWord capWord) (replyRecvReplyAddr rf)
-            (replyRecvEntryLookupOkW tid root? (SeLe4n.CPtr.ofWord capWord) st) d w0 w1 w2 w3 w4 s)
-        (replyRecvAfterReplyRunR ctx (replyRecvOperandGate tid root? (SeLe4n.CPtr.ofWord capWord))
+          replyRecvAfterReplyOutcomeW tid rh rn rg rz (SeLe4n.CPtr.ofWord capWord)
+              (replyRecvReplyAddr rf)
+            (replyRecvEntryLookupOkW tid rh rn rg rz (SeLe4n.CPtr.ofWord capWord) st) d w0 w1 w2 w3
+                w4 s)
+        (replyRecvAfterReplyRunR ctx (replyRecvOperandGate tid (rootOfWords rh rn rg rz)
+            (SeLe4n.CPtr.ofWord capWord))
           (replyRecvAfterReplyDecode (SeLe4n.CPtr.ofWord capWord) tid rf long len extraCaps label
             st) tid executingCore rid c badge grant st) := by
   unfold replyRecvAfterReplyRoute replyRecvAfterReplyRouteOn
@@ -1023,7 +1076,8 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
     rw [hLeg']
     dsimp only
     rw [replyRecvReceiveEndpointK_eq]
-    cases replyRecvReceiveEndpoint ctx (replyRecvOperandGate tid root? (SeLe4n.CPtr.ofWord capWord))
+    cases replyRecvReceiveEndpoint ctx (replyRecvOperandGate tid (rootOfWords rh rn rg rz)
+        (SeLe4n.CPtr.ofWord capWord))
         tid stA with
     | error e =>
       dsimp only [liftReport]
@@ -1084,6 +1138,39 @@ theorem replyRecvAfterReplyOr_eq {β : Type} (ctx : LabelingContext)
         dsimp only
         cases replyRecvReplyAnswers ctx st tid c <;> rfl
 
+/-- The after-reply route's run reads the root's words as the root. -/
+theorem replyRecvAfterReplyRunR_rootOfWords (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+    (r : Option Capability) (a : SeLe4n.CPtr) :
+    replyRecvAfterReplyRunR ctx (replyRecvOperandGate tid
+        (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) =
+      replyRecvAfterReplyRunR ctx (replyRecvOperandGate tid r a) := by
+  funext decoded t core rid c badge grant st
+  unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith
+  simp only [replyRecvReceiveEndpoint_rootOfWords]
+
+/-- Whether the operand's lookup passes is read of the root's words as of the
+root. -/
+theorem replyRecvEntryLookupOk_rootOfWords (decoded : SyscallDecodeResult)
+    (tid : SeLe4n.ThreadId) (r : Option Capability) (a : SeLe4n.CPtr) (st : SystemState) :
+    replyRecvEntryLookupOk decoded (replyRecvOperandGate tid
+        (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) st =
+      replyRecvEntryLookupOk decoded (replyRecvOperandGate tid r a) st := by
+  unfold replyRecvEntryLookupOk
+  rw [syscallOperandLookup_rootOfWords]
+
+/-- The route's outcome is told apart at the root's words as at the root. -/
+theorem replyRecvAfterReplyOutcomeOf_rootOfWords {β : Type} (tid : SeLe4n.ThreadId)
+    (decoded : SyscallDecodeResult) (r : Option Capability) (a : SeLe4n.CPtr) (ok : Bool)
+    (kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
+    (kLook : SeLe4n.CPtr → KernelError → SystemState → β)
+    (x : Except (KernelError × SystemState) (Unit × SystemState)) :
+    replyRecvAfterReplyOutcomeOf tid decoded (replyRecvOperandGate tid
+        (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) ok kRes kLook x =
+      replyRecvAfterReplyOutcomeOf tid decoded (replyRecvOperandGate tid r a) ok kRes kLook x := by
+  unfold replyRecvAfterReplyOutcomeOf
+  simp only [syscallOperandLookup_rootOfWords]
+  rfl
+
 /-- **The compiled after-reply route is the specification's routed
 reply-receive** (`replyRecvRoutedK`) where the entry's order is refused
 (`replyRecvRefusedOnEntry?`) on a running caller, its root and register file
@@ -1104,7 +1191,9 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
         replyCapRequest st tid true = frameCapRequestOf st stcb
           (routedExtraCaps tcb.registerContext))
     (hLongW : long = true → ReplyRecvLongRouted st tid tcb.registerContext len extraCaps label) :
-    replyRecvAfterReplyRoute ctx executingCore tid capWord tcb.registerContext tcb.cspaceRootCap
+    replyRecvAfterReplyRoute ctx executingCore tid capWord tcb.registerContext
+        (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+        (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
         long len extraCaps label rid c badge grant st =
       replyRecvRoutedK ctx
         (replyRecvAfterReplyDecode (SeLe4n.CPtr.ofWord capWord) tid tcb.registerContext long len
@@ -1117,7 +1206,7 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
       replyRecvOperandGate tid tcb.cspaceRootCap (SeLe4n.CPtr.ofWord capWord) := rfl
   obtain ⟨hAns, hFlow⟩ := replyRecvAnsweringReply?_answers hA
   rw [replyRecvAfterReplyRoute_eq (hShort := hShort) (hLong := hLong) (hLongW := hLongW)
-    (hAns := hAns) (hFlow := hFlow)]
+    (hAns := hAns) (hFlow := hFlow), replyRecvAfterReplyRunR_rootOfWords]
   unfold replyRecvRoutedK
   rw [hR]
   dsimp only
@@ -1127,14 +1216,15 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
   dsimp only
   rw [hCur, Bool.not_true, if_neg Bool.false_ne_true,
     replyRecvAfterReplyRunR_eq (replyRecvReplyLegEdges_of_answering hT (hG ▸ hA)), hG, hGate,
-    ← replyRecvEntryLookupOkW_eq _ tid _ _ st rfl]
+    ← replyRecvEntryLookupOk_rootOfWords, ← replyRecvEntryLookupOkW_eq _ tid _ _ _ _ _ st rfl]
   rcases replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx (replyRecvOperandGate tid
       tcb.cspaceRootCap (SeLe4n.CPtr.ofWord capWord)) tid)
       (replyRecvAfterReplyDecode (SeLe4n.CPtr.ofWord capWord) tid
       tcb.registerContext long len extraCaps label st) tid executingCore rid c badge grant st with
     ⟨ke, s⟩ | ⟨⟨⟩, s⟩
   · dsimp only [liftReport]
-    exact replyRecvAfterReplyOutcomeW_eq tid tcb.cspaceRootCap (SeLe4n.CPtr.ofWord capWord)
+    rw [← replyRecvAfterReplyOutcomeOf_rootOfWords]
+    exact replyRecvAfterReplyOutcomeW_eq tid _ _ _ _ (SeLe4n.CPtr.ofWord capWord)
       (replyRecvAfterReplyDecode (SeLe4n.CPtr.ofWord capWord) tid tcb.registerContext long len
         extraCaps label st) rfl _ ke _
   · rfl
@@ -1144,11 +1234,13 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
 compiled route (`replyRecvAfterReplyRoute`) on the state it is handed. -/
 @[inline] def replyRecvAfterReplyRouted (ctx : LabelingContext) (executingCore : CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (rf : SeLe4n.RegisterFile)
-    (root? : Option Capability) (long : Bool) (len extraCaps label : Nat) (s : SystemState)
+    (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (long : Bool) (len extraCaps label :
+        Nat) (s : SystemState)
     (fb : Unit → SystemState) : SystemState :=
   replyRecvAfterReplyOr ctx tid (SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.replyReg)
     extraCaps s fb fun rid c b g =>
-      replyRecvAfterReplyRoute ctx executingCore tid capWord rf root? long len extraCaps label rid
+      replyRecvAfterReplyRoute ctx executingCore tid capWord rf rh rn rg rz long len extraCaps
+          label rid
         c b g s
 
 end SeLe4n.Kernel

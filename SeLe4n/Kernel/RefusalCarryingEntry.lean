@@ -411,18 +411,18 @@ private theorem receiveEntryReport_cases (ctx : LabelingContext)
   obtain ⟨decoded, hDec, hRecv, -, -, hLen, hReplyAddr⟩ :=
     SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReceive
       st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 capAddr canReply replyAddr hRecvRegs
-  have hCode : ∀ k, receiveArmHolderCode ctx tid canReply replyAddr (callerCspaceRoot st tid) st = k ∧ k ≠ 0 →
+  have hCode : ∀ k, receiveArmHolderCode ctx tid canReply replyAddr st = k ∧ k ≠ 0 →
       ∀ gate : SyscallGate, gate.cspaceRootCap = callerCspaceRoot st tid →
         recvBusyReplyHolderCode ctx tid gate decoded st = k ∧ k ≠ 0 := by
     intro k hK gate hRoot
-    rw [← receiveArmHolderCode_eq ctx tid _ gate decoded canReply replyAddr st hRoot
+    rw [← receiveArmHolderCode_eq ctx tid gate decoded canReply replyAddr st hRoot
       (by rw [receiveReplyAddr?_of_receive' hRecv, hLen, hReplyAddr])]
     exact hK
   -- the arm's report, through the operand and the receive's checks
   have hArm : ∀ cap? : Option Capability,
       receiveOperandReport ctx tid canReply replyAddr executingCore (syscallRequiredRight .receive)
           cap? st = st ∨
-        ∃ k, (receiveArmHolderCode ctx tid canReply replyAddr (callerCspaceRoot st tid) st = k ∧ k ≠ 0) ∧
+        ∃ k, (receiveArmHolderCode ctx tid canReply replyAddr st = k ∧ k ≠ 0) ∧
           receiveOperandReport ctx tid canReply replyAddr executingCore
             (syscallRequiredRight .receive) cap? st = cancelReplyHolder st ⟨k⟩ executingCore := by
     intro cap?
@@ -557,9 +557,9 @@ theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.Threa
         split
         · exact Or.inl rfl
         · rename_i hK
-          refine Or.inr ⟨receiveArmHolderCode ctx tid true decoded.replyCPtr
-            (callerCspaceRoot st tid) st, hD, fun gate hRoot => ?_, rfl⟩
-          rw [← receiveArmHolderCode_eq ctx tid _ gate decoded true decoded.replyCPtr st hRoot
+          refine Or.inr ⟨receiveArmHolderCode ctx tid true decoded.replyCPtr st,
+             hD, fun gate hRoot => ?_, rfl⟩
+          rw [← receiveArmHolderCode_eq ctx tid gate decoded true decoded.replyCPtr st hRoot
             (by rw [receiveReplyAddr?_of_replyRecv' hRR]; rfl)]
           exact ⟨rfl, hK⟩
     · exact Or.inl rfl
@@ -598,7 +598,7 @@ theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.Threa
         · split
           · rfl
           · unfold cancelReceiveArmBusyReply
-            rw [receiveArmHolderCode_eq ctx tid (callerCspaceRoot st tid)
+            rw [receiveArmHolderCode_eq ctx tid
               (callerReplyGate st tid decoded) decoded true
               decoded.replyCPtr st rfl (by rw [receiveReplyAddr?_of_replyRecv' hRR]; rfl), h0]
             rfl
@@ -2181,18 +2181,14 @@ theorem syscallEntryCheckedR_agrees (ctx : LabelingContext) (executingCore : Con
       (syscallEntryCheckedR_eq_of_not_invocation ctx executingCore st hI)
 
 /-- Whether a resolved slot holds no capability user space may hold
-(`capHeldNone`).  Out of line, with the slot borrowed, so the entry tests the
-slot without projecting its capability: the arm alone takes the capability out
-of the slot, once.  An inlined test would give the compiled entry two
-projections of one field ahead of the arm's reuse of the cell, a shape Lean
-4.28's reset-reuse expansion releases twice. -/
-@[noinline] def slotHeldNone (c : @& Option Capability) : Bool := capHeldNone c
+(`capHeldNone`). -/
+@[inline] def slotHeldNone (c : Option Capability) : Bool := capHeldNone c
 
 /-- Whether a receive refuses the capability in a resolved slot at its type or
-its right (`receiveGateRefuses`).  Out of line, with the slot and the state
-borrowed, so the entry asks it before the arm takes the state. -/
-@[noinline] def receiveSlotRefused (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : @& SystemState)
-    (c : @& Option Capability) : Bool :=
+its right (`receiveGateRefuses`), on the slot's words
+(`syscallTargetAcceptedW`). -/
+@[inline] def receiveSlotRefused (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+    (c : Option Capability) : Bool :=
   match c with
   | some cap => receiveGateRefuses sid tid st cap
   | none => false
@@ -2305,13 +2301,13 @@ each lookup runs once. -/
     lookupSlotK tcb capAddr st
       (fun t a b c => onLookup capAddr (.failedLookup false (LookupFault.ofWords t a b c)) st)
       (fun cnode slot =>
-        let c := SystemState.lookupSlotCap st { cnode := cnode, slot := slot }
         -- seL4's `lookupExtraCaps`, after `lookupCapAndSlot` and before the
         -- invocation's decode; a receive-phase syscall looks none up
         extraCapsLookupK st tcb xc
           (fun cptr t a b c' =>
             onLookup cptr (.failedLookup false (LookupFault.ofWords t a b c')) st)
           (fun _ =>
+            let c := SystemState.lookupSlotCap st { cnode := cnode, slot := slot }
             -- a slot holding no capability user space may hold is refused
             -- without running the arm: the receive's capability fault
             -- (seL4 `handleRecv`), any other syscall's `InvalidCapability`

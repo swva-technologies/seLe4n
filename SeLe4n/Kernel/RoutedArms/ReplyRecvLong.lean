@@ -45,17 +45,30 @@ apart, a result under the first. -/
         (fun _ => replyRecvRoutedArm ctx executingCore tid capWord xc 4 extraCaps label st)
         (fun _ => replyRecvOperandCheckedKW ctx (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
                   (fun c s noCap => replyRecvRoutedArmK ctx executingCore tid capWord
-                    tcb.registerContext tcb.cspaceRootCap true length extraCaps label
+                    tcb.registerContext
+                    (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+                    (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
+                        true length extraCaps label
                     (fun cap => endpointReplyRecvLongCheckedArmR ctx tcb.registerContext length
                       extraCaps label tid executingCore cap) c s noCap)
                   st entryReportGeneral
                   entryReportLookupAtW
                   (replyRecvRoutedRefusalL ctx executingCore tid capWord tcb.registerContext
-                    tcb.cspaceRootCap true length extraCaps label)
+                    (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+                    (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
+                    true length extraCaps
+                        label)
                   (replyRecvRoutedRefusalAtW ctx executingCore tid capWord tcb.registerContext
-                    tcb.cspaceRootCap true length extraCaps label)
-                  (replyRecvRoutedRefusalFlow ctx executingCore tid capWord tcb.registerContext
-                    tcb.cspaceRootCap true length extraCaps label))
+                    (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+                    (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
+                    true length extraCaps
+                        label)
+                  (fun cap s => replyRecvRoutedRefusalFlow ctx executingCore tid capWord
+                    tcb.registerContext
+                    (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+                    (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
+                        true length extraCaps label
+                    (receiveTaintSourceCode s cap) s))
   | _ => entryReportGeneral (.error (.illegalState, st))
 
 /-- **The long reply-receive arm is the specification's routed reply-receive**
@@ -121,9 +134,16 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
           (entryReportPushLookupAtW (replyRecvReplyAddr tcb.registerContext).word))
         entryReportLookup _
         (replyRecvAfterReplyRouted ctx executingCore tid capWord tcb.registerContext
-          tcb.cspaceRootCap true length extraCaps label) _ _ _
+          (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+          (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
+          true length extraCaps label) _
+              _ _
         (fun rid c b g => replyRecvAfterReplyRoute ctx executingCore tid capWord
-          tcb.registerContext tcb.cspaceRootCap true length extraCaps label rid c b g st)
+          tcb.registerContext
+          (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+          (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
+          true length
+              extraCaps label rid c b g st)
         tcb ?hK rfl hT rfl
         (fun cap hRes hG => replyRecvLongOperandArmThenTaintR_gateRefused ctx _ _ _ _ _ _ cap st
           hRes hG)
@@ -138,11 +158,16 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
         (fun cap hRes hG hF => by
           unfold replyRecvRoutedRefusalFlow
           rw [replyRecvLongRoutedArmK_flowRefused ctx executingCore tid capWord tcb.registerContext
-            tcb.cspaceRootCap length extraCaps label cap st hRes hG hF])).trans ?_
+            (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+            (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
+            length extraCaps label cap st
+                hRes hG hF])).trans ?_
       case hK =>
         funext c s noCap
         exact replyRecvLongRoutedArmK_eq ctx executingCore tid capWord tcb.registerContext
-          tcb.cspaceRootCap length extraCaps label c s noCap
+          (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
+          (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
+          length extraCaps label c s noCap
       have hIs : (st.scheduler.currentOnCore executingCore).isEqSome tid = true :=
         (threadId_isEqSome_iff _ _).2 hCur
       rw [hIs, dispatchOperandCheckedKW_reportReply]

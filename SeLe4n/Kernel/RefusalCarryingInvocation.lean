@@ -956,7 +956,7 @@ refusal is read where it is, never rebuilt. -/
           (KernelError.argumentCapRefusal irqHandlerNotificationCapNumber (fun e => .error (e, st)))
           (fun srcCnode srcSlot ncap _ =>
             RefusalCarrying.ofCheckedRefusing (irqHandlerSetNotificationAdmitted st line srcCnode ncap)
-              (fun st => irqHandlerSetNotificationBindAt executingCore line srcCnode srcSlot ncap st)
+              (fun st => irqHandlerSetNotificationBindAt executingCore line srcCnode srcSlot ncap.isNotNull st)
               -- A state neither admitted nor refused is never reached: the
               -- checks are exact (`irqHandlerSetNotificationAdmitted_of_refusalAt_none`).
               (fun st => irqHandlerSetNotificationRefusalAt st line srcCnode ncap) st)

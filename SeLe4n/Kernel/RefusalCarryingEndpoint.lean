@@ -5359,6 +5359,32 @@ alone, with the gate the caller's own CSpace gives
           else .error .replyCapInvalid
       | none => .error .replyCapInvalid
 
+/-- **A gate resolves its address at the root's words as at the root.** -/
+theorem SyscallGate.lookupSlot_rootOfWords (tid : SeLe4n.ThreadId) (r : Option Capability)
+    (a : SeLe4n.CPtr) (rr : Option AccessRight) (st : SystemState) :
+    SyscallGate.lookupSlot
+        { callerId := tid,
+          cspaceRootCap :=
+            rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r),
+          capAddr := a, requiredRight := rr } st =
+      SyscallGate.lookupSlot
+        { callerId := tid, cspaceRootCap := r, capAddr := a, requiredRight := rr } st := by
+  have h := lookupSlotFrom_rootOfWords st r a
+  unfold SyscallGate.lookupSlot
+  dsimp only
+  generalize rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r) = q at h ⊢
+  cases q <;> cases r <;> exact h
+
+/-- The reply capability resolves at the root's words as at the root. -/
+theorem resolveRecvReplyIdRootR_rootOfWords (st : SystemState) (tid : SeLe4n.ThreadId)
+    (r : Option Capability) (canReply : Bool) (replyAddr : SeLe4n.CPtr) :
+    resolveRecvReplyIdRootR st tid
+        (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r))
+        canReply replyAddr =
+      resolveRecvReplyIdRootR st tid r canReply replyAddr := by
+  unfold resolveRecvReplyIdRootR lookupReplyCap syscallLookupCap syscallResolveCap
+  simp only [SyscallGate.lookupSlot_rootOfWords]
+
 /-- `resolveRecvReplyIdRootR` at the caller's own CSpace root. -/
 @[inline] def resolveRecvReplyIdR (st : SystemState) (tid : SeLe4n.ThreadId)
     (canReply : Bool) (replyAddr : SeLe4n.CPtr) : Except KernelError (Option SeLe4n.ReplyId) :=
@@ -7247,25 +7273,24 @@ which `lookupReplyCap` refuses) (`busyReplyHolderCode`). -/
 
 /-- **The thread a receive's busy reply cancels, as its code**, read as the
 compiled arm reads it: `recvBusyReplyHolderCode` on `handleRecv`'s `canReply`
-and the reply capability's address, the reply slot resolved at `root?` through
-`lookupSlotFromK` (`receiveArmHolderCode_eq`).  Out of line with the state
+and the reply capability's address, the reply slot resolved at the caller's own
+CSpace root through `lookupSlotFromK` (`receiveArmHolderCode_eq`).  Out of line with the state
 borrowed: a query, it builds nothing. -/
 @[noinline] def receiveArmHolderCode (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (canReply : Bool)
-    (replyAddr : SeLe4n.CPtr) (root? : Option Capability) (st : @& SystemState) : UInt64 :=
+    (replyAddr : SeLe4n.CPtr) (st : @& SystemState) : UInt64 :=
   if !canReply then 0 else
-  match root? with
+  match callerCspaceRoot st tid with
   | none => 0
   | some root =>
     lookupSlotFromK root replyAddr st (fun _ _ _ _ => 0) (fun cnode slot =>
       receiveHolderFlowCode ctx tid
         (replySlotBusyHolderCode st tid (SystemState.lookupSlotCap st { cnode := cnode, slot := slot })))
 
-theorem receiveArmHolderCode_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
-    (root? : Option Capability) (gate : SyscallGate) (decoded : SyscallDecodeResult) (canReply : Bool)
+theorem receiveArmHolderCode_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (gate : SyscallGate) (decoded : SyscallDecodeResult) (canReply : Bool)
     (replyAddr : SeLe4n.CPtr) (st : SystemState)
-    (hRoot : gate.cspaceRootCap = root?)
+    (hRoot : gate.cspaceRootCap = callerCspaceRoot st tid)
     (hNames : receiveReplyAddr? decoded = if canReply then some replyAddr else none) :
-    receiveArmHolderCode ctx tid canReply replyAddr root? st =
+    receiveArmHolderCode ctx tid canReply replyAddr st =
       recvBusyReplyHolderCode ctx tid gate decoded st := by
   unfold receiveArmHolderCode recvBusyReplyHolderCode
   rw [hNames]
@@ -7273,7 +7298,7 @@ theorem receiveArmHolderCode_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
   · rfl
   · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, lookupReplyCap, syscallLookupCap,
       syscallResolveCap, SyscallGate.lookupSlot, hRoot]
-    cases root? with
+    cases callerCspaceRoot st tid with
     | none => rfl
     | some root =>
     simp only [lookupSlotFromK_eq]
@@ -7299,9 +7324,9 @@ theorem receiveArmHolderCode_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
 /-- **The compiled busy-reply cancel of a receive** (`cancelRecvBusyReply`): the
 holder `receiveArmHolderCode` names cancelled in place. -/
 @[inline] def cancelReceiveArmBusyReply (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (canReply : Bool)
-    (replyAddr : SeLe4n.CPtr) (executingCore : Concurrency.CoreId) (root? : Option Capability)
+    (replyAddr : SeLe4n.CPtr) (executingCore : Concurrency.CoreId)
     (st : SystemState) : SystemState :=
-  let k := receiveArmHolderCode ctx tid canReply replyAddr root? st
+  let k := receiveArmHolderCode ctx tid canReply replyAddr st
   if k = 0 then st else cancelReplyHolder st ⟨k⟩ executingCore
 
 /-- **The state a receive arm's refusal reports** (WS-SX SX4): its busy reply's
@@ -7313,7 +7338,7 @@ noncomputable def receiveArmReport (ctx : LabelingContext) (tid : SeLe4n.ThreadI
   match cap.target with
   | .object epId =>
     if !endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) then st
-    else cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore (callerCspaceRoot st tid) st
+    else cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore st
   | _ => st
 
 /-- The checked receive arm (`dispatchWithCapChecked`'s `.receive` case), on
@@ -7331,9 +7356,15 @@ after it reports the cancelled state (`receiveArmReport`). -/
       if !endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) then
         .error (.flowDenied, st)
       else
+      -- the root is read before the cancel, as words
       let root? := callerCspaceRoot st tid
-      endpointReceiveReplyResolvedR ctx tid canReply replyAddr executingCore epId root?
-        (cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore root? st)
+      let held := rootHeldOf root?
+      let node := rootNodeOf root?
+      let guard := rootGuardOf root?
+      let gsz := rootGuardSizeOf root?
+      endpointReceiveReplyResolvedR ctx tid canReply replyAddr executingCore epId
+        (rootOfWords held node guard gsz)
+        (cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore st)
     | _ => .error (.invalidCapability 0, st)
 
 /-- **The receive arm past its endpoint and flow gate** is the specification's
@@ -7355,16 +7386,17 @@ theorem endpointReceiveCheckedArmR_eq_resolved (ctx : LabelingContext)
           (cancelRecvBusyReply ctx tid gate decoded executingCore st) with
       | .ok r => .ok r
       | .error e => .error (e, cancelRecvBusyReply ctx tid gate decoded executingCore st) := by
-  have hCancel : cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore
-      (callerCspaceRoot st tid) st = cancelRecvBusyReply ctx tid gate decoded executingCore st := by
+  have hCancel : cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore st =
+      cancelRecvBusyReply ctx tid gate decoded executingCore st := by
     unfold cancelReceiveArmBusyReply cancelRecvBusyReply
-    rw [receiveArmHolderCode_eq ctx tid _ gate decoded canReply replyAddr st hRoot hNames]
+    rw [receiveArmHolderCode_eq ctx tid gate decoded canReply replyAddr st hRoot hNames]
   simp only [endpointReceiveCheckedArmR, hTgt, hFlow, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte]
   rw [hCancel]
   have hR := endpointReceiveReplyResolvedR_eq ctx decoded tid executingCore gate epId
-    (cancelRecvBusyReply ctx tid gate decoded executingCore st) (callerCspaceRoot st tid) canReply
-    replyAddr (resolveRecvReplyIdRootR_eq _ tid _ gate decoded canReply replyAddr hCaller hRoot hNames)
+    (cancelRecvBusyReply ctx tid gate decoded executingCore st) _ canReply
+    replyAddr ((resolveRecvReplyIdRootR_rootOfWords _ tid _ canReply replyAddr).trans
+      (resolveRecvReplyIdRootR_eq _ tid _ gate decoded canReply replyAddr hCaller hRoot hNames))
   rw [hR]
   simp only [RefusalCarrying.ofKernel]
   cases receiveResolvedArm ctx decoded gate tid epId executingCore
@@ -7385,10 +7417,10 @@ theorem endpointReceiveCheckedArmR_eq (ctx : LabelingContext)
         (dispatchWithCapChecked ctx decoded tid executingCore gate cap) st := by
   have hNames : receiveReplyAddr? decoded = if canReply then some replyAddr else none := by
     rw [receiveReplyAddr?_of_receive' hRecv, hLen, hArgs]
-  have hCancel : cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore
-      (callerCspaceRoot st tid) st = cancelRecvBusyReply ctx tid gate decoded executingCore st := by
+  have hCancel : cancelReceiveArmBusyReply ctx tid canReply replyAddr executingCore st =
+      cancelRecvBusyReply ctx tid gate decoded executingCore st := by
     unfold cancelReceiveArmBusyReply cancelRecvBusyReply
-    rw [receiveArmHolderCode_eq ctx tid _ gate decoded canReply replyAddr st hRoot hNames]
+    rw [receiveArmHolderCode_eq ctx tid gate decoded canReply replyAddr st hRoot hNames]
   cases hTgt : cap.target with
   | object epId =>
     by_cases hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId)
