@@ -1180,6 +1180,7 @@ theorem cancelReplyArmInPlace_eq (st : SystemState) (c : SeLe4n.ThreadId) (t : T
   · simp only [hk, ↓reduceIte]
   · simp only [hk, ↓reduceIte, cutReplyFrameOutOrSelfInPlace_eq, consumeCallerReplyInPlace_eq]
 
+set_option compiler.extract_closed false in
 /-- **A waiting thread's record seen through the four words a cancel reads**: its
 IPC state's tag, object and replier, and its reply object.  A cancel handed the
 words reads no thread record, so no record outlives the read and the thread's
