@@ -3679,7 +3679,7 @@ private def runWSR4CoherenceChecks : IO Unit := do
     match SeLe4n.Kernel.registerInterface iface r4State3 with
     | .error _ => throw <| IO.userError "interface registration failed"
     | .ok (_, stIface3) =>
-      let svcSid : ServiceId := ServiceId.ofNat epForRetype.toNat
+      let svcSid : ServiceId := (⟨epForRetype.word⟩ : ServiceId)
       let svcCap : Capability := { target := .object epForRetype, rights := .singleton .write }
       let svcReg : ServiceRegistration := {
         iface := iface, endpointCap := svcCap

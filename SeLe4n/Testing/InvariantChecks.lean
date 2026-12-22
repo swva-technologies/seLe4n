@@ -507,11 +507,11 @@ private def notificationWaiterConsistentChecks (objectIds : List SeLe4n.ObjId) (
           ntfn.waitHead.all (fun h => ((st.getTcb? h).bind (·.ntfnPrev)).isNone)
         (s!"notification queue ends consistent: oid={oid}", endsOk) :: acc
     | none =>
-      match st.getTcb? (SeLe4n.ThreadId.ofNat oid.toNat) with
+      match st.getTcb? (⟨oid.word⟩ : SeLe4n.ThreadId) with
       | some tcb =>
         match tcb.ipcState with
         | .blockedOnNotification n =>
-          let tid := SeLe4n.ThreadId.ofNat oid.toNat
+          let tid := (⟨oid.word⟩ : SeLe4n.ThreadId)
           let ok := match st.getNotification? n with
             | some ntfn =>
                 (ntfn.waitHead == some tid ||
@@ -539,7 +539,7 @@ reply-waiter link. -/
 private def replyWaitersConsistentChecks (objectIds : List SeLe4n.ObjId) (st : SystemState) :
     List (String × Bool) :=
   objectIds.foldr (fun oid acc =>
-    let tid := SeLe4n.ThreadId.ofNat oid.toNat
+    let tid := (⟨oid.word⟩ : SeLe4n.ThreadId)
     match st.getTcb? tid with
     | none => acc
     | some tcb =>
@@ -552,7 +552,7 @@ private def replyWaitersConsistentChecks (objectIds : List SeLe4n.ObjId) (st : S
           ((none :: q.map some).zip q).all (fun (p, w) =>
             (st.getTcb? w).any (·.replyWaiterPrev == p)) &&
           objectIds.all (fun o =>
-            let w := SeLe4n.ThreadId.ofNat o.toNat
+            let w := (⟨o.word⟩ : SeLe4n.ThreadId)
             !waitsOn w || q.contains w)
         let selfOk :=
           tcb.blockingServer? != some tid &&

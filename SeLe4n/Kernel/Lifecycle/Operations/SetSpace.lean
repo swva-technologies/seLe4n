@@ -280,11 +280,11 @@ its own cell.  Equal to the insert (`TCB.spaceCellFilledWith_eq`). -/
 @[inline] def _root_.SeLe4n.Model.TCB.spaceCellFilledWith (t : TCB) (s : SeLe4n.Slot)
     (target : CapTarget) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool)
     (guard : UInt64) (guardSize : UInt8) (a : Array (Option Capability)) : TCB :=
-  let i := s.toNat
+  let i := slotCellIndex s
   let o := spareRecordAt a i
   let a' := a.setIfInBounds i none
   let c := capabilityCellOver o target rights badgeWord badged guard guardSize
-  { t with spaceCells := t.spaceCells.setIfInBounds i c, spaceSpare := Squash.mk a' }
+  { t with spaceCells := TCB.spaceCellsPut t.spaceCells s c, spaceSpare := Squash.mk a' }
 
 theorem _root_.SeLe4n.Model.TCB.spaceCellFilledWith_eq (t : TCB) (s : SeLe4n.Slot)
     (target : CapTarget) (rights : AccessRightSet) (badgeWord : SeLe4n.Badge) (badged : Bool)

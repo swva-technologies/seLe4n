@@ -321,7 +321,7 @@ theorem RunQueueStage.of_retireTouched {st st' : SystemState}
       · first | (rw [hN _ t1] at hx'; cases hx') | (rw [hN _ t2] at hx'; cases hx')
 
 /-- **The final-delete retire is a run-queue stage.** -/
-theorem retireFinalObject_runQueueStage (ec : Concurrency.CoreId) (target recorder : Nat)
+theorem retireFinalObject_runQueueStage (ec : Concurrency.CoreId) (target recorder : UInt64)
     (st : SystemState) : RunQueueStage st (retireFinalObject ec target recorder st) :=
   have hS := (retireFinalObject_fields ec target recorder st).2.1
   have hL := fun hInv c t => retireFinalObject_runLinkOn ec target recorder (st := st) hInv c t
@@ -481,7 +481,7 @@ theorem registerService_runQueueStage {reg : ServiceRegistration} {st st' : Syst
 
 /-- WS-ZA ZA5.5: the release of a final endpoint's registration is a revocation
 or nothing (`releaseFinalRegistration_cases`). -/
-theorem releaseFinalRegistration_runQueueStage (target : Nat) (st : SystemState) :
+theorem releaseFinalRegistration_runQueueStage (target : UInt64) (st : SystemState) :
     RunQueueStage st (releaseFinalRegistration target st) :=
   releaseFinalRegistration_closed (RunQueueStage st)
     (fun _ _ _ hQ hR => hQ.trans (revokeService_runQueueStage hR)) target st
@@ -1126,7 +1126,7 @@ reply's pop off an unheld context with its settle
 (`finaliseReplyUnheldPop_runQueueStage`), and the notification unbind, two
 link words off every run-queue view
 (`unbindSchedContextNotification_runQueueStage`). -/
-theorem finaliseFinalObject_runQueueEntryStage (target : Nat) (st : SystemState) :
+theorem finaliseFinalObject_runQueueEntryStage (target : UInt64) (st : SystemState) :
     SystemState.RunQueueEntryStage st (finaliseFinalObject target st) :=
   finaliseFinalObject_closed (SystemState.RunQueueEntryStage st)
     (fun e q s ep t tcb h hE hH hT hC =>
@@ -1173,7 +1173,7 @@ theorem retireIrqNode_runQueueStage (st : SystemState) (x : SeLe4n.ObjId) :
 tree's issued lines and the mask alone, any other target's is the release, the
 finalisation and `retireFinalObject`. -/
 theorem retireFinalisedObject_runQueueEntryStage (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) :
+    (target recorder : UInt64) (st : SystemState) :
     SystemState.RunQueueEntryStage st (retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩
   · exact hE ▸ (retireIrqNode_runQueueStage st _).entry

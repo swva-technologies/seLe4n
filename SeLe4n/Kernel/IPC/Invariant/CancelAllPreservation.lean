@@ -1132,7 +1132,7 @@ bound to no thread, `finaliseSchedContextUnbind_unbound`) and the reply cancel
 (`finaliseReplyStep_keepsIpcInvariantFull`) — and the pop off an unheld
 context, which reads the binding pair as well
 (`finaliseUnheldStep_keepsFinaliseLoanBundle`). -/
-theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : UInt64) (st : SystemState)
     (h : finaliseLoanBundle st) (hL : schedContextLinkInvariant st) :
     finaliseLoanBundle (finaliseFinalObject target st) :=
   (finaliseFinalObject_closed_linked finaliseLoanBundle
@@ -1190,7 +1190,7 @@ theorem finaliseFinalObject_preserves_finaliseLoanBundle (target : Nat) (st : Sy
 /-- **The finalisation keeps the IPC bundle**, on a state where every lent
 context is headed by its lender and the scheduling links hold
 (`finaliseFinalObject_preserves_finaliseLoanBundle`). -/
-theorem finaliseFinalObject_preserves_ipcInvariantFull (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_ipcInvariantFull (target : UInt64) (st : SystemState)
     (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
     (hW : lentContextHeadsLenderFrame st) (hL : schedContextLinkInvariant st) :
     ipcInvariantFull (finaliseFinalObject target st) :=
@@ -1221,7 +1221,7 @@ theorem finalisingDeleteBundle.of_objects_scheduler_eq {s s' : SystemState}
 /-- **The finalisation keeps the bundle the delete carries**: its own bundle
 (`finaliseFinalObject_preserves_finaliseLoanBundle`) and the scheduling links
 (`finaliseFinalObject_preserves_schedContextLinkInvariant`). -/
-theorem finaliseFinalObject_preserves_finalisingDeleteBundle (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_finalisingDeleteBundle (target : UInt64) (st : SystemState)
     (h : finalisingDeleteBundle st) : finalisingDeleteBundle (finaliseFinalObject target st) :=
   ⟨finaliseFinalObject_preserves_finaliseLoanBundle target st h.1 h.2,
     finaliseFinalObject_preserves_schedContextLinkInvariant target st h.1.2.1 h.2⟩
@@ -1252,13 +1252,13 @@ the retire's (`retireFinalObject_preserves_ipcInvariantFull`,
 `retireFinalObject_keepsLentContextHeads`,
 `retireFinalObject_preserves_schedContextLinkInvariant`). -/
 theorem retireFinalisedObject_preserves_finalisingDeleteBundle (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (h : finalisingDeleteBundle st) :
+    (target recorder : UInt64) (st : SystemState) (h : finalisingDeleteBundle st) :
     finalisingDeleteBundle (retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨_, hR⟩ | ⟨_, hR⟩ <;> rw [hR]
   · -- WS-ZA ZA6.32: an interrupt node's retire writes no object and no
     -- scheduler field.
-    have hO := retireIrqNode_objects st (SeLe4n.ObjId.ofNat (target - 1))
-    have hS := retireIrqNode_scheduler st (SeLe4n.ObjId.ofNat (target - 1))
+    have hO := retireIrqNode_objects st (⟨target⟩ : SeLe4n.ObjId)
+    have hS := retireIrqNode_scheduler st (⟨target⟩ : SeLe4n.ObjId)
     obtain ⟨⟨hI, hX, hH⟩, hL⟩ := h
     refine ⟨⟨ipcInvariantFull_of_objects_eq hO hI, by rw [hO]; exact hX, ?_⟩,
       SchedLinkFrame.preserves ⟨fun o => by rw [hO], fun o => by rw [hO], fun o => by rw [hO],

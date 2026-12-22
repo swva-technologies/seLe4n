@@ -150,14 +150,12 @@ theorem isIdleThreadId_iff (tid : SeLe4n.ThreadId) :
     platform config may not place an object at an idle slot, or the idle store
     would overwrite it. -/
 def isIdleObjId (oid : SeLe4n.ObjId) : Bool :=
-  isIdleThreadId (SeLe4n.ThreadId.ofNat oid.toNat)
+  isIdleThreadId (⟨oid.word⟩ : SeLe4n.ThreadId)
 
 /-- **WS-RR RR5.13**: every idle thread's object slot is recognised. -/
 theorem isIdleObjId_idleThreadId_toObjId (c : CoreId) :
     isIdleObjId (idleThreadId c).toObjId = true := by
   unfold isIdleObjId
-  rw [show (idleThreadId c).toObjId.toNat = (idleThreadId c).val from rfl,
-    SeLe4n.ThreadId.ofNat_val]
   exact isIdleThreadId_idleThreadId c
 
 /-- `isIdleThreadId` over the id's word (two comparisons against literals; no
@@ -178,7 +176,6 @@ def isIdleObjIdImpl (oid : SeLe4n.ObjId) : Bool := 0x7002 ≤ oid.word && oid.wo
   funext oid
   simp only [isIdleObjId, isIdleThreadId, isIdleObjIdImpl, idleThreadIdBase,
     SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.val,
-    SeLe4n.ThreadId.ofNat, SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, UInt64.ofNat_toNat,
     UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
   rfl
 
@@ -202,7 +199,7 @@ def isReservedKernelObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
   simp only [isReservedKernelObjId, isReservedKernelObjIdImpl, isIdleObjId, isIdleThreadId,
     SeLe4n.Model.isIrqNodeObjId, SeLe4n.Model.irqNodeIdBase, idleThreadIdBase,
     SeLe4n.InterruptLineSet.capacity, SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.toNat,
-    SeLe4n.ObjId.toNat, SeLe4n.ThreadId.ofNat, SeLe4n.ThreadId.val, SeLe4n.ObjId.val,
+    SeLe4n.ObjId.toNat, SeLe4n.ThreadId.val, SeLe4n.ObjId.val,
     UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
   by_cases h1 : 0x7002 ≤ oid.word.toNat <;> by_cases h2 : oid.word.toNat < 0x7006 <;>
     by_cases h3 : oid.word.toNat < 0x7146 <;> simp_all <;> omega

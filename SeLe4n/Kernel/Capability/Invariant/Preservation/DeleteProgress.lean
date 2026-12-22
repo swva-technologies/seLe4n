@@ -269,21 +269,18 @@ finalised. -/
 theorem zombieSlotClass_eq_one {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
     {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (h : zombieSlotClass st root rootSlot cnode slot = 1) :
-    ∃ x t, slotRetireTarget st cnode slot = x.val + 1 ∧ st.getObject? x = some (.tcb t) ∧
+    ∃ x t, slotRetireTarget st cnode slot = x.word ∧ st.getObject? x = some (.tcb t) ∧
       zombieThreadFinalised st t = false := by
   unfold zombieSlotClass at h
   dsimp only at h
   split at h
   · cases h
   · next hT =>
-    refine ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1), ?_⟩
+    refine ⟨(⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId), ?_⟩
     have ht : slotRetireTarget st cnode slot =
-        (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)).val + 1 := by
-      have hle := slotRetireTarget_le st cnode slot
-      simp only [SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val, UInt64.toNat_ofNat']
-      rw [Nat.mod_eq_of_lt (by omega)]; omega
+        (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId).word := rfl
     revert h
-    cases st.getObject? (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)) with
+    cases st.getObject? (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) with
     | none => intro h; cases h
     | some o =>
       dsimp only
@@ -303,31 +300,35 @@ object at its retire target, when a thread, is finalised. -/
 theorem zombieSlotClass_two_le_finalised {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
     {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot} {x : SeLe4n.ObjId}
     {t : TCB} (h : 2 ≤ zombieSlotClass st root rootSlot cnode slot)
-    (hT : slotRetireTarget st cnode slot = x.val + 1) (hO : st.getObject? x = some (.tcb t)) :
+    (hT : slotRetireTarget st cnode slot = x.word) (hO : st.getObject? x = some (.tcb t)) :
     zombieThreadFinalised st t = true := by
   unfold zombieSlotClass at h
-  simp only [hT, Nat.add_one_ne_zero, ↓reduceIte, Nat.add_sub_cancel, objId_ofNat_val, hO] at h
+  simp only [hT, hO] at h
   split at h
   · omega
   · split at h
-    · next hF => exact hF
     · omega
+    · split at h
+      · next hF => exact hF
+      · omega
 
 /-- **The finalisation of a thread's slot target is the thread's**, or nothing
 when the thread's table back-links are not clear. -/
 theorem finaliseFinalObject_of_tcb {st : SystemState} {x : SeLe4n.ObjId} {t : TCB}
     (hO : st.getObject? x = some (.tcb t)) :
-    finaliseFinalObject (x.val + 1) st = finaliseThread x st ∨
-      finaliseFinalObject (x.val + 1) st = st := by
+    finaliseFinalObject x.word st = finaliseThread x st ∨
+      finaliseFinalObject x.word st = st := by
   have hTy : st.getObjectType? x = some .tcb := by
     unfold SystemState.getObjectType?
     unfold SystemState.getObject? at hO
     rw [hO]; rfl
   unfold finaliseFinalObject
-  simp only [Nat.add_one_ne_zero, ↓reduceIte, Nat.add_sub_cancel, objId_ofNat_val, hTy]
+  simp only [hTy]
   split
-  · exact .inl rfl
   · exact .inr rfl
+  · split
+    · exact .inl rfl
+    · exact .inr rfl
 
 /-- **A finalisation keeps every finalised thread finalised**: a thread not
 finalised after it was a thread not finalised before (the finalisation keeps
@@ -384,20 +385,20 @@ theorem finaliseFinalObject_lower {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
   obtain ⟨x, t, hT, hO, hF⟩ := zombieSlotClass_eq_one h1
   obtain ⟨x0, -, hT0, hn0, -⟩ := zombieSlotClass_ne_zero hQ.1 (by rw [h1]; decide)
   have hx0 : x0 = x := by
-    have : x0.val = x.val := by omega
-    cases x0; cases x; congr 1; exact UInt64.toNat_inj.mp this
+    have : x0.word = x.word := hT0.symm.trans hT
+    cases x0; cases x; exact congrArg _ this
   subst hx0
   obtain ⟨hB1, hE1⟩ := finaliseFinalObject_slots (slotRetireTarget st cnode slot) hQ.1
   have hR1 := finaliseFinalObject_preserves_reachableDeleteBundle
     (slotRetireTarget st cnode slot) st hQ.2
   have hW := (finaliseFinalObject_frame (slotRetireTarget st cnode slot) st hQ.invExt).write
   rw [hT] at hB1 hE1 hR1 hW ⊢
-  have hKept : quiescentThreadsKept st (finaliseFinalObject (x0.val + 1) st) ∧
-      threadHoldsShrink st (finaliseFinalObject (x0.val + 1) st) := by
+  have hKept : quiescentThreadsKept st (finaliseFinalObject x0.word st) ∧
+      threadHoldsShrink st (finaliseFinalObject x0.word st) := by
     rcases finaliseFinalObject_of_tcb hO with e | e <;> rw [e]
     · exact finaliseThread_keepsFinalised x0 st hQ.2.1 hQ.2.2.1.2.2 hQ.2.2.2
     · exact ⟨.refl st, .refl st⟩
-  generalize finaliseFinalObject (x0.val + 1) st = st1 at hB1 hE1 hR1 hW hKept ⊢
+  generalize finaliseFinalObject x0.word st = st1 at hB1 hE1 hR1 hW hKept ⊢
   have hInv1 : st1.objects.invExt := hR1.2.1.2.1
   have hSub := unfinalisedThreads_of_kept hW hKept
   have hL1 := occupiedSlots_length_eq hQ.invExt hInv1 hE1
@@ -418,9 +419,9 @@ pass's fresh budget (`zombieObjectSlots`) is not `0`. -/
 theorem zombieObjectSlots_pos_of_class {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
     {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (hB : capabilityInvariantBundle st) (h : zombieSlotClass st root rootSlot cnode slot ≠ 0) :
-    0 < zombieObjectSlots st (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)) := by
+    0 < zombieObjectSlots st (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) := by
   obtain ⟨x, o, hT, -, -, hO, hN, -⟩ := zombieSlotClass_ne_zero hB h
-  rw [hT, Nat.add_sub_cancel, objId_ofNat_val]
+  rw [show (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) = x by rw [hT]]
   rcases zombieNextSlot_spec o (zombieSkip root rootSlot x) with ⟨h0, -⟩ | ⟨k, -, hs, -⟩
   · exact absurd h0 hN
   have := zombieObjectSlots_bound st x (SeLe4n.Slot.ofNat k)

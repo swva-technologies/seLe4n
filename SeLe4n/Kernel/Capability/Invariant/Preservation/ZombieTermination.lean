@@ -74,7 +74,7 @@ end SlotsShrink
 -- ============================================================================
 
 /-- **The finalisation writes no slot and keeps the capability invariants.** -/
-theorem finaliseFinalObject_slots (target : Nat) {st : SystemState}
+theorem finaliseFinalObject_slots (target : UInt64) {st : SystemState}
     (hB : capabilityInvariantBundle st) :
     capabilityInvariantBundle (finaliseFinalObject target st) ∧
       ∀ r, (finaliseFinalObject target st).slotCapAt r = st.slotCapAt r :=
@@ -380,17 +380,13 @@ theorem zombieHolds_iff (root : SeLe4n.ObjId) (rootSlot : SeLe4n.Slot) (st : Sys
         rwa [SeLe4n.Slot.toNat_ofNat hkw] at this), ?_⟩
       unfold SystemState.slotCapAt; rw [hO]; exact hs
 
-/-- `ObjId.ofNat` of an object's word is the object. -/
-@[simp] theorem objId_ofNat_val (x : SeLe4n.ObjId) : SeLe4n.ObjId.ofNat x.val = x :=
-  SeLe4n.ObjId.ofNat_val x
-
 /-- **A nonzero class, read**: the slot's capability is final and names an
 object standing in the store with a nonzero next-slot code; from `2` up, the
 class is that code plus one. -/
 theorem zombieSlotClass_ne_zero {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
     {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (hB : capabilityInvariantBundle st) (h : zombieSlotClass st root rootSlot cnode slot ≠ 0) :
-    ∃ x o, slotRetireTarget st cnode slot = x.val + 1 ∧
+    ∃ x o, slotRetireTarget st cnode slot = x.word ∧
       SystemState.namesAt st.slotCapAt ⟨cnode, slot⟩ x ∧ st.capFinalSpec ⟨cnode, slot⟩ ∧
       st.getObject? x = some o ∧ zombieNextSlot o (zombieSkip root rootSlot x) ≠ 0 ∧
       (2 ≤ zombieSlotClass st root rootSlot cnode slot →
@@ -399,22 +395,18 @@ theorem zombieSlotClass_ne_zero {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
   have hT : slotRetireTarget st cnode slot ≠ 0 := by
     intro h0; apply h; unfold zombieSlotClass; simp only [h0, ↓reduceIte]
   obtain ⟨c, hc, hn, hf⟩ := slotRetireTarget_spec hB hT
-  refine ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1), ?_⟩
-  have ht : slotRetireTarget st cnode slot =
-      (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)).val + 1 := by
-    have hle := slotRetireTarget_le st cnode slot
-    rw [SeLe4n.ObjId.val_ofNat (by omega)]; omega
+  refine ⟨(⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId), ?_⟩
   unfold zombieSlotClass at h ⊢
   simp only [hT, ↓reduceIte] at h ⊢
-  cases hO : st.getObject? (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1)) with
+  cases hO : st.getObject? (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) with
   | none => rw [hO] at h; exact absurd rfl h
   | some o =>
     rw [hO] at h
     dsimp only at h ⊢
     by_cases hk : zombieNextSlot o (zombieSkip root rootSlot
-        (SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1))) = 0
+        (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId)) = 0
     · rw [if_pos hk] at h; exact absurd rfl h
-    · refine ⟨o, ht, ⟨c, hc, hn⟩, hf, rfl, hk, fun h2 => ?_⟩
+    · refine ⟨o, trivial, ⟨c, hc, hn⟩, hf, rfl, hk, fun h2 => ?_⟩
       rw [if_neg hk] at h2 ⊢
       cases o with
       | tcb t =>
@@ -610,7 +602,7 @@ theorem deleteLoopK_depth_free {α : Type} (done stopped illegal : SystemState �
   obtain ⟨x1, o1, hT1, hnx1, -, hO1, hN1, hcl1⟩ := zombieSlotClass_ne_zero hB1 hne1
   have e : x1 = x := namesAt_unique hnx1 hn1
   subst e
-  rw [hT1, Nat.add_sub_cancel, objId_ofNat_val]
+  rw [show (⟨slotRetireTarget st1 cnode slot⟩ : SeLe4n.ObjId) = x1 by rw [hT1]]
   rcases zombieNextSlot_spec o1 (zombieSkip zc zs x1) with ⟨h0, -⟩ | ⟨k, hk, -, hkne, hkw⟩
   · exact absurd h0 hN1
   have hk2 : zombieSlotClass st1 zc zs cnode slot - 2 = k := by
@@ -651,7 +643,7 @@ theorem deleteLoopK_depth_free {α : Type} (done stopped illegal : SystemState �
     rwa [show depth + 1 + m = depth + m + 1 by omega] at this
   · simp only [hj, if_false]
     obtain ⟨y, o2, hT2, hn2, hf2, hO2, hN2, -⟩ := zombieSlotClass_ne_zero hB1 hj
-    rw [hT2, Nat.add_sub_cancel, objId_ofNat_val]
+    rw [show (⟨slotRetireTarget st1 x1 (SeLe4n.Slot.ofNat k)⟩ : SeLe4n.ObjId) = y by rw [hT2]]
     have hH2 : zombieHolds zc zs st1 y := (zombieHolds_iff zc zs st1 y).2 ⟨o2, hO2, hN2⟩
     have hy := zombiePath_fresh hn2 hf2 hneR hx hW1
     have hP2 : ZombiePath zc zs K st1 x1 (SeLe4n.Slot.ofNat k)
@@ -739,11 +731,11 @@ object a slot of class at least `2` names, at that class's code. -/
 theorem slotCapAt_ne_none_of_next {root : SeLe4n.ObjId} {rootSlot : SeLe4n.Slot}
     {st : SystemState} {cnode : SeLe4n.ObjId} {slot : SeLe4n.Slot}
     (hB : capabilityInvariantBundle st) (h2 : ¬ zombieSlotClass st root rootSlot cnode slot < 2) :
-    st.slotCapAt ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st cnode slot - 1),
+    st.slotCapAt ⟨(⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId),
       SeLe4n.Slot.ofNat (zombieSlotClass st root rootSlot cnode slot - 2)⟩ ≠ none := by
   have hne : zombieSlotClass st root rootSlot cnode slot ≠ 0 := by omega
   obtain ⟨x, o, hT, -, -, hO, hN, hcl⟩ := zombieSlotClass_ne_zero hB hne
-  rw [hT, Nat.add_sub_cancel, objId_ofNat_val]
+  rw [show (⟨slotRetireTarget st cnode slot⟩ : SeLe4n.ObjId) = x by rw [hT]]
   rcases zombieNextSlot_spec o (zombieSkip root rootSlot x) with ⟨h0, -⟩ | ⟨k, hk, hs, -⟩
   · exact absurd h0 hN
   have hk2 : zombieSlotClass st root rootSlot cnode slot - 2 = k := by
@@ -901,12 +893,12 @@ theorem deleteLoopK_legal (ec : Concurrency.CoreId) (src : SeLe4n.ObjId) (srcSlo
             · next hA =>
               have hO := slotCapAt_ne_none_of_next (root := zc) (rootSlot := zs) hB1 hlt
               have hT := cspaceDeleteFinalisingAdmitted_of_occupied
-                (addr := ⟨SeLe4n.ObjId.ofNat (slotRetireTarget st1 cnode slot - 1),
+                (addr := ⟨(⟨slotRetireTarget st1 cnode slot⟩ : SeLe4n.ObjId),
                   SeLe4n.Slot.ofNat (zombieSlotClass st1 zc zs cnode slot - 2)⟩) hO
               rw [hA] at hT
               cases hT
             · have hB2 := (zombieDeleteSlot_slots ec
-                (SeLe4n.ObjId.ofNat (slotRetireTarget st1 cnode slot - 1))
+                (⟨slotRetireTarget st1 cnode slot⟩ : SeLe4n.ObjId)
                 (SeLe4n.Slot.ofNat (zombieSlotClass st1 zc zs cnode slot - 2)) hB1).1
               split
               · exact deletePreemptionExit_of (hG _) trivial

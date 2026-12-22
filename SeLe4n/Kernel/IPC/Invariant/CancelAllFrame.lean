@@ -965,6 +965,7 @@ theorem orphanReplyWaiters_closed (P : SystemState → Prop) (hOrph : FinaliseOr
         · rename_i t hT
           split
           · rename_i hG
+            rw [replyCallerServedBy_eq] at hG
             simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at hG
             exact orphanReplyWaiters_closed P hOrph x fuel _ (hOrph s _ x t h hT (fun e => hG.1 (UInt64.toNat_inj.mp e)) hG.2)
           · exact h
@@ -1239,7 +1240,7 @@ theorem finaliseFinalObject_closed (P : SystemState → Prop)
     (hSt : FinaliseUnstashStep P) (hYield : FinaliseYieldStep P) (hOrph : FinaliseOrphanStep P)
     (hUnheld : FinaliseUnheldStep P) (hCut : FinaliseCutStep P)
     (hLink : FinaliseNotificationLinkStep P)
-    (target : Nat) (st : SystemState) (h : P st) : P (finaliseFinalObject target st) := by
+    (target : UInt64) (st : SystemState) (h : P st) : P (finaliseFinalObject target st) := by
   unfold finaliseFinalObject
   split
   · exact h
@@ -3263,7 +3264,7 @@ theorem notificationLinkStep (st : SystemState) :
 end FinaliseBindingShrink
 
 /-- **The finalisation's write frame.** -/
-theorem finaliseFinalObject_frame (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject_frame (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     FinaliseFrameAny st (finaliseFinalObject target st) :=
   finaliseFinalObject_closed (FinaliseFrameAny st)
     (fun _ _ _ _ _ _ h _ _ _ _ => h.trans (FinaliseFrame.storeEndpointWaiterCancelled _ _ _ _ _ _ h.invExt).any)
@@ -3284,7 +3285,7 @@ theorem finaliseFinalObject_frame (target : Nat) (st : SystemState) (hInv : st.o
     target st (.refl hInv)
 
 /-- **The finalisation keeps the derivation tree**, on any state. -/
-theorem finaliseFinalObject_cdt (target : Nat) (st : SystemState) :
+theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
     (finaliseFinalObject target st).cdt = st.cdt := by
   have hU : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB),
       onlyObjectsSchedulerCoreHoldsDiffer (s.updateTcb t f) s := by
@@ -3490,7 +3491,7 @@ theorem finaliseFinalObject_cdt (target : Nat) (st : SystemState) :
 
 /-- **The finalisation keeps the teardown's well-formedness and shrinks no
 root.** -/
-theorem finaliseFinalObject_preserves_teardownWellFormed (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_teardownWellFormed (target : UInt64) (st : SystemState)
     (hW : teardownWellFormed st) :
     teardownWellFormed (finaliseFinalObject target st) ∧
       vspaceRootsShrink st (finaliseFinalObject target st) :=
@@ -3547,14 +3548,14 @@ theorem revokeService_loanWrite {sid : ServiceId} {st st' : SystemState}
       fun _ _ hx => KernelObject.noConfusion hx⟩
 
 /-- **The release of a final endpoint's registration is a finalisation write.** -/
-theorem releaseFinalRegistration_frame (target : Nat) (st : SystemState)
+theorem releaseFinalRegistration_frame (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) : FinaliseFrameAny st (releaseFinalRegistration target st) := by
   rcases releaseFinalRegistration_cases target st with hE | ⟨_, _, _, _, hR⟩
   · rw [hE]; exact .refl hInv
   · exact revokeService_finaliseFrameAny hR hInv
 
 /-- **The release keeps the derivation tree**, on any state. -/
-theorem releaseFinalRegistration_cdt (target : Nat) (st : SystemState) :
+theorem releaseFinalRegistration_cdt (target : UInt64) (st : SystemState) :
     (releaseFinalRegistration target st).cdt = st.cdt := by
   rcases releaseFinalRegistration_cases target st with hE | ⟨_, _, _, _, hR⟩
   · rw [hE]
@@ -3562,7 +3563,7 @@ theorem releaseFinalRegistration_cdt (target : Nat) (st : SystemState) :
     rw [hEq]
 
 /-- **The release and the finalisation after it are one finalisation write.** -/
-theorem finaliseReleased_frame (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseReleased_frame (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     FinaliseFrameAny st (finaliseFinalObject target (releaseFinalRegistration target st)) :=
   have h0 := releaseFinalRegistration_frame target st hInv
   h0.trans (finaliseFinalObject_frame target _ h0.invExt)
@@ -3571,7 +3572,7 @@ theorem finaliseReleased_frame (target : Nat) (st : SystemState) (hInv : st.obje
 only shrinks the roots**: the release's, the finalisation's, then the retire's
 (`retireFinalObject_preserves_teardownWellFormed`). -/
 theorem retireFinalisedObject_preserves_teardownWellFormed (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (hW : teardownWellFormed st) :
+    (target recorder : UInt64) (st : SystemState) (hW : teardownWellFormed st) :
     teardownWellFormed (retireFinalisedObject ec target recorder st) ∧
       vspaceRootsShrink st (retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨_, hR⟩ | ⟨_, hR⟩

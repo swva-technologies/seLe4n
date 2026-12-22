@@ -1726,7 +1726,7 @@ only its slots (`receiveTakesInPlace`), each read on the pre-state. -/
   | some ep =>
       match ep.sendQ.head with
       | some s =>
-          s.val != c.val &&
+          s.word != c.word &&
           (match st.getTcb? s with
            | some sTcb => !sTcb.ipcFaultSend && receiveTakesInPlace st epId tid s sTcb
            | none => false)

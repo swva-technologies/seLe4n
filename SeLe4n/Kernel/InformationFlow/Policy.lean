@@ -537,7 +537,7 @@ cells being reused. -/
   SecurityLabel.ofCode
     (if n < m.bytes.size then m.bytes.get! n else if n < m.split then m.mid else m.tail)
 
-private theorem usize_lt_size (b : ByteArray) (i : USize) (h : i < b.usize) :
+theorem usize_lt_size (b : ByteArray) (i : USize) (h : i < b.usize) :
     i.toNat < b.size := by
   have h1 : i.toNat < b.usize.toNat := h
   have h2 : b.usize.toNat ≤ b.size := by
@@ -545,7 +545,7 @@ private theorem usize_lt_size (b : ByteArray) (i : USize) (h : i < b.usize) :
     exact Nat.mod_le _ _
   omega
 
-private theorem toNat_of_toUSize_roundtrip (k : UInt64) (h : k.toUSize.toUInt64 = k) :
+theorem toNat_of_toUSize_roundtrip (k : UInt64) (h : k.toUSize.toUInt64 = k) :
     k.toUSize.toNat = k.toNat := by
   rw [← h]; simp
 
@@ -706,6 +706,45 @@ namespace EndpointFlowPolicy
   if n < p.maskLo.size && n < p.maskHi.size then
     (p.maskLo.get! n).toUInt64 ||| ((p.maskHi.get! n).toUInt64 <<< 8)
   else p.maskTail
+
+/-- `maskAt` for an endpoint whose word a `USize` or a table does not place, out
+of line. -/
+@[noinline] def maskAtCold (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : UInt64 := p.maskAt oid
+
+/-- `maskAt` in words: both mask bytes read at the endpoint's word where the
+tables hold it, else the mask past the tables, so no number is formed. -/
+@[inline] def maskAtImpl (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : UInt64 :=
+  let i := oid.word.toUSize
+  if h : i.toUInt64 = oid.word ∧ i < p.maskLo.usize ∧ i < p.maskHi.usize then
+    (p.maskLo.uget i (LabelMap.usize_lt_size p.maskLo i h.2.1)).toUInt64 |||
+      ((p.maskHi.uget i (LabelMap.usize_lt_size p.maskHi i h.2.2)).toUInt64 <<< 8)
+  else if p.maskLo.size = 0 then p.maskTail
+  else p.maskAtCold oid
+
+@[csimp] theorem maskAt_eq_impl : @maskAt = @maskAtImpl := by
+  funext p oid
+  unfold maskAtImpl maskAtCold
+  dsimp only
+  split
+  · next h =>
+    have hk := LabelMap.toNat_of_toUSize_roundtrip oid.word h.1
+    have h1 := LabelMap.usize_lt_size p.maskLo _ h.2.1
+    have h2 := LabelMap.usize_lt_size p.maskHi _ h.2.2
+    have hg : ∀ (b : ByteArray) (hb : oid.word.toUSize.toNat < b.size),
+        b.uget oid.word.toUSize hb = b.get! oid.word.toNat := by
+      intro b hb
+      cases b with
+      | mk d =>
+        simp only [ByteArray.size] at hb
+        rw [hk] at hb
+        simp [ByteArray.uget, ByteArray.get!, getElem!_def, hk, Array.getElem?_eq_getElem hb]
+    rw [hg _ h1, hg _ h2]
+    rw [hk] at h1 h2
+    unfold maskAt
+    simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, h1, h2, decide_true, Bool.and_self, ↓reduceIte]
+  · split
+    · next h0 => unfold maskAt; simp [h0]
+    · rfl
 
 /-- The override an endpoint carries: none where every flow is admitted, else
 the flows its mask admits. -/

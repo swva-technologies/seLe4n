@@ -546,7 +546,7 @@ theorem dispatchCapabilityOnly_recordsStage
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object tcbObjId =>
       try dsimp only [] at hStep
-      cases hUn : unbindNotification (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st with
+      cases hUn : unbindNotification (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st with
       | error e => simp only [hUn] at hStep; cases hStep
       | ok pair =>
           obtain ⟨u, stU⟩ := pair; cases u
@@ -562,7 +562,7 @@ theorem dispatchCapabilityOnly_recordsStage
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -583,7 +583,7 @@ theorem dispatchCapabilityOnly_recordsStage
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vtid =>
           simp only [hVal] at hStep
@@ -648,7 +648,7 @@ theorem dispatchCapabilityOnly_recordsStage
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -675,7 +675,7 @@ theorem dispatchCapabilityOnly_recordsStage
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -697,7 +697,7 @@ theorem dispatchCapabilityOnly_recordsStage
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -718,7 +718,7 @@ theorem dispatchCapabilityOnly_recordsStage
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -743,7 +743,7 @@ theorem dispatchCapabilityOnly_recordsStage
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep

@@ -2226,7 +2226,7 @@ def entryCapTarget (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (s : 
         | .ok (cap, _) =>
           match cap.target with
           | .object objId =>
-            match (SeLe4n.ThreadId.ofNat objId.toNat).toValid? with
+            match (⟨objId.word⟩ : SeLe4n.ThreadId).toValid? with
             | none => none
             | some valid => some valid.val
           | _ => none

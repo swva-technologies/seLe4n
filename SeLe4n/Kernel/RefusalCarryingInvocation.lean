@@ -351,20 +351,20 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
             }
             match resolveBindNotificationCap ntfnGate st with
             | .error e => .error e
-            | .ok notifId => bindNotificationChecked ctx notifId (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st
+            | .ok notifId => bindNotificationChecked ctx notifId (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st
           | none => .error .objectNotFound
     | _ => .error (.invalidCapability 0)
   | .tcbUnbindNotification =>
     match cap.target with
     | .object tcbObjId =>
-        match unbindNotification (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st with
+        match unbindNotification (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st with
         | .error e => .error e
         | .ok ((), st') => .ok ((), st')
     | _ => .error (.invalidCapability 0)
   | .tcbSuspend =>
     match cap.target with
     | .object objId =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match Lifecycle.Suspend.suspendThreadOnCore st vtid
@@ -375,7 +375,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
   | .tcbResume =>
     match cap.target with
     | .object objId =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match Lifecycle.Suspend.restartThreadOnCore st vtid executingCore with
@@ -391,7 +391,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
         match resolvePriorityAuthority st tid (callerExtraCapAddr? st tid xc 0) with
         | .error e => .error e
         | .ok vCallerTid =>
-            match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+            match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
             | .error e => .error e
             | .ok vTargetTid =>
                 match SchedContext.PriorityManagement.setPriorityOnCore st
@@ -409,7 +409,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
         match resolvePriorityAuthority st tid (callerExtraCapAddr? st tid xc 0) with
         | .error e => .error e
         | .ok vCallerTid =>
-            match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+            match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
             | .error e => .error e
             | .ok vTargetTid =>
                 match SchedContext.PriorityManagement.setMCPriorityOnCore st
@@ -424,7 +424,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
       match decodeSetIPCBufferArgsBy (msgRegOfFile layout regs) with
       | .error e => .error e
       | .ok args =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match Architecture.IpcBufferValidation.setIPCBufferOp executingCore st vtid tid
@@ -438,7 +438,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
       match decodeSetAffinityArgsBy (msgRegOfFile layout regs) with
       | .error e => .error e
       | .ok args =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match decodeAffinity args.affinityRaw with
@@ -455,7 +455,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
       match decodeSetSpaceArgsBy (msgRegOfFile layout regs) with
       | .error e => .error e
       | .ok args =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match resolveSetSpace tid xc args st with
@@ -629,7 +629,7 @@ refusal is read where it is, never rebuilt. -/
                 match priorityAuthorityAt st cnode slot with
                 | .error e => .error (e, st)
                 | .ok vCallerTid =>
-                  match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+                  match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
                   | .error e => .error (e, st)
                   | .ok vTargetTid =>
                     RefusalCarrying.ofCheckedThen
@@ -659,7 +659,7 @@ refusal is read where it is, never rebuilt. -/
                 match priorityAuthorityAt st cnode slot with
                 | .error e => .error (e, st)
                 | .ok vCallerTid =>
-                  match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+                  match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
                   | .error e => .error (e, st)
                   | .ok vTargetTid =>
                     RefusalCarrying.ofCheckedThen
@@ -677,7 +677,7 @@ refusal is read where it is, never rebuilt. -/
       match decodeSetIPCBufferArgsBy (msgRegOfFile layout regs) with
       | .error e => .error (e, st)
       | .ok args =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error (e, st)
         | .ok vtid =>
           -- WS-SX SX6.6: the frame capability is extra capability 0, read and
@@ -704,7 +704,7 @@ refusal is read where it is, never rebuilt. -/
       match decodeSetAffinityArgsBy (msgRegOfFile layout regs) with
       | .error e => .error (e, st)
       | .ok args =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error (e, st)
         | .ok vtid =>
           decodeAffinityK args.affinityRaw
@@ -718,7 +718,7 @@ refusal is read where it is, never rebuilt. -/
   | .tcbSuspend =>
     match cap.target with
     | .object objId =>
-      match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+      match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | .error e => .error (e, st)
       | .ok vtid =>
         RefusalCarrying.ofCheckedThen (Lifecycle.Suspend.suspendAdmitted st vtid.val)
@@ -729,7 +729,7 @@ refusal is read where it is, never rebuilt. -/
   | .tcbResume =>
     match cap.target with
     | .object objId =>
-      match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+      match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | .error e => .error (e, st)
       | .ok vtid =>
         -- A thread that is not stopped is left as it is
@@ -747,7 +747,7 @@ refusal is read where it is, never rebuilt. -/
       match decodeSetSpaceArgsBy (msgRegOfFile layout regs) with
       | .error e => .error (e, st)
       | .ok args =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error (e, st)
         | .ok vtid =>
           resolveSetSpaceK st tid xc args (fun e => .error (e, st)) (fun cnC cnS vrC vrS fhC fhS =>
@@ -796,10 +796,10 @@ refusal is read where it is, never rebuilt. -/
                             (SeLe4n.SchedContextId.ofObjId vScId.val) tcbObjId)
                           (fun st => schedContextBindNotificationRefusal st vScId tcbObjId) st
                     | none =>
-                    match st.getTcb? (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+                    match st.getTcb? (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                     | none => .error (.invalidCapability bindThreadCapNumber, st)
                     | some _ =>
-                      match validateThreadIdArg (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+                      match validateThreadIdArg (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                       | .error e => .error (e, st)
                       | .ok vThreadId =>
                         -- D35: the label rule (equal labels), read in place.
@@ -860,10 +860,10 @@ refusal is read where it is, never rebuilt. -/
                             (SeLe4n.SchedContextId.ofObjId vScId.val))
                           (fun st => schedContextUnbindNotificationObjectRefusal st vScId) st
                     | none =>
-                    match st.getTcb? (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+                    match st.getTcb? (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                     | none => .error (.invalidCapability bindThreadCapNumber, st)
                     | some _ =>
-                      match validateThreadIdArg (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+                      match validateThreadIdArg (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                       | .error e => .error (e, st)
                       | .ok vThreadId =>
                         match validateObjIdArg scObjId with
@@ -998,13 +998,13 @@ refusal is read where it is, never rebuilt. -/
                       if ntfnCap.hasRight .read then
                         -- The two-way label check (`bindNotificationChecked`),
                         -- before any write.
-                        if notificationFlowGate ctx notifId (SeLe4n.ThreadId.ofNat tcbObjId.toNat) then
+                        if notificationFlowGate ctx notifId (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) then
                           RefusalCarrying.ofCheckedRefusing
-                            (bindNotificationInPlace st notifId (SeLe4n.ThreadId.ofNat tcbObjId.toNat))
+                            (bindNotificationInPlace st notifId (⟨tcbObjId.word⟩ : SeLe4n.ThreadId))
                             (fun st => storeBindNotification st notifId
-                              (SeLe4n.ThreadId.ofNat tcbObjId.toNat))
+                              (⟨tcbObjId.word⟩ : SeLe4n.ThreadId))
                             (fun st => bindNotificationRefusalAt notifId
-                              (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st) st
+                              (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st) st
                         else .error (.flowDenied, st)
                       else .error (.illegalState, st)
                   | _ => .error (.illegalState, st))
@@ -1014,12 +1014,12 @@ refusal is read where it is, never rebuilt. -/
     match cap.target with
     | .object tcbObjId =>
       let notificationId : SeLe4n.ObjId :=
-        ⟨boundNotificationCodeOf st (SeLe4n.ThreadId.ofNat tcbObjId.toNat)⟩
+        ⟨boundNotificationCodeOf st (⟨tcbObjId.word⟩ : SeLe4n.ThreadId)⟩
       RefusalCarrying.ofCheckedRefusing
-        (unbindNotificationAdmitted st (SeLe4n.ThreadId.ofNat tcbObjId.toNat))
-        (fun st => storeUnbindNotification st (SeLe4n.ThreadId.ofNat tcbObjId.toNat)
+        (unbindNotificationAdmitted st (⟨tcbObjId.word⟩ : SeLe4n.ThreadId))
+        (fun st => storeUnbindNotification st (⟨tcbObjId.word⟩ : SeLe4n.ThreadId)
           notificationId)
-        (fun st => unbindNotificationRefusalAt (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st) st
+        (fun st => unbindNotificationRefusalAt (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st) st
     | _ => .error (.invalidCapability 0, st)
   | .cspaceMove =>
     match cap.target with
@@ -1362,7 +1362,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
               | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR, hC]
               | ok vC =>
                 dsimp only
-                cases hT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+                cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
                 | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR, hC, hT]
                 | ok vT =>
                   dsimp only
@@ -1406,7 +1406,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
               | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR, hC]
               | ok vC =>
                 dsimp only
-                cases hT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+                cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
                 | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hR, hC, hT]
                 | ok vT =>
                   dsimp only
@@ -1424,7 +1424,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       cases hD : decodeSetIPCBufferArgsBy (msgRegOfFile layout regs) with
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
       | ok args =>
-        cases hT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hT]
         | ok vT =>
           dsimp only
@@ -1464,7 +1464,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       cases hD : decodeSetAffinityArgsBy (msgRegOfFile layout regs) with
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD]
       | ok args =>
-        cases hT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hD, hT]
         | ok vT =>
           dsimp only
@@ -1484,7 +1484,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
     cases target
     case object objId =>
       dsimp only
-      cases hT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+      cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hT]
       | ok vT =>
         dsimp only
@@ -1499,7 +1499,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
     cases target
     case object objId =>
       dsimp only
-      cases hT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+      cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hT]
       | ok vT =>
         dsimp only
@@ -1585,13 +1585,13 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                             hTg, hNt, hNLab, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             schedContextBindNotification_of_refused hA]
                     | none =>
-                      cases hT : st.getTcb? (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+                      cases hT : st.getTcb? (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                       | none =>
                         simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
                           resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
                           syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT]
                       | some _ =>
-                        cases hV : validateThreadIdArg (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+                        cases hV : validateThreadIdArg (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                         | error e =>
                           simp [RefusalCarrying.ofKernel, dispatchInvocationBy, schedContextBindLabelGate,
                             resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
@@ -1686,13 +1686,13 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                             hTg, hNt, hS, Bool.false_eq_true, ↓reduceIte, SeLe4n.ObjId.ofNat_val,
                             schedContextUnbindNotificationObject_of_refused hA]
                     | none =>
-                      cases hT : st.getTcb? (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+                      cases hT : st.getTcb? (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                       | none =>
                         simp [RefusalCarrying.ofKernel, dispatchInvocationBy,
                           resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
                           syscallResolveCap, hRes, hL, hIdle, hRight, hTg, hNt, hT]
                       | some _ =>
-                        cases hV : validateThreadIdArg (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+                        cases hV : validateThreadIdArg (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
                         | error e =>
                           simp [RefusalCarrying.ofKernel, dispatchInvocationBy,
                             resolveSchedContextBindNotificationCode, resolveSchedContextBindThread, hD, hC, syscallLookupCap, SyscallGate.lookupSlot_mk, syscallLookupArgumentCap, 
@@ -1890,7 +1890,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
                   | some ntfn =>
                     by_cases hRight : ntfnCap.hasRight .read = true
                     · by_cases hG : notificationFlowGate ctx notifId
-                          (SeLe4n.ThreadId.ofNat objId.toNat) = true
+                          (⟨objId.word⟩ : SeLe4n.ThreadId) = true
                       · simp only [hIdle, hRight, hN, hG, Bool.false_eq_true, ↓reduceIte]
                         apply RefusalCarrying.ofCheckedRefusing_eq
                         · intro hA
@@ -2325,7 +2325,7 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
       cases hD : decodeSetSpaceArgsBy (msgRegOfFile layout regs) with
       | error e => left; simp [dispatchInvocationBy, hD]
       | ok args =>
-        cases hT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | error e => left; simp [dispatchInvocationBy, hD, hT]
         | ok vT =>
           dsimp only
@@ -2763,7 +2763,7 @@ the decoded words and the capability, so no registration is built
     (st : SystemState) : Nat :=
   if !serviceEndpointWriteAdmitted ctx tid epId then 1
   else if recordedRegistrationPresent st
-      (SeLe4n.ObjId.ofNat (ServiceId.ofNat epId.toNat).toNat) then 2
+      (⟨epId.word⟩ : SeLe4n.ObjId) then 2
   else if !st.interfaceRegistry.contains ifaceId then 3
   else
     match st.getObject? epId with
@@ -2789,7 +2789,7 @@ theorem registerServiceChecked_refused (ctx : LabelingContext) (tid : SeLe4n.Thr
     registerServiceChecked ctx tid reg st =
       .error (registerServiceRefusalError
         (registerServiceRefusalCode ctx tid epId reg.iface.ifaceId reg.endpointCap st)) := by
-  have hSid : reg.sid = ServiceId.ofNat epId.toNat := by
+  have hSid : reg.sid = (⟨epId.word⟩ : ServiceId) := by
     simp only [ServiceRegistration.sid, hT]
   unfold registerServiceChecked registerService registerServiceRefusalCode registrationWriteAdmitted
   unfold registrationWriteAdmitted registerServiceAdmitted at hA
@@ -2797,7 +2797,7 @@ theorem registerServiceChecked_refused (ctx : LabelingContext) (tid : SeLe4n.Thr
   cases hF : serviceEndpointWriteAdmitted ctx tid epId
   · simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, registerServiceRefusalError]
   simp only [hF, Bool.true_and, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hA ⊢
-  cases hR : recordedRegistrationPresent st (SeLe4n.ObjId.ofNat (ServiceId.ofNat epId.toNat).toNat)
+  cases hR : recordedRegistrationPresent st (⟨epId.word⟩ : SeLe4n.ObjId)
   · simp only [hR, Bool.not_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte] at hA ⊢
     cases hI : st.interfaceRegistry[reg.iface.ifaceId]?
     · simp only [registerServiceRefusalError]; rfl
@@ -2895,7 +2895,7 @@ to `dispatchServiceRegisterByR` (`dispatchServiceRegisterByR_eq_impl`). -/
       resolveServiceEndpointK .serviceRegister tid xc st (fun e => .error (e, st)) fun epCap epId =>
       if serviceEndpointWriteAdmitted ctx tid epId &&
           (!recordedRegistrationPresent st
-              (SeLe4n.ObjId.ofNat (ServiceId.ofNat epId.toNat).toNat) &&
+              (⟨epId.word⟩ : SeLe4n.ObjId) &&
             st.interfaceRegistry.contains args.interfaceId &&
             match st.getObject? epId with
             | some (.endpoint ep) => Capability.hasRight epCap .write && !ep.serviceRegistered
@@ -2942,7 +2942,7 @@ to `dispatchServiceRegisterByR` (`dispatchServiceRegisterByR_eq_impl`). -/
       have hC : (registrationWriteAdmitted ctx tid reg && registerServiceAdmitted st reg) =
           (serviceEndpointWriteAdmitted ctx tid epId &&
             (!recordedRegistrationPresent st
-                (SeLe4n.ObjId.ofNat (ServiceId.ofNat epId.toNat).toNat) &&
+                (⟨epId.word⟩ : SeLe4n.ObjId) &&
               st.interfaceRegistry.contains args.interfaceId &&
               match st.getObject? epId with
               | some (.endpoint ep) => Capability.hasRight cap .write && !ep.serviceRegistered
@@ -2952,7 +2952,7 @@ to `dispatchServiceRegisterByR` (`dispatchServiceRegisterByR_eq_impl`). -/
       rw [hC]
       by_cases hA : (serviceEndpointWriteAdmitted ctx tid epId &&
             (!recordedRegistrationPresent st
-                (SeLe4n.ObjId.ofNat (ServiceId.ofNat epId.toNat).toNat) &&
+                (⟨epId.word⟩ : SeLe4n.ObjId) &&
               st.interfaceRegistry.contains args.interfaceId &&
               match st.getObject? epId with
               | some (.endpoint ep) => Capability.hasRight cap .write && !ep.serviceRegistered

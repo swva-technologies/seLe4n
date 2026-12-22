@@ -1582,6 +1582,7 @@ theorem waiterEndKeeps.walk {ctx : LabelingContext} {observer : IfObserver}
         · rename_i t hT
           split
           · rename_i hG
+            rw [replyCallerServedBy_eq] at hG
             simp only [Bool.and_eq_true, beq_iff_eq] at hG
             exact waiterEndKeeps.walk hWait fuel _ (waiterEndKeeps.step hWait h hT hG.2)
           · exact h
@@ -2196,17 +2197,17 @@ notification is bound to.  Each walk step keeps the step invariant
 (`finaliseStepInvariant`), the hidden waiters (`waitFrame.waitersHidden`) and
 the projection; the unbind runs first, on the pre-state itself. -/
 theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (target : Nat) {st : SystemState} (h : ipcReachable st)
+    (target : UInt64) {st : SystemState} (h : ipcReachable st)
     (hLc : lentContextHeadsLenderFrame st)
-    (hx : target ≠ 0 → objectObservable ctx observer (SeLe4n.ObjId.ofNat (target - 1)) = false)
-    (hW : target ≠ 0 → waitersHidden ctx observer (SeLe4n.ObjId.ofNat (target - 1)) st)
+    (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
+    (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
     (hBd : target ≠ 0 → ∀ (ntfn : Notification) (t : SeLe4n.ThreadId),
-      st.getNotification? (SeLe4n.ObjId.ofNat (target - 1)) = some ntfn →
+      st.getNotification? (⟨target⟩ : SeLe4n.ObjId) = some ntfn →
       ntfn.boundTCB = some t → objectObservable ctx observer t.toObjId = false)
-    (hTF : target ≠ 0 → threadFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
+    (hTF : target ≠ 0 → threadFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
     (hSF : target ≠ 0 →
-      schedContextFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
-    (hRF : target ≠ 0 → replyFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
+      schedContextFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
+    (hRF : target ≠ 0 → replyFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
     (hFlow : donationOwnerFlowsToHolder ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
@@ -2220,7 +2221,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
   · rfl
   next h0 =>
   dsimp only
-  generalize SeLe4n.ObjId.ofNat (target - 1) = x at hx hW hBd hTF hSF hRF ⊢
+  generalize (⟨target⟩ : SeLe4n.ObjId) = x at hx hW hBd hTF hSF hRF ⊢
   have hX := hx h0
   let P : SystemState → Prop := fun s => finaliseStepInvariant s ∧
     waitersHidden ctx observer x s ∧ projectState ctx observer s = projectState ctx observer st
@@ -2316,17 +2317,17 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
 child, so the untypeds recording the object, and the children it records, are
 the pre-state's. -/
 private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (ec : CoreId) (target recorder : Nat) {st : SystemState}
+    (observer : IfObserver) (ec : CoreId) (target recorder : UInt64) {st : SystemState}
     (h : ipcReachable st) (hLc : lentContextHeadsLenderFrame st)
-    (hx : target ≠ 0 → objectObservable ctx observer (SeLe4n.ObjId.ofNat (target - 1)) = false)
-    (hW : target ≠ 0 → waitersHidden ctx observer (SeLe4n.ObjId.ofNat (target - 1)) st)
+    (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
+    (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
     (hBd : target ≠ 0 → ∀ (ntfn : Notification) (t : SeLe4n.ThreadId),
-      st.getNotification? (SeLe4n.ObjId.ofNat (target - 1)) = some ntfn →
+      st.getNotification? (⟨target⟩ : SeLe4n.ObjId) = some ntfn →
       ntfn.boundTCB = some t → objectObservable ctx observer t.toObjId = false)
-    (hTF : target ≠ 0 → threadFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
+    (hTF : target ≠ 0 → threadFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
     (hSF : target ≠ 0 →
-      schedContextFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
-    (hRF : target ≠ 0 → replyFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
+      schedContextFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
+    (hRF : target ≠ 0 → replyFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
     (hFlow : donationOwnerFlowsToHolder ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
@@ -2334,12 +2335,12 @@ private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
       threadObservable ctx observer t = false →
       PriorityInheritance.blockingServer s t = some server →
       threadObservable ctx observer server = false)
-    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (SeLe4n.ObjId.ofNat (target - 1)) = true →
+    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
       objectObservable ctx observer w = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (SeLe4n.ObjId.ofNat (target - 1)) y = true →
+    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
       objectObservable ctx observer y = false)
     (hLabelled : idPoolsLabelled ctx st)
-    (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1))) :
+    (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
     projectState ctx observer
         (retireFinalObject ec target recorder (finaliseFinalObject target st)) =
       projectState ctx observer st := by
@@ -2377,25 +2378,25 @@ theorem setIrqLineSignal_preserves_projection (ctx : LabelingContext) (observer 
 
 /-- …so the retire of a hidden node is. -/
 theorem retireIrqNode_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) {target : Nat} (hN : retireTargetsIrqNode target = true)
-    (hx : objectObservable ctx observer (SeLe4n.ObjId.ofNat (target - 1)) = false) :
-    projectState ctx observer (retireIrqNode st (SeLe4n.ObjId.ofNat (target - 1))) =
+    (st : SystemState) {target : UInt64} (hN : retireTargetsIrqNode target = true)
+    (hx : objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false) :
+    projectState ctx observer (retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)) =
       projectState ctx observer st :=
   setIrqLineSignal_preserves_projection ctx observer st _ false
     (by rw [retireTargetsIrqNode_irqNodeId hN]; exact hx)
 
 theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (ec : CoreId) (target recorder : Nat) {st : SystemState}
+    (observer : IfObserver) (ec : CoreId) (target recorder : UInt64) {st : SystemState}
     (h : ipcReachable st) (hLc : lentContextHeadsLenderFrame st)
-    (hx : target ≠ 0 → objectObservable ctx observer (SeLe4n.ObjId.ofNat (target - 1)) = false)
-    (hW : target ≠ 0 → waitersHidden ctx observer (SeLe4n.ObjId.ofNat (target - 1)) st)
+    (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
+    (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
     (hBd : target ≠ 0 → ∀ (ntfn : Notification) (t : SeLe4n.ThreadId),
-      st.getNotification? (SeLe4n.ObjId.ofNat (target - 1)) = some ntfn →
+      st.getNotification? (⟨target⟩ : SeLe4n.ObjId) = some ntfn →
       ntfn.boundTCB = some t → objectObservable ctx observer t.toObjId = false)
-    (hTF : target ≠ 0 → threadFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
+    (hTF : target ≠ 0 → threadFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
     (hSF : target ≠ 0 →
-      schedContextFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
-    (hRF : target ≠ 0 → replyFinaliseHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1)))
+      schedContextFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
+    (hRF : target ≠ 0 → replyFinaliseHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId))
     (hFlow : donationOwnerFlowsToHolder ctx st)
     (hValid : LabelingContextValid ctx)
     (hIdx : SeLe4n.Model.objectIndexSetComplete st)
@@ -2403,12 +2404,12 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
       threadObservable ctx observer t = false →
       PriorityInheritance.blockingServer s t = some server →
       threadObservable ctx observer server = false)
-    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (SeLe4n.ObjId.ofNat (target - 1)) = true →
+    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
       objectObservable ctx observer w = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (SeLe4n.ObjId.ofNat (target - 1)) y = true →
+    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
       objectObservable ctx observer y = false)
     (hLabelled : idPoolsLabelled ctx st)
-    (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1))) :
+    (hRP : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
     projectState ctx observer (retireFinalisedObject ec target recorder st) =
       projectState ctx observer st := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨hN, hE⟩ | ⟨-, hE⟩
@@ -2431,7 +2432,7 @@ theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
     revokeServiceByRecordedRegistration_preserves_projection ctx observer _ st s0 hX hObjInv
       (by unfold revokeServiceByRecordedRegistration; rw [SystemState.getObject?_eq_getElem, hEp]
           simp only [hC]; unfold revokeService at hRev ⊢
-          simpa only [ServiceId.objId_ofNat_ofNat_toNat, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat_val] using hRev)
+          exact hRev)
   have hBk := fun {k} {o} (ho : s0.objects[k]? = some o) (hN : ∀ e, o ≠ .endpoint e) =>
     revokeService_back hRev hObjInv ho hN
   have hT0 := revokeService_getTcb? hRev hObjInv

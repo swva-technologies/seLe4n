@@ -542,8 +542,8 @@ theorem orphanReplyWaiters_headStep {x : SeLe4n.ThreadId} {n : Nat} {k : UInt64}
     {tx t : TCB} (hX : s.getTcb? x = some tx) (hH : tx.replyWaitersHeadCode = k) (hk0 : k ≠ 0)
     (hT : s.getTcb? ⟨k⟩ = some t) (hk : k ≠ x.word) (hS : replyCallerServerCode t = x.val + 1) :
     orphanReplyWaiters x (n + 1) s = orphanReplyWaiters x n (orphanReplyWaiter s ⟨k⟩ x) := by
-  have hG : (k != x.word && replyCallerServerCode t == x.val + 1) = true := by
-    simp [hS, hk]
+  have hG : (k != x.word && replyCallerServedBy t x) = true := by
+    rw [replyCallerServedBy_eq]; simp [hS, hk]
   conv => lhs; unfold orphanReplyWaiters
   rw [hX]; dsimp only; rw [hH, if_neg hk0, hT]; dsimp only; rw [if_pos hG]
 

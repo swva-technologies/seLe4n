@@ -249,7 +249,7 @@ theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
 
 /-- **The finalisation keeps the address-space records and every fault record
 parked.** -/
-theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     RecordsStep st (SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (RecordsStep st)
     (fun e q s _ t tcb h _ _ _ _ => h.trans (storeEndpointWaiterCancelled s e q t _ _ h.invExt))

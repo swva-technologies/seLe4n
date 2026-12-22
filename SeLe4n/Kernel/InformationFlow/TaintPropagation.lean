@@ -937,7 +937,7 @@ def declassifyTargetHoldsContent (st : SystemState) (targetId : SeLe4n.ObjId) : 
   match st.getNotification? targetId with
   | some ntfn => ntfn.pendingBadge.isSome
   | none =>
-    match st.getTcb? (SeLe4n.ThreadId.ofNat targetId.toNat) with
+    match st.getTcb? (⟨targetId.word⟩ : SeLe4n.ThreadId) with
     | some tcb => tcb.pendingMessage.isSome
     | none => false
 
@@ -991,7 +991,7 @@ plan agree with the transition). -/
 theorem declassifyBypassedTarget_of_untracked_kind (st : SystemState)
     (targetId : SeLe4n.ObjId)
     (hNtfn : st.getNotification? targetId = none)
-    (hTcb : st.getTcb? (SeLe4n.ThreadId.ofNat targetId.toNat) = none) :
+    (hTcb : st.getTcb? (⟨targetId.word⟩ : SeLe4n.ThreadId) = none) :
     declassifyBypassedTarget st targetId = [targetId] := by
   simp [declassifyBypassedTarget, declassifyTargetHoldsContent, hNtfn, hTcb]
 

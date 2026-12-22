@@ -4144,14 +4144,14 @@ out an object nothing the bundle reads names (`eraseWrite_preserves_ipcInvariant
 `erasedTargetDetached_of_admitted`), and the recorded retire after it
 touches only the memory kinds (`finalRetireWrite.memoryKindOrAbsent`). -/
 theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
-    (target recorder : Nat) (st : SystemState) (hObjInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hObjInv : st.objects.invExt)
     (hInv : ipcInvariantFull st) (hBudgets : allTimeoutBudgetsNone st) :
     ipcInvariantFull (retireFinalObject ec target recorder st) ∧
       (retireFinalObject ec target recorder st).objects.invExt := by
   rcases retireFinalObject_cases ec target recorder st with hE | ⟨-, hSz, hAdm, hE⟩
   · rw [hE]; exact ⟨hInv, hObjInv⟩
   rw [hE]
-  generalize SeLe4n.ObjId.ofNat (target - 1) = x at hAdm ⊢
+  generalize (⟨target⟩ : SeLe4n.ObjId) = x at hAdm ⊢
   obtain ⟨i0, room0, -, -, -, -, ne0, -⟩ := eraseRetiredObject_frame st x hObjInv hSz
   have h0 : ipcInvariantFull (eraseRetiredObject st x) := by
     by_cases hP : erasableKernelObject st.objects[x]?

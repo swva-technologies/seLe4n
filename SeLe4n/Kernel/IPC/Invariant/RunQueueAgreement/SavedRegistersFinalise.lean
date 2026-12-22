@@ -721,7 +721,7 @@ other step writes no saved register. -/
 theorem finaliseFinalObject_savedRegsWrittenFree {e : CoreId} {st s : SystemState}
     (B : FinaliseCensusBase st)
     (hR : SystemState.RunQueueEntryStage st s ∧ readyKeptStage (fun _ => False) st s)
-    (hL : finalisingDeleteBundle s) (target : Nat) :
+    (hL : finalisingDeleteBundle s) (target : UInt64) :
     savedRegsWrittenFree e st s (finaliseFinalObject target s) := by
   let P : SystemState → Prop := fun s' =>
     (SystemState.RunQueueEntryStage st s' ∧ readyKeptStage (fun _ => False) st s') ∧
@@ -954,7 +954,7 @@ theorem of_serviceRecordRewrite {st st' : SystemState} (hInv : st.objects.invExt
     · exact .inr ⟨fun x hx => (by rw [h0] at hx; cases hx), fun x hx => (by rw [h1] at hx; cases hx)⟩
 
 /-- **The registration's release**: at most one revocation. -/
-theorem of_releaseFinalRegistration (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem of_releaseFinalRegistration (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     savedRegsKeptExcept W st (releaseFinalRegistration target st) :=
   (releaseFinalRegistration_closed (fun s => savedRegsKeptExcept W st s ∧ s.objects.invExt)
     (fun _ _ _ hs hR =>
@@ -977,7 +977,7 @@ theorem offCoreFree_of_notHeld {e : CoreId} {st : SystemState} {t : SeLe4n.Threa
 
 /-- **The core release**: the retire keeps every thread's saved registers but
 those of a thread it removes, which no core held. -/
-theorem retireFinalObject_savedRegs (e ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalObject_savedRegs (e ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     (retireFinalObject ec target recorder st).savedRegs t = st.savedRegs t ∨ offCoreFree e st t := by
   unfold SystemState.savedRegs
@@ -1100,7 +1100,7 @@ theorem delete (B : FinaliseCensusBase st) {ec : CoreId} {c : CSpaceAddr} {s s' 
       hC.1 (cspaceDeleteSlotFinalising_savedRegsWritten B hQ.2.1 hQ.1.2 hD)⟩
 
 /-- A finalisation extends the chain. -/
-theorem finalise (B : FinaliseCensusBase st) (d : Nat) {s : SystemState}
+theorem finalise (B : FinaliseCensusBase st) (d : UInt64) {s : SystemState}
     (hQ : finaliseCensusChain e st s) : finaliseCensusChain e st (finaliseFinalObject d s) :=
   have hC := hQ.1.finalise d
   ⟨hC, finaliseFinalObject_readyEntry d hQ.2.1,

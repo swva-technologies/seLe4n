@@ -755,7 +755,7 @@ def serviceQueryStaged
     (epId : SeLe4n.ObjId) : Kernel Unit :=
   fun st =>
     match lookupServiceChecked ctx caller epId st with
-    | .ok (reg, st') => .ok ((), Architecture.writeCallReturnWord st' caller reg.sid.val.toUInt64)
+    | .ok (reg, st') => .ok ((), Architecture.writeCallReturnWord st' caller reg.sid.word)
     | .error e => .error e
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -791,7 +791,7 @@ A state with no recorded registration is returned unchanged;
       -- The word written in place on a `Call`, nothing otherwise
       -- (`Architecture.writeCallReturnWord`).
       st.updateTcb caller
-        (TCB.withCallReturnWord · (ServiceId.ofNat epId.toNat).val.toUInt64)
+        (TCB.withCallReturnWord · epId.word)
   | _ => st
 
 /-- An admitted checked query — the read flow and the recorded registration —

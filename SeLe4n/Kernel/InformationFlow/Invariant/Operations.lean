@@ -5081,8 +5081,7 @@ theorem revokeService_preserves_projection
     (hStep : SeLe4n.Kernel.revokeService sid st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
   obtain ⟨ep, hEp, hC, rfl⟩ := SeLe4n.Kernel.revokeService_ok hStep
-  have hR := st.serviceRegistry_of_endpoint hEp hC
-  rw [SeLe4n.ServiceId.ofNat_objId_toNat] at hR
+  have hR : st.serviceRegistry[sid]? = _ := st.serviceRegistry_of_endpoint hEp hC
   exact objects_insert_preserves_projection_high ctx observer st _ _
     (serviceObservable_false_endpoint rfl (hHigh _ hR)) hObjInv
 
@@ -5091,7 +5090,7 @@ theorem recordedRegistration_names_endpoint {st : SystemState} {epId : SeLe4n.Ob
     {ep : Endpoint} {reg : ServiceRegistration}
     (hEp : st.objects[epId]? = some (.endpoint ep))
     (hCode : ep.serviceRegistered = true)
-    (hReg : st.serviceRegistry[ServiceId.ofNat epId.toNat]? = some reg) :
+    (hReg : st.serviceRegistry[(⟨epId.word⟩ : ServiceId)]? = some reg) :
     reg.endpointCap.target = .object epId := by
   rw [st.serviceRegistry_of_endpoint hEp hCode] at hReg
   cases hReg; rfl
@@ -5369,7 +5368,7 @@ theorem serviceQueryStaged_answer_lowEquivalent
       rw [h₁, h₂] at hA
       simp only [Except.map, Except.ok.injEq] at hA
       subst hA
-      exact .inr ⟨r₁.sid.val.toUInt64, rfl, rfl⟩
+      exact .inr ⟨r₁.sid.word, rfl, rfl⟩
 
 -- ============================================================================
 -- AK6-F.14, F.18, F.19: the bind, the suspend and the resume
@@ -5457,15 +5456,15 @@ object index, and otherwise writes the address-space and TLB tables the
 projection omits (`retireFinalObject_objects_of_excluded`,
 `retireFinalObject_tables`, `retireFinalObject_fields`). -/
 theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (ec : Concurrency.CoreId) (target recorder : Nat) {st : SystemState}
+    (ec : Concurrency.CoreId) (target recorder : UInt64) {st : SystemState}
     (hObjInv : st.objects.invExt)
-    (hx : target ≠ 0 → objectObservable ctx observer (SeLe4n.ObjId.ofNat (target - 1)) = false)
-    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (SeLe4n.ObjId.ofNat (target - 1)) = true →
+    (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
+    (hU : target ≠ 0 → ∀ w, untypedRecordsChild st w (⟨target⟩ : SeLe4n.ObjId) = true →
       objectObservable ctx observer w = false)
-    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (SeLe4n.ObjId.ofNat (target - 1)) y = true →
+    (hK : target ≠ 0 → ∀ y, untypedRecordsChild st (⟨target⟩ : SeLe4n.ObjId) y = true →
       objectObservable ctx observer y = false)
     (hLabelled : idPoolsLabelled ctx st)
-    (hAsid : target ≠ 0 → retiredRootPoolHidden ctx observer st (SeLe4n.ObjId.ofNat (target - 1))) :
+    (hAsid : target ≠ 0 → retiredRootPoolHidden ctx observer st (⟨target⟩ : SeLe4n.ObjId)) :
     projectState ctx observer (retireFinalObject ec target recorder st) =
       projectState ctx observer st := by
   obtain ⟨-, hS, hM⟩ := retireFinalObject_fields ec target recorder st
@@ -5503,7 +5502,7 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
 /-- **The final-delete retire keeps the id ranges labelled**: it only returns
 ids, which keeps every range (`returnObjId_extent`). -/
 theorem retireFinalObject_idPoolsLabelled {ctx : LabelingContext} (ec : Concurrency.CoreId)
-    (target recorder : Nat) {st : SystemState} (hL : idPoolsLabelled ctx st) :
+    (target recorder : UInt64) {st : SystemState} (hL : idPoolsLabelled ctx st) :
     idPoolsLabelled ctx (retireFinalObject ec target recorder st) :=
   idPoolsLabelled_of_idPools_eq (st := { st with idPools := (retireFinalObject ec target recorder st).idPools })
     (retireFinalObject_idPools_of_return ec target recorder st
@@ -5575,12 +5574,12 @@ theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : I
     intro w o; unfold untypedRecordsChild; rw [hUt]
   have hNamed : threadSlotRetireTarget st tid.toObjId slot ≠ 0 →
       objectObservable ctx observer
-          (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) = false ∧
+          (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) = false ∧
         (∀ w, untypedRecordsChild st w
-            (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) = true →
+            (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) = true →
           objectObservable ctx observer w = false) ∧
         ∀ y, untypedRecordsChild st
-            (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) y = true →
+            (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) y = true →
           objectObservable ctx observer y = false := by
     intro h0
     obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0

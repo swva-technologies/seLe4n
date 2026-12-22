@@ -2163,7 +2163,7 @@ is the reserved sentinel, otherwise `.ok` with the validated subtype.
 
 Usage pattern in `dispatchCapabilityOnly` arms:
 ```
-match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
 | .error e => .error e
 | .ok vtid => handler st vtid.val
 ```
@@ -2264,9 +2264,9 @@ is the authority whose maximum controlled priority bounds the new value. -/
   | some authCap =>
     match authCap.target with
     | .object id =>
-      match st.getTcb? (SeLe4n.ThreadId.ofNat id.toNat) with
+      match st.getTcb? (⟨id.word⟩ : SeLe4n.ThreadId) with
       | none => .error (.invalidCapability 1)
-      | some _ => validateThreadIdArg (SeLe4n.ThreadId.ofNat id.toNat)
+      | some _ => validateThreadIdArg (⟨id.word⟩ : SeLe4n.ThreadId)
     | _ => .error (.invalidCapability 1)
 
 /-- **WS-SX SX6.4 (D11)**: the authority of a SetPriority or SetMCPriority —
@@ -2582,9 +2582,9 @@ def resolveSchedContextBindThread (callerTid : SeLe4n.ThreadId)
       | .ok (tcbCap, _) =>
         match tcbCap.target with
         | .object tcbObjId =>
-          match st.getTcb? (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+          match st.getTcb? (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
           | none => .error (.invalidCapability bindThreadCapNumber)
-          | some _ => validateThreadIdArg (SeLe4n.ThreadId.ofNat tcbObjId.toNat)
+          | some _ => validateThreadIdArg (⟨tcbObjId.word⟩ : SeLe4n.ThreadId)
         | _ => .error (.invalidCapability bindThreadCapNumber)
 
 /-- **`v0.35.204` (the authority fact)**: a thread the resolver answers is one
@@ -2634,12 +2634,12 @@ theorem resolveSchedContextBindThread_ok_authorised
         case object tcbObjId =>
           rw [hTgt] at h
           simp only at h
-          cases hTcb : st.getTcb? (SeLe4n.ThreadId.ofNat tcbObjId.toNat) with
+          cases hTcb : st.getTcb? (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) with
           | none => rw [hTcb] at h; cases h
           | some tcb =>
             rw [hTcb] at h
             simp only at h
-            have hVal : v.val = SeLe4n.ThreadId.ofNat tcbObjId.toNat := by
+            have hVal : v.val = (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) := by
               unfold validateThreadIdArg at h
               split at h
               · cases h
@@ -5392,7 +5392,7 @@ binds, so the two tiers cannot disagree about which notification is bound. -/
         }
         match resolveBindNotificationCap ntfnGate st with
         | .error e => .error e
-        | .ok notifId => bind notifId (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st
+        | .ok notifId => bind notifId (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st
       | none => .error .objectNotFound
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -5570,7 +5570,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
             -- `ServiceId` is staged as the caller's return word instead of
             -- being discarded (`x0` = sid, success `x1`, no message
             -- registers).  The lookup itself is read-only (`st' = st`).
-            .ok ((), Architecture.writeCallReturnWord st' tid reg.sid.val.toUInt64)
+            .ok ((), Architecture.writeCallReturnWord st' tid reg.sid.word)
         | .error e => .error e
     | _ => fun _ => .error (.invalidCapability 0)
   -- Z5-J: SchedContext configure — decode args, validate, configure
@@ -5790,7 +5790,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
     some <| match cap.target with
     | .object tcbObjId =>
       fun st =>
-        match unbindNotification (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st with
+        match unbindNotification (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st with
         | .error e => .error e
         | .ok ((), st') => .ok ((), st')
     | _ => fun _ => .error (.invalidCapability 0)
@@ -5810,7 +5810,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
       | .error e => .error e
       | .ok _ =>
         -- AL7-B / WS-AL AL8 (cascades AK7-E): type-level sentinel rejection.
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match Lifecycle.Suspend.suspendThreadOnCore st vtid
@@ -5853,7 +5853,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
         -- WS-SX SX4: the arm is seL4's `restart` (`restartThreadOnCore`): a
         -- thread blocked in an IPC is stopped too, so its IPC is cancelled and
         -- it is resumed; a thread that is not stopped is left as it is.
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match Lifecycle.Suspend.restartThreadOnCore st vtid executingCore with
@@ -5876,7 +5876,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
             (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) with
         | .error e => .error e
         | .ok vCallerTid =>
-            match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+            match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
             | .error e => .error e
             | .ok vTargetTid =>
                 -- WS-SM SM8.B (PR #861 review round 12): route through the
@@ -5908,7 +5908,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
             (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) with
         | .error e => .error e
         | .ok vCallerTid =>
-            match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+            match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
             | .error e => .error e
             | .ok vTargetTid =>
                 -- WS-SM SM8.B (PR #861 review round 12): the per-core MCP op —
@@ -5933,7 +5933,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
       | .ok args =>
         -- AL7-F / WS-AL AL8 (cascades AK7-E): type-level sentinel rejection
         -- via ValidThreadId signature on setIPCBufferOp.
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match Architecture.IpcBufferValidation.setIPCBufferOp executingCore st vtid tid
@@ -5950,7 +5950,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
       fun st => match Architecture.SyscallArgDecode.decodeSetAffinityArgs decoded with
       | .error e => .error e
       | .ok args =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match decodeAffinity args.affinityRaw with
@@ -5979,7 +5979,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
       fun st => match Architecture.SyscallArgDecode.decodeSetSpaceArgs decoded with
       | .error e => .error e
       | .ok args =>
-        match validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error e
         | .ok vtid =>
             match resolveSetSpace tid decoded.msgInfo.extraCaps args st with
@@ -6036,7 +6036,7 @@ structure capabilityDispatchQuiescence (decoded : SyscallDecodeResult)
   targetThreadQuiescent : ∀ (objId : SeLe4n.ObjId),
     decoded.syscallId = .tcbSuspend ∨ decoded.syscallId = .tcbResume →
     cap.target = .object objId →
-    ∀ vtid, validateThreadIdArg (ThreadId.ofNat objId.toNat) = .ok vtid →
+    ∀ vtid, validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok vtid →
     threadIpcFieldsQuiescent st vtid.val
   /-- **WS-OD OD4.4**: the outer caller every donation pop the dispatch can reach
   would settle a scheduling context on is a proper waiting donor nobody else
@@ -6415,7 +6415,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object tcbObjId =>
       try dsimp only at hStep
-      cases hUn : unbindNotification (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st with
+      cases hUn : unbindNotification (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st with
       | error e => simp only [hUn] at hStep; cases hStep
       | ok pair =>
           obtain ⟨u, stU⟩ := pair; cases u
@@ -6431,7 +6431,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -6454,7 +6454,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vtid =>
           simp only [hVal] at hStep
@@ -6488,7 +6488,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -6516,7 +6516,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -6539,7 +6539,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -6561,7 +6561,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -6587,7 +6587,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -10319,7 +10319,7 @@ theorem dispatchWithCapChecked_serviceRevoke_removes_recorded_registration
     (hAdm : serviceEndpointWriteAdmitted ctx tid epId = true)
     (hEp : st.objects[epId]? = some (.endpoint ep)) (hCode : ep.serviceRegistered = true) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      revokeService (ServiceId.ofNat epId.toNat) st := by
+      revokeService (⟨epId.word⟩ : ServiceId) st := by
   rw [dispatchWithCapChecked_serviceRevoke_eq ctx decoded tid executingCore gate cap code
     hSyscall hTarget, serviceEndpointArm_of_resolved _ hRes]
   simp [revokeServiceChecked, hAdm, revokeServiceByRecordedRegistration, SystemState.getObject?, hEp,
@@ -11113,9 +11113,9 @@ theorem dispatchArm_serviceQuery_matches_returnShape
     Architecture.syscallReturnShape .serviceQuery = .word ∧
     ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
       Architecture.readReturnFrame stPost tid
-        = { Architecture.readReturnFrame st' tid with x0 := reg.sid.val.toUInt64, x1 := 0 } := by
+        = { Architecture.readReturnFrame st' tid with x0 := reg.sid.word, x1 := 0 } := by
   refine ⟨rfl,
-    Architecture.writeCallReturnWord st' tid reg.sid.val.toUInt64,
+    Architecture.writeCallReturnWord st' tid reg.sid.word,
     ?_, ?_⟩
   · simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked,
       serviceEndpointArm, hRes, serviceQueryStaged, hSyscall, hTarget, hLookup]
@@ -12521,7 +12521,7 @@ theorem dispatchWithCapChecked_tcbSuspend_delegates
     (hSyscall : decoded.syscallId = .tcbSuspend)
     (hTarget : cap.target = .object objId)
     (hDecode : ∃ a, Architecture.SyscallArgDecode.decodeSuspendArgs decoded = .ok a)
-    (hValid : validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vtid) :
+    (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       (match Lifecycle.Suspend.suspendThreadOnCore st vtid
               executingCore with
@@ -12542,7 +12542,7 @@ theorem dispatchWithCapChecked_tcbSetSpace_delegates
     (hSyscall : decoded.syscallId = .tcbSetSpace)
     (hTarget : cap.target = .object objId)
     (hDecode : Architecture.SyscallArgDecode.decodeSetSpaceArgs decoded = .ok args)
-    (hValid : validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vtid)
+    (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid)
     (hResolve : resolveSetSpace tid decoded.msgInfo.extraCaps args st = .ok (cnSrc, vrSrc, fhSrc)) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       (match copyThreadSpacesZombie executingCore st vtid cnSrc vrSrc args.cspaceRootData fhSrc with
@@ -12560,7 +12560,7 @@ theorem dispatchWithCapChecked_tcbSetIPCBuffer_delegates
     (hSyscall : decoded.syscallId = .tcbSetIPCBuffer)
     (hTarget : cap.target = .object objId)
     (hDecode : Architecture.SyscallArgDecode.decodeSetIPCBufferArgs decoded = .ok args)
-    (hValid : validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vtid) :
+    (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       (match Architecture.IpcBufferValidation.setIPCBufferOp executingCore st vtid tid
           (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) args.bufferAddr with
@@ -12582,7 +12582,7 @@ theorem dispatchWithCapChecked_tcbResume_delegates
     (hSyscall : decoded.syscallId = .tcbResume)
     (hTarget : cap.target = .object objId)
     (hDecode : ∃ a, Architecture.SyscallArgDecode.decodeResumeArgs decoded = .ok a)
-    (hValid : validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vtid) :
+    (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       (match Lifecycle.Suspend.restartThreadOnCore st vtid executingCore with
        | .ok (st', _) => .ok ((), st')
@@ -12692,7 +12692,7 @@ theorem dispatchWithCapChecked_tcbSetPriority_delegates
     (hDecode : decodeSetPriorityArgs decoded = .ok args)
     (hCaller : resolvePriorityAuthority st tid
       (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) = .ok vCallerTid)
-    (hValid : validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vTargetTid) :
+    (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vTargetTid) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       (match SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid
               (SeLe4n.Priority.ofNat args.newPriority) executingCore with
@@ -12737,7 +12737,7 @@ theorem dispatchWithCapChecked_tcbSetMCPriority_delegates
     (hDecode : decodeSetMCPriorityArgs decoded = .ok args)
     (hCaller : resolvePriorityAuthority st tid
       (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) = .ok vCallerTid)
-    (hValid : validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vTargetTid) :
+    (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vTargetTid) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       (match SchedContext.PriorityManagement.setMCPriorityOnCore st vCallerTid vTargetTid
               (SeLe4n.Priority.ofNat args.newMCP) executingCore with
@@ -12789,7 +12789,7 @@ def syscallDelegates : SyscallId → Prop
         decodeSetPriorityArgs decoded = .ok args →
         resolvePriorityAuthority st tid
           (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) = .ok vCallerTid →
-        validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vTargetTid →
+        validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vTargetTid →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match SchedContext.PriorityManagement.setPriorityOnCore st vCallerTid vTargetTid
                   (SeLe4n.Priority.ofNat args.newPriority) executingCore with
@@ -12805,7 +12805,7 @@ def syscallDelegates : SyscallId → Prop
         decodeSetMCPriorityArgs decoded = .ok args →
         resolvePriorityAuthority st tid
           (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) = .ok vCallerTid →
-        validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vTargetTid →
+        validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vTargetTid →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match SchedContext.PriorityManagement.setMCPriorityOnCore st vCallerTid vTargetTid
                   (SeLe4n.Priority.ofNat args.newMCP) executingCore with
@@ -12860,7 +12860,7 @@ def syscallDelegates : SyscallId → Prop
         decoded.syscallId = .tcbSuspend →
         cap.target = .object objId →
         (∃ a, Architecture.SyscallArgDecode.decodeSuspendArgs decoded = .ok a) →
-        validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vtid →
+        validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match Lifecycle.Suspend.suspendThreadOnCore st vtid
                   executingCore with
@@ -12873,7 +12873,7 @@ def syscallDelegates : SyscallId → Prop
         decoded.syscallId = .tcbResume →
         cap.target = .object objId →
         (∃ a, Architecture.SyscallArgDecode.decodeResumeArgs decoded = .ok a) →
-        validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vtid →
+        validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match Lifecycle.Suspend.restartThreadOnCore st vtid executingCore with
            | .ok (st', _) => .ok ((), st')
@@ -13024,7 +13024,7 @@ def syscallDelegates : SyscallId → Prop
         decoded.syscallId = .tcbSetSpace →
         cap.target = .object objId →
         Architecture.SyscallArgDecode.decodeSetSpaceArgs decoded = .ok args →
-        validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vtid →
+        validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
         resolveSetSpace tid decoded.msgInfo.extraCaps args st = .ok (cnSrc, vrSrc, fhSrc) →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match copyThreadSpacesZombie executingCore st vtid cnSrc vrSrc args.cspaceRootData fhSrc with
@@ -13040,7 +13040,7 @@ def syscallDelegates : SyscallId → Prop
         decoded.syscallId = .tcbSetIPCBuffer →
         cap.target = .object objId →
         Architecture.SyscallArgDecode.decodeSetIPCBufferArgs decoded = .ok args →
-        validateThreadIdArg (SeLe4n.ThreadId.ofNat objId.toNat) = .ok vtid →
+        validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match Architecture.IpcBufferValidation.setIPCBufferOp executingCore st vtid tid
               (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) args.bufferAddr with

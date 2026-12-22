@@ -71,7 +71,7 @@ theorem revokeService_keyFrame {sid : ServiceId} {st st' : SystemState}
 
 /-- WS-ZA ZA5.5: the release of a final endpoint's registration feeds no key: it
 is a revocation or nothing. -/
-theorem releaseFinalRegistration_keyFrame (target : Nat) (st : SystemState)
+theorem releaseFinalRegistration_keyFrame (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) : capabilityKeyFrame st (releaseFinalRegistration target st) := by
   rcases releaseFinalRegistration_cases target st with hE | ⟨_, _, _, _, hR⟩
   · rw [hE]; exact capabilityKeyFrame_refl hInv
@@ -248,7 +248,7 @@ theorem mintReplyCapWithCdt_machine_eq {st st' : SystemState} {src dst : CSpaceA
         · contradiction
       · contradiction
 
-theorem releaseFinalRegistration_machine (target : Nat) (st : SystemState) :
+theorem releaseFinalRegistration_machine (target : UInt64) (st : SystemState) :
     (releaseFinalRegistration target st).machine = st.machine := by
   unfold releaseFinalRegistration
   repeat' split
@@ -517,7 +517,7 @@ fields are untouched, and the scheduling context its binding names is named by
 it, so — the binding pair, the loan record and the budgets holding — the retire
 guard refuses that context (`schedContextRetirable_false_of_tcbNamed`) and it
 stays. -/
-theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder : UInt64)
     (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
     {t : SeLe4n.ThreadId} {x : TCB}
@@ -565,7 +565,7 @@ theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target recorder 
 /-- **The retire keeps the key of every thread it keeps**: the thread's own
 fields are untouched and the context its binding names stays
 (`retireFinalObject_getSchedContext?_named`). -/
-theorem retireFinalObject_schedKeyView (ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalObject_schedKeyView (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hObjInv : st.objects.invExt)
     {t : SeLe4n.ThreadId} {x : TCB}
     (hx : (retireFinalObject ec target recorder st).getTcb? t = some x) :
@@ -581,7 +581,7 @@ theorem retireFinalObject_schedKeyView (ec : CoreId) (target recorder : Nat) (st
 
 /-- **The retire keeps the budget eligibility of every thread it keeps**, by the
 same context-stays argument. -/
-theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target recorder : UInt64)
     (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
     {t : SeLe4n.ThreadId} {x : TCB}
@@ -599,7 +599,7 @@ theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target recorder : Na
 
 /-- **The retire keeps every resident's TCB**: a thread it erases is held on
 no core (`threadRetirable`), so no core's resident is a thread it erases. -/
-theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hObjInv : st.objects.invExt) :
     residentTcbKeptOffCore e st (retireFinalObject ec target recorder st) := by
   intro c _ r hR hT
@@ -623,7 +623,7 @@ thread's run-queue links, so no core's queue gains a thread and no current slot
 moves, and every thread it keeps keeps its key
 (`retireFinalObject_schedKeyView`); the thread it erases is queued nowhere and
 claims nothing afterwards. -/
-theorem retireFinalObject_stepCovers (e ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalObject_stepCovers (e ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st) :
     stepCovers e st (retireFinalObject ec target recorder st) ∧
       (retireFinalObject ec target recorder st).objects.invExt := by
@@ -1112,7 +1112,7 @@ holder descheduled (`cancelIpcBlockingReclaimed_stepCovers`) — with its boost
 reverted (`propagatePipChainCrossCore_stepCovers`), a stashed reply's unlink, a stash
 that is no key input (`updateTcb_keyFrame`), and a reply's pop off an unheld
 context with its settle (`finaliseReplyUnheldPop_stepCovers`). -/
-theorem finaliseFinalObject_stepCovers (e : CoreId) (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     stepCovers e st (finaliseFinalObject target st) ∧ (finaliseFinalObject target st).objects.invExt :=
   finaliseFinalObject_closed (fun s => stepCovers e st s ∧ s.objects.invExt)
@@ -1279,7 +1279,7 @@ theorem coversWithDeleteBundle.delete {e ec : CoreId} {st s s' : SystemState} {c
     cspaceDeleteSlotFinalising_preserves_finalisingDeleteBundle ec c s s' hQ.2 hD⟩
 
 /-- A finalisation inside a loop extends the coverage and keeps the bundle. -/
-theorem coversWithDeleteBundle.finalise {e : CoreId} {st s : SystemState} (d : Nat)
+theorem coversWithDeleteBundle.finalise {e : CoreId} {st s : SystemState} (d : UInt64)
     (hQ : coversWithDeleteBundle e st s) : coversWithDeleteBundle e st (finaliseFinalObject d s) :=
   ⟨stepCovers_trans hQ.1 (finaliseFinalObject_stepCovers e d s hQ.2.1.2.1).1,
     finaliseFinalObject_preserves_finalisingDeleteBundle d s hQ.2⟩

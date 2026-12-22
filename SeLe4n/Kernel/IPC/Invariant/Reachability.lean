@@ -827,7 +827,7 @@ theorem notificationWaiterConsistent.waitedOn_not_quiescent {st : SystemState}
 every notification it leaves, and erases none a thread waits on — that one's
 queue has a head, so it is not quiescent. -/
 theorem retireFinalObject_preserves_notificationWaiterConsistent (ec : Concurrency.CoreId)
-    (target recorder : Nat) {st : SystemState} (hObjInv : st.objects.invExt)
+    (target recorder : UInt64) {st : SystemState} (hObjInv : st.objects.invExt)
     (h : notificationWaiterConsistent st) :
     notificationWaiterConsistent (retireFinalObject ec target recorder st) := by
   have hPost : ∀ k t, (retireFinalObject ec target recorder st).objects[k]? =
@@ -855,7 +855,7 @@ context, a context down to its head, a lower frame up to the frame above, an
 upper frame down to the one below, every member upward), so none is
 quiescent. -/
 theorem retireFinalObject_preserves_donationChainWellFormed (ec : Concurrency.CoreId)
-    (target recorder : Nat) {st : SystemState} (hObjInv : st.objects.invExt)
+    (target recorder : UInt64) {st : SystemState} (hObjInv : st.objects.invExt)
     (h : donationChainWellFormed st) :
     donationChainWellFormed (retireFinalObject ec target recorder st) := by
   have back : ∀ {o : SeLe4n.ObjId} {obj : KernelObject},
@@ -897,7 +897,7 @@ theorem retireFinalObject_preserves_donationChainWellFormed (ec : Concurrency.Co
 /-- **The retire keeps every thread's reply view but a quiescent thread's**:
 a key keeps its view, or loses an idle one — the retired thread's, which waits on
 no server and heads no queue. -/
-theorem retireFinalObject_replyViews (ec : Concurrency.CoreId) (target recorder : Nat)
+theorem retireFinalObject_replyViews (ec : Concurrency.CoreId) (target recorder : UInt64)
     {st : SystemState} (hObjInv : st.objects.invExt) (k : SeLe4n.ObjId) :
     (retireFinalObject ec target recorder st).replyViews k = st.replyViews k ∨
       ((retireFinalObject ec target recorder st).replyViews k = none ∧
@@ -949,7 +949,7 @@ invariant, the timeout budgets and run-queue links (it keeps every thread and
 the scheduler), the notification queues, the donation chains and the
 reply-waiter queues. -/
 theorem retireFinalObject_preserves_ipcReachable (ec : Concurrency.CoreId)
-    (target recorder : Nat) {st : SystemState} (h : ipcReachable st) :
+    (target recorder : UInt64) {st : SystemState} (h : ipcReachable st) :
     ipcReachable (retireFinalObject ec target recorder st) := by
   have hObjInv := h.objects_invExt
   obtain ⟨hI, hE⟩ := retireFinalObject_preserves_ipcInvariantFull ec target recorder st hObjInv

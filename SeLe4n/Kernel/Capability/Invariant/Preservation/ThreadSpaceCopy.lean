@@ -346,12 +346,12 @@ theorem threadSlotCopied_retireTargetUnnamed {st : SystemState} {tid : SeLe4n.Th
     (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
     threadSlotRetireTarget st tid.toObjId slot ≠ 0 → ∀ r, ¬ SystemState.namesAt
       (threadSlotCopied st tid slot srcCNode srcSlot rights data).slotCapAt r
-      (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) := by
+      (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) := by
   have hObjInv := objects_invExt_of_capabilityInvariantBundle st hInv
   intro hT0 r hr
   obtain ⟨c, hc, hn, hFin⟩ := threadSlotRetireTarget_spec hInv hT0
   have hAddr : SystemState.namesAt st.slotCapAt ⟨tid.toObjId, slot⟩
-      (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) := ⟨c, hc, hn⟩
+      (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) := ⟨c, hc, hn⟩
   obtain ⟨c', hc', hn'⟩ := hr
   rw [threadSlotCopied_slotCapAt hObjInv hT hs] at hc'
   split at hc'
@@ -401,13 +401,13 @@ theorem threadSlotSet_preserves_capabilityInvariantBundle (ec : Concurrency.Core
     (threadSlotCopied_retireTargetUnnamed hInv hT hs srcCNode srcSlot rights data) (fun hT0 => ?_)
   have hU := threadSlotCopied_getUntyped? hObjInv hT slot srcCNode srcSlot rights data
   obtain ⟨hS1, hS0⟩ := recorderWord_spec st
-    (SeLe4n.ObjId.ofNat (threadSlotRetireTarget st tid.toObjId slot - 1)) tid.toObjId slot
+    (⟨threadSlotRetireTarget st tid.toObjId slot⟩ : SeLe4n.ObjId) tid.toObjId slot
     hInv.2.2.2.2.1
   unfold recorderFor
   rw [if_neg hT0]
-  refine ⟨fun hne => ?_, fun h0 w => ?_⟩
+  refine ⟨fun hne => ?_, fun h0 w hz => ?_⟩
   · rw [untypedRecordsChild_congr hU]; exact hS1 hne
-  · rw [untypedRecordsChild_congr hU]; exact hS0 h0 w
+  · rw [untypedRecordsChild_congr hU]; exact hS0 h0 w hz
 
 /-- **A source naming a CNode or a VSpace root names no untyped.** -/
 theorem sourceAdmitted_notUntyped {st : SystemState} {src : CSpaceAddr}

@@ -2883,7 +2883,7 @@ private def chain30SyscallServiceOps : IO Unit := do
   match syscallEntryOnBoot stQuery with
   | .ok (_, stQ) =>
     let x0 := (SeLe4n.Kernel.Architecture.readReturnFrame stQ ⟨500⟩).x0
-    unless x0 == reg.sid.val.toUInt64 do
+    unless x0 == reg.sid.word do
       throw <| IO.userError s!"chain30: serviceQuery staged x0 = {x0}, expected the ServiceId {reg.sid.val}"
     IO.println "operation-chain check passed [chain30: serviceQuery returned the ServiceId]"
   | .error e => throw <| IO.userError s!"chain30: serviceQuery failed ({toString e})"
@@ -2986,8 +2986,8 @@ private def chain33ServiceLifecycle : IO Unit := do
   let nonEpId : SeLe4n.ObjId := ⟨962⟩  -- notification, not endpoint
   let ifaceId1 : SeLe4n.InterfaceId := ⟨100⟩
   -- A service's identity is its endpoint's (`ServiceRegistration.sid`).
-  let svcId1 : ServiceId := ServiceId.ofNat epId1.toNat
-  let svcId2 : ServiceId := ServiceId.ofNat epId2.toNat
+  let svcId1 : ServiceId := (⟨epId1.word⟩ : ServiceId)
+  let svcId2 : ServiceId := (⟨epId2.word⟩ : ServiceId)
   let svcIdMissing : ServiceId := ⟨399⟩
   let iface1 : InterfaceSpec := {
     ifaceId := ifaceId1

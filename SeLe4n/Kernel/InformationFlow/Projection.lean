@@ -849,17 +849,17 @@ projection keeps a visible endpoint whole, service record included — so for a
 visible endpoint the observer reads the registry off its projected objects. -/
 theorem serviceRegistry_of_projectObjects
     (ctx : LabelingContext) (observer : IfObserver) (st : SystemState) (sid : ServiceId)
-    (hObs : objectObservable ctx observer (SeLe4n.ObjId.ofNat sid.toNat) = true) :
+    (hObs : objectObservable ctx observer (⟨sid.word⟩ : SeLe4n.ObjId) = true) :
     st.serviceRegistry[sid]? =
-      match projectObjects ctx observer st (SeLe4n.ObjId.ofNat sid.toNat) with
+      match projectObjects ctx observer st (⟨sid.word⟩ : SeLe4n.ObjId) with
       | some (.endpoint ep) =>
-        if ep.serviceRegistered then some (ep.service.registrationAt (SeLe4n.ObjId.ofNat sid.toNat))
+        if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
         else none
       | _ => none := by
   rw [SystemState.serviceRegistry_getElem?]
   unfold projectObjects SystemState.getObject?
   rw [if_pos hObs]
-  cases st.objects[SeLe4n.ObjId.ofNat sid.toNat]? with
+  cases st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
   | none => rfl
   | some o => cases o <;> rfl
 
@@ -868,7 +868,7 @@ registry needs no projection of its own. -/
 theorem serviceRegistry_eq_of_projectObjects_eq
     (ctx : LabelingContext) (observer : IfObserver) {s₁ s₂ : SystemState}
     (h : projectObjects ctx observer s₁ = projectObjects ctx observer s₂) (sid : ServiceId)
-    (hObs : objectObservable ctx observer (SeLe4n.ObjId.ofNat sid.toNat) = true) :
+    (hObs : objectObservable ctx observer (⟨sid.word⟩ : SeLe4n.ObjId) = true) :
     s₁.serviceRegistry[sid]? = s₂.serviceRegistry[sid]? := by
   rw [serviceRegistry_of_projectObjects ctx observer s₁ sid hObs,
     serviceRegistry_of_projectObjects ctx observer s₂ sid hObs, h]

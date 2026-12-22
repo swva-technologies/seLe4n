@@ -219,7 +219,7 @@ theorem finaliseReplyCancel (s : SystemState) (c : SeLe4n.ThreadId) (t : TCB)
   · exact S2
 
 /-- **The finalisation moves no thread onto an endpoint.** -/
-theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     QueueLabelsFrame st (SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (QueueLabelsFrame st)
     (fun e q s _ t tcb h hE hH hT hC => h.trans (storeEndpointWaiterCancelled _ h.invExt hE hH hT

@@ -409,7 +409,7 @@ theorem storeObject_other {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelO
 
 /-- The final retire keeps or erases each object, so every thread after it was
 there before it. -/
-theorem retireFinalObject (ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalObject ec target recorder st) :=
   of_tcb_back (fun _ _ hT => retireFinalObject_tcb_back ec target recorder st hInv hT)
@@ -636,7 +636,7 @@ theorem asidControlMakePool {parent : CSpaceAddr} {rootCap? : Option Capability}
 
 /-- **The retire of what a final delete destroyed**: a node's line, or the
 registration's release, the finalisation and the object's retire. -/
-theorem retireFinalisedObject (ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalisedObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]
@@ -1036,7 +1036,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object tcbObjId =>
       try dsimp only [] at hStep
-      cases hUn : unbindNotification (SeLe4n.ThreadId.ofNat tcbObjId.toNat) st with
+      cases hUn : unbindNotification (⟨tcbObjId.word⟩ : SeLe4n.ThreadId) st with
       | error e => simp only [hUn] at hStep; cases hStep
       | ok pair =>
           obtain ⟨u, stU⟩ := pair; cases u
@@ -1054,7 +1054,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -1075,7 +1075,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
       | error e => simp only [hVal] at hStep; cases hStep
       | ok vtid =>
           simp only [hVal] at hStep
@@ -1100,7 +1100,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -1127,7 +1127,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           | error e => simp only [hValC] at hStep; cases hStep
           | ok vCallerTid =>
               simp only [hValC] at hStep
-              cases hValT : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+              cases hValT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
               | error e => simp only [hValT] at hStep; cases hStep
               | ok vTargetTid =>
                   simp only [hValT] at hStep
@@ -1149,7 +1149,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -1170,7 +1170,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep
@@ -1195,7 +1195,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          cases hVal : validateThreadIdArg (ThreadId.ofNat objId.toNat) with
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
           | error e => simp only [hVal] at hStep; cases hStep
           | ok vtid =>
               simp only [hVal] at hStep

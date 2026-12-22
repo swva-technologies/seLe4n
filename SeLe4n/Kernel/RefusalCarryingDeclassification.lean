@@ -1058,6 +1058,70 @@ theorem auditFieldChunkCount?_eq_code (v : Nat) :
   · simp [h1, h2, h3, h4]
   · simp [h1, h2, h3, h4]
 
+/-- An entry's exported fields that are numbers: every field but the two ids,
+which are words (`auditExportedWord`). -/
+@[noinline] def auditExportedNat (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
+    Nat :=
+  match f with
+  | .targetObject | .actorSubject => index
+  | .srcDomain => e.srcDomain.id
+  | .dstDomain => e.dstDomain.id
+  | .timestamp => e.timestamp
+  | .actorDomain => e.actor.domain.id
+
+/-- Whether an exported field fits a word: an id always does. -/
+@[inline] def auditExportedFits (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
+    Bool :=
+  match f with
+  | .targetObject | .actorSubject => true
+  | f => decide (auditExportedNat index e f < 18446744073709551616)
+
+/-- An exported field that fits a word, as the word. -/
+@[inline] def auditExportedWord (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
+    UInt64 :=
+  match f with
+  | .targetObject => e.targetObject.word
+  | .actorSubject => e.actor.subject.word
+  | f => (auditExportedNat index e f).toUInt64
+
+theorem auditExported_wide {index : Nat} {e : DeclassificationEvent} {f : AuditReadField}
+    (h : auditExportedFits index e f = false) :
+    auditExportedNat index e f = auditExportedFieldValue true index e f ∧
+      ¬ auditExportedFieldValue true index e f < 18446744073709551616 := by
+  cases f <;>
+    simp_all [auditExportedFits, auditExportedNat, auditExportedFieldValue]
+
+theorem auditExported_word {index : Nat} {e : DeclassificationEvent} {f : AuditReadField}
+    (h : auditExportedFits index e f = true) :
+    auditExportedFieldValue true index e f < 18446744073709551616 ∧
+      (auditExportedFieldValue true index e f).toUInt64 = auditExportedWord index e f := by
+  cases f
+  case targetObject =>
+    exact ⟨e.targetObject.word.toNat_lt, UInt64.ofNat_toNat⟩
+  case actorSubject =>
+    exact ⟨e.actor.subject.word.toNat_lt, UInt64.ofNat_toNat⟩
+  all_goals exact ⟨of_decide_eq_true h, rfl⟩
+
+/-- `auditChunkCountN` of a monitor's exported field, on the field's word, so
+an id field forms no number (`auditExportedChunkCount_eq`). -/
+@[inline] def auditExportedChunkCount (index : Nat) (e : DeclassificationEvent)
+    (f : AuditReadField) : Nat :=
+  if auditExportedFits index e f then
+    (if auditExportedWord index e f < 4294967296 then 1 else 2)
+  else auditChunkCountDiv (auditExportedNat index e f)
+
+theorem auditExportedChunkCount_eq (index : Nat) (e : DeclassificationEvent) (f : AuditReadField) :
+    auditExportedChunkCount index e f =
+      auditChunkCountN (auditExportedFieldValue true index e f) := by
+  unfold auditExportedChunkCount auditChunkCountN
+  cases h : auditExportedFits index e f with
+  | true =>
+    obtain ⟨h1, h2⟩ := auditExported_word h
+    simp only [h1, h2, ↓reduceIte]
+  | false =>
+    obtain ⟨h1, h2⟩ := auditExported_wide h
+    simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
+
 /-- A field's chunk count, read off the `index`th visible entry, as a code:
 `0` when the entry or the count is missing, `n + 1` for count `n`. -/
 @[inline] def auditFieldCountCode (ctx : LabelingContext) (reader : SecurityDomain)
@@ -1065,7 +1129,7 @@ theorem auditFieldChunkCount?_eq_code (v : Nat) :
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => 0
   | j + 1 =>
-    let n := auditChunkCountN (auditExportedFieldValue true index (r.entry j) f)
+    let n := auditExportedChunkCount index (r.entry j) f
     if n = 0 then 0 else n + 1
 
 /-- Chunk `i` of `v` in base `K` by repeated division: the four chunks a field
@@ -1132,6 +1196,40 @@ theorem auditFieldChunkCode_eq (v i : Nat) : auditFieldChunkCode v i = auditFiel
     · rfl
   · rfl
 
+/-- `auditFieldChunkCode` of a monitor's exported field, on the field's word
+(`auditExportedChunk_eq`). -/
+@[inline] def auditExportedChunk (index : Nat) (e : DeclassificationEvent) (f : AuditReadField)
+    (i : Nat) : Nat :=
+  if auditExportedFits index e f then
+    if i = 0 then (auditExportedWord index e f &&& 0xffffffff).toNat
+    else if i = 1 then (auditExportedWord index e f >>> 32).toNat
+    else 0
+  else divChunk auditFieldChunkModulus (auditExportedNat index e f) i
+
+theorem auditExportedChunk_eq (index : Nat) (e : DeclassificationEvent) (f : AuditReadField)
+    (i : Nat) :
+    auditExportedChunk index e f i =
+      auditFieldChunkCode (auditExportedFieldValue true index e f) i := by
+  unfold auditExportedChunk auditFieldChunkCode
+  cases h : auditExportedFits index e f with
+  | true =>
+    obtain ⟨h1, h2⟩ := auditExported_word h
+    simp only [h1, h2, ↓reduceIte]
+    split
+    · rfl
+    split
+    · rfl
+    split
+    · rfl
+    · next h4 =>
+      rw [divChunk_eq, Nat.div_eq_of_lt]
+      · rfl
+      · exact Nat.lt_of_lt_of_le h1 (Nat.le_trans (by decide : _ ≤ auditFieldChunkModulus ^ 2)
+          (Nat.pow_le_pow_right (by decide) (by omega)))
+  | false =>
+    obtain ⟨h1, h2⟩ := auditExported_wide h
+    simp only [h1, h2, Bool.false_eq_true, ↓reduceIte]
+
 /-- A field's chunk, read off the `index`th visible entry, as a code: `0` when
 the entry is missing or the chunk is out of range, `w + 1` for word `w`. -/
 @[inline] def auditFieldWordCode (ctx : LabelingContext) (reader : SecurityDomain)
@@ -1139,9 +1237,8 @@ the entry is missing or the chunk is out of range, `w + 1` for word `w`. -/
   match auditWindowFindVisible ctx reader r 0 r.length index with
   | 0 => 0
   | j + 1 =>
-    let v := auditExportedFieldValue true index (r.entry j) f
-    let n := auditChunkCountN v
-    if n ≠ 0 ∧ chunk < n then auditFieldChunkCode v chunk + 1 else 0
+    let n := auditExportedChunkCount index (r.entry j) f
+    if n ≠ 0 ∧ chunk < n then auditExportedChunk index (r.entry j) f chunk + 1 else 0
 
 /-- `ByteArray.toList`'s loop is the array's list after the bytes it has
 consed. -/
@@ -1455,6 +1552,7 @@ theorem auditFieldCountCode_spec (ctx : LabelingContext) (m reader : SecurityDom
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.fieldChunkCount index f) =
       .ok w := by
   unfold auditFieldCountCode at h
+  simp only [auditExportedChunkCount_eq] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code]
   split at h
   · cases h
@@ -1473,6 +1571,7 @@ theorem auditFieldWordCode_spec (ctx : LabelingContext) (m reader : SecurityDoma
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.field index f chunk) =
       .ok w := by
   unfold auditFieldWordCode at h
+  simp only [auditExportedChunkCount_eq, auditExportedChunk_eq] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code]
   split at h
   · cases h
@@ -1815,20 +1914,17 @@ def auditReadFastRefusal (ctx : LabelingContext) (reader : SecurityDomain) (st :
   match opcode with
   | 1 | 2 | 3 | 4 | 21 | 22 | 10 => auditEntryRefusal ctx reader r index fun _ => .auditFieldTooLarge
   | 5 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .srcDomain))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .srcDomain)
   | 6 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .dstDomain))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .dstDomain)
   | 7 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal
-        (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .targetObject))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .targetObject)
   | 8 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .timestamp))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .timestamp)
   | 23 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal
-        (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .actorSubject))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .actorSubject)
   | 24 => auditEntryRefusal ctx reader r index fun j =>
-      auditChunkRefusal
-        (auditChunkCountN (auditExportedFieldValue true index (r.entry j) .actorDomain))
+      auditChunkRefusal (auditExportedChunkCount index (r.entry j) .actorDomain)
   | 9 | 14 | 27 => .invalidArgument auditReadIndexWord
   | 11 => auditEntryRefusal ctx reader r index fun j =>
       if (r.entry j).authorizationBasis.render.utf8ByteSize ≤ maxAuditDesignationBytes then
@@ -1899,6 +1995,7 @@ theorem auditFieldCountCode_refused (ctx : LabelingContext) (m reader : Security
       .error (auditEntryRefusal ctx reader st.declassificationAudit index
         fun _ => .auditFieldTooLarge) := by
   unfold auditFieldCountCode at h
+  simp only [auditExportedChunkCount_eq] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code,
     auditEntryRefusal]
   generalize auditWindowFindVisible ctx reader st.declassificationAudit 0
@@ -1919,11 +2016,12 @@ theorem auditFieldWordCode_refused (ctx : LabelingContext) (m reader : SecurityD
     (h : auditFieldWordCode ctx reader st.declassificationAudit index chunk f = 0) :
     auditReadWord (liftLegacyContext ctx) (some m) reader st (.field index f chunk) =
       .error (auditEntryRefusal ctx reader st.declassificationAudit index fun j =>
-        auditChunkRefusal (auditChunkCountN
-          (auditExportedFieldValue true index (st.declassificationAudit.entry j) f))) := by
+        auditChunkRefusal
+          (auditExportedChunkCount index (st.declassificationAudit.entry j) f)) := by
   unfold auditFieldWordCode at h
+  simp only [auditExportedChunkCount_eq, auditExportedChunk_eq] at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?, hIs, auditFieldChunkCount?_eq_code,
-    auditEntryRefusal, auditChunkRefusal]
+    auditEntryRefusal, auditChunkRefusal, auditExportedChunkCount_eq]
   generalize auditWindowFindVisible ctx reader st.declassificationAudit 0
     st.declassificationAudit.length index = v at h ⊢
   cases v with
@@ -2328,6 +2426,7 @@ theorem auditFieldWordCode_wideChunk (ctx : LabelingContext) (reader : SecurityD
   · rfl
   · next j _ =>
     have h4 := auditChunkCountN_le (auditExportedFieldValue true i (r.entry j) f)
+    rw [← auditExportedChunkCount_eq] at h4
     dsimp only
     rw [if_neg (fun h => absurd h.2 (by omega)), if_neg (fun h => absurd h.2 (by omega))]
 

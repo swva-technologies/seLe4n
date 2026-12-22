@@ -1273,7 +1273,7 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
       assertBool s!"9f': the register returns the empty reply (got {reprStr out})"
         (out == .returns { x0 := 0, x1 := 0, x2 := 910, x3 := 1, x4 := 64, x5 := 64 })
       assertBool "9f': the endpoint now holds the registration"
-        (st'.serviceRegistry[ServiceId.ofNat epId.toNat]?).isSome
+        (st'.serviceRegistry[(⟨epId.word⟩ : ServiceId)]?).isSome
   -- 9f'' — the same register through the cross-core step the hardware runs
   match (do
       let ((), st1) ← Kernel.registerInterface
@@ -1291,7 +1291,7 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
       assertBool s!"9f'': the cross-core register returns the empty reply (got {reprStr r.1})"
         (r.1 == .returns { x0 := 0, x1 := 0, x2 := 910, x3 := 1, x4 := 64, x5 := 64 })
       assertBool "9f'': the endpoint now holds the registration"
-        (stC.serviceRegistry[ServiceId.ofNat epId.toNat]?).isSome
+        (stC.serviceRegistry[(⟨epId.word⟩ : ServiceId)]?).isSome
   -- 9g — the self-suspend returns-unit split (§3.5's parenthetical)
   match selfSuspendScenario with
   | .error e => assertBool s!"9g dispatches (got .error {reprStr e})" false

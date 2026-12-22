@@ -839,7 +839,7 @@ private def runBootValidationParityChecks : IO Unit := do
   -- read — a TCB's reply references, a Reply's own id and `prev` link, a
   -- SchedContext's own id.  (A TCB's `pendingMessage` names no object: a
   -- message holds no capabilities.)
-  let idleReplyId : SeLe4n.ReplyId := SeLe4n.ReplyId.ofNat idle0Obj.toNat
+  let idleReplyId : SeLe4n.ReplyId := (⟨idle0Obj.word⟩ : SeLe4n.ReplyId)
   assertBool "NEGATIVE: a boot TCB's reply references are read"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
        (.tcb { tcbWithTid ⟨9⟩ with replyObjectCode := SeLe4n.ReplyId.linkCode (some idleReplyId) }) == true &&
@@ -854,7 +854,7 @@ private def runBootValidationParityChecks : IO Unit := do
        (.reply { replyId := ⟨9⟩ }) == false)
   assertBool "NEGATIVE: a boot SchedContext's own id is read"
     (SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
-       (.schedContext (SchedContext.empty (SeLe4n.SchedContextId.ofNat idle0Obj.toNat))) == true &&
+       (.schedContext (SchedContext.empty (⟨idle0Obj.word⟩ : SeLe4n.SchedContextId))) == true &&
      SeLe4n.Platform.Boot.bootObjectReferencesReservedIdleSlot
        (.schedContext (SchedContext.empty ⟨9⟩)) == false)
   -- WS-OD OD2.1: `SchedContext.scReply` is a Reply **object id**, so the

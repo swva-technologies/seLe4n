@@ -408,10 +408,15 @@ def switchToThreadHwRejected : UInt64 := 1
     exists; SM5.C wires this into the per-core dispatch loop after a verified
     switch. -/
 def switchToThreadHw (tid : SeLe4n.ThreadId) (c : CoreId) : BaseIO UInt64 :=
-  if tid.toNat < switchToThreadHwTidBound then
-    Platform.FFI.ffiSwitchToThread (UInt64.ofNat tid.toNat) (UInt64.ofNat c.val)
+  if tid.word < 0xFFFFFFFFFFFFFFFF then
+    Platform.FFI.ffiSwitchToThread tid.word (UInt64.ofNat c.val)
   else
     pure switchToThreadHwRejected
+
+/-- The word test is the bound on the id's number. -/
+theorem word_lt_switchToThreadHwTidBound (tid : SeLe4n.ThreadId) :
+    tid.word < 0xFFFFFFFFFFFFFFFF ↔ tid.toNat < switchToThreadHwTidBound :=
+  UInt64.lt_iff_toNat_lt
 
 /-- **WS-SM SM5.B.7**: typed wrapper for `Platform.FFI.ffiPerCoreCurrentThread`.
 
@@ -432,7 +437,8 @@ theorem switchToThreadHw_returns_baseio_uint64_marker
     (switchToThreadHw tid c : BaseIO UInt64) =
       Platform.FFI.ffiSwitchToThread (UInt64.ofNat tid.toNat) (UInt64.ofNat c.val) := by
   unfold switchToThreadHw
-  rw [if_pos h]
+  rw [if_pos ((word_lt_switchToThreadHwTidBound tid).mpr h),
+    show UInt64.ofNat tid.toNat = tid.word from UInt64.ofNat_toNat]
 
 /-- **WS-SM SM5.B.7** (PR #805 review P2-2 fail-closed witness): a `ThreadId`
 that is not FFI-encodable (`tid.toNat ≥ switchToThreadHwTidBound` — too large
@@ -445,7 +451,7 @@ theorem switchToThreadHw_rejects_unencodable
     (h : ¬ tid.toNat < switchToThreadHwTidBound) :
     (switchToThreadHw tid c : BaseIO UInt64) = pure switchToThreadHwRejected := by
   unfold switchToThreadHw
-  rw [if_neg h]
+  rw [if_neg (fun h' => h ((word_lt_switchToThreadHwTidBound tid).mp h'))]
 
 /-- **WS-SM SM5.B.7** structural marker: `perCoreCurrentThreadHw` is a direct
 FFI pass-through. -/

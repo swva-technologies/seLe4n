@@ -317,7 +317,7 @@ theorem ipcReachable.reachQueueInvariant {s : SystemState} (h : ipcReachable s) 
     reachQueueInvariant s := h.2.2.2
 
 /-- **The finalisation keeps the reachable state and the bundle.** -/
-theorem finaliseFinalObject_preserves_reachableDeleteBundle (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_reachableDeleteBundle (target : UInt64) (st : SystemState)
     (h : reachableDeleteBundle st) : reachableDeleteBundle (finaliseFinalObject target st) :=
   ⟨finaliseFinalObject_preserves_ipcReachable target h.1 h.2.1.2.2 h.2.2,
     finaliseFinalObject_preserves_finalisingDeleteBundle target st h.2⟩
@@ -325,7 +325,7 @@ theorem finaliseFinalObject_preserves_reachableDeleteBundle (target : Nat) (st :
 /-- **The retire after the finalisation keeps the reachable state and the
 bundle.** -/
 theorem retireFinalisedObject_preserves_reachableDeleteBundle (ec : CoreId)
-    (target recorder : Nat) (st : SystemState) (h : reachableDeleteBundle st) :
+    (target recorder : UInt64) (st : SystemState) (h : reachableDeleteBundle st) :
     reachableDeleteBundle (retireFinalisedObject ec target recorder st) :=
   ⟨retireFinalisedObject_preserves_ipcReachable ec target recorder h.1 h.2,
     retireFinalisedObject_preserves_finalisingDeleteBundle ec target recorder st h.2⟩

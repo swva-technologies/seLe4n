@@ -2269,7 +2269,7 @@ queues, the budgets, the reply-waiter queues and the donation chains carried one
 walk step at a time (`finaliseFinalObject_closed_linked`, `finaliseStepInvariant`;
 the pop off an unheld context reads the scheduling links); the run queues'
 agreement by its run-queue stage. -/
-theorem finaliseFinalObject_preserves_ipcReachable (target : Nat) {st : SystemState}
+theorem finaliseFinalObject_preserves_ipcReachable (target : UInt64) {st : SystemState}
     (h : ipcReachable st) (hW : lentContextHeadsLenderFrame st)
     (hL : schedContextLinkInvariant st) :
     ipcReachable (finaliseFinalObject target st) := by
@@ -2399,7 +2399,7 @@ release's (`revokeService_preserves_ipcReachable`), the finalisation's
 (`finaliseFinalObject_preserves_ipcReachable`), then the retire's
 (`retireFinalObject_preserves_ipcReachable`). -/
 theorem retireFinalisedObject_preserves_ipcReachable (ec : Concurrency.CoreId)
-    (target recorder : Nat) {st : SystemState} (h : ipcReachable st)
+    (target recorder : UInt64) {st : SystemState} (h : ipcReachable st)
     (hB : finalisingDeleteBundle st) :
     ipcReachable (retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩

@@ -238,7 +238,7 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
   | .error err => IO.println s!"[SRG-001] register interface error: {reprStr err}"
   | .ok (_, stIface) =>
     -- A service's identity is its endpoint's (`ServiceRegistration.sid`).
-    let srgSid : ServiceId := ServiceId.ofNat demoEndpoint.toNat
+    let srgSid : ServiceId := (⟨demoEndpoint.word⟩ : ServiceId)
     let srgCap : Capability := { target := .object demoEndpoint, rights := .singleton .write }
     let srgReg : ServiceRegistration := {
       iface := srgIface, endpointCap := srgCap
@@ -318,7 +318,7 @@ private def runServiceAndStressTrace (counter : IO.Ref Nat) (st1 : SystemState) 
     | .error err => IO.println s!"[SRG-009] chain service error: {reprStr err}"
     | .ok (_, stChain) =>
       let chainIfaceId : SeLe4n.InterfaceId := ⟨600⟩
-      let chainSvcId : ServiceId := ServiceId.ofNat demoEndpoint.toNat
+      let chainSvcId : ServiceId := (⟨demoEndpoint.word⟩ : ServiceId)
       IO.println s!"[SRG-009] chain success: iface={stChain.interfaceRegistry.contains chainIfaceId} svc={stChain.serviceRegistry[chainSvcId]? != none}"
 
   checkInvariants counter "post-SRG-tests" st1

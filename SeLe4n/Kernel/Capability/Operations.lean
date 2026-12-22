@@ -283,17 +283,14 @@ builds. -/
           nodeCap.cnodeGuardSize.toNat + cn.radixWidth = 0 then
         stop nodeCap nBits
       else
-        if hEq : nBits = nodeCap.cnodeGuardSize.toNat + cn.radixWidth then stop nodeCap nBits
-        else
-          match cn.lookup (cptr.slotAt (nBits - (nodeCap.cnodeGuardSize.toNat +
-              cn.radixWidth)) cn.radixWidth) with
-          | some cap =>
-            if isCNodeCap st cap then
-              have : nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) < nBits := by omega
-              resolveAddressBitsWalk cap cptr (nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) st
-                stop
-            else stop nodeCap nBits
-          | none => stop nodeCap nBits
+        match nextNodeCap? st cn (cptr.slotAt (nBits - (nodeCap.cnodeGuardSize.toNat +
+            cn.radixWidth)) cn.radixWidth)
+            (nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0) with
+        | some cap =>
+          have : nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) < nBits := by omega
+          resolveAddressBitsWalk cap cptr (nBits - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) st
+            stop
+        | none => stop nodeCap nBits
   | _ => stop nodeCap nBits
   termination_by nBits
 
@@ -371,13 +368,9 @@ theorem resolveAddressBitsWalk_stop {β : Type} (cptr : SeLe4n.CPtr) (st : Syste
         · split
           · rfl
           · split
+            · rename_i cap _
+              exact ih _ (by omega) cap
             · rfl
-            · split
-              · rename_i cap _
-                split
-                · exact ih _ (by omega) cap
-                · rfl
-              · rfl
     | _ => rfl
 
 theorem resolveAddressBitsK_eq {α : Type} (cptr : SeLe4n.CPtr) (st : SystemState)
@@ -413,15 +406,20 @@ theorem resolveAddressBitsK_eq {α : Type} (cptr : SeLe4n.CPtr) (st : SystemStat
               nodeCap.cnodeGuardSize.toNat + cn.radixWidth = 0
           · simp only [hG, hL, ↓reduceIte, ↓reduceDIte]; rfl
           · by_cases hE : n = nodeCap.cnodeGuardSize.toNat + cn.radixWidth
-            · subst hE
-              simp only [hG, hL, ↓reduceIte, ↓reduceDIte]
-            · simp only [hG, hL, hE, ↓reduceIte, ↓reduceDIte]
-              split
-              · rename_i cap _
-                split
-                · exact ih _ (by omega) cap
-                · rfl
-              · rfl
+            · have hZ : n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0 := by omega
+              simp only [hG, hL, hZ, nextNodeCap?, decide_true, ↓reduceIte, ↓reduceDIte]
+              simp [← hE]
+            · have hZ : ¬ n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth) = 0 := by omega
+              simp only [hG, hL, hE, hZ, nextNodeCap?, decide_false, Bool.false_eq_true,
+                ↓reduceIte, ↓reduceDIte]
+              cases hLk : cn.lookup (cptr.slotAt
+                  (n - (nodeCap.cnodeGuardSize.toNat + cn.radixWidth)) cn.radixWidth) with
+              | none => rfl
+              | some cap =>
+                dsimp only
+                by_cases hN : isCNodeCap st cap = true
+                · simp only [hN, ↓reduceIte]; exact ih _ (by omega) cap
+                · simp only [hN, Bool.false_eq_true, ↓reduceIte]
     | _ => simp only; rfl
 
 /-- The walk reads only CNodes: two states that read every CNode alike resolve

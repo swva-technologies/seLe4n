@@ -1272,7 +1272,7 @@ contexts keeping their heads, its binding words shrinking by the step lemmas of
 `FinaliseBindingShrink`, or is one of the removals (the cut, the unstack), or
 one of the two pops (the cancel of a reply's caller, the unheld pop), each
 discharging its owner obligation at its own pre-state. -/
-theorem finaliseFinalObject (target : Nat) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (LendersStep ctx st)
     (fun e q s next t faulted h _ _ _ _ => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
@@ -1352,7 +1352,7 @@ theorem cspaceDeleteSlot {addr : CSpaceAddr} {st st' : SystemState} (hInv : st.o
   exact ((cspaceDeleteSlotCore hInv hC).trans (withCdt stC (stC.cdt.spliceNode addr))).trans
     (of_linkReach (spliceDeletedCdtNode_reach stC addr) F2.invExt)
 
-theorem retireFinalObject (ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     chainObjectsKept st (_root_.SeLe4n.Kernel.retireFinalObject ec target recorder st) := by
   refine ⟨fun x r hx => ?_, fun x sc hx => ?_, bindingViewsShrink_of_objects fun x => ?_⟩ <;>
@@ -1385,7 +1385,7 @@ variable {ctx : LabelingContext}
 /-- **The retire of what a final delete destroyed**, a labelled step: a node's
 line, or the registration's release, the finalisation (whose two reply pops are
 its labelled steps) and the object's retire. -/
-theorem retireFinalisedObject (ec : CoreId) (target recorder : Nat) (st : SystemState)
+theorem retireFinalisedObject (ec : CoreId) (target recorder : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target recorder st) := by
   rcases retireFinalisedObject_cases ec target recorder st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]

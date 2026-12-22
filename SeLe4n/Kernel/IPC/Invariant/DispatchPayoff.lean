@@ -2320,8 +2320,7 @@ private theorem witnessCapOnlyEndpointOf (decoded : SyscallDecodeResult) :
     cases hVal
     constructor
     all_goals intro tcb hLk
-    all_goals rw [witnessSt3_getTcb_seven] at hLk
-    all_goals cases hLk
+    all_goals exact absurd (hLk.symm.trans witnessSt3_getTcb_seven) (by simp)
 
 unseal SeLe4n.Model.ObjectStore.get? in
 /-- **The send stage is exercised**: the `.send` decode and the object target

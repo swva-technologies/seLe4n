@@ -1122,8 +1122,8 @@ def retypedObjectIdWord (st : SystemState) (core : SeLe4n.Kernel.Concurrency.Cor
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
         | some cap =>
           match cap.target with
-          | .object id => id.toNat.toUInt64
-          | .asidPool p => p.toNat.toUInt64
+          | .object id => id.word
+          | .asidPool p => p.word
           | _ => retypedObjectIdRefused
         | none => retypedObjectIdRefused)
 
@@ -4800,7 +4800,7 @@ Equal to the specification through `syscallDispatchFromAbiWords_eq`. -/
     (SD-020..SD-023).  New code must not call it. -/
 def suspendThreadInner (tid : UInt64) : BaseIO UInt32 := do
   let st ← getKernelState
-  let threadId := SeLe4n.ThreadId.ofNat tid.toNat
+  let threadId := (⟨tid⟩ : SeLe4n.ThreadId)
   match threadId.toValid? with
   | none =>
       -- Sentinel rejected at the FFI boundary; matches the

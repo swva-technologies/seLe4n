@@ -1747,7 +1747,7 @@ theorem finaliseFinalObject_closed_linked (P : SystemState → Prop)
       s.getObject? x = some (.reply r) → SeLe4n.ThreadId.linkIs r.callerCode c = true → s.getTcb? c = some t →
       replyUnheldPopAdmitted s x r c t = true → P (finaliseReplyUnheldPop s r c))
     (hCut : FinaliseCutStep P) (hLink : FinaliseNotificationLinkStep P)
-    (target : Nat) (st : SystemState) (h : P st) (hInv : st.objects.invExt)
+    (target : UInt64) (st : SystemState) (h : P st) (hInv : st.objects.invExt)
     (hL : schedContextLinkInvariant st) :
     P (finaliseFinalObject target st) ∧ (finaliseFinalObject target st).objects.invExt ∧
       schedContextLinkInvariant (finaliseFinalObject target st) :=
@@ -1825,7 +1825,7 @@ theorem finaliseFinalObject_closed_linked (P : SystemState → Prop)
 
 /-- **The finalisation keeps every scheduling-link invariant**
 (`finaliseFinalObject_closed_linked` on the trivial property). -/
-theorem finaliseFinalObject_preserves_schedContextLinkInvariant (target : Nat) (st : SystemState)
+theorem finaliseFinalObject_preserves_schedContextLinkInvariant (target : UInt64) (st : SystemState)
     (hInv : st.objects.invExt) (h : schedContextLinkInvariant st) :
     schedContextLinkInvariant (finaliseFinalObject target st) :=
   (finaliseFinalObject_closed_linked (fun _ => True)
@@ -1844,7 +1844,7 @@ theorem finaliseFinalObject_preserves_schedContextLinkInvariant (target : Nat) (
 -- ============================================================================
 
 /-- A context after the retire is the context before it. -/
-theorem retireFinalObject_schedContext_back (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_schedContext_back (ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : (retireFinalObject ec target recorder st).objects[o]? = some (.schedContext sc)) :
     st.objects[o]? = some (.schedContext sc) :=
@@ -1852,7 +1852,7 @@ theorem retireFinalObject_schedContext_back (ec : CoreId) (target recorder : Nat
 
 /-- **The retire keeps every context bound to a thread**: a context it erases
 is bound to none. -/
-theorem retireFinalObject_schedContext_bound (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_schedContext_bound (ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : st.objects[o]? = some (.schedContext sc)) {tid : SeLe4n.ThreadId}
     (hb : sc.boundThread = some tid) :
@@ -1863,7 +1863,7 @@ theorem retireFinalObject_schedContext_bound (ec : CoreId) (target recorder : Na
 
 /-- **The retire keeps every thread bound to a context**: a thread it erases is
 quiescent, bound to none. -/
-theorem retireFinalObject_tcb_named (ec : CoreId) (target recorder : Nat)
+theorem retireFinalObject_tcb_named (ec : CoreId) (target recorder : UInt64)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) {s : SeLe4n.SchedContextId}
     (hb : t.schedContextBinding.scId? = some s) :
@@ -1880,7 +1880,7 @@ is kept, and a context the retire erases is bound to no thread, so a context a
 core's replenishment queue holds — bound, by the invariant — is one the retire
 keeps.  So the guard reads no replenishment queue. -/
 theorem retireFinalObject_preserves_replenishQueueEntriesBound_smp (ec : CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (h : replenishQueueEntriesBound_smp st) :
     replenishQueueEntriesBound_smp (retireFinalObject ec target recorder st) := by
   intro c s0 n hMem
@@ -1895,7 +1895,7 @@ the scheduler and every thread's budget, and it erases a thread only bound to
 no context and a context only bound to no thread, so no binding loses its
 partner and no queued context its home. -/
 theorem retireFinalObject_preserves_schedContextLinkInvariant (ec : CoreId)
-    (target recorder : Nat) (st : SystemState) (hInv : st.objects.invExt)
+    (target recorder : UInt64) (st : SystemState) (hInv : st.objects.invExt)
     (h : schedContextLinkInvariant st) :
     schedContextLinkInvariant (retireFinalObject ec target recorder st) := by
   have hSch := (retireFinalObject_fields ec target recorder st).2.1

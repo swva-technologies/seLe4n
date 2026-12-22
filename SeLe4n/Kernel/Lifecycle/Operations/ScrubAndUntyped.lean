@@ -413,8 +413,43 @@ address space: `(childId + 1) × maxObjectAllocSize ≤ 2 ^ width`,
 compared as `childId < 2 ^ width / maxObjectAllocSize` so a refused identifier
 is never multiplied out.  An object is memory, so its extent is a physical
 range; an extent past the address width names no memory. -/
-def objectIdInAddressSpace (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
+noncomputable def objectIdInAddressSpace (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
   childId.toNat < 2 ^ ms.physicalAddressWidth / maxObjectAllocSize
+
+/-- `objectIdInAddressSpace` as compiled: the id's word shifted right by the
+address width less the page's twelve bits, so no number is formed. -/
+def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
+  let w := ms.physicalAddressWidth
+  if w < 12 then false
+  else if w < 76 then childId.word >>> (w.toUInt64 - 12) == 0
+  else true
+
+@[csimp] theorem objectIdInAddressSpace_eq_impl :
+    @objectIdInAddressSpace = @objectIdInAddressSpaceImpl := by
+  funext ms childId
+  unfold objectIdInAddressSpace objectIdInAddressSpaceImpl
+  dsimp only
+  generalize ms.physicalAddressWidth = w
+  rw [show maxObjectAllocSize = 2 ^ 12 from rfl]
+  by_cases h1 : w < 12
+  · rw [if_pos h1, Nat.div_eq_of_lt (Nat.pow_lt_pow_right (by omega) h1)]
+    simp
+  rw [if_neg h1, Nat.pow_div (by omega) (by omega)]
+  by_cases h2 : w < 76
+  · have hw : w.toUInt64.toNat = w := by
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have hs : (w.toUInt64 - 12).toNat = w - 12 := by
+      rw [UInt64.toNat_sub_of_le _ _ (UInt64.le_iff_toNat_le.mpr (by rw [hw]; simp; omega)), hw]
+      rfl
+    have hp := Nat.pow_pos (n := w - 12) (show 0 < 2 by omega)
+    rw [if_pos h2, Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, ← UInt64.toNat_inj,
+      UInt64.toNat_shiftRight, hs, Nat.mod_eq_of_lt (by omega), Nat.shiftRight_eq_div_pow,
+      UInt64.toNat_zero, Nat.div_eq_zero_iff]
+    show childId.word.toNat < 2 ^ (w - 12) ↔ _
+    omega
+  · rw [if_neg h2, decide_eq_true_eq]
+    exact Nat.lt_of_lt_of_le childId.word.toNat_lt
+      (Nat.pow_le_pow_right (by omega) (by omega))
 
 theorem objectIdInAddressSpace_extent (ms : MachineState) (childId : SeLe4n.ObjId)
     (h : objectIdInAddressSpace ms childId = true) (ty : KernelObjectType) :
@@ -1017,12 +1052,12 @@ def carvedCNodeImpl (radixBits : Nat) : CNode :=
     cells := Array.replicate (2 ^ radixWidth) none
     cells_size := Array.size_replicate
     radixWidth_le := Nat.min_le_right _ _
-    links := WordArray.zerosW (8 * (slotLinkWords * 2 ^ radixWidth))
+    links := WordArray.zerosW (64 * 2 ^ radixWidth)
       ((64 : UInt64) <<< radixWidth.toUInt64)
     links_size := by
       rw [WordArray.zerosW_eq _ (carveLinkBytes_toNat _ (Nat.min_le_right _ _))]
       exact WordArray.bytes_size_zeros _
-    occ := WordArray.zerosW (8 * (2 * 2 ^ radixWidth)) ((16 : UInt64) <<< radixWidth.toUInt64)
+    occ := WordArray.zerosW (16 * 2 ^ radixWidth) ((16 : UInt64) <<< radixWidth.toUInt64)
     occ_size := by
       rw [WordArray.zerosW_eq _ (carveOccBytes_toNat _ (Nat.min_le_right _ _))]
       exact WordArray.bytes_size_zeros _

@@ -240,7 +240,7 @@ private def linkReplyWaiters (objects : List (SeLe4n.ObjId × KernelObject))
     match obj with
     | .tcb t =>
       match t.blockingServer? with
-      | some server => st.linkReplyWaiter (SeLe4n.ThreadId.ofNat oid.toNat) server
+      | some server => st.linkReplyWaiter (⟨oid.word⟩ : SeLe4n.ThreadId) server
       | none => st
     | _ => st) st
 

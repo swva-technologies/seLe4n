@@ -27,6 +27,22 @@ open SeLe4n.Model
   | some s => s.val + 1
   | none => 0
 
+/-- **Whether `t`'s reply names `x` as its server** (`replyCallerServerCode`),
+on the id words. -/
+@[inline] def replyCallerServedBy (t : TCB) (x : SeLe4n.ThreadId) : Bool :=
+  match t.blockingServer? with
+  | some s => s.word == x.word
+  | none => false
+
+theorem replyCallerServedBy_eq (t : TCB) (x : SeLe4n.ThreadId) :
+    replyCallerServedBy t x = (replyCallerServerCode t == x.val + 1) := by
+  unfold replyCallerServedBy replyCallerServerCode
+  cases t.blockingServer? with
+  | none => simp
+  | some s =>
+    rw [Bool.eq_iff_iff]
+    simp only [beq_iff_eq, Nat.add_right_cancel_iff, SeLe4n.ThreadId.val, UInt64.toNat_inj]
+
 theorem ofOptCode_replyCallerServerCode (t : TCB) :
     SeLe4n.ThreadId.ofOptCode (replyCallerServerCode t) = t.blockingServer? := by
   unfold replyCallerServerCode

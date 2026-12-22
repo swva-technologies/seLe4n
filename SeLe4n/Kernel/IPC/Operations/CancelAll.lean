@@ -1059,7 +1059,7 @@ def orphanReplyWaiters (x : SeLe4n.ThreadId) : Nat → SystemState → SystemSta
       if k = 0 then st else
         match st.getTcb? ⟨k⟩ with
         | some t =>
-          if k != x.word && replyCallerServerCode t == x.val + 1 then
+          if k != x.word && replyCallerServedBy t x then
             orphanReplyWaiters x fuel (orphanReplyWaiter st ⟨k⟩ x)
           else st
         | none => st
@@ -1752,7 +1752,7 @@ def finaliseReplyImpl (x : SeLe4n.ObjId) (st : SystemState) : SystemState :=
 
 /-- **seL4's `finaliseCap` on the final capability to an endpoint, a
 notification, a thread, a scheduling context or a reply** (`target`, a word as
-`slotRetireTarget` reads it: `x + 1`, or `0` for none): an endpoint's waiters
+`slotRetireTarget` reads it: the object's id word, or `0` for none): an endpoint's waiters
 are cancelled (`cancelAllIpc`); a notification is unbound from the scheduling
 context bound to it (`schedContext_maybeUnbindNtfn`,
 `unbindNotificationSchedContext`) and from its thread, and its waiters are
@@ -1766,10 +1766,10 @@ registration the final delete has not dropped first
 (`releaseFinalRegistration`, which `retireFinalisedObject` runs before this);
 the object records that itself (`SystemState.tableBackLinksClear`, one field
 read in place of a walk of the registry and the interrupt table). -/
-def finaliseFinalObject (target : Nat) (st : SystemState) : SystemState :=
+def finaliseFinalObject (target : UInt64) (st : SystemState) : SystemState :=
   if target = 0 then st
   else
-    let x := SeLe4n.ObjId.ofNat (target - 1)
+    let x := (⟨target⟩ : SeLe4n.ObjId)
     if st.tableBackLinksClear x then
       match st.getObjectType? x with
       | some .endpoint => cancelAllIpc x st
@@ -1793,26 +1793,26 @@ is revoked
 clear and the finalisation and retire after it run as for any endpoint.  Any
 other object, and an endpoint recording none, is returned as it is: a read of
 one field. -/
-@[inline] def releaseFinalRegistration (target : Nat) (st : SystemState) : SystemState :=
+@[inline] def releaseFinalRegistration (target : UInt64) (st : SystemState) : SystemState :=
   if target = 0 then st
   else
-    match st.getObject? (SeLe4n.ObjId.ofNat (target - 1)) with
+    match st.getObject? (⟨target⟩ : SeLe4n.ObjId) with
     | some (.endpoint ep) =>
       match ep.serviceRegistered with
       | false => st
       | true =>
-        match revokeService (ServiceId.ofNat (target - 1)) st with
+        match revokeService (⟨target⟩ : ServiceId) st with
         | .ok ((), st') => st'
         | .error _ => st
     | _ => st
 
 /-- The release either leaves the state or is a successful revoke of the
 registration the target endpoint records. -/
-theorem releaseFinalRegistration_cases (target : Nat) (st : SystemState) :
+theorem releaseFinalRegistration_cases (target : UInt64) (st : SystemState) :
     releaseFinalRegistration target st = st ∨
-      ∃ ep, target ≠ 0 ∧ st.getObject? (SeLe4n.ObjId.ofNat (target - 1)) = some (.endpoint ep) ∧
+      ∃ ep, target ≠ 0 ∧ st.getObject? (⟨target⟩ : SeLe4n.ObjId) = some (.endpoint ep) ∧
         ep.serviceRegistered = true ∧
-        revokeService (ServiceId.ofNat (target - 1)) st =
+        revokeService (⟨target⟩ : ServiceId) st =
           .ok ((), releaseFinalRegistration target st) := by
   unfold releaseFinalRegistration
   split
@@ -1834,8 +1834,8 @@ fallback holding the state.  The specification's refusal arm kept the state
 alive across the revoke, so the clear met a shared state and copied the object
 store's tables on each final delete of a registered endpoint.  Proven equal
 (`releaseFinalRegistration_eq_impl`). -/
-def releaseFinalRegistrationImpl (target : Nat) (st : SystemState) : SystemState :=
-  if target = 0 then st else clearServiceRecord st (SeLe4n.ObjId.ofNat (target - 1))
+def releaseFinalRegistrationImpl (target : UInt64) (st : SystemState) : SystemState :=
+  if target = 0 then st else clearServiceRecord st (⟨target⟩ : SeLe4n.ObjId)
 
 @[csimp] theorem releaseFinalRegistration_eq_impl :
     @releaseFinalRegistration = @releaseFinalRegistrationImpl := by
@@ -1843,9 +1843,9 @@ def releaseFinalRegistrationImpl (target : Nat) (st : SystemState) : SystemState
   unfold releaseFinalRegistration releaseFinalRegistrationImpl
   split
   · rfl
-  · have hClear : ∀ o, st.getObject? (SeLe4n.ObjId.ofNat (target - 1)) = o →
+  · have hClear : ∀ o, st.getObject? (⟨target⟩ : SeLe4n.ObjId) = o →
         (∀ ep, o ≠ some (.endpoint ep) ∨ ep.serviceRegistered = false) →
-        clearServiceRecord st (SeLe4n.ObjId.ofNat (target - 1)) = st := by
+        clearServiceRecord st (⟨target⟩ : SeLe4n.ObjId) = st := by
       intro o ho hN
       unfold clearServiceRecord
       split
@@ -1864,10 +1864,10 @@ def releaseFinalRegistrationImpl (target : Nat) (st : SystemState) : SystemState
       · next hC =>
         unfold revokeService
         have hP : recordedRegistrationPresent st
-            (SeLe4n.ObjId.ofNat (ServiceId.ofNat (target - 1)).toNat) = true := by
+            (⟨target⟩ : SeLe4n.ObjId) = true := by
           unfold recordedRegistrationPresent
-          rw [ServiceId.objId_ofNat_ofNat_toNat, hEp]; exact hC
-        rw [if_pos hP, ServiceId.objId_ofNat_ofNat_toNat]
+          rw [hEp]; exact hC
+        rw [if_pos hP]
     · next hN =>
       exact (hClear _ rfl (fun e => .inl (hN e))).symm
 
@@ -1875,16 +1875,16 @@ def releaseFinalRegistrationImpl (target : Nat) (st : SystemState) : SystemState
 theorem releaseFinalRegistration_closed (P : SystemState → Prop)
     (hRev : ∀ (s s' : SystemState) (sid : ServiceId), P s → revokeService sid s = .ok ((), s') →
       P s')
-    (target : Nat) (st : SystemState) (h : P st) : P (releaseFinalRegistration target st) := by
+    (target : UInt64) (st : SystemState) (h : P st) : P (releaseFinalRegistration target st) := by
   rcases releaseFinalRegistration_cases target st with hE | ⟨_, _, _, _, hR⟩
   · rw [hE]; exact h
   · exact hRev _ _ _ h hR
 
 /-- **WS-ZA ZA6.32: whether the word `target` names an interrupt node**
-(`target = x + 1`, `x` in the nodes' range), the object a line's last handler
+(`target` in the nodes' range), the object a line's last handler
 capability takes with it. -/
-@[inline] def retireTargetsIrqNode (target : Nat) : Bool :=
-  target != 0 && isIrqNodeObjId InterruptLineSet.capacity (SeLe4n.ObjId.ofNat (target - 1))
+@[inline] def retireTargetsIrqNode (target : UInt64) : Bool :=
+  target != 0 && isIrqNodeObjId InterruptLineSet.capacity (⟨target⟩ : SeLe4n.ObjId)
 
 /-- **The retire of what a final delete destroyed, after its finalisation**:
 the registration an endpoint records dropped (`releaseFinalRegistration`), then
@@ -1895,9 +1895,9 @@ interrupt node, which the kernel keeps.  Its slot has been emptied by the delete
 (the zombie loop, seL4's `deletingIRQHandler`, which `cteDeleteOne`s the slot),
 so what is left of seL4's `finaliseCap` on an `IRQHandlerCap` is
 `deletedIRQHandler`: the line put at `IRQInactive` (`retireIrqNode`). -/
-@[inline] def retireFinalisedObject (executingCore : Concurrency.CoreId) (target recorder : Nat)
+@[inline] def retireFinalisedObject (executingCore : Concurrency.CoreId) (target recorder : UInt64)
     (st : SystemState) : SystemState :=
-  if retireTargetsIrqNode target then retireIrqNode st (SeLe4n.ObjId.ofNat (target - 1))
+  if retireTargetsIrqNode target then retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)
   else
     retireFinalObject executingCore target recorder
       (finaliseFinalObject target (releaseFinalRegistration target st))
@@ -1905,18 +1905,18 @@ so what is left of seL4's `finaliseCap` on an `IRQHandlerCap` is
 theorem finaliseFinalObject_zero (st : SystemState) : finaliseFinalObject 0 st = st := by
   simp [finaliseFinalObject]
 
-theorem retireFinalisedObject_zero (ec : Concurrency.CoreId) (recorder : Nat)
+theorem retireFinalisedObject_zero (ec : Concurrency.CoreId) (recorder : UInt64)
     (st : SystemState) : retireFinalisedObject ec 0 recorder st = st := by
   simp [retireFinalisedObject, retireTargetsIrqNode, releaseFinalRegistration,
     finaliseFinalObject_zero, retireFinalObject_zero]
 
 /-- **WS-ZA ZA6.32: the retire's two shapes**: a node's line retired, or the
 finalisation and the object retire. -/
-theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target recorder : Nat)
+theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target recorder : UInt64)
     (st : SystemState) :
     (retireTargetsIrqNode target = true ∧
       retireFinalisedObject ec target recorder st =
-        retireIrqNode st (SeLe4n.ObjId.ofNat (target - 1))) ∨
+        retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)) ∨
     (retireTargetsIrqNode target = false ∧
       retireFinalisedObject ec target recorder st =
         retireFinalObject ec target recorder
@@ -1928,16 +1928,16 @@ theorem retireFinalisedObject_cases (ec : Concurrency.CoreId) (target recorder :
 
 /-- **A retire word naming a node names it by its line**: the node the word
 names is the node of the line its id is offset to. -/
-theorem retireTargetsIrqNode_irqNodeId {target : Nat} (hNode : retireTargetsIrqNode target = true) :
-    irqNodeId ((SeLe4n.ObjId.ofNat (target - 1)).toNat - irqNodeIdBase) =
-      SeLe4n.ObjId.ofNat (target - 1) := by
+theorem retireTargetsIrqNode_irqNodeId {target : UInt64} (hNode : retireTargetsIrqNode target = true) :
+    irqNodeId ((⟨target⟩ : SeLe4n.ObjId).toNat - irqNodeIdBase) =
+      (⟨target⟩ : SeLe4n.ObjId) := by
   simp only [retireTargetsIrqNode, isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hNode
-  have h1 : irqNodeIdBase + ((SeLe4n.ObjId.ofNat (target - 1)).toNat - irqNodeIdBase) =
-      (SeLe4n.ObjId.ofNat (target - 1)).toNat := by omega
+  have h1 : irqNodeIdBase + ((⟨target⟩ : SeLe4n.ObjId).toNat - irqNodeIdBase) =
+      (⟨target⟩ : SeLe4n.ObjId).toNat := by omega
   simp only [irqNodeId]; rw [h1]; exact SeLe4n.ObjId.ofNat_val _
 
 /-- …and is a nonzero word. -/
-theorem retireTargetsIrqNode_ne_zero {target : Nat} (hNode : retireTargetsIrqNode target = true) :
+theorem retireTargetsIrqNode_ne_zero {target : UInt64} (hNode : retireTargetsIrqNode target = true) :
     target ≠ 0 := by
   rintro rfl; simp [retireTargetsIrqNode] at hNode
 

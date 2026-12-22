@@ -6912,27 +6912,27 @@ compiled register, query and revoke read the endpoint's flag in place and never
 build the registration this returns. -/
 @[inline] def SystemState.serviceRegistry (st : SystemState) : ServiceRegistryView where
   read sid :=
-    match st.getEndpoint? (SeLe4n.ObjId.ofNat sid.toNat) with
+    match st.getEndpoint? (⟨sid.word⟩ : SeLe4n.ObjId) with
     | some ep =>
-      if ep.serviceRegistered then some (ep.service.registrationAt (SeLe4n.ObjId.ofNat sid.toNat))
+      if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
       else none
     | none => none
 
 /-- The registry's entry under `sid`, read at its endpoint. -/
 theorem SystemState.serviceRegistry_getElem? (st : SystemState) (sid : ServiceId) :
     st.serviceRegistry[sid]? =
-      match st.objects[SeLe4n.ObjId.ofNat sid.toNat]? with
+      match st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
       | some (.endpoint ep) =>
-        if ep.serviceRegistered then some (ep.service.registrationAt (SeLe4n.ObjId.ofNat sid.toNat))
+        if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
         else none
       | _ => none := by
-  show (match st.getEndpoint? (SeLe4n.ObjId.ofNat sid.toNat) with
+  show (match st.getEndpoint? (⟨sid.word⟩ : SeLe4n.ObjId) with
     | some ep =>
-      if ep.serviceRegistered then some (ep.service.registrationAt (SeLe4n.ObjId.ofNat sid.toNat))
+      if ep.serviceRegistered then some (ep.service.registrationAt (⟨sid.word⟩ : SeLe4n.ObjId))
       else none
     | none => none) = _
   unfold SystemState.getEndpoint?
-  cases st.objects[SeLe4n.ObjId.ofNat sid.toNat]? with
+  cases st.objects[(⟨sid.word⟩ : SeLe4n.ObjId)]? with
   | none => rfl
   | some o => cases o <;> rfl
 
@@ -6946,7 +6946,7 @@ theorem SystemState.serviceRegistry_eq_of_objects {st st' : SystemState}
 theorem SystemState.serviceRegistry_getElem?_insert_ne {st st' : SystemState}
     {e : SeLe4n.ObjId} {o : KernelObject} (hInv : st.objects.invExt)
     (hO : st'.objects = st.objects.insert e o) {sid : ServiceId}
-    (h : e ≠ SeLe4n.ObjId.ofNat sid.toNat) :
+    (h : e ≠ (⟨sid.word⟩ : SeLe4n.ObjId)) :
     st'.serviceRegistry[sid]? = st.serviceRegistry[sid]? := by
   rw [SystemState.serviceRegistry_getElem?, SystemState.serviceRegistry_getElem?, hO]
   rw [ObjectStore.getElem?_insert_ne st.objects _ (Ne.symm h) hInv]
@@ -6956,10 +6956,9 @@ with the record it holds. -/
 theorem SystemState.serviceRegistry_getElem?_insert_endpoint {st st' : SystemState}
     {e : SeLe4n.ObjId} {ep : Endpoint} (hInv : st.objects.invExt)
     (hO : st'.objects = st.objects.insert e (.endpoint ep)) :
-    st'.serviceRegistry[ServiceId.ofNat e.toNat]? =
+    st'.serviceRegistry[(⟨e.word⟩ : ServiceId)]? =
       if ep.serviceRegistered then some (ep.service.registrationAt e) else none := by
   rw [SystemState.serviceRegistry_getElem?, hO]
-  rw [SeLe4n.ServiceId.objId_ofNat_toNat]
   show (match (st.objects.insert e (.endpoint ep))[e]? with
     | some (.endpoint ep) => if ep.serviceRegistered then some (ep.service.registrationAt e) else none
     | _ => none) = _

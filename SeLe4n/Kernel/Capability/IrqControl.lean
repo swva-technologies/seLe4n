@@ -532,9 +532,9 @@ retired object is not the destination's CNode.  The node line's retire writes no
 object; the finalisation writes no CNode and makes no untyped
 (`FinaliseFrameAny`); the retire keeps every CNode slot lookup, makes no untyped,
 and erases only the retired object (`finalRetireWrite`). -/
-theorem retireFinalisedObject_copyParts (ec : Concurrency.CoreId) (T R : Nat)
+theorem retireFinalisedObject_copyParts (ec : Concurrency.CoreId) (T R : UInt64)
     {src dst : CSpaceAddr} {cap : Capability} {st : SystemState} (hInv : st.objects.invExt)
-    (hX : T = 0 ∨ SeLe4n.ObjId.ofNat (T - 1) ≠ dst.cnode)
+    (hX : T = 0 ∨ (⟨T⟩ : SeLe4n.ObjId) ≠ dst.cnode)
     (hL : st.lookupSlotCap src = some cap)
     (hU : ∀ n, cap.target = .object n → st.getUntyped? n = none)
     (hD : cspaceDstAdmitted dst st = true) :
@@ -543,7 +543,7 @@ theorem retireFinalisedObject_copyParts (ec : Concurrency.CoreId) (T R : Nat)
       cspaceDstAdmitted dst (retireFinalisedObject ec T R st) = true := by
   rcases retireFinalisedObject_cases ec T R st with ⟨-, hR⟩ | ⟨-, hR⟩
   · rw [hR]
-    have hO := Architecture.setIrqLineSignal_objects st ((SeLe4n.ObjId.ofNat (T - 1)).toNat - irqNodeIdBase) false
+    have hO := Architecture.setIrqLineSignal_objects st ((⟨T⟩ : SeLe4n.ObjId).toNat - irqNodeIdBase) false
     unfold retireIrqNode
     refine ⟨?_, fun n hn => ?_, ?_⟩
     · unfold SystemState.lookupSlotCap SystemState.lookupCNode at hL ⊢; rw [hO]; exact hL
@@ -633,14 +633,14 @@ theorem zombieDeleteRun_of_notificationCap (ec : Concurrency.CoreId) {st : Syste
   · rfl
   · next hD =>
     have hCls : zombieSlotClass st (irqNodeId line) irqNodeSlot (irqNodeId line) irqNodeSlot = 0 := by
-      have hn' : SeLe4n.ObjId.ofNat n.val = n := SeLe4n.ObjId.ofNat_val n
       unfold zombieSlotClass slotRetireTarget
       rw [hc]
       simp only [ht]
       split
-      · simp only [Nat.add_one_ne_zero, ↓reduceIte, Nat.add_sub_cancel, hn',
-          SystemState.getObject?, hON]
-        rfl
+      · split
+        · rfl
+        · simp only [SystemState.getObject?, hON]
+          rfl
       · simp
     rw [show (irqNodeAddr line).cnode = irqNodeId line from rfl,
       show (irqNodeAddr line).slot = irqNodeSlot from rfl,
@@ -690,16 +690,15 @@ theorem irqHandlerSetNotification_overFinal_copy (ec : Concurrency.CoreId) {line
   · exact cspaceCopyAdmitted_of_parts hL0 hNN hU0 hD0
   · obtain ⟨c, n, ntf, hc, ht, hNt⟩ := irqNodeHoldsNotificationCap_parts hN
     have hX : slotRetireTarget st (irqNodeId line) irqNodeSlot = 0 ∨
-        SeLe4n.ObjId.ofNat (slotRetireTarget st (irqNodeId line) irqNodeSlot - 1) ≠
+        (⟨slotRetireTarget st (irqNodeId line) irqNodeSlot⟩ : SeLe4n.ObjId) ≠
           (irqNodeAddr line).cnode := by
       unfold slotRetireTarget
       rw [hc]
       simp only [ht]
       split
       · right
-        rw [Nat.add_sub_cancel, SeLe4n.ObjId.ofNat_val n,
-          show (irqNodeAddr line).cnode = irqNodeId line from rfl]
-        rintro rfl
+        intro (hE : n = irqNodeId line)
+        subst hE
         have hON := (SystemState.getNotification?_eq_some_iff st _ ntf).mp hNt
         unfold cnodeInvoked SystemState.getCNode? at hC
         rw [hON] at hC; cases hC
